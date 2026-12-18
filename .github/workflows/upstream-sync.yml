@@ -1,0 +1,120 @@
+# Keeps `main` an exact mirror of upstream Aster and opens a merge PR into `eternal`
+# for each new upstream release tag. See docs/eternal/UPSTREAM.md.
+name: Upstream sync
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # every 6 hours
+  workflow_dispatch:
+    inputs:
+      mirror_only:
+        description: "Only update main; don't open a merge PR"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_URL: https://github.com/LoZazaMastro/Aster.git
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      pr: ${{ steps.release.outputs.pr }}
+      conflicts: ${{ steps.release.outputs.conflicts }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: eternal
+          fetch-depth: 0
+          lfs: false
+
+      - name: Fetch upstream
+        run: |
+          git config user.name "eternal-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "$UPSTREAM_URL"
+          git fetch --no-tags upstream main
+          # Upstream tags go in their own namespace so they never become tags in this repo.
+          git fetch --no-tags upstream '+refs/tags/*:refs/upstream-tags/*'
+          git fetch --no-tags origin main eternal
+
+      - name: Mirror upstream main onto main
+        run: |
+          if git merge-base --is-ancestor origin/main upstream/main; then
+            if [ "$(git rev-parse origin/main)" != "$(git rev-parse upstream/main)" ]; then
+              git push origin refs/remotes/upstream/main:refs/heads/main
+              echo "main moved to $(git rev-parse --short upstream/main)" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "main already matches upstream" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "::error::main has commits that upstream doesn't. main must stay an exact mirror; move them to eternal."
+            exit 1
+          fi
+
+      - name: Open a merge PR for the newest upstream release
+        id: release
+        if: ${{ !inputs.mirror_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(git for-each-ref --sort=-v:refname --format='%(refname:lstrip=2)' refs/upstream-tags | head -n1)
+          if [ -z "$tag" ]; then echo "No upstream tags yet." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          if git merge-base --is-ancestor "refs/upstream-tags/$tag^{commit}" origin/eternal; then
+            echo "Aster $tag is already merged into eternal." >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          branch="upstream/$tag"
+          existing=$(gh pr list --base eternal --head "$branch" --state open --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            echo "PR #$existing for Aster $tag is already open." >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+
+          # Try the merge here only to report conflicts; the PR head is the untouched upstream release.
+          git checkout -q -b trial origin/eternal
+          conflicts=""
+          if ! git merge --no-ff --no-commit "refs/upstream-tags/$tag^{commit}" >/dev/null 2>&1; then
+            conflicts=$(git diff --name-only --diff-filter=U | sed 's/^/- `/; s/$/`/')
+          fi
+          git merge --abort 2>/dev/null || true
+          git checkout -q eternal
+
+          git push origin "refs/upstream-tags/$tag^{commit}:refs/heads/$branch"
+
+          {
+            echo "Merges upstream **Aster $tag** into \`eternal\`."
+            echo
+            if [ -n "$conflicts" ]; then
+              echo "### Conflicts to resolve"
+              echo "$conflicts"
+              echo
+              echo "Resolve locally (rerere on): \`git checkout eternal && git merge --no-ff upstream/$tag\`, then push \`eternal\`. This PR closes itself as merged."
+            else
+              echo "Merges cleanly. The Windows build check result is added below as a comment."
+            fi
+            echo
+            echo "**Merge with \"Create a merge commit\" only.** Squash or rebase would break the next upstream merge."
+            echo
+            echo "Before releasing: UI Tour on the TV, then the usual review. Routine: \`docs/eternal/UPSTREAM.md\`."
+          } > pr-body.md
+          pr_url=$(gh pr create --base eternal --head "$branch" --title "Merge Aster $tag" --body-file pr-body.md)
+          echo "Opened $pr_url" >> "$GITHUB_STEP_SUMMARY"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "pr=${pr_url##*/}" >> "$GITHUB_OUTPUT"
+          [ -n "$conflicts" ] && echo "conflicts=true" >> "$GITHUB_OUTPUT" || echo "conflicts=false" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: sync
+    if: ${{ needs.sync.outputs.tag != '' && needs.sync.outputs.conflicts == 'false' }}
+    uses: ./.github/workflows/build-check.yml
+    with:
+      merge_ref: upstream/${{ needs.sync.outputs.tag }}
+      pr: ${{ needs.sync.outputs.pr }}

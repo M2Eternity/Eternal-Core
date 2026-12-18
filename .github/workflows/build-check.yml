@@ -1,0 +1,77 @@
+# Windows compile check: frontend (tsc + vite) and the Rust app, no installer.
+# Runs on PRs into eternal, by hand, and from upstream-sync on each merge PR.
+name: Build check
+
+on:
+  pull_request:
+    branches: [eternal]
+  workflow_dispatch:
+    inputs:
+      merge_ref:
+        description: "Branch to merge into eternal before building (optional)"
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      merge_ref:
+        type: string
+        default: ""
+      pr:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ inputs.merge_ref != '' && '0' || '1' }}
+          lfs: false   # the LFS-stored ffmpeg is only needed for the installer, not to compile
+
+      - name: Merge ${{ inputs.merge_ref }} into eternal
+        if: ${{ inputs.merge_ref != '' }}
+        shell: bash
+        run: |
+          git config user.name "eternal-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags origin eternal "${{ inputs.merge_ref }}"
+          git checkout -q -B check origin/eternal
+          git merge --no-ff --no-edit "origin/${{ inputs.merge_ref }}"
+
+      - name: Placeholder for the locally built Cemu resource
+        # tauri.conf.json bundles ../../work/package-resources/CemuReady-2.6, which upstream builds on
+        # the maintainer's PC and doesn't publish. An empty folder is enough to compile.
+        shell: bash
+        run: mkdir -p ../work/package-resources/CemuReady-2.6
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Build (no installer)
+        run: npx tauri build --no-bundle
+
+      - name: Report on the merge PR
+        if: ${{ always() && inputs.pr != '' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then result="passed"; else result="failed"; fi
+          gh pr comment "${{ inputs.pr }}" --repo "${{ github.repository }}" \
+            --body "Windows build check $result: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
