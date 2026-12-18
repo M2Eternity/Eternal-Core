@@ -42,6 +42,9 @@ jobs:
 
       - name: Fetch upstream
         run: |
+          # Failures show up as annotations with git's own message.
+          exec 2> >(tee -a /tmp/step.err >&2)
+          trap 'sleep 1; echo "::error::$BASH_COMMAND -> $(tail -n 4 /tmp/step.err | tr "\n" " ")"' ERR
           git config user.name "eternal-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add upstream "$UPSTREAM_URL"
@@ -52,6 +55,9 @@ jobs:
 
       - name: Mirror upstream main onto main
         run: |
+          # Failures show up as annotations with git's own message.
+          exec 2> >(tee -a /tmp/step.err >&2)
+          trap 'sleep 1; echo "::error::$BASH_COMMAND -> $(tail -n 4 /tmp/step.err | tr "\n" " ")"' ERR
           if git merge-base --is-ancestor origin/main upstream/main; then
             if [ "$(git rev-parse origin/main)" != "$(git rev-parse upstream/main)" ]; then
               git push origin refs/remotes/upstream/main:refs/heads/main
