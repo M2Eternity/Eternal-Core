@@ -3,6 +3,9 @@
 name: Upstream sync
 
 on:
+  push:
+    branches: [eternal]
+    paths: [.github/workflows/upstream-sync.yml]   # a change to this file runs a mirror-only sync
   schedule:
     - cron: "17 */6 * * *"   # every 6 hours
   workflow_dispatch:
@@ -63,7 +66,7 @@ jobs:
 
       - name: Open a merge PR for the newest upstream release
         id: release
-        if: ${{ !inputs.mirror_only }}
+        if: ${{ github.event_name != 'push' && !inputs.mirror_only }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
