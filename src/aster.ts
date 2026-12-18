@@ -39,9 +39,9 @@ export function visibleWidgets(widgets?: WidgetId[], version?: number) {
   return [...updated];
 }
 
-export const DEFAULT_ACCENT = "#FFCF12";
+export const DEFAULT_ACCENT = "#E0314A"; // Eternal crimson (upstream: #FFCF12)
 export const ACCENTS = [
-  ["Yellow", DEFAULT_ACCENT], ["Automatic", ""], ["Blue", "#4c85f2"], ["Green", "#329d71"], ["Orange", "#e78943"],
+  ["Crimson", DEFAULT_ACCENT], ["Automatic", ""], ["Blue", "#4c85f2"], ["Green", "#329d71"], ["Orange", "#e78943"],
   ["Red", "#dc5964"], ["Purple", "#9a74e8"], ["Pink", "#d773ab"],
 ];
 

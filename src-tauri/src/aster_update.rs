@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-const REPOSITORY: &str = "LoZazaMastro/Aster";
+const REPOSITORY: &str = crate::eternal::UPDATE_REPOSITORY;
 pub const RELAUNCH: &str = "--relaunch-after";
 /// The exit code that asks the sign-in launcher (shell_mode.rs) to start Aster again: an unclean exit after
 /// Aster has been running is restarted, not answered with the desktop.

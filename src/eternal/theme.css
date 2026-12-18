@@ -1,0 +1,19 @@
+/* Eternal theme override, loaded after Aster's own stylesheets (src/main.tsx → src/eternal).
+   Only re-point Aster's tokens here (src/design/tokens.css); never edit tokens.css itself.
+   The accent the user picks is written to :root as --accent by App.tsx; Eternal's default is
+   crimson via DEFAULT_ACCENT in src/aster.ts. */
+
+:root {
+  --eternal-crimson: #E0314A;   /* focus / accent */
+  --eternal-black: #000000;     /* AMOLED canvas */
+  --eternal-gunmetal: #23282E;  /* rest (not applied yet: needs a UI Tour first) */
+
+  --aster-yellow: var(--eternal-crimson);
+  --ui-accent: var(--accent, var(--eternal-crimson));
+}
+
+/* Dark theme only: Aster's light theme (.aster-light) keeps its paper canvas. */
+:root:not(.aster-light) {
+  --aster-black: var(--eternal-black);
+  --ui-canvas: var(--eternal-black);
+}

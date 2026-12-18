@@ -7,6 +7,7 @@ import "./aster.css";
 // The Aster UI component layer is global: shared controls (.switch, focus) are drawn by it on every screen.
 import "./design/aster-ui.css";
 import "./cover-life.css";
+import "./eternal";
 import { App } from "./App";
 import { api } from "./api";
 import { startupMark } from "./startupTrace";

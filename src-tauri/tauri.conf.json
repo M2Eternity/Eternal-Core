@@ -1,8 +1,8 @@
 {
     "$schema":  "https://schema.tauri.app/config/2",
-    "productName":  "Aster",
+    "productName":  "Eternal Aster",
     "version":  "../package.json",
-    "identifier":  "com.lozazamastro.aster",
+    "identifier":  "com.m2eternity.aster",
     "build":  {
                   "beforeDevCommand":  "npm run dev",
                   "devUrl":  "http://localhost:1420",
@@ -13,7 +13,7 @@
                 "windows":  [
                                 {
                                     "label":  "main", "create": false, "transparent": true,
-                                    "title":  "Aster",
+                                    "title":  "Eternal Aster",
                                     "width":  1280,
                                     "height":  800,
                                     "minWidth":  960,
@@ -92,7 +92,7 @@
                                            }
                                },
                    "createUpdaterArtifacts":  false,
-                   "publisher":  "LoZazaMastro",
+                   "publisher":  "Eternal",
                    "useLocalToolsDir":  true
                }
 }

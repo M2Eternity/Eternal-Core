@@ -1,4 +1,5 @@
 mod accounts;
+mod eternal;
 mod migrate;
 pub(crate) mod paths;
 mod launch_feedback;
@@ -3303,6 +3304,7 @@ pub fn run() {
             .js_init_script_on_all_frames(include_str!("news_player_frame.js")).build())
         // Aster's pointer on its native windows and in external pages/frames of its WebViews.
         .plugin(native_cursor::plugin())
+        .plugin(eternal::init())
         .plugin(tauri_plugin_libmpv::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
