@@ -1,8 +1,11 @@
 # Windows compile check: frontend (tsc + vite) and the Rust app, no installer.
-# Runs on PRs into eternal, by hand, and from upstream-sync on each merge PR.
+# Runs on pushes and PRs to eternal, by hand, and from upstream-sync on each merge PR.
 name: Build check
 
 on:
+  push:
+    branches: [eternal]
+    paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
     branches: [eternal]
   workflow_dispatch:
@@ -29,7 +32,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: ${{ inputs.merge_ref != '' && '0' || '1' }}
           lfs: false   # the LFS-stored ffmpeg is only needed for the installer, not to compile
@@ -50,7 +53,7 @@ jobs:
         shell: bash
         run: mkdir -p ../work/package-resources/CemuReady-2.6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
