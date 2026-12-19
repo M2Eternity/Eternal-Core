@@ -1,10 +1,11 @@
-//! Core's secrets (the IsThereAnyDeal key, the RomM sign-in, Live TV's addresses) in the Windows Credential Manager,
+//! Core's secrets (the IsThereAnyDeal and gg.deals keys, the RomM sign-in, Live TV's addresses) in the Windows Credential Manager,
 //! under "Core/<name>" for the signed-in Windows user. Never written to Core's settings, the repo or
 //! the log. The frontend can set or clear a secret and ask whether one is set; it never reads one back.
 
 /// The secrets Core keeps. Anything else is refused.
-/// Core 1.2.0 adds Live TV's channel list and guide addresses (they often carry the provider's login).
-pub const NAMES: [&str; 5] = ["itad-key", "romm-username", "romm-password", "livetv-playlist", "livetv-guide"];
+/// Core 1.2.0 adds Live TV's channel list and guide addresses (they often carry the provider's login);
+/// Core 1.3.0 the gg.deals key, typed in Settings › Accounts next to IsThereAnyDeal's.
+pub const NAMES: [&str; 6] = ["itad-key", "romm-username", "romm-password", "livetv-playlist", "livetv-guide", "ggdeals-key"];
 
 fn target(name: &str) -> Result<String, String> {
     if NAMES.contains(&name) { Ok(format!("Core/{name}")) } else { Err("Unknown secret".into()) }

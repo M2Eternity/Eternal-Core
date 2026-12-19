@@ -15,6 +15,9 @@ pub mod romm;
 pub mod livetv;
 pub mod direct_download;
 pub mod store_window;
+pub mod ggdeals;
+pub mod buy;
+pub mod storefront;
 pub mod vault;
 pub mod wishlist;
 pub mod performance;
@@ -66,6 +69,56 @@ async fn steam_store_open(app: AppHandle, appid: u32, wishlist: Option<bool>) ->
     // An async command, so building the window doesn't block the main thread (WebView2 on Windows).
     store_window::open(&app, appid, wishlist.unwrap_or(false))
 }
+
+// Core 1.3.0, the Steam store: every price, DLC, sorted lists, Buy (storefront.rs, buy.rs).
+
+/// IsThereAnyDeal and gg.deals for one game, each only with its key.
+#[tauri::command]
+async fn store_prices(appid: u32, country: Option<String>) -> storefront::AllPrices {
+    storefront::prices(appid, country.as_deref().unwrap_or("US")).await
+}
+
+#[tauri::command]
+async fn store_dlc(appid: u32) -> Result<storefront::DlcInfo, String> {
+    if appid == 0 { return Err("Not a Steam game".into()); }
+    storefront::dlc(appid).await
+}
+
+#[tauri::command]
+fn store_dlc_known(ids: Vec<u32>) -> std::collections::HashMap<u32, storefront::DlcInfo> {
+    storefront::dlc_known(&ids.into_iter().take(500).collect::<Vec<_>>())
+}
+
+/// A page of a store list in Steam's own sort ("price", "reviews", "newest", "name"; anything else keeps the list's order).
+#[tauri::command]
+async fn store_list(list: String, tag: Option<u32>, start: u32, sort: String, deck: bool, language: String) -> Result<storefront::Page, String> {
+    let language: String = language.chars().filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_').take(24).collect();
+    storefront::list(&list, tag, start.min(10_000), &sort, deck, &language).await
+}
+
+/// Buy › Steam: the game's page in Steam's own store, in Big Picture.
+#[tauri::command]
+async fn buy_on_steam(app: AppHandle, appid: u32) -> Result<(), String> {
+    if appid == 0 { return Err("Not a Steam game".into()); }
+    buy::steam_store(app, appid).await
+}
+
+/// Buy › the cheapest store ("store") or the key site ("keys"), in an Edge app window.
+#[tauri::command]
+async fn buy_at_shop(app: AppHandle, appid: u32, shop: String) -> Result<(), String> {
+    let shop = buy::Shop::parse(&shop).ok_or("Unknown shop")?;
+    buy::open_shop(app, appid, shop).await
+}
+
+/// Steam's "Activate a product", after a key-site purchase.
+#[tauri::command]
+async fn steam_activate_product(app: AppHandle) -> Result<(), String> {
+    buy::activate(app).await
+}
+
+/// The frontend's reason for falling back from Core's store window to Steam (logged).
+#[tauri::command]
+fn store_window_fallback(reason: String) { store_window::note_fallback(&reason); }
 
 #[tauri::command]
 async fn itad_prices(appid: u32, country: Option<String>) -> Result<Option<itad::Prices>, String> {
@@ -275,6 +328,7 @@ pub fn init() -> TauriPlugin<Wry> {
             wiimote_enable, wiimote_status, steam_tools_state, steam_remote_control_set, steam_restart, steam_blacklist_set,
             lossless_state, lossless_toggle, lossless_forget, amd_driver_info, amd_software_open,
             romm_games, romm_install, romm_installs, romm_cancel, romm_clear_finished,
-            livetv_load, livetv_programmes, livetv_find])
+            livetv_load, livetv_programmes, livetv_find,
+            store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback])
         .build()
 }

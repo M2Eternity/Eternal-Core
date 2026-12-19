@@ -3703,6 +3703,17 @@ fn edge_site_url<'a>(executable: &Path, args: &'a [String]) -> Option<&'a str> {
     Some(url)
 }
 
+/// Core: a shop's page in its own Edge app window (`msedge --app=`), opened and adopted like a website on the
+/// Apps tab; `id` comes back with "app-focus-returned" when it closes (src-tauri/src/eternal/buy.rs).
+#[cfg(windows)]
+pub(crate) fn open_site_window(app: &AppHandle, url: &str, id: String) -> Result<(), String> {
+    let edge = crate::apps::edge().ok_or("Microsoft Edge isn't on this PC")?;
+    if web_protocol(url) != Some("https") { return Err("Not a web page".into()); }
+    crate::window_swipe::expect(app);
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(windows_sys::Win32::UI::WindowsAndMessaging::ASFW_ANY) };
+    browser_window::open_site_app(app, Path::new(&edge), url, id)
+}
+
 #[cfg(windows)]
 fn open_native_external(app: &AppHandle, uri: &str, id: Option<String>) -> Result<bool, String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;

@@ -18,6 +18,7 @@ tauri_build::try_build(
 
                 "romm_games", "romm_install", "romm_installs", "romm_cancel", "romm_clear_finished",
                 "livetv_load", "livetv_programmes", "livetv_find",
+                "store_prices", "store_dlc", "store_dlc_known", "store_list", "buy_on_steam", "buy_at_shop", "steam_activate_product", "store_window_fallback",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

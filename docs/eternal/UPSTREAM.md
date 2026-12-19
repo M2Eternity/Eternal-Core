@@ -178,6 +178,18 @@ Added in 1.2.0 (Stremio and RomM), each marked `Core:`:
 - `src/views/Details.tsx`: `rommPageActions` at the top of `actionsFor` and `useRommInstall` beside `install`.
 - `src/components/LibraryViewPanel.tsx`: `useCoreRommViewRows` adds "Games on your RomM server" under Show.
 
+Added in 1.3.0 (the Steam store), each marked `Core:`:
+
+- `src/views/Steam.tsx`: `Steam` draws Core's storefront (`src/eternal/storefront/Storefront.tsx`) unless Aster mode
+  is on; Aster's own function is renamed `SteamAster` underneath, otherwise untouched.
+- `src/views/Details.tsx`: a Steam store game's buttons come from `coreStoreActions(game)` (Buy · from the cheapest
+  price, Wishlist, DLC), `useStorePage(game)` beside `useRommInstall`, and `<StorePriceCard>` in place of the
+  IsThereAnyDeal row (src/eternal/storefront/details.tsx). The old `src/eternal/prices.tsx` is gone.
+- `src-tauri/src/steam_store.rs`: `include_reviews` and `include_platforms` in the item request, and one line each in
+  `prices` (`remember_was`) and `game_of` (`tag_extras`): review, Steam Deck and price-before-discount tags.
+- `src-tauri/src/launcher.rs`: `open_site_window` (a shop's page in an Edge app window, adopted like a website app;
+  used by src-tauri/src/eternal/buy.rs), just above `open_native_external`.
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 

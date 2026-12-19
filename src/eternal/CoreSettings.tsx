@@ -13,12 +13,12 @@ import { refreshClub } from "./club/data";
 
 import { CoreDeviceFlow } from "./devices/controllers";
 
-export const CORE_FLOWS = ["core:itad-key", "core:romm-url", "core:romm-username", "core:romm-password", "core:club-name",
+export const CORE_FLOWS = ["core:itad-key", "core:ggdeals-key", "core:romm-url", "core:romm-username", "core:romm-password", "core:club-name",
   "core:livetv-playlist", "core:livetv-guide"] as const;
 type CoreFlow = typeof CORE_FLOWS[number];
 
 const SECRET_OF: Partial<Record<CoreFlow, CoreSecret>> = {
-  "core:itad-key": "itad-key", "core:romm-username": "romm-username", "core:romm-password": "romm-password",
+  "core:itad-key": "itad-key", "core:ggdeals-key": "ggdeals-key", "core:romm-username": "romm-username", "core:romm-password": "romm-password",
   "core:livetv-playlist": "livetv-playlist", "core:livetv-guide": "livetv-guide",
 };
 
@@ -32,6 +32,7 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
   const secret = SECRET_OF[current];
   const titles: Record<CoreFlow, [string, string]> = {
     "core:itad-key": [t("IsThereAnyDeal API key"), t("A free key from isthereanydeal.com, under Apps. It's kept in Windows' Credential Manager. Leave it empty to remove it.")],
+    "core:ggdeals-key": [t("gg.deals API key"), t("A free key from gg.deals, on its API page once you're signed in there. It's kept in Windows' Credential Manager. Leave it empty to remove it.")],
     "core:romm-url": [t("RomM address"), t("Your RomM server, for example http://serverv3:8080")],
     "core:romm-username": [t("RomM username"), t("Kept in Windows' Credential Manager.")],
     "core:romm-password": [t("RomM password"), t("Kept in Windows' Credential Manager. Leave it empty to remove it.")],
@@ -55,5 +56,5 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
     onClose();
   };
   return <TextPrompt title={title} hint={hint} initial={current === "core:romm-url" ? eternalSettings().rommUrl : current === "core:club-name" ? eternalSettings().clubName : ""}
-    masked={current === "core:itad-key" || current === "core:romm-password"} onDone={(value) => void done(value)} />;
+    masked={current === "core:itad-key" || current === "core:ggdeals-key" || current === "core:romm-password"} onDone={(value) => void done(value)} />;
 }

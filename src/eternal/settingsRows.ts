@@ -111,9 +111,13 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");
+    const ggdeals = useCoreSecrets.getState().set.includes("ggdeals-key"); // Core 1.3.0: key-site prices
     out = [...out, ...([{ kind: "group", label: t("Prices") }, { kind: "button", id: "core-itad", label: "IsThereAnyDeal",
       detail: itad ? undefined : t("Add your free API key to see the best price for store games"),
-      value: itad ? t("Connected") : undefined, run: () => setFlow("core:itad-key") }] satisfies CoreRow[] as unknown as R[])];
+      value: itad ? t("Connected") : undefined, run: () => setFlow("core:itad-key") },
+    { kind: "button", id: "core-ggdeals", label: "gg.deals",
+      detail: ggdeals ? undefined : t("Add your free API key to see key-site prices too"),
+      value: ggdeals ? t("Connected") : undefined, run: () => setFlow("core:ggdeals-key") }] satisfies CoreRow[] as unknown as R[])];
     const clubName = eternalSettings().clubName.trim();
     out = [...out, ...([{ kind: "group", label: t("Retro Games Club") }, { kind: "button", id: "core-club-name", label: t("Your club name"),
       detail: clubName ? undefined : t("As the club's leaderboard shows it, to mark your rank and crowns. No sign-in."),
