@@ -101,6 +101,10 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     out = [...out, ...([{ kind: "group", label: t("Prices") }, { kind: "button", id: "core-itad", label: "IsThereAnyDeal",
       detail: itad ? undefined : t("Add your free API key to see the best price for store games"),
       value: itad ? t("Connected") : undefined, run: () => setFlow("core:itad-key") }] satisfies CoreRow[] as unknown as R[])];
+    const clubName = eternalSettings().clubName.trim();
+    out = [...out, ...([{ kind: "group", label: t("Retro Games Club") }, { kind: "button", id: "core-club-name", label: t("Your club name"),
+      detail: clubName ? undefined : t("As the club's leaderboard shows it, to mark your rank and crowns. No sign-in."),
+      value: clubName || undefined, run: () => setFlow("core:club-name") }] satisfies CoreRow[] as unknown as R[])];
     const linked = useServiceLinks.getState().youtubeMusic;
     insert("acc-stremio", [{ kind: "button", id: "acc-youtubeMusic", icon: "youtubeMusic", label: "YouTube Music",
       detail: linked ? undefined : t("Sign in with your account"), value: linked ? t("Connected") : undefined, run: () => setFlow("youtubeMusic") }], true);

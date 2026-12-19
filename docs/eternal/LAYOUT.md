@@ -29,8 +29,18 @@ New commands go on the `eternal` plugin in `src-tauri/src/eternal/mod.rs`, never
 
 ## New screens
 
-Aster's tabs are declared in `src/App.tsx`. When the first Eternal screen lands, add one hook there
-that appends the tabs exported from `src/eternal/`, and list it under hotspots in UPSTREAM.md.
+Aster declares its tabs in `src/aster.ts` (`BUILTIN_TABS`, their order in `tabOptions`) and shows them in
+`src/App.tsx`. Core's own tabs go through one hook in each (all listed under hotspots in UPSTREAM.md):
+
+- `src/eternal/tabs.ts`: the tab's id, label, icon and the Aster tab it follows (`ETERNAL_TABS`). The id
+  joins Aster's `BuiltinTab` type (one line in `src/types.ts`), so hiding, reordering and icons in Settings
+  work as for Aster's own tabs.
+- `src/aster.ts`: `addEternalTabs(BUILTIN_TABS)` after Aster's list, and `placeNewEternalTabs(...)` in
+  `tabOptions` (a saved order from before the tab existed puts it after the tab it follows).
+- `src/eternal/CoreViews.tsx`: the tab's view, mounted with App's own `OnDemandView`, and pages Core opens
+  over any tab (Achievements). App.tsx renders `<CoreViews />` once, after Aster's views.
+
+First used by the Club tab (1.2.0), after Emulation.
 
 ## Fork identity
 

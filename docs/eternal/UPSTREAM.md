@@ -102,6 +102,13 @@ Added in 1.1.0, each a line or two, most marked `Core:` (search for it when reso
   (registers the `eternal` plugin's commands).
 - `src-tauri/Cargo.toml`: the `Win32_Security_Credentials` feature of windows-sys (Core's secrets).
 
+Added in 1.2.0 (Club and achievements), each one line marked `Core:`:
+
+- `src/types.ts`: `EternalTab` joins `BuiltinTab` (Core's own tabs, src/eternal/tabs.ts).
+- `src/aster.ts`: `addEternalTabs(BUILTIN_TABS)` after the list, `placeNewEternalTabs(tabs, order)` in `tabOptions`.
+- `src/App.tsx`: the `CoreViews` import and `<CoreViews view active Host={OnDemandView} />` after the Discord view
+  (Core's tabs and the Achievements page, src/eternal/CoreViews.tsx).
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 

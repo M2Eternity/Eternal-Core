@@ -1,0 +1,105 @@
+/* The Achievements page and widget (src/eternal/achievements), from the approved boards of 19 Dec 2026 at
+   1920x1080 (1rem = 16px), on Core Legacy's five-tier ladder (rarity.tsx). */
+
+.core-ach-muted { color: var(--ui-ink-2); }
+.core-ach-quiet { color: var(--ui-ink-3); }
+.core-ach-strong { font-weight: 600; }
+.core-ach-ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* ---- One achievement on the ladder ---- */
+.core-ach-row {
+  position: relative; display: flex; align-items: center; gap: .8125rem; padding: .625rem .75rem .625rem 1rem; border-radius: .875rem;
+  overflow: hidden; background: var(--ui-surface-1); color: var(--ui-ink-1);
+}
+.core-ach-row.is-compact { padding: .5rem .625rem .5rem .875rem; }
+/* Ultra rare: a 1px crimson-to-gold hairline; Mastery: a 1px six-stone hairline. */
+.core-ach-row.is-ultra { border: 1px solid transparent; background: linear-gradient(var(--ui-surface-1), var(--ui-surface-1)) padding-box, linear-gradient(90deg, #E0314A, #F5C451) border-box; }
+.core-ach-row.is-mastery { border: 1px solid transparent; background: linear-gradient(var(--ui-surface-1), var(--ui-surface-1)) padding-box, var(--stones) border-box; }
+.core-ach-row.is-focused { box-shadow: var(--ui-focus-ring), 0 0 1.375rem var(--ui-accent-glow); }
+.core-ach-row.is-focused:not(.is-ultra, .is-mastery) { background: var(--ui-surface-2); }
+.core-ach-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--tier-bar); }
+.core-ach-emblem {
+  flex: none; display: grid; place-items: center; width: 3.125rem; height: 3.125rem; border-radius: .6875rem; overflow: hidden;
+  background: #1f1f23; color: var(--tier-color);
+}
+.core-ach-emblem img { width: 100%; height: 100%; object-fit: cover; }
+/* RetroAchievements hardcore: gold trim. */
+.core-ach-emblem.is-hardcore { box-shadow: inset 0 0 0 1.5px #F5C451; }
+.core-ach-text { flex: 1; min-width: 0; display: grid; gap: .25rem; }
+.core-ach-title { font-size: 1.03rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-ach-sub { font-size: .844rem; color: var(--ui-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-ach-meta { flex: none; display: flex; align-items: center; gap: .375rem; }
+.core-ach-pct { font-size: .875rem; color: var(--ui-ink-2); font-variant-numeric: tabular-nums; }
+.core-ach-line {
+  position: absolute; left: 1.625rem; bottom: .3125rem; width: var(--core-focus-line-width, 2.2rem); height: var(--core-focus-line-height, 3px);
+  border-radius: 999px; background: var(--core-focus-line, #fff);
+}
+.core-ach-pill { padding: .1875rem .5625rem; border-radius: .4375rem; font-size: .72rem; font-weight: 750; letter-spacing: .08em; white-space: nowrap; }
+.core-ach-pill.is-rare { color: #0b0b0c; background: #F5C451; }
+.core-ach-pill.is-ultra { color: #F5C451; border: 1px solid transparent; background: linear-gradient(#131315, #131315) padding-box, linear-gradient(90deg, #E0314A, #F5C451) border-box; }
+.core-ach-pill.is-mastery { color: #f4f4f1; border: 1px solid transparent; background: linear-gradient(#131315, #131315) padding-box, var(--stones) border-box; }
+.core-ach-pill.is-hardcore { color: #F5C451; border: 1px solid #F5C451; }
+.core-ach-meter { display: block; height: 4px; border-radius: 999px; background: var(--ui-surface-3); overflow: hidden; }
+.core-ach-meter > span { display: block; height: 100%; }
+
+/* ---- The page ---- */
+.core-ach-page { position: absolute; inset: 0; z-index: 20; background: var(--ui-canvas); color: var(--ui-ink-1); }
+.core-ach-main {
+  position: absolute; top: 7rem; left: var(--pad-x); right: var(--ui-gutter-end); bottom: var(--ui-hintbar-height);
+  display: flex; flex-direction: column; gap: 1.125rem; min-height: 0;
+}
+.core-ach-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1.5rem; margin-top: .25rem; }
+.core-ach-h1 { margin: 0; font-size: 3rem; font-weight: 630; letter-spacing: -.04em; line-height: 1; }
+.core-ach-intro { margin: .25rem 0 0; font-size: 1.0625rem; }
+.core-ach-chips { display: flex; gap: .5rem; }
+.core-ach-chip { padding: .25rem .625rem; border-radius: .5rem; background: var(--ui-veil-2); font-size: .8125rem; font-weight: 600; white-space: nowrap; }
+.core-ach-chip.is-on { box-shadow: 0 0 0 1.5px rgb(244 244 241 / .4); }
+.core-ach-tiers { display: flex; gap: .75rem; flex-wrap: wrap; }
+.core-ach-tier {
+  position: relative; overflow: hidden; display: flex; align-items: center; gap: .625rem; padding: .625rem 1rem; border-radius: .75rem;
+  background: var(--ui-surface-1);
+}
+.core-ach-tier-emblem { display: grid; color: var(--tier-color); }
+.core-ach-tier-count { font-size: 1.25rem; font-weight: 650; }
+.core-ach-tier > .core-ach-quiet { font-size: .844rem; }
+.core-ach-empty { margin: 1rem 0 0; font-size: 1.0625rem; }
+.core-ach-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.75rem; flex: 1; min-height: 0; }
+.core-ach-column { display: flex; flex-direction: column; gap: .5625rem; min-width: 0; overflow: hidden; padding: 4px; margin: -4px; }
+.core-ach-section { display: flex; flex-direction: column; gap: .5625rem; }
+.core-ach-section + .core-ach-section { margin-top: .5rem; }
+.core-ach-h2 { margin: 0 0 .125rem .25rem; font-size: 1.0625rem; font-weight: 650; color: var(--ui-ink-2); }
+.core-ach-none { margin: 0 0 0 .25rem; font-size: .9375rem; }
+.core-ach-covers { display: grid; gap: .875rem; }
+.core-ach-covers.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.core-ach-covers.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+.core-ach-cover { display: flex; flex-direction: column; gap: .4375rem; min-width: 0; position: relative; }
+.core-ach-cover-title { font-size: .906rem; font-weight: 650; }
+.core-ach-cover.is-mastered .core-ach-cover-title { font-size: .8125rem; font-weight: 600; }
+.core-ach-cover-count { display: flex; justify-content: space-between; font-size: .78rem; color: var(--ui-ink-3); }
+.core-ach-art {
+  position: relative; display: grid; place-items: center; overflow: hidden; border-radius: .75rem; background: linear-gradient(135deg, #1c2a3a, #08080a);
+}
+.core-ach-art.is-closest { height: 7.375rem; }
+.core-ach-art.is-mastered { height: 6.5rem; }
+.core-ach-art-img { width: 100%; height: 100%; object-fit: cover; }
+.core-ach-art-initials { font-weight: 700; font-size: 1.25rem; color: rgb(244 244 241 / .9); }
+.core-ach-stones { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
+.core-ach-cover.is-focused .core-ach-art { box-shadow: var(--ui-focus-ring), 0 0 1.375rem var(--ui-accent-glow); }
+.core-ach-cover.is-focused .core-ach-art::after {
+  content: ""; position: absolute; left: 50%; bottom: .5rem; translate: -50% 0; width: var(--core-focus-line-width, 2.2rem);
+  height: var(--core-focus-line-height, 3px); border-radius: 999px; background: var(--core-focus-line, #fff);
+}
+
+/* ---- The widget (inside a Control Center card, under its "Achievements" heading) ---- */
+.core-ach-widget { position: relative; display: flex; flex-direction: column; gap: .6875rem; height: 100%; min-height: 0; color: var(--ui-ink-1); }
+.core-ach-widget-year { align-self: flex-end; margin-top: -.25rem; font-size: .9375rem; color: var(--ui-ink-2); }
+.core-ach-widget-closest { display: grid; gap: .4375rem; }
+.core-ach-widget-line { display: flex; justify-content: space-between; gap: .75rem; font-size: .97rem; }
+.core-ach-widget-line > :first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.core-ach-widget .core-ach-meter { height: 5px; }
+.core-ach-widget-legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .844rem; margin-top: auto; }
+.core-ach-widget-legend > span { display: flex; align-items: center; gap: .375rem; }
+.core-ach-swatch { width: .625rem; height: .625rem; border-radius: 3px; }
+.core-ach-widget-dots { display: flex; gap: .5rem; align-items: center; }
+.core-ach-widget-dots > span { width: .5rem; height: .5rem; border-radius: 999px; background: rgb(244 244 241 / .4); }
+.core-ach-widget-dots > span.is-on { width: .5625rem; height: .5625rem; background: var(--ui-accent); }
