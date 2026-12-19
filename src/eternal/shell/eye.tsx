@@ -6,7 +6,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { EyeLook, EyeMood } from "../../components/AsterEye";
 import { t } from "../../i18n";
 import { CoreLetters, CoreMicro, CoreOrb, type CoreMood } from "./CoreOrb";
-import { useReducedMotionSetting } from "./marks";
+import { useCoreMarks, useReducedMotionSetting } from "./marks";
 
 /** The eye's moods in the orb's words: waits, finds, says yes or no, rests. */
 export function coreMoodOf(mood: EyeMood | undefined, look?: EyeLook): CoreMood {
@@ -28,19 +28,19 @@ export function CoreEye({ mood, look, wordmark, size, label, className = "" }: {
   dot?: string; blinking?: boolean; sounds?: boolean; softLids?: boolean;
 }) {
   const coreMood = coreMoodOf(mood, look);
-  const lean = coreMood === "focus" ? (look!.x < 0 ? "left" : "right") : undefined;
   if (mood === "hidden") return <span className={`aster-eye ${className}`.trim()} aria-hidden="true"
     style={{ "--aster-eye-size": size, display: "inline-block", height: "var(--aster-eye-size, 1em)", aspectRatio: "218 / 204" } as CSSProperties} />;
   if (wordmark) return <span className={`aster-eye is-wordmark core-wordmark ${className}`.trim()} role={label ? "img" : undefined}
     aria-label={label} aria-hidden={label ? undefined : true} style={{ "--core-orb-size": size } as CSSProperties}>
-    <CoreOrb mood={coreMood} lean={lean} />
+    <CoreOrb mood={coreMood} />
     <CoreLetters />
   </span>;
-  return <CoreOrb mood={coreMood} lean={lean} label={label} className={`aster-eye ${className}`.trim()}
+  return <CoreOrb mood={coreMood} label={label} className={`aster-eye ${className}`.trim()}
     style={size ? { "--aster-eye-size": size } as CSSProperties : undefined} />;
 }
 
-/** AsterLoader's stand-in: the orb in its Loading mood (the light running round the ring). */
+/** AsterLoader's stand-in: the orb in its Loading mood (the light running round the ring); a full page's
+ *  loader is the keyhole (1.3.0). */
 export function CoreLoader({ variant = "inline", caption, label, decorative = false, size, micro, delay, className = "" }: {
   variant?: "inline" | "block" | "page"; caption?: ReactNode; label?: string; decorative?: boolean; size?: string;
   micro?: boolean; delay?: number; className?: string;
@@ -51,7 +51,8 @@ export function CoreLoader({ variant = "inline", caption, label, decorative = fa
   const a11y = decorative ? { "aria-hidden": true as const }
     : { role: "status", "aria-label": caption ? label : label ?? t("Loading…") };
   return <span className={`aster-loader is-${variant}${small ? " is-micro" : ""} ${className}`.trim()} style={style} {...a11y}>
-    {small ? <CoreMicro className="aster-loader-eye" /> : <CoreOrb mood="loading" className="aster-loader-eye" />}
+    {small ? <CoreMicro className="aster-loader-eye" />
+      : <CoreOrb mood="loading" form={variant === "page" ? "keyhole" : undefined} className="aster-loader-eye" />}
     {caption && <span className="aster-loader-caption">{caption}</span>}
   </span>;
 }
@@ -66,7 +67,7 @@ function useShownAfter(delay: number) {
   return shown;
 }
 
-/** AsterSearching's stand-in: the orb's Searching beam. */
+/** AsterSearching's stand-in: the keyhole's Searching beam. */
 export function CoreSearching({ caption, size, delay = 200, className = "" }: {
   caption?: ReactNode; size?: string; delay?: number; className?: string;
 }) {
@@ -76,7 +77,7 @@ export function CoreSearching({ caption, size, delay = 200, className = "" }: {
   return <motion.span className={`aster-searching core-searching ${className}`.trim()} role="status"
     aria-label={typeof caption === "string" ? caption : t("Searching…")} style={style}
     initial={{ opacity: 0, scale: .9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: .96 }} transition={{ duration: .22 }}>
-    <CoreOrb mood="searching" />
+    <CoreOrb mood="searching" form="keyhole" />
     {caption && <span className="aster-searching-caption">{caption}</span>}
   </motion.span>;
 }
@@ -95,17 +96,23 @@ export function CoreListening({ size = "6.5rem", delay = 200, label, className =
 }
 
 /**
- * AsterIntro's stand-in at startup: Boot and wake (frame, heart, the beam falling from the heart, ring),
- * then CORE comes in beside the orb, in Aster's own timing (it ends before INTRO_DURATION).
+ * AsterIntro's stand-in at startup: Boot and wake (the keyhole: frame, heart, the beam rebuilt, ring), then CORE
+ * comes in beside it, in Aster's own timing (it ends before INTRO_DURATION). Diving into Home: the keyhole draws
+ * its stem in and becomes the orb.
  */
 export function CoreIntro({ label, diving = false }: { label?: string; diving?: boolean; variant?: string; silent?: boolean }) {
   const reduced = useReducedMotionSetting();
   const ease = [0.22, 0.61, 0.36, 1] as const;
   return <div className="aster-intro core-intro" role="img" aria-label={label ?? "Core"}>
-    <CoreOrb mood={diving ? "focus" : "boot"} lean={diving ? "right" : undefined} className="core-intro-orb" />
+    <CoreOrb mood={diving ? "focus" : "boot"} form={diving ? "orb" : "keyhole"} box="keyhole" className="core-intro-orb" />
     <motion.span className="core-intro-letters" initial={reduced ? false : { opacity: 0, x: "-10%" }} animate={{ opacity: 1, x: "0%" }}
       transition={{ duration: .7, ease, delay: 1.6 }}>
       <CoreLetters />
     </motion.span>
   </div>;
+}
+
+/** The update screen (1.3.0): the keyhole, its beam running down the stem while Core updates. Nothing in Aster mode. */
+export function CoreUpdateMark() {
+  return useCoreMarks() ? <CoreOrb mood="searching" form="keyhole" className="core-update-mark" /> : null;
 }

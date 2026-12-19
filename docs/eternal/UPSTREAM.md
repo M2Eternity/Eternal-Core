@@ -178,6 +178,12 @@ Added in 1.2.0 (Stremio and RomM), each marked `Core:`:
 - `src/views/Details.tsx`: `rommPageActions` at the top of `actionsFor` and `useRommInstall` beside `install`.
 - `src/components/LibraryViewPanel.tsx`: `useCoreRommViewRows` adds "Games on your RomM server" under Show.
 
+Added in 1.3.0 for the shell (the round orb, the Moon, the beam), each one line marked `Core:`:
+
+- `src/input.ts`: `coreNavigated(action, repeat)` after a screen has taken a move in `dispatch` (the Moon and its
+  comet touches, src/eternal/shell/moon.ts).
+- `src/components/Update.tsx`: `<CoreUpdateMark />` above "Updating" (the keyhole and its beam; nothing in Aster mode).
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 

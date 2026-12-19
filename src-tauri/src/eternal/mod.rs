@@ -30,6 +30,7 @@ pub mod wiimote;
 pub mod steam_tools;
 pub mod lossless;
 pub mod amd_driver;
+pub mod hold;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -264,6 +265,12 @@ async fn amd_driver_info() -> Option<amd_driver::Driver> {
 #[tauri::command]
 async fn amd_software_open() -> Result<(), String> { amd_driver::open_software() }
 
+/// The program whose window is in front when Core's animations should rest (a tracked game), or None.
+#[tauri::command]
+async fn animation_hold() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(hold::game_in_front).await.unwrap_or(None)
+}
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -275,6 +282,7 @@ pub fn init() -> TauriPlugin<Wry> {
             wiimote_enable, wiimote_status, steam_tools_state, steam_remote_control_set, steam_restart, steam_blacklist_set,
             lossless_state, lossless_toggle, lossless_forget, amd_driver_info, amd_software_open,
             romm_games, romm_install, romm_installs, romm_cancel, romm_clear_finished,
-            livetv_load, livetv_programmes, livetv_find])
+            livetv_load, livetv_programmes, livetv_find,
+            animation_hold])
         .build()
 }

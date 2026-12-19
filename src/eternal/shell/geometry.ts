@@ -68,3 +68,48 @@ export const CRIMSON_DEEP = "#4A1120";
 export const CRIMSON_SEGMENT = "#6E1526";
 export const PLATINUM = "#DCE4EE";
 export const JARVIS_CYAN = "#3FD0E0";
+
+// ---- The round orb (Core 1.3.0): core-orb-hero.svg as tuned for the morph (signed off 19 Dec 2026: ring tube
+// 7.5 → 10, the gap round it 14 → 16.5, ball 10.5 → 12). Its heart is the keyhole's heart, scaled 1.32, at
+// (128, 128). The keyhole is drawn 30 units lower in the same box, so the two hearts fall on the same spot.
+
+/** How far the keyhole is moved down so its heart (128, 98) sits on the orb's (128, 128). */
+export const KEYHOLE_SHIFT = 30;
+export const ORB = {
+  cx: 128, cy: 128,
+  /** The platinum bezel round the heart. */
+  bezel: { r: 70, width: 13.5 },
+  /** The back half of the ring hides behind this disc. */
+  backMask: 79.25,
+  ring: { cx: 128, cy: 146, rx: 110, ry: 34, rotate: -19.5, width: 10, gap: 16.5 },
+  ball: { cx: 231.69, cy: 109.28, r: 12, gap: 16.5 },
+  heartScale: 1.32,
+};
+/** The ring's back (upper) and front (lower) halves, drawn in the ring's own rotated frame. */
+export const ORB_RING_BACK = "M 18 146 A 110 34 0 0 1 238 146";
+export const ORB_RING_FRONT = "M 238 146 A 110 34 0 0 1 18 146";
+
+/** A point on the ring's centre line; 0° is the right end, 90° the front (lowest), 180° the left end. */
+export function orbRingPoint(degrees: number) {
+  const tilt = ORB.ring.rotate * Math.PI / 180;
+  const t = degrees * Math.PI / 180;
+  const { cx, cy, rx, ry } = ORB.ring;
+  return {
+    x: cx + rx * Math.cos(t) * Math.cos(tilt) - ry * Math.sin(t) * Math.sin(tilt),
+    y: cy + rx * Math.cos(t) * Math.sin(tilt) + ry * Math.sin(t) * Math.cos(tilt),
+  };
+}
+
+/** The keyhole's world, in the shared box (moved down with the keyhole). */
+export const KEYHOLE_WORLD = { cx: WORLD.cx, cy: WORLD.cy + KEYHOLE_SHIFT, r: WORLD.r };
+
+/** The beam rebuilt (1.3.0): from the heart (98 in the keyhole's own units) to the stem's tip (214). */
+export const BEAM = { top: 98, tip: 214 };
+
+/** Jarvis's ringless mark (mark-v-final jarvis-orb-alone.svg): bezel and five bars. */
+export const JARVIS_ALONE = {
+  bezel: { r: 83, width: 14.75 },
+  scale: 1.57,
+  bars: [[-27.9, -8, 16], [-15.9, -18, 36], [-3.9, -26, 52], [8.1, -18, 36], [20.1, -8, 16]] as const,
+  barWidth: 7.8,
+};

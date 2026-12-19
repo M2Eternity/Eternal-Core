@@ -3,6 +3,7 @@ import { useSurfaceSuspended } from "./surface";
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { keepSoundAwake, pointerFeedback, prepareControlFeedback, setCueHook, sound, soundRevision } from "./sound";
 import { showPointerRipple } from "./pointerRipple";
+import { coreNavigated } from "./eternal/shell/moon"; // Core
 import { homeIntroPlaying } from "./homeIntro";
 import { focusedLevel, horizontalRepeater, type HorizontalMove } from "./rightStick";
 import { lean } from "./coverLife";
@@ -240,6 +241,7 @@ export function dispatch(action: Action, repeat = false, origin: InputOrigin = "
         }
         // A screen that answers "silent" and plays its own sound is felt too; one that stays quiet is not.
         if (r !== "silent" || heard.cue !== undefined) sendHaptic(heard.cue ?? HAPTIC_CUES[action]);
+        coreNavigated(action, repeat); // Core: the Moon follows the move (src/eternal/shell/moon.ts)
       }
       return e;
     }
