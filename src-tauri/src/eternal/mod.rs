@@ -16,6 +16,9 @@ pub mod direct_download;
 pub mod store_window;
 pub mod vault;
 pub mod wishlist;
+pub mod performance;
+pub mod mixer;
+pub mod tools;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -106,11 +109,43 @@ fn direct_download_action(id: String, action: String) -> Result<(), String> {
     direct_download::act(&id, &action)
 }
 
+/// Video memory in use and on the card, for the Performance widget.
+#[tauri::command]
+async fn performance_video_memory() -> performance::VideoMemory {
+    tauri::async_runtime::spawn_blocking(performance::video_memory).await.unwrap_or_default()
+}
+
+/// The apps playing on the current output, for the Audio widget's mixer.
+#[tauri::command]
+async fn mixer_apps() -> Result<Vec<mixer::MixerApp>, String> {
+    tauri::async_runtime::spawn_blocking(mixer::apps).await.map_err(|_| "The mixer isn't available".to_owned())?
+}
+
+#[tauri::command]
+async fn mixer_set(pids: Vec<u32>, level: u8) -> Result<(), String> {
+    if pids.is_empty() || pids.len() > 64 || level > 100 { return Err("The mixer isn't available".into()); }
+    tauri::async_runtime::spawn_blocking(move || mixer::set_level(&pids, level)).await
+        .map_err(|_| "The mixer isn't available".to_owned())?
+}
+
+/// Opens one of the Tools widget's system tools, by id.
+#[tauri::command]
+async fn tool_open(app: AppHandle, tool: String) -> Result<(), String> {
+    tools::open(app, &tool).await
+}
+
+/// Which of the given system tools this PC has.
+#[tauri::command]
+fn tools_installed(tools: Vec<String>) -> Vec<String> {
+    tools.into_iter().take(16).filter(|tool| tools::installed(tool)).collect()
+}
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
             steam_wishlist, steam_store_open, itad_prices, secret_set, secret_status,
             romm_platforms, romm_download, romm_progress, romm_folder,
-            direct_download_add, direct_download_jobs, direct_download_action])
+            direct_download_add, direct_download_jobs, direct_download_action,
+            performance_video_memory, mixer_apps, mixer_set, tool_open, tools_installed])
         .build()
 }
