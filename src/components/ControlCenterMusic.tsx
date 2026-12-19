@@ -26,6 +26,7 @@ import { VolumeSlider } from "./VolumeSlider";
 import "./control-center-music.css";
 import { SPOTIFY_HIDDEN } from "../eternal/services"; // Core
 import { youtubeMusicPlayer, youtubeMusicQueue, type YouTubeMusicPlayer } from "../youtubeMusic"; // Core
+import { openYouTubeMusicSource } from "../eternal/music/source"; // Core
 
 // The widget plays local music and Spotify.
 // Core (Vonn, 19 Dec): local music and YouTube Music; Spotify is hidden in Core. YouTube Music plays
@@ -161,14 +162,15 @@ function useWidgetSource() {
   const hasFolder = useStore((state) => musicFolders(state.settings?.aster).some((folder) => folder.path.trim().length > 0));
   const spotifyLinked = useServiceLinks((links) => links.spotifyWeb || links.spotifyProfile || links.spotifyConnect);
   const youtubeLinked = useServiceLinks((links) => links.youtubeMusic); // Core
-  const connected = sources.filter(({ id }) => id === "local" ? hasFolder : id === "youtubeMusic" ? youtubeLinked : spotifyLinked);
+  // Core 1.3.0: YouTube Music is always a source; signed out, the widget shows its sign-in line.
+  const connected = sources.filter(({ id }) => id === "local" ? hasFolder : id === "youtubeMusic" ? true : spotifyLinked);
   const [chosen, setSource] = useState<Source>(storedSource);
   const source: Source = connected.some(({ id }) => id === chosen) ? chosen : connected[0]?.id ?? "local";
   const choose = (next: Source) => {
     setSource(next);
     try { localStorage.setItem(storageKey, next); } catch {}
   };
-  return { connected, source, choose };
+  return { connected, source, choose, youtubeLinked };
 }
 
 /* The card on the dashboard holds the player; the expanded widget is the library alone, and B
@@ -188,10 +190,12 @@ function MusicLibraryPage({ active, priority, back, leave }: { active: boolean; 
   leave?: (action: () => void, restore?: boolean, showMain?: boolean) => void }) {
   const present = useIsPresent();
   const { connected, source, choose } = useWidgetSource();
-  // Core: YouTube Music's library is its own tab, so the expanded widget opens that tab.
+  // Core: YouTube Music's library is the Music tab's YouTube Music source, so the expanded widget opens it
+  // (signed out, straight into the sign-in).
   const youtube = source === "youtubeMusic";
+  const youtubeSignedIn = useServiceLinks((links) => links.youtubeMusic);
   useEffect(() => {
-    if (youtube && present) leave?.(() => useStore.setState({ view: "youtubeMusic", detailsId: null }), false, true);
+    if (youtube && present) leave?.(() => openYouTubeMusicSource(!youtubeSignedIn), false, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [youtube]);
   const library = connected.filter((entry): entry is MusicSourceEntry => entry.id !== "youtubeMusic");
@@ -201,7 +205,8 @@ function MusicLibraryPage({ active, priority, back, leave }: { active: boolean; 
 
 function MusicWidgetPlayer({ active, priority, expand }: { active: boolean; priority: number; expand?: () => void }) {
   const present = useIsPresent();
-  const { connected, source, choose } = useWidgetSource();
+  const { connected, source, choose, youtubeLinked } = useWidgetSource();
+  const youtubeSignIn = source === "youtubeMusic" && !youtubeLinked; // Core
   const [editing, setEditing] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
   const [remoteQueue, setRemoteQueue] = useState<MusicQueueSnapshot | null>();
@@ -399,7 +404,7 @@ function MusicWidgetPlayer({ active, priority, expand }: { active: boolean; prio
     {connected.length > 1 && <div className="cc-music-sources" aria-label={t("Music sources")} role="group">
       {connected.map(({ id, icon, label }) => <button key={id} type="button" className="cc-music-source"
         data-cc-widget-control={`source-${id}`} aria-pressed={source === id} aria-label={t(label)} onClick={() => selectSource(id)}>
-        <AsterIcon name={icon} />
+        <AsterIcon name={icon} /><span className="core-music-source-label">{t(id === "local" ? "On this PC" : label)}</span>{/* Core */}
       </button>)}
     </div>}
     <div className="cc-music-now">
@@ -407,7 +412,9 @@ function MusicWidgetPlayer({ active, priority, expand }: { active: boolean; prio
         <strong>{playback.title}</strong>
         {playback.artist && <span>{playback.artist}</span>}
         {playback.album && <span className="cc-music-album">{playback.album}</span>}
-      </div> : <button type="button" className="cc-music-choose" data-cc-widget-control="choose" onClick={expand}>
+      </div> : youtubeSignIn ? <button type="button" className="cc-music-choose core-music-signin" data-cc-widget-control="choose" onClick={expand}>
+        {t("Sign in to YouTube Music")}{/* Core: opens the Music tab's sign-in */}
+      </button> : <button type="button" className="cc-music-choose" data-cc-widget-control="choose" onClick={expand}>
         {t("Choose a track")}
       </button>}
     </div>

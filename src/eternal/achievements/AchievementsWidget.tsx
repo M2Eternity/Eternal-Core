@@ -46,6 +46,7 @@ export function AchievementsWidget({ active, expand }: { active: boolean; expand
   const empty = !latest && !closest && !mastered;
   return <div className="core-ach-widget">
     {summary.thisYear > 0 && <span className="core-ach-widget-year">{t("{n} in {year}", { n: summary.thisYear.toLocaleString(locale()), year: new Date().getFullYear() })}</span>}
+    <div className="core-ach-widget-body">
     {empty ? <p className="core-ach-quiet">{t("No achievements to show yet")}</p> : <>
       {page === 0 && <>
         {latest && <TierRow compact tier={latest.tier} title={latest.name} sub={[latest.game.name, whenText(latest.unlockedAt)].filter(Boolean).join(" · ")}
@@ -64,6 +65,7 @@ export function AchievementsWidget({ active, expand }: { active: boolean; expand
       {page === 2 && (mastered ? <TierRow compact tier="mastery" title={mastered.game.name} sub={t("All {n}", { n: mastered.total })} />
         : <p className="core-ach-quiet">{t("No game at 100% yet")}</p>)}
     </>}
+    </div>
     <div className="core-ach-widget-legend">
       {legend.map(({ tier, label }) => <span key={tier}><span className="core-ach-swatch" style={{ background: TIERS[tier].swatch } as CSSProperties} />{label}</span>)}
     </div>

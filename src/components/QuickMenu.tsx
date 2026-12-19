@@ -34,6 +34,7 @@ import { CORE_WIDGETS } from "../eternal/controlCenter/ids"; // Core: Core's own
 import { PinnedPerformance, usePerformanceHints } from "../eternal/controlCenter/performance"; // Core
 
 import { LOSSLESS_ICON, useLosslessQuickItem } from "../eternal/lossless/lossless"; // Core: Lossless Scaling
+import { useCorePowerButton } from "../eternal/controlCenter/power"; // Core: press sleeps, hold powers off
 
 interface Item {
   id: string;
@@ -395,6 +396,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   const at = draftOrder ? "widgets" : zone === "widgets" && widgets.length
       ? zone : "actions";
   const pagedWidget = (id: WidgetId | undefined) => id === "news" || id === "activity"; // Core
+  const corePower = useCorePowerButton(!widget && at === "actions" && items[i]?.id === "shutdown" && centerPresent, CENTER_PRIORITY + 1, (run) => leave(run)); // Core
   const enteredHere = !!focusedWidget && entered === focusedWidget && at === "widgets" && !draftOrder && !widget; // Core
   useEffect(() => { // Core: moving to another card, a page, the reorder mode or an opened widget leaves the widget
     if (entered && (entered !== focusedWidget || at !== "widgets" || draftOrder || widget)) setEntered(null);
@@ -417,7 +419,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
       title: mode.active ? "Switch to Desktop Mode" : "Switch to Gaming Mode",
       text: "Press {button} twice to switch modes.", button: "a" });
     steps.push({ target: "cc-shutdown", above: true, title: "Power off",
-      text: "Restart or shut down your PC here. Confirm your choice twice." });
+      text: corePower.on ? "Press to sleep. Hold to power off." : "Restart or shut down your PC here. Confirm your choice twice." }); // Core
     if (canQuit) steps.push({ target: "cc-quit", above: true, title: "Quit Aster",
       text: "Close Aster and keep using Windows." });
   }
@@ -507,6 +509,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   }, [at, currentPage, draftOrder, focusedWidget, wi, widget, paging, widgetFocus?.id]);
 
   const activate = (item: (typeof items)[number]) => {
+    if (item.id === "shutdown" && corePower.on) { corePower.click(); return; } // Core: a press sleeps, holding A powers off
     if (item.confirm && armed !== item.id) { setArmed(item.id); return; }
     if (closeYoutube && item.id === "close") {
       item.run();
@@ -712,7 +715,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     ...(enteredHere ? enteredHints : cardHasControls ? cardHints
       : focusedWidget === "weather" || focusedWidget === "notifications" ? widgetControlHints.slice(1)
       : [["a", "Expand"], ["b", "Close"]] as Hint[]),
-  ] : [...pageHints, ["a", armed ? "Confirm" : "Select"], ["b", "Close"]];
+  ] : items[i]?.id === "shutdown" && corePower.on ? [...pageHints, ["a", "Sleep"], ["a", "Hold to power off"], ["b", "Close"]] // Core
+    : [...pageHints, ["a", armed ? "Confirm" : "Select"], ["b", "Close"]];
   const hintReserve: Hint[][] = [
     [...pageHints, ...(enabledWidgets.includes("audio") ? [pinnedHint] : []), ...widgetsHint, ...widgetControlHints],
     editorHints, browseHints,
@@ -824,12 +828,14 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
           <div className="cc-control-band">
             {!widget && <div className="cc-row">
               {items.map((item, n) => <button type="button" key={item.id} data-guide-target={"cc-" + item.id}
-                className={`cc-item ${!widget && at === "actions" && n === i ? "is-focused" : ""} ${item.danger ? "danger" : ""} ${armed === item.id ? "is-armed" : ""}`}
-                aria-label={item.label}
+                className={`cc-item ${!widget && at === "actions" && n === i ? "is-focused" : ""} ${item.danger ? "danger" : ""} ${armed === item.id ? "is-armed" : ""}${item.id === "shutdown" && corePower.holding ? " core-power-holding" : ""}`}
+                aria-label={item.id === "shutdown" && corePower.on ? corePower.tooltip : item.label}
+                {...(item.id === "shutdown" && corePower.on ? corePower.pointer : {})}
                 onFocus={() => { setIndex(n); setZone("actions"); }}
                 onClick={() => { setWidget(null); setZone("actions"); setIndex(n); activate(item); }}>
                 <span className="cc-icon">{item.mode ? <ModeIcon mode={item.mode} /> : <Icon id={item.icon ?? item.id} />}</span>
-                <span className="cc-action-tooltip" aria-hidden="true">{armed === item.id ? t("Press A again") : item.label}</span>
+                <span className="cc-action-tooltip" aria-hidden="true">{item.id === "shutdown" && corePower.on ? corePower.tooltip : armed === item.id ? t("Press A again") : item.label}</span>
+                {item.id === "shutdown" && corePower.on && corePower.ring}
               </button>)}
             </div>}
             <HintBar singleLine reserve={widget ? undefined : hintReserve} />

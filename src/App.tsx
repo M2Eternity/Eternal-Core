@@ -85,7 +85,7 @@ import { CoreViews } from "./eternal/CoreViews"; // Core: Core's own tabs and pa
 
 /** One minute, the shortest choice in Settings › Show the screensaver after (Andrea, 9 Dec). */
 const AMBIENT_AFTER = 60_000;
-const LocalMusicTab = lazy(() => import("./views/LocalMusicBigPicture").then((module) => ({ default: module.LocalMusicBigPicture })));
+const LocalMusicTab = lazy(() => import("./eternal/music/CoreMusicTab").then((module) => ({ default: module.CoreMusicTab }))); // Core: local music and YouTube Music
 const SpotifyTab = lazy(() => import("./views/MediaTab").then((module) => ({ default: module.SpotifyTab })));
 const YouTubeMusicTab = lazy(() => import("./views/YouTubeMusicTab").then((module) => ({ default: module.YouTubeMusicTab })));
 const StreamingTab = lazy(() => import("./views/StreamingTab").then((module) => ({ default: module.StreamingTab })));
@@ -111,7 +111,7 @@ const WARM_START_MS = 1500;
 const WARM_QUIET_MS = 1200;
 const WARM_GAP_MS = 350;
 const WARM_CODE: Partial<Record<string, () => Promise<unknown>>> = {
-  music: () => import("./views/LocalMusicBigPicture"),
+  music: () => import("./eternal/music/CoreMusicTab"), // Core
   spotify: () => import("./views/MediaTab"),
   youtubeMusic: () => import("./views/YouTubeMusicTab"),
   streaming: () => import("./views/StreamingTab"),

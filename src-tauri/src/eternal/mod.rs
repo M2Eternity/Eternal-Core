@@ -30,6 +30,7 @@ pub mod wiimote;
 pub mod steam_tools;
 pub mod lossless;
 pub mod amd_driver;
+pub mod power;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -178,6 +179,24 @@ async fn mixer_set(pids: Vec<u32>, level: u8) -> Result<(), String> {
         .map_err(|_| "The mixer isn't available".to_owned())?
 }
 
+/// The default microphone's mute and the apps using it, for the Microphone menu (1.3.0).
+#[tauri::command]
+async fn mic_state() -> mixer::MicState {
+    tauri::async_runtime::spawn_blocking(mixer::mic_state).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn mic_mute(muted: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || mixer::set_mic_muted(muted)).await
+        .map_err(|_| "Could not change the microphone".to_owned())?
+}
+
+/// Puts the PC to sleep: the power button's press (1.3.0). Settings are saved first by the caller.
+#[tauri::command]
+async fn power_sleep() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(power::sleep).await.map_err(|_| "Could not put the PC to sleep".to_owned())?
+}
+
 /// Opens one of the Tools widget's system tools, by id.
 #[tauri::command]
 async fn tool_open(app: AppHandle, tool: String) -> Result<(), String> {
@@ -275,6 +294,7 @@ pub fn init() -> TauriPlugin<Wry> {
             wiimote_enable, wiimote_status, steam_tools_state, steam_remote_control_set, steam_restart, steam_blacklist_set,
             lossless_state, lossless_toggle, lossless_forget, amd_driver_info, amd_software_open,
             romm_games, romm_install, romm_installs, romm_cancel, romm_clear_finished,
-            livetv_load, livetv_programmes, livetv_find])
+            livetv_load, livetv_programmes, livetv_find,
+            mic_state, mic_mute, power_sleep])
         .build()
 }

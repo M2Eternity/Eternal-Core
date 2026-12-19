@@ -3,6 +3,9 @@
 // everything Aster's activity transfers track) pinned at the top; below them game updates and notices mixed,
 // newest first. Update rows show only the update icon; Y updates them all (in the footer hints).
 // Aster's panel (components/Activities.tsx) comes back with Aster mode.
+// 1.3.0 (Activities.dc.html): a panel down the left side, under the logo, from the top bar to the hints, so
+// nothing hangs over the page. X clears the notice it's on; holding X clears every notice, with a crimson
+// ring filling (hold.tsx). Downloads and updates stay: they leave by themselves.
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -13,7 +16,7 @@ import { ActivityArt, ActivityTitle, FlyingActivity, LAUNCHER_HINT, type Flight 
 import { ActionConfirmation } from "../../components/ActionConfirmation";
 import { AsterIcon } from "../../components/AsterIcon";
 import { AsterProgress } from "../../components/AsterProgress";
-import { SourceIcon } from "../../components/Glyph";
+import { Glyph, SourceIcon } from "../../components/Glyph";
 import { useHints, type Hint } from "../../components/Hints";
 import { Img } from "../../components/Img";
 import { NoticeIcon } from "../../components/NotificationHistory";
@@ -21,18 +24,23 @@ import { SetupScroll } from "../../components/SetupScroll";
 import { useScrollFocus } from "../../hooks";
 import { errorText, language, t } from "../../i18n";
 import { Layer, useInput } from "../../input";
-import { noticeCategoryText, noticeText, useNotifications, type Notice } from "../../notifications";
+import { clearNotificationHistory, noticeCategoryText, noticeText, removeNotification, useNotifications, type Notice } from "../../notifications";
 import { sound } from "../../sound";
 import { gameById, openGameDetails, startSteamUpdates, startStoreUpdate, toast, useStore } from "../../store";
 import { useStoreUpdates, type StoreUpdate } from "../../storeUpdates";
 import { SOURCE_NAME, speedText } from "../../util";
 import { useCoreActivitiesToggle } from "./CoreBrand";
-import { agoText, collapseNotices } from "./notices";
+import { HoldRing, usePressHold } from "../hold";
+import { agoText, collapseNotices, coreKeptNotice } from "./notices";
 import "./core-activities.css";
 
 const priority = Layer.overlay + 2;
 const ease = [0.2, 0.78, 0.26, 1] as const;
 const NOTICE_LIMIT = 40;
+/** Holding X this long clears every notice. */
+const CLEAR_ALL_MS = 1200;
+/** Notices that stand for an update (Core's own, the Steam client, the Radeon driver): holding X keeps them. */
+const updateNotice = (notice: Notice) => notice.media?.open === "aster-update" || coreKeptNotice(notice);
 const stateLabels = {
   queued: "Queued", running: "In progress", processing: "In progress", paused: "Paused", stopping: "Canceling…",
 };
@@ -40,7 +48,7 @@ const stateLabels = {
 type Entry =
   | { kind: "activity"; id: string; row: ActivityRow }
   | { kind: "update"; id: string; game: StoreUpdate; at: number }
-  | { kind: "notice"; id: string; notice: Notice; count: number; at: number };
+  | { kind: "notice"; id: string; notice: Notice; count: number; ids: string[]; at: number };
 type Timed = Extract<Entry, { at: number }>;
 
 // When each update was first seen: the list orders updates and notices by time, and Aster keeps none for updates.
@@ -151,7 +159,7 @@ export function CoreActivities({ active }: { active: boolean }) {
   const mixed: Timed[] = [
     ...waiting.map((game): Timed => ({ kind: "update", id: `update:${game.id}`, game, at: seen[game.id] ?? Date.now() })),
     ...collapseNotices(history.slice(0, NOTICE_LIMIT * 2)).slice(0, NOTICE_LIMIT)
-      .map(({ notice, count }): Timed => ({ kind: "notice", id: `notice:${notice.id}`, notice, count, at: notice.at })),
+      .map(({ notice, count, ids }): Timed => ({ kind: "notice", id: `notice:${notice.id}`, notice, count, ids, at: notice.at })),
   ].sort((a, b) => b.at - a.at);
   const pinned: Entry[] = rows.map((row) => ({ kind: "activity", id: row.id, row }));
   const entries = [...pinned, ...mixed];
@@ -200,17 +208,23 @@ export function CoreActivities({ active }: { active: boolean }) {
     if (confirmation && !pending) setConfirmation(undefined);
   }, [confirmation, pending]);
 
-  // The panel hangs from the logo.
+  // The panel runs down the left side: from under the top bar (and its logo) to just above the hints.
+  // Measured, so a bigger logo or top bar moves it with them.
   useLayoutEffect(() => {
     if (!opened) return;
     const place = () => {
-      const logo = document.querySelector<HTMLElement>(".topbar .core-brand");
       const box = panel.current;
-      if (!logo || !box) return;
-      const rect = logo.getBoundingClientRect();
-      box.style.setProperty("--core-activity-left", `${Math.max(8, rect.left - rect.width * .45)}px`);
-      box.style.setProperty("--core-activity-top", `${rect.bottom + rect.height * .1}px`);
-      box.style.setProperty("--core-activity-beak", `${rect.left + rect.width / 2 - Math.max(8, rect.left - rect.width * .45)}px`);
+      if (!box) return;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const logo = document.querySelector<HTMLElement>(".topbar .core-brand")?.getBoundingClientRect();
+      const bar = document.querySelector<HTMLElement>(".topbar")?.getBoundingClientRect();
+      const hints = [...document.querySelectorAll<HTMLElement>(".hintbar")].map((line) => line.getBoundingClientRect())
+        .filter((rect) => rect.height > 0 && rect.top > window.innerHeight / 2).sort((a, b) => a.top - b.top)[0];
+      const top = Math.max(bar?.bottom ?? 0, logo?.bottom ?? 0) || 7 * rem;
+      const bottom = hints ? window.innerHeight - hints.top + 1.375 * rem : 6.875 * rem;
+      box.style.setProperty("--core-activity-left", `${Math.max(8, (logo?.left ?? 6.5 * rem) - 2 * rem)}px`);
+      box.style.setProperty("--core-activity-top", `${top}px`);
+      box.style.setProperty("--core-activity-bottom", `${Math.max(8, bottom)}px`);
     };
     place();
     window.addEventListener("resize", place);
@@ -259,6 +273,22 @@ export function CoreActivities({ active }: { active: boolean }) {
     actionable.filter((game) => game.source !== "steam").forEach(startStoreUpdate);
     return "silent" as const;
   };
+  const notices = mixed.filter((entry): entry is Extract<Timed, { kind: "notice" }> => entry.kind === "notice");
+  const clearable = notices.filter((entry) => !updateNotice(entry.notice));
+  const clearSelected = () => {
+    if (selected?.kind === "activity" && canCancel) { setConfirmation(selected.id); return; }
+    if (selected?.kind !== "notice") { sound.edge(); return; }
+    sound.erase();
+    selected.ids.forEach(removeNotification);
+  };
+  const clearAll = () => {
+    if (!clearable.length) { sound.edge(); return; }
+    sound.success();
+    if (clearable.length === notices.length && history.every((notice) => !updateNotice(notice))) clearNotificationHistory();
+    else history.filter((notice) => !updateNotice(notice)).forEach((notice) => removeNotification(notice.id));
+  };
+  const hold = usePressHold({ action: "x", ms: CLEAR_ALL_MS, onTap: clearSelected, onDone: clearAll });
+  useEffect(() => { if (!opened || !active || confirmation) hold.cancel(); }, [opened, active, confirmation]); // eslint-disable-line react-hooks/exhaustive-deps
   const opensNotice = (notice: Notice) => notice.media?.open === "aster-update" || !!(notice.media?.gameId && gameById(notice.media.gameId));
   const activate = (entry: Entry) => {
     if (entry.kind === "update") {
@@ -286,8 +316,9 @@ export function CoreActivities({ active }: { active: boolean }) {
     if (!repeat) toggle();
     return "silent";
   }, Layer.overlay - 1, active && hasItems && !opened, undefined, undefined, true);
-  useInput((action, repeat) => {
+  useInput((action, repeat, phase, origin, key) => {
     if (confirmation) return false;
+    if (action === "x") return hold.handle(repeat, phase, origin, key);
     if (!repeat && (action === "r3" || action === "b" || action === "view")) { close(); return "silent"; }
     if (action === "up" || action === "down") {
       const next = entries[selectedIndex + (action === "up" ? -1 : 1)];
@@ -297,15 +328,16 @@ export function CoreActivities({ active }: { active: boolean }) {
     }
     if (action === "a" && !repeat && selected) return activate(selected);
     if (action === "y" && !repeat) return updateAll();
-    if (action === "x" && !repeat && canCancel) { setConfirmation(selectedActivity.id); return; }
     return "silent";
-  }, priority, opened && active);
+  }, priority, opened && active, hold.holdRepeat);
   const hints: Hint[] = [];
   if (selectedActivity?.resume) hints.push(["a", "Resume"]);
   else if (selectedActivity) hints.push(["a", "Open"]);
   else if (selected?.kind === "update" && selected.game.actionable) hints.push(["a", "Update"]);
   else if (selected?.kind === "notice" && opensNotice(selected.notice)) hints.push(["a", "Open"]);
   if (canCancel) hints.push(["x", "Cancel activity"]);
+  else if (selected?.kind === "notice") hints.push(["x", "Clear"]);
+  if (clearable.length) hints.push(["x", "Hold to clear all"]);
   if (actionable.length) hints.push(["y", "Update all"]);
   hints.push(["b", "Close"]);
   useHints(hints, priority, opened && active && !confirmation);
@@ -315,14 +347,18 @@ export function CoreActivities({ active }: { active: boolean }) {
     <AnimatePresence>{opened && active && <motion.div className="section-navigation-scrim activity-scrim" aria-hidden="true"
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? .16 : .23, ease }} />}</AnimatePresence>
     <AnimatePresence>{opened && active && <motion.section id={id} ref={panel} className="activity-panel core-activity-panel" role="dialog" aria-label={label}
-      initial={{ opacity: 0, y: reduced ? 0 : -8, scale: reduced ? 1 : .98 }} animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: .22, ease } }}
-      exit={{ opacity: 0, y: reduced ? 0 : -6, transition: { duration: .16, ease: "easeIn" } }}>
+      initial={{ opacity: 0, x: reduced ? 0 : -18 }} animate={{ opacity: 1, x: 0, transition: { duration: .22, ease } }}
+      exit={{ opacity: 0, x: reduced ? 0 : -12, transition: { duration: .16, ease: "easeIn" } }}>
       <span className="activity-panel-surface" aria-hidden="true" />
-      <header><h2>{label}</h2></header>
+      <header className="core-activity-head"><h2>{label}</h2>
+        <span className="core-activity-count">{entries.length === 1 ? t("1 item") : t("{n} items", { n: entries.length })}</span>
+        {hold.holding && <span className="core-activity-holding" role="status">
+          <span className="core-activity-hold-glyph" aria-hidden="true"><HoldRing state={hold} /><Glyph b="x" size={.8} /></span>{t("Keep holding to clear all")}</span>}
+      </header>
       <SetupScroll viewportRef={list} label={label} className="activity-list" frameClassName="is-panel-list">
         {entries.map((entry, index) => <div key={entry.id} className={`activity-row-frame${index === pinned.length - 1 && mixed.length ? " core-activity-last-pinned" : ""}`}>
           <button type="button" data-id={entry.id}
-            className={`activity-row aster-row${selected?.id === entry.id ? " is-focused" : ""}`}
+            className={`activity-row aster-row${selected?.id === entry.id ? " is-focused" : ""}${hold.holding && entry.kind === "notice" && !updateNotice(entry.notice) ? " is-clearing" : ""}`}
             aria-label={entry.kind === "activity" ? entry.row.title : entry.kind === "update"
               ? entry.game.actionable ? t("Update {name}", { name: entry.game.title }) : entry.game.title : noticeText(entry.notice)}
             aria-disabled={entry.kind === "update" && !entry.game.actionable || undefined}
