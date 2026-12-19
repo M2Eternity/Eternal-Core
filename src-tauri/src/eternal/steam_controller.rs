@@ -2,10 +2,12 @@
 //! is closed the pad does nothing in Core. Core looks for Valve's controller on USB or its dongle and,
 //! when Steam isn't running, the frontend offers a one-line prompt to start Steam (in the background).
 
-/// Valve's Steam Controller product ids: wired, wireless dongle, Bluetooth (the 2015 controller).
-/// Steam Input's virtual pad (0x11ff) and Valve's headsets and base stations are left out.
+/// Valve's Steam Controller product ids. The 2015 controller: wired, wireless dongle, Bluetooth.
+/// The 2026 controller, from SDL's list (src/joystick/usb_ids.h, "Triton"): wired 0x1302,
+/// Bluetooth 0x1303, and its dongles 0x1304 and 0x1305. Steam Input's virtual pad (0x11ff) and
+/// Valve's headsets and base stations are left out.
 #[cfg(any(windows, test))]
-const CONTROLLER_PRODUCTS: [u32; 3] = [0x1102, 0x1142, 0x1106];
+const CONTROLLER_PRODUCTS: [u32; 7] = [0x1102, 0x1142, 0x1106, 0x1302, 0x1303, 0x1304, 0x1305];
 #[cfg(any(windows, test))]
 const VALVE: u32 = 0x28de;
 
@@ -62,6 +64,7 @@ mod tests {
     #[test]
     fn only_the_controller_counts() {
         assert!(super::is_steam_controller(0x28de, 0x1142));
+        assert!(super::is_steam_controller(0x28de, 0x1302));
         assert!(!super::is_steam_controller(0x28de, 0x11ff));
         assert!(!super::is_steam_controller(0x045e, 0x1142));
     }
