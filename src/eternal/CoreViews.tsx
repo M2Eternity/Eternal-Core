@@ -1,8 +1,10 @@
 // Core's own screens, mounted by one hook in src/App.tsx (marked `Core:`): the tabs Core adds to Orbit
-// (src/eternal/tabs.ts) and the pages Core opens over any tab (Achievements).
+// (src/eternal/tabs.ts) and the pages Core opens over any tab (Achievements, and Buy over a store game's page).
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { AnimatePresence } from "motion/react";
 import { useAchievementsPage } from "./achievements/open";
+import { useStore } from "../store";
+import { CoreBuy } from "./storefront/BuySheet";
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -12,8 +14,11 @@ const AchievementsPage = lazy(() => import("./achievements/AchievementsPage").th
 /** `Host` is App's own view wrapper (OnDemandView), so Core's tabs fade in and out like Aster's. */
 export function CoreViews({ view, active, Host }: { view: string; active: boolean; Host: Host }) {
   const achievements = useAchievementsPage((state) => state.open);
+  // Buy opens over a game's page too, so it doesn't wait for the tab to be in front; only menus and overlays pause it.
+  const buyActive = useStore((state) => !state.overlay && !state.gameMenu);
   return <>
     <Host keepAlive selected={view === "club"}>{(selected) => <ClubTab active={active && selected && !achievements} />}</Host>
+    <CoreBuy active={buyActive} />
     <Suspense fallback={null}>
       <AnimatePresence>{achievements && <AchievementsPage key="core-achievements" active={active} />}</AnimatePresence>
     </Suspense>

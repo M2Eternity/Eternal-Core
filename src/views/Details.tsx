@@ -1,6 +1,5 @@
 import { HltbStats } from "../eternal/home";
-import { openSteamStorePage, WISHLIST_ICON } from "../eternal/storeActions";
-import { StorePrices } from "../eternal/prices";
+import { coreStoreActions, StorePriceCard, useStorePage } from "../eternal/storefront/details";
 import { isEmulatedGame } from "./libraryView";
 import { rommPageActions, useRommInstall } from "../eternal/romm/rommLibrary";
 import { CancelIcon } from "../components/ShortcutGlyph";
@@ -246,21 +245,8 @@ function actionsFor(game: Game, running: boolean, install: InstallProgress | und
   // Core: a game on the RomM server that isn't on this PC: Install with its size, or its download (src/eternal/romm).
   const romm = rommPageActions(game, install, { download: DOWNLOAD }, showAchievements, TROPHY);
   if (romm) return romm;
-  if (isStoreItem(game) && game.source === "steam") {
-    return [{
-      id: "store",
-      label: t("Buy"),
-      primary: true,
-      icon: BAG_ICON,
-      // Core: Steam's page inside Core, signed in (src/eternal/coreApi.ts), plus its wishlist button.
-      run: () => void openSteamStorePage(game.steamAppId!).catch((e) => toast(errorText(e), "warn")),
-    }, {
-      id: "wishlist",
-      label: game.tags?.includes("wishlist") ? t("On your wishlist") : t("Wishlist"),
-      icon: WISHLIST_ICON,
-      run: () => void openSteamStorePage(game.steamAppId!, true).catch((e) => toast(errorText(e), "warn")),
-    }];
-  }
+  // Core: Buy · from the cheapest price (the three ways to buy), Wishlist and DLC (src/eternal/storefront/details.tsx).
+  if (isStoreItem(game) && game.source === "steam" && game.steamAppId) return coreStoreActions(game);
   const close = () => closeGameDetails(false);
   // A Microsoft Store game with no edition on the account: its Store page sells it.
   if (!install && isStoreItem(game) && game.source === "xbox" && !game.installed && !store.asking && store.offAccount) {
@@ -562,6 +548,7 @@ export function Details() {
     else startInstall(game, anyway, undefined, undefined, origin);
   };
   const rommInstall = useRommInstall(game?.id); // Core: RomM download progress on the button
+  useStorePage(game); // Core: a store game's prices and DLC (src/eternal/storefront/details.tsx)
   const actions = game ? actionsFor(game, running.some((r) => r.id === game.id), install ?? rommInstall, offAccount, storeGame, () => setPickingEdition(true), beginInstall, hasAchievements ? () => setAchievements(true) : null, installOrigin)
     .filter(({ id }) => !failedEmulator || id !== "play") : [];
   // A running game closes from its own page; uninstalling waits until it's closed.
@@ -955,7 +942,7 @@ export function Details() {
           {isEmulatedGame(game) && releaseYear && <Stat value={releaseYear} label={t("Release year")} />}
         </motion.div>}
         {!install && <HltbStats game={game} />}{/* Core: HowLongToBeat (src/eternal/home.tsx) */}
-        {isStoreItem(game) && game.source === "steam" && <StorePrices game={game} />}{/* Core: IsThereAnyDeal (src/eternal/prices.tsx) */}
+        {isStoreItem(game) && game.source === "steam" && <StorePriceCard game={game} />}{/* Core: every price (src/eternal/storefront/details.tsx) */}
         {(install || (isCatalog(game) && game.sizeBytes)) && <motion.div className="hero-stats" {...(sharing ? still : enter(0.16))}>
           {install ? <InstallStat install={install} total={game.sizeBytes} /> : <Stat value={size(game.sizeBytes)} label={t("Download size")} />}
         </motion.div>}

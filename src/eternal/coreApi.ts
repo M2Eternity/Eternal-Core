@@ -11,12 +11,16 @@ export async function core<T>(command: string, args?: Record<string, unknown>): 
   return invoke<T>(`plugin:eternal|${command}`, args);
 }
 
-/** Buy: Steam's store page inside Core, signed in. Falls back to Aster's way if the window can't open. */
+/** Steam's store page inside Core, signed in (the Wishlist button). If the window can't open, the log says why
+ *  ("[core] store window") and the page opens in Steam's own store in Big Picture instead of the desktop store. */
 export async function openSteamStorePage(appid: number, wishlist = false) {
   try { await core("steam_store_open", { appid, wishlist }); }
   catch (error) {
-    console.warn("[core] store window", error);
-    await api.openSteamStore(appid);
+    const reason = error instanceof Error ? error.message : String(error);
+    console.warn("[core] store window", reason);
+    void core("store_window_fallback", { reason }).catch(() => api.log("warn", `[core] store window: falling back to Steam: ${reason}`));
+    try { await core("buy_on_steam", { appid }); }
+    catch { await api.openSteamStore(appid); }
   }
 }
 
@@ -27,7 +31,7 @@ export async function steamWishlist(): Promise<Game[]> {
   return games;
 }
 
-export type CoreSecret = "itad-key" | "romm-username" | "romm-password" | "livetv-playlist" | "livetv-guide";
+export type CoreSecret = "itad-key" | "romm-username" | "romm-password" | "livetv-playlist" | "livetv-guide" | "ggdeals-key";
 /** Which of Core's secrets are set (never their values). */
 export const useCoreSecrets = create<{ set: CoreSecret[]; loaded: boolean }>(() => ({ set: [], loaded: false }));
 export async function refreshCoreSecrets() {

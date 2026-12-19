@@ -94,7 +94,7 @@ async fn items(ids: &[u32], language: &str) -> Option<Vec<Value>> {
             "ids": batch.iter().map(|appid| json!({ "appid": appid })).collect::<Vec<_>>(),
             // Required, and nothing here depends on it.
             "context": { "language": language, "country_code": "US" },
-            "data_request": { "include_assets": true, "include_tag_count": 20, "include_release": true }, // Core: release dates
+            "data_request": { "include_assets": true, "include_tag_count": 20, "include_release": true, "include_reviews": true, "include_platforms": true }, // Core: release dates, reviews, Steam Deck
         });
         let answer = get_json(client().get(ITEMS).query(&[("input_json", query.to_string())])).await?;
         let list = answer.pointer("/response/store_items")?.as_array()?;
@@ -200,6 +200,7 @@ async fn prices(ids: &[u32]) -> HashMap<u32, (String, u8)> {
             let Some(price) = answer.pointer(&format!("/{id}/data/price_overview")) else { continue };
             let Some(text) = price.get("final_formatted").and_then(Value::as_str) else { continue };
             out.insert(*id, (text.to_string(), price.get("discount_percent").and_then(Value::as_u64).unwrap_or(0) as u8));
+            crate::eternal::store::remember_was(*id, price); // Core: the price before the discount
         }
     }
     out
@@ -222,6 +223,7 @@ fn game_of(item: &Value, names: &HashMap<u32, String>, prices: &HashMap<u32, (St
     let (release_date, coming) = crate::eternal::store::release_of(item);
     game.release_date = release_date;
     if let Some(label) = coming { game.tags.push(format!("coming:{label}")); }
+    crate::eternal::store::tag_extras(item, appid, &mut game.tags); // Core: reviews, Steam Deck, price before the discount
     game.genres = genres_of(item).iter().filter_map(|tag| names.get(tag).cloned()).collect();
     if let Some((price, discount)) = prices.get(&appid) {
         game.price = Some(price.clone());

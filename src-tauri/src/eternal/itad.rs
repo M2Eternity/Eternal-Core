@@ -18,6 +18,11 @@ pub struct Deal {
     pub price: String,
     pub regular: Option<String>,
     pub cut: u32,
+    /// Core 1.3.0: the amount, to compare shops, and IsThereAnyDeal's link to the shop's page (never sent to the
+    /// frontend: Buy asks Rust to open it, src-tauri/src/eternal/buy.rs).
+    pub amount: f64,
+    #[serde(skip)]
+    pub url: Option<String>,
 }
 
 #[derive(Clone, Serialize, Debug, PartialEq)]
@@ -29,6 +34,8 @@ pub struct Prices {
     pub steam: Option<Deal>,
     /// The lowest price on record, any shop.
     pub lowest: Option<String>,
+    /// Core 1.3.0: the cheapest current deal at a shop other than Steam (Buy's "cheapest store").
+    pub store: Option<Deal>,
 }
 
 static CACHE: LazyLock<Mutex<HashMap<(u32, String), (Instant, Option<Prices>)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -49,6 +56,8 @@ fn deal(value: &Value) -> Option<(f64, Deal)> {
         price: money(value.get("price")?)?,
         regular: value.get("regular").and_then(money),
         cut: value.get("cut").and_then(Value::as_u64).unwrap_or(0) as u32,
+        amount,
+        url: value.get("url").and_then(Value::as_str).filter(|url| url.starts_with("https://")).map(str::to_string),
     }))
 }
 
@@ -58,7 +67,8 @@ fn prices_of(entry: &Value) -> Prices {
     let best = deals.iter().min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, deal)| deal.clone());
     let steam = deals.iter().find(|(_, deal)| deal.shop == "Steam").map(|(_, deal)| deal.clone());
     let lowest = entry.pointer("/historyLow/all").and_then(money);
-    Prices { best, steam, lowest }
+    let store = deals.iter().filter(|(_, deal)| deal.shop != "Steam").min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, deal)| deal.clone());
+    Prices { best, steam, lowest, store }
 }
 
 async fn ask(appid: u32, country: &str, key: &str) -> Result<Option<Prices>, String> {
@@ -88,6 +98,11 @@ pub async fn prices(appid: u32, country: &str) -> Result<Option<Prices>, String>
     Ok(found)
 }
 
+/// What was last read for a game, any country (Buy opens the cheapest store's page from it).
+pub fn kept(appid: u32) -> Option<Prices> {
+    CACHE.lock().ok()?.iter().filter(|((id, _), _)| *id == appid).max_by_key(|(_, (at, _))| *at).and_then(|(_, (_, found))| found.clone())
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -100,5 +115,6 @@ mod tests {
         assert_eq!(prices.best.as_ref().map(|d| d.shop.as_str()), Some("GOG"));
         assert_eq!(prices.steam.as_ref().map(|d| d.price.as_str()), Some("$19.99"));
         assert_eq!(prices.lowest.as_deref(), Some("$4.99"));
+        assert_eq!(prices.store.as_ref().map(|d| d.shop.as_str()), Some("GOG"));
     }
 }

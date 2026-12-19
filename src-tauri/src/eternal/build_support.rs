@@ -22,6 +22,7 @@ tauri_build::try_build(
                 "steam_install_background", "steam_vr_support", "retro_extras",
 
                 "mic_state", "mic_mute", "power_sleep",
+                "store_prices", "store_dlc", "store_dlc_known", "store_list", "buy_on_steam", "buy_at_shop", "steam_activate_product", "store_window_fallback",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
