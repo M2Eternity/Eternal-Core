@@ -1,0 +1,34 @@
+/* Core: Stremio's "Ways to watch" rows (WaysToWatch.tsx), on Aster's own source row (cinema-source-row.css). */
+.core-way-headline { display: flex; align-items: center; flex-wrap: wrap; gap: .6em; }
+.core-way-headline strong { font-size: clamp(13px, 1.25rem, 24px); line-height: 1.2; font-weight: 650; }
+.core-way-quality {
+  display: inline-flex; align-items: center; padding: .22em .6em; border-radius: .45em;
+  background: var(--ui-ink-1); color: var(--ui-canvas, #000);
+  font-size: clamp(11px, 1rem, 18px); font-weight: 720; line-height: 1.2; white-space: nowrap;
+}
+.core-way-best {
+  display: inline-flex; align-items: center; gap: .35em; padding: .25em .65em; border-radius: .5em;
+  background: var(--ui-accent); color: #fff;
+  font-size: clamp(11px, 1rem, 18px); font-weight: 650; line-height: 1.2; white-space: nowrap;
+}
+.core-way-best svg, .core-way-speed svg { width: 1em; height: 1em; flex: none; }
+.core-way-facts {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .4em 1.1em; margin-top: .55em;
+  color: var(--ink-2); font-size: clamp(11px, 1.03rem, 19px); font-weight: 550;
+}
+.core-way-speed { display: inline-flex; align-items: center; gap: .38em; }
+.core-way-speed[data-speed="fast"] { color: var(--good); }
+.core-way-speed[data-speed="pause"] { color: var(--warn); }
+
+/* LB/RB: Best first / 4K / 1080p / 720p, before Aster's own source buttons. */
+.core-way-filters { display: flex; flex-wrap: wrap; gap: max(6px, .65rem); align-items: center; }
+.core-way-filters .core-way-gap { width: 1.4rem; }
+
+/* The "Full details" card. */
+.core-way-details .core-way-detail-list { display: grid; margin: 1rem 0 0; }
+.core-way-detail-list > div {
+  display: grid; grid-template-columns: minmax(8rem, 13rem) 1fr; gap: 1.2rem; padding: .85rem 0;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.core-way-detail-list dt { color: var(--ink-2); font-weight: 600; }
+.core-way-detail-list dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
