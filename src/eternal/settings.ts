@@ -45,6 +45,11 @@ export interface EternalSettings {
   steamBlacklistAdded?: string[];
   /** Games that Core scales with Lossless Scaling when their window is in front (game ids). */
   losslessGames?: string[];
+
+  /** Emulation tab: list the RomM server's games that aren't on this PC (Sort and filter › Show). */
+  rommServerGames?: boolean;
+  /** Live TV: favourite channels (their keys), shown first in the guide. */
+  liveTvFavourites?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -74,6 +79,9 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   steamIgnoresWiimote: false,
   steamBlacklistAdded: [],
   losslessGames: [],
+
+  rommServerGames: true,
+  liveTvFavourites: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

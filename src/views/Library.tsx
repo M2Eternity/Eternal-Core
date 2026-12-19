@@ -1,6 +1,7 @@
 import { useShallow } from "zustand/react/shallow";
 import { coreLibraryCollections, useCoreStoreFilter } from "../eternal/library";
 import { CoreStoreFilter, coreStoreStep } from "../eternal/libraryStores";
+import { installRommGame, isRommServerGame, useRommInstall, useRommServerTiles } from "../eternal/romm/rommLibrary";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { prefetchGogCovers } from "../gogCover";
@@ -120,6 +121,8 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   const visible = useMemo(() => games.filter((g) => !g.hidden && isGame(g)
     && (emulation || !!custom || !(g.source === "custom" && (g.sourceId.startsWith("emu-") || !!g.emulationPlatform)))), [games, emulation, custom]);
   const installed = useMemo(() => visible.filter((g) => g.installed), [visible]);
+  // Core: the RomM server's games not on this PC, as tiles of their own in the Emulation tab (src/eternal/romm).
+  const rommTiles = useRommServerTiles(emulation && !custom, active, visible);
 
   const collections = useMemo(() => {
     if (custom) {
@@ -132,7 +135,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     if (emulation) {
       // The Emulation tab: every console game, the favourites, then one collection per console
       // in the order of the consoles' own list.
-      const emulated = visible.filter((game) => !!game.emulationPlatform).sort(name);
+      const emulated = [...visible.filter((game) => !!game.emulationPlatform), ...rommTiles].sort(name); // Core: RomM tiles
       const list: Filter[] = [{ id: "emulation:all", label: "All games", games: emulated, signIn: [] }];
       const favorites = emulated.filter((game) => game.favorite);
       if (favorites.length) list.push({ id: "emulation:fav", label: "Favorites", games: favorites, signIn: [] });
@@ -187,7 +190,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     // store tabs stay, with their count of 0. With nothing at all, the installed tab stays as the empty state.
     const shown = list.filter((entry) => entry.source || entry.games.length > 0 || entry.signIn.length > 0);
     return shown.length ? coreLibraryCollections(shown, coreStore) : list.slice(0, 1); // Core: Steam, Installed, Favorites, Other stores
-  }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass, coreStore]);
+  }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass, coreStore, rommTiles]);
 
   // Each collection sorted and filtered as the player chose with X; its count follows what it shows.
   const views = useLibraryViews();
@@ -363,8 +366,10 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     });
     return best;
   };
+  const rommDownloading = !!useRommInstall(game?.id);
   useInput(
     (a) => {
+      if (a === "y" && emulation && isRommServerGame(game) && !rommDownloading) return void installRommGame(game!); // Core: Y installs a RomM game
       if (tileAspects && justified.rows.length && (a === "left" || a === "right" || a === "up" || a === "down")) {
         const r = justified.rowOf[i] ?? 0;
         const row = justified.rows[r];
@@ -444,7 +449,8 @@ export function Library({ active, custom, emulation = false }: { active: boolean
       ? [["a", "Details"], ...viewHint, ["menu", "Game options"], ["y", "Search"]]
       : tile?.kind === "sign-in"
       ? [["a", "Sign in"], ...viewHint, ...tabsHint, ["y", "Search"]]
-      : [["a", "Details"], ...viewHint, ["menu", "Game options"], ...tabsHint, ["y", "Search"]],
+      : [["a", "Details"], ...viewHint, ["menu", "Game options"], ...tabsHint,
+        isRommServerGame(game) && !rommDownloading ? ["y", "Install"] : ["y", "Search"]], // Core: RomM
     Layer.view,
     active,
   );

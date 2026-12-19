@@ -1,0 +1,172 @@
+// Stremio's playback sources in plain words (Core 1.2.0, approved preview "Ways to watch", 19 Dec 2026):
+// a quality pill, picture and sound extras, the size, how fast it starts (from the people sharing it, or
+// instant for cached and direct links), the languages and the add-on it comes from. The raw release name
+// is only shown in the full details (X). Everything here is read from the add-on's own text.
+import type { Stream, Subtitle } from "../../stremio";
+import { cinemaStreamDetails, mediaLanguageTag } from "../../views/cinemaStreamDetails";
+
+export type Speed = "fast" | "pause" | "slow";
+export type QualityFilter = "best" | "4k" | "1080p" | "720p";
+export const QUALITY_FILTERS: { id: QualityFilter; label: string }[] = [
+  { id: "best", label: "Best first" }, { id: "4k", label: "4K" }, { id: "1080p", label: "1080p" }, { id: "720p", label: "720p" },
+];
+
+export type StreamInfo = {
+  /** 4320, 2160, 1440, 1080, 720, 480 or undefined when the add-on doesn't say. */
+  height?: number;
+  /** The pill: "4K HDR", "4K", "1080p", "720p", "SD". */
+  pill?: string;
+  dolbyVision: boolean;
+  hdr10Plus: boolean;
+  hdr10: boolean;
+  hlg: boolean;
+  /** "Dolby Vision", "HDR10" … as shown on the row. */
+  picture: string[];
+  videoCodec?: string;
+  channels?: "7.1" | "5.1" | "2.0" | "1.0";
+  atmos: boolean;
+  audioCodec?: string;
+  /** "7.1 surround", "Stereo" … (with "Atmos" as its own extra). */
+  sound: string[];
+  size?: string;
+  sizeBytes?: number;
+  seeders?: number;
+  /** Cached on a debrid service, or a direct link: plays at once. */
+  instant: boolean;
+  speed?: Speed;
+  languages: string[];
+  provider?: string;
+  fileName?: string;
+};
+
+const SPEED_FAST = 50;
+const SPEED_PAUSE = 10;
+
+function seedersOf(stream: Stream, text: string): number | undefined {
+  const loose = stream as Stream & { behaviorHints?: { seeders?: unknown; seeds?: unknown } };
+  const raw = [stream.seeders, stream.seeds, loose.behaviorHints?.seeders, loose.behaviorHints?.seeds,
+    text.match(/(?:\b(?:seeders?|seeds)\s*[:=]?|[👤👥🌱]\uFE0F?)\s*(\d[\d.,]*(?:[KM]\b)?)/iu)?.[1],
+    text.match(/\b(\d[\d.,]*(?:[KM]\b)?)\s+(?:seeders?|seeds)\b/i)?.[1]]
+    .find((value) => (typeof value === "number" && Number.isFinite(value) && value >= 0) || (typeof value === "string" && /^\d[\d.,]*[KM]?$/i.test(value)));
+  if (typeof raw === "number") return Math.round(raw);
+  if (typeof raw !== "string") return undefined;
+  const scale = /k$/i.test(raw) ? 1000 : /m$/i.test(raw) ? 1_000_000 : 1;
+  const digits = raw.replace(/[KM]$/i, "");
+  // "1.2K" is a decimal; "1,240" or "1.240" are thousands.
+  const number = scale > 1 ? Number(digits.replace(",", ".")) : Number(digits.replace(/[.,]/g, ""));
+  return Number.isFinite(number) ? Math.round(number * scale) : undefined;
+}
+
+const UNITS: Record<string, number> = { K: 1e3, M: 1e6, G: 1e9, T: 1e12 };
+function bytesOf(size: string | undefined): number | undefined {
+  const match = size?.match(/([\d]+(?:[.,]\d+)?)\s*([KMGT])i?B/i);
+  if (!match) return undefined;
+  const value = Number(match[1].replace(",", "."));
+  return Number.isFinite(value) ? value * UNITS[match[2].toUpperCase()] : undefined;
+}
+
+export function formatSize(bytes: number, locale: string) {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes, unit = 0;
+  while (value >= 1000 && unit < units.length - 1) { value /= 1000; unit++; }
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: value < 10 && unit > 1 ? 1 : 0 }).format(value)} ${units[unit]}`;
+}
+
+function heightOf(text: string): number | undefined {
+  if (/\b(?:4320p|8k)\b/i.test(text)) return 4320;
+  if (/\b(?:2160p|4k|uhd)\b/i.test(text)) return 2160;
+  if (/\b1440p\b/i.test(text)) return 1440;
+  if (/\b(?:1080p|1080i|fhd)\b/i.test(text)) return 1080;
+  if (/\b720p\b/i.test(text)) return 720;
+  if (/\b(?:576p|480p|360p|sd|dvdrip|dvdscr)\b/i.test(text)) return 480;
+  return undefined;
+}
+
+export function streamInfo(stream: Stream, locale: string): StreamInfo {
+  const loose = stream as Stream & { behaviorHints?: { filename?: unknown; videoSize?: unknown } };
+  const fileName = typeof loose.behaviorHints?.filename === "string" ? loose.behaviorHints.filename : undefined;
+  const text = [stream.name, stream.title, stream.description, fileName].filter((value): value is string => typeof value === "string").join("\n");
+  const details = cinemaStreamDetails(stream, locale);
+  const height = heightOf(text);
+  const dolbyVision = /\b(?:dolby[ ._-]?vision|dovi|dv)\b/i.test(text);
+  const hdr10Plus = /\bhdr10(?:\+|plus)/i.test(text);
+  const hlg = /\bhlg\b/i.test(text);
+  const hdr10 = !hdr10Plus && /\bhdr(?:10)?\b/i.test(text) || hdr10Plus;
+  const hdr = dolbyVision || hdr10 || hlg;
+  const picture = [dolbyVision && "Dolby Vision", hdr10Plus ? "HDR10+" : hdr10 && !dolbyVision ? "HDR10" : undefined, hlg && !dolbyVision && !hdr10 && "HLG"]
+    .filter((value): value is string => !!value);
+  const videoCodec = /\b(?:hevc|[xh][ .]?265)\b/i.test(text) ? "HEVC" : /\bav1\b/i.test(text) ? "AV1"
+    : /\b(?:avc|[xh][ .]?264)\b/i.test(text) ? "H.264" : undefined;
+  // Never "5.1 GB": a number followed by a size unit isn't sound.
+  const channel = (number: string) => new RegExp(`(?<![\\d.])${number.replace(".", "[ .]")}(?![\\d]|\\s*[KMGT]i?B)`, "i").test(text);
+  const channels = channel("7.1") ? "7.1" : channel("5.1") ? "5.1" : channel("2.0") || /\bstereo\b/i.test(text) ? "2.0" : channel("1.0") || /\bmono\b/i.test(text) ? "1.0" : undefined;
+  const atmos = /\batmos\b/i.test(text);
+  const audioCodec = /\btrue[ .-]?hd\b/i.test(text) ? "Dolby TrueHD" : /\bdts[ .-]?x\b/i.test(text) ? "DTS:X"
+    : /\bdts[ .-]?hd(?:[ .-]?ma)?\b/i.test(text) ? "DTS-HD" : /\bdts\b/i.test(text) ? "DTS"
+    : /\b(?:ddp|dd\+|e-?ac-?3)/i.test(text) ? "Dolby Digital Plus" : /\b(?:dd|ac-?3)(?=[\d .]|\b)/i.test(text) ? "Dolby Digital"
+    : /\baac\b/i.test(text) ? "AAC" : /\bflac\b/i.test(text) ? "FLAC" : /\bopus\b/i.test(text) ? "Opus" : undefined;
+  const sound = [channels === "7.1" ? "7.1 surround" : channels === "5.1" ? "5.1 surround" : channels === "2.0" ? "Stereo" : channels === "1.0" ? "Mono" : undefined,
+    atmos ? "Atmos" : undefined].filter((value): value is string => !!value);
+  const hintedSize = typeof loose.behaviorHints?.videoSize === "number" && loose.behaviorHints.videoSize > 0 ? loose.behaviorHints.videoSize : undefined;
+  const sizeBytes = hintedSize ?? bytesOf(details.size);
+  const size = sizeBytes ? formatSize(sizeBytes, locale) : details.size;
+  const seeders = seedersOf(stream, text);
+  // Debrid add-ons mark what they have ready ([RD+], ⚡, "Instant"); a plain http link plays straight away too.
+  const cached = /\[(?:RD|AD|PM|TB|DL|OC|ED|PK|EN|ST)\+\]|⚡|\binstant\b|\bcached\b/iu.test(text);
+  const direct = !stream.infoHash && !!stream.url && /^https?:/i.test(stream.url);
+  const instant = cached || direct;
+  const speed: Speed | undefined = instant ? "fast" : seeders === undefined ? undefined
+    : seeders >= SPEED_FAST ? "fast" : seeders >= SPEED_PAUSE ? "pause" : "slow";
+  const pill = height === undefined ? undefined : height >= 2160 ? (height > 2160 ? "8K" : hdr ? "4K HDR" : "4K")
+    : height >= 1440 ? "1440p" : height >= 1080 ? "1080p" : height >= 720 ? "720p" : "SD";
+  const languages = details.languages.length
+    ? details.languages.map(({ label }) => label.charAt(0).toLocaleUpperCase(locale) + label.slice(1))
+    : details.language ? [details.language] : [];
+  return { height, pill, dolbyVision, hdr10Plus, hdr10, hlg, picture, videoCodec, channels, atmos, audioCodec, sound, size, sizeBytes,
+    seeders, instant, speed, languages, provider: stream.provider, fileName: fileName ?? details.name };
+}
+
+/** What the LG C9 shows best: up to 4K, Dolby Vision and HDR10 (HDR10+ plays as its HDR10 base). */
+function pictureScore(info: StreamInfo) {
+  const height = info.height === undefined ? 0 : info.height > 2160 ? 700 : info.height;
+  return height * 10 + (info.dolbyVision ? 300 : info.hdr10 ? 200 : info.hlg ? 100 : 0)
+    + (info.atmos ? 30 : 0) + (info.channels === "7.1" ? 20 : info.channels === "5.1" ? 10 : 0);
+}
+const speedRank = (speed: Speed | undefined) => speed === "fast" ? 3 : speed === "pause" ? 2 : speed === undefined ? 1 : 0;
+
+/** The row marked "Best match": the best picture the TV can show that also starts fast. */
+export function bestMatch(infos: StreamInfo[], playable: boolean[]): number {
+  let best = -1;
+  infos.forEach((info, index) => {
+    if (!playable[index] || info.speed !== "fast") return;
+    if (best < 0 || pictureScore(info) > pictureScore(infos[best])
+      || (pictureScore(info) === pictureScore(infos[best]) && (info.seeders ?? Infinity) > (infos[best].seeders ?? Infinity))) best = index;
+  });
+  return best;
+}
+
+/** The order of a filter: "Best first" puts the best match on top, then by picture, then by how fast it starts. */
+export function orderStreams(infos: StreamInfo[], filter: QualityFilter, best: number): number[] {
+  const indexes = infos.map((_, index) => index).filter((index) => {
+    const height = infos[index].height;
+    return filter === "best" || (filter === "4k" ? (height ?? 0) >= 2160 : filter === "1080p" ? height === 1080 || height === 1440 : height === 720);
+  });
+  return indexes.sort((a, b) => Number(b === best) - Number(a === best)
+    || pictureScore(infos[b]) - pictureScore(infos[a])
+    || speedRank(infos[b].speed) - speedRank(infos[a].speed)
+    || (infos[b].seeders ?? 0) - (infos[a].seeders ?? 0) || a - b);
+}
+
+/** The subtitle languages a source comes with (its own and the title's), by name. */
+export function subtitleNames(stream: Stream, shared: Subtitle[], locale: string): string[] {
+  const own = Array.isArray(stream.subtitles) ? stream.subtitles : [];
+  const names = new Intl.DisplayNames(locale, { type: "language" });
+  const seen = new Set<string>();
+  for (const { lang } of [...own, ...shared]) {
+    if (typeof lang !== "string" || !lang.trim()) continue;
+    let name = lang.trim();
+    try { name = names.of(mediaLanguageTag(name, locale) || name) ?? name; } catch { /* keep the code */ }
+    seen.add(name.charAt(0).toLocaleUpperCase(locale) + name.slice(1));
+  }
+  return [...seen];
+}

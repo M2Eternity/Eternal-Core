@@ -1,5 +1,9 @@
 import { AsterLoader } from "../components/AsterLoader";
 import { directLink } from "../eternal/directDownload";
+import { QUALITY_FILTERS, subtitleNames } from "../eternal/streams/streamInfo";
+import { useWaysToWatch } from "../eternal/streams/useWaysToWatch";
+import { StreamFullDetails, WaysToWatchRow } from "../eternal/streams/WaysToWatch";
+import { CoreLiveTv } from "../eternal/livetv/LiveTv";
 import { activityOrigin, rememberActivityOrigin, type ActivityOrigin } from "../activityFlights";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -20,7 +24,6 @@ import imdbLogo from "../assets/imdb.png";
 import { arrangeCinemaSections, publishCinemaSections } from "../cinemaSections";
 import { AsterIcon } from "../components/AsterIcon";
 import { CinemaDownloadActions } from "../components/CinemaDownloadActions";
-import { CinemaSourceRow } from "../components/CinemaSourceRow";
 import { CinemaTabOptions } from "../components/CinemaTabOptions";
 import { FolderPicker } from "../components/FolderPicker";
 import { FilterRibbon } from "../components/FilterRibbon";
@@ -37,7 +40,6 @@ import { cinemaText as c } from "../locales/cinema";
 import { toast, useStore } from "../store";
 import { CINEMETA, cachedPublicCatalog, cachedPublicManifest, cachedTitleMetadata, getCatalog, getCatalogPage, getManifest, getTitleMetadata, getStreams, getSubtitles, resumeTime, safeMediaUrl, stremioArtwork, type Catalog, type CatalogFacet, type CatalogPage, type Manifest, type Meta, type Stream, type Subtitle, type TitleMetadataResult, type Video } from "../stremio";
 import { nextCinemaFocus } from "./cinemaFocus";
-import { cinemaStreamDetails } from "./cinemaStreamDetails";
 import "./cinema.css";
 import "./streaming-tab.css";
 import { CinemaLoading, CinemaPlayer, type CinemaArtwork, type CinemaPlaying } from "./CinemaPlayer";
@@ -49,7 +51,7 @@ const featuredCatalogs = [
   ["movie", "top", "Popular films"], ["movie", "year", "New films"], ["movie", "imdbRating", "Featured films"],
   ["series", "top", "Popular series"], ["series", "year", "New series"], ["series", "imdbRating", "Featured series"],
 ] as const;
-const sections = ["home", "discover", "search", "library", "downloads"] as const;
+const sections = ["home", "discover", "search", "library", "downloads", "livetv"] as const; // Core: Live TV (src/eternal/livetv)
 type Section = typeof sections[number];
 /** "sources": the playback sources of one episode of a series, opened from its row on the detail page. */
 type Detail = "detail" | "sources" | "player";
@@ -198,7 +200,7 @@ type ShelfContent = { shelf: Shelf; items: CinemaItem[]; nextOffset: number | nu
 type Discovery = ShelfContent & { key: string; failed?: boolean };
 type TransientTask = { cancelled: boolean; request: Promise<CinemaDownload>; timer?: number; deadline?: number };
 let transientCleanup: Promise<void> = Promise.resolve();
-const labels: Record<Section, string> = { home: "Home", discover: "Discover", search: "Search", library: "Library", downloads: "Downloads" };
+const labels: Record<Section, string> = { home: "Home", discover: "Discover", search: "Search", library: "Library", downloads: "Downloads", livetv: "Live TV" };
 const downloadStatus = { queued: "Queued", resolving: "Resolving", downloading: "Downloading", paused: "Paused", complete: "Completed", error: "Download error" };
 const homeBatchSize = 4;
 const shelfId = (shelf: Shelf) => JSON.stringify([shelf.addon.manifest.id, shelf.catalog.type, shelf.catalog.id, shelf.facet]);
@@ -652,7 +654,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const scene = route === "detail" && current ? `detail:${cinemaId(current)}`
     : route === "sources" && current ? `sources:${cinemaId(current)}:${selectedEpisode?.id ?? ""}` : route ??
     (section === "downloads" && downloadSeries ? `downloads:${downloadSeries}` : section);
-  const modal = !!(searchTyping || sectionMenu || extrasPopup || personPopup || folderPicker || downloadAction || torrentLoading);
+  const [wayDetails, setWayDetails] = useState<number>(); // Core: X on a "Ways to watch" row
+  const modal = !!(searchTyping || sectionMenu || extrasPopup || personPopup || folderPicker || downloadAction || torrentLoading || wayDetails !== undefined);
 
   useEffect(() => {
     let live = true;
@@ -1237,6 +1240,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const subtitles = matchingSources?.subtitles ?? NO_SUBTITLES;
   const sourcesLoading = !!sourceKey && !matchingSources;
   const sourcesError = matchingSources?.error;
+  const ways = useWaysToWatch(streams, provider, sourceId, language(), isPlayable); // Core: "Ways to watch" (src/eternal/streams)
 
   useEffect(() => {
     if (!active || !(route === "detail" && !isSeries || route === "sources") || !addonsReady || !sourceKey || !sourceId || !sourceType || matchingSources) return;
@@ -1593,6 +1597,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     }
     if (action === "menu" && sectionHasMenu) { setSectionMenu(true); return; }
     if (action === "x") {
+      if (ways.indexOf(focused) >= 0) return setWayDetails(ways.indexOf(focused)); // Core: Full details
       if (highlighted) return removeHistory(highlighted);
       if (itemFromFocus) return saveItem(itemFromFocus);
       if (!route && section === "downloads") {
@@ -1612,6 +1617,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         if (next < 0 || next >= downloadSeasons.length) return "edge";
         return setDownloadSeason(downloadSeasons[next]);
       }
+      if ((route === "detail" && !isSeries || route === "sources") && sourceId && streams.length) return ways.step(action === "rb" ? 1 : -1); // Core: quality
       if (route) return false;
       return nextSection(action === "rb" ? 1 : -1);
     }
@@ -1692,9 +1698,10 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
 
   const hints: Hint[] = [
     ...((route === "detail" && seasons.length > 1 || !route && section === "downloads" && downloadSeasons.length > 1)
-      ? [[["lb", "rb"], c("Season"), true] as Hint] : !route ? [[["lb", "rb"], "Tabs"] as Hint] : []),
+      ? [[["lb", "rb"], c("Season"), true] as Hint] : !route ? [[["lb", "rb"], "Tabs"] as Hint]
+      : (route === "detail" && !isSeries || route === "sources") && streams.length ? [[["lb", "rb"], t("Quality")] as Hint] : []), // Core: quality
     ["a", t("Select")],
-    ...(highlighted ? [["x", c("Remove from continue watching")] as Hint] : itemFromFocus
+    ...(ways.indexOf(focused) >= 0 ? [["x", t("Full details")] as Hint] : highlighted ? [["x", c("Remove from continue watching")] as Hint] : itemFromFocus
       ? [["x", c(isSaved(itemFromFocus) ? "Remove from library" : "Add to library")] as Hint]
       : selectedJob ? [["x", c("Delete download")] as Hint] : []),
     ["y", c("Search")],
@@ -1871,24 +1878,29 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   };
 
   if (scene === "library") visitedLibrary.current = true;
-  const sourceSection = (route === "detail" && !isSeries || route === "sources") && sourceId && <section className="cinema-source-results" aria-label={c("Playback sources")}>
-    <h2>{c("Playback sources")}</h2>
+  // Core: "Ways to watch" (approved 19 Dec 2026): plain-words rows, Best match first, quality filters on LB/RB,
+  // X for full details (src/eternal/streams). Aster's source buttons and its Watch/Download actions are kept.
+  const sourceSection = (route === "detail" && !isSeries || route === "sources") && sourceId && <section className="cinema-source-results" aria-label={t("Ways to watch")}>
+    <h2>{t("Ways to watch")}</h2>
     <AnimatePresence>{sourcesLoading && <AsterSearching key="sources" className="cinema-searching" caption={c("Checking playback sources…")} />}</AnimatePresence>
     {sourcesError && <div className="cinema-source-error">
       <p role="alert">{c("Could not load playback sources")}</p>
       <div className="cinema-tools">{button("retry-sources", c("Retry"), () => setSourceResult(undefined))}</div>
     </div>}
-    {sourceNames.length > 1 && <div className="cinema-tools">
-      {button("source:all", c("All sources"), () => setProvider(""), !activeProvider)}
-      {sourceNames.map((name) => button(`source:${name}`, name, () => setProvider(name), name === activeProvider))}
+    {streams.length > 0 && <div className="cinema-tools core-way-filters">
+      {QUALITY_FILTERS.map(({ id, label }) => button(`quality:${id}`, t(label), () => ways.setQuality(id), ways.quality === id))}
+      {sourceNames.length > 1 && <span className="core-way-gap" aria-hidden="true" />}
+      {sourceNames.length > 1 && button("source:all", c("All sources"), () => setProvider(""), !activeProvider)}
+      {sourceNames.length > 1 && sourceNames.map((name) => button(`source:${name}`, name, () => setProvider(name), name === activeProvider))}
     </div>}
-    <div className="cinema-list">{visibleStreams.map((stream, index) => {
+    <div className="cinema-list">{ways.order.map((index) => {
+      const stream = visibleStreams[index];
       const downloadAllowed = supportedTorrent(stream) || (cinemaDownloadsAvailable && !!directLink(stream)); // Core: direct links
       const playable = isPlayable(stream);
       const id = "stream:" + (sourceId ?? "") + ":" + activeProvider + ":" + index;
       const watchId = id + ":watch";
       const downloadId = id + ":download";
-      return <CinemaSourceRow key={id} details={cinemaStreamDetails(stream, language())} source={stream.provider}
+      return <WaysToWatchRow key={id} info={ways.infos[index]} best={index === ways.best}
         focusedAction={focused === watchId ? "watch" : focused === downloadId ? "download" : undefined}
         watch={{ id: watchId, onClick: () => pickStream(stream), disabled: !playable }}
         download={downloadAllowed ? { id: downloadId, onClick: () => download(stream, activityOrigin(
@@ -1897,7 +1909,9 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         onFocus={remember} />;
     })}</div>
     {!busy && !sourcesLoading && !sourcesError && !visibleStreams.some(isPlayable) && <p>{t("No compatible streams found")}</p>}
+    {!sourcesLoading && visibleStreams.some(isPlayable) && !ways.order.length && <p role="status">{t("None in this quality. LB and RB change it.")}</p>}
   </section>;
+  const wayStream = wayDetails !== undefined ? visibleStreams[wayDetails] : undefined;
   const libraryEmpty = section === "library" && !savedItems.length;
   const downloadsEmpty = section === "downloads" && jobsError === false && !jobs.length && !movingDownloads;
   return <>
@@ -1942,6 +1956,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
             </motion.div>}
           </AnimatePresence>
         </div>}
+        {!route && section === "livetv" ? <CoreLiveTv active={active && !modal} tabActive={active} /> : /* Core: Live TV */
         <SetupScroll className="cinema-scroll" key={!route && section === "downloads" ? section : scene} viewportRef={viewport} frameClassName="is-panel-list cinema-scroll-frame" label={title}>
           {!route && section === "home" && <>
             {viewing.length > 0 && rail(c("Continue watching"), "history", viewing, undefined, true)}
@@ -2087,7 +2102,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
           </>}
           {busy && (route !== "detail" || isSeries && !seasons.length) && <AsterLoader variant="block" delay={200} />}
           {failure && <p role="alert">{failure}</p>}
-        </SetupScroll>
+        </SetupScroll>}
       </section>}
     <AnimatePresence onExitComplete={restoreCollectionFocus}>
       {extrasPopup === "reviews" && current && <CinemaReviews key="reviews" title={current.meta.name} imdbRating={current.meta.imdbRating}
@@ -2119,6 +2134,10 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         options: [{ id: "date", label: c("Download date") }, { id: "title", label: c("Title") }, { id: "year", label: c("Release year") }],
         onSelect: (id) => savePreference({ cinemaDownloadSort: id === "title" || id === "year" ? id : "date" }) }]} />}
     </AnimatePresence>
+    {wayStream && wayDetails !== undefined && <StreamFullDetails info={ways.infos[wayDetails]} subtitles={subtitleNames(wayStream, subtitles, language())}
+      watch={isPlayable(wayStream) ? () => pickStream(wayStream) : undefined}
+      download={supportedTorrent(wayStream) || (cinemaDownloadsAvailable && !!directLink(wayStream)) ? () => download(wayStream, undefined) : undefined}
+      onClose={() => setWayDetails(undefined)} />}{/* Core: Full details */}
     {torrentLoading && <CinemaLoading title={torrentLoading.title} artwork={torrentLoading.artwork} error={torrentLoading.error} active={active}
       message={c(torrentLoading.job?.status === "downloading" ? "Buffering" : "Finding torrent sources")}
       sample={torrentLoading.job}

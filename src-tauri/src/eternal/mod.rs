@@ -12,6 +12,7 @@ pub(crate) mod store;
 pub mod steam_controller;
 pub mod itad;
 pub mod romm;
+pub mod livetv;
 pub mod direct_download;
 pub mod store_window;
 pub mod vault;
@@ -76,7 +77,9 @@ async fn itad_prices(appid: u32, country: Option<String>) -> Result<Option<itad:
 async fn secret_set(name: String, value: String) -> Result<(), String> {
     let value = value.trim();
     if !vault::valid(value) { return Err("That doesn't look right".into()); }
-    vault::set(&name, value)
+    vault::set(&name, value)?;
+    if name.starts_with("livetv-") { livetv::forget(); } // Core 1.2.0: a new channel list or guide is read afresh
+    Ok(())
 }
 
 /// Which of Core's secrets are set.
@@ -104,6 +107,37 @@ fn romm_folder() -> Option<String> {
     let folder = romm::folder()?;
     std::fs::create_dir_all(&folder).ok()?;
     Some(folder.to_string_lossy().into_owned())
+}
+
+/// Core 1.2.0: every game on the RomM server, for the Emulation tab.
+#[tauri::command]
+async fn romm_games(address: String, refresh: Option<bool>) -> Result<Vec<romm::ServerGame>, String> {
+    romm::games(&address, refresh.unwrap_or(false)).await
+}
+
+#[tauri::command]
+async fn romm_install(address: String, rom: u64) -> Result<(), String> {
+    romm::install(address, rom).await
+}
+
+#[tauri::command]
+fn romm_installs() -> Vec<romm::Install> { romm::installs() }
+
+#[tauri::command]
+fn romm_cancel(rom: u64) { romm::cancel(rom) }
+
+#[tauri::command]
+fn romm_clear_finished() { romm::clear_finished() }
+
+/// Core 1.2.0 Live TV: the channels and the guide's state (src/eternal/livetv.rs).
+#[tauri::command]
+async fn livetv_load(refresh: Option<bool>) -> livetv::Status {
+    livetv::load(refresh.unwrap_or(false)).await
+}
+
+#[tauri::command]
+fn livetv_programmes(keys: Vec<String>, from: i64, to: i64) -> std::collections::HashMap<String, Vec<livetv::Programme>> {
+    livetv::programmes(&keys, from, to)
 }
 
 #[tauri::command]
@@ -233,6 +267,8 @@ pub fn init() -> TauriPlugin<Wry> {
             performance_video_memory, mixer_apps, mixer_set, tool_open, tools_installed,
             club_feed, club_site,
             wiimote_enable, wiimote_status, steam_tools_state, steam_remote_control_set, steam_restart, steam_blacklist_set,
-            lossless_state, lossless_toggle, lossless_forget, amd_driver_info, amd_software_open])
+            lossless_state, lossless_toggle, lossless_forget, amd_driver_info, amd_software_open,
+            romm_games, romm_install, romm_installs, romm_cancel, romm_clear_finished,
+            livetv_load, livetv_programmes])
         .build()
 }

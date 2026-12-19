@@ -2,6 +2,7 @@ import { HltbStats } from "../eternal/home";
 import { openSteamStorePage, WISHLIST_ICON } from "../eternal/storeActions";
 import { StorePrices } from "../eternal/prices";
 import { isEmulatedGame } from "./libraryView";
+import { rommPageActions, useRommInstall } from "../eternal/romm/rommLibrary";
 import { CancelIcon } from "../components/ShortcutGlyph";
 import { activityOrigin, type ActivityOrigin } from "../activityFlights";
 import { AnimatePresence, motion, useIsPresent, usePresence, useReducedMotion } from "motion/react";
@@ -242,6 +243,9 @@ const PLAY_ICON = <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none
  * "Install": each store's client or Windows' Store installer does the rest.
  */
 function actionsFor(game: Game, running: boolean, install: InstallProgress | undefined, offAccount: boolean, store: StoreGame, showEditions: () => void, beginInstall: (anyway?: boolean) => void, showAchievements: (() => void) | null, installOrigin: () => ActivityOrigin | undefined): Action[] {
+  // Core: a game on the RomM server that isn't on this PC: Install with its size, or its download (src/eternal/romm).
+  const romm = rommPageActions(game, install, { download: DOWNLOAD }, showAchievements, TROPHY);
+  if (romm) return romm;
   if (isStoreItem(game) && game.source === "steam") {
     return [{
       id: "store",
@@ -557,7 +561,8 @@ export function Details() {
     else if (game.source === "xbox") useStore.setState({ installAsk: { id: game.id, anyway } });
     else startInstall(game, anyway, undefined, undefined, origin);
   };
-  const actions = game ? actionsFor(game, running.some((r) => r.id === game.id), install, offAccount, storeGame, () => setPickingEdition(true), beginInstall, hasAchievements ? () => setAchievements(true) : null, installOrigin)
+  const rommInstall = useRommInstall(game?.id); // Core: RomM download progress on the button
+  const actions = game ? actionsFor(game, running.some((r) => r.id === game.id), install ?? rommInstall, offAccount, storeGame, () => setPickingEdition(true), beginInstall, hasAchievements ? () => setAchievements(true) : null, installOrigin)
     .filter(({ id }) => !failedEmulator || id !== "play") : [];
   // A running game closes from its own page; uninstalling waits until it's closed.
   if (game?.installed && (failedEmulator || running.some((r) => r.id === game.id))) {

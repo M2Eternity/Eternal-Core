@@ -15,6 +15,9 @@ tauri_build::try_build(
 
                 "wiimote_enable", "wiimote_status", "steam_tools_state", "steam_remote_control_set", "steam_restart", "steam_blacklist_set",
                 "lossless_state", "lossless_toggle", "lossless_forget", "amd_driver_info", "amd_software_open",
+
+                "romm_games", "romm_install", "romm_installs", "romm_cancel", "romm_clear_finished",
+                "livetv_load", "livetv_programmes",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

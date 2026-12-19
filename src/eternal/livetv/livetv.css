@@ -1,0 +1,94 @@
+/* Core: Stremio › Live TV (LiveTv.tsx), drawn like the approved preview in Aster's tokens. */
+/* Placed like Stremio's other sections (cinema.css). */
+.cinema-page[data-cinema-route="livetv"] { inset-block-start: var(--ui-topbar-height); }
+.core-livetv {
+  position: relative; display: flex; flex-direction: column; gap: clamp(20px, 2.6rem, 48px);
+  flex: 1 1 auto; min-height: 0; padding: clamp(16px, 2.2rem, 40px) 5px clamp(60px, 7rem, 130px);
+}
+.core-livetv-empty { justify-content: center; align-items: center; padding-inline: 10%; text-align: center; }
+
+.core-livetv-preview { display: flex; gap: clamp(20px, 2.4rem, 44px); height: clamp(140px, 14.5rem, 260px); flex: none; }
+.core-livetv-picture {
+  position: relative; display: grid; place-items: center; flex: none; aspect-ratio: 16 / 9; height: 100%;
+  border-radius: var(--ui-radius-lg, 18px); corner-shape: var(--ui-corner); overflow: hidden;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--ui-accent) 18%, #1d2a44), #070a12);
+}
+.core-livetv-picture img { max-width: 52%; max-height: 52%; object-fit: contain; }
+.core-livetv-pill, .core-livetv-tag {
+  display: inline-flex; align-items: center; gap: .4em; padding: .3em .7em; border-radius: .55em;
+  background: color-mix(in srgb, var(--ink) 10%, transparent); font-size: clamp(11px, .95rem, 17px); font-weight: 650; white-space: nowrap;
+}
+.core-livetv-pill { position: absolute; left: .9rem; bottom: .9rem; background: rgb(0 0 0 / .55); }
+.core-livetv-tag svg { width: 1em; height: 1em; }
+.core-livetv-info { min-width: 0; padding-top: .5rem; }
+.core-livetv-meta { color: var(--ink-2); font-size: clamp(12px, 1.05rem, 19px); font-weight: 650; }
+.core-livetv-title {
+  margin: .5rem 0 0; font-size: clamp(22px, 2.6rem, 48px); font-weight: 700; letter-spacing: -.02em; line-height: 1.1;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.core-livetv-desc {
+  margin: .8rem 0 0; max-width: 48rem; color: var(--ink-2); font-size: clamp(12px, 1.1rem, 20px); line-height: 1.5;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.core-livetv-tags { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+
+.core-livetv-guide { --channel-width: clamp(180px, 22.75rem, 400px); --gap: 1rem; flex: 1; min-height: 0; }
+.core-livetv-times { position: relative; height: 1.7rem; margin-left: calc(var(--channel-width) + var(--gap)); }
+.core-livetv-times span { position: absolute; top: 0; color: var(--ink-2); font-size: clamp(11px, .95rem, 17px); font-weight: 650; white-space: nowrap; }
+.core-livetv-rows { position: relative; display: flex; flex-direction: column; gap: .4rem; margin-top: .4rem; }
+.core-livetv-row { display: flex; gap: var(--gap); height: clamp(40px, 3.6rem, 66px); }
+.core-livetv-channel {
+  display: flex; align-items: center; gap: .9rem; flex: none; width: var(--channel-width); padding: 0 1rem; box-sizing: border-box;
+  border-radius: var(--ui-radius-md); corner-shape: var(--ui-corner); background: color-mix(in srgb, var(--ink) 5%, transparent);
+  font-size: clamp(12px, 1.05rem, 19px); font-weight: 650;
+}
+.core-livetv-row[data-selected] .core-livetv-channel { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.core-livetv-number { width: 2.6em; flex: none; color: var(--ink-2); font-size: .9em; }
+.core-livetv-channel img { width: 2.2rem; height: 2.2rem; object-fit: contain; flex: none; }
+.core-livetv-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.core-livetv-star { width: 1em; height: 1em; color: var(--ui-accent); flex: none; }
+.core-livetv-track { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.core-livetv-block {
+  position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 1rem; box-sizing: border-box;
+  border-radius: var(--ui-radius-md); corner-shape: var(--ui-corner); background: color-mix(in srgb, var(--ink) 5%, transparent);
+  font-size: clamp(12px, 1.05rem, 19px); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.core-livetv-block.is-now { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.core-livetv-block.is-empty { color: var(--ink-2); }
+.core-livetv-block.is-focused {
+  z-index: 1; overflow: visible; background: var(--glass-hi, #1f1f23);
+  box-shadow: var(--ui-focus-ring), var(--ui-focus-halo);
+  background-image: linear-gradient(var(--core-focus-line), var(--core-focus-line));
+  background-size: var(--core-focus-line-width) var(--core-focus-line-height);
+  background-position: 1.15rem calc(100% - .32rem); background-repeat: no-repeat;
+}
+/* Now: a crimson line down the grid, at its place in the programme columns. */
+.core-livetv-now {
+  position: absolute; top: -.6rem; bottom: 0; width: 2px; background: var(--ui-accent); pointer-events: none; z-index: 2;
+  left: calc(var(--channel-width) + var(--gap) + (100% - var(--channel-width) - var(--gap)) * var(--now) / 100);
+}
+
+/* The channel banner over the live picture (a sibling of Aster's player, above it). */
+.core-livetv-banner {
+  position: fixed; z-index: 28; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; gap: 2.5rem;
+  padding: 0 5.4rem 7.5rem; pointer-events: none;
+  background: linear-gradient(0deg, rgb(0 0 0 / .9) 0%, transparent 100%);
+  opacity: 0; transition: opacity .3s ease;
+}
+.core-livetv-banner[data-shown] { opacity: 1; }
+.core-livetv-banner-main { flex: 1; min-width: 0; }
+.core-livetv-banner-channel { display: flex; align-items: center; gap: .7rem; font-size: clamp(14px, 1.25rem, 22px); font-weight: 650; }
+.core-livetv-live { padding: .3em .7em; border-radius: .55em; background: var(--ui-accent); color: #fff; font-size: .8em; font-weight: 700; }
+.core-livetv-banner-title { margin-top: .75rem; font-size: clamp(24px, 2.75rem, 50px); font-weight: 700; letter-spacing: -.02em; }
+.core-livetv-banner-progress { display: flex; align-items: center; gap: 1rem; margin-top: 1rem; color: var(--ink-2); font-size: clamp(12px, 1rem, 18px); font-weight: 600; }
+.core-livetv-bar { flex: 1; max-width: 38rem; height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 16%, transparent); overflow: hidden; }
+.core-livetv-bar span { display: block; height: 100%; border-radius: 999px; background: var(--ink); }
+.core-livetv-banner-next { margin-top: .9rem; color: var(--ink-2); font-size: clamp(12px, 1.05rem, 19px); font-weight: 600; }
+.core-livetv-banner-list { display: flex; flex-direction: column; gap: .6rem; width: clamp(240px, 26rem, 460px); }
+.core-livetv-banner-row {
+  display: flex; align-items: center; gap: .8rem; padding: .75rem 1.1rem; border-radius: var(--ui-radius-md); corner-shape: var(--ui-corner);
+  background: color-mix(in srgb, var(--ink) 6%, transparent); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.core-livetv-banner-row[data-current] { background: var(--glass-hi, #1b1b1e); box-shadow: var(--ui-focus-ring); font-weight: 650; }
+
+@media (prefers-reduced-motion: reduce) { .core-livetv-banner { transition: none; } }

@@ -7,20 +7,24 @@ import { toast } from "../store";
 import { TextPrompt } from "../components/TextPrompt";
 import { refreshCoreSecrets, saveCoreSecret, type CoreSecret } from "./coreApi";
 import { refreshRommPlatforms } from "./romm";
+import { loadLiveTv } from "./livetv/liveTvData";
 import { eternalSettings, setEternal } from "./settings";
 import { refreshClub } from "./club/data";
 
 import { CoreDeviceFlow } from "./devices/controllers";
 
-export const CORE_FLOWS = ["core:itad-key", "core:romm-url", "core:romm-username", "core:romm-password", "core:club-name"] as const;
+export const CORE_FLOWS = ["core:itad-key", "core:romm-url", "core:romm-username", "core:romm-password", "core:club-name",
+  "core:livetv-playlist", "core:livetv-guide"] as const;
 type CoreFlow = typeof CORE_FLOWS[number];
 
 const SECRET_OF: Partial<Record<CoreFlow, CoreSecret>> = {
   "core:itad-key": "itad-key", "core:romm-username": "romm-username", "core:romm-password": "romm-password",
+  "core:livetv-playlist": "livetv-playlist", "core:livetv-guide": "livetv-guide",
 };
 
 export function CoreSettings({ category, flow, active, onClose }: { category: string; flow: string | null; active: boolean; onClose: () => void }) {
   useEffect(() => { if (active) void refreshCoreSecrets(); }, [active]);
+  useEffect(() => { if (active && category === "cinema") void refreshCoreSecrets(); }, [active, category]);
   useEffect(() => { if (active && category === "emulation") void refreshCoreSecrets().then(refreshRommPlatforms); }, [active, category]);
   if (flow?.startsWith("core:devices:")) return <CoreDeviceFlow flow={flow} onClose={onClose} />;
   if (!flow || !(CORE_FLOWS as readonly string[]).includes(flow)) return null;
@@ -32,6 +36,9 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
     "core:romm-username": [t("RomM username"), t("Kept in Windows' Credential Manager.")],
     "core:romm-password": [t("RomM password"), t("Kept in Windows' Credential Manager. Leave it empty to remove it.")],
     "core:club-name": [t("Your club name"), t("Your name in the Retro Games Club, as its leaderboard shows it. Leave it empty to remove it.")],
+
+    "core:livetv-playlist": [t("Channel list"), t("Your provider's M3U address. It's kept in Windows' Credential Manager and never shown again. Leave it empty to remove it.")],
+    "core:livetv-guide": [t("TV guide"), t("Your provider's XMLTV address. It's kept in Windows' Credential Manager and never shown again. Leave it empty to remove it.")],
   };
   const [title, hint] = titles[current];
   const done = async (value: string | null) => {
@@ -41,6 +48,7 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
       else if (current === "core:club-name") { await setEternal({ clubName: value.trim().slice(0, 64) }); void refreshClub(); }
       else await setEternal({ rommUrl: value });
       if (current.startsWith("core:romm")) void refreshRommPlatforms();
+      if (current.startsWith("core:livetv")) void loadLiveTv(true);
     } catch (error) {
       toast(errorText(error), "warn");
     }
