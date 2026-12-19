@@ -9,4 +9,6 @@ Core by Eternal, a fork of Aster (https://github.com/LoZazaMastro/Aster), GPL-3.
 - Versions and Marks: docs/eternal/VERSIONING.md.
 - Design: follow Aster's lead unless Vonn said otherwise; Gemini shows anything visually new
   before it's final: docs/eternal/DESIGN.md.
+- A bug fix that would also help Aster goes on docs/eternal/FOR-ASTER.md as its own clean change,
+  with a patch; nothing is sent upstream until Vonn says yes.
 - Never commit secrets. Never push tags by hand.

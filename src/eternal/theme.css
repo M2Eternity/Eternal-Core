@@ -20,3 +20,56 @@
 
 /* Home hero: achievements as a quiet figure, without the meter bar (Vonn, 1.0.0 tour). */
 .hero .hero-stats .stat-achievements .stat-meter { display: none; }
+
+/* Starfield (src/eternal/Starfield.tsx): first thing inside Aster's .bg, under the art layers. */
+.core-starfield { position: absolute; inset: 0; pointer-events: none; user-select: none; }
+/* Light theme keeps Aster's own canvas. */
+.aster-light .core-starfield { display: none; }
+
+/* Home hero fade: the art and its scrims end in pure black, so the stars show through below it. */
+.app:not(.aster-light) .bg-shade { --bg-scrim: 0 0 0; }
+.app:not(.aster-light) .hero-fit:not(.bg-dim, .bg-page) .bg-shade {
+  background: linear-gradient(180deg, rgb(0 0 0 / .45), transparent 20%, transparent 65%, rgb(0 0 0 / .48)),
+    linear-gradient(90deg, rgb(0 0 0 / .65), transparent 66%);
+}
+
+/* Focus: Aster's ring is already crimson (its accent tokens point at --eternal-crimson above);
+   Core adds its short white line under what has focus (DESIGN.md). Rows draw it as a background
+   layer so no layout changes; covers draw it at the foot of the art. */
+:root { --core-focus-line: #fff; --core-focus-line-width: 2.2rem; --core-focus-line-height: max(2px, .2rem); }
+/* !important: Aster's own focus rules set the `background` shorthand at higher specificity, which
+   would wipe the line; only the image/size/position longhands are forced, nothing else. */
+:is(.aster-row, .setting, .settings-cat, .aster-mode-choice).is-focused:not(.raised-key) {
+  background-image: linear-gradient(var(--core-focus-line), var(--core-focus-line)) !important;
+  background-size: var(--core-focus-line-width) var(--core-focus-line-height) !important;
+  background-position: 1.15rem calc(100% - .32rem) !important;
+  background-repeat: no-repeat !important;
+}
+.raised-key-scope .raised-key.is-focused:not(:disabled) {
+  background-image: linear-gradient(var(--core-focus-line), var(--core-focus-line)), var(--raised-key-face, none) !important;
+  background-size: var(--core-focus-line-width) var(--core-focus-line-height), auto !important;
+  background-position: 1.15rem calc(100% - .32rem), 0 0 !important;
+  background-repeat: no-repeat, no-repeat !important;
+}
+/* Buttons (Play and the rest): Aster fills a focused button white with a halo; Core adds the crimson
+   outline and puts the short line just under the button. */
+.btn { position: relative; }
+.btn.is-focused { box-shadow: var(--ui-focus-ring), var(--ui-focus-halo), var(--ui-elev-1); }
+.btn::after {
+  content: ""; position: absolute; left: 50%; bottom: calc(-1 * (var(--core-focus-line-height) + .45rem)); translate: -50% 0;
+  width: var(--core-focus-line-width); height: var(--core-focus-line-height); border-radius: 999px;
+  background: var(--core-focus-line); opacity: 0; pointer-events: none;
+}
+.btn.is-focused::after { opacity: 1; }
+.cover-frame::before {
+  content: ""; position: absolute; z-index: 3; left: 50%; bottom: .55rem; translate: -50% 0;
+  width: var(--core-focus-line-width); height: var(--core-focus-line-height); border-radius: 999px;
+  background: var(--core-focus-line); opacity: 0; transition: opacity var(--ui-dur-base, .2s) ease; pointer-events: none;
+}
+.cover.is-focused .cover-frame::before { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .cover-frame::before { transition: none; } }
+
+/* Settings over the starfield: the page drops its flat canvas and the blurred art behind it, so the
+   whole page, header included, sits on the same stars (Vonn's fix note, 19 Dec). */
+:root.core-stars .app.view-settings:not(.aster-light) .settings.aster-settings { background: transparent; }
+:root.core-stars .app.view-settings:not(.aster-light) .bg > :is(.bg-layer, .bg-trailer-layer, .bg-shade, .bg-grain) { visibility: hidden; }

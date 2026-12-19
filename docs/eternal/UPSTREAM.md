@@ -90,3 +90,9 @@ to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 - The installer's text (Setup.cs, Window.xaml) is rebranded at build time by
   `scripts/eternal/brand_setup.py`, so those files stay as upstream has them. If upstream reshapes
   the installer, the script stops the build rather than ship a half-renamed setup.
+
+## Fixes for Aster
+
+Bug fixes we make that would also help Aster are listed in [FOR-ASTER.md](FOR-ASTER.md), with a
+patch each in `for-aster/`. Vonn's rule (19 Dec 2026): set them aside to let Aster's developers know;
+nothing goes upstream (issue, PR or message) until he says yes.

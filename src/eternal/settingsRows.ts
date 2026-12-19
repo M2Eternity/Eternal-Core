@@ -1,5 +1,5 @@
 // Core's changes to Aster's Settings rows, applied in one place (views/Settings.tsx calls coreSettingsRows
-// on the rows of the open section). Adds Home info and OLED to Appearance and a YouTube Music sign-in to
+// on the rows of the open section). Adds OLED black, the starfield and Home info to Appearance and a YouTube Music sign-in to
 // Accounts, and hides Spotify everywhere (Vonn: YouTube Music is the music service).
 import { t } from "../i18n";
 import { useServiceLinks } from "../serviceLinks";
@@ -7,7 +7,8 @@ import { eternalSettings, setEternal, type EternalSettings } from "./settings";
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
-  | { kind: "button"; id: string; label: string; detail?: string; value?: string; icon?: "youtubeMusic"; run: () => void }
+  | { kind: "button"; id: string; label: string; detail?: string; value?: string; icon?: "youtubeMusic"; run: () => void;
+      choices?: { selected: string; options: { id: string; label: string }[]; choose: (value: string) => void } }
   | { kind: "group"; label: string };
 
 type AnyRow = { kind: string; id?: string; label?: string };
@@ -27,11 +28,20 @@ const HOME_INFO: [keyof EternalSettings, string][] = [
   ["homeStore", "Store icon and name"],
 ];
 
+const DENSITIES = [["sparse", "Sparse"], ["medium", "Medium"], ["rich", "Rich"]] as const;
+
 function appearanceRows(): CoreRow[] {
   const prefs = eternalSettings();
   return [
     { kind: "toggle", id: "core-oled", label: t("OLED black"), detail: t("A pure black background, best on OLED screens."), value: prefs.oled,
       set: (oled) => void setEternal({ oled }) },
+    { kind: "toggle", id: "core-starfield", label: t("Starfield"), detail: t("Slow stars where the background is black. They hold still while a game or video plays."),
+      value: prefs.starfield, set: (starfield) => void setEternal({ starfield }) },
+    ...(prefs.starfield ? [{ kind: "button", id: "core-starfield-density", label: t("Starfield density"), run: () => {}, choices: {
+      selected: prefs.starfieldDensity,
+      options: DENSITIES.map(([id, label]) => ({ id, label: t(label) })),
+      choose: (value: string) => { if (DENSITIES.some(([id]) => id === value)) void setEternal({ starfieldDensity: value as EternalSettings["starfieldDensity"] }); },
+    } } satisfies CoreRow] : []),
     { kind: "group", label: t("Home info") },
     ...HOME_INFO.map(([key, label]): CoreRow => ({ kind: "toggle", id: "core-" + key, label: t(label), value: prefs[key] as boolean,
       set: (value) => void setEternal({ [key]: value }) })),

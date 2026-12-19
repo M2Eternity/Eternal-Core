@@ -5,10 +5,11 @@ import "./theme.css";
 import { useStore } from "../store";
 import { ETERNAL_DEFAULTS } from "./settings";
 
-// OLED black: a class on <html>, kept in step with Settings › Appearance › OLED black.
+// OLED black and the starfield: classes on <html>, kept in step with Settings › Appearance.
 function applyOled() {
-  const oled = useStore.getState().settings?.aster?.eternal?.oled ?? ETERNAL_DEFAULTS.oled;
-  document.documentElement.classList.toggle("core-oled", oled);
+  const prefs = useStore.getState().settings?.aster?.eternal;
+  document.documentElement.classList.toggle("core-oled", prefs?.oled ?? ETERNAL_DEFAULTS.oled);
+  document.documentElement.classList.toggle("core-stars", prefs?.starfield ?? ETERNAL_DEFAULTS.starfield);
 }
 applyOled();
 useStore.subscribe(applyOled);

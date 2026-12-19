@@ -16,6 +16,7 @@ import type { Game } from "../types";
 import { placeholderHue } from "../util";
 import { GameHeroMark } from "./GameHero";
 import { TrailerSurface } from "./TrailerSurface";
+import { CoreStarfield } from "../eternal/Starfield";
 
 /** How long a game must stay focused before its trailer starts. */
 const DWELL = 1700;
@@ -463,6 +464,7 @@ export function Background({ mode, ambient = false, hideArtwork = false }: {
 
   return (
     <div className={hideArtwork ? "bg library-background" : `bg bg-${mode} hero-${layout}`}>
+      <CoreStarfield />{/* Core: stars where black shows (src/eternal/Starfield.tsx) */}
       {!trailerScene && <Layers layer={visibleLayer} revisions={revisions} mode={layersMode} pageId={pageId} appScene={appScene} layout={layout} mark={mark} markId={id} />}
       {!hideArtwork && <>
         {!appScene && <Trailer pageId={pageId} />}

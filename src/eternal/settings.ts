@@ -15,6 +15,9 @@ export interface EternalSettings {
   homeHltb?: boolean;
   /** Pure black canvas (with the starfield once it lands). Off = Aster's near-black dark theme. */
   oled?: boolean;
+  /** Slow starfield behind the art, where black shows (Vonn's override of Aster's flat canvas). */
+  starfield?: boolean;
+  starfieldDensity?: "sparse" | "medium" | "rich";
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -27,6 +30,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   homeAchievements: true,
   homeHltb: true,
   oled: true,
+  starfield: true,
+  starfieldDensity: "sparse",
 };
 
 export function eternalSettings(): Required<EternalSettings> {
