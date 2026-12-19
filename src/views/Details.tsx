@@ -1,3 +1,4 @@
+import { HltbStats } from "../eternal/home";
 import { isEmulatedGame } from "./libraryView";
 import { CancelIcon } from "../components/ShortcutGlyph";
 import { activityOrigin, type ActivityOrigin } from "../activityFlights";
@@ -940,6 +941,7 @@ export function Details() {
           {/* Andrea, 10 Dec: an emulated game shows its year of release instead of its size, a figure it always has. */}
           {isEmulatedGame(game) && releaseYear && <Stat value={releaseYear} label={t("Release year")} />}
         </motion.div>}
+        {!install && <HltbStats game={game} />}{/* Core: HowLongToBeat (src/eternal/home.tsx) */}
         {(install || (isCatalog(game) && game.sizeBytes)) && <motion.div className="hero-stats" {...(sharing ? still : enter(0.16))}>
           {install ? <InstallStat install={install} total={game.sizeBytes} /> : <Stat value={size(game.sizeBytes)} label={t("Download size")} />}
         </motion.div>}

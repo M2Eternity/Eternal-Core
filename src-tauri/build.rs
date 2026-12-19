@@ -7,7 +7,7 @@ fn main() {
         .file(format!("{dir}/codec.cpp"))
         .compile("kodi_bitstream");
     display_lock();
-    tauri_build::build()
+    include!("src/eternal/build_support.rs") // Core: tauri_build::build() plus the eternal plugin
 }
 
 /// The display lock loaded into games (display-lock/display_lock.c), built as its own DLL and

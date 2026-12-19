@@ -94,7 +94,7 @@ async fn items(ids: &[u32], language: &str) -> Option<Vec<Value>> {
             "ids": batch.iter().map(|appid| json!({ "appid": appid })).collect::<Vec<_>>(),
             // Required, and nothing here depends on it.
             "context": { "language": language, "country_code": "US" },
-            "data_request": { "include_assets": true, "include_tag_count": 20 },
+            "data_request": { "include_assets": true, "include_tag_count": 20, "include_release": true }, // Core: release dates
         });
         let answer = get_json(client().get(ITEMS).query(&[("input_json", query.to_string())])).await?;
         let list = answer.pointer("/response/store_items")?.as_array()?;
@@ -218,6 +218,10 @@ fn game_of(item: &Value, names: &HashMap<u32, String>, prices: &HashMap<u32, (St
     game.art = art_of(item);
     game.art.extend(&steam_cdn_art(appid));
     game.tags = vec!["store".to_string()];
+    // Core: release date, and when it is coming (src/eternal/store.rs).
+    let (release_date, coming) = crate::eternal::store::release_of(item);
+    game.release_date = release_date;
+    if let Some(label) = coming { game.tags.push(format!("coming:{label}")); }
     game.genres = genres_of(item).iter().filter_map(|tag| names.get(tag).cloned()).collect();
     if let Some((price, discount)) = prices.get(&appid) {
         game.price = Some(price.clone());

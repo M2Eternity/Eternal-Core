@@ -1,3 +1,4 @@
+import { coreSettingsRows } from "../eternal/settingsRows";
 import { useSurfaceSuspended } from "../surface";
 import { useWidgetAvailability } from "../widgetAvailability";
 import { previewPadLight } from "../padLight";
@@ -1093,7 +1094,7 @@ export function Settings({ active }: { active: boolean }) {
     setRowId("category-accounts");
     setZone("rows");
   };
-  const rows = searchRows ?? sections[category];
+  const rows = coreSettingsRows(category, searchRows ?? sections[category], (next) => setFlow(next as Flow)); // Core: src/eternal/settingsRows.ts
   const actions = rows.filter(isAction);
   const effectiveRow = category === "appearance"
     ? rowId === "accent" ? accentSelected : rowId === "theme" ? themeSelected : rowId
@@ -1458,7 +1459,7 @@ export function Settings({ active }: { active: boolean }) {
         onSelect={(track) => persistInterfaceMusic({ track, start: 0 })} />}
       <AnimatePresence>{flow === "tabs" && <TabManager key="tabs" onClose={closeFlow} />}</AnimatePresence>
       <AnimatePresence>{flow === "cinemaSections" && <CinemaSectionManager key="cinemaSections" onClose={closeFlow} />}</AnimatePresence>
-      {flow === "spotify" && <MusicAccount key={flow} provider={flow} onClose={closeFlow} />}
+      {(flow === "spotify" || flow === "youtubeMusic") && <MusicAccount key={flow} provider={flow} onClose={closeFlow} />}
       {(flow === "spotifyLibrary" || flow === "spotifyPlayback") && <SpotifyProfileAccount
         playback={flow === "spotifyPlayback"} onClose={closeFlow} onLinked={closeFlow} onUnlinked={closeFlow} />}
       {flow === "discord" && <DiscordAccount active={active} onClose={closeFlow} />}

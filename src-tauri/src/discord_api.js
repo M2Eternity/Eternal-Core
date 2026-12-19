@@ -155,7 +155,8 @@
     return channel => {
       if (all) return ~0n;
       let value = base;
-      const overwrites = channel.permission_overwrites || [];
+      // Core: REST channels carry permission_overwrites (array); the web client's records carry permissionOverwrites (object by id).
+      const overwrites = Array.isArray(channel.permission_overwrites) ? channel.permission_overwrites : Object.values(channel.permissionOverwrites || {});
       const everyone = overwrites.find(entry => entry.id === guild);
       if (everyone) value = (value & ~BigInt(everyone.deny)) | BigInt(everyone.allow);
       let allow = 0n, deny = 0n;
@@ -276,6 +277,7 @@
         speaking: !!call(speaking, "isSpeaking", id) || undefined };
     });
   }
+  let lastChannelRoute = null;
   async function guildChannels(guild) {
     const channels = store("ChannelStore");
     let all = [];
@@ -288,16 +290,27 @@
     all = [...new Map(all.filter(channel => channel?.id).map(channel => [channel.id, channel])).values()];
     let can = channel => storeCan(BIT.view, channel);
     let canConnect = channel => storeCan(BIT.connect, channel);
-    if (!all.length || can(all[0]) === undefined) {
+    // Core: without our member record in this server the client's permission store answers as @everyone,
+    // which hides every channel opened to a role. Then compute access from our roles, fetched if needed.
+    const rolesKnown = Array.isArray(memberOf(guild, myId())?.roles);
+    lastChannelRoute = { route: "store", rolesKnown };
+    if (!all.length || !rolesKnown || can(all[0]) === undefined) {
+      lastChannelRoute = { route: "computed", rolesKnown };
       if (!all.length) all = await need("GET", `/guilds/${guild}/channels`);
-      const permissions = await computedPermissions(guild);
+      // Core: the computed rules are kept a minute per server, so the 4-second refresh doesn't ask Discord each time.
+      const kept = (window.__corePermissionRules ??= new Map()).get(guild);
+      const permissions = kept && Date.now() - kept.at < 60000 ? kept.rules : await computedPermissions(guild);
+      if (!kept || kept.rules !== permissions) window.__corePermissionRules.set(guild, { at: Date.now(), rules: permissions });
       can = channel => (permissions(channel) & BIT.view) === BIT.view;
       canConnect = channel => (permissions(channel) & BIT.connect) === BIT.connect;
     }
     const names = window.__asterChannelNames ??= new Map();
     for (const channel of all) if (channel?.id && channel.name) names.set(channel.id, { name: channel.name });
     const read = store("ReadStateStore");
-    const visible = all.filter(channel => (TEXT.has(channel.type) || VOICE.has(channel.type) || channel.type === 4) && can(channel));
+    const visibleChannels = all.filter(channel => (TEXT.has(channel.type) || VOICE.has(channel.type)) && can(channel));
+    // Core: Discord still shows a channel you can view inside a category you can't; draw that category for it.
+    const parentsInUse = new Set(visibleChannels.map(channel => channel.parent_id ?? channel.parentId ?? null));
+    const visible = [...visibleChannels, ...all.filter(channel => channel.type === 4 && (parentsInUse.has(channel.id) || can(channel)))];
     const categories = visible.filter(channel => channel.type === 4).sort(byPosition);
     const under = parent => {
       const children = visible.filter(channel => channel.type !== 4 && (channel.parent_id ?? channel.parentId ?? null) === parent);
@@ -647,7 +660,7 @@
     }
     switch (op) {
       case "guilds": return guildsList();
-      case "channels": return { guild, channels: await guildChannels(guild) };
+      case "channels": { const channels = await guildChannels(guild); return { guild, channels, route: lastChannelRoute?.route, rolesKnown: lastChannelRoute?.rolesKnown }; }
       case "messages": {
         const query = { limit: 50 };
         if (message) query[value === "around" ? "around" : "before"] = message;

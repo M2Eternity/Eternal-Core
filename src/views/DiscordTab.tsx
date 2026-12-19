@@ -4,6 +4,7 @@ import { api } from "../api";
 import { cachedDiscordConversation, discordChannels, discordInvoke, discordSnapshot, discordSteps, discordTabOpenListeners, discordVoice, isVoiceKind, joinDiscordVoice, openDiscordWeb,
   pinDiscordFriend, refreshDiscordState, rememberDiscordChannels, rememberDiscordConversation, takeDiscordConversation, useDiscordWidget, visibleDiscordPins, voiceListeners } from "../discord";
 import type { DiscordConversation, DiscordEntry, DiscordFriend, DiscordMessage, DiscordWidgetState, VoiceControl } from "../discord";
+import { guardDiscordChannels } from "../eternal/discordGuard";
 import { DiscordApiFailure, discordApi, discordErrorCode, discordErrorText, keys, reloadDiscord, updateDiscordCache, useDiscordRead, useDiscordVoiceRead } from "../discordData";
 import type { DiscordActivity, DiscordApiProfile, DiscordChannels, DiscordEvent, DiscordMessages, DiscordNotify, DiscordSearch, DiscordThread,
   DiscordVoiceUser } from "../discordData";
@@ -242,8 +243,10 @@ export function DiscordTab({ active, embedded }: { active: boolean; embedded?: {
     const guild = guildId!;
     return discordApi<DiscordChannels>("channels", { guild }).then((answer) => {
       if (answer?.guild !== guild || !Array.isArray(answer.channels)) throw new DiscordApiFailure("failed");
-      rememberDiscordChannels(guild, answer.channels);
-      return answer;
+      const meta = answer as DiscordChannels & { route?: string; rolesKnown?: boolean }; // Core: see src/eternal/discordGuard.ts
+      const channels = guardDiscordChannels(guild, answer.channels, discordChannels(guild), meta.route, meta.rolesKnown);
+      if (channels === answer.channels) rememberDiscordChannels(guild, answer.channels);
+      return { ...answer, channels };
     });
   }, 4000);
   const eventsRead = useDiscordRead(apiOn && section === "servers" && guildId ? keys.events(guildId) : null,

@@ -288,6 +288,8 @@ export interface EmulationPreferences extends EmulationGraphicsPreferences {
 }
 
 export interface AsterSettings {
+  /** Core's own preferences (src/eternal/settings.ts). */
+  eternal?: import("./eternal/settings").EternalSettings;
   emulation?: EmulationPreferences;
   completedGuides?: GuideId[];
   showCoverStore?: boolean;

@@ -1,3 +1,4 @@
+import { coreBrand } from "./eternal/brand";
 import { batchStrings } from "./locales/background-batches";
 import { desktopStrings } from "./locales/desktop-controls";
 import { de } from "./locales/de";
@@ -113,7 +114,7 @@ const XBOX_BRAND = /(?<!Microsoft )\bXbox\b/g;
  *  the player is looking at. */
 export function tIn(id: string, text: string): string {
   const entry = deviceStrings[id]?.[text] ?? tonightStrings[id]?.[text] ?? steamDialogStrings[id]?.[text] ?? controllerBatteryStrings[id]?.[text] ?? activityPanelStrings[id]?.[text] ?? navigationStrings[id]?.[text] ?? windowsUpdateStrings[id]?.[text] ?? asterUpdateStrings[id]?.[text] ?? creditsStrings[id]?.[text] ?? libraryViewStrings[id]?.[text] ?? stremioSettingsStrings[id]?.[text] ?? settingsHelpStrings[id]?.[text] ?? batchStrings[id]?.[text] ?? desktopStrings[id]?.[text] ?? discordStrings[id]?.[text] ?? emulationSetupStrings[id]?.[text] ?? emulatorStrings[id]?.[text] ?? serviceStrings[id]?.[text] ?? setupExtrasStrings[id]?.[text] ?? controlCenterStrings[id]?.[text] ?? gameCustomizationStrings[id]?.[text] ?? musicWelcomeStrings[id]?.[text] ?? nativeEmulatorStrings[id]?.[text] ?? nativeSettingHelpTranslations[id]?.[text] ?? CATALOGS[id]?.[text] ?? text;
-  return (typeof entry === "string" ? entry : entry.other).replace(XBOX_BRAND, "XBOX");
+  return coreBrand(text, (typeof entry === "string" ? entry : entry.other).replace(XBOX_BRAND, "XBOX"));
 }
 
 /** Switches the interface to a language id and returns the one in use. A language whose strings
@@ -164,6 +165,6 @@ export function t(text: string, vars?: Record<string, string | number>): string 
     const count = vars?.n ?? Object.values(vars ?? {}).find((v) => typeof v === "number");
     s = (typeof count === "number" && entry[plurals.select(count) as keyof Plural]) || entry.other;
   }
-  s = s.replace(XBOX_BRAND, "XBOX");
+  s = coreBrand(text, s.replace(XBOX_BRAND, "XBOX"));
   return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
 }

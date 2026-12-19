@@ -1,4 +1,5 @@
 import { useShallow } from "zustand/react/shallow";
+import { coreLibraryOrder } from "../eternal/library";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { prefetchGogCovers } from "../gogCover";
@@ -183,7 +184,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     // Collections with no games aren't shown (no favourites, nothing recent…); the
     // store tabs stay, with their count of 0. With nothing at all, the installed tab stays as the empty state.
     const shown = list.filter((entry) => entry.source || entry.games.length > 0 || entry.signIn.length > 0);
-    return shown.length ? shown : list.slice(0, 1);
+    return shown.length ? coreLibraryOrder(shown) : list.slice(0, 1); // Core: Steam first
   }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass]);
 
   // Each collection sorted and filtered as the player chose with X; its count follows what it shows.

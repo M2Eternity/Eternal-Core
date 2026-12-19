@@ -1,19 +1,22 @@
 /* Eternal theme override, loaded after Aster's own stylesheets (src/main.tsx → src/eternal).
    Only re-point Aster's tokens here (src/design/tokens.css); never edit tokens.css itself.
-   The accent the user picks is written to :root as --accent by App.tsx; Eternal's default is
-   crimson via DEFAULT_ACCENT in src/aster.ts. */
+   The accent the user picks is written to :root as --accent by App.tsx; Core's default is
+   crimson via DEFAULT_ACCENT in src/aster.ts. Design follows Aster's lead (docs/eternal/DESIGN.md). */
 
 :root {
   --eternal-crimson: #E0314A;   /* focus / accent */
   --eternal-black: #000000;     /* AMOLED canvas */
-  --eternal-gunmetal: #23282E;  /* rest (not applied yet: needs a UI Tour first) */
 
   --aster-yellow: var(--eternal-crimson);
   --ui-accent: var(--accent, var(--eternal-crimson));
 }
 
-/* Dark theme only: Aster's light theme (.aster-light) keeps its paper canvas. */
-:root:not(.aster-light) {
+/* OLED black (Settings › Appearance, on by default): pure black canvas in the dark theme.
+   The class is set on <html> by src/eternal/index.ts. Off, Core keeps Aster's near-black. */
+:root.core-oled:not(.aster-light) {
   --aster-black: var(--eternal-black);
   --ui-canvas: var(--eternal-black);
 }
+
+/* Home hero: achievements as a quiet figure, without the meter bar (Vonn, 1.0.0 tour). */
+.hero .hero-stats .stat-achievements .stat-meter { display: none; }

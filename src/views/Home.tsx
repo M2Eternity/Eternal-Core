@@ -26,6 +26,7 @@ import { markHomeHandoff, releaseDepartingHero } from "../heroHandoff";
 import { warmLibraryCovers } from "./Library";
 import { useLayoutChanges } from "../layoutChanges";
 import { installLabel, lastPlayed, playedTime } from "../util";
+import { HltbStat, useEternalHome } from "../eternal/home";
 
 
 /** Card geometry in rem; mirrors .shelf .cover in CSS. */
@@ -68,6 +69,7 @@ function Hero({ game, running, zone, btn, armed, onPress }: { game: Game; runnin
   const metadata = useStore((s) => s.settings?.aster?.gameMetadata?.[game.id]);
   const info = mergeGameMetadata(useHeroGameInfo(game) ?? null, metadata);
   const reduced = useReducedMotion();
+  const core = useEternalHome(); // Core: which hero info shows (Settings › Appearance › Home info)
   const eyebrow = useRef<HTMLDivElement>(null);
   const stats = useRef<HTMLDivElement>(null);
   useLayoutChanges(eyebrow, { reduced, crossfade: false, enterDelay: (n) => n * 90 });
@@ -75,11 +77,11 @@ function Hero({ game, running, zone, btn, armed, onPress }: { game: Game; runnin
   return (
     <motion.section ref={hero} className="hero" data-hero-game={game.id} variants={heroVariants} initial="enter" animate="show" exit="exit">
       <motion.div ref={eyebrow} className="hero-eyebrow" variants={item}>
-        {gamePass ? <GamePassMark /> : game.emulationPlatform ? null : <SourceIcon source={game.source} />}
-        <span>{gamePass ? "Xbox Game Pass" : sourceLabel(game)}</span>
+        {core.homeStore && (gamePass ? <GamePassMark /> : game.emulationPlatform ? null : <SourceIcon source={game.source} />)}
+        {core.homeStore && <span>{gamePass ? "Xbox Game Pass" : sourceLabel(game)}</span>}
         {game.tags?.includes("leaving") && <span className="hero-eyebrow-tag details-leaving">{t("Leaving soon")}</span>}
         {game.tags?.includes("new") && <span className="hero-eyebrow-tag">{t("New")}</span>}
-        {info?.genres?.slice(0, 3).map((g) => <span key={g} className="hero-eyebrow-tag">{g}</span>)}
+        {core.homeGenres && info?.genres?.slice(0, 3).map((g) => <span key={g} className="hero-eyebrow-tag">{g}</span>)}
         {running && <span className="live"><span className="live-dot" />{t("Running")}</span>}
       </motion.div>
       <motion.div className="hero-title" variants={item}>
@@ -90,11 +92,12 @@ function Hero({ game, running, zone, btn, armed, onPress }: { game: Game; runnin
           <InstallStat install={install} total={game.sizeBytes} />
         ) : (
           <>
-            {Number.isFinite(played) && played > 0 && <Stat value={playedTime(played)} label={t("Played")} />}
-            {lastSession && <Stat value={lastSession} label={t("Last played")} />}
-            {game.achievements && <AchievementsStat a={game.achievements} />}
-            {info?.metacritic != null ? <Stat value={String(info.metacritic)} label={t("Critic score")} /> : null}
-            {info?.userScore != null ? <Stat value={String(info.userScore)} label={t("User score")} /> : null}
+            {core.homePlaytime && Number.isFinite(played) && played > 0 && <Stat value={playedTime(played)} label={t("Played")} />}
+            {core.homeLastPlayed && lastSession && <Stat value={lastSession} label={t("Last played")} />}
+            {core.homeAchievements && game.achievements && <AchievementsStat a={game.achievements} />}
+            {core.homeHltb && <HltbStat game={game} />}
+            {core.homeCriticScore && info?.metacritic != null ? <Stat value={String(info.metacritic)} label={t("Critic score")} /> : null}
+            {core.homeUserScore && info?.userScore != null ? <Stat value={String(info.userScore)} label={t("User score")} /> : null}
           </>
         )}
       </motion.div>

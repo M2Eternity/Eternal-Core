@@ -351,10 +351,10 @@ export function discordSnapshot(): DiscordWidgetState | null {
 }
 /** The channels last seen for a server, in this session or the previous one. */
 export function discordChannels(guild: string) { return cache.channels[guild]; }
-/** Keeps a server's channels as read for that server id. The most recent servers stay; the oldest drops after twelve. */
+/** Keeps a server's channels as read for that server id. The most recent servers stay; the oldest drops after twelve. Core: up to 500 channels each (was 150). */
 export function rememberDiscordChannels(guild: string, channels: DiscordEntry[]) {
   const { [guild]: _, ...others } = cache.channels;
-  cache.channels = Object.fromEntries([...Object.entries(others).slice(-11), [guild, channels.slice(0, 150)]]);
+  cache.channels = Object.fromEntries([...Object.entries(others).slice(-11), [guild, channels.slice(0, 500)]]);
   saveCache();
 }
 /** A conversation as it was last read, so it opens on its messages while Discord answers. */

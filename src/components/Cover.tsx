@@ -1,3 +1,4 @@
+import { comingLabel } from "../eternal/store";
 import { memo, useRef, useState } from "react";
 import { isGame, isPassTitle, useStore } from "../store";
 import { t } from "../i18n";
@@ -162,7 +163,7 @@ export const Cover = memo(function Cover({
     {t(status === "new" ? "New" : "Leaving")}
   </span>;
   return (
-    <div className={`cover ${square ? "game-cover-square" : ""} ${isGame(game) ? "game-cover" : ""} ${focused ? "is-focused" : ""} ${game.installed ? "" : "is-uninstalled"} ${className}`} onClick={onClick && (() => onClick(game))} data-id={game.id}
+    <div className={`cover ${square ? "game-cover-square" : ""} ${isGame(game) ? "game-cover" : ""} ${focused ? "is-focused" : ""} ${game.installed || storeArtwork ? "" : "is-uninstalled"} ${className}`} onClick={onClick && (() => onClick(game))} data-id={game.id}
       data-ui-click={onClick ? "" : undefined} data-ui-context={onOptions ? "" : undefined}
       style={!square && aspect ? { "--cover-aspect": aspect } as React.CSSProperties : undefined}
       onContextMenu={onOptions && ((event) => {
@@ -185,7 +186,11 @@ export const Cover = memo(function Cover({
         ) : playing ? (
           playingDot ? <span className="cover-playing-dot live-dot" role="img" aria-label={t("Playing")} />
             : <span className="cover-badge">{t("Playing")}</span>
-        ) : passBadge ? (bottomPassBadge || leavingWithPass ? null : passBadge) : game.discount ? (
+        ) : passBadge ? (bottomPassBadge || leavingWithPass ? null : passBadge) : storeArtwork && game.tags && !game.tags.includes("store") ? (
+          <span className="cover-badge">{t("Owned")}</span>
+        ) : storeArtwork && comingLabel(game) ? (
+          <span className="cover-badge is-new">{comingLabel(game)}</span>
+        ) : game.discount ? (
           <span className="cover-badge is-deal">-{game.discount}%</span>
         ) : null}
         {!game.installed && installMark && !install && searchResult !== "ready" && (

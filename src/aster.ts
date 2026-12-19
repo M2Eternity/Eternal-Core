@@ -1,3 +1,4 @@
+import { SPOTIFY_HIDDEN } from "./eternal/services";
 import type { InterfaceMusicSettings } from "./interfaceMusic";
 import { api, isTauri } from "./api";
 import type { ServiceLinks } from "./serviceLinks";
@@ -62,7 +63,7 @@ export function tabOptions(settings: Settings | null, accounts: AccountsStatus |
     xboxstore: xbox,
     music: musicFolders(prefs).some((folder) => folder.path.trim().length > 0),
     streaming: links.stremio || links.cinemaOffline,
-    spotify: links.spotifyWeb || links.spotifyProfile || links.spotifyConnect,
+    spotify: !SPOTIFY_HIDDEN && (links.spotifyWeb || links.spotifyProfile || links.spotifyConnect), // Core: YouTube Music is the music service
     youtubeMusic: links.youtubeMusic,
     discord: accounts?.discordLinked === true,
   };

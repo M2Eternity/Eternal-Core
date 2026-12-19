@@ -299,7 +299,7 @@ mod native {
 
     fn pid_exe(pid: u32) -> String {
         use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
-        if pid == std::process::id() { return "Aster".into(); }
+        if pid == std::process::id() { return "Core".into(); }
         let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
         if handle.is_null() { return format!("pid {pid}"); }
         let path = crate::launcher::exe_from_handle(handle);

@@ -215,7 +215,7 @@ async fn link_gog_account(app: &AppHandle, state: &AppState) -> Result<Status, S
     let label = "gog-authorization";
     let (send, mut receive) = tokio::sync::mpsc::channel(1);
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(login))
-        .incognito(true).title("GOG · Aster").data_directory(crate::paths::get().main_webview().to_path_buf())
+        .incognito(true).title("GOG · Core").data_directory(crate::paths::get().main_webview().to_path_buf())
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
         .on_navigation(move |url| {
             if !crate::store_web_catalog::Store::Gog.allows(url, true) { return false; }

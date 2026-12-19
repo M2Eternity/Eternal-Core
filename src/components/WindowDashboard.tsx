@@ -30,7 +30,7 @@ type Option = { id: string; label: string; leading?: ReactNode; run: () => void 
 // The active modal may come and go while the dashboard is open. Keep the card and the pad's
 // selection in place, while previews, activation and release always use its live handle.
 const keyOf = (w: WindowEntry) => w.home ? "aster" : w.youtube ? "youtube" : `${w.pid}-${w.ownerHandle ?? w.handle}-${w.created ?? ""}`;
-const HOME: WindowEntry = { handle: 0, pid: 0, title: "Aster", home: true };
+const HOME: WindowEntry = { handle: 0, pid: 0, title: "Core", home: true };
 const YOUTUBE: WindowEntry = { handle: 0, pid: 0, title: "YouTube", youtube: true };
 
 export type DashboardTrace = { id: number; started: number };

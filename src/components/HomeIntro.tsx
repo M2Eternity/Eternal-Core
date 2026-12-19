@@ -51,7 +51,7 @@ const panOf = (element: Element) => {
  * what the colour reveals. Keep disc and zoom on the same frame clock. */
 export function diveIntoEye(surface: HTMLElement | null, disc: HTMLElement | null, origin: IntroOrigin | null, covered: () => void) {
   const box = surface?.getBoundingClientRect();
-  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#FFCF12";
+  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#E0314A"; // Core: crimson fallback
   const o = origin ?? { x: innerWidth / 2, y: innerHeight / 2, r: 20, color: accent };
   const reach = Math.max(...[[0, 0], [innerWidth, 0], [0, innerHeight], [innerWidth, innerHeight]]
     .map(([x, y]) => Math.hypot(x - o.x, y - o.y))) * 1.04;

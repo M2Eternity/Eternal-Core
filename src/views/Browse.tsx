@@ -1,3 +1,4 @@
+import { comingText } from "../eternal/store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AsterLoader } from "../components/AsterLoader";
 import { Cover } from "../components/Cover";
@@ -356,6 +357,12 @@ export function Browse({ active, label, modes, own, xbox = false, emptyText }: {
               <>
                 {(game.genres?.[0] || game.price) && <span className="meta-dot" />}
                 {t("Installed")}
+              </>
+            )}
+            {comingText(game) && (
+              <>
+                {(game.genres?.[0] || game.price || game.installed) && <span className="meta-dot" />}
+                {comingText(game)}
               </>
             )}
           </span>
