@@ -1,6 +1,6 @@
 {
     "$schema":  "https://schema.tauri.app/config/2",
-    "productName":  "Eternal Aster",
+    "productName":  "Core",
     "version":  "../package.json",
     "identifier":  "com.m2eternity.aster",
     "build":  {
@@ -13,7 +13,7 @@
                 "windows":  [
                                 {
                                     "label":  "main", "create": false, "transparent": true,
-                                    "title":  "Eternal Aster",
+                                    "title":  "Core",
                                     "width":  1280,
                                     "height":  800,
                                     "minWidth":  960,

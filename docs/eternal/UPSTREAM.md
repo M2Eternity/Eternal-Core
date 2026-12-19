@@ -1,6 +1,6 @@
-# Keeping Eternal Aster up to date with upstream Aster
+# Keeping Core up to date with upstream Aster
 
-Upstream: https://github.com/LoZazaMastro/Aster (GPL-3.0-or-later).
+Core (this repo, M2Eternity/Eternal-Core) is a fork of Aster: https://github.com/LoZazaMastro/Aster (GPL-3.0-or-later).
 Upstream publishes each release as one squashed commit, so we **merge, never rebase**.
 
 ## Branches
@@ -20,12 +20,19 @@ Upstream tags are fetched into `refs/upstream-tags/*` and never become tags in t
    contain yet, it pushes `upstream/<tag>` and opens a PR **"Merge Aster <tag>"** into `eternal`,
    listing any conflicting files.
 2. **Build** (`.github/workflows/build-check.yml`): on a clean merge it builds the merged result
-   on Windows, including the MSI and `Eternal-Aster-Setup.exe`, uploads them as the run's
+   on Windows, including the MSI and `Core-Setup.exe`, uploads them as the run's
    artifact and comments the result on the PR. The same build runs on every push to `eternal`.
 3. **Review the PR.** Clean: press **Create a merge commit** (never squash or rebase).
    Conflicts: resolve locally (below), push `eternal`, and the PR closes itself as merged.
 4. **UI Tour on the TV** with the merged build, then review every page as usual.
-5. **Release** through the normal release pipeline. Never push tags by hand.
+5. **Release** through the normal release pipeline. Never push tags by hand. An upstream merge is a
+   minor version (VERSIONING.md); record the Aster version in the table below and in the notes.
+
+## Aster version each Core build is based on
+
+| Core | Aster |
+|---|---|
+| 1.0.0 (Mark 1) | 1.0.0 |
 
 ## Resolving conflicts locally
 
@@ -59,6 +66,8 @@ Our edits to upstream files are kept to single lines. These are the only places 
 - `src/main.tsx`: `import "./eternal";` after the stylesheet imports.
 - `src/aster.ts`: `DEFAULT_ACCENT` and the first `ACCENTS` entry (crimson).
 - `src-tauri/tauri.conf.json`: productName, identifier, window title, publisher.
+- `package.json`: `version` is Core's own version (see VERSIONING.md). Upstream bumps it every
+  release; always keep ours and note upstream's in the release notes.
 - `src-tauri/src/aster_update.rs`: `REPOSITORY` points at `crate::eternal::UPDATE_REPOSITORY`.
 - `src-tauri/setup/Setup.cs`: the registry key the installer reads its previous folder from.
 - `src-tauri/setup/Build.ps1`: the product name it expects in the MSI.
@@ -72,9 +81,12 @@ to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
   adds workflows, the sync fails with a clear error; do that merge locally.
 - Upstream's installer bundles a patched Cemu (`Cemu-Aster-FrameReady`, from
   `../../work/package-resources/CemuReady-2.6`) that its maintainer builds and doesn't publish.
-  Eternal Aster leaves it out: the build puts a note in that folder, and Aster falls back to stock
+  Core leaves it out: the build puts a note in that folder, and Aster falls back to stock
   Cemu (`cemu_ready.rs`). Wii U games still launch; they just miss upstream's TV-frame patch.
 - `src-tauri/resources/aster-ffmpeg.exe` is stored with Git LFS upstream and this repo has no copy.
   The build fetches it from upstream's LFS once per version, checks its SHA-256 and caches it.
   For a local installer build: `git -c lfs.url=https://github.com/LoZazaMastro/Aster.git/info/lfs lfs pull --include=src-tauri/resources/aster-ffmpeg.exe`.
-- `src-tauri/setup/Build.ps1` checks the MSI's product name, so it says `Eternal Aster` (a hotspot).
+- `src-tauri/setup/Build.ps1` checks the MSI's product name, so it says `Core` (a hotspot).
+- The installer's text (Setup.cs, Window.xaml) is rebranded at build time by
+  `scripts/eternal/brand_setup.py`, so those files stay as upstream has them. If upstream reshapes
+  the installer, the script stops the build rather than ship a half-renamed setup.

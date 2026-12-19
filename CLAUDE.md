@@ -1,9 +1,10 @@
-# Eternal Aster
+# Core (Eternal-Core)
 
-Eternal's fork of Aster (https://github.com/LoZazaMastro/Aster), GPL-3.0-or-later.
+Core by Eternal, a fork of Aster (https://github.com/LoZazaMastro/Aster), GPL-3.0-or-later.
 
 - Work on `eternal` (default branch). `main` is an exact upstream mirror: never commit to it.
 - Merge upstream releases, never rebase: docs/eternal/UPSTREAM.md.
 - Put new code in `src/eternal/` and `src-tauri/src/eternal/`, keep edits to upstream files to
   single lines, and list any new one under hotspots in UPSTREAM.md: docs/eternal/LAYOUT.md.
+- Versions and Marks: docs/eternal/VERSIONING.md.
 - Never commit secrets. Never push tags by hand.

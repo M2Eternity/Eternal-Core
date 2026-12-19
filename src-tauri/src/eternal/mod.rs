@@ -7,8 +7,7 @@
 use tauri::{plugin::TauriPlugin, Runtime};
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
-/// Change to "M2Eternity/Eternal-Aster" when the repos move to the M2Eternity org.
-pub const UPDATE_REPOSITORY: &str = "M2ljay/Eternal-Aster";
+pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
 
 /// Eternal's plugin. It has no commands yet. When adding the first one:
 /// 1. list it in `invoke_handler` here,

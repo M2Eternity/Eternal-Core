@@ -36,14 +36,19 @@ that appends the tabs exported from `src/eternal/`, and list it under hotspots i
 
 | What | Upstream | Eternal |
 |---|---|---|
-| Product name / window title | Aster | Eternal Aster |
+| Product name / window title | Aster | Core |
 | Identifier | com.lozazamastro.aster | com.m2eternity.aster |
 | Publisher | LoZazaMastro | Eternal |
-| Updater repository | LoZazaMastro/Aster | M2ljay/Eternal-Aster (`UPDATE_REPOSITORY`) |
+| Updater repository | LoZazaMastro/Aster | M2Eternity/Eternal-Core (`UPDATE_REPOSITORY`) |
+| Installer | Aster Setup | Core Setup, `Core-Setup.exe`, Program Files\Core (text rebranded at build time) |
+| Version | Aster's | Core's own, from 1.0.0 (VERSIONING.md) |
 | Data folder | `%LOCALAPPDATA%\Aster` | unchanged, shared with upstream Aster |
-| Install folder | `Program Files\Aster` | unchanged |
 
-The data folder, install folder, installer text and the two named mutexes
+The data folder and the two named mutexes
 (`LoZazaMastro.Aster.SignInLauncher`, `LoZazaMastro.Aster.WindowsUpdateInstall`) still match
-upstream, so Eternal Aster replaces Aster on a PC rather than sitting beside it.
-When the repos move to the M2Eternity org, change `UPDATE_REPOSITORY`.
+upstream, so Core replaces Aster on a PC rather than sitting beside it: uninstall Aster (keep its
+data) before installing Core, and Core picks up the same settings.
+
+In-app text still says Aster in places (settings, window titles of sign-in pages, the animated
+«aster» wordmark and its eye). The wordmark swap to CORE comes with the living Core orb, which
+replaces the eye animation.

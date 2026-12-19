@@ -1,4 +1,4 @@
-# Windows build: the app, its MSI and Eternal-Aster-Setup.exe, uploaded as a workflow artifact.
+# Windows build of Core: the app, its MSI and Core-Setup.exe, uploaded as a workflow artifact.
 # Runs on pushes and PRs to eternal, by hand, and from upstream-sync on each merge PR.
 # It never publishes a release or pushes a tag.
 name: Build
@@ -84,11 +84,11 @@ jobs:
       - name: Leave the patched Cemu out
         # tauri.conf.json bundles ../../work/package-resources/CemuReady-2.6: upstream's patched Cemu,
         # built on its maintainer's PC and not published. Without it Aster uses stock Cemu
-        # (cemu_ready.rs falls back), so Eternal Aster ships the folder with a note only.
+        # (cemu_ready.rs falls back), so Core ships the folder with a note only.
         shell: bash
         run: |
           mkdir -p ../work/package-resources/CemuReady-2.6
-          echo "Eternal Aster doesn't bundle Aster's patched Cemu; stock Cemu is used." > ../work/package-resources/CemuReady-2.6/README.txt
+          echo "Core doesn't bundle Aster's patched Cemu; stock Cemu is used." > ../work/package-resources/CemuReady-2.6/README.txt
 
       - uses: actions/setup-node@v5
         with:
@@ -106,18 +106,21 @@ jobs:
       - name: Build the app and its MSI
         run: npx tauri build --bundles msi
 
-      - name: Build Eternal-Aster-Setup.exe
+      - name: Brand the installer as Core
+        run: python scripts/eternal/brand_setup.py .
+
+      - name: Build Core-Setup.exe
         shell: powershell
         run: |
           $msi = Get-ChildItem src-tauri/target/release/bundle/msi/*.msi | Select-Object -First 1
           if (!$msi) { throw 'No MSI was built.' }
           New-Item -ItemType Directory -Force -Path out | Out-Null
           Copy-Item $msi.FullName out/
-          & src-tauri/setup/Build.ps1 -Msi $msi.FullName -Output (Join-Path (Resolve-Path out) 'Eternal-Aster-Setup.exe')
+          & src-tauri/setup/Build.ps1 -Msi $msi.FullName -Output (Join-Path (Resolve-Path out) 'Core-Setup.exe')
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Eternal-Aster-${{ github.sha }}
+          name: Core-${{ github.sha }}
           path: out/
           if-no-files-found: error
 

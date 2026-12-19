@@ -41,7 +41,7 @@ namespace Aster.Setup {
 
     private static string PreviousFolder() {
       try {
-        using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Eternal\Eternal Aster")) {
+        using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Eternal\Core")) {
           if (key != null) {
             string saved = (key.GetValue("InstallDir") ?? key.GetValue("")) as string;
             if (!String.IsNullOrEmpty(saved)) {

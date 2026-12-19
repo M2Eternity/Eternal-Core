@@ -34,7 +34,7 @@ try {
     $db = $installer.OpenDatabase($payload, 1)
     try {
         if ((First-Value $db "SELECT Value FROM Property WHERE Property='ProductVersion'") -ne $version -or
-            (First-Value $db "SELECT Value FROM Property WHERE Property='ProductName'") -ne 'Eternal Aster') { throw 'The input MSI does not match this Aster release.' }
+            (First-Value $db "SELECT Value FROM Property WHERE Property='ProductName'") -ne 'Core') { throw 'The input MSI does not match this Aster release.' }
         $appVersion = First-Value $db "SELECT Version FROM File WHERE File='Path'"
         if ($appVersion -notin @($version, "$version.0")) { throw 'The Aster executable inside the MSI has a different version.' }
         $media = $db.OpenView('SELECT Cabinet FROM Media')
