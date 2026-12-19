@@ -50,3 +50,16 @@ How to keep this list:
   (src/eternal/utilities.ts). A fuller fix for Aster would read the app's type from Steam
   (appinfo: Application/Tool) instead of a list.
 - **Commit:** see `git log -S isSteamUtility`. Patch to be written when offered.
+
+## 3. The same notice fills the notification history (kept)
+
+- **What's wrong:** a notice that repeats (Vonn's history held "Couldn't update Marvel's Midnight Suns…"
+  five times, from Steam's update control failing) takes a row each time, so the history fills with copies
+  and the rest scrolls away.
+- **Reproduce:** with Steam's remote debugging off, ask Aster to update a Steam game a few times, then open
+  Control Center › Notification history.
+- **Fix:** repeats of the same notice (same words, category and game) fold into the newest row, with the
+  count in the row's value ("5 times"). Core: `collapseNotices` in src/eternal/shell/notices.ts, called from
+  NotificationHistory.tsx.
+- **Commit:** see `git log -S collapseNotices`. Patch to be written when offered (the helper moves into
+  notifications.ts; the count text needs translations).
