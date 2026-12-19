@@ -1,11 +1,14 @@
 # Publishes a Core release: builds Core-Setup.exe from eternal (the Build workflow), then creates the
 # GitHub release vX.Y.Z with it and the notes in docs/eternal/releases/X.Y.Z.md. Core's in-app updater
 # reads the latest release from this repo and installs its *Setup*.exe.
-# Runs only by hand (Actions > Release > Run workflow), once Vonn says a toured build can go out.
-# The release creates its tag; never push tags by hand.
+# Claude publishes releases (Vonn, 19 Dec 2026: "they should be published by you") by pushing the
+# branch release/vX.Y.Z at an eternal commit, once Vonn has toured that build. It can also be run by
+# hand (Actions > Release > Run workflow). The release creates its tag; never push tags by hand.
 name: Release
 
 on:
+  push:
+    branches: ["release/v*"]
   workflow_dispatch:
     inputs:
       version:
@@ -23,20 +26,28 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Check the version and the notes
+        id: version
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ inputs.version || '' }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then VERSION="${GITHUB_REF_NAME#release/v}"; fi
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must look like 1.2.3"; exit 1; }
-          [ "$GITHUB_REF_NAME" = "eternal" ] || { echo "::error::Release from the eternal branch"; exit 1; }
+          git fetch --no-tags origin eternal
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/eternal || { echo "::error::Release only a commit that is on eternal"; exit 1; }
           actual=$(node -p "require('./package.json').version")
           [ "$actual" = "$VERSION" ] || { echo "::error::package.json says $actual, not $VERSION"; exit 1; }
           [ -s "docs/eternal/releases/$VERSION.md" ] || { echo "::error::Missing docs/eternal/releases/$VERSION.md"; exit 1; }
           if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::v$VERSION already exists"; exit 1; fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
         shell: bash
 
   build:
@@ -47,7 +58,7 @@ jobs:
     uses: ./.github/workflows/build-check.yml
 
   publish:
-    needs: build
+    needs: [check, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -60,7 +71,7 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
           set -euo pipefail
           test -f out/Core-Setup.exe

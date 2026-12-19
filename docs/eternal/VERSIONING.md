@@ -13,6 +13,10 @@ Aster's. The version lives in `package.json` (Tauri and the installer read it fr
 Rules:
 - Bundle work into fewer, larger releases; one or two small fixes don't get a build of their own.
 - Each release's notes name the Aster version it is based on; UPSTREAM.md keeps the table.
-- Releases go through the release workflow only. Never push tags by hand.
+- Releases go through the release workflow only (.github/workflows/release.yml). Never push tags by hand.
+- Claude publishes them (Vonn, 19 Dec 2026: "After this they should be published by you"): once Vonn
+  has toured a build, bump `package.json`, add `docs/eternal/releases/X.Y.Z.md`, merge to `eternal`,
+  then push the branch `release/vX.Y.Z` at that commit. The workflow checks the version, the notes
+  and that the commit is on `eternal`, builds Core-Setup.exe and creates the release and its tag.
 - The in-app updater reads this repo's latest GitHub release and installs its `*Setup*.exe`,
   so a release must carry `Core-Setup.exe`.
