@@ -180,8 +180,9 @@ async function settle(install: Install) {
   if (install.state !== "done") return;
   await refreshEmulatedLibrary({ platforms: [install.console] }).catch(() => {});
   const found = installedGame(install, tile);
+  // Its page moves to the library's own game (Play); if the scan hasn't listed it yet, the page closes.
+  if (useStore.getState().detailsId === PREFIX + install.id) useStore.setState({ detailsId: found?.id ?? null });
   await refreshRommLibrary();
-  if (found && useStore.getState().detailsId === PREFIX + install.id) useStore.setState({ detailsId: found.id });
   toast(t("{name} is ready to play", { name }), "good");
 }
 
