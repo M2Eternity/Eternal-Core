@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { coreSteamGlyph } from "../eternal/devices/steamGlyph"; // Core
 import { xboxMark } from "../xboxMark";
 import { AmazonGamesIcon } from "./AmazonGamesIcon";
 import { siBattledotnet, siEa, siEpicgames, siItchdotio, siGogdotcom, siPlaystation, siSteam, siUbisoft } from "simple-icons";
@@ -95,6 +96,8 @@ export function GlyphMark({ b, size, device, profile, keyLabel, compactFace }: {
     const keyClass = b === "home" || b === "view" ? `${b}-key` : b;
     return <KeyGlyph label={keyLabel ?? KEY_CAP[b]} size={size} keyClass={keyClass} />;
   }
+  const coreSteam = coreSteamGlyph(b, profile, appearance); // Core: Steam-style prompts for a Steam Controller
+  if (coreSteam) return coreSteam;
   if (b === "r3" || b === "l3") {
     return <span className="glyph round" {...appearance} aria-label={family === "nintendo" ? (b === "r3" ? "Right stick" : "Left stick") : undefined}>
       <span style={{ fontSize: "90%" }}>{padButtonLabel(family, b)}</span>

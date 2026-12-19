@@ -43,6 +43,9 @@ export interface EternalSettings {
   steamIgnoresWiimote?: boolean;
   /** The ids Core itself added to Steam's controller blacklist (the only ones it ever takes out). */
   steamBlacklistAdded?: string[];
+  /** Core 1.3.0: per controller ("vendor:product", or "steam-input"), what each physical button does while
+   *  moving around Core: button index (standard mapping) → Core action, or "none". Games aren't affected. */
+  buttonMaps?: Record<string, Record<string, string>>;
   /** Games that Core scales with Lossless Scaling when their window is in front (game ids). */
   losslessGames?: string[];
 
@@ -82,6 +85,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   steamIgnoresWiimote: false,
   steamBlacklistAdded: [],
   losslessGames: [],
+  buttonMaps: {},
 
   rommServerGames: true,
   liveTvFavourites: [],

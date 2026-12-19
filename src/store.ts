@@ -239,7 +239,7 @@ function keepUnchanged(previous: Game[], next: Game[]): Game[] {
 
 let libraryScanVersion = 0;
 
-async function refreshLibrary() {
+export async function refreshLibrary() { // Core: exported (RomM installs refresh quietly)
   const scanVersion = libraryScanVersion;
   const revisions = useStore.getState().gameAssociationRevisions;
   const games = await api.getLibrary(false);

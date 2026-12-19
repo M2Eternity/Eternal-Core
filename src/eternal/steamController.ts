@@ -12,6 +12,9 @@ type State = { present: boolean; steamRunning: boolean };
 let handled = false;
 
 export const useSteamPrompt = create<{ open: boolean }>(() => ({ open: false }));
+/** Core 1.3.0: a real Steam Controller (original or 2026) is connected, by Valve's USB/HID ids. Steam-style
+ *  prompts follow it while Steam Input presents it as an Xbox pad (devices/preferences.ts). */
+export const useSteamControllerPresent = create<{ present: boolean }>(() => ({ present: false }));
 export function closeSteamPrompt() { useSteamPrompt.setState({ open: false }); }
 
 export async function startSteamForController() {
@@ -29,6 +32,7 @@ async function check() {
   if (document.hidden) return;
   const { invoke } = await import("@tauri-apps/api/core");
   const state = await invoke<State>("plugin:eternal|steam_controller_state");
+  if (useSteamControllerPresent.getState().present !== state.present) useSteamControllerPresent.setState({ present: state.present });
   if (!state.present) { handled = false; closeSteamPrompt(); return; }
   if (state.steamRunning) { closeSteamPrompt(); return; }
   if (handled) return;

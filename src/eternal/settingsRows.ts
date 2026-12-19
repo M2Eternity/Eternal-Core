@@ -13,14 +13,19 @@ import { coreDeviceRows } from "./devices/controllers";
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
   | { kind: "button"; id: string; label: string; detail?: string; value?: string; icon?: "youtubeMusic"; run: () => void;
-      choices?: { selected: string; options: { id: string; label: string }[]; choose: (value: string) => void } }
+      choices?: CoreChoices }
   | { kind: "group"; label: string };
 
 type AnyRow = { kind: string; id?: string; label?: string };
+/** A drop-down; with `selectedOptions` and `keepOpen`, several ticks in one list (Aster's PanelChoice pattern). */
+type CoreChoices = { selected: string; options: { id: string; label: string; disabled?: boolean }[]; choose: (value: string) => void;
+  selectedOptions?: string[]; display?: string; keepOpen?: boolean };
 
 import { SPOTIFY_HIDDEN } from "./services";
 export { SPOTIFY_HIDDEN };
 const SPOTIFY_ROW = /^(acc-spotify|spotify-)/;
+/** Aster's controller rows in System, which Settings › Controllers covers since 1.3.0. */
+const SYSTEM_DEVICE_ROWS = new Set(["devices-none", "devices-connect", "pad-haptics", "setup-pad"]);
 
 const HOME_INFO: [keyof EternalSettings, string][] = [
   ["homeHltb", "Time to beat"],
@@ -35,21 +40,38 @@ const HOME_INFO: [keyof EternalSettings, string][] = [
 
 const DENSITIES = [["sparse", "Sparse"], ["medium", "Medium"], ["rich", "Rich"]] as const;
 
+/** Core 1.3.0: Home info's eight switches as one drop-down of ticks (A ticks, B closes). */
+export function homeInfoRow(): CoreRow {
+  const prefs = eternalSettings();
+  const on = HOME_INFO.filter(([key]) => prefs[key] === true);
+  const display = !on.length ? t("Nothing") : on.length === HOME_INFO.length ? t("Everything")
+    : on.length <= 2 ? on.map(([, label]) => t(label)).join(", ") : t("{first} and {n} more", { first: t(on[0][1]), n: on.length - 1 });
+  return { kind: "button", id: "core-home-info", label: t("Home info"), detail: t("The figures under the game's name on Home"), run: () => {}, choices: {
+    selected: on[0]?.[0] ?? "", selectedOptions: on.map(([key]) => key), display, keepOpen: true,
+    options: HOME_INFO.map(([key, label]) => ({ id: key, label: t(label) })),
+    choose: (value) => {
+      const entry = HOME_INFO.find(([key]) => key === value);
+      if (entry) void setEternal({ [entry[0]]: !(eternalSettings()[entry[0]] === true) });
+    },
+  } };
+}
+
 function appearanceRows(): CoreRow[] {
   const prefs = eternalSettings();
   return [
     { kind: "toggle", id: "core-oled", label: t("OLED black"), detail: t("A pure black background, best on OLED screens."), value: prefs.oled,
       set: (oled) => void setEternal({ oled }) },
-    { kind: "toggle", id: "core-starfield", label: t("Starfield"), detail: t("Slow stars where the background is black. They hold still while a game or video plays."),
-      value: prefs.starfield, set: (starfield) => void setEternal({ starfield }) },
-    ...(prefs.starfield ? [{ kind: "button", id: "core-starfield-density", label: t("Starfield density"), run: () => {}, choices: {
-      selected: prefs.starfieldDensity,
-      options: DENSITIES.map(([id, label]) => ({ id, label: t(label) })),
-      choose: (value: string) => { if (DENSITIES.some(([id]) => id === value)) void setEternal({ starfieldDensity: value as EternalSettings["starfieldDensity"] }); },
-    } } satisfies CoreRow] : []),
-    { kind: "group", label: t("Home info") },
-    ...HOME_INFO.map(([key, label]): CoreRow => ({ kind: "toggle", id: "core-" + key, label: t(label), value: prefs[key] as boolean,
-      set: (value) => void setEternal({ [key]: value }) })),
+    // Core 1.3.0: the starfield's switch and its density in one drop-down.
+    { kind: "button", id: "core-starfield", label: t("Starfield"), detail: t("Slow stars where the background is black. They hold still while a game or video plays."),
+      run: () => {}, choices: {
+        selected: prefs.starfield ? prefs.starfieldDensity : "off",
+        options: [{ id: "off", label: t("Off") }, ...DENSITIES.map(([id, label]) => ({ id, label: t(label) }))],
+        choose: (value) => {
+          if (value === "off") return void setEternal({ starfield: false });
+          if (DENSITIES.some(([id]) => id === value)) void setEternal({ starfield: true, starfieldDensity: value as EternalSettings["starfieldDensity"] });
+        },
+      } },
+    homeInfoRow(),
   ];
 }
 
@@ -104,9 +126,19 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   };
   if (category === "appearance") insert("dim-uninstalled", appearanceRows());
   if (category === "appearance") { insert("tabs", shellTabRows()); insert("core-oled", shellLookRows(), true); } // shell (1.2.0)
-  // Settings › Controllers, Steam's switch in Gaming Mode and the Radeon driver in Video (src/eternal/devices).
+  // Settings › Controllers and Steam's switch in Gaming Mode (src/eternal/devices).
   // The Steam Controller switch moved from General to Controllers in 1.2.0.
-  if (category === "controllers" || category === "gaming" || category === "video") out = [...out, ...(coreDeviceRows(category, setFlow) as unknown as R[])];
+  if (category === "controllers" || category === "gaming") out = [...out, ...(coreDeviceRows(category, setFlow) as unknown as R[])];
+  // Core 1.3.0: System keeps only system settings. Its controller rows (the list, pairing, DualSense haptics,
+  // the controller as a mouse) live in Controllers, which already lists and pairs controllers; the Radeon
+  // driver comes here from Video.
+  if (category === "system") {
+    const devices = t("Devices");
+    out = out.filter((row) => !(row.kind === "group" && row.label === devices)
+      && !(row.id && (SYSTEM_DEVICE_ROWS.has(row.id) || row.id.startsWith("device-"))));
+    const after = out.some((row) => row.id === "update") ? "update" : "reset-guides";
+    insert(after, coreDeviceRows("system", setFlow) as unknown as CoreRow[]);
+  }
   if (category === "emulation") out = [...out, ...(rommRows(setFlow) as unknown as R[])];
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "accounts") {

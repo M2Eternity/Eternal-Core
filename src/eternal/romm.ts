@@ -1,16 +1,18 @@
-// RomM in Core: the consoles on Vonn's server, and downloading a console's games into Core's RomM
-// folder, which is added to Aster's emulation folders so Aster's own scan lists the games.
+// RomM in Core: the consoles on Vonn's server, and downloading a console's games. Since 1.3.0 they go into the
+// game folder Aster's own library refresh reads for that console (src-tauri/src/eternal/romm_target.rs), and
+// Core asks that refresh for the console quietly, with one notice of its own at the end.
 import { create } from "zustand";
-import { patchAster } from "../aster";
 import { activityProgress, trackActivityTransfer } from "../activityTransfers";
 import { errorText, t } from "../i18n";
 import { openAsterSettings } from "../settingsRoute";
-import { refreshEmulatedLibrary, toast, useStore } from "../store";
+import { toast, useStore } from "../store";
 import { core, useCoreSecrets } from "./coreApi";
+import { missingLine, rommLog, scanConsoleQuietly } from "./romm/rommLibrary";
 import { eternalSettings } from "./settings";
 
 export type RommPlatform = { id: number; name: string; romCount: number; console?: string | null };
-type Progress = { running: boolean; console?: string | null; done: number; total: number; downloaded: number; skipped: number; current?: string | null; error?: string | null };
+type Progress = { running: boolean; console?: string | null; done: number; total: number; downloaded: number; skipped: number; current?: string | null; error?: string | null;
+  missing?: Parameters<typeof missingLine>[0] | null };
 
 export const useRomm = create<{ platforms: RommPlatform[]; error: string | null; loading: boolean; progress: Progress | null }>(
   () => ({ platforms: [], error: null, loading: false, progress: null }));
@@ -31,22 +33,14 @@ export async function refreshRommPlatforms() {
   }
 }
 
-/** Makes sure Core's RomM folder is one of Aster's emulation folders. False when emulation isn't set up. */
-async function addRommFolder() {
-  const emulation = useStore.getState().settings?.aster?.emulation;
-  if (!emulation || emulation.libraryRemoved) return false;
-  const folder = await core<string | null>("romm_folder");
-  if (!folder) throw new Error(t("Couldn't make Core's RomM folder"));
-  if (!emulation.roots.some((root) => root.toLowerCase() === folder.toLowerCase()))
-    await patchAster({ emulation: { ...emulation, roots: [...emulation.roots, folder] } });
-  return true;
-}
-
 let watching = false;
 export async function downloadRommPlatform(platform: RommPlatform) {
   if (!platform.console) return toast(t("Core can't play {name} games yet", { name: platform.name }), "warn");
   try {
-    if (!await addRommFolder()) return toast(t("Set up the emulation library first, then download from RomM"), "warn");
+    const aster = useStore.getState().settings?.aster;
+    if (!aster?.emulation || aster.emulation.libraryRemoved || !aster.emulatorProfiles?.length)
+      return toast(t("Set up emulation in Settings › Emulation first, then install from RomM"), "warn");
+    rommLog(`console ${platform.console}: download every game asked for`);
     await core("romm_download", { address: eternalSettings().rommUrl, platform: platform.id, console: platform.console });
   } catch (error) {
     return toast(errorText(error), "warn");
@@ -67,8 +61,11 @@ export async function downloadRommPlatform(platform: RommPlatform) {
     job.finish();
     if (progress?.error) toast(progress.error, "warn");
     else if (progress) {
-      toast(progress.downloaded === 1 ? t("1 game downloaded from RomM") : t("{n} games downloaded from RomM", { n: progress.downloaded }), "good");
-      if (progress.console) void refreshEmulatedLibrary({ platforms: [progress.console] });
+      // One notice: what's ready to play, else what the console's emulator lacks.
+      const added = progress.console ? await scanConsoleQuietly(progress.console).catch(() => 0) : 0;
+      if (added) toast(added === 1 ? t("1 game from RomM is ready to play") : t("{n} games from RomM are ready to play", { n: added }), "good");
+      else if (progress.missing) toast(missingLine(progress.missing), "warn");
+      else toast(t("Your RomM games for this console are already in the library"), "info");
     }
   };
   void tick();

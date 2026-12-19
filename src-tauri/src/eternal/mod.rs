@@ -36,6 +36,7 @@ pub mod hold;
 pub mod steam_install;
 pub mod vr;
 pub mod retro;
+pub mod shell_takeover;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -100,8 +101,8 @@ async fn romm_platforms(address: String) -> Result<Vec<romm::Platform>, String> 
 }
 
 #[tauri::command]
-async fn romm_download(address: String, platform: u64, console: String) -> Result<(), String> {
-    romm::download_platform(address, platform, console).await
+async fn romm_download(app: AppHandle, address: String, platform: u64, console: String) -> Result<(), String> {
+    romm::download_platform(app, address, platform, console).await
 }
 
 #[tauri::command]
@@ -121,9 +122,11 @@ async fn romm_games(address: String, refresh: Option<bool>) -> Result<Vec<romm::
     romm::games(&address, refresh.unwrap_or(false)).await
 }
 
+/// Core 1.3.0: answers what's missing (an emulator, a format, a folder) instead of queueing, when the
+/// console's emulator isn't ready for the game.
 #[tauri::command]
-async fn romm_install(address: String, rom: u64) -> Result<(), String> {
-    romm::install(address, rom).await
+async fn romm_install(app: AppHandle, address: String, rom: u64) -> Result<Option<romm::Missing>, String> {
+    romm::install(app, address, rom).await
 }
 
 #[tauri::command]
