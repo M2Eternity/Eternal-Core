@@ -114,6 +114,8 @@ Added in 1.2.0 (the Control Center, "Core", item by item in its commit):
 - `src/components/ControlCenterMusic.tsx`: YouTube Music as a source, Spotify hidden (`SPOTIFY_HIDDEN`).
 - `src/components/QuickSettingsControls.tsx`: short audio device names (`shortDeviceName`, `DeviceOption`).
 - `src/views/Settings.tsx`: the widget switches list Core's widgets too.
+- `src/aster.ts`: `widgetSettingsVersion` 3 and `visibleWidgets` show Core's widgets the way Aster's
+  version 2 showed Discord (only to a player who still has every earlier widget; at the end of the order).
 
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.

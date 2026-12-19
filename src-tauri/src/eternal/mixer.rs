@@ -89,7 +89,7 @@ mod platform {
     fn program_name(processes: &System, pid: u32) -> String {
         processes.process(Pid::from_u32(pid))
             .map(|process| process.name().to_string_lossy().into_owned())
-            .map(|name| name.strip_suffix(".exe").or_else(|| name.strip_suffix(".EXE")).map(str::to_owned).unwrap_or(name))
+            .map(|name| if name.to_ascii_lowercase().ends_with(".exe") { name[..name.len() - 4].to_owned() } else { name })
             .filter(|name| !name.trim().is_empty())
             .unwrap_or_else(|| "App".into())
     }

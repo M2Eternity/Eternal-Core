@@ -1,4 +1,5 @@
 import { SPOTIFY_HIDDEN } from "./eternal/services";
+import { CORE_WIDGETS } from "./eternal/controlCenter/ids"; // Core: Core's widgets
 import type { InterfaceMusicSettings } from "./interfaceMusic";
 import { api, isTauri } from "./api";
 import type { ServiceLinks } from "./serviceLinks";
@@ -29,14 +30,19 @@ export const BUILTIN_TABS: { id: BuiltinTab; label: string; icon: string; option
 ];
 
 export const DEFAULT_WIDGETS: WidgetId[] = ["activity", "weather", "news", "music", "audio", "apps", "notifications", "discord"];
-export const widgetSettingsVersion = 2;
+// Core: version 3 brings Core's widgets the way version 2 brought Discord: shown, at the end of the
+// order, only to a player who still has every earlier widget; anyone who chose their own set keeps it.
+export const widgetSettingsVersion = 3; // Aster: 2
 export function visibleWidgets(widgets?: WidgetId[], version?: number) {
-  if (!widgets) return DEFAULT_WIDGETS;
+  if (!widgets) return [...DEFAULT_WIDGETS, ...CORE_WIDGETS]; // Core
   if ((version ?? 0) >= widgetSettingsVersion) return widgets;
   const olderDefault = DEFAULT_WIDGETS.slice(0, 6).every((id) => widgets.includes(id));
   const updated = new Set(widgets);
-  if (widgets.includes("activity")) updated.add("notifications");
-  if (olderDefault) updated.add("discord");
+  if ((version ?? 0) < 2) { // Core: Aster's version 2 steps, for lists saved before it
+    if (widgets.includes("activity")) updated.add("notifications");
+    if (olderDefault) updated.add("discord");
+  }
+  if (DEFAULT_WIDGETS.every((id) => updated.has(id))) CORE_WIDGETS.forEach((id) => updated.add(id)); // Core
   return [...updated];
 }
 
