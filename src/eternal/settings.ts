@@ -22,6 +22,10 @@ export interface EternalSettings {
   steamControllerStartsSteam?: boolean;
   /** RomM server address, as Vonn enters it (the username and password live in Windows' Credential Manager). */
   rommUrl?: string;
+  /** Aster's own marks and look (its «a», the eye, its Activities pill) instead of Core's. Off by default. */
+  asterMode?: boolean;
+  /** Orbit: the focused tab opens into a pill with its name. Off = icons only. */
+  showTabNames?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -38,6 +42,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   starfieldDensity: "sparse",
   steamControllerStartsSteam: true,
   rommUrl: "",
+  asterMode: false,
+  showTabNames: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

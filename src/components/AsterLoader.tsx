@@ -3,6 +3,8 @@ import { COUNTER, COUNTER_PATH } from "../brandMark";
 import { AsterEye } from "./AsterEye";
 import { t } from "../i18n";
 import "./aster-loader.css";
+import { CoreLoader } from "../eternal/shell/eye"; // Core: the orb's Loading mood
+import { useCoreMarks } from "../eternal/shell/marks";
 
 /**
  * Aster waiting. Not a spinner: the eye waits the way a person does.
@@ -18,7 +20,12 @@ export type AsterLoaderVariant = "inline" | "block" | "page";
 const CENTER = { x: (COUNTER.left + COUNTER.right) / 2, y: (COUNTER.top + COUNTER.bottom) / 2 };
 const SOCKET = COUNTER.bottom - COUNTER.top;
 
-export function AsterLoader({ variant = "inline", caption, label, decorative = false, size, micro, delay, className = "" }: {
+// Core: Core's orb unless Aster mode is on.
+export function AsterLoader(props: Parameters<typeof AsterLoaderAster>[0]) {
+  return useCoreMarks() ? <CoreLoader {...props} /> : <AsterLoaderAster {...props} />;
+}
+
+function AsterLoaderAster({ variant = "inline", caption, label, decorative = false, size, micro, delay, className = "" }: {
   variant?: AsterLoaderVariant;
   /** Visible text: beside the eye when inline, under it otherwise. */
   caption?: ReactNode;

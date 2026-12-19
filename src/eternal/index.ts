@@ -16,3 +16,8 @@ applyOled();
 useStore.subscribe(applyOled);
 
 watchSteamController();
+
+// Shell: Core marks (or Aster's, in Aster mode), Orbit, the window icon. See src/eternal/shell/.
+import "./shell/shell.css";
+import { watchShell } from "./shell";
+watchShell();

@@ -1,0 +1,11 @@
+/* Core's shell styles that aren't the orb's (core-orb.css) or the Activities panel's (core-activities.css). */
+
+/* Orbit: Settings › General › Show tab names off leaves the focused tab as an icon, without its name. */
+:root.core-tab-names-off .section-navigation > .tab > .btn-label { display: none; }
+
+/* Aster mode (Settings › General): Aster's own look comes back. Its point of light is yellow again, and
+   Core's short white line under the focused item steps aside (theme.css draws it from this variable). */
+:root.core-aster-mode {
+  --aster-yellow: #FFCF12;
+  --core-focus-line: transparent;
+}

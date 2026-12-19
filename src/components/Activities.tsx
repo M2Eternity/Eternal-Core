@@ -22,6 +22,9 @@ import { SettingsShortcutIcon } from "./SettingsShortcutIcon";
 import { SetupScroll } from "./SetupScroll";
 import "./activities.css";
 
+// Core: ActivityArt, ActivityTitle, LAUNCHER_HINT, Flight and FlyingActivity are exported for Core's Activities
+// panel (src/eternal/shell/CoreActivities.tsx), which replaces this one unless Aster mode is on.
+
 const priority = Layer.overlay + 2;
 const duration = 0.24;
 const ease = [0.2, 0.78, 0.26, 1] as const;
@@ -35,7 +38,7 @@ type PanelControl = { kind: "activity"; id: string; row: ActivityRow }
   | { kind: "update-all"; id: string; games: StoreUpdate[] };
 type PanelEntry = PanelControl | { kind: "heading"; id: string; title: string };
 
-const ActivityArt = memo(function ActivityArt({ item }: { item: ActivityRow }) {
+export const ActivityArt = memo(function ActivityArt({ item }: { item: ActivityRow }) {
   const game = useStore((state) => item.gameId ? state.games.find(game => game.id === item.gameId) : undefined);
   const images = game ? [...(game.art.squareCover ?? []), ...game.art.cover] : item.image ? [item.image] : [];
   const fallback = game ? <CoverPlaceholder game={game} /> : <SettingsShortcutIcon id={item.icon ?? "download"} fallback={<AsterIcon name="download" />} />;
@@ -44,7 +47,7 @@ const ActivityArt = memo(function ActivityArt({ item }: { item: ActivityRow }) {
   </span>;
 });
 
-const ActivityTitle = memo(function ActivityTitle({ title }: { title: string }) {
+export const ActivityTitle = memo(function ActivityTitle({ title }: { title: string }) {
   const clip = useRef<HTMLSpanElement>(null);
   const line = useRef<HTMLSpanElement>(null);
   const reduced = useReducedMotion();
@@ -99,10 +102,10 @@ const ActivityTitle = memo(function ActivityTitle({ title }: { title: string }) 
   return <span ref={clip} className="activity-title" title={title}><span ref={line}>{title}</span></span>;
 });
 
-type Flight = { key: number; item: ActivityRow; from: ActivityOrigin; to: { x: number; y: number } };
+export type Flight = { key: number; item: ActivityRow; from: ActivityOrigin; to: { x: number; y: number } };
 
 /** Where to update a game Aster can only report: its store's own program. */
-const LAUNCHER_HINT: Partial<Record<StoreUpdate["source"], string>> = {
+export const LAUNCHER_HINT: Partial<Record<StoreUpdate["source"], string>> = {
   steam: "Update it in Steam",
   battlenet: "Update it in Battle.net",
   gog: "Update it in GOG Galaxy",
@@ -180,7 +183,7 @@ function ActivityPanelSurface({ summary, reduced }: { summary: RefObject<HTMLBut
   return <span ref={ref} className="activity-panel-surface" aria-hidden="true" />;
 }
 
-function FlyingActivity({ flight, onLand }: { flight: Flight; onLand: () => void }) {
+export function FlyingActivity({ flight, onLand }: { flight: Flight; onLand: () => void }) {
   const { from, to } = flight;
   const dx = to.x - from.x;
   const dy = to.y - from.y;

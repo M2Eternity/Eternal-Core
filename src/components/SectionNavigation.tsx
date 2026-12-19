@@ -10,6 +10,7 @@ import { HomeMediaIcon } from "./HomeMediaIcon";
 import { SHORTCUT_PREFIX } from "./ShortcutGlyph";
 import { observeSectionLabels } from "./sectionLabelFade";
 import "./section-navigation.css";
+import { orbitStep } from "../eternal/shell/orbit";
 
 type Sections = ReturnType<typeof tabsFor>;
 type AccordionProps = {
@@ -227,7 +228,7 @@ export function SectionNavigation({ slot, tabs, current, onSelect, onClose, cont
     }
     // The shoulders walk the sections like the stick does; they get no glyph and no hint here.
     if (action === "left" || action === "right" || action === "up" || action === "down" || action === "lb" || action === "rb") {
-      const next = tabs[index + (action === "left" || action === "up" || action === "lb" ? -1 : 1)];
+      const next = tabs[orbitStep(index, action === "left" || action === "up" || action === "lb" ? -1 : 1, tabs.length)]; // Core: Orbit wraps round
       if (!next) return "edge";
       setFocused(next.id);
       return;

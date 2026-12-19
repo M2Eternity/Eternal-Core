@@ -14,7 +14,13 @@ const WORD = /\bAster\b(?!\.\w)/g;
 const ELIDED_DE = /\bd[’']Aster\b/g;
 const ELIDED_LE = /\bl[’']Aster\b/g;
 
+/** Core's own names in English text: Aster's navigation menu is Orbit, the For you tab is Jarvis (19 Dec 2026). */
+const RENAMED: Record<string, string> = { "For you": "Jarvis" };
+const ORBIT = /\b(?:the navigation menu|Navigation menu|navigation menu)\b/g;
+
 export function coreBrand(key: string, text: string): string {
+  if (RENAMED[key] && text === key) return RENAMED[key];
+  if (text === key && /navigation menu/i.test(text)) text = text.replace(ORBIT, "Orbit");
   if (KEEP.has(key) || !text.includes("Aster")) return text;
   return text.replace(ELIDED_DE, "de Core").replace(ELIDED_LE, "Core").replace(WORD, "Core");
 }

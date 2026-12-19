@@ -3,6 +3,8 @@ import { useEffect, useId, useState, type CSSProperties, type ReactNode } from "
 import { COUNTER_PATH, MONOGRAM_BOX, MONOGRAM_PATH, PUPIL } from "../brandMark";
 import { t } from "../i18n";
 import "./aster-searching.css";
+import { CoreSearching } from "../eternal/shell/eye"; // Core: the orb's Searching beam
+import { useCoreMarks } from "../eternal/shell/marks";
 
 /**
  * Aster searching: a magnifying glass held in front of the eye, the pupil big behind the lens,
@@ -11,7 +13,12 @@ import "./aster-searching.css";
  */
 const SPOTS = [{ x: -11, y: -6 }, { x: 10, y: -9 }, { x: 12, y: 8 }, { x: -9, y: 9 }, { x: 0, y: -2 }];
 
-export function AsterSearching({ caption, size, delay = 200, className = "" }: {
+// Core: Core's orb unless Aster mode is on.
+export function AsterSearching(props: Parameters<typeof AsterSearchingAster>[0]) {
+  return useCoreMarks() ? <CoreSearching {...props} /> : <AsterSearchingAster {...props} />;
+}
+
+function AsterSearchingAster({ caption, size, delay = 200, className = "" }: {
   caption?: ReactNode;
   size?: string;
   delay?: number;
