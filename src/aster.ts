@@ -73,7 +73,7 @@ export function tabOptions(settings: Settings | null, accounts: AccountsStatus |
     music: MUSIC_TAB_ALWAYS || musicFolders(prefs).some((folder) => folder.path.trim().length > 0), // Core: YouTube Music is a source of the Music tab
     streaming: links.stremio || links.cinemaOffline,
     spotify: !SPOTIFY_HIDDEN && (links.spotifyWeb || links.spotifyProfile || links.spotifyConnect), // Core: YouTube Music is the music service
-    youtubeMusic: links.youtubeMusic,
+    youtubeMusic: links.youtubeMusic && !MUSIC_TAB_ALWAYS, // Core: YouTube Music lives inside the Music tab
     discord: accounts?.discordLinked === true,
   };
   const tabs: TabOption[] = BUILTIN_TABS.map((tab) => {
