@@ -102,6 +102,19 @@ Added in 1.1.0, each a line or two, most marked `Core:` (search for it when reso
   (registers the `eternal` plugin's commands).
 - `src-tauri/Cargo.toml`: the `Win32_Security_Credentials` feature of windows-sys (Core's secrets).
 
+Added in 1.2.0 (the Control Center, "Core", item by item in its commit):
+
+- `src/types.ts`: Core's widget ids joined to `WidgetId`.
+- `src/components/QuickMenu.tsx`: Core's widgets at the end of the widget order, the Audio widget's
+  device reads, the pinned Performance readout in the header, card-first focus (`entered`: A enters a
+  widget, B leaves; `closestWidgetControl` removed) and its hints.
+- `src/components/ControlCenterWidgets.tsx`: Core's titles, `CoreWidgetPreview`/`CoreWidgetPage` at the top
+  of both switches, repeats folded in the Notifications card.
+- `src/components/ControlCenterSession.tsx`: Steam software (`isSteamUtility`) left out of Recently played.
+- `src/components/ControlCenterMusic.tsx`: YouTube Music as a source, Spotify hidden (`SPOTIFY_HIDDEN`).
+- `src/components/QuickSettingsControls.tsx`: short audio device names (`shortDeviceName`, `DeviceOption`).
+- `src/views/Settings.tsx`: the widget switches list Core's widgets too.
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 
