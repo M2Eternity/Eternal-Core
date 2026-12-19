@@ -255,7 +255,7 @@ const LISTING_FRESH: Duration = Duration::from_secs(10 * 60);
 
 /// The year of RomM's `first_release_date` (milliseconds, or seconds on some versions).
 fn release_year(value: &Value) -> Option<String> {
-    let raw = value.as_i64().or_else(|| value.as_f64().map(|number| number as i64))?;
+    let raw = value.as_i64().or_else(|| value.as_f64().map(|number| number as i64)).filter(|raw| *raw != 0)?;
     let seconds = if raw.abs() > 100_000_000_000 { raw / 1000 } else { raw };
     // Days since 1970 to a civil year (Howard Hinnant's algorithm).
     let days = seconds.div_euclid(86_400);

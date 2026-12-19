@@ -77,6 +77,18 @@ function rommRows(setFlow: (flow: string) => void): CoreRow[] {
   return rows;
 }
 
+/** Core 1.2.0 Live TV: the channel list (M3U) and the guide (XMLTV), kept as Core secrets. */
+function liveTvRows(setFlow: (flow: string) => void): CoreRow[] {
+  const secrets = useCoreSecrets.getState().set;
+  return [
+    { kind: "group", label: t("Live TV") },
+    { kind: "button", id: "core-livetv-playlist", label: t("Channel list"), value: secrets.includes("livetv-playlist") ? t("Saved") : undefined,
+      detail: secrets.includes("livetv-playlist") ? undefined : t("The address of your M3U playlist"), run: () => setFlow("core:livetv-playlist") },
+    { kind: "button", id: "core-livetv-guide", label: t("TV guide"), value: secrets.includes("livetv-guide") ? t("Saved") : undefined,
+      detail: secrets.includes("livetv-guide") ? undefined : t("The address of your XMLTV guide"), run: () => setFlow("core:livetv-guide") },
+  ];
+}
+
 export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], setFlow: (flow: string) => void): R[] {
   let out = SPOTIFY_HIDDEN
     ? rows.filter((row) => !(row.id && SPOTIFY_ROW.test(row.id)) && !(row.kind === "group" && row.label === "Spotify"))
@@ -96,6 +108,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
         value: prefs.steamControllerStartsSteam, set: (steamControllerStartsSteam) => void setEternal({ steamControllerStartsSteam }) }] satisfies CoreRow[] as unknown as R[])];
   }
   if (category === "emulation") out = [...out, ...(rommRows(setFlow) as unknown as R[])];
+  if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");
     out = [...out, ...([{ kind: "group", label: t("Prices") }, { kind: "button", id: "core-itad", label: "IsThereAnyDeal",

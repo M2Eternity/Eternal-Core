@@ -12,6 +12,7 @@ pub(crate) mod store;
 pub mod steam_controller;
 pub mod itad;
 pub mod romm;
+pub mod livetv;
 pub mod direct_download;
 pub mod store_window;
 pub mod vault;
@@ -63,7 +64,9 @@ async fn itad_prices(appid: u32, country: Option<String>) -> Result<Option<itad:
 async fn secret_set(name: String, value: String) -> Result<(), String> {
     let value = value.trim();
     if !vault::valid(value) { return Err("That doesn't look right".into()); }
-    vault::set(&name, value)
+    vault::set(&name, value)?;
+    if name.starts_with("livetv-") { livetv::forget(); } // Core 1.2.0: a new channel list or guide is read afresh
+    Ok(())
 }
 
 /// Which of Core's secrets are set.
@@ -113,6 +116,17 @@ fn romm_cancel(rom: u64) { romm::cancel(rom) }
 #[tauri::command]
 fn romm_clear_finished() { romm::clear_finished() }
 
+/// Core 1.2.0 Live TV: the channels and the guide's state (src/eternal/livetv.rs).
+#[tauri::command]
+async fn livetv_load(refresh: Option<bool>) -> livetv::Status {
+    livetv::load(refresh.unwrap_or(false)).await
+}
+
+#[tauri::command]
+fn livetv_programmes(keys: Vec<String>, from: i64, to: i64) -> std::collections::HashMap<String, Vec<livetv::Programme>> {
+    livetv::programmes(&keys, from, to)
+}
+
 #[tauri::command]
 fn direct_download_add(request: direct_download::Request) -> Result<direct_download::Job, String> {
     direct_download::enqueue(request)
@@ -132,6 +146,7 @@ pub fn init() -> TauriPlugin<Wry> {
             steam_wishlist, steam_store_open, itad_prices, secret_set, secret_status,
             romm_platforms, romm_download, romm_progress, romm_folder,
             direct_download_add, direct_download_jobs, direct_download_action,
-            romm_games, romm_install, romm_installs, romm_cancel, romm_clear_finished])
+            romm_games, romm_install, romm_installs, romm_cancel, romm_clear_finished,
+            livetv_load, livetv_programmes])
         .build()
 }

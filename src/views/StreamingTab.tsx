@@ -3,6 +3,7 @@ import { directLink } from "../eternal/directDownload";
 import { QUALITY_FILTERS, subtitleNames } from "../eternal/streams/streamInfo";
 import { useWaysToWatch } from "../eternal/streams/useWaysToWatch";
 import { StreamFullDetails, WaysToWatchRow } from "../eternal/streams/WaysToWatch";
+import { CoreLiveTv } from "../eternal/livetv/LiveTv";
 import { activityOrigin, rememberActivityOrigin, type ActivityOrigin } from "../activityFlights";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -50,7 +51,7 @@ const featuredCatalogs = [
   ["movie", "top", "Popular films"], ["movie", "year", "New films"], ["movie", "imdbRating", "Featured films"],
   ["series", "top", "Popular series"], ["series", "year", "New series"], ["series", "imdbRating", "Featured series"],
 ] as const;
-const sections = ["home", "discover", "search", "library", "downloads"] as const;
+const sections = ["home", "discover", "search", "library", "downloads", "livetv"] as const; // Core: Live TV (src/eternal/livetv)
 type Section = typeof sections[number];
 /** "sources": the playback sources of one episode of a series, opened from its row on the detail page. */
 type Detail = "detail" | "sources" | "player";
@@ -199,7 +200,7 @@ type ShelfContent = { shelf: Shelf; items: CinemaItem[]; nextOffset: number | nu
 type Discovery = ShelfContent & { key: string; failed?: boolean };
 type TransientTask = { cancelled: boolean; request: Promise<CinemaDownload>; timer?: number; deadline?: number };
 let transientCleanup: Promise<void> = Promise.resolve();
-const labels: Record<Section, string> = { home: "Home", discover: "Discover", search: "Search", library: "Library", downloads: "Downloads" };
+const labels: Record<Section, string> = { home: "Home", discover: "Discover", search: "Search", library: "Library", downloads: "Downloads", livetv: "Live TV" };
 const downloadStatus = { queued: "Queued", resolving: "Resolving", downloading: "Downloading", paused: "Paused", complete: "Completed", error: "Download error" };
 const homeBatchSize = 4;
 const shelfId = (shelf: Shelf) => JSON.stringify([shelf.addon.manifest.id, shelf.catalog.type, shelf.catalog.id, shelf.facet]);
@@ -1955,6 +1956,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
             </motion.div>}
           </AnimatePresence>
         </div>}
+        {!route && section === "livetv" ? <CoreLiveTv active={active && !modal} tabActive={active} /> : /* Core: Live TV */
         <SetupScroll className="cinema-scroll" key={!route && section === "downloads" ? section : scene} viewportRef={viewport} frameClassName="is-panel-list cinema-scroll-frame" label={title}>
           {!route && section === "home" && <>
             {viewing.length > 0 && rail(c("Continue watching"), "history", viewing, undefined, true)}
@@ -2100,7 +2102,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
           </>}
           {busy && (route !== "detail" || isSeries && !seasons.length) && <AsterLoader variant="block" delay={200} />}
           {failure && <p role="alert">{failure}</p>}
-        </SetupScroll>
+        </SetupScroll>}
       </section>}
     <AnimatePresence onExitComplete={restoreCollectionFocus}>
       {extrasPopup === "reviews" && current && <CinemaReviews key="reviews" title={current.meta.name} imdbRating={current.meta.imdbRating}

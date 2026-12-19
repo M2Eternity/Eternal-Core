@@ -1,9 +1,10 @@
-//! Core's secrets (the IsThereAnyDeal key, the RomM sign-in) in the Windows Credential Manager,
+//! Core's secrets (the IsThereAnyDeal key, the RomM sign-in, Live TV's addresses) in the Windows Credential Manager,
 //! under "Core/<name>" for the signed-in Windows user. Never written to Core's settings, the repo or
 //! the log. The frontend can set or clear a secret and ask whether one is set; it never reads one back.
 
 /// The secrets Core keeps. Anything else is refused.
-pub const NAMES: [&str; 3] = ["itad-key", "romm-username", "romm-password"];
+/// Core 1.2.0 adds Live TV's channel list and guide addresses (they often carry the provider's login).
+pub const NAMES: [&str; 5] = ["itad-key", "romm-username", "romm-password", "livetv-playlist", "livetv-guide"];
 
 fn target(name: &str) -> Result<String, String> {
     if NAMES.contains(&name) { Ok(format!("Core/{name}")) } else { Err("Unknown secret".into()) }
@@ -56,7 +57,8 @@ pub fn get(name: &str) -> Option<String> { let _ = target(name).ok()?; None }
 #[cfg(not(windows))]
 pub fn set(name: &str, _value: &str) -> Result<(), String> { target(name).map(|_| ()).and(Err("Only on Windows".into())) }
 
-/// Checks a value before it's kept: no spaces or control characters, a sane length.
+/// Checks a value before it's kept: no control characters, a sane length (long enough for a playlist
+/// address with its login; Credential Manager holds up to 2,560 bytes).
 pub fn valid(value: &str) -> bool {
-    value.len() <= 512 && !value.chars().any(|ch| ch.is_control())
+    value.len() <= 2048 && !value.chars().any(|ch| ch.is_control())
 }

@@ -7,17 +7,21 @@ import { toast } from "../store";
 import { TextPrompt } from "../components/TextPrompt";
 import { refreshCoreSecrets, saveCoreSecret, type CoreSecret } from "./coreApi";
 import { refreshRommPlatforms } from "./romm";
+import { loadLiveTv } from "./livetv/liveTv";
 import { eternalSettings, setEternal } from "./settings";
 
-export const CORE_FLOWS = ["core:itad-key", "core:romm-url", "core:romm-username", "core:romm-password"] as const;
+export const CORE_FLOWS = ["core:itad-key", "core:romm-url", "core:romm-username", "core:romm-password",
+  "core:livetv-playlist", "core:livetv-guide"] as const;
 type CoreFlow = typeof CORE_FLOWS[number];
 
 const SECRET_OF: Partial<Record<CoreFlow, CoreSecret>> = {
   "core:itad-key": "itad-key", "core:romm-username": "romm-username", "core:romm-password": "romm-password",
+  "core:livetv-playlist": "livetv-playlist", "core:livetv-guide": "livetv-guide",
 };
 
 export function CoreSettings({ category, flow, active, onClose }: { category: string; flow: string | null; active: boolean; onClose: () => void }) {
   useEffect(() => { if (active) void refreshCoreSecrets(); }, [active]);
+  useEffect(() => { if (active && category === "cinema") void refreshCoreSecrets(); }, [active, category]);
   useEffect(() => { if (active && category === "emulation") void refreshCoreSecrets().then(refreshRommPlatforms); }, [active, category]);
   if (!flow || !(CORE_FLOWS as readonly string[]).includes(flow)) return null;
   const current = flow as CoreFlow;
@@ -27,6 +31,8 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
     "core:romm-url": [t("RomM address"), t("Your RomM server, for example http://serverv3:8080")],
     "core:romm-username": [t("RomM username"), t("Kept in Windows' Credential Manager.")],
     "core:romm-password": [t("RomM password"), t("Kept in Windows' Credential Manager. Leave it empty to remove it.")],
+    "core:livetv-playlist": [t("Channel list"), t("Your provider's M3U address. It's kept in Windows' Credential Manager and never shown again. Leave it empty to remove it.")],
+    "core:livetv-guide": [t("TV guide"), t("Your provider's XMLTV address. It's kept in Windows' Credential Manager and never shown again. Leave it empty to remove it.")],
   };
   const [title, hint] = titles[current];
   const done = async (value: string | null) => {
@@ -35,6 +41,7 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
       if (secret) await saveCoreSecret(secret, value);
       else await setEternal({ rommUrl: value });
       if (current.startsWith("core:romm")) void refreshRommPlatforms();
+      if (current.startsWith("core:livetv")) void loadLiveTv(true);
     } catch (error) {
       toast(errorText(error), "warn");
     }
