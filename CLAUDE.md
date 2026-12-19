@@ -7,4 +7,6 @@ Core by Eternal, a fork of Aster (https://github.com/LoZazaMastro/Aster), GPL-3.
 - Put new code in `src/eternal/` and `src-tauri/src/eternal/`, keep edits to upstream files to
   single lines, and list any new one under hotspots in UPSTREAM.md: docs/eternal/LAYOUT.md.
 - Versions and Marks: docs/eternal/VERSIONING.md.
+- Design: follow Aster's lead unless Vonn said otherwise; Gemini shows anything visually new
+  before it's final: docs/eternal/DESIGN.md.
 - Never commit secrets. Never push tags by hand.
