@@ -5,7 +5,8 @@ import type { Game } from "../types";
 
 export type HltbTimes = { main: number; extras: number; completionist: number; gameId: number; name: string };
 
-const PREFIX = "core.hltb.v1:";
+// v2 (1.3.0): 1.2.0 cached a failed lookup as "none" for a day, which hid the times on every game.
+const PREFIX = "core.hltb.v2:";
 const HIT_MS = 7 * 24 * 3600 * 1000;
 const MISS_MS = 24 * 3600 * 1000;
 const pending = new Map<string, Promise<HltbTimes | null>>();
@@ -38,8 +39,10 @@ export function hltbFor(game: Game): Promise<HltbTimes | null> {
   const ask = (async () => {
     if (!("__TAURI_INTERNALS__" in window)) return null;
     const { invoke } = await import("@tauri-apps/api/core");
-    const times = await invoke<HltbTimes | null>("plugin:eternal|hltb_lookup", { name: game.name, appId: appIdOf(game) ?? null }).catch(() => undefined);
-    if (times === undefined) return null; // the site couldn't be reached: ask again next time, cache nothing
+    const times = await invoke<HltbTimes | null>("plugin:eternal|hltb_lookup", { name: game.name, appId: appIdOf(game) ?? null })
+      .catch((reason) => { console.info("[core] hltb: couldn't read HowLongToBeat for", game.name, reason); return undefined; });
+    if (times === undefined) return null; // the site couldn't be read: ask again next time, cache nothing
+    if (times === null) console.info("[core] hltb miss:", game.name);
     try { localStorage.setItem(key, JSON.stringify(times ? { at: Date.now(), times } : { at: Date.now(), none: true })); } catch { /* full */ }
     return times;
   })().finally(() => pending.delete(key));

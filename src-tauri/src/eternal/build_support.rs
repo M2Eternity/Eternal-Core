@@ -18,6 +18,7 @@ tauri_build::try_build(
 
                 "romm_games", "romm_install", "romm_installs", "romm_cancel", "romm_clear_finished",
                 "livetv_load", "livetv_programmes", "livetv_find",
+                "steam_install_background", "steam_vr_support", "retro_extras",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

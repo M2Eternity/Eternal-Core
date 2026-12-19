@@ -289,6 +289,7 @@ pub async fn custom_achievements(state: &AppState, mut game: Game) -> Result<Vec
     }
     let (account, key, id) = retro_context(state, &game).await?;
     let data = query("API_GetGameInfoAndUserProgress.php", &account, &key, Some(id)).await?;
+    crate::eternal::retro::remember(&game.id, &data); // Core: hardcore unlocks and shares of players (eternal/retro.rs)
     retro_list(&data, id)
 }
 

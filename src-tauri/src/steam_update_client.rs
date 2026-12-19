@@ -111,7 +111,7 @@ fn shared_context(targets: &[Target]) -> Option<String> {
     (!id.is_empty() && id.len() <= 64 && id.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-')).then(|| url.to_owned())
 }
 
-async fn connect(owner: Pid) -> Option<WebSocketStream<TcpStream>> {
+pub(crate) async fn connect(owner: Pid) -> Option<WebSocketStream<TcpStream>> {
     let client = reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).build().ok()?;
     let mut response = client.get("http://127.0.0.1:8080/json/list").send().await.ok()?.error_for_status().ok()?;
     let mut body = Vec::new();
@@ -267,7 +267,7 @@ pub(crate) async fn live_transfer(appid: u32) -> Option<LiveTransfer> {
     tokio::time::timeout(Duration::from_secs(4), read).await.ok().flatten()
 }
 
-async fn evaluate_value(mut socket: WebSocketStream<TcpStream>, expression: &str) -> Option<Value> {
+pub(crate) async fn evaluate_value(mut socket: WebSocketStream<TcpStream>, expression: &str) -> Option<Value> {
     socket.send(Message::Text(json!({
         "id": 1, "method": "Runtime.evaluate",
         "params": { "expression": expression, "returnByValue": true, "awaitPromise": true },
@@ -381,7 +381,7 @@ pub(crate) async fn resume(appid: u32, previous_path: &Path, previous_build: u64
 }
 
 /// Steam's open UI connection, starting a closed Steam in the background first when it can.
-async fn owner_or_start() -> Result<Pid, String> {
+pub(crate) async fn owner_or_start() -> Result<Pid, String> { // Core: pub(crate), with connect and evaluate_value, for installs (eternal/steam_install.rs)
     if let Some(owner) = steam_owner() { return Ok(owner); }
     if !can_start() { return Err(UNAVAILABLE.to_owned()); }
     let client = crate::library::steam::steam_client().ok_or(UNAVAILABLE)?;

@@ -31,6 +31,11 @@ pub mod steam_tools;
 pub mod lossless;
 pub mod amd_driver;
 
+// Core 1.3.0: Steam downloads, VR, RetroAchievements extras.
+pub mod steam_install;
+pub mod vr;
+pub mod retro;
+
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
 
@@ -38,7 +43,7 @@ pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
 #[tauri::command]
 async fn hltb_lookup(name: String, app_id: Option<u32>) -> Result<Option<hltb::HltbTimes>, String> {
     if name.trim().is_empty() || name.len() > 200 { return Ok(None); }
-    Ok(hltb::lookup(&name, app_id).await)
+    hltb::lookup(&name, app_id).await
 }
 
 #[tauri::command]
@@ -264,6 +269,24 @@ async fn amd_driver_info() -> Option<amd_driver::Driver> {
 #[tauri::command]
 async fn amd_software_open() -> Result<(), String> { amd_driver::open_software() }
 
+// Core 1.3.0 (Steam, Library and game page).
+
+/// A Steam download started out of sight (eternal/steam_install.rs).
+#[tauri::command]
+async fn steam_install_background(app: AppHandle, id: String, name: String) -> steam_install::Outcome {
+    steam_install::install(&app, &id, &name.chars().take(120).collect::<String>()).await
+}
+
+/// Which of these Steam apps support VR, as Steam's store says (eternal/vr.rs).
+#[tauri::command]
+async fn steam_vr_support(ids: Vec<u32>) -> Result<Vec<u32>, String> {
+    vr::supported(&ids).await
+}
+
+/// RetroAchievements' hardcore unlocks and shares of players for a game's last read list (eternal/retro.rs).
+#[tauri::command]
+fn retro_extras(id: String) -> Option<retro::Extras> { retro::extras(&id) }
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -275,6 +298,7 @@ pub fn init() -> TauriPlugin<Wry> {
             wiimote_enable, wiimote_status, steam_tools_state, steam_remote_control_set, steam_restart, steam_blacklist_set,
             lossless_state, lossless_toggle, lossless_forget, amd_driver_info, amd_software_open,
             romm_games, romm_install, romm_installs, romm_cancel, romm_clear_finished,
-            livetv_load, livetv_programmes, livetv_find])
+            livetv_load, livetv_programmes, livetv_find,
+            steam_install_background, steam_vr_support, retro_extras])
         .build()
 }

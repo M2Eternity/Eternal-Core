@@ -1,5 +1,5 @@
 import { comingLabel } from "../eternal/store";
-import { coreFamily } from "../eternal/family";
+import { useCoreFamily } from "../eternal/family";
 
 import { useRommInstall } from "../eternal/romm/rommLibrary";
 import { memo, useRef, useState } from "react";
@@ -169,7 +169,7 @@ export const Cover = memo(function Cover({
   return (
     <div className={`cover ${square ? "game-cover-square" : ""} ${isGame(game) ? "game-cover" : ""} ${focused ? "is-focused" : ""} ${game.installed || storeArtwork ? "" : "is-uninstalled"} ${className}`} onClick={onClick && (() => onClick(game))} data-id={game.id}
       data-ui-click={onClick ? "" : undefined} data-ui-context={onOptions ? "" : undefined}
-      data-core-family={isGame(game) ? coreFamily(game, storeArtwork) : undefined} /* Core: family highlight (src/eternal/family) */
+      data-core-family={useCoreFamily(game, storeArtwork, isGame(game))} /* Core: platform focus edge (src/eternal/family) */
       style={!square && aspect ? { "--cover-aspect": aspect } as React.CSSProperties : undefined}
       onContextMenu={onOptions && ((event) => {
         event.preventDefault();
@@ -183,7 +183,7 @@ export const Cover = memo(function Cover({
           : <Img srcs={art} className="cover-img" lazy={lazy} cacheLocalCover tilePreview edge={edge} showLoading
               fallback={<CoverPlaceholder game={game} />} />}
         <div className="cover-gloss" />
-        <span className="core-family-edge" aria-hidden="true" />{/* Core: family highlight edge */}
+        <span className="core-family-edge" aria-hidden="true" />{/* Core: Mastery edge (src/eternal/family) */}
         <div className="cover-shine" />
         {install ? (
           <span className="cover-progress">

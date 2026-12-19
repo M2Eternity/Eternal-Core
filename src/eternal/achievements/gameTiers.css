@@ -1,0 +1,19 @@
+/* Core's five tiers on Aster's achievement list (gameTiers.tsx): the tier's bar on the row's left edge, the
+   hairline of Ultra rare (crimson to gold), the pills in the meta column, and the six-stone meter once mastered.
+   Sizes follow Aster's own row (styles.css .ach-row). */
+.ach-row.core-tier { position: relative; }
+.ach-row.core-tier::before {
+  content: ""; position: absolute; left: 0; top: .7rem; bottom: .7rem; width: max(3px, .25rem); border-radius: 999px;
+  background: var(--tier-bar); pointer-events: none;
+}
+.ach-row.core-tier.is-progress::before { opacity: .3; }
+.ach-row.core-tier.is-ultra::after {
+  content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; corner-shape: inherit; pointer-events: none;
+  background: linear-gradient(90deg, #E0314A, #F5C451);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.core-tier-meta { display: flex; align-items: center; gap: .45rem; }
+.ach-meta .core-ach-pill, .ach-summary .core-ach-pill { font-size: .8rem; }
+.core-tier-mastered { display: inline-flex; align-items: center; }

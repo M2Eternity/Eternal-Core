@@ -12,6 +12,7 @@ import { openSignIn } from "../store";
 import { openAsterSettings } from "../settingsRoute";
 import type { Achievement, Game } from "../types";
 import { useHints, type Hint } from "./Hints";
+import { MasteredMark, TierMeta, masteredMeter, tierRowProps, useGameTiers } from "../eternal/achievements/gameTiers"; // Core: rarity tiers
 
 const PAGE = 6;
 const emulatorLabels = { rpcs3: "RPCS3", shadps4: "shadPS4", vita3k: "Vita3K", xenia: "Xenia" } as const;
@@ -41,6 +42,7 @@ export function AchievementList({ game, list, error, catalogOnly = false, onChan
   priority?: number;
 }) {
   const present = useIsPresent();
+  const tiers = useGameTiers(game, list, catalogOnly); // Core: the five tiers of the Achievements page (src/eternal/achievements/gameTiers.tsx)
   const [selection, setIndex] = useState(0);
   const count = list?.length ?? 0;
   const index = Math.min(selection, Math.max(0, count - 1));
@@ -162,8 +164,9 @@ export function AchievementList({ game, list, error, catalogOnly = false, onChan
             <span>{unlocked.length === 1 ? t("1 of {total} unlocked", { total: count }) : t("{n} of {total} unlocked", { n: unlocked.length, total: count })}</span>
             <span>{percent}%</span>
             {gamerscore && <span>{gamerscore}</span>}
+            <MasteredMark tiers={tiers} />{/* Core */}
           </div>
-          <div className="ach-meter"><span style={{ width: `${percent}%` }} /></div>
+          <div className="ach-meter"><span style={{ width: `${percent}%`, ...masteredMeter(tiers) }} /></div>
         </>}
       </div>
       <div className="ach-list" ref={box}
@@ -176,7 +179,8 @@ export function AchievementList({ game, list, error, catalogOnly = false, onChan
           <div className="ach-note">{t("This game has no achievements.")}</div>
         ) : (
           list.map((a, n) => (
-            <div key={`${n}${a.name}`} className={`ach-row ${n === index ? "is-focused" : ""} ${a.unlocked || catalogOnly ? "" : "is-locked"}`} onClick={() => setIndex(n)}>
+            <div key={`${n}${a.name}`} className={`ach-row ${n === index ? "is-focused" : ""} ${a.unlocked || catalogOnly ? "" : "is-locked"}${tierRowProps(tiers, a).className}`}
+              style={tierRowProps(tiers, a).style} onClick={() => setIndex(n)}>{/* Core: tier class and bar */}
               <AchievementBadge a={a} />
               <div className="ach-text">
                 <div className="ach-name">{a.secret ? t("Secret achievement") : a.name}</div>
@@ -190,6 +194,7 @@ export function AchievementList({ game, list, error, catalogOnly = false, onChan
                 )}
               </div>
               <div className="ach-meta">
+                <TierMeta tiers={tiers} a={a} />{/* Core: tier pill, Hardcore */}
                 {nativeEmulator && <span>{t(a.unlocked ? "Achievement unlocked" : "Achievement locked")}</span>}
                 {a.gamerscore ? <span className="ach-score">{a.gamerscore} G</span> : null}
                 {a.rarity != null && <span>{t("{percent}% of players", { percent: a.rarity.toLocaleString(locale(), { maximumFractionDigits: a.rarity < 10 ? 1 : 0 }) })}</span>}
