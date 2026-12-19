@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ScalingBadge } from "../eternal/lossless/lossless"; // Core: Lossless Scaling
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { achievementSource } from "../achievementLinks";
 import { readAchievementList, type AchievementRead } from "../gameInfo";
@@ -99,7 +100,7 @@ function SessionPreview({ session }: { session: ActiveSession }) {
   const { game, running } = session;
   return <div className="cc-session-preview">
     <span className="cc-session-backdrop" aria-hidden="true"><Img srcs={game.art.hero} /></span>
-    <b>{game.name}</b>
+    <b>{game.name}<ScalingBadge game={game.id} />{/* Core: Lossless Scaling */}</b>
     {running.detected ? <SessionStats session={session} /> :
       <span className="cc-session-time"><span className="live-dot" />{t("Running")}</span>}
   </div>;

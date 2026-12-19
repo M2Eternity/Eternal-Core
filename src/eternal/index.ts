@@ -5,6 +5,11 @@ import "./theme.css";
 import { useStore } from "../store";
 import { ETERNAL_DEFAULTS } from "./settings";
 import { watchSteamController } from "./steamController";
+import { watchPadPreferences } from "./devices/preferences";
+import { watchWiimote } from "./devices/wiimote";
+import { watchSteamTools } from "./devices/steam";
+import { mountDevicesOverlay } from "./devices/Overlay";
+import { watchLossless } from "./lossless/lossless";
 
 // OLED black and the starfield: classes on <html>, kept in step with Settings › Appearance.
 function applyOled() {
@@ -21,3 +26,10 @@ watchSteamController();
 import "./shell/shell.css";
 import { watchShell } from "./shell";
 watchShell();
+
+// Core 1.2.0, devices: controller preferences, the Wii Remote, Steam's switches, Lossless Scaling.
+watchPadPreferences();
+watchWiimote();
+watchSteamTools();
+watchLossless();
+mountDevicesOverlay();

@@ -92,9 +92,13 @@ const playstationLabels = {
   a: "×", b: "○", x: "□", y: "△", lb: "L1", rb: "R1", lt: "L2", rt: "R2", r3: "R3", l3: "L3",
 };
 
+// Core: with A and B swapped on Nintendo pads (Settings › Controllers), the confirm button reads A.
+let coreNintendoSwap = false;
+export function setCoreNintendoLabels(swap: boolean) { coreNintendoSwap = swap; }
+
 export function padButtonLabel(family: PadFamily, button: keyof typeof xboxLabels) {
   switch (family) {
-    case "nintendo": return nintendoLabels[button];
+    case "nintendo": return coreNintendoSwap && (button === "a" || button === "b") ? xboxLabels[button] : nintendoLabels[button]; // Core: swap
     case "playstation": return playstationLabels[button];
     default: return xboxLabels[button];
   }

@@ -155,6 +155,19 @@ Added in 1.2.0 (Club and achievements), each one line marked `Core:`:
 - `src/App.tsx`: the `CoreViews` import and `<CoreViews view active Host={OnDemandView} />` after the Discord view
   (Core's tabs and the Achievements page, src/eternal/CoreViews.tsx).
 
+Added in 1.2.0 for devices (controllers, Steam, Lossless Scaling), each a line or two marked `Core:`:
+
+- `src/views/Settings.tsx`: the Controllers category after Gaming Mode (`CATEGORIES`, an empty
+  `controllers` section), `useCoreDevices(...)` beside `useConnectedControllers`, and its side list as
+  the explanation panel's `after`.
+- `src/input.ts`: `setCorePadPreferences` (button prompts, A/B swap on Nintendo pads) used in
+  `updatePadOwnership` and at the top of `dispatch`.
+- `src/padProfiles.ts`: `setCoreNintendoLabels` in `padButtonLabel`. `src/padLight.ts`: `setCorePadLight` in `push`.
+- `src/store.ts`: `steamHandoff(error)` in three catch blocks (Steam's Downloads page; also in FOR-ASTER.md).
+- `src/components/GameQuickMenu.tsx`: `useLosslessProperty` and `...coreLossless` in Properties.
+- `src/components/QuickMenu.tsx`: `"core-lossless"` in `ICONS`, `useLosslessQuickItem` and `...coreLossless` in the items.
+- `src/components/ControlCenterSession.tsx`: `<ScalingBadge>` beside the running game's name.
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 

@@ -1,0 +1,53 @@
+/* Settings › Controllers (Core 1.2.0): the list of Vonn's controllers beside the rows, and the live
+   button test. Aster's tokens and sizes; crimson for what's pressed. */
+
+.core-your-controllers { margin-top: 1.1rem; text-align: start; }
+.core-your-controllers h3 { margin: 0 0 .35rem; font-size: 1.05rem; font-weight: 650; }
+.core-your-controllers ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .1rem; }
+.core-your-controllers li { display: grid; gap: .1rem; padding: .38rem 0; border-bottom: 1px solid var(--ui-line, rgb(255 255 255 / .08)); }
+.core-your-controllers strong { font-size: .92rem; font-weight: 600; }
+.core-your-controllers small { font-size: .78rem; color: var(--ui-ink-3, rgb(244 244 241 / .56)); }
+
+.core-button-test { display: grid; gap: .7rem; justify-items: center; padding: .6rem 0 .2rem; }
+.core-button-test.is-compact { padding: 0 0 .6rem; }
+.core-test-empty, .core-test-words { margin: 0; color: var(--ui-ink-2, rgb(244 244 241 / .72)); font-size: .95rem; text-align: center; min-height: 1.4em; }
+.core-test-pad { display: grid; gap: .9rem; width: min(30rem, 100%); }
+.is-compact .core-test-pad { width: min(24rem, 100%); gap: .6rem; }
+
+.core-test-key, .core-test-face span, .core-test-dpad span {
+  display: grid; place-items: center; min-width: 2.4rem; height: 2.4rem; padding: 0 .55rem; box-sizing: border-box;
+  border-radius: .7rem; border: 1px solid var(--ui-line-strong, rgb(244 244 241 / .18)); background: rgb(255 255 255 / .04);
+  font-weight: 700; font-size: .9rem; color: var(--ui-ink-1, #f4f4f1); transition: background var(--ui-dur-fast, .12s), border-color var(--ui-dur-fast, .12s);
+}
+.core-test-key.small { min-width: 3.6rem; height: 1.9rem; font-size: .75rem; font-weight: 600; }
+.core-button-test .is-on { background: var(--eternal-crimson, #E0314A); border-color: var(--eternal-crimson, #E0314A); color: #fff; }
+
+.core-test-shoulders { display: flex; align-items: flex-end; gap: .5rem; }
+.core-test-gap { flex: 1; }
+.core-test-trigger { position: relative; display: grid; place-items: end center; width: 2.4rem; height: 3rem; overflow: hidden;
+  border-radius: .7rem .7rem .5rem .5rem; border: 1px solid var(--ui-line-strong, rgb(244 244 241 / .18)); background: rgb(255 255 255 / .04); }
+.core-test-trigger i { position: absolute; inset: auto 0 0; background: var(--eternal-crimson, #E0314A); }
+.core-test-trigger b { position: relative; padding-bottom: .3rem; font-size: .8rem; }
+
+.core-test-body { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1rem; }
+.core-test-dpad, .core-test-face { display: grid; grid-template-columns: repeat(3, 2.4rem); grid-template-rows: repeat(3, 2.4rem); gap: .15rem; }
+.core-test-dpad span, .core-test-face span { padding: 0; }
+.core-test-dpad [data-dir="up"], .core-test-face [data-face="y"] { grid-area: 1 / 2; }
+.core-test-dpad [data-dir="left"], .core-test-face [data-face="x"] { grid-area: 2 / 1; }
+.core-test-dpad [data-dir="right"], .core-test-face [data-face="b"] { grid-area: 2 / 3; }
+.core-test-dpad [data-dir="down"], .core-test-face [data-face="a"] { grid-area: 3 / 2; }
+.core-test-face span { border-radius: 999px; }
+.core-test-middle { display: flex; justify-content: center; gap: .4rem; }
+
+.core-test-sticks { display: flex; justify-content: center; gap: 4rem; }
+.core-test-stick { position: relative; display: grid; place-items: center; width: 3.6rem; height: 3.6rem; border-radius: 999px;
+  border: 1px solid var(--ui-line-strong, rgb(244 244 241 / .18)); background: rgb(255 255 255 / .03); }
+.core-test-stick i { width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--ui-ink-2, rgb(244 244 241 / .72)); }
+.core-test-stick.is-on i { background: var(--eternal-crimson, #E0314A); }
+
+/* Holding B and Start: a thin crimson bar fills before the test closes. */
+.core-test-leave { height: max(3px, .2rem); width: calc(var(--core-leave) * 100%); border-radius: 999px; background: var(--eternal-crimson, #E0314A); }
+
+@media (prefers-reduced-motion: reduce) {
+  .core-test-key, .core-test-face span, .core-test-dpad span { transition: none; }
+}

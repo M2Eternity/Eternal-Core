@@ -24,6 +24,12 @@ pub mod club;
 pub mod club_api;
 pub mod club_pages;
 
+pub(crate) mod procs;
+pub mod wiimote;
+pub mod steam_tools;
+pub mod lossless;
+pub mod amd_driver;
+
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
 
@@ -156,6 +162,68 @@ async fn club_site(name: Option<String>, force: Option<bool>) -> club::Site {
     club::site(name, force.unwrap_or(false)).await
 }
 
+// Core 1.2.0, devices: the Wii Remote on a DolphinBar, Steam's switches, Lossless Scaling, the Radeon driver.
+
+#[tauri::command]
+fn wiimote_enable(app: AppHandle, enabled: bool) { wiimote::set_enabled(&app, enabled); }
+
+#[tauri::command]
+fn wiimote_status() -> wiimote::Status { wiimote::status() }
+
+#[tauri::command]
+async fn steam_tools_state() -> Result<steam_tools::SteamState, String> {
+    tauri::async_runtime::spawn_blocking(steam_tools::state).await.map_err(|error| error.to_string())
+}
+
+/// Creates or deletes Steam's `.cef-enable-remote-debugging` marker (Vonn's switch only).
+#[tauri::command]
+async fn steam_remote_control_set(enabled: bool) -> Result<(), String> {
+    steam_tools::set_remote_control(enabled)
+}
+
+/// Restarts Steam on Vonn's press; while it's closed, optionally adds or removes the Wii Remote ids
+/// in its controller blacklist. Answers the ids that changed.
+#[tauri::command]
+async fn steam_restart(blacklist_add: Option<bool>, blacklist_ids: Option<Vec<String>>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut changed = Ok(Vec::new());
+        steam_tools::restart(|| if let Some(add) = blacklist_add {
+            let ids = blacklist_ids.unwrap_or_else(|| steam_tools::WIIMOTE_IDS.iter().map(|id| id.to_string()).collect());
+            changed = steam_tools::set_blacklist(&ids, add);
+        })?;
+        changed
+    }).await.map_err(|error| error.to_string())?
+}
+
+/// The blacklist change on its own, only while Steam is closed.
+#[tauri::command]
+async fn steam_blacklist_set(add: bool, ids: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || steam_tools::set_blacklist(&ids, add)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn lossless_state() -> Result<lossless::State, String> {
+    tauri::async_runtime::spawn_blocking(lossless::state).await.map_err(|error| error.to_string())
+}
+
+/// Presses Lossless Scaling's scale key once `game`'s window is in front (never while Core is).
+#[tauri::command]
+async fn lossless_toggle(app: AppHandle, game: Option<String>, delay_ms: Option<u64>, wait_secs: Option<u64>, only_start: Option<bool>) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || lossless::toggle(&app, game, delay_ms.unwrap_or(1500), wait_secs.unwrap_or(15), only_start.unwrap_or(false)))
+        .await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn lossless_forget(game: String) { lossless::forget(&game); }
+
+#[tauri::command]
+async fn amd_driver_info() -> Option<amd_driver::Driver> {
+    tauri::async_runtime::spawn_blocking(amd_driver::installed).await.ok().flatten()
+}
+
+#[tauri::command]
+async fn amd_software_open() -> Result<(), String> { amd_driver::open_software() }
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -163,6 +231,8 @@ pub fn init() -> TauriPlugin<Wry> {
             romm_platforms, romm_download, romm_progress, romm_folder,
             direct_download_add, direct_download_jobs, direct_download_action,
             performance_video_memory, mixer_apps, mixer_set, tool_open, tools_installed,
-            club_feed, club_site])
+            club_feed, club_site,
+            wiimote_enable, wiimote_status, steam_tools_state, steam_remote_control_set, steam_restart, steam_blacklist_set,
+            lossless_state, lossless_toggle, lossless_forget, amd_driver_info, amd_software_open])
         .build()
 }

@@ -1,0 +1,80 @@
+From 9c56eff24e7c5fda6a732e12d9c18f80b5fd860c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 19 Dec 2026 08:05:26 +0000
+Subject: [PATCH] Steam updates: open Steam's Downloads page when Core can't
+ drive Steam, instead of failing
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/eternal/devices/steamHandoff.ts | 17 +++++++++++++++++
+ src/store.ts                        |  9 ++++++---
+ 2 files changed, 23 insertions(+), 3 deletions(-)
+ create mode 100644 src/eternal/devices/steamHandoff.ts
+
+diff --git a/src/eternal/devices/steamHandoff.ts b/src/eternal/devices/steamHandoff.ts
+new file mode 100644
+index 0000000..0e57efc
+--- /dev/null
++++ b/src/eternal/devices/steamHandoff.ts
+@@ -0,0 +1,17 @@
++// When Core can't drive Steam's updates itself (Steam's background update control is off), Steam's own
++// Downloads page takes the update, with one calm line instead of a warning. This is Aster's behaviour,
++// so it's also kept for Aster's developers (docs/eternal/FOR-ASTER.md, entry 3).
++import { api } from "../../api";
++import { t } from "../../i18n";
++import { notify } from "../../notifications";
++
++const UNAVAILABLE = "Steam's background update control isn't available";
++
++/** True when it handed the update to Steam, so the caller skips its own warning. */
++export function steamHandoff(error: unknown): boolean {
++  const text = error instanceof Error ? error.message : String(error ?? "");
++  if (!text.includes(UNAVAILABLE)) return false;
++  void api.openSteamDownloads().catch(() => {});
++  notify(t("Steam's Downloads page is open. Finish the update there."), "info", "installs");
++  return true;
++}
+diff --git a/src/store.ts b/src/store.ts
+index 7cfa89d..57b74b6 100644
+--- a/src/store.ts
++++ b/src/store.ts
+@@ -21,6 +21,7 @@ import { emulationConsoleName } from "./components/EmulationConsoleMark";
+ 
+ import { canStopLauncherWait, externalInstall, launcherInstallFeedback, launcherTracksInstall, resumeExternalInstall } from "./storeInstall";
+ import type { StoreUpdate, UpdateSource } from "./storeUpdates";
++import { steamHandoff } from "./eternal/devices/steamHandoff"; // Core: Steam updates hand-off
+ 
+ export type View = import("./types").BuiltinTab | `custom:${string}`;
+ export type Overlay = "menu" | "search" | null;
+@@ -1630,7 +1631,8 @@ export async function startSteamUpdates(updates: StoreUpdate[]) {
+   try {
+     taken = await api.queueSteamUpdates(ids);
+   } catch (error) {
+-    toast(t("Couldn't update {name}: {error}", { name: "Steam", error: errorText(error) }), "warn", "installs");
++    if (!steamHandoff(error)) // Core: hand off to Steam's Downloads page (src/eternal/devices/steamHandoff.ts)
++      toast(t("Couldn't update {name}: {error}", { name: "Steam", error: errorText(error) }), "warn", "installs");
+   }
+   const left = ids.filter(id => !taken.includes(id));
+   left.forEach(id => { if (get().installs[id]?.state === "pending") dropInstall(id); });
+@@ -1639,7 +1641,7 @@ export async function startSteamUpdates(updates: StoreUpdate[]) {
+ 
+ /** A on a download paused in Steam: Steam resumes it. */
+ export function resumeSteamTransfer(id: string) {
+-  void api.resumeSteamTransfer(id).catch(error =>
++  void api.resumeSteamTransfer(id).catch(error => steamHandoff(error) || // Core: Steam's Downloads page
+     toast(t("Couldn't resume {name}: {error}", { name: gameById(id)?.name ?? id, error: errorText(error) }), "warn", "installs", id));
+ }
+ 
+@@ -1656,7 +1658,8 @@ async function runNextStoreUpdate(provider: UpdateSource) {
+     else if (version) await api.startManagedUpdate(id, version);
+   } catch (error) {
+     dropInstall(id);
+-    toast(t("Couldn't update {name}: {error}", { name: gameById(id)?.name ?? id, error: errorText(error) }), "warn", "installs", id);
++    if (!(source === "steam" && steamHandoff(error))) // Core: Steam's Downloads page
++      toast(t("Couldn't update {name}: {error}", { name: gameById(id)?.name ?? id, error: errorText(error) }), "warn", "installs", id);
+     finishStoreUpdate(id);
+   }
+ }
+-- 
+2.43.0
+

@@ -12,6 +12,9 @@ tauri_build::try_build(
                 "performance_video_memory", "mixer_apps", "mixer_set", "tool_open", "tools_installed",
 
                 "club_feed", "club_site",
+
+                "wiimote_enable", "wiimote_status", "steam_tools_state", "steam_remote_control_set", "steam_restart", "steam_blacklist_set",
+                "lossless_state", "lossless_toggle", "lossless_forget", "amd_driver_info", "amd_software_open",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

@@ -21,6 +21,7 @@ import { emulationConsoleName } from "./components/EmulationConsoleMark";
 
 import { canStopLauncherWait, externalInstall, launcherInstallFeedback, launcherTracksInstall, resumeExternalInstall } from "./storeInstall";
 import type { StoreUpdate, UpdateSource } from "./storeUpdates";
+import { steamHandoff } from "./eternal/devices/steamHandoff"; // Core: Steam updates hand-off
 
 export type View = import("./types").BuiltinTab | `custom:${string}`;
 export type Overlay = "menu" | "search" | null;
@@ -1630,7 +1631,8 @@ export async function startSteamUpdates(updates: StoreUpdate[]) {
   try {
     taken = await api.queueSteamUpdates(ids);
   } catch (error) {
-    toast(t("Couldn't update {name}: {error}", { name: "Steam", error: errorText(error) }), "warn", "installs");
+    if (!steamHandoff(error)) // Core: hand off to Steam's Downloads page (src/eternal/devices/steamHandoff.ts)
+      toast(t("Couldn't update {name}: {error}", { name: "Steam", error: errorText(error) }), "warn", "installs");
   }
   const left = ids.filter(id => !taken.includes(id));
   left.forEach(id => { if (get().installs[id]?.state === "pending") dropInstall(id); });
@@ -1639,7 +1641,7 @@ export async function startSteamUpdates(updates: StoreUpdate[]) {
 
 /** A on a download paused in Steam: Steam resumes it. */
 export function resumeSteamTransfer(id: string) {
-  void api.resumeSteamTransfer(id).catch(error =>
+  void api.resumeSteamTransfer(id).catch(error => steamHandoff(error) || // Core: Steam's Downloads page
     toast(t("Couldn't resume {name}: {error}", { name: gameById(id)?.name ?? id, error: errorText(error) }), "warn", "installs", id));
 }
 
@@ -1656,7 +1658,8 @@ async function runNextStoreUpdate(provider: UpdateSource) {
     else if (version) await api.startManagedUpdate(id, version);
   } catch (error) {
     dropInstall(id);
-    toast(t("Couldn't update {name}: {error}", { name: gameById(id)?.name ?? id, error: errorText(error) }), "warn", "installs", id);
+    if (!(source === "steam" && steamHandoff(error))) // Core: Steam's Downloads page
+      toast(t("Couldn't update {name}: {error}", { name: gameById(id)?.name ?? id, error: errorText(error) }), "warn", "installs", id);
     finishStoreUpdate(id);
   }
 }

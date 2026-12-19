@@ -29,6 +29,22 @@ export interface EternalSettings {
 
   /** Vonn's name in the Retro Games Club, as the club's pages show it (no sign-in): marks his row, rank and crowns. */
   clubName?: string;
+
+  /** Settings › Controllers (1.2.0): which buttons the prompts show; "auto" matches the controller in hand. */
+  buttonPrompts?: "auto" | "xbox" | "playstation" | "nintendo";
+  /** Confirm with the right face button (Nintendo's A) on pads Core reads as Nintendo pads. */
+  nintendoSwap?: boolean;
+  /** The DualSense light bar: the accent (Core crimson), a fixed colour, or off. */
+  lightBar?: "accent" | "cyan" | "purple" | "white" | "off";
+  lightBrightness?: "low" | "medium" | "high";
+  /** Core reads a Wii Remote on a DolphinBar in mode 4 for moving around (let go while Dolphin runs). */
+  wiimote?: boolean;
+  /** Keep Steam away from the Wii Remote: the DolphinBar's ids in Steam's controller blacklist. */
+  steamIgnoresWiimote?: boolean;
+  /** The ids Core itself added to Steam's controller blacklist (the only ones it ever takes out). */
+  steamBlacklistAdded?: string[];
+  /** Games that Core scales with Lossless Scaling when their window is in front (game ids). */
+  losslessGames?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -49,6 +65,15 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   showTabNames: true,
 
   clubName: "",
+
+  buttonPrompts: "auto",
+  nintendoSwap: false,
+  lightBar: "accent",
+  lightBrightness: "high",
+  wiimote: true,
+  steamIgnoresWiimote: false,
+  steamBlacklistAdded: [],
+  losslessGames: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

@@ -1,0 +1,295 @@
+//! A real Wii Remote through a Mayflash DolphinBar in mode 4 (Vonn's LEGO Wii Remote, 19 Dec 2026).
+//! In mode 4 the bar passes the remote through as a HID device (Nintendo's 057E:0306, or 0330 for
+//! the newer remote), the way Dolphin wants it. Core reads the remote's own reports for moving
+//! around: D-pad, A, B, Home, plus and minus, and lights player light 1.
+//!
+//! Dolphin first: both programs would send the remote commands (lights, report mode) and fight, so
+//! Core lets go the moment Dolphin starts and takes the remote back once Dolphin has closed. Core
+//! never holds it while Dolphin runs. No pointer: the IR camera and motion are left off.
+//!
+//! Report layout from WiiBrew (Wiimote/Protocol): output 0x11 player lights, 0x12 report mode,
+//! 0x15 status request; input 0x20 status, 0x30..0x37 data, all with the core buttons in bytes 1-2.
+
+use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Status {
+    /// Turned off in Settings › Controllers.
+    Off,
+    /// Looking for a remote on a DolphinBar in mode 4.
+    Searching,
+    /// Core has the remote.
+    Connected,
+    /// Dolphin is running, so the remote is Dolphin's.
+    Dolphin,
+}
+
+static ENABLED: AtomicBool = AtomicBool::new(false);
+static STARTED: AtomicBool = AtomicBool::new(false);
+static STATUS: Mutex<Status> = Mutex::new(Status::Off);
+
+pub fn status() -> Status { *STATUS.lock().unwrap_or_else(|e| e.into_inner()) }
+fn set_status(next: Status) { *STATUS.lock().unwrap_or_else(|e| e.into_inner()) = next; }
+
+/// What the frontend gets for each button: one of Aster's input actions, pressed or released.
+#[derive(Clone, Serialize)]
+pub struct Press { pub action: &'static str, pub pressed: bool }
+
+const VENDOR: u16 = 0x057e;
+const PRODUCTS: [u16; 2] = [0x0306, 0x0330];
+
+/// (byte, bit, action): byte 1 holds the D-pad and plus, byte 2 the rest (WiiBrew, "Core Buttons").
+const BUTTONS: [(usize, u8, &str); 9] = [
+    (1, 0x08, "up"), (1, 0x04, "down"), (1, 0x01, "left"), (1, 0x02, "right"), (1, 0x10, "menu"),
+    (2, 0x08, "a"), (2, 0x04, "b"), (2, 0x10, "view"), (2, 0x80, "home"),
+];
+
+/// The core buttons of an input report, for every report that carries them.
+fn buttons(report: &[u8]) -> Option<u16> {
+    let id = *report.first()?;
+    let carries = matches!(id, 0x20..=0x22 | 0x30..=0x37 | 0x3e | 0x3f);
+    (carries && report.len() >= 3).then(|| u16::from(report[1] & 0x1f) | (u16::from(report[2] & 0x9f) << 8))
+}
+
+fn pressed(state: u16, byte: usize, bit: u8) -> bool {
+    let value = if byte == 1 { state as u8 } else { (state >> 8) as u8 };
+    value & bit != 0
+}
+
+fn changes(before: u16, after: u16) -> Vec<Press> {
+    BUTTONS.iter().filter_map(|&(byte, bit, action)| {
+        let (was, now) = (pressed(before, byte, bit), pressed(after, byte, bit));
+        (was != now).then_some(Press { action, pressed: now })
+    }).collect()
+}
+
+/// A HID interface path names its device: `\\?\hid#vid_057e&pid_0306#...`.
+fn is_remote_path(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    let id = |key: &str| lower.find(key).and_then(|at| lower.get(at + key.len()..at + key.len() + 4))
+        .and_then(|hex| u16::from_str_radix(hex, 16).ok());
+    id("vid_") == Some(VENDOR) && id("pid_").is_some_and(|pid| PRODUCTS.contains(&pid))
+}
+
+/// Turns reading on or off; the reader thread starts with the first call that turns it on.
+pub fn set_enabled(app: &tauri::AppHandle, enabled: bool) {
+    ENABLED.store(enabled, Ordering::SeqCst);
+    if !enabled { return; }
+    if STARTED.swap(true, Ordering::SeqCst) { return; }
+    let app = app.clone();
+    std::thread::Builder::new().name("core-wiimote".into()).spawn(move || platform::run(app)).ok();
+}
+
+#[cfg(windows)]
+mod platform {
+    use super::*;
+    use std::ffi::c_void;
+    use std::time::{Duration, Instant};
+    use tauri::Emitter;
+    use windows_sys::core::GUID;
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+        CM_Get_Device_Interface_List_SizeW, CM_Get_Device_Interface_ListW, CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
+    };
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0};
+    use windows_sys::Win32::Storage::FileSystem::{CreateFileW, ReadFile, WriteFile, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
+    use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
+    use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+
+    /// GUID_DEVINTERFACE_HID.
+    const HID: GUID = GUID { data1: 0x4d1e55b2, data2: 0xf16f, data3: 0x11cf, data4: [0x88, 0xcb, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30] };
+    /// The DolphinBar's output report size: the report id and 21 bytes (Dolphin pads writes to it).
+    const OUTPUT: usize = 22;
+
+    #[link(name = "hid")]
+    extern "system" {
+        fn HidD_SetOutputReport(device: HANDLE, buffer: *const c_void, length: u32) -> u8;
+    }
+
+    fn remote_paths() -> Vec<Vec<u16>> {
+        let mut size = 0u32;
+        unsafe {
+            if CM_Get_Device_Interface_List_SizeW(&mut size, &HID, std::ptr::null(), CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != 0 || size < 2 || size > 1 << 20 {
+                return Vec::new();
+            }
+            let mut list = vec![0u16; size as usize];
+            if CM_Get_Device_Interface_ListW(&HID, std::ptr::null(), list.as_mut_ptr(), size, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != 0 {
+                return Vec::new();
+            }
+            list.split(|unit| *unit == 0).filter(|path| !path.is_empty())
+                .filter(|path| is_remote_path(&String::from_utf16_lossy(path)))
+                .map(|path| path.iter().copied().chain(std::iter::once(0)).collect()).collect()
+        }
+    }
+
+    struct Remote { handle: HANDLE, event: HANDLE }
+
+    impl Drop for Remote {
+        fn drop(&mut self) {
+            unsafe {
+                CancelIoEx(self.handle, std::ptr::null());
+                CloseHandle(self.handle);
+                CloseHandle(self.event);
+            }
+        }
+    }
+
+    impl Remote {
+        fn open(path: &[u16]) -> Option<Self> {
+            unsafe {
+                let handle = CreateFileW(path.as_ptr(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                    std::ptr::null(), OPEN_EXISTING, FILE_FLAG_OVERLAPPED, std::ptr::null_mut());
+                if handle == INVALID_HANDLE_VALUE || handle.is_null() { return None; }
+                let event = CreateEventW(std::ptr::null(), 1, 0, std::ptr::null());
+                if event.is_null() { CloseHandle(handle); return None; }
+                Some(Self { handle, event })
+            }
+        }
+
+        /// Waits for an overlapped transfer; cancels it after `wait`. Ok(None) on a time-out.
+        fn finish(&self, overlapped: &mut OVERLAPPED, started: i32, wait: Duration) -> Result<Option<u32>, ()> {
+            let mut done = 0u32;
+            unsafe {
+                if started == 0 {
+                    if GetLastError() != ERROR_IO_PENDING { return Err(()); }
+                    if WaitForSingleObject(self.event, wait.as_millis() as u32) != WAIT_OBJECT_0 {
+                        CancelIoEx(self.handle, overlapped);
+                        // Let the cancel land before the buffer goes away.
+                        GetOverlappedResult(self.handle, overlapped, &mut done, 1);
+                        return Ok(None);
+                    }
+                }
+                if GetOverlappedResult(self.handle, overlapped, &mut done, 0) == 0 { return Err(()); }
+            }
+            Ok(Some(done))
+        }
+
+        fn write(&self, report: &[u8]) -> bool {
+            let mut buffer = [0u8; OUTPUT];
+            buffer[..report.len()].copy_from_slice(report);
+            unsafe {
+                let mut overlapped: OVERLAPPED = std::mem::zeroed();
+                overlapped.hEvent = self.event;
+                let started = WriteFile(self.handle, buffer.as_ptr(), OUTPUT as u32, std::ptr::null_mut(), &mut overlapped);
+                if matches!(self.finish(&mut overlapped, started, Duration::from_millis(250)), Ok(Some(_))) { return true; }
+                // Some stacks only take output reports through the HID class driver.
+                HidD_SetOutputReport(self.handle, buffer.as_ptr().cast(), OUTPUT as u32) != 0
+            }
+        }
+
+        fn read(&self, wait: Duration) -> Result<Option<Vec<u8>>, ()> {
+            let mut buffer = [0u8; 64];
+            unsafe {
+                let mut overlapped: OVERLAPPED = std::mem::zeroed();
+                overlapped.hEvent = self.event;
+                let started = ReadFile(self.handle, buffer.as_mut_ptr(), buffer.len() as u32, std::ptr::null_mut(), &mut overlapped);
+                Ok(self.finish(&mut overlapped, started, wait)?.map(|count| buffer[..(count as usize).min(buffer.len())].to_vec()))
+            }
+        }
+
+        /// Player light 1, and core buttons only (report 0x30), sent again after any status report.
+        fn setup(&self) {
+            self.write(&[0x11, 0x10]);
+            self.report_mode();
+        }
+
+        fn report_mode(&self) { self.write(&[0x12, 0x00, 0x30]); }
+    }
+
+    /// The first slot of the bar with a remote that answers a status request.
+    fn find() -> Option<Remote> {
+        for path in remote_paths() {
+            let Some(remote) = Remote::open(&path) else { continue };
+            if !remote.write(&[0x15, 0x00]) { continue; }
+            let deadline = Instant::now() + Duration::from_millis(500);
+            while Instant::now() < deadline {
+                match remote.read(Duration::from_millis(150)) {
+                    Ok(Some(report)) if report.first() == Some(&0x20) => return Some(remote),
+                    Ok(_) => {}
+                    Err(()) => break,
+                }
+            }
+        }
+        None
+    }
+
+    fn dolphin() -> bool { crate::eternal::procs::running("Dolphin.exe") }
+
+    fn release(app: &tauri::AppHandle, state: u16) {
+        for press in changes(state, 0) { let _ = app.emit("core-wiimote", press); }
+    }
+
+    pub(super) fn run(app: tauri::AppHandle) {
+        loop {
+            if !ENABLED.load(Ordering::SeqCst) { set_status(Status::Off); std::thread::sleep(Duration::from_secs(1)); continue; }
+            if dolphin() { set_status(Status::Dolphin); std::thread::sleep(Duration::from_millis(1500)); continue; }
+            set_status(Status::Searching);
+            let Some(remote) = find() else { std::thread::sleep(Duration::from_secs(3)); continue };
+            remote.setup();
+            set_status(Status::Connected);
+            crate::log::info("[core] wii remote: connected through the DolphinBar");
+            let mut state = 0u16;
+            let mut checked = Instant::now();
+            loop {
+                if !ENABLED.load(Ordering::SeqCst) { release(&app, state); break; }
+                if checked.elapsed() >= Duration::from_secs(1) {
+                    checked = Instant::now();
+                    // Dolphin first: let go at once and wait for it to close (the outer loop).
+                    if dolphin() {
+                        release(&app, state);
+                        crate::log::info("[core] wii remote: Dolphin started, handing the remote over");
+                        break;
+                    }
+                }
+                match remote.read(Duration::from_millis(100)) {
+                    Ok(Some(report)) => {
+                        if report.first() == Some(&0x20) { remote.report_mode(); }
+                        if let Some(next) = buttons(&report) {
+                            for press in changes(state, next) { let _ = app.emit("core-wiimote", press); }
+                            state = next;
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(()) => {
+                        release(&app, state);
+                        crate::log::info("[core] wii remote: disconnected");
+                        break;
+                    }
+                }
+            }
+            drop(remote);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod platform {
+    pub(super) fn run(_app: tauri::AppHandle) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_core_buttons() {
+        // A and the D-pad up, report 0x30.
+        let state = buttons(&[0x30, 0x08, 0x08]).unwrap();
+        let presses = changes(0, state);
+        assert!(presses.iter().any(|p| p.action == "up" && p.pressed));
+        assert!(presses.iter().any(|p| p.action == "a" && p.pressed));
+        assert_eq!(presses.len(), 2);
+        assert!(buttons(&[0x3d, 0, 0]).is_none());
+        assert!(changes(state, state).is_empty());
+    }
+
+    #[test]
+    fn knows_the_remote_behind_the_bar() {
+        assert!(is_remote_path(r"\\?\hid#vid_057e&pid_0306&col01#8&1#{4d1e55b2-f16f-11cf-88cb-001111000030}"));
+        assert!(is_remote_path(r"\\?\HID#VID_057E&PID_0330#9&2"));
+        assert!(!is_remote_path(r"\\?\hid#vid_057e&pid_2009#1"));
+        assert!(!is_remote_path(r"\\?\hid#vid_054c&pid_0306#1"));
+    }
+}
