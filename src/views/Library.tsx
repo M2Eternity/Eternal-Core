@@ -1,5 +1,6 @@
 import { useShallow } from "zustand/react/shallow";
-import { coreLibraryOrder } from "../eternal/library";
+import { coreLibraryCollections, useCoreStoreFilter } from "../eternal/library";
+import { CoreStoreFilter, coreStoreStep } from "../eternal/libraryStores";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { prefetchGogCovers } from "../gogCover";
@@ -113,6 +114,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   const catalog = useStore((s) => s.catalog);
   const xboxOwned = useStore((s) => s.xboxOwned);
   const gamePass = useStore((s) => !!s.settings?.gamePass && !!s.settings?.sources.xbox);
+  const coreStore = useCoreStoreFilter((s) => s.value); // Core: the store filter inside Other stores
   // Andrea (E9): emulated games live in the Emulation tab only, never among the PC games («Installed»,
   // «Local games»). Custom collections still see every game.
   const visible = useMemo(() => games.filter((g) => !g.hidden && isGame(g)
@@ -184,8 +186,8 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     // Collections with no games aren't shown (no favourites, nothing recent…); the
     // store tabs stay, with their count of 0. With nothing at all, the installed tab stays as the empty state.
     const shown = list.filter((entry) => entry.source || entry.games.length > 0 || entry.signIn.length > 0);
-    return shown.length ? coreLibraryOrder(shown) : list.slice(0, 1); // Core: Steam first
-  }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass]);
+    return shown.length ? coreLibraryCollections(shown, coreStore) : list.slice(0, 1); // Core: Steam, Installed, Favorites, Other stores
+  }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass, coreStore]);
 
   // Each collection sorted and filtered as the player chose with X; its count follows what it shows.
   const views = useLibraryViews();
@@ -232,6 +234,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     if (previous.id === filter.id && previous.key !== viewKey) setSelection({ index: 0 });
   }, [filter.id, viewKey]);
   useEffect(() => { if (!active) setViewPanel(false); }, [active]);
+  useLayoutEffect(() => setSelection({ index: 0 }), [coreStore]); // Core: another store starts from its first game
   const tiles = useMemo<Tile[]>(() => [...filter.games.map((game) => ({ kind: "game" as const, game })), ...filter.signIn.map((store) => ({ kind: "sign-in" as const, store }))], [filter]);
   // Andrea, 14 Dec: the vertical covers of the GOG games not installed are looked up for the whole shelf.
   useEffect(() => { if (active) prefetchGogCovers(filter.games); }, [active, filter.games]);
@@ -403,6 +406,9 @@ export function Library({ active, custom, emulation = false }: { active: boolean
           setDir("d");
           return setIndex(Math.min(i + cols, tiles.length - 1));
         }
+        case "lt":
+        case "rt":
+          return coreStoreStep(filter, a); // Core: the store filter inside Other stores
         case "lb":
           return switchFilter(-1);
         case "rb":
@@ -432,6 +438,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     ? `${t("Sort and filter")} · ${t(changes === 1 ? "1 active" : "{n} active", { n: changes })}` : "Sort and filter"]] : [];
   // With a single collection LB/RB have nowhere to go, so they aren't offered.
   const tabsHint: Hint[] = filters.length > 1 ? [[["lb", "rb"], "Tabs"]] : [];
+  if (coreStoreStep(filter, "peek") !== false) tabsHint.push([["lt", "rt"], "Stores"]); // Core: the store filter
   useHints(
     custom
       ? [["a", "Details"], ...viewHint, ["menu", "Game options"], ["y", "Search"]]
@@ -477,6 +484,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
             setFilterIndex(filters.findIndex((entry) => entry.id === id));
             setSelection({ index: 0 });
           }} />}
+        {!custom && <CoreStoreFilter filter={filter} showCounts={showCounts} />}{/* Core: store filter inside Other stores */}
       </div>,
     [active, viewPanel, showCounts, custom, f, filter.games.length, filters, language]);
 

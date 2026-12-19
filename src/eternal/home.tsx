@@ -13,7 +13,7 @@ export function useEternalHome() {
   return useMemo(() => ({ ...ETERNAL_DEFAULTS, ...(saved ?? {}) }), [saved]);
 }
 
-/** Home hero: one "to beat" figure, the main story's length. */
+/** Home hero: one "to beat" figure, the main story's length, as quiet as the rest of the Home line (theme.css). */
 export function HltbStat({ game }: { game: Game }) {
   const times = useHltb(game);
   const main = times?.main || times?.extras || times?.completionist || 0;
@@ -21,19 +21,20 @@ export function HltbStat({ game }: { game: Game }) {
   return <Stat value={formatHours(main)} label={t("To beat")} />;
 }
 
-/** Game page: HowLongToBeat's three lengths and how far your playtime is through the main story. */
+/** Game page: HowLongToBeat as one quiet line in Aster's secondary text (Vonn, 1.1.0 tour: the big row
+ *  of figures read too loud), with how far your playtime is through the main story. */
 export function HltbStats({ game }: { game: Game }) {
   const times = useHltb(game);
   if (!times) return null;
   const played = (game.playtimeMinutes ?? 0) / 60;
   const target = times.main || times.extras || times.completionist;
   const percent = target > 0 && played >= 0.1 ? Math.min(100, Math.round((played / target) * 100)) : 0;
-  return (
-    <div className="hero-stats core-hltb">
-      {times.main > 0 && <Stat value={formatHours(times.main)} label={t("Main story")} />}
-      {times.extras > 0 && <Stat value={formatHours(times.extras)} label={t("Main + extras")} />}
-      {times.completionist > 0 && <Stat value={formatHours(times.completionist)} label={t("Completionist")} />}
-      {percent > 0 && <Stat value={`${percent}%`} label={t("Through the main story")} />}
-    </div>
-  );
+  const parts = [
+    times.main > 0 && t("{time} main story", { time: formatHours(times.main) }),
+    times.extras > 0 && t("{time} with extras", { time: formatHours(times.extras) }),
+    times.completionist > 0 && t("{time} completionist", { time: formatHours(times.completionist) }),
+    percent > 0 && t("{percent}% through the story", { percent }),
+  ].filter(Boolean) as string[];
+  if (!parts.length) return null;
+  return <p className="core-hltb-line"><span className="core-hltb-line-label">{t("How long to beat")}</span>{parts.join(" · ")}</p>;
 }
