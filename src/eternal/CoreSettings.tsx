@@ -7,7 +7,7 @@ import { toast } from "../store";
 import { TextPrompt } from "../components/TextPrompt";
 import { refreshCoreSecrets, saveCoreSecret, type CoreSecret } from "./coreApi";
 import { refreshRommPlatforms } from "./romm";
-import { loadLiveTv } from "./livetv/liveTv";
+import { loadLiveTv } from "./livetv/liveTvData";
 import { eternalSettings, setEternal } from "./settings";
 
 export const CORE_FLOWS = ["core:itad-key", "core:romm-url", "core:romm-username", "core:romm-password",

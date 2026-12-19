@@ -13,7 +13,7 @@ import { Layer, useInput } from "../../input";
 import { useStore } from "../../store";
 import { CinemaPlayer, playerPriority } from "../../views/CinemaPlayer";
 import { useEternal } from "../settings";
-import { guideOrder, loadLiveTv, onNow, toggleFavourite, useLiveTv, wantProgrammes, type LiveChannel, type Programme } from "./liveTv";
+import { guideOrder, loadLiveTv, onNow, toggleFavourite, useLiveTv, wantProgrammes, type LiveChannel, type Programme } from "./liveTvData";
 import "./livetv.css";
 
 const HALF_HOUR = 1800;
