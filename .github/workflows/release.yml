@@ -2,7 +2,7 @@
 # GitHub release vX.Y.Z with it and the notes in docs/eternal/releases/X.Y.Z.md. Core's in-app updater
 # reads the latest release from this repo and installs its *Setup*.exe.
 # Claude publishes releases (Vonn, 19 Dec 2026: "they should be published by you") by pushing the
-# branch release/vX.Y.Z at an eternal commit, once Vonn has toured that build. It can also be run by
+# branch release/vX.Y.Z at an eternal commit; Vonn tours it after it's out. It can also be run by
 # hand (Actions > Release > Run workflow). The release creates its tag; never push tags by hand.
 name: Release
 

@@ -25,7 +25,7 @@ Upstream tags are fetched into `refs/upstream-tags/*` and never become tags in t
 3. **Review the PR.** Clean: press **Create a merge commit** (never squash or rebase).
    Conflicts: resolve locally (below), push `eternal`, and the PR closes itself as merged.
 4. **UI Tour on the TV** with the merged build, then review every page as usual.
-5. **Release**: Claude publishes it after the tour (VERSIONING.md). Never push tags by hand. An upstream merge is a
+5. **Release**: Claude publishes it, before the tour (VERSIONING.md). Never push tags by hand. An upstream merge is a
    minor version (VERSIONING.md); record the Aster version in the table below and in the notes.
 
 ## Aster version each Core build is based on
