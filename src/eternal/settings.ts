@@ -22,6 +22,8 @@ export interface EternalSettings {
   steamControllerStartsSteam?: boolean;
   /** RomM server address, as Vonn enters it (the username and password live in Windows' Credential Manager). */
   rommUrl?: string;
+  /** Emulation tab: list the RomM server's games that aren't on this PC (Sort and filter › Show). */
+  rommServerGames?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -38,6 +40,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   starfieldDensity: "sparse",
   steamControllerStartsSteam: true,
   rommUrl: "",
+  rommServerGames: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

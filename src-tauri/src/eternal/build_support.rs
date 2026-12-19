@@ -9,6 +9,7 @@ tauri_build::try_build(
                 "steam_wishlist", "steam_store_open", "itad_prices", "secret_set", "secret_status",
                 "romm_platforms", "romm_download", "romm_progress", "romm_folder",
                 "direct_download_add", "direct_download_jobs", "direct_download_action",
+                "romm_games", "romm_install", "romm_installs", "romm_cancel", "romm_clear_finished",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

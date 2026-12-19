@@ -1,4 +1,5 @@
 import { comingLabel } from "../eternal/store";
+import { useRommInstall } from "../eternal/romm/rommLibrary";
 import { memo, useRef, useState } from "react";
 import { isGame, isPassTitle, useStore } from "../store";
 import { t } from "../i18n";
@@ -133,7 +134,8 @@ export const Cover = memo(function Cover({
   /** Only global search fills the entire square and distinguishes buying from downloading. */
   searchResult?: "buy" | "download" | "ready";
 }) {
-  const install = useStore((s) => s.installs[game.id]);
+  const rommInstall = useRommInstall(game.id); // Core: a RomM download shows its bar like any install
+  const install = useStore((s) => s.installs[game.id]) ?? rommInstall;
   const pcSquare = useStore((s) => !storeArtwork && isGame(game) && s.settings?.aster?.gameCoverShape === "square");
   const search = searchResult !== undefined;
   const buy = searchResult === "buy";

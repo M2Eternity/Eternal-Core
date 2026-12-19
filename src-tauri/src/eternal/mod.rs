@@ -93,6 +93,26 @@ fn romm_folder() -> Option<String> {
     Some(folder.to_string_lossy().into_owned())
 }
 
+/// Core 1.2.0: every game on the RomM server, for the Emulation tab.
+#[tauri::command]
+async fn romm_games(address: String, refresh: Option<bool>) -> Result<Vec<romm::ServerGame>, String> {
+    romm::games(&address, refresh.unwrap_or(false)).await
+}
+
+#[tauri::command]
+async fn romm_install(address: String, rom: u64) -> Result<(), String> {
+    romm::install(address, rom).await
+}
+
+#[tauri::command]
+fn romm_installs() -> Vec<romm::Install> { romm::installs() }
+
+#[tauri::command]
+fn romm_cancel(rom: u64) { romm::cancel(rom) }
+
+#[tauri::command]
+fn romm_clear_finished() { romm::clear_finished() }
+
 #[tauri::command]
 fn direct_download_add(request: direct_download::Request) -> Result<direct_download::Job, String> {
     direct_download::enqueue(request)
@@ -111,6 +131,7 @@ pub fn init() -> TauriPlugin<Wry> {
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
             steam_wishlist, steam_store_open, itad_prices, secret_set, secret_status,
             romm_platforms, romm_download, romm_progress, romm_folder,
-            direct_download_add, direct_download_jobs, direct_download_action])
+            direct_download_add, direct_download_jobs, direct_download_action,
+            romm_games, romm_install, romm_installs, romm_cancel, romm_clear_finished])
         .build()
 }
