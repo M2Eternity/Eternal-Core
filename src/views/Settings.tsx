@@ -1,5 +1,6 @@
 import { coreSettingsRows } from "../eternal/settingsRows";
 import { CoreSettings } from "../eternal/CoreSettings";
+import { CORE_WIDGETS, CORE_WIDGET_TITLES } from "../eternal/controlCenter/ids"; // Core: Core's own widgets
 import { useSurfaceSuspended } from "../surface";
 import { useWidgetAvailability } from "../widgetAvailability";
 import { previewPadLight } from "../padLight";
@@ -108,7 +109,7 @@ import { activityOrigin, type ActivityOrigin } from "../activityFlights";
 import { DEFAULT_SOUND_VOLUME, prepareControlFeedback, sliderSound, sound } from "../sound";
 import { soundtrackVolume, type InterfaceMusicSettings } from "../interfaceMusic";
 import { checkForUpdateNow, checkGamePass, chooseGamePass, configuredEmulationPlatforms, installUpdate, openSetup, refreshEmulatedLibrary, refreshInstalledLibrary, removeEmulatedLibrary, rescan, saveSettings, setHidden, toast, updatesHere, useStore } from "../store";
-import type { EmulationAudioLayout, Settings as StoredSettings, Source } from "../types";
+import type { EmulationAudioLayout, Settings as StoredSettings, Source, WidgetId } from "../types";
 import { useYouTubeTool } from "../youtubeTool";
 import "../components/raised-key.css";
 import "./aster-settings.css";
@@ -210,7 +211,8 @@ const byteSize = (bytes: number) => new Intl.NumberFormat(locale(), {
   style: "unit", unit: bytes < 1024 ** 2 ? "kilobyte" : "megabyte", unitDisplay: "short", maximumFractionDigits: bytes < 1024 ** 2 ? 0 : 1,
 }).format(bytes < 1024 ** 2 ? Math.max(bytes ? 1 : 0, bytes / 1024) : bytes / 1024 ** 2);
 const WHERE: { category: Category; zone: Zone; rowId: string | null } = { category: "appearance", zone: "categories", rowId: null };
-const WIDGET_NAMES = { activity: "Your game", weather: "Weather", news: "News", music: "Music", audio: "Quick settings", apps: "Apps", notifications: "Notifications", discord: "Discord" };
+const WIDGET_NAMES: Record<WidgetId, string> = { activity: "Your game", weather: "Weather", news: "News", music: "Music", audio: "Quick settings", apps: "Apps", notifications: "Notifications", discord: "Discord",
+  ...CORE_WIDGET_TITLES }; // Core: Core's own widgets
 const isAction = (row: Row): row is ActionRow => row.kind !== "group";
 const isExternal = (flow: Flow): flow is ExternalStore => EXTERNAL_STORES.some((store) => store.id === flow);
 
@@ -979,7 +981,7 @@ export function Settings({ active }: { active: boolean }) {
     ],
     center: [
       { kind: "group", label: t("Widgets") },
-      ...DEFAULT_WIDGETS.filter(widgetAvailable).map((id): ActionRow => {
+      ...[...DEFAULT_WIDGETS, ...CORE_WIDGETS].filter(widgetAvailable).map((id): ActionRow => { // Core: Core's widgets, off until chosen
         const widgets = visibleWidgets(prefs?.widgets, prefs?.widgetsVersion);
         return { kind: "toggle", id: "widget-" + id, label: t(WIDGET_NAMES[id]), value: widgets.includes(id),
           set: (enabled) => set({ widgets: enabled ? [...widgets, id] : widgets.filter((item) => item !== id), widgetsVersion: widgetSettingsVersion }) };
