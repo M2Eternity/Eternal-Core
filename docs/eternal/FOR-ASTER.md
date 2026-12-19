@@ -99,6 +99,22 @@ How to keep this list:
   prompt, so they're unchanged.
 - **Commit:** 9c56eff. **Patch:** `for-aster/0005-steam-update-handoff.patch`. Before offering: move
   `steamHandoff` out of `src/eternal/devices/` into Aster's own files and drop the `Core:` comments.
+- **1.3.0:** every route now (entry 6).
 - **Not in the patch:** Core's Settings switch that creates the marker file on the user's yes and
   offers to restart Steam (`src/eternal/devices/steam.ts`, `src-tauri/src/eternal/steam_tools.rs`).
   Aster could offer the same, with a plain warning that other programs on the PC can then operate Steam.
+
+## 6. Steam's raw "background update control" error still shows on other routes (kept)
+
+- **What's wrong:** entry 5 hands three update routes to Steam's Downloads page, but the same error can reach
+  the player through any other notice that prints an error as is: `startInstall`'s catch
+  (`toast(errorText(e), …)`) and a transfer that ends in `"error"` (`installProgress`: "Couldn't install/update
+  {name}: {error}"). Vonn saw the raw line on Home on Core 1.2.0 after starting a download.
+- **Reproduce:** with no `.cef-enable-remote-debugging` in Steam's folder, start Steam downloads and updates from
+  Home, the game page and Activities, and watch the notices.
+- **Fix:** the same hand-off in `startInstall`'s catch and in `installProgress`'s error branch, and a last guard at
+  the top of `toast`: a notice whose text carries that error (in English or translated) opens Steam's Downloads
+  page with one calm line instead, at most once every 8 seconds (`steamHandoffNotice` in
+  `src/eternal/devices/steamHandoff.ts`).
+- **Commit:** see `git log -S steamHandoffNotice`. Patch to be written when offered (fold it into entry 5's patch).
+

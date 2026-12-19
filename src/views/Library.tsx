@@ -1,5 +1,6 @@
 import { useShallow } from "zustand/react/shallow";
 import { coreLibraryCollections, useCoreStoreFilter } from "../eternal/library";
+import { useCoreVr } from "../eternal/vr";
 import { CoreStoreFilter, coreStoreStep } from "../eternal/libraryStores";
 import { installRommGame, isRommServerGame, useRommInstall, useRommServerTiles } from "../eternal/romm/rommLibrary";
 import { AnimatePresence, useReducedMotion } from "motion/react";
@@ -123,6 +124,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   const installed = useMemo(() => visible.filter((g) => g.installed), [visible]);
   // Core: the RomM server's games not on this PC, as tiles of their own in the Emulation tab (src/eternal/romm).
   const rommTiles = useRommServerTiles(emulation && !custom, active, visible);
+  const coreVr = useCoreVr(emulation || custom ? [] : visible, active); // Core: the VR tab (src/eternal/vr.ts)
 
   const collections = useMemo(() => {
     if (custom) {
@@ -189,8 +191,8 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     // Collections with no games aren't shown (no favourites, nothing recent…); the
     // store tabs stay, with their count of 0. With nothing at all, the installed tab stays as the empty state.
     const shown = list.filter((entry) => entry.source || entry.games.length > 0 || entry.signIn.length > 0);
-    return shown.length ? coreLibraryCollections(shown, coreStore) : list.slice(0, 1); // Core: Steam, Installed, Favorites, Other stores
-  }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass, coreStore, rommTiles]);
+    return shown.length ? coreLibraryCollections(shown, coreStore, { games: visible, vr: coreVr }) : list.slice(0, 1); // Core: Steam, Favorites, VR, Complete, Installed, Other stores
+  }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass, coreStore, rommTiles, coreVr]);
 
   // Each collection sorted and filtered as the player chose with X; its count follows what it shows.
   const views = useLibraryViews();
@@ -510,7 +512,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
         <div className="grid-scroll library-windowed-scroll" ref={scroller} onScroll={onScroll}>
           <div className={`library-scroll-range ${positioning ? "is-measured" : ""}`} style={positioning}>
             <div className={`grid library-windowed-grid${tileAspects ? " is-justified" : ""}`} ref={grid} key={page} data-dir={dir}
-              data-console={emulation ? filter.console : undefined}>
+              data-console={emulation ? filter.console : undefined} data-core-tab={filter.id /* Core: the Complete tab's Mastery edge */}>
               {(tileEdge ? tiles.slice(start, end) : []).map((x, offset) => {
                 const n = start + offset;
                 if (x.kind === "game") {

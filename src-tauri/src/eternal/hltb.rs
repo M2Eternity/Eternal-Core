@@ -1,10 +1,14 @@
 //! How long to beat, ported from Core Legacy (Eternal-Core 3.3.12-3.3.15, coreHltb.ts).
 //!
 //! HowLongToBeat has no public API. Like Core Legacy, Core reads the site's own search: the
-//! search path from its Next.js scripts, a short-lived token from `<path>/init`, then a POST search.
+//! search path from its Next.js scripts (a `fetch("/api/…")` with POST, its path sometimes built with
+//! `.concat(…)` pieces), a short-lived token from `<path>/init`, then a POST search. The site moves
+//! that path every few months, so a few known paths are tried after the one its scripts give.
 //! It is polite and quiet: one request every 1.5 s at most, the token reused for 10 minutes, every
-//! lookup paused for 30 minutes after a refusal or an answer that doesn't parse, and `None` on any
-//! trouble so the UI hides the times. The frontend caches results per game (src/eternal/hltb.ts).
+//! lookup paused for 10 minutes after the site refused or answered oddly. A failure is an error, never
+//! "no times", so the frontend doesn't remember it as a miss (1.2.0 did, which hid the times on every
+//! game for a day). Each miss is logged with its reason. The frontend caches results per game
+//! (src/eternal/hltb.ts).
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -13,10 +17,10 @@ use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 const BASE: &str = "https://howlongtobeat.com";
-const SEARCH_PATHS: [&str; 2] = ["/api/search", "/api/s"];
+const SEARCH_PATHS: [&str; 6] = ["/api/search", "/api/finder", "/api/seek", "/api/lookup", "/api/find", "/api/s"];
 const GAP: Duration = Duration::from_millis(1500);
 const TOKEN_TTL: Duration = Duration::from_secs(600);
-const PAUSE: Duration = Duration::from_secs(1800);
+const PAUSE: Duration = Duration::from_secs(600);
 const SEARCH_CALL_SPAN: usize = 600;
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -42,7 +46,7 @@ struct State {
     last_request: Option<Instant>,
     paused_until: Option<Instant>,
     path: Option<String>,
-    token: Option<(Token, Instant)>,
+    token: Option<(String, Token, Instant)>,
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::default()));
@@ -78,19 +82,35 @@ pub fn normalize(name: &str) -> String {
     spaced.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
 
+/// A JS string literal at the start of `text` (after spaces): its content and the rest after it.
+fn string_literal(text: &str) -> Option<(&str, &str)> {
+    let text = text.trim_start();
+    let quote = text.chars().next().filter(|c| matches!(c, '"' | '\'' | '`'))?;
+    let body = &text[1..];
+    let end = body.find(quote)?;
+    let content = &body[..end];
+    if quote == '`' && content.contains("${") { return None; }
+    Some((content, &body[end + 1..]))
+}
+
 /// The search call's path in one of the site's scripts: a fetch("/api/…") with POST close after it.
+/// The path may be one string or a string with `.concat("…")` pieces after it (the site's way of
+/// hiding its key since 2025).
 fn search_path_from_script(script: &str) -> Option<String> {
     let mut from = 0;
     while let Some(found) = script[from..].find("fetch(") {
         let at = from + found;
         from = at + 6;
-        let rest = script[from..].trim_start();
-        let Some(quote) = rest.chars().next().filter(|c| matches!(c, '"' | '\'' | '`')) else { continue };
-        let rest = &rest[1..];
-        let Some(path) = rest.strip_prefix("/api/") else { continue };
-        let end = path.find(quote).unwrap_or(0);
-        let path = path[..end].trim_end_matches('/');
-        if path.is_empty() || !path.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '/') { continue; }
+        let Some((first, mut rest)) = string_literal(&script[from..]) else { continue };
+        let Some(path) = first.strip_prefix("/api/") else { continue };
+        let mut path = path.to_owned();
+        while let Some(after) = rest.trim_start().strip_prefix(".concat(") {
+            let Some((piece, tail)) = string_literal(after) else { break };
+            path.push_str(piece);
+            rest = tail.trim_start().strip_prefix(')').unwrap_or(tail);
+        }
+        let path = path.trim_end_matches('/');
+        if path.is_empty() || path.len() > 120 || !path.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '/' || c == '-') { continue; }
         if path.split('/').any(|part| ["init", "user", "logout", "error", "game"].contains(&part.to_ascii_lowercase().as_str())) { continue; }
         let window: String = script[at..].chars().take(SEARCH_CALL_SPAN).collect();
         let compact: String = window.chars().filter(|c| !c.is_whitespace()).collect();
@@ -113,6 +133,8 @@ fn chunk_scripts(html: &str) -> Vec<String> {
         if !out.contains(&url) { out.push(url); }
         if out.len() >= 40 { break; }
     }
+    // The search lives in the app's shared chunk (pages/_app-…), so that one goes first.
+    out.sort_by_key(|url| !url.contains("_app"));
     out
 }
 
@@ -210,18 +232,32 @@ async fn find_path(state: &mut State) -> Vec<String> {
     paths
 }
 
-async fn search(state: &mut State, path: &str, name: &str) -> Result<Vec<Value>, ()> {
-    let token = match &state.token {
-        Some((token, at)) if at.elapsed() < TOKEN_TTL => token.clone(),
-        _ => {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-            let text = get_text(state, &format!("{BASE}{path}/init?t={now}")).await.unwrap_or_default();
-            let token = serde_json::from_str::<Value>(&text).ok().as_ref().and_then(token_from_json).unwrap_or_default();
-            state.token = Some((token.clone(), Instant::now()));
-            token
-        }
-    };
-    let terms: Vec<String> = normalize(name).split(' ').filter(|t| !t.is_empty()).map(str::to_owned).collect();
+/// Where the token for a search path comes from: `<path>/init`, and for a path with a key after it
+/// (`/api/find/abc`) also its first part's `/api/find/init`.
+fn init_urls(path: &str) -> Vec<String> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let mut urls = vec![format!("{BASE}{path}/init?t={now}")];
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    if parts.len() > 2 { urls.push(format!("{BASE}/{}/{}/init?t={now}", parts[0], parts[1])); }
+    urls
+}
+
+async fn token_for(state: &mut State, path: &str) -> Token {
+    if let Some((for_path, token, at)) = &state.token {
+        if for_path == path && at.elapsed() < TOKEN_TTL { return token.clone(); }
+    }
+    let mut token = Token::default();
+    for url in init_urls(path) {
+        let Ok(text) = get_text(state, &url).await else { continue };
+        if let Some(found) = serde_json::from_str::<Value>(&text).ok().as_ref().and_then(token_from_json) { token = found; break; }
+    }
+    state.token = Some((path.to_owned(), token.clone(), Instant::now()));
+    token
+}
+
+/// The site's answer to one search: its rows, or why there were none.
+async fn search(state: &mut State, path: &str, terms: &[String]) -> Result<Vec<Value>, String> {
+    let token = token_for(state, path).await;
     let mut body = json!({
         "searchType": "games", "searchTerms": terms, "searchPage": 1, "size": 20,
         "searchOptions": {
@@ -234,31 +270,70 @@ async fn search(state: &mut State, path: &str, name: &str) -> Result<Vec<Value>,
     if let Some(key) = &token.key { body[key.as_str()] = Value::String(token.value.clone().unwrap_or_default()); }
     polite(state).await;
     let mut request = CLIENT.post(format!("{BASE}{path}")).json(&body)
-        .header("Accept", "*/*").header("Origin", BASE).header("Referer", format!("{BASE}/"));
+        .header("Accept", "*/*").header("Content-Type", "application/json").header("Origin", BASE).header("Referer", format!("{BASE}/"));
     if let Some(t) = &token.token { request = request.header("x-auth-token", t); }
     if let Some(k) = &token.key { request = request.header("x-hp-key", k).header("x-hp-val", token.value.clone().unwrap_or_default()); }
-    let response = request.send().await.map_err(|_| ())?;
-    if !response.status().is_success() { state.token = None; return Err(()); }
-    let json: Value = response.json().await.map_err(|_| ())?;
-    json.get("data").and_then(Value::as_array).map(|rows| rows.iter().take(40).cloned().collect()).ok_or(())
+    let response = request.send().await.map_err(|error| format!("{path}: no answer ({})", if error.is_timeout() { "timed out" } else { "connection" }))?;
+    let status = response.status();
+    if !status.is_success() { state.token = None; return Err(format!("{path}: HTTP {}", status.as_u16())); }
+    let json: Value = response.json().await.map_err(|_| format!("{path}: not JSON"))?;
+    json.get("data").and_then(Value::as_array).map(|rows| rows.iter().take(40).cloned().collect())
+        .ok_or_else(|| format!("{path}: no data in the answer"))
 }
 
-/// Times for a game, or `None` when HowLongToBeat has none or can't be reached right now.
-pub async fn lookup(name: &str, app_id: Option<u32>) -> Option<HltbTimes> {
+/// Shorter names to try when the full one finds nothing: the part before a subtitle, and the name
+/// without edition words ("Game of the Year Edition", "Definitive Edition", "Remastered").
+fn fallback_names(name: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let lower = name.to_lowercase();
+    for noise in [" game of the year edition", " goty edition", " definitive edition", " complete edition", " deluxe edition",
+        " enhanced edition", " anniversary edition", " special edition", " ultimate edition", " director's cut", " remastered", " goty"] {
+        if lower.len() != name.len() { break; }
+        if let Some(at) = lower.find(noise) {
+            let cut = name[..at].trim_end_matches([' ', '-', ':', '–']).trim();
+            if !cut.is_empty() { out.push(cut.to_owned()); }
+            break;
+        }
+    }
+    for separator in [": ", " - ", " – "] {
+        if let Some(at) = name.find(separator) {
+            let head = name[..at].trim();
+            if head.chars().count() >= 4 && !out.iter().any(|known| known == head) { out.push(head.to_owned()); }
+        }
+    }
+    out
+}
+
+/// Times for a game: `Ok(None)` when HowLongToBeat has none for it, `Err` when the site can't be read
+/// right now (so the frontend asks again later instead of remembering a miss).
+pub async fn lookup(name: &str, app_id: Option<u32>) -> Result<Option<HltbTimes>, String> {
     let mut state = STATE.lock().await;
-    if state.paused_until.is_some_and(|until| Instant::now() < until) { return None; }
+    if state.paused_until.is_some_and(|until| Instant::now() < until) { return Err("paused after the site refused".into()); }
+    let mut reasons = Vec::new();
     for path in find_path(&mut state).await {
-        match search(&mut state, &path, name).await {
+        let terms = |name: &str| normalize(name).split(' ').filter(|t| !t.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+        match search(&mut state, &path, &terms(name)).await {
             Ok(rows) => {
-                state.path = Some(path);
-                return pick_row(&rows, name, app_id).and_then(times_from_row);
+                state.path = Some(path.clone());
+                if let Some(times) = pick_row(&rows, name, app_id).and_then(times_from_row) { return Ok(Some(times)); }
+                for shorter in fallback_names(name) {
+                    let Ok(rows) = search(&mut state, &path, &terms(&shorter)).await else { break };
+                    if let Some(times) = pick_row(&rows, &shorter, app_id).and_then(times_from_row) {
+                        crate::log::info(&format!("[core] hltb: {name} found as {shorter}"));
+                        return Ok(Some(times));
+                    }
+                }
+                crate::log::info(&format!("[core] hltb miss: {name}: {} rows, none matched", rows.len()));
+                return Ok(None);
             }
-            Err(()) => continue,
+            Err(reason) => reasons.push(reason),
         }
     }
     state.paused_until = Some(Instant::now() + PAUSE);
     state.path = None;
-    None
+    let reason = reasons.join("; ");
+    crate::log::warn(&format!("[core] hltb miss: {name}: the site couldn't be read ({reason})"));
+    Err(reason)
 }
 
 #[cfg(test)]
@@ -277,6 +352,28 @@ mod tests {
     fn finds_the_post_search_call() {
         let script = r#"x=fetch("/api/search/init?t=1");y=fetch("/api/find/abc",{headers:{a:1},method:"POST"})"#;
         assert_eq!(search_path_from_script(script).as_deref(), Some("/api/find/abc"));
+    }
+
+    #[test]
+    fn finds_a_search_path_built_with_concat() {
+        let script = r#"a=fetch("/api/user/1");b=fetch("/api/finder/".concat("4b4c").concat("be57"),{method:"POST",headers:{}})"#;
+        assert_eq!(search_path_from_script(script).as_deref(), Some("/api/finder/4b4cbe57"));
+        let plain = r#"fetch('/api/search',{ method : 'POST' })"#;
+        assert_eq!(search_path_from_script(plain).as_deref(), Some("/api/search"));
+    }
+
+    #[test]
+    fn the_token_comes_from_the_path_or_its_first_part() {
+        let urls = init_urls("/api/find/abc");
+        assert!(urls[0].starts_with("https://howlongtobeat.com/api/find/abc/init?t="));
+        assert!(urls[1].starts_with("https://howlongtobeat.com/api/find/init?t="));
+        assert_eq!(init_urls("/api/search").len(), 1);
+    }
+
+    #[test]
+    fn shorter_names_drop_editions_and_subtitles() {
+        assert_eq!(fallback_names("The Witcher 3: Wild Hunt - Game of the Year Edition"), vec!["The Witcher 3: Wild Hunt", "The Witcher 3"]);
+        assert_eq!(fallback_names("Hades"), Vec::<String>::new());
     }
 
     #[test]

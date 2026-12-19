@@ -21,7 +21,8 @@ import { emulationConsoleName } from "./components/EmulationConsoleMark";
 
 import { canStopLauncherWait, externalInstall, launcherInstallFeedback, launcherTracksInstall, resumeExternalInstall } from "./storeInstall";
 import type { StoreUpdate, UpdateSource } from "./storeUpdates";
-import { steamHandoff } from "./eternal/devices/steamHandoff"; // Core: Steam updates hand-off
+import { steamHandoff, steamHandoffNotice } from "./eternal/devices/steamHandoff"; // Core: Steam updates hand-off
+import { coreSteamInstall } from "./eternal/devices/steamInstall"; // Core: Steam downloads out of sight
 
 export type View = import("./types").BuiltinTab | `custom:${string}`;
 export type Overlay = "menu" | "search" | null;
@@ -658,6 +659,7 @@ export function gameDownloadNotice(game: Pick<Game, "id" | "name"> & Partial<Pic
 }
 
 export function toast(text: string | NoticeMessage, tone: NotificationTone = "info", category: NotificationCategory = "system", gameId?: string) {
+  if (steamHandoffNotice(text)) return; // Core: Aster's raw Steam error is never shown (src/eternal/devices/steamHandoff.ts)
   const media = category === "installs" && gameId ? gameNoticeMedia({ id: gameId }) : gameId ? { gameId } : undefined;
   notify(text, tone, category, false, media);
 }
@@ -1265,7 +1267,8 @@ async function launchSelected(game: Game, origin?: ActivityOrigin, details = fal
     // Epic, GOG and Amazon games: Aster's dialog asks for the folder and the language first.
     if (game.managedInstall) return set({ detailsId: game.id, installAsk: { id: game.id, anyway: true } });
     if (game.source === "steam" || externalInstall(game.source)) {
-      toast(t("Opening {store} to install {name}", { store: sourceLabel(game), name: game.name }));
+      if (game.source !== "steam") // Core: Steam downloads say their own line (src/eternal/devices/steamInstall.ts)
+        toast(t("Opening {store} to install {name}", { store: sourceLabel(game), name: game.name }));
       return startInstall(game, true, undefined, undefined, origin);
     }
     // Its page says whether it's on the account, and installs it or opens the Xbox app.
@@ -1568,9 +1571,12 @@ export async function startInstall(game: Game, anyway = false, chosen?: string[]
   if (!now || now.state === "canceling") return dropInstall(game.id);
   try {
     if (origin && !previous && get().installs[game.id]) rememberActivityOrigin(`install:${game.id}`, origin);
+    const core = await coreSteamInstall(game); // Core: Steam downloads out of sight (src/eternal/devices/steamInstall.ts)
+    if (core) return void (core === "stop" && dropInstall(game.id));
     await api.installGame(game.id, chosen, options);
   } catch (e) {
     dropInstall(game.id);
+    if (game.source === "steam" && steamHandoff(e)) return; // Core: Steam's Downloads page
     const feedback = launcherInstallFeedback(game.source, e);
     if (feedback) toast(feedback, "warn", "installs", game.id);
     else toast(errorText(e), "warn", "installs", game.id);
@@ -1784,6 +1790,7 @@ async function installProgress(p: InstallProgress) {
   if (p.state === "error" || p.state === "canceled") {
     dropInstall(p.id);
     if (!game) return;
+    if (p.state === "error" && game.source === "steam" && steamHandoff(p.error)) return; // Core: Steam's Downloads page
     if (p.state === "error") return toast(t(game.installed ? "Couldn't update {name}: {error}" : "Couldn't install {name}: {error}",
       { name: game.name, error: errorText(p.error ?? "") }), "warn", "installs", game.id);
     return toast(t(game.installed ? "Update canceled: {name}" : "Install canceled: {name}", { name: game.name }), "info", "installs", game.id);

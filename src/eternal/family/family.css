@@ -1,25 +1,64 @@
-/* Family highlight (version B): a calm store-colour edge inside every game tile, max(3px, 0.22rem).
-   The crimson focus ring is Aster's box-shadow around .cover-frame and the white line is theme.css's
-   .cover-frame::before (z-index 3), so both sit on top of the edge. */
-.cover[data-core-family="steam"] { --core-family: #3F7CC0; }
-.cover[data-core-family="xbox"] { --core-family: #5DA35D; }
-.cover[data-core-family="epic"] { --core-family: #E3E5E8; }
-.cover[data-core-family="gog"] { --core-family: #9469C9; }
-.cover[data-core-family="ubisoft"] { --core-family: #C9B04F; }
-.cover[data-core-family="amazon"] { --core-family: #D9933F; }
-.cover[data-core-family="ea"] { --core-family: #C97BB0; }
-.cover[data-core-family="battlenet"] { --core-family: #8FA8E0; }
-.cover[data-core-family="itch"] { --core-family: #A3C25A; }
-.cover[data-core-family="local"] { --core-family: #7E858F; }
+/* Platform focus edges (src/eternal/family/index.ts). Nothing at rest; on focus Aster's ring (--focus, also its
+   hover ring and the glow under the tile, --ui-focus-halo) takes the platform's colour. Core's short white line
+   (theme.css, .cover-frame::before) stays on top. Aster mode (html.core-aster-mode) keeps Aster's own ring. */
+:root:not(.core-aster-mode) .cover[data-core-family] {
+  --core-edge-width: var(--ui-focus-width, max(2px, .16rem));
+  --focus: 0 0 0 var(--core-edge-width) var(--core-edge), 0 0 1.1rem color-mix(in oklab, var(--core-edge) 34%, transparent);
+  --ui-focus-halo: 0 0 1.1rem color-mix(in oklab, var(--core-edge) 34%, transparent);
+}
+:root:not(.core-aster-mode) .cover[data-core-family="pc"] { --core-edge: #FFFFFF; }
+:root:not(.core-aster-mode) .cover[data-core-family="nintendo"] { --core-edge: #E60012; }
+:root:not(.core-aster-mode) .cover[data-core-family="playstation"] { --core-edge: #0A6FDB; }
+:root:not(.core-aster-mode) .cover[data-core-family="xbox"] { --core-edge: #2BAF3C; }
+:root:not(.core-aster-mode) .cover[data-core-family="vr"] { --core-edge: #B44CFF; }
+:root:not(.core-aster-mode) .cover[data-core-family="sega"] { --core-edge: #5AB8FF; }
+:root:not(.core-aster-mode) .cover[data-core-family="retro"] { --core-edge: #FF8A1F; }
+/* Epic and GOG: a black border with a thin grey hairline around it, so it shows on black; no coloured glow. */
+:root:not(.core-aster-mode) .cover:is([data-core-family="epic"], [data-core-family="gog"]) {
+  --core-edge: #000000;
+  --focus: 0 0 0 var(--core-edge-width) #000000, 0 0 0 calc(var(--core-edge-width) + 1px) #8B9099;
+  --ui-focus-halo: 0 0 0 transparent;
+}
 
+/* The light theme keeps Aster's ring: a white edge wouldn't show on paper. */
+:root:not(.core-aster-mode) .aster-light .cover[data-core-family], :root.aster-light:not(.core-aster-mode) .cover[data-core-family] {
+  --focus: var(--ui-focus);
+  --ui-focus-halo: inherit;
+}
+
+/* The 1.2.0 edge at rest is gone; the span stays for the Mastery edge below. */
 .core-family-edge {
   position: absolute;
   z-index: 2;
   inset: 0;
   border-radius: inherit;
   corner-shape: inherit;
-  box-shadow: inset 0 0 0 max(3px, .22rem) var(--core-family, transparent);
   pointer-events: none;
+  opacity: 0;
+}
+
+/* Mastery (Library › Complete, Core Legacy's rainbow): on the focused game a six-stone border turns slowly round
+   the art and a soft sheen crosses it now and then. Still, without the motion, when animations are off. */
+@property --core-mastery-turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+:root:not(.core-aster-mode) .library-windowed-grid[data-core-tab="core-complete"] .cover.is-focused {
+  --focus: 0 0 0 1px rgb(244 244 241 / .35), 0 0 1.4rem rgb(180 76 255 / .32), 0 0 2.4rem rgb(56 189 248 / .18);
+  --ui-focus-halo: 0 0 1.6rem rgb(245 196 81 / .28);
+}
+:root:not(.core-aster-mode) .library-windowed-grid[data-core-tab="core-complete"] .cover.is-focused .core-family-edge {
+  opacity: 1;
+  padding: max(3px, .22rem);
+  background:
+    linear-gradient(115deg, transparent 38%, rgb(255 255 255 / .38) 50%, transparent 62%) border-box 0 0 / 260% 100% no-repeat,
+    conic-gradient(from var(--core-mastery-turn), #38BDF8, #B44CFF, #E0314A, #FF8A1F, #F5C451, #34D399, #38BDF8) border-box;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: core-mastery-turn 6s linear infinite, core-mastery-sheen 3.6s ease-in-out infinite;
+}
+@keyframes core-mastery-turn { to { --core-mastery-turn: 360deg; } }
+@keyframes core-mastery-sheen { 0%, 55% { background-position: 130% 0, 0 0; } 100% { background-position: -30% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  :root:not(.core-aster-mode) .library-windowed-grid[data-core-tab="core-complete"] .cover.is-focused .core-family-edge { animation: none; }
 }
 
 /* The store icon on tiles is removed; the Game Pass pill (it says Game Pass, not the store) stays. */

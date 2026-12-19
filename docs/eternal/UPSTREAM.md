@@ -184,6 +184,23 @@ Added in 1.3.0 for the shell (the round orb, the Moon, the beam), each one line 
   comet touches, src/eternal/shell/moon.ts).
 - `src/components/Update.tsx`: `<CoreUpdateMark />` above "Updating" (the keyhole and its beam; nothing in Aster mode).
 
+Added in 1.3.0 (Steam routes, Library, game page), each marked `Core:`:
+
+- `src/store.ts`: `steamHandoffNotice(text)` at the top of `toast` (Aster's raw Steam error is never shown),
+  `coreSteamInstall(game)` before `api.installGame` in `startInstall` (Steam downloads out of sight), `steamHandoff`
+  in `startInstall`'s catch and in `installProgress`'s error branch, and no "Opening Steam to install" toast for Steam
+  in `launchSelected` (Core says its own line).
+- `src-tauri/src/steam_update_client.rs`: `pub(crate)` on `connect`, `evaluate_value` and `owner_or_start`
+  (src-tauri/src/eternal/steam_install.rs drives Steam's install wizard through them).
+- `src-tauri/src/achievement_links.rs`: `crate::eternal::retro::remember(...)` in `custom_achievements` (hardcore
+  unlocks and shares of players from the answer Aster already read).
+- `src/components/AchievementList.tsx`: `useGameTiers`, the tier class and style on each row, `<TierMeta>` in the
+  row's meta, `<MasteredMark>` and `masteredMeter` in the summary (src/eternal/achievements/gameTiers.tsx).
+- `src/components/Cover.tsx`: `useCoreFamily(...)` for `data-core-family` (platform focus edge, replaces 1.2.0's
+  family highlight); the `core-family-edge` span now draws the Mastery edge.
+- `src/views/Library.tsx`: `useCoreVr(...)` and the extras argument of `coreLibraryCollections` (Favorites, VR,
+  Complete), `data-core-tab` on the grid.
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 
