@@ -20,6 +20,8 @@ tauri_build::try_build(
                 "livetv_load", "livetv_programmes", "livetv_find",
                 "animation_hold",
                 "steam_install_background", "steam_vr_support", "retro_extras",
+
+                "mic_state", "mic_mute", "power_sleep",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

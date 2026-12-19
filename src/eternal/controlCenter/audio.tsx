@@ -14,7 +14,7 @@ import { CorePanel, type PanelRow } from "./panel";
 
 const STEP = 2;
 
-type MixerApp = { pids: number[]; name: string; core: boolean; level: number; muted: boolean };
+export type MixerApp = { pids: number[]; name: string; core: boolean; level: number; muted: boolean };
 
 /** Program file names people know by another name. */
 const PROGRAM_NAMES: Record<string, string> = {
@@ -22,7 +22,7 @@ const PROGRAM_NAMES: Record<string, string> = {
   discord: "Discord", spotify: "Spotify", vlc: "VLC", obs64: "OBS Studio", wallpaper64: "Wallpaper Engine",
   wallpaper32: "Wallpaper Engine", losslessscaling: "Lossless Scaling", retroarch: "RetroArch",
 };
-const appName = (app: MixerApp) => app.core ? "Core" : PROGRAM_NAMES[app.name.toLowerCase()] ?? app.name;
+export const appName = (app: MixerApp) => app.core ? "Core" : PROGRAM_NAMES[app.name.toLowerCase()] ?? app.name;
 
 function currentName(list: { id: string; name: string }[] | undefined, id: string | null | undefined) {
   return list?.find((device) => device.id === id)?.name ?? "";
@@ -63,7 +63,7 @@ export function SoundPreview({ device, active, priority, expand }: {
   </div>;
 }
 
-function useMixer(on: boolean) {
+export function useMixer(on: boolean) {
   const [apps, setApps] = useState<MixerApp[] | null>(null);
   const drafts = useRef(new Map<string, number>());
   const writing = useRef(false);
@@ -110,7 +110,7 @@ export function SoundPage({ device, back, priority }: { device: QuickDevice; bac
   const deviceRows = (kind: "output" | "input"): PanelRow[] => (kind === "output" ? audio?.outputs : audio?.inputs ?? [])?.map((entry) => {
     const current = entry.id === (kind === "output" ? audio?.currentOutput : audio?.currentInput);
     const short = shortDeviceName(entry.name);
-    return { id: `${kind}:${entry.id}`, kind: "action", label: short, detail: short === entry.name ? undefined : entry.name,
+    return { id: `${kind}:${entry.id}`, kind: "action", label: short, detail: short === entry.name ? undefined : entry.name, focusDetail: true,
       current, run: () => selectAudio(kind, entry.id) };
   }) ?? [];
   const output = currentName(audio?.outputs, audio?.currentOutput);

@@ -1,0 +1,50 @@
+/* The Music tab's sources (CoreMusicTab.tsx, YTMusicSignIn.dc.html / YTMusicHome.dc.html; px at 1080p, 1rem = 16px).
+   The sources sit just under the top bar; the source's page moves down to make room for them. */
+.core-music-tab { display: contents; }
+.core-music-sources {
+  position: absolute; z-index: 2; top: 7.25rem; left: 6.5rem; display: flex; gap: .625rem;
+}
+@media (max-width: 1099px) { .core-music-sources { left: 4.5rem; } }
+.core-music-source {
+  position: relative; display: inline-flex; align-items: center; gap: .625rem; height: 3.125rem; padding: 0 1.25rem;
+  border: 0; border-radius: .875rem; background: transparent; color: rgb(244 244 241 / .6); font: inherit; font-size: 1.25rem; font-weight: 650;
+}
+.core-music-source .aster-icon { width: 1.375rem; height: 1.375rem; }
+.core-music-source.is-on { background: rgb(244 244 241 / .14); color: var(--ui-ink-1, #f4f4f1); }
+.core-music-source.is-on::after {
+  content: ""; position: absolute; left: 1.125rem; right: 1.125rem; bottom: -.5625rem; height: 3px; border-radius: 2px;
+  background: var(--eternal-crimson, #E0314A);
+}
+.core-aster-mode .core-music-source.is-on::after { background: var(--ui-accent); }
+.core-music-tab.has-sources .aster-tab-page { top: 11rem; }
+
+/* YouTube Music, signed out */
+.aster-tab-page.core-ytm-signin { display: grid; grid-template-columns: minmax(0, 53.75rem) minmax(0, 46.25rem); align-items: start; gap: 7.5rem; }
+.core-ytm-signin-copy { padding-top: 1.875rem; }
+.core-ytm-signin-copy > .aster-icon { width: 4rem; height: 4rem; color: var(--ui-ink-1, #f4f4f1); }
+.core-ytm-signin-copy h1 { margin: 1.375rem 0 0; font-size: 3.5rem; font-weight: 700; letter-spacing: -.02em; }
+.core-ytm-signin-copy > p { margin: .875rem 0 0; max-width: 53.75rem; color: rgb(244 244 241 / .72); font-size: 1.375rem; line-height: 1.45; }
+.core-ytm-signin-copy > p.core-ytm-signin-note { margin-top: 1.75rem; max-width: 47.5rem; color: rgb(244 244 241 / .56); font-size: 1.0625rem; line-height: 1.5; }
+.core-ytm-signin-actions { display: flex; gap: 1rem; margin-top: 2.125rem; }
+.core-ytm-button {
+  position: relative; display: inline-flex; align-items: center; height: 3.875rem; padding: 0 1.875rem; border: 0; border-radius: 1rem;
+  background: rgb(244 244 241 / .10); color: var(--ui-ink-1, #f4f4f1); font: inherit; font-size: 1.3125rem; font-weight: 650;
+}
+.core-ytm-button:focus-visible { outline: none; }
+.core-ytm-button.is-focused { background: #1b1b1e; box-shadow: 0 0 0 3px var(--eternal-crimson, #E0314A), 0 0 1.375rem rgb(224 49 74 / .35); }
+.core-ytm-button.is-focused::after {
+  content: ""; position: absolute; left: 50%; bottom: .625rem; translate: -50% 0; width: 2.2rem; height: 3px; border-radius: 999px; background: #fff;
+}
+.core-ytm-signin-card {
+  display: flex; flex-direction: column; height: min(37.5rem, 100%); overflow: hidden;
+  border-radius: 1.25rem; background: #131315; border: 1px solid rgb(244 244 241 / .10);
+}
+.core-ytm-signin-bar {
+  display: flex; align-items: center; gap: .75rem; height: 3.5rem; padding: 0 1.25rem; flex: none;
+  border-bottom: 1px solid rgb(244 244 241 / .1); color: rgb(244 244 241 / .72); font-size: 1.0625rem; font-weight: 600;
+}
+.core-ytm-signin-bar small { margin-left: auto; color: rgb(244 244 241 / .56); font-size: .9375rem; font-weight: 500; }
+.core-ytm-signin-hint { flex: 1; display: grid; place-content: center; gap: .75rem; padding: 2.5rem; text-align: center; }
+.core-ytm-signin-hint strong { font-size: 1.5rem; font-weight: 650; }
+.core-ytm-signin-hint span { color: rgb(244 244 241 / .72); font-size: 1.125rem; line-height: 1.5; }
+@media (max-width: 1399px) { .core-ytm-signin { grid-template-columns: minmax(0, 1fr); } .core-ytm-signin-card { display: none; } }

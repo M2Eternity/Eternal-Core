@@ -1,7 +1,7 @@
 // Short names for Windows audio devices (Vonn, 19 Dec: "LG TV" instead of "LG TV SSCR2 (NVIDIA High
 // Definition Audio)", "Steam mic"). Windows names an endpoint "<what it is> (<the driver's device>)":
 // keep the part that tells devices apart, drop driver and vendor words, model codes and generic words.
-// The full name stays on the opened Audio widget.
+// The full name shows only on the focused row, in one small line (1.3.0).
 
 /** Words that only say what kind of endpoint it is: when the first part is just these, the device part names it. */
 const GENERIC = /^(?:\d+\s*-\s*)?(?:speakers?|headphones?|headset|earphones?|microphone(?: array)?|mic|line(?: in| out)?|digital(?: audio| output)?(?: \(s\/pdif\))?|s\/pdif|spdif|output|input|stereo mix|realtek digital output|speakers?\/headphones?|headset (?:microphone|earphone)|hands-free(?: ag audio)?|audio|sound)$/i;
@@ -55,8 +55,9 @@ export function shortDeviceName(name: string | null | undefined): string {
   return short.length > 28 ? short.slice(0, 27).trimEnd() + "…" : short;
 }
 
-/** A device's short name with its full name under it, for device lists (Quick settings' choices). */
+/** A device's short name for device lists (Quick settings' choices in Aster mode). The full Windows name
+ *  shows in one small line only on the focused option (CSS: core-control-center.css), never wrapped. */
 export function DeviceOption({ name }: { name: string }) {
   const short = shortDeviceName(name);
-  return short === name ? <>{name}</> : <span className="core-device-option">{short}<small>{name}</small></span>;
+  return <span className="core-device-option" title={name}><span>{short}</span>{short !== name && <small>{name}</small>}</span>;
 }

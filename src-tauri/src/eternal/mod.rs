@@ -37,6 +37,7 @@ pub mod steam_install;
 pub mod vr;
 pub mod retro;
 pub mod shell_takeover;
+pub mod power;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -187,6 +188,24 @@ async fn mixer_set(pids: Vec<u32>, level: u8) -> Result<(), String> {
         .map_err(|_| "The mixer isn't available".to_owned())?
 }
 
+/// The default microphone's mute and the apps using it, for the Microphone menu (1.3.0).
+#[tauri::command]
+async fn mic_state() -> mixer::MicState {
+    tauri::async_runtime::spawn_blocking(mixer::mic_state).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn mic_mute(muted: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || mixer::set_mic_muted(muted)).await
+        .map_err(|_| "Could not change the microphone".to_owned())?
+}
+
+/// Puts the PC to sleep: the power button's press (1.3.0). Settings are saved first by the caller.
+#[tauri::command]
+async fn power_sleep() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(power::sleep).await.map_err(|_| "Could not put the PC to sleep".to_owned())?
+}
+
 /// Opens one of the Tools widget's system tools, by id.
 #[tauri::command]
 async fn tool_open(app: AppHandle, tool: String) -> Result<(), String> {
@@ -310,6 +329,7 @@ pub fn init() -> TauriPlugin<Wry> {
             romm_games, romm_install, romm_installs, romm_cancel, romm_clear_finished,
             livetv_load, livetv_programmes, livetv_find,
             animation_hold,
-            steam_install_background, steam_vr_support, retro_extras])
+            steam_install_background, steam_vr_support, retro_extras,
+            mic_state, mic_mute, power_sleep])
         .build()
 }

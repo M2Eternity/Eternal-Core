@@ -218,6 +218,20 @@ Added in 1.3.0 (RomM, Settings, controllers), each a line or two marked `Core:`:
 - `src/padProfiles.ts`: `"core-steam-controller"` in `PadModel`.
 - `src/components/Glyph.tsx`: `coreSteamGlyph(...)` first in `GlyphMark` (Steam-style prompts, src/eternal/devices/steamGlyph.tsx).
 
+Added in 1.3.0 (Activities, the Control Center, Music), each marked `Core:`:
+
+- `src/components/QuickSettingsControls.tsx`: Sound and Microphone tiles in place of Output volume, Audio output,
+  Microphone level and Audio input (`coreAudioControls`, `coreAudioPins` in `usePins`, `useCoreMarks` in `useOptions`),
+  `CoreAudioTile` at the top of `Tile` (its new `device` prop), the primer's pin ids and `<CoreAudioMenu>` in the
+  preview and the full page (src/eternal/controlCenter/audioMenu.tsx). Aster mode keeps Aster's four controls.
+- `src/components/QuickMenu.tsx`: `useCorePowerButton` (src/eternal/controlCenter/power.tsx: a press sleeps, holding A
+  powers off) in `activate`, on the power button (aria label, pointer, tooltip, ring), its hints and the guide's text.
+- `src/components/ControlCenterMusic.tsx`: YouTube Music always a source, its sign-in line in place of "Choose a
+  track", the source names on the source buttons, and the expanded widget opening the Music tab's YouTube Music.
+- `src/App.tsx`: the Music view's lazy import (and its prefetch) points at `src/eternal/music/CoreMusicTab.tsx`, which
+  wraps Aster's `LocalMusicBigPicture` and `YouTubeMusicTab` as the tab's two sources. Both stay Aster's, untouched.
+- `src/aster.ts`: `MUSIC_TAB_ALWAYS` in the Music tab's availability.
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 

@@ -4,7 +4,8 @@
 import { language, t } from "../../i18n";
 import { noticeText, type Notice } from "../../notifications";
 
-export type NoticeGroup = { notice: Notice; count: number };
+/** `ids`: every notice folded into the row, newest first (Activities clears them together). */
+export type NoticeGroup = { notice: Notice; count: number; ids: string[] };
 
 /**
  * Notices that `notify()` keeps in the history whatever the category's choice (hook in src/notifications.ts).
@@ -27,8 +28,8 @@ export function collapseNotices(notices: Notice[]): NoticeGroup[] {
   for (const notice of notices) {
     const key = repeatKey(notice);
     const group = groups.get(key);
-    if (group) { group.count += 1; continue; }
-    const added = { notice, count: 1 };
+    if (group) { group.count += 1; group.ids.push(notice.id); continue; }
+    const added = { notice, count: 1, ids: [notice.id] };
     groups.set(key, added);
     out.push(added);
   }

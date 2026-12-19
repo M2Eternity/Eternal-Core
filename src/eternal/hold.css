@@ -1,0 +1,11 @@
+/* The ring that fills while a button is held (hold.tsx): crimson on a faint track, as on the approved
+   Activities preview. It is progress, not decoration, so it fills with reduced motion too. */
+.core-hold-ring { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; pointer-events: none; overflow: visible; }
+.core-hold-ring circle { fill: none; stroke-width: 2.5; }
+.core-hold-track { stroke: rgb(244 244 241 / .2); }
+.core-hold-fill {
+  stroke: var(--eternal-crimson, #E0314A); stroke-linecap: round; stroke-dasharray: 88;
+  stroke-dashoffset: var(--core-hold-from, 88);
+  animation: core-hold-fill var(--core-hold-ms, 1.2s) linear forwards;
+}
+@keyframes core-hold-fill { to { stroke-dashoffset: 0; } }

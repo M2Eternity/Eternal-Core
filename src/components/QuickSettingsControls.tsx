@@ -26,6 +26,8 @@ import { SystemMonitor } from "./SystemMonitor";
 import { VolumeSlider } from "./VolumeSlider";
 import "./quick-settings-board.css";
 import { DeviceOption, shortDeviceName } from "../eternal/controlCenter/audioNames"; // Core: short device names
+import { CORE_AUDIO_PIN_IDS, CoreAudioMenu, CoreAudioTile, coreAudioControls, coreAudioKind, coreAudioPins } from "../eternal/controlCenter/audioMenu"; // Core: Sound and Microphone tiles
+import { useCoreMarks } from "../eternal/shell/marks"; // Core
 
 type Channel = "volume" | "microphone" | "brightness";
 type Base = { id: string; label: string; icon: string; detail?: string };
@@ -49,7 +51,7 @@ declare module "../types" {
 }
 
 const MAX_PINS = 6;
-const DEFAULT_PINS = ["volume", "microphone", "brightness", "speakers", "system", "power"];
+const DEFAULT_PINS = ["volume", "microphone", "brightness", "speakers", "system", "power"]; // Core: volume and microphone show as Sound and Microphone
 const retiredPins = new Set(["theme", "accent", "hero", "trailer", "ambient", "compact", "date", "clock", "amd"]);
 const tileSpring = { type: "spring", stiffness: 435, damping: 34, mass: .7 } as const;
 
@@ -63,7 +65,8 @@ function updatePins(pins: string[]) {
 
 function usePins() {
   const stored = useStore((state) => state.settings?.aster?.quickPins);
-  return stored ? [...new Set(stored.map((id) => id === "mute" ? "microphone" : id).filter((id) => !retiredPins.has(id)))] : DEFAULT_PINS;
+  const coreMode = useCoreMarks(); // Core
+  return coreAudioPins(stored ? [...new Set(stored.map((id) => id === "mute" ? "microphone" : id).filter((id) => !retiredPins.has(id)))] : DEFAULT_PINS, coreMode); // Core
 }
 
 function visiblePins(ids: string[], options: Control[]) {
@@ -103,6 +106,7 @@ function deviceLevel(channel: Channel, label: string, icon: string, value: numbe
 
 function useOptions({ quick, audio, selectAudio, selectSpatialAudio, setLevel }: QuickDevice, openPage: (page: QuickPage) => void,
   display: DisplayControls, details = false): Record<Group, Control[]> {
+  const coreMode = useCoreMarks(); // Core: Sound and Microphone in place of the four audio controls
   const settings = useStore((state) => state.settings);
   const prefs = settings?.aster;
   const savedPins = usePins();
@@ -120,7 +124,8 @@ function useOptions({ quick, audio, selectAudio, selectSpatialAudio, setLevel }:
         checked: hdr.enabled, run: () => hdr.set(!hdr.enabled) }] : []),
     ],
     sound: [
-      ...endpointChoice("output", audio?.outputs ?? [], audio?.currentOutput, selectAudio),
+      ...(coreMode ? coreAudioControls({ quick, audio, selectAudio, selectSpatialAudio, setLevel }) : []), // Core
+      ...(coreMode ? [] : endpointChoice("output", audio?.outputs ?? [], audio?.currentOutput, selectAudio)),
       ...(spatial ? [{
         id: "spatial-audio", label: t("Spatial audio"), icon: "audioWave", kind: "choice" as const,
         value: spatial.selected,
@@ -128,9 +133,9 @@ function useOptions({ quick, audio, selectAudio, selectSpatialAudio, setLevel }:
         options: spatial.options.map(({ id, label }) => ({ id, label: t(label) })),
         select: selectSpatialAudio,
       }] : []),
-      ...deviceLevel("volume", "Output volume", "systemVolume", quick?.volume, setLevel),
-      ...endpointChoice("input", audio?.inputs ?? [], audio?.currentInput, selectAudio),
-      ...deviceLevel("microphone", "Microphone level", "micLevel", audio?.microphone, setLevel),
+      ...(coreMode ? [] : [...deviceLevel("volume", "Output volume", "systemVolume", quick?.volume, setLevel), // Core: Aster mode only
+        ...endpointChoice("input", audio?.inputs ?? [], audio?.currentInput, selectAudio),
+        ...deviceLevel("microphone", "Microphone level", "micLevel", audio?.microphone, setLevel)]),
       { id: "sounds", label: t("Interface sounds"), icon: "interfaceSounds", kind: "toggle", checked: !!settings?.sounds,
         run: () => commit(saveSettings({ sounds: !settings?.sounds })) },
       { id: "music", label: t("Background music"), icon: "music", kind: "toggle", checked: prefs?.interfaceMusic?.enabled !== false,
@@ -235,7 +240,8 @@ function useQuickChoice(controls: Control[], root: RefObject<HTMLDivElement | nu
   } };
 }
 
-function Tile({ control, focused, editing, pinned, dashboard, onFocus, activate, onSliderFocus, choices }: {
+function Tile({ control, focused, editing, pinned, dashboard, onFocus, activate, onSliderFocus, choices, device }: {
+  device?: QuickDevice; // Core
   control: Control;
   focused?: boolean;
   editing?: boolean;
@@ -246,6 +252,8 @@ function Tile({ control, focused, editing, pinned, dashboard, onFocus, activate,
   onSliderFocus?: () => void;
   choices: ReturnType<typeof useQuickChoice>;
 }) {
+  const coreKind = coreAudioKind(control.id); // Core: the Sound and Microphone tiles
+  if (coreKind && device) return <CoreAudioTile kind={coreKind} device={device} focused={focused} dashboard={dashboard} onFocus={onFocus} activate={activate} />;
   const slider = control.kind === "level" ? control : null;
   const valueLabel = slider && (slider.scale?.text(slider.value) ?? `${slider.value}%`);
   const tile = (trigger?: PreferenceTrigger) => <div className={`cc-quick-tile${slider ? " is-level" : ""}${editing ? " is-editing" : ""}`}
@@ -341,7 +349,7 @@ function PendingPin({ face }: { face?: PinFace }) {
 function PrimePins() {
   const saved = usePins();
   const display = useDisplayControls(saved.some(id => displayPins.has(id)));
-  const device = useDeviceControls(true, saved.some(id => ["audio-output", "audio-input", "microphone", "spatial-audio"].includes(id)));
+  const device = useDeviceControls(true, saved.some(id => ["audio-output", "audio-input", "microphone", "spatial-audio", ...CORE_AUDIO_PIN_IDS].includes(id))); // Core
   const options = Object.values(useOptions(device, () => {}, display)).flat();
   usePinFaces(saved, options);
   return null;
@@ -377,6 +385,7 @@ export function QuickSettingsPreview({ active, priority, device, openPage }: {
   const choices = useQuickChoice(options, root, priority, active);
   const reduced = useReducedMotion();
   const pins = draft ?? saved;
+  const coreAudio = useCoreMarks(); // Core
   const faces = usePinFaces(pins, options);
   // Keep the first six configured slots. Extra preferences can replace a
   // missing device only if it has no remembered face.
@@ -450,7 +459,7 @@ export function QuickSettingsPreview({ active, priority, device, openPage }: {
     {shown.map((control, index) => <motion.div key={slots[index]} layout={draft && !reduced ? "position" : false}
       animate={{ y: draft && moving === control?.id && !reduced ? -4 : 0 }}
       transition={tileSpring} className={moving === control?.id ? "is-moving" : undefined}>
-      {control ? <Tile control={control} focused={moving === control.id} editing={editing === control.id} dashboard
+      {control ? <Tile control={control} device={device} focused={moving === control.id} editing={editing === control.id} dashboard
         onSliderFocus={() => { if (!draft) setEditing(control.id); }}
         onFocus={() => { if (editing !== control.id) setEditing(null); }} activate={() => {
           if (draft) { relocate(control.id); return; }
@@ -461,7 +470,8 @@ export function QuickSettingsPreview({ active, priority, device, openPage }: {
     </motion.div>)}
     <button type="button" className="cc-quick-show-all" data-cc-widget-control="quick:all" disabled={!!draft}
       onFocus={() => setEditing(null)} onClick={() => openPage(null)}>{t("Show all")}</button>
-  </div><DisplayModeConfirmation controls={display} priority={priority + 2} /></>;
+  </div><DisplayModeConfirmation controls={display} priority={priority + 2} />
+  {coreAudio && <CoreAudioMenu device={device} priority={priority + 3} />}{/* Core */}</>;
 }
 
 export function QuickSettingsWidget({ back, priority, device, initialPage = null }: {
@@ -479,6 +489,7 @@ export function QuickSettingsWidget({ back, priority, device, initialPage = null
   const display = useDisplayControls(isTauri && !page);
   const options = useOptions(device, setPage, display, !page);
   const pins = usePins();
+  const coreAudio = useCoreMarks(); // Core
   const visible = visiblePins(pins, Object.values(options).flat()).map(({ id }) => id);
   const board = useRef<HTMLDivElement>(null);
   const choices = useQuickChoice(options[group], board, priority, !page);
@@ -543,7 +554,7 @@ export function QuickSettingsWidget({ back, priority, device, initialPage = null
     : <section className="cc-quick-settings" aria-label={t("Quick settings")}>
     <FilterRibbon items={groups} value={group} label={t("Quick settings")} onSelect={choose} buttons={["lb", "rb"]} showAll />
     <div className="cc-quick-settings-grid" ref={board} data-quick-group={group}>
-      {controls.map((control, position) => <Tile key={control.id} control={control}
+      {controls.map((control, position) => <Tile key={control.id} control={control} device={device}
         focused={position === index} editing={edit === control.id} pinned={visible.includes(control.id)}
         onFocus={() => { setFocus(control.id); if (edit !== control.id) setEdit(null); }}
         onSliderFocus={() => { setFocus(control.id); setEdit(control.id); }}
@@ -551,5 +562,6 @@ export function QuickSettingsWidget({ back, priority, device, initialPage = null
     </div>
     <p className="cc-quick-pin-status" role="status">{status}</p>
     <DisplayModeConfirmation controls={display} priority={priority + 2} />
+    {coreAudio && <CoreAudioMenu device={device} priority={priority + 3} />}{/* Core */}
   </section>}</div>;
 }

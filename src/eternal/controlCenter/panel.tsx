@@ -12,6 +12,8 @@ export type PanelRow = {
   id: string;
   label: string;
   detail?: string;
+  /** Show `detail` only on the focused row, on one line (a device's full Windows name, 1.3.0). */
+  focusDetail?: boolean;
   /** level: Left and Right change it; toggle: A switches it; action: A runs it; info: shown, not chosen. */
   kind: "action" | "toggle" | "level" | "info";
   checked?: boolean;
@@ -102,11 +104,11 @@ export function CorePanel({ title, subtitle, sections, back, priority, hints = [
           {item.rows.map((entry) => {
             const focused = item.id === section?.id && entry.id === row?.id;
             return <button type="button" key={entry.id} tabIndex={-1} disabled={entry.kind === "info"}
-              className={`cc-widget-row core-panel-row${focused ? " is-focused" : ""}${entry.current ? " is-current" : ""}${entry.kind === "info" ? " is-info" : ""}`}
+              className={`cc-widget-row core-panel-row${focused ? " is-focused" : ""}${entry.current ? " is-current" : ""}${entry.kind === "info" ? " is-info" : ""}${entry.kind === "info" && !entry.valueText ? " is-plain" : ""}`}
               role={entry.kind === "toggle" ? "switch" : undefined} aria-checked={entry.kind === "toggle" ? !!entry.checked : undefined}
               onClick={() => { if (entry.kind === "info") return; setFocus({ section: item.id, row: entry.id }); entry.run?.(); }}>
               <span className="cc-widget-row-main">{entry.leading}
-                <span className="core-panel-row-copy"><strong>{entry.label}</strong>{entry.detail && <small>{entry.detail}</small>}</span>
+                <span className="core-panel-row-copy"><strong>{entry.label}</strong>{entry.detail && (!entry.focusDetail || focused) && <small className={entry.focusDetail ? "is-one-line" : undefined}>{entry.detail}</small>}</span>
               </span>
               {entry.kind === "toggle" ? <span aria-hidden="true" className={`switch${entry.checked ? " on" : ""}`}><span /></span>
                 : entry.kind === "level" ? <span className="core-panel-level"><Level value={entry.value} max={entry.max} /><output>{entry.valueText ?? entry.value}</output></span>

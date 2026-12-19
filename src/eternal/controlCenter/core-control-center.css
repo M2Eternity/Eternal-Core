@@ -26,9 +26,12 @@
 .cc-pinned-settings .cc-quick-control > :is(strong, span:not(.switch)) { max-width: 100%; min-width: 0; }
 .cc-pinned-settings .cc-quick-control > .cc-quick-glance { overflow: hidden; }
 
-/* ---- Short device names: the full name under the short one in Quick settings' lists ---- */
-.core-device-option { display: grid; gap: .1rem; min-width: 0; }
-.core-device-option small { color: var(--ink-3); font-size: .82em; font-weight: 500; overflow-wrap: anywhere; }
+/* ---- Short device names (1.3.0): one line each; the full Windows name in one small line, only on the focused option ---- */
+[data-preference-option] > span:last-child { min-width: 0; }
+.core-device-option { display: grid; gap: .1rem; min-width: 0; max-width: 100%; }
+.core-device-option > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.core-device-option small { display: none; color: var(--ink-3); font-size: .82em; font-weight: 500; }
+:is(.is-focused, :focus-visible) > span > .core-device-option small { display: block; }
 
 /* ---- Notifications: a repeat count ---- */
 .cc-notice-latest li:has(> .core-notice-count) { grid-template-columns: var(--notice-icon) minmax(0, 1fr) auto auto; }
@@ -115,9 +118,10 @@
 .core-panel-section > h3 { margin: 0 .2rem; color: var(--ink-2); font-size: max(12px, 1.1rem); font-weight: 650; letter-spacing: .02em; }
 .core-panel-row { width: 100%; min-height: max(44px, 4rem); }
 .core-panel-row.is-info { box-shadow: none; background: transparent; cursor: default; }
-.core-panel-row.is-info:not(:has(.cc-widget-row-detail)) { min-height: 0; padding-block: .6rem .2rem; color: var(--ink-2); }
+.core-panel-row.is-info.is-plain { min-height: 0; padding-block: .6rem .2rem; color: var(--ink-2); }
 .core-panel-row-copy { display: grid; gap: .12rem; min-width: 0; text-align: start; }
 .core-panel-row-copy small { color: var(--ink-3); font-size: max(10px, .88rem); overflow-wrap: anywhere; }
+.core-panel-row-copy small.is-one-line, .core-panel-row-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .core-panel-row.is-current .core-panel-row-copy strong { color: var(--ink); font-weight: 650; }
 .core-panel-badge { flex: none; color: var(--ink-2); font-size: max(10px, .88rem); font-weight: 620; }
 .core-panel-level { display: flex; align-items: center; gap: .7rem; flex: 0 1 45%; min-width: 6rem; }
@@ -135,3 +139,83 @@
 @media (prefers-reduced-motion: reduce) {
   .cc-widget::after { transition: none; }
 }
+
+/* ---- Sound and Microphone (1.3.0, QuickSettings.dc.html): the two audio tiles and their menus ---- */
+.core-audio-tile .cc-quick-control > .core-audio-tile-line { display: flex; align-items: baseline; gap: .5rem; min-width: 0; }
+.core-audio-tile-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(244 244 241 / .82); font-weight: 600; }
+.core-audio-tile-line > output { flex: none; margin-inline-start: auto; font-weight: 600; }
+.cc-pinned-settings .core-audio-tile .cc-quick-control > svg.cc-quick-choice-caret { inset: max(4px, .4rem) max(6px, .6rem) auto auto; }
+
+.core-audio-menu-layer { position: absolute; inset: 0; z-index: 40; }
+.core-audio-menu-scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .55); }
+.core-audio-menu {
+  position: absolute; top: 9.375rem; left: 50%; translate: -50% 0; width: min(47.5rem, calc(100% - 4rem));
+  max-height: calc(100% - 9.375rem - 7rem); display: flex; flex-direction: column; gap: 1.125rem;
+  padding: 1.5rem 1.375rem; box-sizing: border-box; border-radius: 1.125rem;
+  background: #141416; border: 1px solid rgb(244 244 241 / .16); box-shadow: 0 1.5rem 3.75rem rgb(0 0 0 / .7);
+  color: var(--ui-ink-1, #f4f4f1);
+}
+.core-audio-menu > header { display: flex; align-items: center; gap: .75rem; padding: 0 .25rem; }
+.core-audio-menu > header .aster-icon { width: 1.625rem; height: 1.625rem; }
+.core-audio-menu > header h2 { margin: 0; font-size: 1.5rem; font-weight: 650; }
+.core-audio-menu-body { display: flex; flex-direction: column; gap: 1.125rem; min-height: 0; overflow: auto; scrollbar-width: none; padding: .25rem; margin: -.25rem; }
+.core-audio-menu-section { padding: 0 .25rem; color: rgb(244 244 241 / .56); font-size: .875rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.core-audio-menu-list { display: grid; gap: .25rem; }
+.core-audio-option, .core-audio-mix {
+  position: relative; display: flex; align-items: center; gap: .875rem; min-height: 3.25rem; padding: .625rem 1rem; box-sizing: border-box;
+  border: 0; border-radius: .75rem; background: transparent; color: inherit; font: inherit; font-size: 1.1875rem; font-weight: 600; text-align: start;
+}
+.core-audio-option.is-focused, .core-audio-mix.is-focused { background: #1b1b1e; box-shadow: 0 0 0 3px var(--eternal-crimson, #E0314A), 0 0 1.375rem rgb(224 49 74 / .35); }
+/* Core's short white line under the focused row. */
+.core-audio-option.is-focused::after, .core-audio-mix.is-focused::after {
+  content: ""; position: absolute; left: 50%; bottom: .35rem; translate: -50% 0; width: 2.2rem; height: 3px; border-radius: 999px; background: #fff;
+}
+.core-audio-option-text { display: grid; min-width: 0; }
+.core-audio-option-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.core-audio-option-text small { margin-top: .125rem; color: rgb(244 244 241 / .56); font-size: .875rem; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.core-audio-check { flex: none; width: 1.25rem; height: 1.25rem; margin-inline-start: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.core-audio-option.is-switch { justify-content: space-between; }
+.core-audio-mix { display: grid; grid-template-columns: 12.5rem minmax(0, 1fr) 3.25rem; gap: 1rem; min-height: 2.875rem; font-size: 1.0625rem; }
+.core-audio-mix.is-info { grid-template-columns: 12.5rem minmax(0, 1fr); }
+.core-audio-mix > output { text-align: end; color: rgb(244 244 241 / .72); font-variant-numeric: tabular-nums; }
+.core-audio-mix .volume-slider, .core-audio-menu-level .volume-slider { width: 100%; }
+.core-audio-menu-level { display: flex; align-items: center; gap: 1.125rem; padding: 0 1rem; }
+.core-audio-menu-level > output { flex: none; width: 3.25rem; text-align: end; font-size: 1.1875rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.core-audio-muted { margin: 0; padding: 0 1rem; color: rgb(244 244 241 / .72); font-size: 1rem; font-weight: 500; }
+.core-audio-mix .core-audio-muted { padding: 0; }
+
+/* ---- Club and Achievements fit their card (1.3.0) ----
+   The card draws its heading above the widget, and the widget asked for the card's full height, so its last
+   lines ("Next pick revealed…", the page dots) fell off the bottom. The card is a column now: the widget
+   takes what the heading leaves, its footer always shows, and what doesn't fit in the middle gives way
+   first (the rest is one press away: A opens the Club or Achievements). Same at 1080p and 4K (rem-based). */
+.cc-widget.cc-widget-club, .cc-widget.cc-widget-achievements { display: flex; flex-direction: column; gap: .7rem; }
+:is(.cc-widget-club, .cc-widget-achievements) > .cc-card-heading { flex: none; }
+.cc-widget-club .core-club-widget, .cc-widget-achievements .core-ach-widget { flex: 1 1 0; height: auto; min-height: 0; overflow: hidden; }
+.cc-widget-club .core-club-widget { container-type: size; }
+.core-club-widget-main { overflow: hidden; }
+.core-club-widget-art { height: min(11.5rem, 100%); width: auto; aspect-ratio: 3 / 4; }
+.core-club-widget-text { min-height: 0; overflow: hidden; }
+.core-club-widget-foot { flex: none; min-width: 0; }
+.core-club-widget-foot > .core-club-widget-quiet { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-height: 14.5rem) { .core-club-widget-season, .core-club-widget-bar { display: none; } }
+@container (max-height: 11rem) { .core-club-widget-muted:not(.core-club-widget-row *) { display: none; } .core-club-widget-title { -webkit-line-clamp: 1; } }
+.core-ach-widget-body { display: flex; flex-direction: column; gap: .6875rem; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.core-ach-widget-legend, .core-ach-widget-dots, .core-ach-widget-year { flex: none; }
+.cc-widget-achievements .core-ach-widget-legend { flex-wrap: nowrap; overflow: hidden; gap: .8rem; }
+.cc-widget-achievements .core-ach-widget-legend > span { white-space: nowrap; }
+
+/* ---- The power button (1.3.0): a press sleeps; holding A fills a crimson ring around it, then powers off ---- */
+.cc-footer .cc-item .core-power-ring { inset: -.3rem; width: calc(100% + .6rem); height: calc(100% + .6rem); }
+.cc-footer .cc-item.core-power-holding .cc-action-tooltip { transform: translate(-50%, 0); opacity: 1; visibility: visible; }
+
+/* ---- Music widget sources as named pills (1.3.0, MusicWidget.dc.html): "On this PC", "YouTube Music" ---- */
+.core-music-source-label { display: none; }
+html:not(.core-aster-mode) .cc-widget-music .cc-music-player .cc-music-source {
+  width: auto; padding: 0 .875rem; border: 1px solid rgb(244 244 241 / .16); background: transparent; color: rgb(244 244 241 / .6);
+  font-size: max(11px, .9375rem); font-weight: 650; white-space: nowrap;
+}
+html:not(.core-aster-mode) .cc-widget-music .cc-music-player .cc-music-source[aria-pressed=true] { border-color: transparent; background: rgb(244 244 241 / .16); color: var(--ink); }
+html:not(.core-aster-mode) .cc-widget-music .cc-music-source svg { display: none; }
+html:not(.core-aster-mode) .cc-widget-music .core-music-source-label { display: inline; }
+.cc-music-player button.cc-music-choose.core-music-signin { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

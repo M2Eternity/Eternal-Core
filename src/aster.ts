@@ -1,4 +1,4 @@
-import { SPOTIFY_HIDDEN } from "./eternal/services";
+import { MUSIC_TAB_ALWAYS, SPOTIFY_HIDDEN } from "./eternal/services";
 import { CORE_WIDGETS } from "./eternal/controlCenter/ids"; // Core: Core's widgets
 
 import { addEternalTabs, placeNewEternalTabs } from "./eternal/tabs";
@@ -70,7 +70,7 @@ export function tabOptions(settings: Settings | null, accounts: AccountsStatus |
     steam: accounts?.steam?.connected === true && settings?.sources.steam !== false,
     gamepass: xbox,
     xboxstore: xbox,
-    music: musicFolders(prefs).some((folder) => folder.path.trim().length > 0),
+    music: MUSIC_TAB_ALWAYS || musicFolders(prefs).some((folder) => folder.path.trim().length > 0), // Core: YouTube Music is a source of the Music tab
     streaming: links.stremio || links.cinemaOffline,
     spotify: !SPOTIFY_HIDDEN && (links.spotifyWeb || links.spotifyProfile || links.spotifyConnect), // Core: YouTube Music is the music service
     youtubeMusic: links.youtubeMusic,
