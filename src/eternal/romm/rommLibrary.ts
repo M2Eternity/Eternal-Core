@@ -4,15 +4,24 @@
 // installed; Y on one (or Install on its page) downloads it into Core's RomM folder, which is one of
 // Aster's emulation folders, so Aster's own scan then lists it and its button becomes Play.
 // The tiles are kept in the store's `storeGames` so the game page (gameById) can open them.
+//
+// Core 1.3.0 (owner's tour, 19 Dec): a download goes into the game folder Aster's library refresh reads for its
+// console (src-tauri/src/eternal/romm_target.rs), not Core's own folder, which the refresh never read; when the
+// console's emulator isn't ready, one line says what to set up instead of downloading. The tile stays until the
+// library really has the game to play, and there's one notice when it's ready. Titles are clean ("Devil's Third"),
+// and art comes from Aster's own catalog by title and console (rommArt.ts).
+import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, type ReactNode } from "react";
 import { create } from "zustand";
 import { activityProgress, trackActivityTransfer } from "../../activityTransfers";
-import { patchAster } from "../../aster";
+import { api } from "../../api";
+import { emulatorPresets } from "../../emulator";
 import { errorText, t } from "../../i18n";
-import { refreshEmulatedLibrary, toast, useStore } from "../../store";
+import { refreshLibrary, toast, useStore } from "../../store";
 import type { Game, InstallProgress } from "../../types";
 import { core, refreshCoreSecrets, useCoreSecrets } from "../coreApi";
 import { eternalSettings, useEternal } from "../settings";
+import { knownArt, requestArt } from "./rommArt";
 
 export type ServerGame = {
   id: number; platformId: number; console: string; name: string; fileName: string; size: number | null;
@@ -20,13 +29,22 @@ export type ServerGame = {
 };
 type Install = { id: number; console: string; state: "queued" | "downloading" | "done" | "error" | "canceled";
   received: number; total: number | null; error: string | null; file: string | null };
+/** What the console's emulator lacks for a game (Rust `romm::Missing`). */
+type Missing = { kind: "emulator" | "format" | "folder"; emulator: string; name: string | null; extension: string; console: string };
+
+/** "[core] romm …" in Core's log. Never the server's key, username or password. */
+export function rommLog(message: string) {
+  void api.log("info", `[core] romm ${message}`);
+}
 
 const PREFIX = "romm:";
 export const isRommServerGame = (game: Pick<Game, "id"> | null | undefined) => !!game?.id.startsWith(PREFIX);
 const romOf = (game: Pick<Game, "id">) => Number(game.id.slice(PREFIX.length));
 
-export const useRommLibrary = create<{ games: ServerGame[]; tiles: Game[]; installs: Record<number, Install>; loading: boolean; error: string | null }>(
-  () => ({ games: [], tiles: [], installs: {}, loading: false, error: null }));
+export const useRommLibrary = create<{ games: ServerGame[]; tiles: Game[]; installs: Record<number, Install>; loading: boolean; error: string | null;
+  /** Library files Core placed, by server game: its tile hides once the library lists a game from that file. */
+  placed: Record<number, string> }>(
+  () => ({ games: [], tiles: [], installs: {}, loading: false, error: null, placed: {} }));
 
 function ready() {
   const secrets = useCoreSecrets.getState().set;
@@ -34,9 +52,11 @@ function ready() {
 }
 
 function tileOf(game: ServerGame): Game {
+  // Aster's catalog cover first (by title and console), IGDB's public one after it.
+  const covers = [...knownArt(game.console, game.name) ?? [], ...game.covers];
   return {
     id: PREFIX + game.id, source: "custom", sourceId: "romm-" + game.id, name: game.name,
-    art: { cover: game.covers, squareCover: game.covers, hero: [], logo: [], icon: [] },
+    art: { cover: covers, squareCover: covers, hero: [], logo: [], icon: [] },
     playtimeMinutes: 0, favorite: false, hidden: false, installed: false, sizeBytes: game.size,
     emulationPlatform: game.console, releaseDate: game.year,
   };
@@ -64,12 +84,15 @@ export function refreshRommLibrary(fresh = false): Promise<void> {
 
 function publish(games: ServerGame[]) {
   const previous = new Map(useRommLibrary.getState().tiles.map((tile) => [tile.id, tile]));
+  // Every server game has a tile; it hides in useRommServerTiles once the library has the game to play
+  // (1.2.0 hid it as soon as the file was in Core's folder, before Aster had listed it).
   // The same object for an unchanged game, so its memoised tile isn't drawn again.
-  const tiles = games.filter((game) => !game.downloaded).map((game) => {
+  const tiles = games.map((game) => {
     const tile = tileOf(game), old = previous.get(tile.id);
     return old && JSON.stringify(old) === JSON.stringify(tile) ? old : tile;
   });
   useRommLibrary.setState({ games, tiles });
+  requestArt(games.map((game) => ({ console: game.console, title: game.name })), () => publish(useRommLibrary.getState().games));
   useStore.setState((state) => ({ storeGames: {
     ...Object.fromEntries(Object.entries(state.storeGames).filter(([id]) => !id.startsWith(PREFIX))),
     ...Object.fromEntries(tiles.map((tile) => [tile.id, tile])),
@@ -82,34 +105,61 @@ function titleKey(name: string) {
     .replace(/^the\s+/, "").replace(/[^a-z0-9]+/g, "");
 }
 
+/** The ROM file a library game launches, lower case, when its launch line names one. */
+function launchText(game: Game) {
+  return JSON.stringify([(game as Game & { launch?: unknown; romPath?: unknown }).launch ?? "", (game as Game & { romPath?: unknown }).romPath ?? ""]).toLowerCase();
+}
+
+/** The library's playable game for a server game: one launching the file Core placed, else the same console and title. */
+function playable(library: readonly Game[], console: string | null | undefined, names: string[], file?: string) {
+  const keys = new Set(names.map(titleKey).filter(Boolean));
+  const path = file ? JSON.stringify(file.toLowerCase()).slice(1, -1) : "";
+  return library.find((game) => !isRommServerGame(game) && game.installed && !game.hidden && game.emulationPlatform === console
+    && ((path && launchText(game).includes(path)) || keys.has(titleKey(game.name))));
+}
+
 /**
  * The Emulation tab's server tiles: on while "Games on your RomM server" is on (Sort and filter), and
- * active when the tab is. A game this PC already has (in Core's RomM folder or elsewhere) isn't listed twice.
+ * active when the tab is. A tile stays until the library has that game installed and playable (by the file
+ * Core placed, or the same console and title), so it never vanishes for an entry the tab doesn't show.
  */
 const NONE: Game[] = [];
 export function useRommServerTiles(enabled: boolean, active: boolean, emulated: readonly Game[]): Game[] {
   const shown = useEternal("rommServerGames") && enabled;
   const tiles = useRommLibrary((state) => state.tiles);
   const games = useRommLibrary((state) => state.games);
+  const placed = useRommLibrary((state) => state.placed);
   useEffect(() => { if (active && shown) void refreshRommLibrary(); }, [active, shown]);
   return useMemo(() => {
     if (!shown || !tiles.length) return NONE;
-    const local = new Set(emulated.filter((game) => !isRommServerGame(game)).map((game) => game.emulationPlatform + "|" + titleKey(game.name)));
+    const ready = emulated.filter((game) => !isRommServerGame(game) && game.installed && !game.hidden);
+    const local = new Set(ready.map((game) => game.emulationPlatform + "|" + titleKey(game.name)));
     const files = new Map(games.map((game) => [PREFIX + game.id, titleKey(game.fileName)]));
-    return tiles.filter((tile) => !local.has(tile.emulationPlatform + "|" + titleKey(tile.name))
-      && !local.has(tile.emulationPlatform + "|" + files.get(tile.id)));
-  }, [shown, tiles, games, shown ? emulated : NONE]); // eslint-disable-line react-hooks/exhaustive-deps
+    const launches = Object.keys(placed).length ? ready.map(launchText) : [];
+    return tiles.filter((tile) => {
+      const file = placed[romOf(tile)];
+      if (file && launches.some((text) => text.includes(JSON.stringify(file.toLowerCase()).slice(1, -1)))) return false;
+      return !local.has(tile.emulationPlatform + "|" + titleKey(tile.name)) && !local.has(tile.emulationPlatform + "|" + files.get(tile.id));
+    });
+  }, [shown, tiles, games, placed, shown ? emulated : NONE]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** Makes sure Core's RomM folder is one of Aster's emulation folders. False when emulation isn't set up. */
-async function addRommFolder() {
-  const emulation = useStore.getState().settings?.aster?.emulation;
-  if (!emulation || emulation.libraryRemoved) return false;
-  const folder = await core<string | null>("romm_folder");
-  if (!folder) throw new Error(t("Couldn't make Core's RomM folder"));
-  if (!emulation.roots.some((root) => root.toLowerCase() === folder.toLowerCase()))
-    await patchAster({ emulation: { ...emulation, roots: [...emulation.roots, folder] } });
-  return true;
+/** Emulation is set up at all (Aster's library exists and has an emulator). */
+function emulationReady() {
+  const aster = useStore.getState().settings?.aster;
+  return !!aster?.emulation && !aster.emulation.libraryRemoved && !!aster.emulatorProfiles?.length;
+}
+
+const emulatorName = (preset: string) => emulatorPresets.find((entry) => entry.id === preset)?.name || preset || t("an emulator");
+
+/** One line on what the console's emulator lacks, with Aster's real menu path. */
+export function missingLine(missing: Missing) {
+  const name = missing.name || emulatorName(missing.emulator);
+  if (missing.kind === "format")
+    return t("{emulator} doesn't open .{ext} files: pick one that does in Settings › Emulation", { emulator: name, ext: missing.extension });
+  if (missing.kind === "folder")
+    return t("{emulator} has no game folder yet: choose one in Settings › Emulation", { emulator: name });
+  return t("{console} games need {emulator}: set it up in Settings › Emulation", { console: missing.console, emulator: name });
 }
 
 const jobs = new Map<number, ReturnType<typeof trackActivityTransfer>>();
@@ -121,10 +171,19 @@ export async function installRommGame(game: Game) {
   const rom = romOf(game);
   const current = useRommLibrary.getState().installs[rom];
   if (current && (current.state === "queued" || current.state === "downloading")) return;
+  rommLog(`install ${rom}: asked for "${game.name}" (${game.emulationPlatform ?? "?"})`);
   try {
-    if (!await addRommFolder()) return toast(t("Set up the emulation library first, then download from RomM"), "warn");
-    await core("romm_install", { address: eternalSettings().rommUrl, rom });
+    if (!emulationReady()) {
+      rommLog(`install ${rom}: emulation isn't set up`);
+      return toast(t("Set up emulation in Settings › Emulation first, then install from RomM"), "warn");
+    }
+    const missing = await core<Missing | null>("romm_install", { address: eternalSettings().rommUrl, rom });
+    if (missing) {
+      rommLog(`install ${rom}: not started, ${missing.kind} missing (${missing.emulator || "emulator"})`);
+      return toast(missingLine(missing), "warn");
+    }
   } catch (error) {
+    rommLog(`install ${rom}: refused: ${errorText(error)}`);
     return toast(errorText(error), "warn");
   }
   useRommLibrary.setState((state) => ({ installs: { ...state.installs,
@@ -160,11 +219,7 @@ function poll() {
       }
       finished.push(install);
     }
-    for (const install of finished) {
-      jobs.get(install.id)?.finish();
-      jobs.delete(install.id);
-      void settle(install);
-    }
+    for (const install of finished) void settle(install);
     if (finished.length) await core("romm_clear_finished").catch(() => {});
     if (list.some((install) => install.state === "queued" || install.state === "downloading")) window.setTimeout(() => void tick(), 1000);
     else polling = false;
@@ -172,27 +227,56 @@ function poll() {
   void tick();
 }
 
-/** A download that ended: Aster's scan picks the game up, and an open page moves to it (Play). */
-async function settle(install: Install) {
-  const tile = useRommLibrary.getState().tiles.find((entry) => entry.id === PREFIX + install.id);
-  const name = tile?.name ?? t("The game");
-  if (install.state === "error") return toast(install.error ?? t("Couldn't download {name} from RomM", { name }), "warn");
-  if (install.state !== "done") return;
-  await refreshEmulatedLibrary({ platforms: [install.console] }).catch(() => {});
-  const found = installedGame(install, tile);
-  // Its page moves to the library's own game (Play); if the scan hasn't listed it yet, the page closes.
-  if (useStore.getState().detailsId === PREFIX + install.id) useStore.setState({ detailsId: found?.id ?? null });
-  await refreshRommLibrary();
-  toast(t("{name} is ready to play", { name }), "good");
+/**
+ * Asks Aster's library refresh for one console's new games, without its own notices (Core says one thing
+ * when the game is ready). Waits for a refresh that's already running. The number of games added.
+ */
+export async function scanConsoleQuietly(console: string): Promise<number> {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      const result = await invoke<{ added: number; partial: boolean; removed?: number }>("refresh_emulation_library",
+        { scanId: crypto.randomUUID(), platforms: [console], prune: false });
+      rommLog(`scan ${console}: ${result.added} added${result.partial ? " (partial)" : ""}`);
+      await refreshLibrary();
+      return result.added;
+    } catch (error) {
+      const text = errorText(error);
+      if (!/already running/i.test(text)) { rommLog(`scan ${console}: failed: ${text}`); throw error; }
+      await new Promise((resolve) => window.setTimeout(resolve, 3000));
+    }
+  }
+  rommLog(`scan ${console}: another scan kept running`);
+  return 0;
 }
 
-/** The library's own game for a file Core just downloaded: by its path in the launch line, then by title. */
-function installedGame(install: Install, tile: Game | undefined) {
-  const games = useStore.getState().games.filter((game) => game.emulationPlatform === install.console && game.installed);
-  const file = install.file?.toLowerCase();
-  const byPath = file ? games.find((game) => JSON.stringify((game as Game & { launch?: unknown }).launch ?? "").toLowerCase()
-    .includes(JSON.stringify(file).slice(1, -1))) : undefined;
-  return byPath ?? (tile ? games.find((game) => titleKey(game.name) === titleKey(tile.name)) : undefined);
+/** A download that ended: Aster's refresh lists the game, the tile gives way to it, and an open page moves to it (Play). */
+async function settle(install: Install) {
+  const job = jobs.get(install.id);
+  const tile = useRommLibrary.getState().tiles.find((entry) => entry.id === PREFIX + install.id);
+  const name = tile?.name ?? t("The game");
+  const done = () => { job?.finish(); jobs.delete(install.id); };
+  if (install.state === "error") {
+    done();
+    rommLog(`install ${install.id}: download failed`);
+    return toast(install.error ?? t("Couldn't download {name} from RomM", { name }), "warn");
+  }
+  if (install.state !== "done") { done(); return; }
+  if (install.file) useRommLibrary.setState((state) => ({ placed: { ...state.placed, [install.id]: install.file! } }));
+  job?.update({ state: "processing", secondary: t("Adding to your library…") });
+  rommLog(`install ${install.id}: asking Aster's refresh for ${install.console}`);
+  await scanConsoleQuietly(install.console).catch(() => 0);
+  const found = playable(useStore.getState().games, install.console, [name], install.file ?? undefined);
+  done();
+  if (found) {
+    rommLog(`install ${install.id}: ready to play as ${found.id}`);
+    // Its page moves to the library's own game (Play).
+    if (useStore.getState().detailsId === PREFIX + install.id) useStore.setState({ detailsId: found.id });
+    await refreshRommLibrary();
+    return toast(t("{name} is ready to play", { name }), "good", "installs", found.id);
+  }
+  // The file is in place but Aster didn't list it: the tile stays (Install tries the scan again, no download).
+  rommLog(`install ${install.id}: file in place, but the library didn't list it`);
+  toast(t("{name} is downloaded, but Aster's scan didn't add it. Check Settings › Emulation", { name }), "warn");
 }
 
 /** A server tile's download, as Aster's tiles read an install (the bar at the foot of the cover). */

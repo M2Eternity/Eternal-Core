@@ -46,6 +46,8 @@ pub struct Progress {
     pub current: Option<String>,
     pub error: Option<String>,
     pub folder: Option<String>,
+    /// Core 1.3.0: games that weren't downloaded because the console's emulator isn't ready for them.
+    pub missing: Option<Missing>,
 }
 
 static PROGRESS: LazyLock<Mutex<Progress>> = LazyLock::new(|| Mutex::new(Progress::default()));
@@ -111,6 +113,33 @@ fn safe_name(name: &str) -> Option<()> {
     (!bad).then_some(())
 }
 
+/// Core 1.3.0: a game's title as people say it: no file type, region, version or dump tags.
+/// "Devil's Third (USA) (v16).wua" is "Devil's Third".
+pub fn clean_title(name: &str) -> String {
+    let mut text = name.trim();
+    if let Some((stem, ext)) = text.rsplit_once('.') {
+        let file_type = (1..=5).contains(&ext.len()) && ext.chars().all(|ch| ch.is_ascii_alphanumeric())
+            && !ext.chars().all(|ch| ch.is_ascii_digit());
+        if file_type && !stem.trim().is_empty() { text = stem; }
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut depth = 0usize;
+    for ch in text.chars() {
+        match ch {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => out.push(ch),
+            _ => {}
+        }
+    }
+    let joined = out.replace('_', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed = joined.trim_end_matches([' ', '-', ',', ';']).trim();
+    if trimmed.is_empty() { name.trim().to_string() } else { trimmed.to_string() }
+}
+
+/// Core's RomM log lines, "[core] romm …". Never the server's key, username or password.
+fn log(message: &str) { crate::log::info(&format!("[core] romm {message}")); }
+
 /// The platform's games, RomM's paged answer or its older plain list.
 async fn roms(base: &str, platform: u64) -> Result<Vec<Value>, String> {
     let mut all = Vec::new();
@@ -174,37 +203,70 @@ async fn download_with(base: &str, id: u64, name: &str, target: &Path, mut progr
     tokio::fs::rename(&part, target).await.map_err(|error| error.to_string())
 }
 
-/// Downloads every single-file game of a RomM platform into Core's RomM folder for that console,
-/// skipping files already there at the same size. Runs in the background; `progress()` follows it.
-pub async fn download_platform(address: String, platform: u64, console: String) -> Result<(), String> {
+/// The folder Aster's library refresh reads for this console's `file_name`, or what the console's emulator lacks.
+fn place(settings: &crate::store::Settings, console: &str, file_name: &str) -> Result<PathBuf, Missing> {
+    use crate::emulators::core_romm::{target, Target};
+    let extension = Path::new(file_name).extension().map(|ext| ext.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let (kind, emulator, name) = match target(settings, console, file_name) {
+        Target::Ready(folder) => return Ok(folder),
+        Target::NeedsEmulator(preset) => ("emulator", preset.to_string(), None),
+        Target::CantOpen(preset, name) => ("format", preset, Some(name)),
+        Target::NoFolder(preset, name) => ("folder", preset, Some(name)),
+    };
+    let console = crate::emulation_catalog::console_by_id(console).map_or_else(|| console.to_string(), |found| found.name.to_string());
+    Err(Missing { kind, emulator, name, extension, console })
+}
+
+fn settings_of(app: &tauri::AppHandle) -> Result<crate::store::Settings, String> {
+    use tauri::Manager;
+    let state = app.state::<crate::store::AppState>();
+    let settings = state.user.lock().map_err(|_| "busy")?.settings.clone();
+    Ok(settings)
+}
+
+/// Downloads every single-file game of a RomM platform into the game folder Aster's refresh reads for that
+/// console (Core 1.3.0; it was Core's own folder), skipping files already there at the same size, and games
+/// the console's emulator isn't ready for (`missing`). Runs in the background; `progress()` follows it.
+pub async fn download_platform(app: tauri::AppHandle, address: String, platform: u64, console: String) -> Result<(), String> {
     let base = server(&address)?;
     authorization()?;
     if crate::emulation_catalog::console_by_id(&console).is_none() { return Err("Aster doesn't support that console yet".into()); }
-    let root = folder().ok_or("Couldn't find Core's data folder")?;
-    let target = root.join(&console);
+    let settings = settings_of(&app)?;
     {
         let mut progress = PROGRESS.lock().map_err(|_| "busy")?;
         if progress.running { return Err("A RomM download is already running".into()); }
-        *progress = Progress { running: true, console: Some(console.clone()), folder: Some(root.to_string_lossy().into_owned()), ..Default::default() };
+        *progress = Progress { running: true, console: Some(console.clone()), ..Default::default() };
     }
+    log(&format!("console {console}: downloading every game"));
     tauri::async_runtime::spawn(async move {
         let result: Result<(), String> = async {
-            tokio::fs::create_dir_all(&target).await.map_err(|error| error.to_string())?;
             let list: Vec<_> = roms(&base, platform).await?.iter().filter_map(rom_of).collect();
             update(|p| p.total = list.len() as u64);
             for (id, name, size) in list {
+                let target = match place(&settings, &console, &name) {
+                    Ok(target) => target,
+                    Err(missing) => {
+                        update(|p| { p.done += 1; p.skipped += 1; if p.missing.is_none() { p.missing = Some(missing); } });
+                        continue;
+                    }
+                };
+                update(|p| p.folder = Some(target.to_string_lossy().into_owned()));
+                tokio::fs::create_dir_all(&target).await.map_err(|error| error.to_string())?;
                 let file = target.join(&name);
                 let present = tokio::fs::metadata(&file).await.ok().map(|meta| meta.len());
                 if present.is_some() && (size.is_none() || present == size) {
                     update(|p| { p.done += 1; p.skipped += 1; });
                     continue;
                 }
-                update(|p| p.current = Some(name.clone()));
+                update(|p| p.current = Some(clean_title(&name)));
                 download(&base, id, &name, &file).await?;
                 update(|p| { p.done += 1; p.downloaded += 1; });
             }
             Ok(())
         }.await;
+        let summary = progress();
+        log(&format!("console {console}: {} downloaded, {} skipped{}", summary.downloaded, summary.skipped,
+            result.as_ref().err().map(|error| format!(", stopped: {error}")).unwrap_or_default()));
         update(|p| { p.running = false; p.current = None; p.error = result.err(); });
     });
     Ok(())
@@ -270,31 +332,24 @@ fn release_year(value: &Value) -> Option<String> {
     (1950..=2100).contains(&year).then(|| year.to_string())
 }
 
-fn cover_urls(base: &str, rom: &Value) -> Vec<String> {
-    let mut covers = Vec::new();
-    if let Some(url) = rom.get("url_cover").and_then(Value::as_str).filter(|url| url.starts_with("https://")) {
-        covers.push(url.replace("t_thumb", "t_cover_big"));
-    }
-    for key in ["path_cover_l", "path_cover_large", "path_cover_s", "path_cover_small"] {
-        let Some(path) = rom.get(key).and_then(Value::as_str).filter(|path| !path.is_empty() && !path.contains("..")) else { continue };
-        let path = path.split('?').next().unwrap_or(path);
-        let url = if path.starts_with("http://") || path.starts_with("https://") { path.to_string() }
-            else if path.starts_with('/') { format!("{base}{path}") }
-            else { format!("{base}/assets/romm/resources/{path}") };
-        if !covers.contains(&url) { covers.push(url); }
-        break;
-    }
-    covers
+/// Core 1.3.0: only IGDB's public cover, as a fallback. The server's own cover pictures need the server's
+/// sign-in, so they never show on a TV tile; Core asks Aster's own artwork catalog by title and console
+/// instead (src/eternal/romm/rommArt.ts), as for any game in the library.
+fn cover_urls(rom: &Value) -> Vec<String> {
+    rom.get("url_cover").and_then(Value::as_str).filter(|url| url.starts_with("https://"))
+        .map(|url| vec![url.replace("t_thumb", "t_cover_big")]).unwrap_or_default()
 }
 
-fn server_game(base: &str, root: &Path, platform: u64, console: &str, rom: &Value) -> Option<ServerGame> {
+fn server_game(root: &Path, platform: u64, console: &str, rom: &Value) -> Option<ServerGame> {
     let (id, file_name, size) = rom_of(rom)?;
     let present = std::fs::metadata(root.join(console).join(&file_name)).ok().filter(|meta| meta.is_file()).map(|meta| meta.len());
-    let name = rom.get("name").and_then(Value::as_str).map(str::trim).filter(|name| !name.is_empty())
-        .map(str::to_string).unwrap_or_else(|| Path::new(&file_name).file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_else(|| file_name.clone()));
+    // Core 1.3.0: the clean title (RomM's matched name, else the file's name without its tags).
+    let name = ["name", "fs_name_no_tags"].iter().filter_map(|key| rom.get(*key).and_then(Value::as_str))
+        .map(str::trim).find(|name| !name.is_empty()).map(str::to_string).unwrap_or_else(|| file_name.clone());
+    let name = clean_title(&name);
     Some(ServerGame {
         id, platform_id: platform, console: console.to_string(), name, file_name, size,
-        covers: cover_urls(base, rom),
+        covers: cover_urls(rom),
         year: rom.get("first_release_date").and_then(release_year),
         summary: rom.get("summary").and_then(Value::as_str).map(|text| text.chars().take(1200).collect()),
         downloaded: present.is_some() && (size.is_none() || present == size),
@@ -324,7 +379,7 @@ pub async fn games(address: &str, refresh: bool) -> Result<Vec<ServerGame>, Stri
     for platform in platforms(&base).await? {
         let Some(console) = platform.console.as_deref() else { continue };
         let list = roms(&base, platform.id).await?;
-        all.extend(list.iter().filter_map(|rom| server_game(&base, &root, platform.id, console, rom)));
+        all.extend(list.iter().filter_map(|rom| server_game(&root, platform.id, console, rom)));
     }
     if let Ok(mut listing) = LISTING.lock() {
         *listing = Some(Listing { address: base, at: std::time::Instant::now(), games: all.clone() });
@@ -342,42 +397,86 @@ fn set_install(id: u64, change: impl FnOnce(&mut Install)) {
 
 fn canceled(id: u64) -> bool { CANCELS.lock().map(|set| set.contains(&id)).unwrap_or(false) }
 
-/// Queues one server game (listed by `games()`) for download into Core's RomM folder.
-pub async fn install(address: String, id: u64) -> Result<(), String> {
+/// Core 1.3.0: why a game can't be installed yet. `kind` is "emulator" (none set up for the console),
+/// "format" (the console's emulator doesn't open this file) or "folder" (it has no game folder Aster reads).
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Missing {
+    pub kind: &'static str,
+    /// The emulator's preset id (Aster's), e.g. "cemu".
+    pub emulator: String,
+    /// The emulator's name as the player set it up, when it is set up.
+    pub name: Option<String>,
+    pub extension: String,
+    /// The console's name, e.g. "Wii U".
+    pub console: String,
+}
+
+/// Queues one server game (listed by `games()`) for download into the game folder Aster's library refresh
+/// reads for its console (Core 1.3.0; 1.2.0 used Core's own folder, which the refresh never read). Answers
+/// what's missing instead, without downloading, when the console's emulator isn't ready for the game.
+pub async fn install(app: tauri::AppHandle, address: String, id: u64) -> Result<Option<Missing>, String> {
     let base = server(&address)?;
     authorization()?;
     let game = LISTING.lock().ok().and_then(|listing| listing.as_ref().and_then(|listing| listing.games.iter().find(|game| game.id == id).cloned()))
         .ok_or("Couldn't find that game on your RomM server")?;
     if crate::emulation_catalog::console_by_id(&game.console).is_none() { return Err("Aster doesn't support that console yet".into()); }
     safe_name(&game.file_name).ok_or("That game's file name doesn't look right")?;
-    let root = folder().ok_or("Couldn't find Core's data folder")?;
+    log(&format!("install {id}: \"{}\" for {}, {} bytes", game.name, game.console, game.size.unwrap_or(0)));
+    let target = match place(&settings_of(&app)?, &game.console, &game.file_name) {
+        Ok(folder) => folder,
+        Err(missing) => {
+            log(&format!("install {id}: not started, {} isn't ready (.{} {})",
+                if missing.emulator.is_empty() { "the emulator" } else { missing.emulator.as_str() }, missing.extension, missing.kind));
+            return Ok(Some(missing));
+        }
+    };
+    log(&format!("install {id}: goes to {}", target.display()));
+    let old = folder().map(|root| root.join(&game.console).join(&game.file_name));
     {
         let mut list = INSTALLS.lock().map_err(|_| "busy")?;
-        if list.iter().any(|install| install.id == id && matches!(install.state, "queued" | "downloading")) { return Ok(()); }
+        if list.iter().any(|install| install.id == id && matches!(install.state, "queued" | "downloading")) { return Ok(None); }
         list.retain(|install| install.id != id);
         list.push(Install { id, console: game.console.clone(), state: "queued", received: 0, total: game.size, error: None, file: None });
     }
     if let Ok(mut set) = CANCELS.lock() { set.remove(&id); }
     tauri::async_runtime::spawn(async move {
         let Ok(_turn) = QUEUE.acquire().await else { return };
-        if canceled(id) { set_install(id, |install| install.state = "canceled"); return; }
+        if canceled(id) { set_install(id, |install| install.state = "canceled"); log(&format!("install {id}: canceled while waiting")); return; }
         set_install(id, |install| install.state = "downloading");
-        let target = root.join(&game.console);
         let file = target.join(&game.file_name);
+        let same_size = |path: &Path| std::fs::metadata(path).ok().filter(|meta| meta.is_file())
+            .is_some_and(|meta| game.size.is_none_or(|size| meta.len() == size));
         let result = async {
             tokio::fs::create_dir_all(&target).await.map_err(|error| error.to_string())?;
+            if same_size(&file) {
+                log(&format!("install {id}: already in place, no download needed"));
+                return Ok(());
+            }
+            // A game Core 1.2.0 saved in its own folder moves to where Aster reads it instead of downloading again.
+            if let Some(old) = old.as_ref().filter(|old| same_size(old)) {
+                if tokio::fs::rename(old, &file).await.is_ok() { log(&format!("install {id}: moved from Core's RomM folder")); return Ok(()); }
+                if tokio::fs::copy(old, &file).await.is_ok() && same_size(&file) { log(&format!("install {id}: copied from Core's RomM folder")); return Ok(()); }
+                let _ = tokio::fs::remove_file(&file).await;
+            }
+            log(&format!("install {id}: downloading"));
             download_with(&base, id, &game.file_name, &file, |received, total| {
                 set_install(id, |install| { install.received = received; if total.is_some() { install.total = total; } });
                 !canceled(id)
             }).await
         }.await;
+        match &result {
+            Ok(()) => log(&format!("install {id}: file ready at {}", file.display())),
+            Err(error) if error == CANCELED => log(&format!("install {id}: canceled")),
+            Err(error) => log(&format!("install {id}: failed: {error}")),
+        }
         set_install(id, |install| match &result {
             Ok(()) => { install.state = "done"; install.file = Some(file.to_string_lossy().into_owned()); }
             Err(error) if error == CANCELED => install.state = "canceled",
             Err(error) => { install.state = "error"; install.error = Some(error.clone()); }
         });
     });
-    Ok(())
+    Ok(None)
 }
 
 pub fn cancel(id: u64) {
