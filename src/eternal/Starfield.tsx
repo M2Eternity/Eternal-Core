@@ -17,7 +17,9 @@ interface Star {
 const DENSITY_COUNTS: Record<StarfieldDensity, number> = { sparse: 38, medium: 105, rich: 210 };
 const LAYER_PARALLAX = [0.05, 0.12, 0.22] as const;
 const DRIFT_ANGLE_RAD = (15 * Math.PI) / 180;
-const DRIFT_SPEED_4K = 0.4; // px/s at 3840 px wide
+// px/s at 3840 px wide. Gemini's 0.4 was too slow to see on the TV (about one pixel every five
+// seconds on a 1920-wide window); 3 moves a star about 1.5 px a second there, slow but visible.
+const DRIFT_SPEED_4K = 3;
 const FRAME_INTERVAL_MS = 100; // about 10 fps
 
 function pickStarColor(): string {
@@ -38,7 +40,7 @@ function generateStars(count: number, width: number, height: number): Star[] {
       baseAlpha: layer === 0 ? 0.22 + Math.random() * 0.12 : layer === 1 ? 0.28 + Math.random() * 0.12 : 0.34 + Math.random() * 0.11,
       color: pickStarColor(),
       layer,
-      twinkles: Math.random() < 0.15,
+      twinkles: Math.random() < 0.25,
       twinklePeriod: 4500 + Math.random() * 4700,
       twinklePhase: Math.random() * Math.PI * 2,
     });
