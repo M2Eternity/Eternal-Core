@@ -6,7 +6,7 @@ import { showPointerRipple } from "./pointerRipple";
 import { homeIntroPlaying } from "./homeIntro";
 import { focusedLevel, horizontalRepeater, type HorizontalMove } from "./rightStick";
 import { lean } from "./coverLife";
-import { browserPadProfile, genericPad, nativePadProfile, type NativePadState, type PadProfile } from "./padProfiles";
+import { browserPadProfile, genericPad, nativePadProfile, type NativePad, type NativePadState, type PadProfile } from "./padProfiles";
 import { claimPad, initialPadOwnership, PAD_HANDOFF_MS, settlePadClaim, type PadClaim, type PadOwnership } from "./padOwnership";
 
 export type Action =
@@ -293,6 +293,18 @@ export function setCorePadPreferences(prompts: (profile: PadProfile) => PadProfi
   corePromptProfile = prompts;
   coreNintendoSwap = nintendoSwap;
   updatePadOwnership(padOwnership);
+}
+
+// Core: per-controller button remapping for moving around (Settings › Controllers, src/eternal/devices/remap.ts).
+// `remap` answers the action for a physical button of a pad, null for none, undefined to keep Aster's.
+type CoreRemap = (pad: { native?: NativePad; id?: string }, button: number) => Action | null | undefined;
+let coreRemap: CoreRemap | null = null;
+export function setCoreRemap(remap: CoreRemap | null) { coreRemap = remap; }
+function coreButton(pad: NavigationGamepad, button: number, action: Action): Action | null {
+  if (!coreRemap) return action;
+  const native = pad.index < 0 ? nativeState?.pads.find((item) => item.id === -pad.index - 1) : undefined;
+  const mapped = coreRemap({ native, id: (pad as Partial<Gamepad>).id }, button);
+  return mapped === undefined ? action : mapped;
 }
 
 function updatePadOwnership(next: PadOwnership) {
@@ -719,7 +731,7 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
       if (i === 16 && pad.mapping !== "standard") continue;
       if (i === 16 && "__TAURI_INTERNALS__" in window) continue;
       const b = pad.buttons[i];
-      if (b && (b.pressed || b.value > 0.5)) out.add(action);
+      if (b && (b.pressed || b.value > 0.5)) { const mapped = coreButton(pad, i, action); if (mapped) out.add(mapped); } // Core: remapping
     }
     const [x = 0, y = 0, rightX = 0, rightY = 0] = pad.axes;
     moving ||= Math.hypot(x, y) > ANALOG_DEAD_ZONE || (pad.mapping === "standard" && Math.hypot(rightX, rightY) > .2);

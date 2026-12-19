@@ -4,6 +4,11 @@
 // starting Steam for the Steam Controller, the button test, and the Wii Remote on a DolphinBar. Beside
 // the rows, the list of Vonn's controllers and how Core treats each.
 //
+// Core 1.3.0: related choices share one drop-down (the light bar's colour and brightness; the button prompts
+// and A/B on Nintendo pads), Aster's controller rows moved here from System (the controller as a mouse in
+// launchers; unpairing is on each controller's page), the Radeon driver moved to System, and each controller's
+// page can remap its buttons for moving around Core (remap.ts).
+//
 // Only what Core can really apply is here. Left out of the preview, because neither Windows nor
 // Aster's input lets Core set them: the controller order (player numbers), the vibration strength,
 // the DualSense's adaptive triggers, microphone light, idle switch-off and player lights.
@@ -11,13 +16,13 @@ import { AnimatePresence } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import { api, isTauri, type ConnectedController } from "../../api";
-import { patchAster } from "../../aster";
+import { patchAster, saveSetupPad } from "../../aster";
 import { controllerBatteriesSnapshot, useControllerBatteries, type ControllerBatteryItem } from "../../controllerBatteryState";
-import { t } from "../../i18n";
+import { errorText, t } from "../../i18n";
 import { Layer, useInput } from "../../input";
 import { browserPadProfile, padButtonLabel, type PadFamily } from "../../padProfiles";
-import { useStore } from "../../store";
-import { BluetoothMark, ControllerMark, connectionLabel } from "../../components/DevicesPanel";
+import { toast, useStore } from "../../store";
+import { BluetoothMark, ControllerMark, UnpairConfirmation, connectionLabel } from "../../components/DevicesPanel";
 import { useHints } from "../../components/Hints";
 import { PopupCard, SettingsPopup } from "../../components/SettingsPopup";
 import { eternalSettings, setEternal, useEternal, type EternalSettings } from "../settings";
@@ -25,6 +30,7 @@ import { setSteamIgnoresWiimote, setSteamRemoteControl, refreshSteamTools, useSt
 import { useWiimote } from "./wiimote";
 import { Switch } from "./Overlay";
 import { amdRows, refreshAmdDriver, useAmdDriver } from "./amd";
+import { REMAPPABLE, REMAP_ACTIONS, buttonMap, changedButtons, remapKey, resetButtons, setButton } from "./remap";
 import "./devices.css";
 
 // ——— What Core knows about a controller ———
@@ -112,7 +118,7 @@ export function useCoreDevices(active: boolean, category: string): { context?: R
     return () => { live = false; window.clearTimeout(timer); };
   }, [controllers]);
   useEffect(() => { if (active && category === "gaming") void refreshSteamTools(); }, [active, category]);
-  useEffect(() => { if (active && category === "video") void refreshAmdDriver(); }, [active, category]);
+  useEffect(() => { if (active && category === "system") void refreshAmdDriver(); }, [active, category]); // 1.3.0: in System
   // Subscriptions only: a change re-renders Settings, whose rows read these stores.
   useControllers((s) => s.list);
   useControllerBatteries();
@@ -132,7 +138,8 @@ function YourControllers() {
 
 // ——— Rows ———
 
-type Choices = { selected: string; options: { id: string; label: string }[]; choose: (value: string) => void };
+type Choices = { selected: string; options: { id: string; label: string; disabled?: boolean }[]; choose: (value: string) => void;
+  selectedOptions?: string[]; display?: string; keepOpen?: boolean };
 export type DeviceRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; leading?: ReactNode; set: (value: boolean) => void }
   | { kind: "button"; id: string; label: string; detail?: string; description?: string; value?: string; leading?: ReactNode; run: () => void; choices?: Choices }
@@ -145,19 +152,56 @@ const WIIMOTE_STATUS = {
   off: "Off", searching: "Looking for it on the DolphinBar (mode 4)", connected: "Connected through the DolphinBar", dolphin: "With Dolphin while it runs",
 } as const;
 
-function choices<T extends string>(selected: T, options: readonly (readonly [T, string])[], choose: (value: T) => void): Choices {
-  return { selected, options: options.map(([id, label]) => ({ id, label: t(label) })),
-    choose: (value) => { const found = options.find(([id]) => id === value); if (found) choose(found[0]); } };
+/** A heading inside a drop-down: shown, never chosen. */
+const heading = (id: string, label: string) => ({ id: "heading:" + id, label: "— " + label + " —", disabled: true });
+
+/** Core 1.3.0: the light bar's colour and its brightness in one drop-down (one tick each). */
+function lightRows(prefs: Required<EternalSettings>): DeviceRow[] {
+  const colour = LIGHTS.find(([id]) => id === prefs.lightBar)?.[1] ?? "Off";
+  const level = BRIGHTNESS.find(([id]) => id === prefs.lightBrightness)?.[1] ?? "High";
+  return [{ kind: "button", id: "core-light-bar", label: t("DualSense light bar"), run: () => {},
+    description: t("The colour and how bright it is. Core crimson follows the accent colour you choose in General."),
+    choices: {
+      selected: prefs.lightBar,
+      options: [...LIGHTS.map(([id, label]) => ({ id, label: t(label) })), heading("brightness", t("Brightness")),
+        ...BRIGHTNESS.map(([id, label]) => ({ id: "brightness:" + id, label: t(label), disabled: prefs.lightBar === "off" }))],
+      selectedOptions: [prefs.lightBar, ...(prefs.lightBar === "off" ? [] : ["brightness:" + prefs.lightBrightness])],
+      display: prefs.lightBar === "off" ? t("Off") : `${t(colour)} · ${t(level)}`,
+      keepOpen: true,
+      choose: (value) => {
+        const bright = BRIGHTNESS.find(([id]) => "brightness:" + id === value);
+        if (bright) return void setEternal({ lightBrightness: bright[0] });
+        const light = LIGHTS.find(([id]) => id === value);
+        if (light) void setEternal({ lightBar: light[0] });
+      },
+    } }];
 }
 
-function lightRows(prefs: Required<EternalSettings>): DeviceRow[] {
-  return [
-    { kind: "button", id: "core-light-bar", label: t("DualSense light bar"), run: () => {},
-      description: t("Core crimson follows the accent colour you choose in General."),
-      choices: choices(prefs.lightBar, LIGHTS, (lightBar) => void setEternal({ lightBar })) },
-    ...(prefs.lightBar === "off" ? [] : [{ kind: "button", id: "core-light-brightness", label: t("Light bar brightness"), run: () => {},
-      choices: choices(prefs.lightBrightness, BRIGHTNESS, (lightBrightness) => void setEternal({ lightBrightness })) } satisfies DeviceRow]),
-  ];
+/** Core 1.3.0: which prompts Core shows, and A/B on Nintendo-style pads, in one drop-down. */
+function buttonsRow(prefs: Required<EternalSettings>): DeviceRow {
+  const prompts = PROMPTS.find(([id]) => id === prefs.buttonPrompts)?.[1] ?? "Match each controller";
+  return { kind: "button", id: "core-button-prompts", label: t("Button prompts"), run: () => {},
+    description: t("Shows PlayStation, Xbox or Nintendo buttons for the controller in your hand, or always one kind. On Nintendo-style pads (the 8BitDo N64 and GameCube in Switch mode), A can confirm as on a Nintendo console."),
+    choices: {
+      selected: prefs.buttonPrompts,
+      options: [...PROMPTS.map(([id, label]) => ({ id, label: t(label) })), heading("nintendo", t("Nintendo-style pads")),
+        { id: "swap", label: t("Swap A and B") }],
+      selectedOptions: [prefs.buttonPrompts, ...(prefs.nintendoSwap ? ["swap"] : [])],
+      display: prefs.nintendoSwap ? `${t(prompts)} · ${t("A and B swapped")}` : t(prompts),
+      keepOpen: true,
+      choose: (value) => {
+        if (value === "swap") return void setEternal({ nintendoSwap: !prefs.nintendoSwap });
+        const found = PROMPTS.find(([id]) => id === value);
+        if (found) void setEternal({ buttonPrompts: found[0] });
+      },
+    } };
+}
+
+/** Aster's own row, moved from System in 1.3.0: launchers (Steam's, Epic's…) are worked with the pad as a mouse. */
+function mouseRow(): DeviceRow {
+  const on = useStore.getState().settings?.aster?.setupPad !== false;
+  return { kind: "toggle", id: "setup-pad", label: t("Use the controller as a mouse in launchers"), value: on,
+    set: (enabled) => void saveSetupPad(enabled).catch((error) => toast(errorText(error), "warn")) };
 }
 
 function vibrationRow(): DeviceRow {
@@ -210,14 +254,10 @@ function controllerRows(setFlow: (flow: string) => void): DeviceRow[] {
     leading: <BluetoothMark />, run: () => setFlow("bluetooth") });
   rows.push(
     { kind: "group", label: t("Buttons and feel") },
-    { kind: "button", id: "core-button-prompts", label: t("Button prompts"), run: () => {},
-      description: t("Shows PlayStation, Xbox or Nintendo buttons for the controller in your hand, or always one kind."),
-      choices: choices(prefs.buttonPrompts, PROMPTS, (buttonPrompts) => void setEternal({ buttonPrompts })) },
-    { kind: "toggle", id: "core-nintendo-swap", label: t("Swap A and B on Nintendo-style pads"),
-      detail: t("A confirms, as on a Nintendo console. For pads Core reads as Nintendo pads (the 8BitDo N64 and GameCube in Switch mode)."),
-      value: prefs.nintendoSwap, set: (nintendoSwap) => void setEternal({ nintendoSwap }) },
+    buttonsRow(prefs),
     vibrationRow(),
     ...lightRows(prefs),
+    mouseRow(),
     { kind: "button", id: "core-button-test", label: t("Button test"), detail: t("Press anything to see it light up"),
       description: t("Every button, trigger and stick of the controller in your hand. Hold B and Start to leave."), run: () => setFlow("core:devices:test") },
     { kind: "group", label: t("Steam Controller") },
@@ -243,7 +283,7 @@ function steamRows(): DeviceRow[] {
 export function coreDeviceRows(category: string, setFlow: (flow: string) => void): DeviceRow[] {
   if (category === "controllers") return controllerRows(setFlow);
   if (category === "gaming") return steamRows();
-  if (category === "video") return amdRows();
+  if (category === "system") return amdRows(); // 1.3.0: moved from Video
   return [];
 }
 
@@ -265,6 +305,8 @@ function ControllerPage({ onClose }: { onClose: () => void }) {
     steamIgnoresWiimote: useEternal("steamIgnoresWiimote"), nintendoSwap: useEternal("nintendoSwap") };
   const haptics = useStore((s) => s.settings?.aster?.padHaptics !== false);
   const wiimoteStatus = useWiimote((s) => s.status);
+  useEternal("buttonMaps"); // redraws the remap rows when a button changes
+  const [unpairing, setUnpairing] = useState<ConnectedController | null>(null);
   const controller = open === "wiimote" ? null : list.find((c) => c.id === open);
   const kind: Kind = open === "wiimote" ? "wiimote" : controller ? kindOf(controller) : "other";
   const name = controller ? nameOf(controller) : t("Wii Remote");
@@ -274,7 +316,23 @@ function ControllerPage({ onClose }: { onClose: () => void }) {
   const fromDevice = (row: DeviceRow): Row | null => row.kind === "group" ? null
     : row.kind === "toggle" ? { id: row.id, label: row.label, detail: row.detail, value: <Switch on={row.value} />, run: () => row.set(!row.value) }
     : { id: row.id, label: row.label, detail: row.detail, run: row.run,
-      choice: row.choices && { value: row.choices.selected, options: row.choices.options, onSelect: row.choices.choose } };
+      choice: row.choices && { value: row.choices.selected, options: row.choices.options, onSelect: row.choices.choose,
+        selectedOptions: row.choices.selectedOptions, display: row.choices.display, keepOpen: row.choices.keepOpen } };
+  // Core 1.3.0: what each button does while moving around Core, for this controller's model.
+  const family = kind === "dualsense" ? "playstation" : kind === "nintendo" || kind === "8bitdo-nintendo" ? "nintendo" : "xbox";
+  const key = controller ? remapKey(controller.vendorId, controller.productId, controller.name) : null;
+  const map = buttonMap(key);
+  const changed = changedButtons(key);
+  const remapRows: Row[] = key ? [
+    ...REMAPPABLE.map(([button, standard], index): Row => ({
+      id: `core-remap-${button}`, label: t("{button} button", { button: padButtonLabel(family, standard as Parameters<typeof padButtonLabel>[1]) }),
+      sectionTitle: index === 0 ? t("Buttons in Core") : undefined,
+      choice: { value: map[button], options: REMAP_ACTIONS.map(([action, label]) => ({ id: action, label: t(label) })),
+        onSelect: (action) => void setButton(key, button, action as Parameters<typeof setButton>[2]) },
+    })),
+    ...(changed ? [{ id: "core-remap-reset", label: t("Put every button back"), detail: t("{n} changed", { n: changed }),
+      run: () => void resetButtons(key) } satisfies Row] : []),
+  ] : [];
   const rows: Row[] = [
     { id: "core-pad-about", label: t("How Core treats it"), detail: t(TREATMENT[kind]), readOnly: true },
     ...(kind === "dualsense" ? [...lightRows(prefs), { ...vibrationRow(), value: haptics } as DeviceRow] : []),
@@ -283,10 +341,18 @@ function ControllerPage({ onClose }: { onClose: () => void }) {
       value: prefs.nintendoSwap, set: (nintendoSwap: boolean) => void setEternal({ nintendoSwap }) } satisfies DeviceRow] : []),
     ...(kind === "wiimote" ? wiimoteRows(prefs) : []),
   ].map((row) => "kind" in row ? fromDevice(row as DeviceRow) : row as Row).filter((row): row is Row => !!row);
+  rows.push(...remapRows);
+  // Unpairing, from System's old controller list (1.3.0): only for a controller paired over Bluetooth.
+  if (controller?.bluetoothId) rows.push({ id: "core-pad-unpair", label: t("Unpair"), detail: t("Disconnects it from this PC"),
+    run: () => setUnpairing(controller) });
   if (!controller && open !== "wiimote") return null;
-  return <SettingsPopup label={name} heading={name} intro={intro} rows={rows} onClose={onClose} className="core-controller-page">
-    <ButtonTest compact family={kind === "dualsense" ? "playstation" : kind === "nintendo" || kind === "8bitdo-nintendo" ? "nintendo" : undefined} />
-  </SettingsPopup>;
+  return <>
+    <SettingsPopup label={name} heading={name} intro={intro} rows={rows} onClose={onClose} className="core-controller-page" active={!unpairing}>
+      <ButtonTest compact family={kind === "dualsense" ? "playstation" : kind === "nintendo" || kind === "8bitdo-nintendo" ? "nintendo" : undefined} />
+    </SettingsPopup>
+    <AnimatePresence>{unpairing && <UnpairConfirmation key="unpair" controller={unpairing} close={() => setUnpairing(null)}
+      done={() => { setUnpairing(null); onClose(); }} />}</AnimatePresence>
+  </>;
 }
 
 function ButtonTestPage({ onClose }: { onClose: () => void }) {

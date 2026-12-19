@@ -6,6 +6,7 @@ import { useStore } from "../store";
 import { ETERNAL_DEFAULTS } from "./settings";
 import { watchSteamController } from "./steamController";
 import { watchPadPreferences } from "./devices/preferences";
+import { watchRemap } from "./devices/remap";
 import { watchWiimote } from "./devices/wiimote";
 import { watchSteamTools } from "./devices/steam";
 import { mountDevicesOverlay } from "./devices/Overlay";
@@ -29,6 +30,7 @@ watchShell();
 
 // Core 1.2.0, devices: controller preferences, the Wii Remote, Steam's switches, Lossless Scaling.
 watchPadPreferences();
+watchRemap(); // 1.3.0: button remapping for moving around Core
 watchWiimote();
 watchSteamTools();
 watchLossless();

@@ -7,6 +7,7 @@ import { musicFolders } from "../homeMedia";
 import { errorText, t } from "../i18n";
 import { Layer, useInput } from "../input";
 import { spotifyConnectStatus } from "../spotifyConnect";
+import { SPOTIFY_HIDDEN } from "../eternal/services"; // Core
 import { useStore } from "../store";
 import type { AsterSettings, HomeMedia } from "../types";
 import { AsterIcon } from "./AsterIcon";
@@ -198,7 +199,7 @@ function SetupMusic({ onBack, onNext }: SetupActions) {
       id: "spotify", title: musicProviders.spotify.label, subtitle: t("Pair with Spotify Connect"),
       requirement: t("(Spotify Premium users only)"), connected: connected.spotify,
       run: () => setFlow("spotify"),
-    }];
+    }].filter((card) => !(SPOTIFY_HIDDEN && card.id === "spotify")); // Core: Spotify stays hidden
   // YouTube Music is no longer offered in setup; the rest of the app keeps it.
   const actions: Action[] = [
     ...cards,

@@ -117,7 +117,8 @@ import "../components/raised-key.css";
 import "./aster-settings.css";
 
 type SettingIcon = Source | "gamepass" | "amazon" | "stremio" | "spotify" | "youtubeMusic" | "discord";
-type SettingChoices = { selected: string; options: PreferenceOption[]; choose: (value: string) => void };
+type SettingChoices = { selected: string; options: PreferenceOption[]; choose: (value: string) => void;
+  selectedOptions?: readonly string[]; display?: React.ReactNode; keepOpen?: boolean }; // Core: several choices in one drop-down (Aster's PanelChoice pattern)
 type ActionRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; icon?: SettingIcon; leading?: React.ReactNode;
     /** The leading mark is the whole title (a console's horizontal logo); the label is only read aloud. */
@@ -1120,7 +1121,7 @@ export function Settings({ active }: { active: boolean }) {
     if (openChoice) list.current?.querySelector<HTMLButtonElement>(`[data-preference-picker="${openChoice}"] .setup-news-select`)?.focus({ preventScroll: true });
     setOpenChoice(null);
   };
-  const selectChoice = (id: string) => { activeChoices?.choose(id); dismissChoices(); };
+  const selectChoice = (id: string) => { activeChoices?.choose(id); if (!activeChoices?.keepOpen) dismissChoices(); }; // Core: keepOpen
   const chooseCategory = (next: Category) => {
     if (next !== category) setRowId(null);
     setCategory(next);
@@ -1288,6 +1289,7 @@ export function Settings({ active }: { active: boolean }) {
               }
               if (item.kind === "button" && item.choices) return <PreferenceDropdown key={item.id} id={item.id}
                 leading={<SettingsShortcutIcon id={item.id} />} label={item.label} options={item.choices.options} selected={item.choices.selected}
+                selectedOptions={item.choices.selectedOptions} display={item.choices.display} // Core
                 open={openChoice === item.id} optionFocus={choiceFocus} focused={zone === "rows" && selected?.id === item.id}
                 onFocus={() => { setRowId(item.id); setZone("rows"); }} onOpen={() => activate(item)}
                 onFocusOption={setChoiceFocus} onSelect={selectChoice} onDismiss={() => setOpenChoice(null)} />;

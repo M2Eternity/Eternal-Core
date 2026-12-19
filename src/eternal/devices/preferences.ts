@@ -6,6 +6,7 @@ import { setCorePadLight } from "../../padLight";
 import { setCoreNintendoLabels, type PadProfile } from "../../padProfiles";
 import { useStore } from "../../store";
 import { eternalSettings, type EternalSettings } from "../settings";
+import { useSteamControllerPresent } from "../steamController";
 
 /** Jarvis's cyan and the other fixed light bar colours (Detail preview, 19 Dec). */
 export const LIGHT_COLORS: Record<Exclude<NonNullable<EternalSettings["lightBar"]>, "accent" | "off">, string> = {
@@ -28,12 +29,16 @@ function scaled(hex: string, factor: number) {
 let applied = "";
 function apply() {
   const prefs = eternalSettings();
-  const key = [prefs.buttonPrompts, prefs.nintendoSwap, prefs.lightBar, prefs.lightBrightness].join("|");
+  const steamController = useSteamControllerPresent.getState().present;
+  const key = [prefs.buttonPrompts, prefs.nintendoSwap, prefs.lightBar, prefs.lightBrightness, steamController].join("|");
   if (key === applied) return;
   applied = key;
   const forced = prefs.buttonPrompts === "auto" ? null : FORCED[prefs.buttonPrompts];
   setCoreNintendoLabels(prefs.nintendoSwap);
-  setCorePadPreferences((profile) => forced ?? profile, prefs.nintendoSwap);
+  // Core 1.3.0: Steam Input shows a Steam Controller as an Xbox pad ("steam-virtual"); with a real one
+  // connected, that pad gets Steam-style prompts (steamGlyph.tsx).
+  setCorePadPreferences((profile) => forced ?? (steamController && profile.model === "steam-virtual"
+    ? { family: "xbox", model: "core-steam-controller", home: "generic" } : profile), prefs.nintendoSwap);
   setCorePadLight((color) => {
     if (prefs.lightBar === "off") return "#000000";
     const base = prefs.lightBar === "accent" ? color : LIGHT_COLORS[prefs.lightBar];
@@ -44,4 +49,5 @@ function apply() {
 export function watchPadPreferences() {
   apply();
   useStore.subscribe(apply);
+  useSteamControllerPresent.subscribe(apply);
 }
