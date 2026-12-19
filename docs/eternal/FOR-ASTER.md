@@ -38,3 +38,15 @@ How to keep this list:
   shorter (src/eternal/discordGuard.ts). Aster could do the same in DiscordTab.tsx.
 - **Confirmed on hardware:** not yet. Core logs a `[core] discord channels` line per server to
   confirm which route was used.
+
+## 2. Steam software counts as a game and blocks updates (kept)
+
+- **What's wrong:** Steam installs software such as Lossless Scaling and Wallpaper Engine like games,
+  so Aster lists them as games and, while one runs, treats it as a game in progress. Updating from
+  Settings then stops at "Close the game first, then update", and Aster's other game-time behaviour
+  kicks in, even though no game is open. Vonn hit this updating Core with Lossless Scaling running.
+- **Reproduce:** start Lossless Scaling from Steam, open Aster's Settings and update.
+- **Fix:** `gamesRunning` (src/store.ts) leaves out a short list of Steam software by app id
+  (src/eternal/utilities.ts). A fuller fix for Aster would read the app's type from Steam
+  (appinfo: Application/Tool) instead of a list.
+- **Commit:** see `git log -S isSteamUtility`. Patch to be written when offered.
