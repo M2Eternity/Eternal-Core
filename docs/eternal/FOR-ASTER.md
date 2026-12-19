@@ -50,3 +50,23 @@ How to keep this list:
   (src/eternal/utilities.ts). A fuller fix for Aster would read the app's type from Steam
   (appinfo: Application/Tool) instead of a list.
 - **Commit:** see `git log -S isSteamUtility`. Patch to be written when offered.
+
+## 3. Steam updates fail when Steam's remote debugging is off (kept)
+
+- **What's wrong:** Aster starts, queues and resumes Steam downloads by driving Steam's own UI over
+  Chrome DevTools on 127.0.0.1:8080 (`steam_update_client.rs`). Steam only opens that port when an
+  empty `.cef-enable-remote-debugging` file sits in its folder. Without it, every Update, Update all
+  and Resume ends in a warning: "Couldn't update …: Steam's background update control isn't
+  available", and nothing happens. Seen by Vonn on Core 1.1.0 (his Steam has no such file).
+- **Reproduce:** with no `.cef-enable-remote-debugging` in Steam's folder and Steam running, press
+  Update on a Steam game with an update, or Update all in Activities.
+- **Fix:** when that error comes back, Aster opens Steam's own Downloads page
+  (`api.openSteamDownloads()`, `steam://open/downloads`) and says in one calm line to finish the
+  update there, instead of the warning (`src/store.ts`: `startSteamUpdates`, `resumeSteamTransfer`,
+  `runNextStoreUpdate`; the helper is `steamHandoff`). New installs already open Steam's install
+  prompt, so they're unchanged.
+- **Commit:** 9c56eff. **Patch:** `for-aster/0003-steam-update-handoff.patch`. Before offering: move
+  `steamHandoff` out of `src/eternal/devices/` into Aster's own files and drop the `Core:` comments.
+- **Not in the patch:** Core's Settings switch that creates the marker file on the user's yes and
+  offers to restart Steam (`src/eternal/devices/steam.ts`, `src-tauri/src/eternal/steam_tools.rs`).
+  Aster could offer the same, with a plain warning that other programs on the PC can then operate Steam.
