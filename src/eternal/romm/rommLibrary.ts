@@ -36,7 +36,7 @@ function ready() {
 function tileOf(game: ServerGame): Game {
   return {
     id: PREFIX + game.id, source: "custom", sourceId: "romm-" + game.id, name: game.name,
-    art: { cover: game.covers, hero: [], logo: [], icon: [] },
+    art: { cover: game.covers, squareCover: game.covers, hero: [], logo: [], icon: [] },
     playtimeMinutes: 0, favorite: false, hidden: false, installed: false, sizeBytes: game.size,
     emulationPlatform: game.console, releaseDate: game.year,
   };

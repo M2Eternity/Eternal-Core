@@ -102,6 +102,16 @@ Added in 1.1.0, each a line or two, most marked `Core:` (search for it when reso
   (registers the `eternal` plugin's commands).
 - `src-tauri/Cargo.toml`: the `Win32_Security_Credentials` feature of windows-sys (Core's secrets).
 
+Added in 1.2.0 (Stremio and RomM), each marked `Core:`:
+
+- `src/views/StreamingTab.tsx`: the sources list is "Ways to watch" (`WaysToWatchRow`, quality buttons, `useWaysToWatch`,
+  `StreamFullDetails` on X, LB/RB for quality); `"livetv"` in `sections`/`labels` and `<CoreLiveTv>` in place of the
+  scroll list for that section (src/eternal/streams, src/eternal/livetv). `CinemaSourceRow` is no longer used there.
+- `src/views/Library.tsx`: RomM server tiles in the Emulation tab (`useRommServerTiles`), Y installs one, its hint.
+- `src/components/Cover.tsx`: a RomM download shows the install bar (`useRommInstall`).
+- `src/views/Details.tsx`: `rommPageActions` at the top of `actionsFor` and `useRommInstall` beside `install`.
+- `src/components/LibraryViewPanel.tsx`: `useCoreRommViewRows` adds "Games on your RomM server" under Show.
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 
