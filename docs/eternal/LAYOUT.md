@@ -37,7 +37,7 @@ that appends the tabs exported from `src/eternal/`, and list it under hotspots i
 | What | Upstream | Eternal |
 |---|---|---|
 | Product name / window title | Aster | Core |
-| Identifier | com.lozazamastro.aster | com.m2eternity.aster |
+| Identifier | com.lozazamastro.aster | com.m2eternity.core |
 | Publisher | LoZazaMastro | Eternal |
 | Updater repository | LoZazaMastro/Aster | M2Eternity/Eternal-Core (`UPDATE_REPOSITORY`) |
 | Installer | Aster Setup | Core Setup, `Core-Setup.exe`, Program Files\Core (text rebranded at build time) |
