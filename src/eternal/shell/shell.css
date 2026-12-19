@@ -9,3 +9,42 @@
   --aster-yellow: #FFCF12;
   --core-focus-line: transparent;
 }
+
+/* Notification history (Core, 1.2.0): Core's theme on every state of the page. Fixed values, not the accent:
+   with the Automatic accent the page took colours from game art (blue, purple, a pink focus). Light theme and
+   Aster mode keep Aster's own styles. */
+:root:not(.core-aster-mode) .cc-notification-page:not(.aster-light *) {
+  --cc-highlight: #E0314A;
+  color: #f4f4f1;
+}
+:root:not(.core-aster-mode) .cc-notification-page:not(.aster-light *) :is(.aster-panel-heading h1, .ui-state-title) { color: #f4f4f1; }
+:root:not(.core-aster-mode) .cc-notification-page:not(.aster-light *) .notice-category {
+  border-color: rgb(244 244 241 / .10);
+  background: #131315;
+  color: rgb(244 244 241 / .72);
+  box-shadow: none;
+}
+:root:not(.core-aster-mode) .cc-notification-page:not(.aster-light *) .notice-category[aria-pressed="true"] {
+  background: rgb(244 244 241 / .10);
+  color: #f4f4f1;
+  box-shadow: 0 0 0 max(2px, .16rem) #E0314A, 0 0 1.1rem rgb(224 49 74 / .3);
+}
+:root:not(.core-aster-mode) .cc-notification-page:not(.aster-light *) .notice-category:is(:hover, :focus-visible) {
+  background: rgb(244 244 241 / .14);
+  color: #f4f4f1;
+  box-shadow: 0 0 0 max(2px, .16rem) #E0314A;
+}
+:root:not(.core-aster-mode) .cc-notification-page:not(.aster-light *) .cc-notice-viewport .aster-row {
+  background-color: #131315;
+  box-shadow: inset 0 0 0 1px rgb(244 244 241 / .10);
+  color: #f4f4f1;
+}
+/* The pointer passing over a row changes nothing; only the focused row is marked. */
+:root:not(.core-aster-mode) .cc-notification-page:not(.aster-light *) .cc-notice-viewport .aster-row:hover:not(.is-focused) { background-color: #131315; }
+:root:not(.core-aster-mode) .cc-notification-page:not(.aster-light *) .cc-notice-viewport .aster-row.is-focused {
+  background-color: #1b1b1e;
+  box-shadow: 0 0 0 max(2px, .16rem) #E0314A, 0 0 1.1rem rgb(224 49 74 / .3);
+}
+:root:not(.core-aster-mode) .cc-notification-page:not(.aster-light *) .cc-notice-viewport .aster-row :is(small, time, .aster-row-value) { color: rgb(244 244 241 / .72); }
+:root:not(.core-aster-mode) .cc-notification-page:not(.aster-light *) .cc-notice-icon { background: #252528; color: rgb(244 244 241 / .85); }
+:root:not(.core-aster-mode) .cc-notification-page:not(.aster-light *) .cc-notice-icon[data-tone="warn"] { color: #E0314A; }
