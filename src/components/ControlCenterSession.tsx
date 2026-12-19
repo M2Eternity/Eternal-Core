@@ -13,6 +13,7 @@ import { useHints } from "./Hints";
 import { Img } from "./Img";
 import { CarouselPicture, carouselMotion, decodePicture, pictureSources, readyPicture, useCarousel } from "./ControlCenterCarousel";
 import "./control-center-session.css";
+import { isSteamUtility } from "../eternal/utilities"; // Core: Steam software lives in the Tools widget
 
 type ActiveSession = { game: Game; running: Running };
 const emptyAchievements: AchievementRead = { list: null, error: null, catalogOnly: false };
@@ -23,7 +24,7 @@ const requests = new Map<string, Promise<AchievementRead>>();
 export function chooseActiveSession(running: Running[], games: Game[]): ActiveSession | null {
   for (const entry of newestLaunches(running)) {
     const game = games.find((item) => item.id === entry.id);
-    if (game && isGame(game)) return { game, running: entry };
+    if (game && isGame(game) && !isSteamUtility(game)) return { game, running: entry }; // Core: not Lossless Scaling & co.
   }
   return null;
 }
@@ -124,7 +125,7 @@ function useRecentGames(enabled: boolean) {
   return useMemo(() => {
     if (!enabled) return [];
     const now = Date.now() / 1000;
-    return games.filter(game => isGame(game) && !game.hidden &&
+    return games.filter(game => isGame(game) && !game.hidden && !isSteamUtility(game) && // Core: tools aren't games
       !!game.lastPlayed && game.lastPlayed > 0 && game.lastPlayed <= now)
       .sort((a, b) => b.lastPlayed! - a.lastPlayed! || a.id.localeCompare(b.id)).slice(0, 6);
   }, [enabled, games]);

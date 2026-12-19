@@ -63,3 +63,22 @@ How to keep this list:
   NotificationHistory.tsx.
 - **Commit:** see `git log -S collapseNotices`. Patch to be written when offered (the helper moves into
   notifications.ts; the count text needs translations).
+
+## 4. Quick settings: device names spill out of their tiles (kept)
+
+- **What's wrong:** in the Control Center's Quick settings card, a tile's second line (the audio output
+  or input, a display choice) can grow wider than its tile and stick out on both sides. Vonn saw it on
+  his 65-inch TV (1920 × 1080 output, Windows scaling 150% or more) with names like
+  "LG TV SSCR2 (NVIDIA High Definition Audio)".
+- **Why:** when the card is tall enough (the `cc-quick-card` container query at `min-height: 225px`),
+  `.cc-pinned-settings .cc-quick-control` becomes a centred flex column. Its `white-space: nowrap`
+  detail line is then as wide as its text (a centred flex item isn't stretched), so `overflow: hidden`
+  and the ellipsis never apply and the text overflows evenly left and right.
+- **Reproduce:** pin Audio output in Quick settings with a long device name, use a screen size where
+  the card is at least 225 px tall (most TVs), and look at the tile.
+- **Fix:** hold each line of a pinned tile to the tile's width (`max-width: 100%`) and clip the tile
+  (`overflow: hidden`), so a long name ends in an ellipsis. In Core this lives in
+  `src/eternal/controlCenter/core-control-center.css`; the same rules against Aster's own file are in
+  the patch. Core also shortens device names (a Core feature, not part of the patch).
+- **Commit:** see `git log -S "spilling over the sides"`. **Patch:** `for-aster/0004-quick-settings-tile-overflow.patch`.
+- **Confirmed on hardware:** not yet (worked out from the layout; check on the TV).

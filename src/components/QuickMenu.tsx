@@ -30,6 +30,8 @@ import { ControllerBatteries } from "./ControllerBatteries";
 import { useShellWeather } from "./TopBarWeather";
 import type { Headline } from "./controlCenterNews";
 import { QuickSettingsPrimer, type QuickPage } from "./QuickSettingsControls";
+import { CORE_WIDGETS } from "../eternal/controlCenter/ids"; // Core: Core's own widgets
+import { PinnedPerformance, usePerformanceHints } from "../eternal/controlCenter/performance"; // Core
 
 interface Item {
   id: string;
@@ -77,7 +79,8 @@ function WifiStatus({ wifi }: { wifi: NonNullable<Quick["wifi"]> }) {
 }
 
 type Zone = "actions" | "widgets";
-const defaultWidgetOrder: WidgetId[] = ["weather", "news", "activity", "music", "apps", "audio", "notifications", "discord"];
+const defaultWidgetOrder: WidgetId[] = ["weather", "news", "activity", "music", "apps", "audio", "notifications", "discord",
+  ...CORE_WIDGETS]; // Core: new widgets join the end of the order (off until chosen in Settings), as Discord did
 const widgetsPerPage = 6;
 const widgetMove = { type: "spring", stiffness: 435, damping: 34, mass: .7 } as const;
 
@@ -135,26 +138,8 @@ function currentHeadline(controls: HTMLElement[], restoreKey?: string | null) {
   return returning || controls.find((control) => control.getAttribute("aria-current") === "true") || controls[0];
 }
 
-function closestWidgetControl(card: HTMLElement, from: HTMLElement, direction: Direction) {
-  const controls = widgetControls(card);
-  if (card.dataset.widget === "news") return currentHeadline(controls);
-  // The full-width Messages button is centred under a short row of faces.
-  // Enter that row first even if the previous widget was perfectly centred.
-  const friends = direction === "down" && card.dataset.widget === "discord"
-    ? controls.filter(control => control.classList.contains("cc-discord-face")) : [];
-  const origin = from.getBoundingClientRect();
-  const vertical = direction === "up" || direction === "down";
-  let nearest: HTMLElement | undefined;
-  let best = Infinity;
-  for (const control of friends.length ? friends : controls) {
-    const bounds = control.getBoundingClientRect();
-    const dx = Math.abs(bounds.left + bounds.right - origin.left - origin.right);
-    const dy = Math.abs(bounds.top + bounds.bottom - origin.top - origin.bottom);
-    const score = vertical ? dy + dx * 1.35 : dx + dy * 1.35;
-    if (score < best) { best = score; nearest = control; }
-  }
-  return nearest;
-}
+// Core: closestWidgetControl (moving onto the nearest button of the next card) is gone: the D-pad now
+// lands on the card itself, and A enters it (Vonn, 19 Dec).
 
 export function QuickMenu({ target, hidden = false, onPanelExited }: { target?: HTMLElement; hidden?: boolean; onPanelExited?: () => void }) {
   // `hidden`: the window manager is open and the Control Center is not over it.
@@ -295,6 +280,10 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   const [paged, setPaged] = useState<Partial<Record<WidgetId, boolean>>>({});
   const [inside, setInside] = useState<{ id: WidgetId; locked: boolean } | null>(null);
   const [widgetFocus, setWidgetFocus] = useState<{ id: WidgetId; part: "card" | "control" } | null>(null);
+  // Core (Vonn, 19 Dec): a widget's own buttons take focus only once A enters it; until then the D-pad
+  // moves card to card. B leaves back to the card. News and Your games keep Aster's own A to browse.
+  const [entered, setEntered] = useState<WidgetId | null>(null);
+  const [cardHasControls, setCardHasControls] = useState(false);
   const [zone, setZone] = useState<Zone>("widgets");
   const unavailable = widget && !enabledWidgets.includes(widget);
   useLayoutEffect(() => {
@@ -304,7 +293,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   const [armedId, setArmed] = useState<string | null>(null);
   // Wi-Fi and battery belong to the header. Only Quick Settings needs the audio device list.
   const headerVisible = centerPresent && widget !== "news";
-  const showAudio = widget === "audio" || (!widget && widgets.includes("audio"));
+  const showAudio = widget === "audio" || (!widget && widgets.includes("audio"))
+    || widget === "sound" || (!widget && widgets.includes("sound")); // Core: the Audio widget
   const device = useDeviceControls(headerVisible, showAudio, hostDocument);
   const { quick } = device;
   const [power, setPower] = useState<Power | null>(null);
@@ -397,9 +387,13 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   const i = Math.min(index, items.length - 1);
   const wi = Math.max(0, Math.min(widgetIndex, widgets.length - 1));
   const focusedWidget = widgets[wi];
-  const hasControlFocus = widgetFocus?.id === focusedWidget && widgetFocus?.part === "control";
   const at = draftOrder ? "widgets" : zone === "widgets" && widgets.length
       ? zone : "actions";
+  const pagedWidget = (id: WidgetId | undefined) => id === "news" || id === "activity"; // Core
+  const enteredHere = !!focusedWidget && entered === focusedWidget && at === "widgets" && !draftOrder && !widget; // Core
+  useEffect(() => { // Core: moving to another card, a page, the reorder mode or an opened widget leaves the widget
+    if (entered && (entered !== focusedWidget || at !== "widgets" || draftOrder || widget)) setEntered(null);
+  }, [entered, focusedWidget, at, draftOrder, widget]);
   const guide = useFirstVisit("control-center-widgets");
   const pending = useGuidePending("control-center-widgets");
   const guiding = pending && centerPresent && !widget && !draftOrder;
@@ -438,6 +432,9 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     const retiredDot = active?.matches(".cc-news-pages > button:not([data-cc-widget-control])");
     if (card && !draftOrder && (active === card || !card.contains(active) || retiredDot)) {
       const controls = widgetControls(card);
+      setCardHasControls(controls.length > 0); // Core
+      // Core: until A enters the widget, the card itself holds the focus.
+      if (!pagedWidget(focusedWidget) && entered !== focusedWidget) { card.focus({ preventScroll: true }); return; }
       const remembered = controls.find((control) => control.dataset.ccWidgetControl === rememberedControls.current[focusedWidget]);
       const target = focusedWidget === "news" || focusedWidget === "activity"
         ? currentHeadline(controls, focusedWidget === "news" ? returnHeadline.current : null) : remembered ?? controls[0];
@@ -454,7 +451,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     if (at === "widgets") focusWidget();
     else if (dashboard.current?.contains(hostDocument.activeElement)) container.current?.focus({ preventScroll: true });
     if (at === "actions") container.current?.querySelector(".cc-item.is-focused")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [at, currentPage, draftOrder, focusedWidget, i, wi, widget, inside, guiding]);
+  }, [at, currentPage, draftOrder, focusedWidget, i, wi, widget, inside, guiding, entered]);
   // Only an explicit Browse (A) captures the directions. The right stick selects a page
   // directly while the left stick, D-pad and keyboard remain free to move across the grid.
   const pagedFocus = (focusedWidget === "news" || focusedWidget === "activity") && !!paged[focusedWidget];
@@ -573,6 +570,11 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   useInput((a) => {
     if (a === "home") return leave();
     if (widget) return "silent";
+    if (a === "b" && !browsing && enteredHere) { // Core: B leaves the widget's buttons for its card
+      setEntered(null);
+      activePage()?.querySelectorAll<HTMLElement>("[data-widget]")[wi]?.focus({ preventScroll: true });
+      return;
+    }
     if (a === "b" && !browsing) {
       if (!draftOrder) return leave();
       restoreWidget(fullOrder, focusedWidget);
@@ -580,6 +582,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     }
     if (a === "lb" || a === "rb") return browsing ? "silent" : changePage(a === "lb" ? -1 : 1);
     if (at === "widgets") {
+      if (a === "y" && enteredHere) return "silent"; // Core: Reorder widgets works from the card
       if (a === "y" && !browsing && !draftOrder && enabledWidgets.length > 1) {
         container.current?.focus({ preventScroll: true });
         return setDraftOrder(fullOrder);
@@ -626,10 +629,9 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
         if (selected) return selected.click();
         return setInside({ id: focusedWidget, locked: true });
       }
-      const widgetNavigation = a === "a" || a === "up" || a === "down" || a === "left" || a === "right";
-      if (!draftOrder && widgetNavigation && !currentControl && controls.length &&
-          (hostDocument.activeElement === card || !card?.contains(hostDocument.activeElement))) {
-        focusWidget();
+      // Core: A enters a widget that has buttons of its own (the layout effect focuses its first or last-used one).
+      if (!draftOrder && a === "a" && !currentControl && controls.length && !pagedWidget(focusedWidget)) {
+        setEntered(focusedWidget);
         return;
       }
       if (a === "up" || a === "down" || a === "left" || a === "right") {
@@ -637,6 +639,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
           const target = focusedWidget === "music" ? nextMusicControl(controls, currentControl, a)
             : controls[nextWidget(controls, controlIndex, a)];
           if (target) return target.focus({ preventScroll: true });
+          if (enteredHere) return "edge"; // Core: inside a widget the pad stays among its buttons
         }
         const next = nextWidget(cards, wi, a, !!draftOrder);
         if (next < 0) {
@@ -658,7 +661,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
           [moved[from], moved[to]] = [moved[to], moved[from]];
           setDraftOrder(moved);
         } else if (card) {
-          (closestWidgetControl(cards[next], paging ? card : currentControl ?? card, a) ?? cards[next]).focus({ preventScroll: true });
+          cards[next].focus({ preventScroll: true }); // Core: the next card, not its first button
         }
         return setWidgetIndex(next);
       }
@@ -691,20 +694,24 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   const widgetsHint: Hint[] = enabledWidgets.length > 1 ? [["y", "Reorder widgets"]] : [];
   const pinnedHint: Hint = ["x", "Reorder pinned controls"];
   const widgetControlHints: Hint[] = [["a", "Select"], ["menu", "Expand"], ["b", "Close"]];
+  const cardHints: Hint[] = [["a", "Enter"], ["menu", "Expand"], ["b", "Close"]]; // Core
+  const enteredHints: Hint[] = [["a", "Select"], ["menu", "Expand"], ["b", "Back"]]; // Core
+  const coreHints = usePerformanceHints(at === "widgets" && focusedWidget === "performance" && !draftOrder); // Core: Select pins
   const editorHints: Hint[] = [...pageHints, ["dpad", "Move"], ["a", "Confirm"], ["b", "Cancel"]];
   const browseHints: Hint[] = [["a", focusedWidget === "news" ? "Read article" : "Achievements"], ["menu", "Expand"], ["b", "Back"]];
   const hintItems: Hint[] = draftOrder ? editorHints : browsing ? browseHints : at === "widgets" && pagedFocus ? [
     // Andrea, 14 Dec: «Expand» shows as soon as the widget is in focus, not only once inside it.
     ...pageHints, ...widgetsHint, paging ? browseHints[0] : ["a", "Browse"], ["menu", "Expand"], ["b", "Close"],
   ] : at === "widgets" ? [
-    ...pageHints, ...(focusedWidget === "audio" && hasControlFocus ? [pinnedHint] : []), ...widgetsHint,
-    ...(hasControlFocus ? widgetControlHints
+    ...pageHints, ...(focusedWidget === "audio" && enteredHere ? [pinnedHint] : []), ...(enteredHere ? [] : widgetsHint), ...coreHints,
+    ...(enteredHere ? enteredHints : cardHasControls ? cardHints
       : focusedWidget === "weather" || focusedWidget === "notifications" ? widgetControlHints.slice(1)
       : [["a", "Expand"], ["b", "Close"]] as Hint[]),
   ] : [...pageHints, ["a", armed ? "Confirm" : "Select"], ["b", "Close"]];
   const hintReserve: Hint[][] = [
     [...pageHints, ...(enabledWidgets.includes("audio") ? [pinnedHint] : []), ...widgetsHint, ...widgetControlHints],
     editorHints, browseHints,
+    [...pageHints, ...widgetsHint, ["view", "Pin to header"], ...cardHints], [...pageHints, pinnedHint, ...enteredHints], // Core
   ];
   useHints(hintItems, CENTER_PRIORITY, !widget && centerPresent);
 
@@ -744,6 +751,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
                   onClick={() => choosePage(index)} />)}
               </nav>}
               <ControllerBatteries />
+              <PinnedPerformance />{/* Core: the Performance readout, when pinned */}
             </div>}
             {game && run?.detected && !enabledWidgets.includes("activity") && <span className="cc-current-session"><span className="live-dot" />{game.name}
               {isGame(game) && Number.isFinite(played) && <span className="cc-dim">{t("{n} min this session", { n: played })}</span>}</span>}
@@ -766,11 +774,12 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
                   layout={!reducedMotion && draftOrder ? "position" : false}
                   animate={{ scale: !reducedMotion && draftOrder && n === wi ? 1.028 : 1, y: draftOrder && n === wi ? -lift : 0 }}
                   transition={{ layout: widgetMove, scale: widgetMove, y: widgetMove }}
-                  className={`cc-widget cc-widget-${id} ${at === "widgets" && n === wi && (draftOrder || (widgetFocus?.id === id && widgetFocus.part === "card")) ? "is-focused" : ""}${draftOrder && n === wi ? " is-picked" : ""}${paging && inside.id === id ? " is-inside" : ""}`}
+                  className={`cc-widget cc-widget-${id} ${at === "widgets" && n === wi && (draftOrder || (widgetFocus?.id === id && widgetFocus.part === "card")) ? "is-focused" : ""}${draftOrder && n === wi ? " is-picked" : ""}${paging && inside.id === id ? " is-inside" : ""}${entered === id || (paging && inside.id === id) ? " is-entered" : ""}`}
                   onFocus={(event) => {
                     if (draftOrder) return;
                     const control = event.target.dataset.ccWidgetControl;
                     if (control) rememberedControls.current[id] = control;
+                    if (control && !pagedWidget(id)) setEntered(id); // Core: a button reached any other way enters too
                     setWidgetFocus({ id, part: control ? "control" : "card" });
                     setWidgetIndex(n);
                     setZone("widgets");
@@ -788,6 +797,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
                     if (id === "news") returnHeadline.current = currentHeadline(widgetControls(event.currentTarget))?.dataset.headlineKey ?? null;
                     setWidgetIndex(n);
                     setZone("widgets");
+                    // Core: a click on a card with buttons enters it, as A does; the buttons don't answer the pointer until then.
+                    if (!pagedWidget(id) && entered !== id && widgetControls(event.currentTarget).length) { setEntered(id); return; }
                     setWidget(id);
                   }}>
                   {id !== "weather" && <header className="cc-card-heading"><h2>{t(id === "activity" ? activityTitle : WIDGET_TITLES[id])}</h2></header>}

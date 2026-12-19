@@ -1,0 +1,137 @@
+/* Core's additions to Aster's Control Center ("Core"). Aster's own classes and tokens throughout,
+   so the new widgets look as if Aster drew them (docs/eternal/DESIGN.md). */
+
+:root { --core-jarvis: #3FD0E0; }
+
+/* ---- Focus: the card first, its buttons only once A enters it (Vonn, 19 Dec) ---- */
+/* Until then they answer neither the pointer nor hover; a click on the card enters it, as A does.
+   News and Your games keep Aster's own browsing (A), so they are left as they are. */
+.cc-widgets:not(.is-reordering) .cc-widget:not(.is-entered, .cc-widget-news, .cc-widget-activity) .cc-widget-controls * { pointer-events: none; }
+/* Core's short white line under the focused card (DESIGN.md), as on the approved preview. */
+.cc-widget::after {
+  content: ""; position: absolute; left: var(--cc-widget-inset); bottom: max(5px, .5rem);
+  width: var(--core-focus-line-width, 2.2rem); height: var(--core-focus-line-height, 2px); border-radius: 999px;
+  z-index: 2; background: var(--core-focus-line, #fff); opacity: 0; pointer-events: none; transition: opacity var(--ui-dur-fast, .15s) ease;
+}
+.cc-widgets:not(.is-reordering) .cc-widget.is-focused::after { opacity: 1; }
+
+/* ---- The power button's icon is crimson (Vonn, 19 Dec) ---- */
+.cc-footer .cc-item[data-guide-target="cc-shutdown"]:not(.is-armed) .cc-icon { color: var(--eternal-crimson, #E0314A); }
+
+/* ---- Inputs spilling over the sides (Vonn's tour, 65" TV at 1920 × 1080, Windows scaling 150%+) ----
+   In tall Quick settings cards Aster centres each tile's lines in a column; a device name that doesn't
+   wrap then grew wider than its tile and spilled out on both sides. Hold each line to the tile's width
+   so it ends in an ellipsis instead (also in docs/eternal/FOR-ASTER.md). */
+.cc-pinned-settings .cc-quick-control { min-width: 0; overflow: hidden; }
+.cc-pinned-settings .cc-quick-control > :is(strong, span:not(.switch)) { max-width: 100%; min-width: 0; }
+.cc-pinned-settings .cc-quick-control > .cc-quick-glance { overflow: hidden; }
+
+/* ---- Short device names: the full name under the short one in Quick settings' lists ---- */
+.core-device-option { display: grid; gap: .1rem; min-width: 0; }
+.core-device-option small { color: var(--ink-3); font-size: .82em; font-weight: 500; overflow-wrap: anywhere; }
+
+/* ---- Notifications: a repeat count ---- */
+.cc-notice-latest li:has(> .core-notice-count) { grid-template-columns: var(--notice-icon) minmax(0, 1fr) auto auto; }
+.core-notice-count {
+  padding: .1rem .5rem; border-radius: var(--ui-radius-xs, 6px); corner-shape: var(--ui-corner);
+  background: var(--ui-veil-2, rgb(255 255 255 / .1)); color: var(--ink); font-size: max(10px, .88rem); font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Levels (the Audio widget, the opened Core widgets) ---- */
+.core-level { display: block; flex: 1; min-width: 0; height: max(4px, .38rem); border-radius: 999px; overflow: hidden;
+  background: color-mix(in srgb, var(--ink) 22%, transparent); }
+.core-level > i { display: block; height: 100%; border-radius: inherit; background: var(--ink); }
+
+/* ---- Performance ---- */
+.core-perf { display: flex; flex-direction: column; gap: max(6px, .65rem); height: calc(100% - 2.2rem); min-height: 0; margin-top: .55rem; }
+.core-perf-hero { display: flex; align-items: baseline; gap: .8rem; min-width: 0; }
+.core-perf-hero strong { color: var(--ink); font-size: max(26px, 3.4rem); font-weight: 650; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.core-perf-hero span { min-width: 0; color: var(--ink-2); font-size: max(11px, 1rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.core-perf-trend { display: block; flex: 1 1 auto; width: 100%; min-height: max(24px, 2.6rem); max-height: 4.6rem; color: var(--ink); }
+.core-perf-trend.is-empty { flex: 1 1 auto; }
+.core-perf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem 1.6rem; margin: 0; font-size: max(11px, .98rem); }
+.core-perf-grid > div { display: flex; justify-content: space-between; gap: .7rem; min-width: 0; }
+.core-perf-grid dt { color: var(--ink-2); }
+.core-perf-grid dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-perf-hint { margin-top: auto; color: var(--ink-3); font-size: max(10px, .86rem); }
+.core-perf-pinned {
+  display: inline-flex; align-items: center; gap: .9rem; padding: .35rem .85rem; border-radius: var(--ui-radius-sm); corner-shape: var(--ui-corner);
+  background: var(--ui-veil-1); box-shadow: inset 0 0 0 1px var(--ui-line); color: var(--ink);
+  font-size: max(11px, .95rem); font-weight: 620; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+
+/* ---- Audio ---- */
+.core-audio { display: flex; flex-direction: column; gap: max(6px, .6rem); margin-top: .6rem; min-width: 0; }
+.core-audio-device { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.core-audio-device .aster-icon { flex: none; width: max(18px, 1.9rem); height: max(18px, 1.9rem); color: var(--ink-2); }
+.core-audio-device > span { display: grid; min-width: 0; }
+.core-audio-device strong { color: var(--ink); font-size: max(15px, 1.75rem); font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.core-audio-device small { color: var(--ink-3); font-size: max(10px, .9rem); }
+.core-audio-device.is-small strong { font-size: max(12px, 1.12rem); }
+.core-audio-device.is-small .aster-icon { width: max(14px, 1.4rem); height: max(14px, 1.4rem); }
+.core-audio-volume, .core-audio-more {
+  display: flex; align-items: center; gap: .7rem; min-width: 0; padding: .5rem .7rem; border-radius: var(--ui-radius-sm); corner-shape: var(--ui-corner);
+  background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink);
+}
+.core-audio-volume .aster-icon { flex: none; width: max(14px, 1.4rem); height: max(14px, 1.4rem); }
+.core-audio-volume output { flex: none; min-width: 3.2ch; text-align: end; font-variant-numeric: tabular-nums; font-size: max(11px, .95rem); }
+.core-audio-more { justify-content: center; font-size: max(11px, .95rem); font-weight: 640; }
+.cc-widget.is-entered :is(.core-audio-volume, .core-audio-more):is(:hover, :focus) { background: var(--glass-hi); }
+.core-audio-volume:focus .core-level > i { background: var(--cc-highlight); }
+
+/* ---- Tools: Aster's app strip, three to a row, with names ---- */
+.cc-widget .core-tools-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-top: .7rem; }
+.cc-widget .core-tools-strip > button { display: grid; justify-items: center; gap: .35rem; aspect-ratio: auto; padding: .4rem .2rem; }
+.cc-widget .core-tools-strip > button > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: max(10px, .86rem); }
+.cc-widget .core-tools-strip .cc-app-icon { width: max(27px, 3.1rem); height: max(27px, 3.1rem); }
+.cc-widgets:not(.is-reordering) .cc-widget.is-entered .core-tools-strip > button:is(:hover, :focus) { background: var(--ui-veil-2); }
+
+/* ---- Jarvis (his colour is cyan) ---- */
+.core-jarvis { display: flex; flex-direction: column; gap: max(8px, .8rem); margin-top: .6rem; min-height: 0; }
+.core-jarvis-say { display: flex; align-items: flex-start; gap: max(10px, 1rem); min-width: 0; }
+.core-jarvis-mark { flex: none; width: max(36px, 4.2rem); height: max(36px, 4.2rem); color: var(--core-jarvis); }
+.core-jarvis-bubble {
+  flex: 1; min-width: 0; margin: 0; padding: .75rem .95rem; border-radius: var(--ui-radius-md); corner-shape: var(--ui-corner);
+  background: color-mix(in srgb, var(--core-jarvis) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--core-jarvis) 25%, transparent);
+  color: var(--ink); font-size: max(12px, 1.08rem); line-height: 1.4;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
+.core-jarvis-say.is-page { margin-bottom: .6rem; }
+.core-jarvis-say.is-page .core-jarvis-bubble { -webkit-line-clamp: unset; font-size: max(14px, 1.35rem); }
+.core-jarvis-picks { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: auto; }
+.core-jarvis-picks > button {
+  padding: .45rem .8rem; border-radius: var(--ui-radius-sm); corner-shape: var(--ui-corner);
+  background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: max(11px, .95rem); font-weight: 620; white-space: nowrap;
+}
+.cc-widget.is-entered .core-jarvis-picks > button:is(:hover, :focus) { background: var(--glass-hi); }
+
+/* ---- Opened Core widgets ---- */
+.core-panel { display: flex; flex-direction: column; gap: max(10px, 1.1rem); height: 100%; min-height: 0; }
+.core-panel-heading { align-items: baseline; justify-content: flex-start; }
+.core-panel-subtitle { color: var(--ink-2); font-size: max(12px, 1.15rem); }
+.core-panel-sections { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: max(14px, 1.8rem); min-height: 0; flex: 1; }
+.core-panel-section { display: flex; flex-direction: column; gap: .55rem; min-width: 0; min-height: 0; overflow: auto; scrollbar-width: none; padding: .3rem; }
+.core-panel-section > h3 { margin: 0 .2rem; color: var(--ink-2); font-size: max(12px, 1.1rem); font-weight: 650; letter-spacing: .02em; }
+.core-panel-row { width: 100%; min-height: max(44px, 4rem); }
+.core-panel-row.is-info { box-shadow: none; background: transparent; cursor: default; }
+.core-panel-row.is-info:not(:has(.cc-widget-row-detail)) { min-height: 0; padding-block: .6rem .2rem; color: var(--ink-2); }
+.core-panel-row-copy { display: grid; gap: .12rem; min-width: 0; text-align: start; }
+.core-panel-row-copy small { color: var(--ink-3); font-size: max(10px, .88rem); overflow-wrap: anywhere; }
+.core-panel-row.is-current .core-panel-row-copy strong { color: var(--ink); font-weight: 650; }
+.core-panel-badge { flex: none; color: var(--ink-2); font-size: max(10px, .88rem); font-weight: 620; }
+.core-panel-level { display: flex; align-items: center; gap: .7rem; flex: 0 1 45%; min-width: 6rem; }
+.core-panel-level output { min-width: 3ch; text-align: end; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.core-panel-row.is-focused .core-panel-level .core-level > i { background: var(--cc-highlight); }
+.core-panel-row .switch { flex: none; }
+.core-panel-row .cc-app-icon { width: max(26px, 2.65rem); height: max(26px, 2.65rem); }
+.core-panel-note { margin: .2rem .3rem 0; color: var(--ink-3); font-size: max(10px, .88rem); }
+.core-panel .core-perf-trend { flex: none; height: max(48px, 6rem); max-height: none; margin: .2rem 0 .4rem; }
+.core-widget-sheet { height: 100%; }
+
+@media (max-width: 1000px) {
+  .core-panel-sections { grid-auto-flow: row; grid-auto-columns: auto; overflow: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-widget::after { transition: none; }
+}

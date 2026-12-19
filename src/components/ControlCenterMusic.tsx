@@ -24,18 +24,24 @@ import { MusicQueueDialog, type QueueEntry } from "./MusicQueueDialog";
 import { MusicTransportIcon } from "./MusicTransportIcon";
 import { VolumeSlider } from "./VolumeSlider";
 import "./control-center-music.css";
+import { SPOTIFY_HIDDEN } from "../eternal/services"; // Core
+import { youtubeMusicPlayer, youtubeMusicQueue, type YouTubeMusicPlayer } from "../youtubeMusic"; // Core
 
 // The widget plays local music and Spotify.
-const sources: readonly MusicSourceEntry[] = [
+// Core (Vonn, 19 Dec): local music and YouTube Music; Spotify is hidden in Core. YouTube Music plays
+// through Core's own YouTube Music session (youtube_music_player), the one its tab uses.
+type WidgetSourceEntry = Omit<MusicSourceEntry, "id" | "icon"> & { id: MusicSourceEntry["id"] | "youtubeMusic"; icon: MusicSourceEntry["icon"] | "youtubeMusic" };
+const sources: readonly WidgetSourceEntry[] = [
   { id: "local", label: "Local music", icon: "music" },
-  { id: "spotify", label: "Spotify", icon: "spotify" },
+  ...(SPOTIFY_HIDDEN ? [] : [{ id: "spotify", label: "Spotify", icon: "spotify" } as const]),
+  { id: "youtubeMusic", label: "YouTube Music", icon: "youtubeMusic" },
 ];
-type Source = MusicSourceEntry["id"];
+type Source = WidgetSourceEntry["id"];
 type Remote = Exclude<Source, "local">;
 type PlayerChange = Partial<MusicOptions> & { action?: MusicTransport };
 type WidgetArtwork = { source: Source; url: string; tint: string | null | undefined };
 type ArtworkTransition = { current?: WidgetArtwork; previous?: string; pending?: WidgetArtwork };
-const externalQueue = { spotify: spotifyConnectQueue };
+const externalQueue = { spotify: spotifyConnectQueue, youtubeMusic: youtubeMusicQueue };
 const storageKey = "aster.controlCenter.musicSource";
 /** How long a source switch keeps showing the previous cover while the new one arrives. */
 const ARTWORK_HOLD = 2500;
@@ -60,14 +66,21 @@ function storedSource(): Source {
 }
 
 type Spotify = { playback: MediaSession | null; options: MusicOptions | null };
+/** Core: YouTube Music's player read as the widget's playback and options. */
+function youtubeState(player: YouTubeMusicPlayer | null): Spotify {
+  if (!player) return { playback: null, options: null };
+  const { volume, shuffle, repeat, album, ...rest } = player;
+  return { playback: player.title ? { ...rest, album: album ?? undefined, app: "YouTube Music" } : null, options: { volume, shuffle, repeat } };
+}
 function useMusicSources(source: Source, present: boolean) {
   const local = useMusic(useShallow(({ queue, index, playing, volume, shuffle, repeat }) => ({ queue, index, playing, volume, shuffle, repeat })));
   const [spotify, setSpotify] = useState<Spotify>();
-  const versions = useRef({ spotify: 0 });
-  const busy = useRef({ spotify: 0 });
+  const [youtube, setYoutube] = useState<Spotify>(); // Core
+  const versions = useRef({ spotify: 0, youtubeMusic: 0 });
+  const busy = useRef({ spotify: 0, youtubeMusic: 0 });
   useEffect(() => observeRemoteVolume((provider, volume) => {
-    if (provider !== "spotify") return;
-    setSpotify(current => current?.options ? { ...current, options: { ...current.options, volume } } : current);
+    // Core: YouTube Music's volume too.
+    (provider === "youtubeMusic" ? setYoutube : setSpotify)(current => current?.options ? { ...current, options: { ...current.options, volume } } : current);
   }), []);
   // A Spotify track chosen anywhere in Aster shows here at once, before Spotify reports it.
   useEffect(() => onSpotifyTrackAnnounced((playback) => {
@@ -84,6 +97,11 @@ function useMusicSources(source: Source, present: boolean) {
     const refresh = async () => {
       if (busy.current[source]) return;
       const before = versions.current[source];
+      if (source === "youtubeMusic") { // Core
+        const player = await youtubeMusicPlayer().catch(() => null);
+        if (live && versions.current[source] === before) setYoutube(youtubeState(player));
+        return;
+      }
       const [playback, options] = await Promise.all([
         mediaSession(undefined, false, "spotifyConnect").catch(() => null),
         spotifyConnectPlayer().catch(() => null),
@@ -91,7 +109,7 @@ function useMusicSources(source: Source, present: boolean) {
       if (live && versions.current[source] === before) setSpotify({ playback, options });
     };
     void refresh();
-    const timer = window.setInterval(refresh, 1500);
+    const timer = window.setInterval(refresh, source === "youtubeMusic" ? 1800 : 1500); // Core: YouTube Music's own pace (nowPlaying.ts)
     const stop = onSpotifyMediaChanged(() => void refresh());
     return () => { live = false; window.clearInterval(timer); stop(); };
   }, [present, source]);
@@ -101,6 +119,11 @@ function useMusicSources(source: Source, present: boolean) {
     busy.current[provider]++;
     try {
       const { action, ...options } = change;
+      if (provider === "youtubeMusic") { // Core
+        const player = await youtubeMusicPlayer(action ? { action } : options);
+        if (versions.current[provider] === before) setYoutube(youtubeState(player));
+        return;
+      }
       if (action) {
         const playback = await mediaSession(action, false, "spotifyConnect");
         if (versions.current[provider] === before) setSpotify((previous) => ({ playback, options: previous?.options ?? null }));
@@ -113,13 +136,14 @@ function useMusicSources(source: Source, present: boolean) {
   };
 
   const track = local.queue[local.index];
-  const session = source === "spotify" ? spotify?.playback ?? null : null;
+  const remote = source === "youtubeMusic" ? youtube : spotify; // Core
+  const session = source === "local" ? null : remote?.playback ?? null;
   const { cover, coverSettled, tint, tintReady } = useAlbumArtwork(source === "local" ? track : undefined, session,
     { provider: source === "local" ? undefined : source, tint: true });
   const trackInfo = source === "local" ? track : session;
   const playback = source === "local" ? local : session;
-  const options = source === "local" ? { volume: local.volume / 100, shuffle: local.shuffle, repeat: local.repeat } : spotify?.options;
-  const ready = source === "local" || spotify !== undefined;
+  const options = source === "local" ? { volume: local.volume / 100, shuffle: local.shuffle, repeat: local.repeat } : remote?.options;
+  const ready = source === "local" || remote !== undefined;
   return {
     title: trackInfo?.title, artist: trackInfo?.artist, album: trackInfo?.album,
     cover, coverSettled, tint, tintReady, playing: !!playback?.playing,
@@ -136,7 +160,8 @@ function useMusicSources(source: Source, present: boolean) {
 function useWidgetSource() {
   const hasFolder = useStore((state) => musicFolders(state.settings?.aster).some((folder) => folder.path.trim().length > 0));
   const spotifyLinked = useServiceLinks((links) => links.spotifyWeb || links.spotifyProfile || links.spotifyConnect);
-  const connected = sources.filter(({ id }) => id === "local" ? hasFolder : spotifyLinked);
+  const youtubeLinked = useServiceLinks((links) => links.youtubeMusic); // Core
+  const connected = sources.filter(({ id }) => id === "local" ? hasFolder : id === "youtubeMusic" ? youtubeLinked : spotifyLinked);
   const [chosen, setSource] = useState<Source>(storedSource);
   const source: Source = connected.some(({ id }) => id === chosen) ? chosen : connected[0]?.id ?? "local";
   const choose = (next: Source) => {
@@ -148,22 +173,30 @@ function useWidgetSource() {
 
 /* The card on the dashboard holds the player; the expanded widget is the library alone, and B
    goes back to the player. */
-export function ControlCenterMusic({ active, priority, preview = false, expand, back }: {
+export function ControlCenterMusic({ active, priority, preview = false, expand, back, leave }: {
   active: boolean;
   priority: number;
   preview?: boolean;
   expand?: () => void;
   back?: () => void;
-  leave?: (action: () => void, restore?: boolean) => void;
+  leave?: (action: () => void, restore?: boolean, showMain?: boolean) => void;
 }) {
-  return preview ? <MusicWidgetPlayer expand={expand} active={active} priority={priority} /> : <MusicLibraryPage active={active} priority={priority} back={back} />;
+  return preview ? <MusicWidgetPlayer expand={expand} active={active} priority={priority} /> : <MusicLibraryPage active={active} priority={priority} back={back} leave={leave} />;
 }
 
-function MusicLibraryPage({ active, priority, back }: { active: boolean; priority: number; back?: () => void }) {
+function MusicLibraryPage({ active, priority, back, leave }: { active: boolean; priority: number; back?: () => void;
+  leave?: (action: () => void, restore?: boolean, showMain?: boolean) => void }) {
   const present = useIsPresent();
   const { connected, source, choose } = useWidgetSource();
-  return <ControlCenterMusicLibrary sources={connected.length ? connected : sources.slice(0, 1)} source={source}
-    selectSource={choose} back={back} active={active && present} priority={priority} />;
+  // Core: YouTube Music's library is its own tab, so the expanded widget opens that tab.
+  const youtube = source === "youtubeMusic";
+  useEffect(() => {
+    if (youtube && present) leave?.(() => useStore.setState({ view: "youtubeMusic", detailsId: null }), false, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [youtube]);
+  const library = connected.filter((entry): entry is MusicSourceEntry => entry.id !== "youtubeMusic");
+  return <ControlCenterMusicLibrary sources={library.length ? library : [sources[0] as MusicSourceEntry]} source={youtube ? "local" : source}
+    selectSource={choose} back={back} active={active && present && !youtube} priority={priority} />;
 }
 
 function MusicWidgetPlayer({ active, priority, expand }: { active: boolean; priority: number; expand?: () => void }) {

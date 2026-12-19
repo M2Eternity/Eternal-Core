@@ -1,0 +1,14 @@
+diff --git a/src/components/quick-settings-board.css b/src/components/quick-settings-board.css
+index 3372479..424240d 100644
+--- a/src/components/quick-settings-board.css
++++ b/src/components/quick-settings-board.css
+@@ -190,6 +190,9 @@
+ }
+ .cc-pinned-settings .cc-quick-control > svg { grid-column: 2; grid-row: 1 / span 2; width: max(12px, 1.15rem); }
+ .cc-pinned-settings .cc-quick-control > span:not(.switch,.cc-quick-glance) { grid-row: 2; grid-column: 1; font-size: max(calc(9 * var(--shell-px)), .83rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++/* A name that doesn't wrap stays inside its tile (it spilled out on both sides in tall, centred cards). */
++.cc-pinned-settings .cc-quick-control { min-width: 0; overflow: hidden; }
++.cc-pinned-settings .cc-quick-control > :is(strong, span:not(.switch)) { max-width: 100%; min-width: 0; }
+ .cc-pinned-settings .cc-quick-control > .cc-quick-glance {
+   grid-column: 1 / -1;
+   grid-row: 2;

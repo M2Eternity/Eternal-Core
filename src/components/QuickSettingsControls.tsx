@@ -25,6 +25,7 @@ import { PreferenceDropdown, type PreferenceOption, type PreferenceTrigger } fro
 import { SystemMonitor } from "./SystemMonitor";
 import { VolumeSlider } from "./VolumeSlider";
 import "./quick-settings-board.css";
+import { DeviceOption, shortDeviceName } from "../eternal/controlCenter/audioNames"; // Core: short device names
 
 type Channel = "volume" | "microphone" | "brightness";
 type Base = { id: string; label: string; icon: string; detail?: string };
@@ -78,8 +79,9 @@ function endpointChoice(kind: AudioDeviceKind, options: AudioEndpoint[], selecte
   if (!options.length) return [];
   return [{ id: `audio-${kind}`, label: t(kind === "output" ? "Audio output" : "Audio input"),
     icon: kind === "output" ? "audioOutput" : "micInput", kind: "choice",
-    value: selected ?? "", detail: options.find(({ id }) => id === selected)?.name,
-    options: options.map(({ id, name }) => ({ id, label: name })),
+    // Core (Vonn, 19 Dec): short device names ("LG TV", "Steam mic"); the list keeps each full name under it.
+    value: selected ?? "", detail: shortDeviceName(options.find(({ id }) => id === selected)?.name) || undefined,
+    options: options.map(({ id, name }) => ({ id, label: <DeviceOption name={name} /> })),
     select: (id) => { if (id !== selected && options.some((device) => device.id === id)) select(kind, id); },
   }];
 }

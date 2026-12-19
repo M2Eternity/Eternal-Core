@@ -1,0 +1,55 @@
+// Core's widgets on Aster's Control Center: the card each draws on the page of widgets and the page each
+// opens to. ControlCenterWidgets.tsx hands any Core id here with one hook in each of its two switches.
+import { useIsPresent } from "motion/react";
+import type { ReactNode } from "react";
+import { t } from "../../i18n";
+import { useInput } from "../../input";
+import { useHints } from "../../components/Hints";
+import type { QuickDevice } from "../../components/QuickSettingsControls";
+import { AchievementsWidget } from "../achievements/AchievementsWidget";
+import { ClubWidget } from "../club/ClubWidget";
+import { SoundPage, SoundPreview } from "./audio";
+import { CORE_WIDGET_TITLES, type CoreWidgetId } from "./ids";
+import { JarvisPage, JarvisPreview } from "./jarvis";
+import { PerformancePage, PerformancePreview } from "./performance";
+import { ToolsPage, ToolsPreview } from "./tools";
+import "./core-control-center.css";
+
+type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
+
+export function CoreWidgetPreview({ id, active, priority, expand, leave, device }: {
+  id: CoreWidgetId; active: boolean; priority: number; expand: () => void; leave: Leave; device: QuickDevice;
+}) {
+  switch (id) {
+    case "performance": return <PerformancePreview active={active} priority={priority} />;
+    case "sound": return <SoundPreview device={device} active={active} priority={priority} expand={expand} />;
+    case "jarvis": return <JarvisPreview leave={leave} />;
+    case "tools": return <ToolsPreview leave={leave} />;
+    case "club": return <ClubWidget active={active} expand={expand} />;
+    case "achievements": return <AchievementsWidget active={active} expand={expand} />;
+  }
+}
+
+/** Club and Achievements open to their own widget, full size, until their pages land. */
+function WidgetSheet({ id, back, priority, children }: { id: CoreWidgetId; back: () => void; priority: number; children: ReactNode }) {
+  const present = useIsPresent();
+  useInput((action) => action === "b" ? back() : action === "home" ? false : "silent", priority, present);
+  useHints([["b", "Back"], ["home", "Close"]], priority, present);
+  return <section className="cc-widget-page core-widget-sheet" aria-label={t(CORE_WIDGET_TITLES[id])}>
+    <div className="cc-widget-heading"><h2>{t(CORE_WIDGET_TITLES[id])}</h2></div>
+    {children}
+  </section>;
+}
+
+export function CoreWidgetPage({ id, back, leave, device, priority }: {
+  id: CoreWidgetId; back: () => void; leave: Leave; device: QuickDevice; priority: number;
+}) {
+  switch (id) {
+    case "performance": return <PerformancePage back={back} priority={priority} />;
+    case "sound": return <SoundPage device={device} back={back} priority={priority} />;
+    case "jarvis": return <JarvisPage back={back} leave={leave} priority={priority} />;
+    case "tools": return <ToolsPage back={back} leave={leave} priority={priority} />;
+    case "club": return <WidgetSheet id={id} back={back} priority={priority}><ClubWidget active expand={back} /></WidgetSheet>;
+    case "achievements": return <WidgetSheet id={id} back={back} priority={priority}><AchievementsWidget active expand={back} /></WidgetSheet>;
+  }
+}

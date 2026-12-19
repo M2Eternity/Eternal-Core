@@ -255,7 +255,8 @@ export interface MusicFolder {
   icon?: string;
   onHome?: boolean;
 }
-export type WidgetId = "activity" | "weather" | "news" | "music" | "audio" | "apps" | "notifications" | "discord";
+export type WidgetId = "activity" | "weather" | "news" | "music" | "audio" | "apps" | "notifications" | "discord"
+  | import("./eternal/controlCenter/ids").CoreWidgetId; // Core: Core's own widgets (src/eternal/controlCenter)
 export type GuideId = "navigation" | "control-center-widgets" | "control-center" | "window-dashboard" | "game-music" | "launch-window" | "artwork" | "settings" | "library" | "keyboard";
 export interface EmulationGraphicsPreferences {
   graphics: "original" | "sharp" | "max";

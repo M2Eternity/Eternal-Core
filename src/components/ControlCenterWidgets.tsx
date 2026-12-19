@@ -43,10 +43,14 @@ import { NewsReader } from "./NewsReader";
 import { QuickSettingsPreview, QuickSettingsWidget, type QuickDevice, type QuickPage } from "./QuickSettingsControls";
 import { carouselMotion, decodePicture, pictureIsReady, pictureSources, useCarousel } from "./ControlCenterCarousel";
 import "./control-center-previews.css";
+import { CORE_WIDGET_TITLES, isCoreWidget } from "../eternal/controlCenter/ids"; // Core: Core's own widgets
+import { CoreWidgetPage, CoreWidgetPreview } from "../eternal/controlCenter/widgets"; // Core
+import { foldNotices } from "../eternal/controlCenter/notices"; // Core: repeats folded
 import "./discord-call-preview.css";
 
 export const WIDGET_TITLES: Record<WidgetId, string> = {
   activity: "Your game", weather: "Weather", news: "News", music: "Music", audio: "Quick settings", apps: "Apps", notifications: "Notifications", discord: "Discord",
+  ...CORE_WIDGET_TITLES, // Core
 };
 
 export const CENTER_PRIORITY = Layer.update + 10;
@@ -135,6 +139,7 @@ export function WidgetPageContent({ id, back, leave, device, quickPage, article,
   article?: Headline | null;
   recentId?: string | null;
 }) {
+  if (isCoreWidget(id)) return <CoreWidgetPage id={id} back={back} leave={leave as LeaveCenter} device={device} priority={CENTER_PRIORITY + 1} />; // Core
   switch (id) {
     case "activity": return <GameSessionPage selected={recentId} back={back} leave={leave} priority={CENTER_PRIORITY + 1} />;
     case "notifications": return <NotificationHistory back={back} priority={CENTER_PRIORITY + 1} />;
@@ -167,6 +172,7 @@ export function WidgetPreview({ id, active, inside, onPaged, leave, expand, open
   device: QuickDevice;
   openQuickPage: (page: QuickPage | null) => void;
 }) {
+  if (isCoreWidget(id)) return <CoreWidgetPreview id={id} active={active} priority={CENTER_PRIORITY + 1} expand={expand} leave={leave} device={device} />; // Core
   switch (id) {
     case "weather": return <WeatherPreview />;
     case "news": return <NewsPreview onOpen={openArticle} inside={inside} onPaged={onPaged} shown={shownHeadline} />;
@@ -387,13 +393,14 @@ function NotificationPreview() {
       <AsterIcon name="bell" /><b aria-hidden="true">{count}</b>
     </span>
     <ul className="cc-notice-latest cc-preview-change" key={notices[0].id}>
-      {notices.slice(0, 3).map((notice) => {
+      {foldNotices(notices).slice(0, 3).map(({ notice, count }) => { // Core: repeats fold into one row with a count
         const stamp = new Date(notice.at);
         const category = noticeCategoryText(notice);
         const [title, context] = noticePreviewLines(notice, category);
         return <li key={notice.id} title={category}>
           <NoticeIcon notice={notice} />
           <b>{title}<small>{context}</small></b>
+          {count > 1 && <span className="core-notice-count" aria-label={t("{n} times", { n: count })}>×{count}</span>}
           <time dateTime={stamp.toISOString()}>{formatCalendarDate(stamp.toDateString() === today ? time : day, stamp)}</time>
         </li>;
       })}
