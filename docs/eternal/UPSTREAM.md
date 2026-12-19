@@ -19,8 +19,9 @@ Upstream tags are fetched into `refs/upstream-tags/*` and never become tags in t
    fast-forwards `main` to upstream `main`. If upstream has a release tag that `eternal` doesn't
    contain yet, it pushes `upstream/<tag>` and opens a PR **"Merge Aster <tag>"** into `eternal`,
    listing any conflicting files.
-2. **Build check** (`.github/workflows/build-check.yml`): on a clean merge it builds the merged
-   result on Windows (frontend + Rust, no installer) and comments the result on the PR.
+2. **Build** (`.github/workflows/build-check.yml`): on a clean merge it builds the merged result
+   on Windows, including the MSI and `Eternal-Aster-Setup.exe`, uploads them as the run's
+   artifact and comments the result on the PR. The same build runs on every push to `eternal`.
 3. **Review the PR.** Clean: press **Create a merge commit** (never squash or rebase).
    Conflicts: resolve locally (below), push `eternal`, and the PR closes itself as merged.
 4. **UI Tour on the TV** with the merged build, then review every page as usual.
@@ -60,6 +61,7 @@ Our edits to upstream files are kept to single lines. These are the only places 
 - `src-tauri/tauri.conf.json`: productName, identifier, window title, publisher.
 - `src-tauri/src/aster_update.rs`: `REPOSITORY` points at `crate::eternal::UPDATE_REPOSITORY`.
 - `src-tauri/setup/Setup.cs`: the registry key the installer reads its previous folder from.
+- `src-tauri/setup/Build.ps1`: the product name it expects in the MSI.
 
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
@@ -68,8 +70,11 @@ to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever
   adds workflows, the sync fails with a clear error; do that merge locally.
-- Upstream's installer bundles a Cemu build made on the maintainer's PC
-  (`../../work/package-resources/CemuReady-2.6`), which isn't published. The build check uses an
-  empty placeholder; a full installer build needs that folder or the Cemu resource removed.
-- `src-tauri/resources/aster-ffmpeg.exe` is stored with Git LFS upstream. For an installer build,
-  fetch it with `git lfs fetch upstream && git lfs checkout`.
+- Upstream's installer bundles a patched Cemu (`Cemu-Aster-FrameReady`, from
+  `../../work/package-resources/CemuReady-2.6`) that its maintainer builds and doesn't publish.
+  Eternal Aster leaves it out: the build puts a note in that folder, and Aster falls back to stock
+  Cemu (`cemu_ready.rs`). Wii U games still launch; they just miss upstream's TV-frame patch.
+- `src-tauri/resources/aster-ffmpeg.exe` is stored with Git LFS upstream and this repo has no copy.
+  The build fetches it from upstream's LFS once per version, checks its SHA-256 and caches it.
+  For a local installer build: `git -c lfs.url=https://github.com/LoZazaMastro/Aster.git/info/lfs lfs pull --include=src-tauri/resources/aster-ffmpeg.exe`.
+- `src-tauri/setup/Build.ps1` checks the MSI's product name, so it says `Eternal Aster` (a hotspot).

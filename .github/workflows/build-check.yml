@@ -1,6 +1,7 @@
-# Windows compile check: frontend (tsc + vite) and the Rust app, no installer.
+# Windows build: the app, its MSI and Eternal-Aster-Setup.exe, uploaded as a workflow artifact.
 # Runs on pushes and PRs to eternal, by hand, and from upstream-sync on each merge PR.
-name: Build check
+# It never publishes a release or pushes a tag.
+name: Build
 
 on:
   push:
@@ -27,15 +28,19 @@ permissions:
   contents: read
   pull-requests: write
 
+env:
+  UPSTREAM_LFS: https://github.com/LoZazaMastro/Aster.git/info/lfs
+  FFMPEG: src-tauri/resources/aster-ffmpeg.exe
+
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: ${{ inputs.merge_ref != '' && '0' || '1' }}
-          lfs: false   # the LFS-stored ffmpeg is only needed for the installer, not to compile
+          lfs: false
 
       - name: Merge ${{ inputs.merge_ref }} into eternal
         if: ${{ inputs.merge_ref != '' }}
@@ -47,11 +52,43 @@ jobs:
           git checkout -q -B check origin/eternal
           git merge --no-ff --no-edit "origin/${{ inputs.merge_ref }}"
 
-      - name: Placeholder for the locally built Cemu resource
-        # tauri.conf.json bundles ../../work/package-resources/CemuReady-2.6, which upstream builds on
-        # the maintainer's PC and doesn't publish. An empty folder is enough to compile.
+      # Upstream keeps ffmpeg in Git LFS; this repo has no copy, so it comes from upstream's LFS
+      # once per ffmpeg version and is cached after that.
+      - name: Find the ffmpeg version
+        id: ffmpeg
         shell: bash
-        run: mkdir -p ../work/package-resources/CemuReady-2.6
+        run: echo "oid=$(sed -n 's/^oid sha256://p' "$FFMPEG")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        id: ffmpeg-cache
+        with:
+          path: .cache/aster-ffmpeg.exe
+          key: aster-ffmpeg-${{ steps.ffmpeg.outputs.oid }}
+
+      - name: Fetch ffmpeg from upstream LFS
+        if: ${{ steps.ffmpeg-cache.outputs.cache-hit != 'true' }}
+        shell: bash
+        run: |
+          git lfs install --local
+          git config lfs.url "$UPSTREAM_LFS"
+          git lfs pull --include="$FFMPEG"
+          mkdir -p .cache && cp "$FFMPEG" .cache/aster-ffmpeg.exe
+
+      - name: Put ffmpeg in place and verify it
+        shell: bash
+        run: |
+          cp .cache/aster-ffmpeg.exe "$FFMPEG"
+          actual=$(sha256sum "$FFMPEG" | cut -d' ' -f1)
+          [ "$actual" = "${{ steps.ffmpeg.outputs.oid }}" ] || { echo "::error::ffmpeg SHA-256 mismatch"; exit 1; }
+
+      - name: Leave the patched Cemu out
+        # tauri.conf.json bundles ../../work/package-resources/CemuReady-2.6: upstream's patched Cemu,
+        # built on its maintainer's PC and not published. Without it Aster uses stock Cemu
+        # (cemu_ready.rs falls back), so Eternal Aster ships the folder with a note only.
+        shell: bash
+        run: |
+          mkdir -p ../work/package-resources/CemuReady-2.6
+          echo "Eternal Aster doesn't bundle Aster's patched Cemu; stock Cemu is used." > ../work/package-resources/CemuReady-2.6/README.txt
 
       - uses: actions/setup-node@v5
         with:
@@ -66,8 +103,23 @@ jobs:
 
       - run: npm ci
 
-      - name: Build (no installer)
-        run: npx tauri build --no-bundle
+      - name: Build the app and its MSI
+        run: npx tauri build --bundles msi
+
+      - name: Build Eternal-Aster-Setup.exe
+        shell: powershell
+        run: |
+          $msi = Get-ChildItem src-tauri/target/release/bundle/msi/*.msi | Select-Object -First 1
+          if (!$msi) { throw 'No MSI was built.' }
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Copy-Item $msi.FullName out/
+          & src-tauri/setup/Build.ps1 -Msi $msi.FullName -Output (Join-Path (Resolve-Path out) 'Eternal-Aster-Setup.exe')
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eternal-Aster-${{ github.sha }}
+          path: out/
+          if-no-files-found: error
 
       - name: Report on the merge PR
         if: ${{ always() && inputs.pr != '' }}
@@ -77,4 +129,4 @@ jobs:
         run: |
           if [ "${{ job.status }}" = "success" ]; then result="passed"; else result="failed"; fi
           gh pr comment "${{ inputs.pr }}" --repo "${{ github.repository }}" \
-            --body "Windows build check $result: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            --body "Windows build $result (installer in the run's artifacts): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
