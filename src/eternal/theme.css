@@ -89,3 +89,10 @@
 
 /* Library › Other stores: the store filter sits under the collections, above the grid (libraryStores.tsx). */
 .library-head > .core-store-filter { margin-bottom: .6rem; }
+
+/* Search, nothing typed yet: recent searches (Aster's pill buttons) over the recently played games (search.tsx). */
+.search-results:has(> .core-search-caption) { flex-direction: column; align-items: stretch; justify-content: center; height: auto; min-height: 24rem; }
+.search-results:has(> .core-search-caption) > .search-rail { padding-top: 1.6rem; }
+.core-search-caption { display: block; padding: 0 var(--pad-x); font-size: 1.05rem; font-weight: 650; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); text-align: center; }
+.core-search-recents { display: grid; gap: 1rem; margin-bottom: 1.6rem; }
+.core-search-recent-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; padding: 0 var(--pad-x); }
