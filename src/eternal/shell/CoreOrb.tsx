@@ -171,8 +171,8 @@ export function CoreOrb({ mood = "rest", lean, size, label, className = "", stil
       <g clipPath={`url(#${id}-tube-front)`}>{ring}</g>
     </g>
 
+    {/* The ring's gap round the world is cut by the masks, so the mark sits on any background. */}
     <g className="co-world">
-      <circle cx={WORLD.cx} cy={WORLD.cy} r={WORLD.gap} fill="#000000" />
       <circle cx={WORLD.cx} cy={WORLD.cy} r={WORLD.r} fill={`url(#${id}-world)`} />
     </g>
     <rect className="co-lean-line" x="108" y="241" width="40" height="5" rx="2.5" />
