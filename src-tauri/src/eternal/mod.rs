@@ -20,6 +20,10 @@ pub mod performance;
 pub mod mixer;
 pub mod tools;
 
+pub mod club;
+pub mod club_api;
+pub mod club_pages;
+
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
 
@@ -140,12 +144,25 @@ fn tools_installed(tools: Vec<String>) -> Vec<String> {
     tools.into_iter().take(16).filter(|tool| tools::installed(tool)).collect()
 }
 
+/// The Retro Games Club's picks, from its free API (read every 15 minutes at most, kept on disk).
+#[tauri::command]
+async fn club_feed(force: Option<bool>) -> club::Feed {
+    club::feed(force.unwrap_or(false)).await
+}
+
+/// The club's public pages (leaderboard, Hall of Fame, reviews, nominations, the member's own page), hourly at most.
+#[tauri::command]
+async fn club_site(name: Option<String>, force: Option<bool>) -> club::Site {
+    club::site(name, force.unwrap_or(false)).await
+}
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
             steam_wishlist, steam_store_open, itad_prices, secret_set, secret_status,
             romm_platforms, romm_download, romm_progress, romm_folder,
             direct_download_add, direct_download_jobs, direct_download_action,
-            performance_video_memory, mixer_apps, mixer_set, tool_open, tools_installed])
+            performance_video_memory, mixer_apps, mixer_set, tool_open, tools_installed,
+            club_feed, club_site])
         .build()
 }

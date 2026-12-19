@@ -8,6 +8,8 @@ import { useHints } from "../../components/Hints";
 import type { QuickDevice } from "../../components/QuickSettingsControls";
 import { AchievementsWidget } from "../achievements/AchievementsWidget";
 import { ClubWidget } from "../club/ClubWidget";
+import { openClubTab } from "../club/open";
+import { openAchievementsPage } from "../achievements/open";
 import { SoundPage, SoundPreview } from "./audio";
 import { CORE_WIDGET_TITLES, type CoreWidgetId } from "./ids";
 import { JarvisPage, JarvisPreview } from "./jarvis";
@@ -25,12 +27,12 @@ export function CoreWidgetPreview({ id, active, priority, expand, leave, device 
     case "sound": return <SoundPreview device={device} active={active} priority={priority} expand={expand} />;
     case "jarvis": return <JarvisPreview leave={leave} />;
     case "tools": return <ToolsPreview leave={leave} />;
-    case "club": return <ClubWidget active={active} expand={expand} />;
-    case "achievements": return <AchievementsWidget active={active} expand={expand} />;
+    case "club": return <ClubWidget active={active} expand={() => leave(() => openClubTab(), false)} />;
+    case "achievements": return <AchievementsWidget active={active} expand={() => leave(openAchievementsPage, false)} />;
   }
 }
 
-/** Club and Achievements open to their own widget, full size, until their pages land. */
+/** Club and Achievements open to their own widget, full size; A there goes on to the Club tab or the Achievements page. */
 function WidgetSheet({ id, back, priority, children }: { id: CoreWidgetId; back: () => void; priority: number; children: ReactNode }) {
   const present = useIsPresent();
   useInput((action) => action === "b" ? back() : action === "home" ? false : "silent", priority, present);
@@ -49,7 +51,7 @@ export function CoreWidgetPage({ id, back, leave, device, priority }: {
     case "sound": return <SoundPage device={device} back={back} priority={priority} />;
     case "jarvis": return <JarvisPage back={back} leave={leave} priority={priority} />;
     case "tools": return <ToolsPage back={back} leave={leave} priority={priority} />;
-    case "club": return <WidgetSheet id={id} back={back} priority={priority}><ClubWidget active expand={back} /></WidgetSheet>;
-    case "achievements": return <WidgetSheet id={id} back={back} priority={priority}><AchievementsWidget active expand={back} /></WidgetSheet>;
+    case "club": return <WidgetSheet id={id} back={back} priority={priority}><ClubWidget active expand={() => leave(() => openClubTab(), false)} /></WidgetSheet>;
+    case "achievements": return <WidgetSheet id={id} back={back} priority={priority}><AchievementsWidget active expand={() => leave(openAchievementsPage, false)} /></WidgetSheet>;
   }
 }

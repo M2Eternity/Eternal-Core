@@ -243,7 +243,8 @@ export interface Settings {
 
 export type HeroMode = "fit" | "full";
 export type ThemeMode = "dark" | "light";
-export type BuiltinTab = "home" | "tonight" | "apps" | "library" | "emulation" | "steam" | "gamepass" | "xboxstore" | "music" | "spotify" | "youtubeMusic" | "streaming" | "news" | "discord" | "settings";
+export type BuiltinTab = "home" | "tonight" | "apps" | "library" | "emulation" | "steam" | "gamepass" | "xboxstore" | "music" | "spotify" | "youtubeMusic" | "streaming" | "news" | "discord" | "settings"
+  | import("./eternal/tabs").EternalTab; // Core: Core's own tabs (Club)
 export type TabRuleKind = "title" | "source" | "installed" | "favorite" | "played" | "unplayed" | "tag" | "folder" | "minutes" | "size";
 export type TabRule = { kind: TabRuleKind; value?: string; exclude?: boolean };
 export type CustomTab = { id: string; name: string; hidden?: boolean; match: "all" | "any"; rules: TabRule[] };

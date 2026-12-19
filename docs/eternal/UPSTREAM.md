@@ -148,6 +148,13 @@ Added in 1.2.0 (the Control Center, "Core", item by item in its commit):
 - `src/aster.ts`: `widgetSettingsVersion` 3 and `visibleWidgets` show Core's widgets the way Aster's
   version 2 showed Discord (only to a player who still has every earlier widget; at the end of the order).
 
+Added in 1.2.0 (Club and achievements), each one line marked `Core:`:
+
+- `src/types.ts`: `EternalTab` joins `BuiltinTab` (Core's own tabs, src/eternal/tabs.ts).
+- `src/aster.ts`: `addEternalTabs(BUILTIN_TABS)` after the list, `placeNewEternalTabs(tabs, order)` in `tabOptions`.
+- `src/App.tsx`: the `CoreViews` import and `<CoreViews view active Host={OnDemandView} />` after the Discord view
+  (Core's tabs and the Achievements page, src/eternal/CoreViews.tsx).
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 

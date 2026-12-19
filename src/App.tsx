@@ -81,6 +81,7 @@ import { Library } from "./views/Library";
 import { Settings } from "./views/Settings";
 import { Setup } from "./views/Setup";
 import { Steam } from "./views/Steam";
+import { CoreViews } from "./eternal/CoreViews"; // Core: Core's own tabs and pages
 
 /** One minute, the shortest choice in Settings › Show the screensaver after (Andrea, 9 Dec). */
 const AMBIENT_AFTER = 60_000;
@@ -1531,6 +1532,7 @@ export function App() {
         {(selected, setWaiting) => <StreamingTab active={viewActive && selected} setHomeWaiting={setWaiting} />}
       </OnDemandView>
       <OnDemandView keepAlive selected={view === "discord"}>{(selected) => <DiscordTab active={viewActive && selected} />}</OnDemandView>
+      <CoreViews view={view} active={viewActive} Host={OnDemandView} />{/* Core: Core's own tabs and pages (src/eternal/CoreViews.tsx) */}
       <AnimatePresence>{!setup && detailsId && <Page key="details-page" />}</AnimatePresence>
       </div>
       </SuspendedSurface.Provider>

@@ -1,5 +1,7 @@
 import { SPOTIFY_HIDDEN } from "./eternal/services";
 import { CORE_WIDGETS } from "./eternal/controlCenter/ids"; // Core: Core's widgets
+
+import { addEternalTabs, placeNewEternalTabs } from "./eternal/tabs";
 import type { InterfaceMusicSettings } from "./interfaceMusic";
 import { api, isTauri } from "./api";
 import type { ServiceLinks } from "./serviceLinks";
@@ -28,6 +30,7 @@ export const BUILTIN_TABS: { id: BuiltinTab; label: string; icon: string; option
   { id: "news", label: "News", icon: "news" },
   { id: "settings", label: "Settings", icon: "settings", required: true },
 ];
+addEternalTabs(BUILTIN_TABS); // Core: Core's own tabs (src/eternal/tabs.ts), e.g. Club after Emulation
 
 export const DEFAULT_WIDGETS: WidgetId[] = ["activity", "weather", "news", "music", "audio", "apps", "notifications", "discord"];
 // Core: version 3 brings Core's widgets the way version 2 brought Discord: shown, at the end of the
@@ -98,6 +101,7 @@ export function tabOptions(settings: Settings | null, accounts: AccountsStatus |
     const [emulation] = tabs.splice(tabs.findIndex((tab) => tab.id === "emulation"), 1);
     tabs.splice(tabs.findIndex((tab) => tab.id === "library") + 1, 0, emulation);
   }
+  placeNewEternalTabs(tabs, order); // Core: a saved order from before a Core tab existed
   return tabs;
 }
 

@@ -26,6 +26,9 @@ export interface EternalSettings {
   asterMode?: boolean;
   /** Orbit: the focused tab opens into a pill with its name. Off = icons only. */
   showTabNames?: boolean;
+
+  /** Vonn's name in the Retro Games Club, as the club's pages show it (no sign-in): marks his row, rank and crowns. */
+  clubName?: string;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -44,6 +47,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   rommUrl: "",
   asterMode: false,
   showTabNames: true,
+
+  clubName: "",
 };
 
 export function eternalSettings(): Required<EternalSettings> {
