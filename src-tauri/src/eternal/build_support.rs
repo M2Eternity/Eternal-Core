@@ -9,6 +9,8 @@ tauri_build::try_build(
                 "steam_wishlist", "steam_store_open", "itad_prices", "secret_set", "secret_status",
                 "romm_platforms", "romm_download", "romm_progress", "romm_folder",
                 "direct_download_add", "direct_download_jobs", "direct_download_action",
+                "wiimote_enable", "wiimote_status", "steam_tools_state", "steam_remote_control_set", "steam_restart", "steam_blacklist_set",
+                "lossless_state", "lossless_toggle", "lossless_forget", "amd_driver_info", "amd_software_open",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
