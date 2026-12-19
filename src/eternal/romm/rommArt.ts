@@ -48,12 +48,12 @@ export function requestArt(games: { console: string; title: string }[], changed:
   }
   // One console after another, so the catalog's search index isn't rebuilt for every game.
   queue.sort((a, b) => a.console.localeCompare(b.console));
-  if (!running) void work();
+  if (!running && queue.length) void work();
 }
 
 async function work() {
   running = true;
-  let since = 0;
+  let since = 0, done = 0;
   while (queue.length) {
     const { console: platform, title } = queue.shift()!;
     const key = cacheKey(platform, title);
@@ -73,8 +73,10 @@ async function work() {
     }
     queued.delete(key);
     save();
-    if (++since >= 6 || !queue.length) { since = 0; listener?.(); }
+    done++;
+    if (++since >= 6 && queue.length) { since = 0; listener?.(); }
   }
   running = false;
-  listener?.();
+  // The tiles redraw with what arrived (never when nothing did, so this can't loop with publish()).
+  if (done) listener?.();
 }

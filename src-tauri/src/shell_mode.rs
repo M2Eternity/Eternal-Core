@@ -158,7 +158,9 @@ mod native {
         let exe = exe().ok_or("Aster's program path is unavailable")?;
         let current = registered_value().map_err(|error| error.to_string())?;
         if enabled {
-            if current.as_deref().is_some_and(|value| !is_ours(value, &exe)) && current.as_deref() != Some("explorer.exe") {
+            // Core: Aster's own line (or an older Core's) is Core's predecessor, replaced here (src/eternal/shell_takeover.rs).
+            if current.as_deref().is_some_and(|value| !is_ours(value, &exe) && !crate::eternal::shell_takeover::is_predecessor(value))
+                && current.as_deref() != Some("explorer.exe") {
                 return Err("Another program is set as this account's Windows shell".into());
             }
             write(Some(&command_for(&exe)))?;

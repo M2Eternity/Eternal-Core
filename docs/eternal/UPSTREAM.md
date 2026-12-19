@@ -178,6 +178,23 @@ Added in 1.2.0 (Stremio and RomM), each marked `Core:`:
 - `src/views/Details.tsx`: `rommPageActions` at the top of `actionsFor` and `useRommInstall` beside `install`.
 - `src/components/LibraryViewPanel.tsx`: `useCoreRommViewRows` adds "Games on your RomM server" under Show.
 
+Added in 1.3.0 (RomM, Settings, controllers), each a line or two marked `Core:`:
+
+- `src-tauri/src/emulators.rs`: `#[path = "eternal/romm_target.rs"] pub(crate) mod core_romm;` (a child module, so
+  RomM downloads can ask the library refresh's own private matching where a console's game belongs). If upstream
+  renames `emulation_refresh_bindings`, `preferred_refresh_binding`, `refresh_path_allowed` or `Profile`'s fields,
+  fix src-tauri/src/eternal/romm_target.rs to match.
+- `src-tauri/src/shell_mode.rs`: `register()` also replaces Aster's own Gaming Mode line (`is_predecessor`,
+  src-tauri/src/eternal/shell_takeover.rs).
+- `src/store.ts`: `export` on `refreshLibrary` (RomM refreshes the library quietly).
+- `src/views/Settings.tsx`: `SettingChoices` takes `selectedOptions`, `display` and `keepOpen` (Aster's PanelChoice
+  pattern), passed to `PreferenceDropdown`; `selectChoice` keeps a `keepOpen` drop-down open.
+- `src/components/SetupExtras.tsx`: the Spotify card is left out of the Music step (`SPOTIFY_HIDDEN`).
+- `src/input.ts`: `setCoreRemap` / `coreButton` (per-controller remapping, src/eternal/devices/remap.ts) in
+  `activeActions`' button loop; `NativePad` in the padProfiles import.
+- `src/padProfiles.ts`: `"core-steam-controller"` in `PadModel`.
+- `src/components/Glyph.tsx`: `coreSteamGlyph(...)` first in `GlyphMark` (Steam-style prompts, src/eternal/devices/steamGlyph.tsx).
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 

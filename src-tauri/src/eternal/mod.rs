@@ -30,6 +30,7 @@ pub mod wiimote;
 pub mod steam_tools;
 pub mod lossless;
 pub mod amd_driver;
+pub mod shell_takeover;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
