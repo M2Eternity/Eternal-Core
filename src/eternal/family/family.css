@@ -1,0 +1,26 @@
+/* Family highlight (version B): a calm store-colour edge inside every game tile, max(3px, 0.22rem).
+   The crimson focus ring is Aster's box-shadow around .cover-frame and the white line is theme.css's
+   .cover-frame::before (z-index 3), so both sit on top of the edge. */
+.cover[data-core-family="steam"] { --core-family: #3F7CC0; }
+.cover[data-core-family="xbox"] { --core-family: #5DA35D; }
+.cover[data-core-family="epic"] { --core-family: #E3E5E8; }
+.cover[data-core-family="gog"] { --core-family: #9469C9; }
+.cover[data-core-family="ubisoft"] { --core-family: #C9B04F; }
+.cover[data-core-family="amazon"] { --core-family: #D9933F; }
+.cover[data-core-family="ea"] { --core-family: #C97BB0; }
+.cover[data-core-family="battlenet"] { --core-family: #8FA8E0; }
+.cover[data-core-family="itch"] { --core-family: #A3C25A; }
+.cover[data-core-family="local"] { --core-family: #7E858F; }
+
+.core-family-edge {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  box-shadow: inset 0 0 0 max(3px, .22rem) var(--core-family, transparent);
+  pointer-events: none;
+}
+
+/* The store icon on tiles is removed; the Game Pass pill (it says Game Pass, not the store) stays. */
+.cover-store:not(.is-pass) { display: none; }

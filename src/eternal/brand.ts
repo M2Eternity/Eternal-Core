@@ -14,8 +14,10 @@ const WORD = /\bAster\b(?!\.\w)/g;
 const ELIDED_DE = /\bd[’']Aster\b/g;
 const ELIDED_LE = /\bl[’']Aster\b/g;
 
-/** Core's own names in English text: Aster's navigation menu is Orbit, the For you tab is Jarvis (19 Dec 2026). */
-const RENAMED: Record<string, string> = { "For you": "Jarvis" };
+/** Core's own names in English text (Vonn, 19 Dec 2026): Aster's navigation menu is Orbit, the For you
+ *  tab is Jarvis, "Game options" is "Options". Only the English text changes: a translated string
+ *  (text differs from its key) keeps its translation. */
+const RENAMED: Record<string, string> = { "For you": "Jarvis", "Game options": "Options" };
 const ORBIT = /\b(?:the navigation menu|Navigation menu|navigation menu)\b/g;
 
 export function coreBrand(key: string, text: string): string {

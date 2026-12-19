@@ -122,6 +122,17 @@ Added in 1.2.0 for the shell (Core marks, the living orb, Orbit, Activities), ea
   conflict keep ours; `aster-logo.png` and `source.svg` stay upstream's, Aster mode uses the logo).
 - `scripts/eternal/brand_setup.py` also swaps Window.xaml's art at build time (stops the build if it changed shape).
 
+Added in 1.2.0 (Jarvis tab, Library, Search, tiles), each marked `Core:`:
+
+- `src/App.tsx`: the For You tab's lazy import points at `src/eternal/jarvis/JarvisTab.tsx`, Core's copy of
+  `src/views/Tonight.tsx`. **When upstream changes Tonight.tsx (or tonight.css), port the change to
+  JarvisTab.tsx by hand**; the recommendation logic itself (`src/tonight.ts`) is still Aster's and merges as usual.
+- `src/components/Cover.tsx`: `data-core-family` on the tile and the `core-family-edge` span (family highlight).
+- `src/views/Library.tsx`: `coreLibraryCollections(...)` (Steam, Installed, Favorites, Other stores), the
+  store filter's state, LT/RT, its hint and `<CoreStoreFilter>` in the head.
+- `src/components/Search.tsx`: recently played and recent searches when nothing is typed, the "recent"
+  zone, genre and HowLongToBeat matches, `rememberSearch(...)`.
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 

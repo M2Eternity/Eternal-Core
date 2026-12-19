@@ -13,6 +13,7 @@ import { Cover } from "./Cover";
 import { AsterSearchField } from "./AsterSearchField";
 import { useHints } from "./Hints";
 import { InlineKeyboard } from "./InlineKeyboard";
+import { CoreRecentlyPlayedCaption, CoreSearchRecents, coreSearchMatch, recentlyPlayed, recentSearches, rememberSearch, useHltbForLengthSearch } from "../eternal/search";
 
 // Resolve the action for this copy, never by title across stores. Library games are
 // owned unless the account says otherwise. Membership only covers the current catalog.
@@ -36,7 +37,7 @@ export function Search() {
   const xboxOwned = useStore((s) => s.xboxOwned);
   const gamePass = useStore((s) => !!s.settings?.gamePass);
   const [query, setQuery] = useState("");
-  const [zone, setZone] = useState<"keys" | "results">("keys");
+  const [zone, setZone] = useState<"keys" | "results" | "recent">("keys"); // Core: "recent", the recent searches row
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const surface = useScreenEntry<HTMLDivElement>(open ? "search" : null);
@@ -69,9 +70,10 @@ export function Search() {
     };
   }, [query, open]);
 
+  const hltbTick = useHltbForLengthSearch(query, games, open); // Core: lengths need HowLongToBeat's times
   const results = useMemo(() => {
-    if (!query.trim()) return [];
-    const own = games.filter((g) => !g.hidden && matches(g, query));
+    if (!query.trim()) return recentlyPlayed(games); // Core: recently played games before anything is typed
+    const own = games.filter((g) => !g.hidden && (matches(g, query) || coreSearchMatch(g, query))); // Core: genres, lengths
     const listed = gamePassGames(games, catalog);
     const pass = listed.filter((g) => isCatalog(g) && matches(g, query));
     const seen = new Set([...own, ...pass].map((g) => g.id));
@@ -87,7 +89,7 @@ export function Search() {
       const squareCover = squares.get(g.id);
       return squareCover && !g.art.squareCover?.length ? { ...g, art: { ...g.art, squareCover } } : g;
     });
-  }, [games, catalog, query, hits]);
+  }, [games, catalog, query, hits, hltbTick]);
   const i = Math.min(index, Math.max(0, results.length - 1));
   useScrollFocus(rail, `${zone}${i}`, { axis: "x", align: "center" });
 
@@ -115,6 +117,7 @@ export function Search() {
   const close = () => useStore.setState({ overlay: null });
   const goToResults = () => {
     if (!results.length) return false;
+    rememberSearch(query); // Core: recent searches
     input.current?.blur();
     setZone("results");
     return true;
@@ -134,9 +137,10 @@ export function Search() {
         case "down":
           return setZone("keys");
         case "up":
-          return "edge";
+          return !query.trim() && recentSearches().length ? setZone("recent") : "edge"; // Core: up to the recent searches
         case "a":
           if (!g) return "silent";
+          rememberSearch(query); // Core: recent searches
           if (isGame(g)) return openGameDetails(g);
           close();
           void launch(g);
@@ -167,6 +171,7 @@ export function Search() {
     openGameMenu(g);
   });
   const resultClick = useHandler((g: Game) => {
+    rememberSearch(query); // Core: recent searches
     if (isGame(g)) return openGameDetails(g);
     close();
     void launch(g);
@@ -180,6 +185,10 @@ export function Search() {
         onChange={(event) => { setQuery(event.target.value); setZone("keys"); }}
         onFocus={() => setZone("keys")} submit={goToResults} submitLabel={t("Search")} />
       <div className={`search-results ${zone === "results" ? "is-active" : ""}`}>
+        {/* Core: recent searches and recently played when nothing is typed (src/eternal/search.tsx) */}
+        {!query.trim() && <CoreSearchRecents active={open && zone === "recent"} open={open} onClose={close}
+          onPick={(text) => { setQuery(text); setZone("keys"); }} onDown={() => setZone(results.length ? "results" : "keys")} />}
+        {!query.trim() && results.length > 0 && <CoreRecentlyPlayedCaption />}
         {results.length === 0 ? (
           query.trim() && (searching
             ? <div className="search-empty"><AsterSearching caption={t("Searching the stores…")} /></div>

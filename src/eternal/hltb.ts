@@ -24,6 +24,11 @@ function cached(key: string): HltbTimes | null | undefined {
   return undefined;
 }
 
+/** What the cache already knows, without asking: times, null for "HowLongToBeat has none", undefined for unknown. */
+export function hltbCached(game: Game): HltbTimes | null | undefined {
+  return cached(keyOf(game));
+}
+
 export function hltbFor(game: Game): Promise<HltbTimes | null> {
   const key = keyOf(game);
   const known = cached(key);
