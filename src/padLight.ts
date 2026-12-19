@@ -55,8 +55,12 @@ function readTurning() {
 }
 if (isTauri && typeof window !== "undefined") window.setInterval(readTurning, 120);
 
+// Core: Settings › Controllers can give the light bar a colour of its own, a brightness, or turn it off.
+let coreLight = (color: string) => color;
+export function setCorePadLight(filter: (color: string) => string) { coreLight = filter; sent = ""; push(); }
+
 function push() {
-  const color = padLightHex(preview || turning || base) ?? "";
+  const color = coreLight(padLightHex(preview || turning || base) ?? ""); // Core: light bar setting
   if (!isTauri || color === sent || !color) return;
   sent = color;
   void import("@tauri-apps/api/core").then(({ invoke }) => invoke("pad_light", { color })).catch(() => { sent = ""; });

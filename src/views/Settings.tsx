@@ -1,5 +1,6 @@
 import { coreSettingsRows } from "../eternal/settingsRows";
 import { CoreSettings } from "../eternal/CoreSettings";
+import { useCoreDevices } from "../eternal/devices/controllers";
 import { useSurfaceSuspended } from "../surface";
 import { useWidgetAvailability } from "../widgetAvailability";
 import { previewPadLight } from "../padLight";
@@ -141,6 +142,7 @@ const CATEGORIES = [
   ["library", "Library", "library"],
   ["accounts", "Accounts", "accounts"],
   ["gaming", "Gaming Mode", "gaming"],
+  ["controllers", "Controllers", "gamepad"], // Core: Settings › Controllers (src/eternal/devices)
   ["center", "Control Center", "center"],
   ["emulation", "Emulation", "gamepad"],
   ["artwork", "Artwork", "photo"],
@@ -380,6 +382,7 @@ export function Settings({ active }: { active: boolean }) {
   };
   // Request 104: the controllers connected now, at the top of System.
   const devices = useConnectedControllers(active && category === "system");
+  const coreDevices = useCoreDevices(active, category); // Core: Controllers, Steam and Radeon rows (src/eternal/devices)
   const [unpairing, setUnpairing] = useState<ConnectedController | null>(null);
   // Batches with a scope choice ask it when opened from their Settings row.
   // reopened from a running or finished batch, they show it as it is.
@@ -1028,6 +1031,7 @@ export function Settings({ active }: { active: boolean }) {
       { kind: "button", id: "gaming-startup-apps", label: t("Processes to start in Gaming Mode"), value: String(prefs?.gamingStartupProcesses?.length ?? 0),
         run: () => setFlow("gamingStartupProcesses") },
     ],
+    controllers: [], // Core: rows from coreSettingsRows (src/eternal/devices/controllers.tsx)
     system: [
       { kind: "group", label: t("Devices") },
       ...(devices.controllers ?? []).map((controller): Row => ({ kind: "button", id: `device-${controller.id}`,
@@ -1335,7 +1339,7 @@ export function Settings({ active }: { active: boolean }) {
           illustration={contextItem.id === "xbox-game-bar" ? <SettingsServiceIcon service="xbox" /> : undefined}
           choice={activeChoices?.options.find(option => option.id === choiceFocus)?.label}
           showCounts={prefs?.showCollectionCounts !== false}
-          after={contextItem.id in CAPTION_PREVIEW ? <StremioCaptionPreview prefs={previewCaptions} /> : undefined} />}
+          after={contextItem.id in CAPTION_PREVIEW ? <StremioCaptionPreview prefs={previewCaptions} /> : coreDevices.context} />}
       </div>
       <AnimatePresence onExitComplete={() => requestAnimationFrame(() => {
         const row = list.current?.querySelector<HTMLButtonElement>("button.setting.is-focused");

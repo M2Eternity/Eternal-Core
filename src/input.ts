@@ -204,6 +204,8 @@ setCueHook((name) => {
 });
 
 export function dispatch(action: Action, repeat = false, origin: InputOrigin = "interface", phase?: PadPhase, key?: string, viewPadId?: number) {
+  // Core: A and B swapped on a Nintendo pad when Settings › Controllers asks for it.
+  if (coreNintendoSwap && origin !== "interface" && (action === "a" || action === "b") && padOwnership.owner?.profile.family === "nintendo") action = action === "a" ? "b" : "a";
   markActivity();
   const woken = wake();
   if (action === "home") {
@@ -284,9 +286,18 @@ export function usePadFamily() {
   return useSyncExternalStore(subscribeDevice, () => padProfile.family);
 }
 
+// Core: Settings › Controllers can show one style of button prompts and swap A/B on Nintendo pads (src/eternal/devices).
+let corePromptProfile = (profile: PadProfile) => profile;
+let coreNintendoSwap = false;
+export function setCorePadPreferences(prompts: (profile: PadProfile) => PadProfile, nintendoSwap: boolean) {
+  corePromptProfile = prompts;
+  coreNintendoSwap = nintendoSwap;
+  updatePadOwnership(padOwnership);
+}
+
 function updatePadOwnership(next: PadOwnership) {
   padOwnership = next;
-  const profile = next.owner?.profile ?? genericPad;
+  const profile = corePromptProfile(next.owner?.profile ?? genericPad); // Core: prompts setting
   if (profile.family === padProfile.family && profile.model === padProfile.model && profile.home === padProfile.home) return;
   padProfile = profile;
   for (const notify of deviceListeners) notify();

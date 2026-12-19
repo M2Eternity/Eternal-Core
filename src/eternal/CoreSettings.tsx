@@ -8,6 +8,7 @@ import { TextPrompt } from "../components/TextPrompt";
 import { refreshCoreSecrets, saveCoreSecret, type CoreSecret } from "./coreApi";
 import { refreshRommPlatforms } from "./romm";
 import { eternalSettings, setEternal } from "./settings";
+import { CoreDeviceFlow } from "./devices/controllers";
 
 export const CORE_FLOWS = ["core:itad-key", "core:romm-url", "core:romm-username", "core:romm-password"] as const;
 type CoreFlow = typeof CORE_FLOWS[number];
@@ -19,6 +20,7 @@ const SECRET_OF: Partial<Record<CoreFlow, CoreSecret>> = {
 export function CoreSettings({ category, flow, active, onClose }: { category: string; flow: string | null; active: boolean; onClose: () => void }) {
   useEffect(() => { if (active) void refreshCoreSecrets(); }, [active]);
   useEffect(() => { if (active && category === "emulation") void refreshCoreSecrets().then(refreshRommPlatforms); }, [active, category]);
+  if (flow?.startsWith("core:devices:")) return <CoreDeviceFlow flow={flow} onClose={onClose} />;
   if (!flow || !(CORE_FLOWS as readonly string[]).includes(flow)) return null;
   const current = flow as CoreFlow;
   const secret = SECRET_OF[current];

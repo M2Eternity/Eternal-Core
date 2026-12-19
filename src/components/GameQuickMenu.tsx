@@ -29,6 +29,7 @@ import { Img } from "./Img";
 import { InlineKeyboard } from "./InlineKeyboard";
 import { SetupScroll } from "./SetupScroll";
 import "./game-quick-menu.css";
+import { useLosslessProperty } from "../eternal/lossless/lossless"; // Core: Lossless Scaling per game
 
 type Page = "menu" | "properties" | "metadata" | "artwork" | "association" | "curtain" | "theme" | "enhancements" | "emulator";
 type Item = { id: string; label?: string; icon?: ReactNode; checked?: boolean; busy?: boolean; note?: string; run: () => void };
@@ -73,6 +74,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const current = libraryGame ?? game;
   const appMenu = current.kind === "app";
   const prefs = useStore((state) => state.settings?.aster);
+  const coreLossless = useLosslessProperty(current, !!libraryGame && !appMenu && !current.site); // Core: Lossless Scaling
   const [page, setPage] = useState<Page>("menu");
   const [removalOpen, setRemovalOpen] = useState(false);
   const removed = useRef(false);
@@ -377,6 +379,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
       label: t("Turn off Aster's compositor"), icon: glyph.compositor, checked: compositorOff,
       note: t("If the game has an anti-cheat system or compatibility problems, turn this option on."),
       run: () => { if (!saving) void toggleCompositor(); } }] : []),
+    ...coreLossless, // Core: src/eternal/lossless
     ...(launchAvailable?.id === current.id && launchAvailable.available
       ? [{ id: "property-launch-options", run: () => setLaunchKeyboard(true) }] : []),
   ];

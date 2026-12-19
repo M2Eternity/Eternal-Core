@@ -6,6 +6,7 @@ import { useServiceLinks } from "../serviceLinks";
 import { eternalSettings, setEternal, type EternalSettings } from "./settings";
 import { useCoreSecrets } from "./coreApi";
 import { downloadRommPlatform, useRomm } from "./romm";
+import { coreDeviceRows } from "./devices/controllers";
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -88,13 +89,9 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     out = [...out.slice(0, index), ...(add as unknown as R[]), ...out.slice(index)];
   };
   if (category === "appearance") insert("dim-uninstalled", appearanceRows());
-  if (category === "appearance") {
-    const prefs = eternalSettings();
-    out = [...out, ...([{ kind: "group", label: t("Steam Controller") },
-      { kind: "toggle", id: "core-steam-controller", label: t("Start Steam for the Steam Controller"),
-        detail: t("The Steam Controller works through Steam. When one connects and Steam is closed, Core starts Steam in the background."),
-        value: prefs.steamControllerStartsSteam, set: (steamControllerStartsSteam) => void setEternal({ steamControllerStartsSteam }) }] satisfies CoreRow[] as unknown as R[])];
-  }
+  // Settings › Controllers, Steam's switch in Gaming Mode and the Radeon driver in Video (src/eternal/devices).
+  // The Steam Controller switch moved from General to Controllers in 1.2.0.
+  if (category === "controllers" || category === "gaming" || category === "video") out = [...out, ...(coreDeviceRows(category, setFlow) as unknown as R[])];
   if (category === "emulation") out = [...out, ...(rommRows(setFlow) as unknown as R[])];
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");
