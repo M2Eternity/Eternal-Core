@@ -88,7 +88,8 @@ const LocalMusicTab = lazy(() => import("./views/LocalMusicBigPicture").then((mo
 const SpotifyTab = lazy(() => import("./views/MediaTab").then((module) => ({ default: module.SpotifyTab })));
 const YouTubeMusicTab = lazy(() => import("./views/YouTubeMusicTab").then((module) => ({ default: module.YouTubeMusicTab })));
 const StreamingTab = lazy(() => import("./views/StreamingTab").then((module) => ({ default: module.StreamingTab })));
-const TonightTab = lazy(() => import("./views/Tonight").then((module) => ({ default: module.Tonight })));
+// Core: the For You tab is the Jarvis tab, Core's copy of Tonight.tsx (src/eternal/jarvis/JarvisTab.tsx).
+const TonightTab = lazy(() => import("./eternal/jarvis/JarvisTab").then((module) => ({ default: module.JarvisTab })));
 const DiscordTab = lazy(() => import("./views/DiscordTab").then((module) => ({ default: module.DiscordTab })));
 const MusicStageHost = lazy(() => import("./components/MusicStageHost").then((module) => ({ default: module.MusicStageHost })));
 

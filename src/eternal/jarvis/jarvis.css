@@ -1,0 +1,22 @@
+/* The Jarvis tab (JarvisTab.tsx): Aster's For You page (views/tonight.css) with Jarvis's cyan, the only cyan
+   in Core, on what is his: the bubble's hairline and tail, and his core. */
+:root { --core-jarvis-cyan: #3FD0E0; }
+
+/* The bubble comes out of Jarvis's core: Aster's bubble, edged in a quiet cyan instead of a grey hairline. */
+.core-jarvis .tonight-bubble.core-jarvis-bubble {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--core-jarvis-cyan) 38%, transparent), var(--ui-elev-1);
+}
+.core-jarvis .tonight-bubble.core-jarvis-bubble::before {
+  box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--core-jarvis-cyan) 38%, transparent);
+}
+
+/* Jarvis's core, wherever it is drawn (marks.tsx). */
+.core-jarvis-core { display: block; flex: none; overflow: visible; }
+.core-jarvis-core.is-speaking { filter: drop-shadow(0 0 .35rem color-mix(in srgb, var(--core-jarvis-cyan) 55%, transparent)); }
+
+/* Surprise me: Aster's library card at rest, the covers of the reveal, then the game it lands on. */
+.core-surprise-card .library-card-inner svg { fill: none; }
+.core-surprise-slot[data-stage="shuffling"] .cover-img { transition: none; }
+/* Play and Pick again under the landed game, as Home's hero puts its buttons. */
+.core-jarvis .core-surprise-actions { margin-top: 2rem; }
+.core-jarvis .tonight-pick .hero-title h1 { margin: 0; }
