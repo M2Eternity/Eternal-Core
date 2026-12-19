@@ -1,4 +1,5 @@
 import { isTauri } from "./api";
+import { coreDirectAction, coreDirectAdd, coreDirectJobs, isCoreDirect } from "./eternal/directDownload";
 import { stremioMock } from "./stremioMockGate";
 import { useServiceLinks } from "./serviceLinks";
 import { notify } from "./notifications";
@@ -136,6 +137,8 @@ export type CinemaDownloadRequest = {
   mediaId?: string;
   videoId?: string;
   media?: CinemaDownloadMedia;
+  /** Core: a direct or debrid link, downloaded by Core (src/eternal/directDownload.ts). */
+  url?: string;
 };
 export type CinemaDownload = {
   id: string;
@@ -183,7 +186,7 @@ let jobsRevision = 0;
 export async function cinemaDownloadJobs(): Promise<CinemaDownload[]> {
   if (!cinemaDownloadsAvailable) return [];
   const revision = ++jobsRevision;
-  const jobs = await cinemaInvoke<CinemaDownload[]>("cinema_torrent_jobs");
+  const jobs = [...await cinemaInvoke<CinemaDownload[]>("cinema_torrent_jobs"), ...await coreDirectJobs()]; // Core: direct/debrid downloads
   if (revision === jobsRevision) {
     const cinemaOffline = jobs.some(job => job.status === "complete" && !job.transient);
     if (cinemaOffline !== useServiceLinks.getState().cinemaOffline) useServiceLinks.setState({ cinemaOffline });
@@ -263,9 +266,9 @@ export function watchCinemaDownloadActivity() {
   };
 }
 export const addCinemaDownload = (request: CinemaDownloadRequest) =>
-  cinemaInvoke<CinemaDownload>("cinema_torrent_enqueue", { request }).finally(() => void refreshCinemaDownloadActivity());
+  (request.url && !request.transient ? coreDirectAdd(request) : cinemaInvoke<CinemaDownload>("cinema_torrent_enqueue", { request })).finally(() => void refreshCinemaDownloadActivity()); // Core: direct links
 export const actCinemaDownload = (id: string, action: "pause" | "resume" | "remove" | "delete" | "cancel") =>
-  cinemaInvoke<void>("cinema_torrent_action", { id, action }).finally(() => void refreshCinemaDownloadActivity());
+  (isCoreDirect(id) ? coreDirectAction(id, action) : cinemaInvoke<void>("cinema_torrent_action", { id, action })).finally(() => void refreshCinemaDownloadActivity()); // Core: direct links
 export const relocateCinemaDownloads = (folder: string) => cinemaInvoke<string>("cinema_torrent_relocate", { folder });
 
 declare module "./types" {

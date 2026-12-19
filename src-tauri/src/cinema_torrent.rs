@@ -207,6 +207,7 @@ impl CinemaDownloads {
     }
 
     pub fn completed_media(&self, id: &str) -> Option<(PathBuf, &'static str)> {
+        if let Some(found) = crate::eternal::direct_download::completed_media(id) { return Some(found); } // Core: direct/debrid downloads
         let record = self.queue().jobs.iter()
             .find(|job| job.summary.id == id && job.summary.status == Status::Complete)?.clone();
         let output = safe_output(&record).ok()?;

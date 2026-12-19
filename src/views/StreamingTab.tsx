@@ -1,4 +1,5 @@
 import { AsterLoader } from "../components/AsterLoader";
+import { directLink } from "../eternal/directDownload";
 import { activityOrigin, rememberActivityOrigin, type ActivityOrigin } from "../activityFlights";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -1087,6 +1088,14 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         episode: episode && episodeNumber(episode), episodeTitle: episode?.title, thumbnail: episode?.thumbnail },
     };
   };
+  // Core: a direct or debrid link, downloaded by Core with the same details (src/eternal/directDownload.ts).
+  const directRequest = (stream: Stream): CinemaDownloadRequest | null => {
+    const url = directLink(stream);
+    const base = url && current ? torrentRequest({ ...stream, infoHash: "0".repeat(40), url: undefined }) : null;
+    if (!url || !base) return null;
+    const { infoHash: _hash, magnet: _magnet, fileIdx: _file, trackers: _trackers, ...rest } = base;
+    return { ...rest, url };
+  };
   const queue = (data: CinemaDownloadRequest, folder: string, origin?: ActivityOrigin) => {
     void addCinemaDownload({ ...data, folder }).then((job) => {
       if (origin && job.status === "queued" && !flightDownloads.current.has(job.id) && !jobs.some((entry) => entry.id === job.id)) {
@@ -1170,7 +1179,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
 
   function download(stream: Stream, origin: ActivityOrigin | undefined) {
     if (!cinemaDownloadsAvailable || savingDestination.current) return;
-    const data = torrentRequest(stream);
+    const data = torrentRequest(stream) ?? directRequest(stream); // Core: direct and debrid links too
     if (!data) return;
     if (downloadFolder) queue(data, downloadFolder, origin);
     else { pendingActivityOrigin.current = origin; setPending(data); setFolderPicker("download"); }
@@ -1874,7 +1883,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       {sourceNames.map((name) => button(`source:${name}`, name, () => setProvider(name), name === activeProvider))}
     </div>}
     <div className="cinema-list">{visibleStreams.map((stream, index) => {
-      const downloadAllowed = supportedTorrent(stream);
+      const downloadAllowed = supportedTorrent(stream) || (cinemaDownloadsAvailable && !!directLink(stream)); // Core: direct links
       const playable = isPlayable(stream);
       const id = "stream:" + (sourceId ?? "") + ":" + activeProvider + ":" + index;
       const watchId = id + ":watch";

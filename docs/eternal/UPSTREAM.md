@@ -33,6 +33,7 @@ Upstream tags are fetched into `refs/upstream-tags/*` and never become tags in t
 | Core | Aster |
 |---|---|
 | 1.0.0 (Mark 1) | 1.0.0 |
+| 1.1.0 | 1.0.0 |
 
 ## Resolving conflicts locally
 
@@ -71,6 +72,35 @@ Our edits to upstream files are kept to single lines. These are the only places 
 - `src-tauri/src/aster_update.rs`: `REPOSITORY` points at `crate::eternal::UPDATE_REPOSITORY`.
 - `src-tauri/setup/Setup.cs`: the registry key the installer reads its previous folder from.
 - `src-tauri/setup/Build.ps1`: the product name it expects in the MSI.
+
+Added in 1.1.0, each a line or two, most marked `Core:` (search for it when resolving):
+
+- `src/i18n.ts`: `coreBrand(...)` around the translated text in `t()` and `tIn()` (Aster → Core).
+- `index.html` title; `src-tauri/src/external_stores.rs` (GOG window title); `src-tauri/src/guide.rs`
+  (a log name); `src/components/WindowDashboard.tsx` (Home title); `src/components/HomeIntro.tsx`
+  (fallback accent).
+- `src/views/Home.tsx`: Home info switches around each hero figure, plus `<HltbStat>`.
+- `src/views/Details.tsx`: `<HltbStats>`, `<StorePrices>`, and Buy/Wishlist through `openSteamStorePage`.
+- `src/views/Settings.tsx`: `coreSettingsRows(...)` around the section's rows, `<CoreSettings>` beside
+  the flows, and the YouTube Music flow joining Spotify's.
+- `src/aster.ts`: `SPOTIFY_HIDDEN` in the availability check.
+- `src/types.ts`: `eternal?` in `AsterSettings`.
+- `src/components/Cover.tsx`: no dimming for store tiles, Owned and coming-soon badges.
+- `src/components/Background.tsx`: `<CoreStarfield />` as the first child of `.bg`.
+- `src/views/Browse.tsx`: coming-soon date on the focus line.
+- `src/views/Library.tsx`: `coreLibraryOrder(...)` (Steam first).
+- `src/views/Steam.tsx`: the Wishlist tab.
+- `src/views/DiscordTab.tsx`, `src/discord.ts`, `src-tauri/src/discord_api.js`: Discord fixes
+  (also offered to Aster, see FOR-ASTER.md).
+- `src/views/StreamingTab.tsx`: Download for direct links (`directRequest`, `directLink`).
+- `src/cinemaState.ts`: direct downloads merged into the job list and routed in add/act; `url?` on
+  `CinemaDownloadRequest`.
+- `src-tauri/src/cinema_torrent.rs`: `completed_media` asks Core's direct downloads first.
+- `src-tauri/src/steam_store.rs`: `include_release` in the item request, the release date and
+  `coming:` tag in `game_of`, and `games_of` made `pub(crate)` for the wishlist.
+- `src-tauri/build.rs`: includes `src/eternal/build_support.rs` instead of `tauri_build::build()`
+  (registers the `eternal` plugin's commands).
+- `src-tauri/Cargo.toml`: the `Win32_Security_Credentials` feature of windows-sys (Core's secrets).
 
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.

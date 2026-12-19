@@ -1,0 +1,69 @@
+# Publishes a Core release: builds Core-Setup.exe from eternal (the Build workflow), then creates the
+# GitHub release vX.Y.Z with it and the notes in docs/eternal/releases/X.Y.Z.md. Core's in-app updater
+# reads the latest release from this repo and installs its *Setup*.exe.
+# Runs only by hand (Actions > Release > Run workflow), once Vonn says a toured build can go out.
+# The release creates its tag; never push tags by hand.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, as in package.json (for example 1.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the version and the notes
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must look like 1.2.3"; exit 1; }
+          [ "$GITHUB_REF_NAME" = "eternal" ] || { echo "::error::Release from the eternal branch"; exit 1; }
+          actual=$(node -p "require('./package.json').version")
+          [ "$actual" = "$VERSION" ] || { echo "::error::package.json says $actual, not $VERSION"; exit 1; }
+          [ -s "docs/eternal/releases/$VERSION.md" ] || { echo "::error::Missing docs/eternal/releases/$VERSION.md"; exit 1; }
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::v$VERSION already exists"; exit 1; fi
+        shell: bash
+
+  build:
+    needs: check
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/build-check.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: Core-${{ github.sha }}
+          path: out
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          test -f out/Core-Setup.exe
+          gh release create "v$VERSION" out/Core-Setup.exe \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Core $VERSION" --notes-file "docs/eternal/releases/$VERSION.md"
