@@ -4,6 +4,8 @@ import { MONOGRAM_PATH, WORDMARK_BOX, WORDMARK_PATH } from "../brandMark";
 import { eyeSound } from "../sound";
 import { AsterEye, type EyeLook, type EyeMood } from "./AsterEye";
 import "./aster-intro.css";
+import { CoreIntro } from "../eternal/shell/eye"; // Core: Boot and wake, then CORE
+import { useCoreMarks } from "../eternal/shell/marks";
 
 /**
  * Opening of Aster. The startup animation uses the illuminated drawing of the monogram.
@@ -35,7 +37,12 @@ const SOUNDS: Record<IntroVariant, [at: number, cue: Cue][]> = {
   glance: [[220, "open"], [650, "glance"], [1050, "glance"], [1400, "surprised"], [1750, "happy"], [1950, "letters"]],
 };
 
-export function AsterIntro({ variant, label, silent = false, diving = false }: {
+// Core: Core's boot unless Aster mode is on.
+export function AsterIntro(props: Parameters<typeof AsterIntroAster>[0]) {
+  return useCoreMarks() ? <CoreIntro {...props} /> : <AsterIntroAster {...props} />;
+}
+
+function AsterIntroAster({ variant, label, silent = false, diving = false }: {
   variant: IntroVariant;
   label?: string;
   silent?: boolean;

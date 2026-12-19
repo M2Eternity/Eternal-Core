@@ -49,6 +49,9 @@ The data folder and the two named mutexes
 upstream, so Core replaces Aster on a PC rather than sitting beside it: uninstall Aster (keep its
 data) before installing Core, and Core picks up the same settings.
 
-In-app text still says Aster in places (settings, window titles of sign-in pages, the animated
-«aster» wordmark and its eye). The wordmark swap to CORE comes with the living Core orb, which
-replaces the eye animation.
+In-app text still says Aster in a few places (credits, window titles of sign-in pages). Since 1.2.0
+the living Core orb replaces Aster's eye everywhere it was drawn, CORE replaces the animated «aster»
+wordmark, and the Core logo replaces the «a» at the top left (src/eternal/shell/). Settings › General ›
+Aster mode brings Aster's marks and look back (`useCoreMarks()` / `coreMarksOn()` in shell/marks.ts).
+Not yet swapped: the setup guide's small cartoon scenes (components/asterScenes, the eye with props) and
+the emulation setup's intro art, which draw the «a» themselves.

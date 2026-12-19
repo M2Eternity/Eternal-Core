@@ -17,6 +17,10 @@ import type { Power } from "../types";
 import { TopBarWeather, type ShellWeather } from "./TopBarWeather";
 import { SectionIcon, SectionNavigation } from "./SectionNavigation";
 import { SectionRibbonOutlet } from "./SectionRibbon";
+// Core: the Core logo (it opens Core's Activities panel) and that panel, unless Aster mode is on.
+import { CoreActivities } from "../eternal/shell/CoreActivities";
+import { CoreBrandButton } from "../eternal/shell/CoreBrand";
+import { useCoreMarks } from "../eternal/shell/marks";
 
 export { timeText } from "../clock";
 
@@ -133,6 +137,7 @@ export function TopBar({ weather, navigationAvailable, navigationOpen, navigatio
     ? [{ id: "home" as const, icon: "home", label: "Home", visible: true, available: true }, ...tabs] : tabs;
   const now = useClock(settings?.aster?.showSeconds ? 1000 : 5000);
   const power = usePower();
+  const core = useCoreMarks(); // Core
 
   useLayoutEffect(() => {
     const anchor = slot.current;
@@ -153,14 +158,14 @@ export function TopBar({ weather, navigationAvailable, navigationOpen, navigatio
     resize.observe(mascot);
     resize.observe(icon);
     return () => resize.disconnect();
-  }, [current?.icon]);
+  }, [current?.icon, core]); // Core: the logo changes with Aster mode
 
   return (
     <header className="topbar" data-intro-navigation={navigationStage ?? undefined}>
-      <button ref={brand} className="aster-brand" type="button" onClick={openNavigation} disabled={!navigationAvailable}
+      {core ? <CoreBrandButton buttonRef={brand} disabled={!navigationAvailable} /> : <button ref={brand} className="aster-brand" type="button" onClick={openNavigation} disabled={!navigationAvailable}
         aria-label={t("Navigation menu")} aria-expanded={navigationOpen} data-guide-target="navigation-brand">
         <AccentedAsterLogo className="aster-brand-icon" accent={accent} alt="" gestures smile={smile} gaze={gaze} listening={listening} />
-      </button>
+      </button>}
       <div className="section-navigation-slot" ref={slot}>
         {current && <span className="active-section-divider" aria-hidden="true" data-hidden={hideCurrent || undefined} />}
         {current && <button type="button" className="tab is-active is-compact active-section" title={tabName(current)}
@@ -181,7 +186,8 @@ export function TopBar({ weather, navigationAvailable, navigationOpen, navigatio
         </AnimatePresence>
       </div>
       <div className="status aster-main-status">
-        <Activities active={navigationAvailable && !navigationOpen && !navigationClosing && !navigationStage} />
+        {core ? <CoreActivities active={navigationAvailable && !navigationOpen && !navigationClosing && !navigationStage} />
+          : <Activities active={navigationAvailable && !navigationOpen && !navigationClosing && !navigationStage} />}
         <RunningPill />
         <ShellHeaderStatus now={now} weather={weather} power={power} />
       </div>

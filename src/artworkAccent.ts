@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { DEFAULT_ACCENT } from "./aster";
+import { asterModeAccent } from "./eternal/shell/marks";
 import { useStore, type View } from "./store";
 import { accentForImage } from "./util";
 
@@ -36,7 +37,7 @@ export function useAutomaticAccent() {
 }
 
 export function useInterfaceAccent() {
-  const preference = useStore((state) => state.settings?.aster?.accent) ?? DEFAULT_ACCENT;
+  const preference = useStore((state) => state.settings?.aster?.accent ?? asterModeAccent(state)) ?? DEFAULT_ACCENT; // Core: Aster mode
   const palette = useAutomaticAccent();
   return preference || palette;
 }

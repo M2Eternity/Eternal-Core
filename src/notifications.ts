@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { t } from "./i18n";
 import type { ControllerBattery, PadProfile } from "./padProfiles";
+import { coreKeptNotice } from "./eternal/shell/notices"; // Core: Core's driver and Steam client notices reach Activities
 
 export type NotificationCategory = "system" | "installs" | "achievements" | "discord" | "stremio";
 export type NoticeTheme = "glass" | "xbox" | "playstation" | "gog" | "epic" | "android16";
@@ -305,7 +306,7 @@ export function notify(content: string | NoticeMessage, tone: NotificationTone =
   // A controller coming on is a passing sign, not something to find later in the history.
   const preference = current.preferences[category];
   const required = !preview && requiredNotice(entry);
-  if (!preview && !media?.controller && (preference.keepHistory || required) && visibleNotice(entry)) {
+  if (!preview && !media?.controller && (preference.keepHistory || required || coreKeptNotice(entry)) && visibleNotice(entry)) { // Core: kept notices
     // The update notice comes back at every start: the history keeps only the latest one.
     const kept = required ? noticeArchive.filter((item) => !requiredNotice(item)) : noticeArchive;
     noticeArchive = [entry, ...kept].slice(0, LIMIT);

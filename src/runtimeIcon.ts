@@ -1,5 +1,6 @@
 import { isTauri } from "./api";
 import { getAccentedAsterLogo } from "./asterLogo";
+import { coreRuntimeIcon } from "./eternal/shell/icons"; // Core: Core's icon for the window and taskbar
 
 let latest = 0;
 let pendingWindow = Promise.resolve();
@@ -27,7 +28,7 @@ async function setNativeIcon(url: string, revision: number) {
 
 export function updateRuntimeIcon(accent: string) {
   const revision = ++latest;
-  void getAccentedAsterLogo(accent).then((url) => {
+  void (coreRuntimeIcon() ?? getAccentedAsterLogo(accent)).then((url) => { // Core: see src/eternal/shell/icons.ts
     if (revision !== latest) return;
     let favicon = document.querySelector<HTMLLinkElement>('link[rel~="icon"]');
     if (!favicon) {

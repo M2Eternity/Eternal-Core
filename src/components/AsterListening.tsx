@@ -4,6 +4,8 @@ import { MONOGRAM_BOX } from "../brandMark";
 import { t } from "../i18n";
 import { AsterEye, type EyeMood } from "./AsterEye";
 import "./aster-listening.css";
+import { CoreListening } from "../eternal/shell/eye"; // Core: the orb's Music pulse
+import { useCoreMarks } from "../eternal/shell/marks";
 
 /**
  * Aster waiting for music: the «a» wears headphones and keeps time, nodding to a beat with a
@@ -11,7 +13,12 @@ import "./aster-listening.css";
  * No orbit, no spinner. It appears only after `delay` ms (200 by default), so fast pages never
  * flash it, and it always fades in and out.
  */
-export function AsterListening({ size = "6.5rem", delay = 200, label, className = "" }: {
+// Core: Core's orb unless Aster mode is on.
+export function AsterListening(props: Parameters<typeof AsterListeningAster>[0]) {
+  return useCoreMarks() ? <CoreListening {...props} /> : <AsterListeningAster {...props} />;
+}
+
+function AsterListeningAster({ size = "6.5rem", delay = 200, label, className = "" }: {
   size?: string;
   delay?: number;
   label?: string;

@@ -13,6 +13,7 @@ import { SetupScroll } from "./SetupScroll";
 import { Img } from "./Img";
 import { openAsterUpdates } from "../asterUpdate";
 import "./notification-history.css";
+import { collapseNotices } from "../eternal/shell/notices"; // Core: repeats fold into one row with a count
 
 const categories = ["all", ...NOTIFICATION_CATEGORIES] as const;
 type Category = typeof categories[number];
@@ -35,7 +36,9 @@ export function NotificationHistory({ back, priority }: { back(): void; priority
   const list = useRef<HTMLDivElement>(null);
   const title = t("Notification history");
   const date = new Intl.DateTimeFormat(locale(), { dateStyle: "short", timeStyle: "short" });
-  const visible = notices.filter((notice) => category === "all" || notice.category === category);
+  const groups = collapseNotices(notices.filter((notice) => category === "all" || notice.category === category)); // Core
+  const visible = groups.map((group) => group.notice);
+  const repeats = new Map(groups.map((group) => [group.notice.id, group.count])); // Core
   const index = Math.max(0, visible.findIndex((notice) => notice.id === focus));
   const notice = visible[index];
   useScrollFocus(list, notice?.id);
@@ -89,7 +92,8 @@ export function NotificationHistory({ back, priority }: { back(): void; priority
     {visible.length ? <SetupScroll label={title} className="aster-list cc-notice-viewport" frameClassName="is-panel-list" viewportRef={list}>
       {visible.map((item) => <div className="notice-history-item" key={item.id} data-row-id={item.id}>
         <PanelRowButton row={{ label: noticeText(item), detail: item.media?.squareCovers && item.media.detail ? item.media.detail : `${noticeCategoryText(item)} · ${date.format(item.at)}`,
-          value: item.media?.squareCovers && item.media.detail ? date.format(item.at) : undefined }}
+          value: (repeats.get(item.id) ?? 1) > 1 ? t("{n} times", { n: repeats.get(item.id)! }) // Core: the count of a folded repeat
+            : item.media?.squareCovers && item.media.detail ? date.format(item.at) : undefined }}
           leading={<NoticeIcon notice={item} />}
           focused={present && item.id === notice?.id} onFocus={() => setFocus(item.id)}
           onClick={() => open(item)} />

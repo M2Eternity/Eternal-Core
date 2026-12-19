@@ -102,6 +102,26 @@ Added in 1.1.0, each a line or two, most marked `Core:` (search for it when reso
   (registers the `eternal` plugin's commands).
 - `src-tauri/Cargo.toml`: the `Win32_Security_Credentials` feature of windows-sys (Core's secrets).
 
+Added in 1.2.0 for the shell (Core marks, the living orb, Orbit, Activities), each marked `Core:`:
+
+- `src/components/AsterEye.tsx`, `AsterLoader.tsx`, `AsterSearching.tsx`, `AsterListening.tsx`, `AsterIntro.tsx`:
+  the exported component is a two-line wrapper that draws Core's orb (`src/eternal/shell/eye.tsx`) unless
+  Aster mode is on; Aster's own function is renamed `…Aster` underneath, otherwise untouched. When upstream
+  changes one of these, keep the wrapper and the rename.
+- `src/components/TopBar.tsx`: the Core logo (`CoreBrandButton`) in place of the «a», and `CoreActivities` in
+  place of `Activities`, both behind `useCoreMarks()`; `core` in the divider effect's deps.
+- `src/components/Activities.tsx`: `export` on `ActivityArt`, `ActivityTitle`, `LAUNCHER_HINT`, `Flight` and
+  `FlyingActivity` (Core's panel reuses them).
+- `src/components/SectionNavigation.tsx`: `orbitStep(...)` (Orbit wraps round).
+- `src/components/HomeMediaIcon.tsx`: the Jarvis core icon (`JARVIS_ICON`).
+- `src/components/NotificationHistory.tsx`: `collapseNotices(...)` and the repeat count in the row's value.
+- `src/notifications.ts`: `coreKeptNotice(entry)` in the keep-in-history condition.
+- `src/runtimeIcon.ts`: `coreRuntimeIcon()` before Aster's recoloured «a».
+- `src/artworkAccent.ts`: `asterModeAccent(state)` (Aster's yellow as the default accent in Aster mode).
+- `src-tauri/icons/`: Core's app icons, `setup.ico` and the MSI's `installer-*.bmp` (binary files: on a
+  conflict keep ours; `aster-logo.png` and `source.svg` stay upstream's, Aster mode uses the logo).
+- `scripts/eternal/brand_setup.py` also swaps Window.xaml's art at build time (stops the build if it changed shape).
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 

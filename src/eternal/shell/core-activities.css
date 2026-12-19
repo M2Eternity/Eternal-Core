@@ -1,0 +1,36 @@
+/* Core's Activities panel (CoreActivities.tsx): Aster's panel and rows (activities.css), hanging from the Core
+   logo at the top left instead of from the pill (preview approved 19 Dec 2026). */
+.activity-panel.core-activity-panel {
+  position: fixed;
+  z-index: 60;
+  left: var(--core-activity-left, var(--pad-x, 4rem));
+  top: var(--core-activity-top, 6rem);
+  translate: none;
+  width: min(37rem, calc(100vw - 2 * var(--pad-x, 4rem)));
+  max-height: min(66vh, 37rem);
+  transform-origin: var(--core-activity-beak, 2rem) 0;
+}
+/* The small beak that points up at the logo. */
+.core-activity-panel::before {
+  content: ""; position: absolute; z-index: -1; top: -.5rem; left: calc(var(--core-activity-beak, 2rem) - .5rem);
+  width: 1rem; height: 1rem; rotate: 45deg; background: var(--ui-surface-2);
+  border-left: 1px solid var(--ui-line-strong); border-top: 1px solid var(--ui-line-strong);
+}
+.core-activity-panel .activity-panel-surface { transform-origin: var(--core-activity-beak, 2rem) 0; }
+/* No headings: a hairline under the pinned downloads is the only divider. */
+.core-activity-last-pinned { padding-block-end: .7rem; margin-block-end: .4rem; border-block-end: 1px solid var(--ui-line); }
+.core-activity-pinned { display: inline-flex; align-items: center; gap: .35rem; }
+.core-activity-pinned svg { width: .9rem; height: .9rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* Update rows: just the update icon, no label and no button prompt. */
+.core-activity-update {
+  flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin-inline-end: .15rem;
+  border-radius: var(--ui-radius-sm); background: var(--ui-veil-2); color: var(--ui-ink-1);
+}
+.core-activity-update .aster-icon { width: 1.35rem; height: 1.35rem; }
+/* Notices: their icon in the art square, and a crimson dot while they're new. */
+.core-activity-notice-art .cc-notice-icon { width: 100%; height: 100%; border-radius: 0; background: transparent; }
+.core-activity-notice-art .cc-notice-icon svg { width: 52%; height: 52%; }
+.core-activity-notice-art .cc-notice-icon img { width: 100%; height: 100%; object-fit: cover; }
+.core-activity-new { flex: none; width: .62rem; height: .62rem; margin-inline-end: .4rem; border-radius: 50%; background: var(--eternal-crimson, #E0314A); }
+/* The logo itself: never lit by the pointer (as Aster's pill), the orb is the feedback. */
+.core-brand:is(:hover, :focus-visible) { outline: none; box-shadow: none; background: none; }

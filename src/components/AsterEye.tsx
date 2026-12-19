@@ -3,6 +3,8 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSPrope
 import { COUNTER, COUNTER_PATH, MONOGRAM_BOX, MONOGRAM_PATH, PUPIL, WORDMARK_BOX, WORDMARK_EYE_OFFSET, WORDMARK_PATH } from "../brandMark";
 import { eyeSound } from "../sound";
 import "./aster-eye.css";
+import { CoreEye } from "../eternal/shell/eye"; // Core: the living Core orb in the eye's place
+import { useCoreMarks } from "../eternal/shell/marks";
 
 /**
  * The «a» of the Aster mark, alive: the dot is a pupil inside the counter, the counter has lids.
@@ -71,7 +73,12 @@ export function useMascotReducedMotion() {
   return useSyncExternalStore(subscribeMotionPreference, readMotionPreference, () => false);
 }
 
-export function AsterEye({ mood = "idle", look, wordmark = false, size, label, className = "", dot, blinking = true, sounds = false, softLids = false }: {
+// Core: Core's living orb wherever the eye was drawn, unless Aster mode is on (src/eternal/shell/eye.tsx).
+export function AsterEye(props: Parameters<typeof AsterEyeAster>[0]) {
+  return useCoreMarks() ? <CoreEye {...props} /> : <AsterEyeAster {...props} />;
+}
+
+function AsterEyeAster({ mood = "idle", look, wordmark = false, size, label, className = "", dot, blinking = true, sounds = false, softLids = false }: {
   mood?: EyeMood;
   /** Direction for the "look" mood, each axis from -1 to 1. */
   look?: EyeLook;
