@@ -6,7 +6,7 @@ import { api } from "../../api";
 import { errorText, locale, steamLanguage, t } from "../../i18n";
 import { toast, useStore } from "../../store";
 import type { Game, StorePage } from "../../types";
-import { core, useCoreSecrets } from "../coreApi";
+import { core, refreshCoreSecrets, useCoreSecrets } from "../coreApi";
 
 // ---- Facts on a store game -------------------------------------------------------------------------
 
@@ -114,6 +114,8 @@ export async function loadPrices(game: Game, force = false) {
   const kept = state.prices[appid];
   if (state.loading[appid] || (!force && kept && Date.now() - kept.at < KEEP_MS)) return;
   useStorePrices.setState((s) => ({ loading: { ...s.loading, [appid]: true } }));
+  // Which keys are set is read once per run (it used to wait for Settings to open, so prices didn't show until then).
+  if (!useCoreSecrets.getState().loaded) await refreshCoreSecrets();
   const secrets = useCoreSecrets.getState().set;
   const anyKey = secrets.includes("itad-key") || secrets.includes("ggdeals-key");
   try {
