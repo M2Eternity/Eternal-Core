@@ -35,6 +35,12 @@ pub struct Programme {
     pub desc: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
+    /// Core 1.2.0 Sports: the guide's sub-title (often the matchup, "Boston Celtics at New York Knicks").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// Core 1.2.0 Sports: the guide's further categories after the first (up to three, e.g. "Basketball").
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 /// The guide as read: programmes by the guide's own channel id, and each channel's display names.
@@ -234,7 +240,8 @@ pub fn xmltv(input: impl BufRead, wanted: Option<&dyn Fn(&str, Option<&Vec<Strin
                     let _ = reader.read_to_end_into(quick_xml::name::QName("programme"), &mut inner);
                     continue;
                 }
-                let (mut title, mut desc, mut category) = (None, None, None);
+                let (mut title, mut desc, mut category, mut subtitle) = (None, None, None, None);
+                let mut tags: Vec<String> = Vec::new();
                 loop {
                     inner.clear();
                     match reader.read_event_into(&mut inner) {
@@ -243,7 +250,11 @@ pub fn xmltv(input: impl BufRead, wanted: Option<&dyn Fn(&str, Option<&Vec<Strin
                             match name.as_str() {
                                 "title" if title.is_none() => title = text_of(&mut reader, &mut inner, 200),
                                 "desc" if desc.is_none() => desc = text_of(&mut reader, &mut inner, 600),
+                                "sub-title" if subtitle.is_none() => subtitle = text_of(&mut reader, &mut inner, 200),
                                 "category" if category.is_none() => category = text_of(&mut reader, &mut inner, 60),
+                                "category" if tags.len() < 3 => {
+                                    if let Some(tag) = text_of(&mut reader, &mut inner, 60) { if category.as_ref() != Some(&tag) && !tags.contains(&tag) { tags.push(tag); } }
+                                }
                                 _ => { let _ = reader.read_to_end_into(quick_xml::name::QName(&name), &mut Vec::new()); }
                             }
                         }
@@ -254,7 +265,7 @@ pub fn xmltv(input: impl BufRead, wanted: Option<&dyn Fn(&str, Option<&Vec<Strin
                 }
                 let (Some(channel), Some(start), Some(title)) = (channel, start, title) else { continue };
                 let stop = stop.filter(|stop| *stop > start).unwrap_or(start + 1800);
-                guide.programmes.entry(channel).or_default().push(Programme { start, stop, title, desc, category });
+                guide.programmes.entry(channel).or_default().push(Programme { start, stop, title, desc, category, subtitle, tags });
                 kept += 1;
                 if kept > 400_000 { break; }
             }
@@ -320,6 +331,8 @@ mod tests {
         assert_eq!(list[0].title, "World & Tonight");
         assert_eq!(list[0].desc.as_deref(), Some("Headlines."));
         assert_eq!(list[0].category.as_deref(), Some("News"));
+        assert_eq!(list[0].subtitle.as_deref(), Some("Part 1"));
+        assert_eq!(list[0].tags, vec!["Talk".to_string()]);
         assert!(!guide.programmes.contains_key("other"));
     }
 }

@@ -7,7 +7,9 @@ import { core } from "../coreApi";
 import { eternalSettings, setEternal } from "../settings";
 
 export type LiveChannel = { key: string; number: number; name: string; logo?: string | null; group?: string | null; url: string };
-export type Programme = { start: number; stop: number; title: string; desc?: string; category?: string };
+export type Programme = { start: number; stop: number; title: string; desc?: string; category?: string;
+  /** Core 1.2.0 Sports: the guide's sub-title and its further categories (livetv/parse.rs). */
+  subtitle?: string; tags?: string[] };
 type Status = { configured: boolean; guide: boolean; guideLoading: boolean; guideUpdated: number | null; guideError: string | null;
   channels: LiveChannel[]; error: string | null };
 

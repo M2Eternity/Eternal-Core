@@ -204,3 +204,76 @@ pub fn forget() {
     if let Ok(mut error) = GUIDE_ERROR.lock() { *error = None; }
     if let Some(file) = cache_file() { let _ = std::fs::remove_file(file); }
 }
+
+/// Core 1.2.0 Sports: a guide text in lower case, accents dropped and anything but letters and digits as one space,
+/// so it matches the words the interface sends (folded the same way in sportsData.ts).
+fn fold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut space = true;
+    for ch in text.chars().flat_map(char::to_lowercase) {
+        let ch = match ch {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+            'ç' | 'ć' | 'č' => 'c',
+            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => 'e',
+            'ì' | 'í' | 'î' | 'ï' | 'ī' => 'i',
+            'ñ' | 'ń' | 'ň' => 'n',
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ō' | 'ő' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' => 'u',
+            'ý' | 'ÿ' => 'y',
+            'š' | 'ś' | 'ş' => 's',
+            'ž' | 'ź' | 'ż' => 'z',
+            'ğ' => 'g',
+            'ř' => 'r',
+            other => other,
+        };
+        if ch.is_alphanumeric() { out.push(ch); space = false; }
+        else if !space { out.push(' '); space = true; }
+    }
+    if out.ends_with(' ') { out.pop(); }
+    out
+}
+
+/// Core 1.2.0 Sports: the programmes overlapping `from..to` (Unix seconds) that the Sports view may want: all of
+/// those on `keys` (channels whose group reads as sports), and on any channel those whose title, sub-title or
+/// categories hold one of `words` (whole words or short phrases, folded). The coarse cut keeps a large guide
+/// light to send; the interface sorts the rest out (src/eternal/livetv/sports.ts). Descriptions are shortened.
+pub fn find(keys: &[String], words: &[String], from: i64, to: i64) -> HashMap<String, Vec<Programme>> {
+    let keys: std::collections::HashSet<&str> = keys.iter().take(20_000).map(String::as_str).collect();
+    let words: std::collections::HashSet<String> = words.iter().take(5_000).map(|word| fold(word)).filter(|word| !word.is_empty()).collect();
+    let longest = words.iter().map(|word| word.split(' ').count()).max().unwrap_or(1).min(4);
+    let matches = |text: &str| {
+        let folded = fold(text);
+        let tokens: Vec<&str> = folded.split(' ').filter(|token| !token.is_empty()).collect();
+        (0..tokens.len()).any(|at| (1..=longest).any(|size| at + size <= tokens.len() && words.contains(&tokens[at..at + size].join(" "))))
+    };
+    let Ok(guide) = GUIDE.lock() else { return HashMap::new() };
+    let Some(stored) = guide.as_ref() else { return HashMap::new() };
+    let mut total = 0usize;
+    let mut out = HashMap::new();
+    for (key, list) in &stored.programmes {
+        if total >= 10_000 { break; }
+        let whole = keys.contains(key.as_str());
+        let found: Vec<Programme> = list.iter()
+            .filter(|programme| programme.start < to && programme.stop > from)
+            .filter(|programme| whole || matches(&programme.title) || programme.subtitle.as_deref().is_some_and(&matches)
+                || programme.category.as_deref().is_some_and(&matches) || programme.tags.iter().any(|tag| matches(tag)))
+            .take(60)
+            .map(|programme| Programme { desc: programme.desc.as_ref().map(|desc| desc.chars().take(280).collect()), ..programme.clone() })
+            .collect();
+        if found.is_empty() { continue; }
+        total += found.len();
+        out.insert(key.clone(), found);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fold;
+
+    #[test]
+    fn folds_guide_text() {
+        assert_eq!(fold("Atlético de Madrid v. Real Madrid (LIVE)"), "atletico de madrid v real madrid live");
+        assert_eq!(fold("  NBA: Celtics @ Knicks  "), "nba celtics knicks");
+    }
+}

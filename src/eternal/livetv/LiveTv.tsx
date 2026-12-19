@@ -3,9 +3,13 @@
 // half-hour times across, the programmes as blocks and a crimson line at now. LB/RB move earlier and
 // later, Y marks a favourite channel, A watches. Watching uses Aster's own player full screen, with a
 // channel banner over it: Up/Down change channel, X goes back to the last one, A opens the guide.
+// Since Vonn's 19 Dec ask ("Stremio IPTV needs it to be easy to find sports"), Live TV opens on Sports
+// (SportsView.tsx) with the guide one tab over: LT/RT switch them (Aster's inner tabs), RB goes from Sports to the
+// guide and LB at now goes back from the guide to Sports, so LB/RB still walk Stremio's sections in one line.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { AsterState } from "../../design";
+import { FilterRibbon } from "../../components/FilterRibbon";
 import { useHints, type Hint } from "../../components/Hints";
 import { timeText } from "../../clock";
 import { t } from "../../i18n";
@@ -14,6 +18,7 @@ import { useStore } from "../../store";
 import { CinemaPlayer, playerPriority } from "../../views/CinemaPlayer";
 import { useEternal } from "../settings";
 import { guideOrder, loadLiveTv, onNow, toggleFavourite, useLiveTv, wantProgrammes, type LiveChannel, type Programme } from "./liveTvData";
+import { SportsView } from "./SportsView";
 import "./livetv.css";
 
 const HALF_HOUR = 1800;
@@ -52,6 +57,8 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
   const timeFormat = useStore((state) => state.settings?.aster?.timeFormat);
   const tabShown = useStore((state) => state.view === "streaming");
   const [playing, setPlaying] = useState<LiveChannel | null>(null);
+  // Live TV opens on Sports each time (this view mounts with the section).
+  const [tab, setTab] = useState<"sports" | "guide">("sports");
   const watching = !!playing;
   const now = useNow(active || watching);
   const clock = (seconds: number) => timeText(new Date(seconds * 1000), timeFormat);
@@ -130,9 +137,9 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
       case "lb":
       case "rb": {
         const next = windowStart + (action === "rb" ? STEP : -STEP);
-        // At now, LB goes back to Stremio's other sections.
+        // At now, LB goes back to Sports (and from there to Stremio's other sections).
         if (next < earliest) {
-          if (windowStart <= earliest) return false;
+          if (windowStart <= earliest) { setTab("sports"); return; }
           setStart(earliest);
           setFocusTime(undefined);
           return;
@@ -145,10 +152,21 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
       case "y": if (channel) void toggleFavourite(channel.key); return;
       default: return false;
     }
-  }, Layer.view + 2, active && !watching);
+  }, Layer.view + 2, active && !watching && tab === "guide");
+  // Sports | Guide: LT/RT as Aster's inner tabs; RB from Sports to the guide (the guide handles its own LB/RB).
+  useInput((action) => {
+    if (action === "lt" || action === "rt") {
+      const next = action === "rt" ? "guide" : "sports";
+      if (next === tab) return "edge";
+      setTab(next);
+      return;
+    }
+    if (action === "rb" && tab === "sports") { setTab("guide"); return; }
+    return false;
+  }, Layer.view + 3, active && !watching && channels.length > 0);
   const favourite = !!channel && favourites.includes(channel.key);
   useHints(channels.length ? [["a", "Watch"], [["lb", "rb"], t("Earlier / later")], ["y", favourite ? t("Remove favourite") : t("Favourite")]] : [],
-    Layer.view + 2, active && !watching && channels.length > 0);
+    Layer.view + 2, active && !watching && channels.length > 0 && tab === "guide");
 
   if (!status) return <div className="core-livetv" />;
   if (!status.configured) return <div className="core-livetv core-livetv-empty">
@@ -160,7 +178,12 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
 
   const percent = (seconds: number) => (seconds - windowStart) / SPAN * 100;
   const programme = focused ?? preview.now;
-  return <div className="core-livetv">
+  const tabs = <FilterRibbon items={[{ id: "sports" as const, label: t("Sports") }, { id: "guide" as const, label: t("Guide") }]} value={tab}
+    label={t("Live TV")} onSelect={setTab} buttons={["lt", "rt"]} showAll />;
+  return <div className="core-livetv" data-tabbed="">
+    {tabs}
+    {tab === "sports" ? <SportsView active={active && !watching} channels={channels} guide={status.guide} guideLoading={status.guideLoading}
+      guideUpdated={status.guideUpdated} now={now} clock={clock} duration={duration} onWatch={watch} /> : <>
     <section className="core-livetv-preview" aria-live="polite">
       <div className="core-livetv-picture">
         {channel?.logo && <img src={channel.logo} alt="" draggable={false} />}
@@ -207,12 +230,13 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
         {now >= windowStart && now < windowEnd && <div className="core-livetv-now" style={{ "--now": percent(now) } as CSSProperties} aria-hidden="true" />}
       </div>
     </section>
+    </>}
     {playing && <CinemaPlayer key={playing.key} active={tabActive} onClose={() => setPlaying(null)} onProgress={() => {}} seekSeconds={15}
       data={{ id: "livetv:" + playing.key, name: playing.name, url: playing.url, at: 0, subtitles: [], source: "direct",
         artwork: playing.logo ? { logo: playing.logo } : undefined }} />}
     {playing && <LiveBanner channel={playing} channels={channels} programmes={programmes[playing.key]} neighbours={programmes} now={now} clock={clock}
       active={tabActive} onChannel={watch} onLast={() => lastChannel.current && watch(lastChannel.current)} hasLast={!!lastChannel.current}
-      onGuide={() => setPlaying(null)} />}
+      onGuide={() => { setTab("guide"); setPlaying(null); }} />}
   </div>;
 }
 

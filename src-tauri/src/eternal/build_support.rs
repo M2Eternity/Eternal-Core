@@ -17,7 +17,7 @@ tauri_build::try_build(
                 "lossless_state", "lossless_toggle", "lossless_forget", "amd_driver_info", "amd_software_open",
 
                 "romm_games", "romm_install", "romm_installs", "romm_cancel", "romm_clear_finished",
-                "livetv_load", "livetv_programmes",
+                "livetv_load", "livetv_programmes", "livetv_find",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

@@ -50,6 +50,9 @@ export interface EternalSettings {
   rommServerGames?: boolean;
   /** Live TV: favourite channels (their keys), shown first in the guide. */
   liveTvFavourites?: string[];
+  /** Live TV › Sports: pinned teams ("nba:celtics") and leagues ("nba"), whose games come first. */
+  liveTvPinnedTeams?: string[];
+  liveTvPinnedLeagues?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -82,6 +85,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
 
   rommServerGames: true,
   liveTvFavourites: [],
+  liveTvPinnedTeams: [],
+  liveTvPinnedLeagues: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

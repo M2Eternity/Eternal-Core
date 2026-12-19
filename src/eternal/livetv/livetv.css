@@ -92,3 +92,59 @@
 .core-livetv-banner-row[data-current] { background: var(--glass-hi, #1b1b1e); box-shadow: var(--ui-focus-ring); font-weight: 650; }
 
 @media (prefers-reduced-motion: reduce) { .core-livetv-banner { transition: none; } }
+
+/* Sports | Guide (1.2.0): Aster's inner tabs on top; a little less room between the parts so the guide still fits. */
+.core-livetv[data-tabbed] { gap: clamp(12px, 1.5rem, 28px); padding-top: clamp(8px, 1rem, 20px); }
+.core-livetv > .filter-rail { flex: none; }
+.core-livetv[data-tabbed] > .core-livetv-empty { flex: 1; }
+
+/* Live TV › Sports (SportsView.tsx): what's focused on top, Aster-style shelves of tiles below. */
+.core-sports { display: flex; flex-direction: column; gap: clamp(10px, 1.2rem, 24px); flex: 1 1 auto; min-height: 0; }
+.core-sports.core-livetv-empty { justify-content: center; align-items: center; }
+.core-sports-preview { flex: none; min-height: clamp(110px, 11rem, 200px); }
+.core-sports-preview .core-livetv-info { padding-top: 0; }
+.core-sports-search { position: relative; display: flex; align-items: center; max-width: 40rem; margin-bottom: 1rem; }
+.core-sports-search svg { position: absolute; left: 1.2rem; width: 1.6rem; height: 1.6rem; color: var(--ink-2); pointer-events: none; }
+.core-sports-search input { width: 100%; padding-left: 3.6rem; }
+.core-sports-search input.is-focused { border-color: transparent; box-shadow: var(--ui-focus-ring), var(--ui-focus-halo); }
+.core-sports-live { background: var(--ui-accent); color: #fff; }
+
+.core-sports-rows { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; margin: 0 -2.4rem; padding: 0 2.4rem; }
+.core-sports-row { padding-bottom: .4rem; }
+.core-sports-row-title {
+  display: flex; align-items: center; gap: .6rem; margin: 0; font-size: 1.35rem; font-weight: 600; letter-spacing: -.015em;
+  color: var(--ink-3); transition: color .3s;
+}
+.core-sports-row[data-active] .core-sports-row-title { color: var(--ink); }
+.core-sports-pin { width: 1em; height: 1em; color: var(--ui-accent); flex: none; }
+.core-sports-none { margin: .8rem 0 1.4rem; color: var(--ink-2); font-size: clamp(12px, 1.1rem, 20px); }
+/* Room on every side for the focus ring and its white line: the track clips. */
+.core-sports-track { display: flex; gap: 1.2rem; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin: 0 -2.4rem; padding: 1.1rem 2.4rem 1.6rem; }
+.core-sports-tile {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: .6rem; flex: none;
+  width: clamp(200px, 21rem, 380px); height: clamp(96px, 9.4rem, 170px); padding: 1rem 1.2rem 1.1rem; box-sizing: border-box;
+  border: 0; border-radius: var(--ui-radius-lg, 18px); corner-shape: var(--ui-corner); text-align: left; color: var(--ink); font: inherit; cursor: pointer;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  transition: transform var(--ui-dur-move, .2s) var(--ui-ease-pop, ease-out), background-color .2s;
+}
+.core-sports-tile[data-live] { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.core-sports-tile.is-focused {
+  z-index: 1; transform: scale(1.04); background: var(--glass-hi, #1f1f23);
+  box-shadow: var(--ui-focus-ring), var(--ui-focus-halo);
+  background-image: linear-gradient(var(--core-focus-line), var(--core-focus-line));
+  background-size: var(--core-focus-line-width) var(--core-focus-line-height);
+  background-position: 1.2rem calc(100% - .35rem); background-repeat: no-repeat;
+}
+.core-sports-tile-top { display: flex; align-items: center; gap: .6rem; min-width: 0; color: var(--ink-2); font-size: clamp(11px, .95rem, 17px); font-weight: 650; }
+.core-sports-tile-top .core-livetv-live { font-size: .85em; }
+.core-sports-tile-league { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.core-sports-tile-title {
+  font-size: clamp(14px, 1.35rem, 24px); font-weight: 700; letter-spacing: -.01em; line-height: 1.2;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.core-sports-tile-foot { display: flex; align-items: center; gap: .6rem; min-width: 0; color: var(--ink-2); font-size: clamp(11px, .95rem, 17px); font-weight: 600; }
+.core-sports-tile-foot img { width: 1.6rem; height: 1.6rem; object-fit: contain; flex: none; }
+.core-sports-tile-channel { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.core-sports-tile-when { flex: none; color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) { .core-sports-tile { transition: none; } .core-sports-tile.is-focused { transform: none; } }

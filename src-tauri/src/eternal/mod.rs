@@ -140,6 +140,12 @@ fn livetv_programmes(keys: Vec<String>, from: i64, to: i64) -> std::collections:
     livetv::programmes(&keys, from, to)
 }
 
+/// Core 1.2.0 Live TV › Sports: the guide's programmes the Sports view may want (src/eternal/livetv.rs `find`).
+#[tauri::command]
+async fn livetv_find(keys: Vec<String>, words: Vec<String>, from: i64, to: i64) -> std::collections::HashMap<String, Vec<livetv::Programme>> {
+    tauri::async_runtime::spawn_blocking(move || livetv::find(&keys, &words, from, to)).await.unwrap_or_default()
+}
+
 #[tauri::command]
 fn direct_download_add(request: direct_download::Request) -> Result<direct_download::Job, String> {
     direct_download::enqueue(request)
@@ -269,6 +275,6 @@ pub fn init() -> TauriPlugin<Wry> {
             wiimote_enable, wiimote_status, steam_tools_state, steam_remote_control_set, steam_restart, steam_blacklist_set,
             lossless_state, lossless_toggle, lossless_forget, amd_driver_info, amd_software_open,
             romm_games, romm_install, romm_installs, romm_cancel, romm_clear_finished,
-            livetv_load, livetv_programmes])
+            livetv_load, livetv_programmes, livetv_find])
         .build()
 }
