@@ -234,7 +234,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     if (previous.id === filter.id && previous.key !== viewKey) setSelection({ index: 0 });
   }, [filter.id, viewKey]);
   useEffect(() => { if (!active) setViewPanel(false); }, [active]);
-  useLayoutEffect(() => setSelection({ index: 0 }), [coreStore]); // Core: another store starts from its first game
+  useLayoutEffect(() => { if (filter.id === "others") setSelection({ index: 0 }); }, [coreStore]); // eslint-disable-line react-hooks/exhaustive-deps -- Core: another store starts from its first game
   const tiles = useMemo<Tile[]>(() => [...filter.games.map((game) => ({ kind: "game" as const, game })), ...filter.signIn.map((store) => ({ kind: "sign-in" as const, store }))], [filter]);
   // Andrea, 14 Dec: the vertical covers of the GOG games not installed are looked up for the whole shelf.
   useEffect(() => { if (active) prefetchGogCovers(filter.games); }, [active, filter.games]);
