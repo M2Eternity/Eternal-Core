@@ -18,6 +18,10 @@ export interface EternalSettings {
   /** Slow starfield behind the art, where black shows (Vonn's override of Aster's flat canvas). */
   starfield?: boolean;
   starfieldDensity?: "sparse" | "medium" | "rich";
+  /** Start Steam in the background when a Steam Controller connects (it only works through Steam Input). */
+  steamControllerStartsSteam?: boolean;
+  /** RomM server address, as Vonn enters it (the username and password live in Windows' Credential Manager). */
+  rommUrl?: string;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -32,6 +36,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   oled: true,
   starfield: true,
   starfieldDensity: "sparse",
+  steamControllerStartsSteam: true,
+  rommUrl: "",
 };
 
 export function eternalSettings(): Required<EternalSettings> {

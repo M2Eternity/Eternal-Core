@@ -1,4 +1,6 @@
 import { HltbStats } from "../eternal/home";
+import { openSteamStorePage, WISHLIST_ICON } from "../eternal/storeActions";
+import { StorePrices } from "../eternal/prices";
 import { isEmulatedGame } from "./libraryView";
 import { CancelIcon } from "../components/ShortcutGlyph";
 import { activityOrigin, type ActivityOrigin } from "../activityFlights";
@@ -246,7 +248,13 @@ function actionsFor(game: Game, running: boolean, install: InstallProgress | und
       label: t("Buy"),
       primary: true,
       icon: BAG_ICON,
-      run: () => void api.openSteamStore(game.steamAppId!).catch((e) => toast(errorText(e), "warn")),
+      // Core: Steam's page inside Core, signed in (src/eternal/coreApi.ts), plus its wishlist button.
+      run: () => void openSteamStorePage(game.steamAppId!).catch((e) => toast(errorText(e), "warn")),
+    }, {
+      id: "wishlist",
+      label: game.tags?.includes("wishlist") ? t("On your wishlist") : t("Wishlist"),
+      icon: WISHLIST_ICON,
+      run: () => void openSteamStorePage(game.steamAppId!, true).catch((e) => toast(errorText(e), "warn")),
     }];
   }
   const close = () => closeGameDetails(false);
@@ -942,6 +950,7 @@ export function Details() {
           {isEmulatedGame(game) && releaseYear && <Stat value={releaseYear} label={t("Release year")} />}
         </motion.div>}
         {!install && <HltbStats game={game} />}{/* Core: HowLongToBeat (src/eternal/home.tsx) */}
+        {isStoreItem(game) && game.source === "steam" && <StorePrices game={game} />}{/* Core: IsThereAnyDeal (src/eternal/prices.tsx) */}
         {(install || (isCatalog(game) && game.sizeBytes)) && <motion.div className="hero-stats" {...(sharing ? still : enter(0.16))}>
           {install ? <InstallStat install={install} total={game.sizeBytes} /> : <Stat value={size(game.sizeBytes)} label={t("Download size")} />}
         </motion.div>}

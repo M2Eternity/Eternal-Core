@@ -4,6 +4,8 @@
 import { t } from "../i18n";
 import { useServiceLinks } from "../serviceLinks";
 import { eternalSettings, setEternal, type EternalSettings } from "./settings";
+import { useCoreSecrets } from "./coreApi";
+import { downloadRommPlatform, useRomm } from "./romm";
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -48,6 +50,33 @@ function appearanceRows(): CoreRow[] {
   ];
 }
 
+function rommRows(setFlow: (flow: string) => void): CoreRow[] {
+  const secrets = useCoreSecrets.getState().set;
+  const url = eternalSettings().rommUrl;
+  const { platforms, error, progress } = useRomm.getState();
+  const signedIn = !!url && secrets.includes("romm-username") && secrets.includes("romm-password");
+  const playable = platforms.filter((platform) => platform.console);
+  const rows: CoreRow[] = [
+    { kind: "group", label: "RomM" },
+    { kind: "button", id: "core-romm-url", label: t("Server address"), value: url || undefined, detail: url ? undefined : t("Your RomM server"), run: () => setFlow("core:romm-url") },
+    { kind: "button", id: "core-romm-username", label: t("Username"), value: secrets.includes("romm-username") ? t("Saved") : undefined, run: () => setFlow("core:romm-username") },
+    { kind: "button", id: "core-romm-password", label: t("Password"), value: secrets.includes("romm-password") ? t("Saved") : undefined, run: () => setFlow("core:romm-password") },
+  ];
+  if (signedIn && error) rows.push({ kind: "button", id: "core-romm-status", label: t("Connection"), value: error, run: () => {} });
+  if (signedIn && playable.length) rows.push({
+    kind: "button", id: "core-romm-download", label: t("Download a console's games"),
+    detail: progress?.running ? t("{done} of {total}", { done: String(progress.done), total: String(progress.total) })
+      : t("Into Core's RomM folder, added to your emulation folders"),
+    run: () => {},
+    choices: {
+      selected: "",
+      options: playable.map((platform) => ({ id: String(platform.id), label: `${platform.name} (${platform.romCount})` })),
+      choose: (value) => { const platform = playable.find((entry) => String(entry.id) === value); if (platform) void downloadRommPlatform(platform); },
+    },
+  });
+  return rows;
+}
+
 export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], setFlow: (flow: string) => void): R[] {
   let out = SPOTIFY_HIDDEN
     ? rows.filter((row) => !(row.id && SPOTIFY_ROW.test(row.id)) && !(row.kind === "group" && row.label === "Spotify"))
@@ -59,7 +88,19 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     out = [...out.slice(0, index), ...(add as unknown as R[]), ...out.slice(index)];
   };
   if (category === "appearance") insert("dim-uninstalled", appearanceRows());
+  if (category === "appearance") {
+    const prefs = eternalSettings();
+    out = [...out, ...([{ kind: "group", label: t("Steam Controller") },
+      { kind: "toggle", id: "core-steam-controller", label: t("Start Steam for the Steam Controller"),
+        detail: t("The Steam Controller works through Steam. When one connects and Steam is closed, Core starts Steam in the background."),
+        value: prefs.steamControllerStartsSteam, set: (steamControllerStartsSteam) => void setEternal({ steamControllerStartsSteam }) }] satisfies CoreRow[] as unknown as R[])];
+  }
+  if (category === "emulation") out = [...out, ...(rommRows(setFlow) as unknown as R[])];
   if (category === "accounts") {
+    const itad = useCoreSecrets.getState().set.includes("itad-key");
+    out = [...out, ...([{ kind: "group", label: t("Prices") }, { kind: "button", id: "core-itad", label: "IsThereAnyDeal",
+      detail: itad ? undefined : t("Add your free API key to see the best price for store games"),
+      value: itad ? t("Connected") : undefined, run: () => setFlow("core:itad-key") }] satisfies CoreRow[] as unknown as R[])];
     const linked = useServiceLinks.getState().youtubeMusic;
     insert("acc-stremio", [{ kind: "button", id: "acc-youtubeMusic", icon: "youtubeMusic", label: "YouTube Music",
       detail: linked ? undefined : t("Sign in with your account"), value: linked ? t("Connected") : undefined, run: () => setFlow("youtubeMusic") }], true);

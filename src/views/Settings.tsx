@@ -1,4 +1,5 @@
 import { coreSettingsRows } from "../eternal/settingsRows";
+import { CoreSettings } from "../eternal/CoreSettings";
 import { useSurfaceSuspended } from "../surface";
 import { useWidgetAvailability } from "../widgetAvailability";
 import { previewPadLight } from "../padLight";
@@ -1460,6 +1461,7 @@ export function Settings({ active }: { active: boolean }) {
       <AnimatePresence>{flow === "tabs" && <TabManager key="tabs" onClose={closeFlow} />}</AnimatePresence>
       <AnimatePresence>{flow === "cinemaSections" && <CinemaSectionManager key="cinemaSections" onClose={closeFlow} />}</AnimatePresence>
       {(flow === "spotify" || flow === "youtubeMusic") && <MusicAccount key={flow} provider={flow} onClose={closeFlow} />}
+      <CoreSettings category={category} flow={flow} active={active} onClose={closeFlow} />{/* Core: src/eternal/CoreSettings.tsx */}
       {(flow === "spotifyLibrary" || flow === "spotifyPlayback") && <SpotifyProfileAccount
         playback={flow === "spotifyPlayback"} onClose={closeFlow} onLinked={closeFlow} onUnlinked={closeFlow} />}
       {flow === "discord" && <DiscordAccount active={active} onClose={closeFlow} />}

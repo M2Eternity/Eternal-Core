@@ -4,6 +4,7 @@
 import "./theme.css";
 import { useStore } from "../store";
 import { ETERNAL_DEFAULTS } from "./settings";
+import { watchSteamController } from "./steamController";
 
 // OLED black and the starfield: classes on <html>, kept in step with Settings › Appearance.
 function applyOled() {
@@ -13,3 +14,5 @@ function applyOled() {
 }
 applyOled();
 useStore.subscribe(applyOled);
+
+watchSteamController();

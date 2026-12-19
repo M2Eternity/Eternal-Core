@@ -3,6 +3,7 @@ import { t } from "../i18n";
 import { steamPage, useStore } from "../store";
 import type { Game } from "../types";
 import { Browse, type Mode, type Shelf } from "./Browse";
+import { useWishlistMode } from "../eternal/wishlist";
 
 /** Which paged list a store shelf opens into has the shelf's own id. */
 const shelfPager = (list: string): Shelf["pager"] => (start) => steamPage(list, null, start);
@@ -11,6 +12,7 @@ const shelfPager = (list: string): Shelf["pager"] => (start) => steamPage(list, 
 export function Steam({ active }: { active: boolean }) {
   const games = useStore((s) => s.games);
   const home = useStore((s) => s.steamStore);
+  const wishlist = useWishlistMode(active); // Core: the player's Steam wishlist (src/eternal/wishlist.ts)
 
   const own = useMemo(() => {
     const byId = new Map(games.map((g) => [g.id, g]));
@@ -20,10 +22,11 @@ export function Steam({ active }: { active: boolean }) {
   const modes = useMemo<Mode[]>(
     () => [
       ...(home ? [{ id: "featured", label: "Featured", shelves: home.shelves.filter((s) => s.games.length).map((s) => ({ ...s, games: s.games.map(own), pager: shelfPager(s.id) })) }] : []),
+      ...(wishlist ? [{ ...wishlist, games: wishlist.games?.map(own) }] : []),
       { id: "all", label: "All games", pager: shelfPager("top") },
       ...(home?.genres ?? []).map((g) => ({ id: `tag:${g.tag}`, label: g.name, pager: (start: number) => steamPage("top", g.tag, start) })),
     ],
-    [home, own],
+    [home, own, wishlist],
   );
 
   return <Browse active={active} label={t("Steam Store")} modes={modes} own={own} />;

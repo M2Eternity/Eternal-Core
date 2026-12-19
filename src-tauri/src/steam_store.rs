@@ -233,7 +233,7 @@ fn game_of(item: &Value, names: &HashMap<u32, String>, prices: &HashMap<u32, (St
 }
 
 /// These apps as games, in the order given.
-async fn games_of(ids: &[u32], language: &str, names: &HashMap<u32, String>) -> Option<Vec<Game>> {
+pub(crate) async fn games_of(ids: &[u32], language: &str, names: &HashMap<u32, String>) -> Option<Vec<Game>> { // Core: pub(crate) for the wishlist (src/eternal/wishlist.rs)
     let (found, prices) = futures::join!(items(ids, language), prices(ids));
     let by_id: HashMap<u32, Value> = found?.into_iter().filter_map(|i| Some((appid_of(&i)?, i))).collect();
     Some(ids.iter().filter_map(|id| game_of(by_id.get(id)?, names, &prices)).collect())
