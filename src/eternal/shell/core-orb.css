@@ -1,117 +1,205 @@
-/* The living Core orb (CoreOrb.tsx). Each mood's resting values below are also its reduced-motion still
-   (data-still switches every animation off); the keyframes play over them. Only opacity, transform and
-   stroke-dashoffset animate, so the orb stays light on the GPU. Timings from storyboard v2. */
+/* The living Core mark (CoreOrb.tsx): the round orb and the keyhole in one drawing. Each mood's resting values
+   below are also its reduced-motion still (data-still switches every animation off); the keyframes play over
+   them. Only opacity, transforms, clip-path and stroke offsets animate, so the mark stays light on the GPU.
+   Timings from storyboard v2, the 1.3.0 boards (Main, Morph, Moon, Beam) for the rest. */
 
 .core-orb {
   display: block;
   width: auto;
   overflow: visible;
   --co-ease-out: cubic-bezier(.16, 1, .3, 1);
+  --co-morph: cubic-bezier(.6, 0, .2, 1);
 }
 /* In Aster's places the orb wears Aster's class (.aster-eye), so their sizes apply as they did to the eye. */
 .core-orb:not(.aster-eye) { height: var(--core-orb-size, 1em); }
-/* Only the parts that move scale round their own centre (never an element with a transform attribute: the
-   origin would shift its rotation). */
-.core-orb :is(.co-aura, .co-halo, .co-glow, .co-heart, .co-frame, .co-orbit, .co-world, .co-lean-line, .co-beam-core) {
+/* Parts that move turn and scale round their own centre (never an element with a transform attribute: the
+   origin would shift its rotation; those sit inside a plain group that moves instead). */
+.core-orb :is(.co-aura, .co-halo, .co-glow, .co-heart, .co-heart-scale, .co-frame, .co-orbit, .co-world, .co-bezel, .co-key-swing,
+  .co-round-swing, .co-ball-home, .co-ball-body, .co-breath, .co-wink, .co-flash, .co-ripple, .co-beam > *) {
   transform-box: fill-box; transform-origin: center;
 }
 
-/* Resting pose (Rest's still): the heart lit at a calm glow, the static marks' stem glow. */
+/* ---- Resting pose (Rest's still) ---------------------------------------------------------------------- */
 .co-aura { opacity: .72; }
-.co-glow { transition: translate 320ms var(--co-ease-out); }
 .co-halo { fill: none; stroke: #E0314A; stroke-width: 2.6; opacity: 0; }
 .co-ring-glow { fill: #E0314A; opacity: 0; }
 .co-sweep { fill: none; stroke: #FF5C77; stroke-width: 18; stroke-linecap: round; stroke-dasharray: 20 80; stroke-dashoffset: -8; opacity: 0; }
+.co-orb-sweep { stroke-width: 12; }
+.co-progress { fill: none; stroke: #E0314A; stroke-width: 10; stroke-linecap: round; opacity: 0; }
 .co-beam-fall { opacity: .3; }
-.co-beam-core { opacity: 0; }
-.core-orb .co-beam-core { transform-origin: 50% 0; }
 .co-heart-small { display: none; }
 .core-orb[data-small] .co-heart-full { display: none; }
 .core-orb[data-small] .co-heart-small { display: inline; }
-.co-lean-line { fill: #fff; opacity: 0; transition: opacity 320ms var(--co-ease-out), translate 320ms var(--co-ease-out); }
+/* The heart's glow at icon size, the wink, the flash and the ripple (orb only). */
+.co-breath { mix-blend-mode: screen; opacity: .55; }
+.co-wink, .co-flash { opacity: 0; }
+.co-flash { mix-blend-mode: screen; }
+.co-ripple { fill: none; stroke: #FF5C77; stroke-width: 3.6; opacity: 0; }
+.co-ripple[data-kind="done"] { stroke: #fff; }
+.co-ball-glow { opacity: .45; }
+.co-ghost { opacity: 0; }
+.co-ghost[data-ghost="1"] { --ghost: .45; }
+.co-ghost[data-ghost="2"] { --ghost: .22; }
+.core-orb[data-moving] .co-ghost { opacity: var(--ghost); }
+/* The beam is dark until it fires. */
+.co-beam > * { opacity: 0; }
+.co-beam-spark { fill: #fff; }
+.co-beam-ripple { fill: none; stroke: #FF5C77; stroke-width: 2; }
+.co-beam-star { fill: #fff; }
+.core-orb :is(.co-beam-tail, .co-beam-bloom) { transform-origin: 50% 0; }
 
-/* 1 Rest: 2.6 s breathing. The trough keeps the heart crimson at a low glow, never grey. */
+/* ---- The two forms and the morph between them (Morph.dc.html) ---------------------------------------- */
+/* Orb: the keyhole's ring sits where the orb's is (7° flatter, 26 units higher) and its stem is drawn in. */
+.core-orb[data-form="orb"] .co-key-swing { opacity: 0; translate: 0 -26.5px; rotate: 7.26deg; }
+.core-orb[data-form="orb"] .co-key-body { opacity: 0; clip-path: inset(0 0 100% 0); }
+.core-orb[data-form="orb"] .co-heart-scale { scale: 1.32; }
+/* Keyhole: the orb's ring swings into the keyhole's, the bezel closes in on the head, the ball slides to the world. */
+.core-orb[data-form="keyhole"] .co-round-swing { opacity: 0; translate: 0 26.5px; rotate: -7.26deg; }
+.core-orb[data-form="keyhole"] .co-bezel { opacity: 0; scale: .87; }
+.core-orb[data-form="keyhole"] .co-ball-home { translate: -8.29px 18.43px; scale: 1.12; }
+.core-orb[data-form="keyhole"] :is(.co-breath, .co-wink) { opacity: 0; }
+/* Only once the mark has settled, so nothing morphs on mount. The stem grows out after the bezel has begun
+   to close, and draws back in before the bezel opens again. */
+.core-orb[data-settled] :is(.co-key-swing, .co-round-swing, .co-bezel, .co-ball-home, .co-heart-scale) {
+  transition: opacity .42s var(--co-morph), translate .5s var(--co-morph), rotate .5s var(--co-morph), scale .45s var(--co-morph);
+}
+.core-orb[data-settled] .co-key-body { transition: opacity .2s linear, clip-path .5s var(--co-morph); }
+.core-orb[data-settled][data-form="keyhole"] .co-key-body { transition: opacity .2s linear .08s, clip-path .55s var(--co-morph) .08s; }
+
+/* ---- 1 Rest: 2.6 s breathing; the trough keeps the heart crimson at a low glow, never grey ------------- */
 @keyframes co-breathe { 0%, 100% { opacity: .36; scale: .94; } 50% { opacity: 1; scale: 1.06; } }
 @keyframes co-stem-breathe { 0%, 100% { opacity: .18; } 50% { opacity: .42; } }
+/* At icon size (Main.dc.html, made stronger so it reads at 32 px): the glow over the heart and the ball's. */
+@keyframes co-hglow { 0%, 100% { opacity: .3; scale: .88; } 50% { opacity: 1; scale: 1.12; } }
+@keyframes co-wglow { 0%, 100% { opacity: .2; scale: .85; } 50% { opacity: .95; scale: 1.15; } }
 .core-orb:is([data-mood="rest"], [data-mood="success"], [data-mood="confirm"], [data-mood="boot"]) .co-aura {
   animation: co-breathe 2.6s ease-in-out infinite;
 }
 .core-orb[data-mood="rest"] .co-beam-fall { animation: co-stem-breathe 2.6s ease-in-out infinite; }
+.core-orb[data-form="orb"]:is([data-mood="rest"], [data-mood="success"], [data-mood="confirm"], [data-mood="focus"], [data-mood="loading"], [data-mood="update"]) .co-breath {
+  animation: co-hglow 2.6s ease-in-out infinite;
+}
+.core-orb[data-form="orb"]:not([data-mood="sleep"], [data-mood="empty"], [data-mood="error"]) .co-ball-glow { animation: co-wglow 2.6s ease-in-out infinite; }
 
-/* 7 Empty: static, dimmed. */
+/* The Moon at rest (moon.ts): now and then the heart winks. */
+@keyframes co-wink { 0%, 88%, 96%, 100% { opacity: 0; } 92% { opacity: .75; } }
+.core-orb[data-form="orb"][data-swaying] .co-wink { animation: co-wink 8s ease-in-out infinite; }
+
+/* Sleep: the heart dims and the ball goes quiet. */
+.core-orb[data-mood="sleep"] .co-heart { opacity: .45; }
+.core-orb[data-mood="sleep"] :is(.co-breath, .co-aura) { opacity: .18; }
+.core-orb[data-mood="sleep"] .co-ball-glow { opacity: 0; }
+
+/* Focus: the heart a little brighter. */
+.core-orb[data-mood="focus"] :is(.co-aura, .co-breath) { opacity: .85; }
+
+/* ---- 7 Empty: static, dimmed -------------------------------------------------------------------------- */
 .core-orb[data-mood="empty"] { filter: grayscale(1) brightness(.62); }
-.core-orb[data-mood="empty"] .co-aura { opacity: .12; }
+.core-orb[data-mood="empty"] :is(.co-aura, .co-breath) { opacity: .12; }
 .core-orb[data-mood="empty"] .co-beam-fall { opacity: 0; }
 
-/* 2 Loading: 1.2 s, light running round the ring (linear). Still: the arc held at the front. */
+/* ---- 2 Loading: 1.2 s, light running round the ring (linear). Still: the arc held at the front -------- */
 @keyframes co-sweep { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }
 .core-orb[data-mood="loading"] .co-sweep { opacity: 1; animation: co-sweep 1.2s linear infinite; }
 .core-orb[data-mood="loading"] .co-aura { opacity: .78; }
 
-/* 3 Searching: 0.8 s beam pulse down from the heart (ease-out). Still: the beam held. */
-@keyframes co-beam { 0% { opacity: 0; scale: 1 .1; } 35% { opacity: 1; scale: 1 1; } 100% { opacity: .2; scale: 1 1; } }
-@keyframes co-fall { 0% { opacity: .3; } 35% { opacity: 1; } 100% { opacity: .35; } }
-.core-orb[data-mood="searching"] .co-beam-core { opacity: .9; animation: co-beam .8s var(--co-ease-out) infinite; }
-.core-orb[data-mood="searching"] .co-beam-fall { opacity: .75; animation: co-fall .8s var(--co-ease-out) infinite; }
-.core-orb[data-mood="searching"] .co-aura { opacity: .85; }
+/* The update ring: the orb's ring fills crimson as the update downloads. */
+.core-orb[data-mood="update"] .co-progress { opacity: 1; }
 
-/* 4 Listening, 5 Jarvis speaking, 11 Music: a beat with an 80 ms attack and a 300 ms release. */
+/* ---- 3 Searching (keyhole): the beam, 4 s round. Still: the beam held down the stem ------------------- */
+@keyframes co-charge { 0%, 4% { opacity: 0; scale: .5; } 20% { opacity: 1; scale: 1.25; } 28% { opacity: .85; scale: 1; }
+  62% { opacity: .7; scale: 1; } 84%, 100% { opacity: 0; scale: .8; } }
+@keyframes co-inspark { 0%, 3% { opacity: 0; translate: var(--x) var(--y); scale: 1; } 8% { opacity: 1; }
+  19% { opacity: 1; translate: 0 0; scale: .4; } 21%, 100% { opacity: 0; translate: 0 0; scale: .2; } }
+@keyframes co-tail { 0%, 20% { scale: 1 0; opacity: 1; clip-path: inset(0 0 0 0); } 42% { scale: 1 1; opacity: 1; }
+  66% { scale: 1 1; opacity: .9; clip-path: inset(0 0 0 0); } 84% { scale: 1 1; opacity: 0; clip-path: inset(100% 0 0 0); }
+  100% { scale: 1 0; opacity: 0; clip-path: inset(100% 0 0 0); } }
+@keyframes co-head { 0%, 19% { opacity: 0; translate: 0 0; scale: .6; } 21% { opacity: 1; translate: 0 0; scale: 1; }
+  42% { opacity: 1; translate: 0 var(--beam-length); scale: 1; } 48% { opacity: 0; translate: 0 var(--beam-length); scale: 1.6; }
+  100% { opacity: 0; translate: 0 var(--beam-length); scale: 1.6; } }
+@keyframes co-shimmer { 0%, 44% { opacity: 0; translate: 0 0; } 47% { opacity: .9; }
+  58% { opacity: .9; translate: 0 calc(var(--beam-length) * .9); } 60% { opacity: 0; translate: 0 calc(var(--beam-length) * .9); }
+  61% { opacity: 0; translate: 0 0; } 63% { opacity: .7; } 74% { opacity: .7; translate: 0 calc(var(--beam-length) * .9); }
+  76%, 100% { opacity: 0; translate: 0 calc(var(--beam-length) * .9); } }
+@keyframes co-tip-ripple { 0%, 41% { opacity: 0; scale: 1; } 43% { opacity: .95; } 60%, 100% { opacity: 0; scale: 4.2; } }
+@keyframes co-tip-star { 0%, 41% { opacity: 0; scale: 0; rotate: 0deg; } 46% { opacity: 1; scale: 1; rotate: 45deg; }
+  56%, 100% { opacity: 0; scale: 0; rotate: 90deg; } }
+.core-orb[data-mood="searching"] { --beam-run: 4s; --beam-delay: 0s; --beam-count: infinite; }
+.core-orb[data-mood="boot"] { --beam-run: 2s; --beam-delay: .45s; --beam-count: 1; }
+.core-orb:is([data-mood="searching"], [data-mood="boot"]) .co-beam-charge {
+  animation: co-charge var(--beam-run) cubic-bezier(.3, 0, .2, 1) var(--beam-delay) var(--beam-count) both;
+}
+.core-orb:is([data-mood="searching"], [data-mood="boot"]) .co-beam-spark {
+  animation: co-inspark var(--beam-run) cubic-bezier(.5, 0, .6, 1) calc(var(--beam-delay) + var(--i) * var(--beam-run) * .015) var(--beam-count) both;
+}
+.core-orb:is([data-mood="searching"], [data-mood="boot"]) :is(.co-beam-tail, .co-beam-bloom) {
+  animation: co-tail var(--beam-run) cubic-bezier(.2, .7, .2, 1) var(--beam-delay) var(--beam-count) both;
+}
+.core-orb:is([data-mood="searching"], [data-mood="boot"]) .co-beam-head {
+  animation: co-head var(--beam-run) cubic-bezier(.2, .7, .2, 1) var(--beam-delay) var(--beam-count) both;
+}
+.core-orb:is([data-mood="searching"], [data-mood="boot"]) .co-beam-shimmer {
+  animation: co-shimmer var(--beam-run) ease-in-out var(--beam-delay) var(--beam-count) both;
+}
+.core-orb:is([data-mood="searching"], [data-mood="boot"]) .co-beam-ripple {
+  animation: co-tip-ripple var(--beam-run) cubic-bezier(.2, .7, .3, 1) var(--beam-delay) var(--beam-count) both;
+}
+.core-orb:is([data-mood="searching"], [data-mood="boot"]) .co-beam-star {
+  animation: co-tip-star var(--beam-run) ease-out var(--beam-delay) var(--beam-count) both;
+}
+.core-orb[data-mood="searching"] .co-beam-fall { opacity: .6; }
+.core-orb[data-mood="searching"] .co-aura { opacity: .85; }
+/* Searching's still: the tail held down the stem, the heart charged. */
+.core-orb[data-still][data-mood="searching"] :is(.co-beam-tail, .co-beam-bloom) { opacity: .85; }
+.core-orb[data-still][data-mood="searching"] .co-beam-charge { opacity: .6; }
+
+/* ---- 4 Listening, 5 Jarvis speaking, 11 Music: a beat with an 80 ms attack and a 300 ms release -------- */
 @keyframes co-pulse { 0%, 100% { opacity: .5; scale: .97; } 13% { opacity: 1; scale: 1.12; } 61% { opacity: .5; scale: .97; } }
 @keyframes co-ring-pulse { 0%, 100% { opacity: .08; } 13% { opacity: .6; } 61% { opacity: .08; } }
 @keyframes co-halo { 0% { opacity: 0; scale: .9; } 16% { opacity: .85; scale: 1; } 76%, 100% { opacity: 0; scale: 1.6; } }
-.core-orb:is([data-mood="listening"], [data-mood="speaking"]) .co-aura { opacity: .9; animation: co-pulse .62s linear infinite; }
+.core-orb:is([data-mood="listening"], [data-mood="speaking"]) :is(.co-aura, .co-breath) { opacity: .9; animation: co-pulse .62s linear infinite; }
 .core-orb[data-mood="speaking"] .co-ring-glow { opacity: .35; animation: co-ring-pulse .62s linear infinite; }
-.core-orb[data-mood="music"] .co-aura { opacity: .85; animation: co-pulse .5s linear infinite; }
+.core-orb[data-mood="music"] :is(.co-aura, .co-breath) { opacity: .85; animation: co-pulse .5s linear infinite; }
 .core-orb[data-mood="music"] .co-halo { opacity: .5; scale: 1.25; animation: co-halo .5s linear infinite; }
 
-/* 6 Error: three flickers in 400 ms, then an ember holds. */
+/* ---- 6 Error: three flickers in 400 ms, then an ember holds ------------------------------------------- */
 @keyframes co-flicker { 0%, 33%, 67% { opacity: 1; } 17%, 50%, 83% { opacity: .18; } 100% { opacity: .5; } }
 .core-orb[data-mood="error"] :is(.co-heart, .co-glow) { opacity: .5; animation: co-flicker .4s steps(1, end) 1; }
-.core-orb[data-mood="error"] .co-aura { opacity: .3; }
+.core-orb[data-mood="error"] :is(.co-aura, .co-breath) { opacity: .3; }
 .core-orb[data-mood="error"] .co-core { opacity: .35; }
 .core-orb[data-mood="error"] .co-world { opacity: .5; }
 .core-orb[data-mood="error"] .co-beam-fall { opacity: .08; }
 
-/* 8 Success: a 450 ms radial flare (ease-out), the ring lit, then Rest. 10 Confirm: a tight flare under 200 ms. */
+/* ---- 8 Success and 10 Confirm, and the top bar's notices (Main.dc.html) --------------------------------
+   A notice: the heart flares and a crimson ripple leaves the orb. Something finished: the heart flashes white
+   with a white ripple. Played once by the flash elements, which mount for each touch. */
+@keyframes co-flash { 0% { opacity: 0; scale: 1; } 10% { opacity: 1; scale: 1.35; } 60%, 100% { opacity: 0; scale: 1; } }
+@keyframes co-ripple { 0%, 8% { opacity: 0; scale: 1; } 12% { opacity: .9; } 60%, 100% { opacity: 0; scale: 1.32; } }
+.co-flash { animation: co-flash 1.9s ease-out 1 both; }
+.co-ripple { animation: co-ripple 1.9s ease-out 1 both; }
+.core-orb[data-form="keyhole"] :is(.co-flash, .co-ripple) { animation-duration: .9s; }
+/* The keyhole's own flare, as 1.2.0 had it. */
 @keyframes co-flare { 0% { opacity: .72; scale: 1; } 30% { opacity: 1; scale: 1.55; } 100% { opacity: .72; scale: 1; } }
-@keyframes co-flare-tight { 0% { opacity: .72; scale: 1; } 35% { opacity: 1; scale: 1.24; } 100% { opacity: .72; scale: 1; } }
 @keyframes co-ring-flash { 0%, 100% { opacity: 0; } 30% { opacity: .7; } }
-@keyframes co-burst { 0% { opacity: .85; scale: .9; } 100% { opacity: 0; scale: 1.75; } }
-.core-orb[data-mood="success"] .co-aura { animation: co-flare .45s var(--co-ease-out) 1, co-breathe 2.6s ease-in-out .45s infinite; }
-.core-orb[data-mood="success"] .co-ring-glow { animation: co-ring-flash .45s var(--co-ease-out) 1; }
-.core-orb[data-mood="success"] .co-halo { animation: co-burst .45s var(--co-ease-out) 1; }
-.core-orb[data-mood="confirm"] .co-aura { animation: co-flare-tight .18s var(--co-ease-out) 1, co-breathe 2.6s ease-in-out .18s infinite; }
+.core-orb[data-form="keyhole"][data-mood="success"] .co-aura { animation: co-flare .45s var(--co-ease-out) 1, co-breathe 2.6s ease-in-out .45s infinite; }
+.core-orb[data-form="keyhole"][data-mood="success"] .co-ring-glow { animation: co-ring-flash .45s var(--co-ease-out) 1; }
 
-/* 12 Boot and wake, about 2 s: the frame, then the heart, then the beam falls from it, then the ring. Ends in Rest. */
+/* ---- 12 Boot and wake (keyhole), about 2.5 s: the frame, the heart, the beam from the heart, the ring ---- */
 @keyframes co-in { from { opacity: 0; } }
 @keyframes co-heart-in { from { opacity: 0; scale: .8; } }
-@keyframes co-boot-beam { 0% { opacity: 0; scale: 1 .05; } 45% { opacity: 1; scale: 1 1; } 100% { opacity: 0; scale: 1 1; } }
-@keyframes co-boot-fall { 0% { opacity: 0; } 45% { opacity: .95; } 100% { opacity: .3; } }
-.core-orb[data-mood="boot"] .co-frame { animation: co-in .5s ease-out both; }
-.core-orb[data-mood="boot"] :is(.co-heart, .co-glow) { animation: co-heart-in .4s var(--co-ease-out) .5s both; }
-.core-orb[data-mood="boot"] .co-beam-core { animation: co-boot-beam .6s var(--co-ease-out) .9s both; }
-.core-orb[data-mood="boot"] .co-beam-fall { animation: co-boot-fall .6s var(--co-ease-out) .9s both; }
-.core-orb[data-mood="boot"] :is(.co-orbit, .co-world) { animation: co-in .5s ease-out 1.5s both; }
-.core-orb[data-mood="boot"] .co-ring-glow { animation: co-ring-flash .5s ease-out 1.5s both; }
-.core-orb[data-mood="boot"] .co-aura { animation: co-breathe 2.6s ease-in-out 2s infinite; }
+.core-orb[data-mood="boot"] .co-frame { animation: co-in .45s ease-out both; }
+.core-orb[data-mood="boot"] :is(.co-heart, .co-glow) { animation: co-heart-in .4s var(--co-ease-out) .3s both; }
+.core-orb[data-mood="boot"] :is(.co-key-swing .co-orbit, .co-world) { animation: co-in .5s ease-out 1.3s both; }
+.core-orb[data-mood="boot"] .co-ring-glow { animation: co-ring-flash .5s ease-out 1.3s both; }
+.core-orb[data-mood="boot"] .co-aura { animation: co-breathe 2.6s ease-in-out 2.5s infinite; }
 
-/* 9 Focus lean ("Combine them"): the glow shifts toward the move, upright (no tilt), with a short white line
-   on that side. 200 ms out, 320 ms back. */
-.core-orb[data-lean] .co-glow { transition-duration: 200ms; }
-.core-orb[data-lean] .co-lean-line { opacity: 1; transition-duration: 200ms; }
-.core-orb[data-lean="left"] .co-glow { translate: -7px 0; }
-.core-orb[data-lean="right"] .co-glow { translate: 7px 0; }
-.core-orb[data-lean="left"] .co-lean-line { translate: -24px 0; }
-.core-orb[data-lean="right"] .co-lean-line { translate: 24px 0; }
-.core-orb[data-mood="focus"] .co-aura { opacity: .85; }
-
-/* The micro orb (inline loaders): Loading's light round the bezel; still at the lower right. */
+/* ---- The micro orb (inline loaders): Loading's light round the bezel; still at the lower right -------- */
 .co-micro-sweep { fill: none; stroke: #FF5C77; stroke-width: 22; stroke-linecap: round; stroke-dasharray: 24 76; stroke-dashoffset: -8;
   animation: co-sweep 1.2s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .co-micro-sweep { animation: none; } }
 
-/* Nothing on screen moves while Core idles (as Aster's loaders). */
-.app.is-idle .core-orb, .app.is-idle .core-orb * { animation-play-state: paused !important; }
+/* Nothing moves while a game is in front of Core, a video plays or the window is hidden (hold.ts). */
+:root.core-anim-hold .core-orb, :root.core-anim-hold .core-orb * { animation-play-state: paused !important; }
 
 /* Reduced motion and stills: every animation off, each mood keeps its resting pose above. */
 .core-orb[data-still], .core-orb[data-still] * { animation: none !important; transition: none !important; }
@@ -121,8 +209,11 @@
 .core-wordmark .core-orb { height: 100%; }
 .core-letters { height: 46%; width: auto; fill: var(--ink, #f4f4f1); }
 
-/* Startup (CoreIntro, in Aster's .aster-intro box). */
+/* Startup and wake (CoreIntro, in Aster's .aster-intro box). */
 .core-intro { align-items: center; gap: calc(var(--intro-height) * .22); }
 .core-intro-orb { height: 100%; }
 .core-intro-letters { display: flex; height: 44%; }
 .core-intro-letters .core-letters { height: 100%; }
+
+/* The update screen's keyhole (eye.tsx CoreUpdateMark), above "Updating". */
+.core-update-mark { height: clamp(5rem, 14vh, 9rem); margin: 0 auto 1.6rem; }

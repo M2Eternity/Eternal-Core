@@ -2,10 +2,9 @@
 // black shows (Vonn's override, docs/eternal/DESIGN.md). Based on Gemini's corrected component
 // (19 Dec 2026), with one drawing loop only, Aster's real game and video state, and Core settings.
 import { useEffect, useRef } from "react";
-import { usePageHidden } from "../hooks";
-import { gamesRunning, useStore } from "../store";
 import { useCinemaPlayerOpen } from "../cinemaState";
 import { useEternal } from "./settings";
+import { useAnimationsHeld, useReportVideo } from "./shell/hold";
 
 export type StarfieldDensity = "sparse" | "medium" | "rich";
 
@@ -197,14 +196,14 @@ export function Starfield({ enabled = true, density = "sparse", paused = false, 
   return <canvas ref={canvasRef} aria-hidden="true" className={`core-starfield ${className}`.trim()} style={{ background: backdrop }} />;
 }
 
-/** The starfield as Core mounts it in Aster's background: settings, plus a pause while a game,
- *  a full-screen trailer or a video plays, or while the window is hidden. */
+/** The starfield as Core mounts it in Aster's background: settings, plus a pause while a game's window is in
+ *  front of Core, a video plays, or the window is hidden (shell/hold.ts; 1.3.0: not merely because a tracked
+ *  program runs somewhere). */
 export function CoreStarfield() {
   const enabled = useEternal("starfield");
   const density = useEternal("starfieldDensity");
-  const gameOn = useStore((s) => gamesRunning(s).length > 0 || s.watching);
-  const videoOn = useCinemaPlayerOpen();
-  const hidden = usePageHidden();
+  useReportVideo(useCinemaPlayerOpen());
+  const held = useAnimationsHeld();
   const oled = useEternal("oled");
-  return <Starfield enabled={enabled} density={density} paused={gameOn || videoOn || hidden} backdrop={oled ? "#000000" : "#0b0b0c"} />;
+  return <Starfield enabled={enabled} density={density} paused={held} backdrop={oled ? "#000000" : "#0b0b0c"} />;
 }

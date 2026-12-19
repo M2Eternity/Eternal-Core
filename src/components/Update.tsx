@@ -1,4 +1,5 @@
 import { AsterLoader } from "./AsterLoader";
+import { CoreUpdateMark } from "../eternal/shell/eye"; // Core
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import logo from "../../src-tauri/icons/source.svg";
@@ -93,6 +94,7 @@ function Progress({ version, downloaded, total, restartIn }: Updating) {
     <motion.div className="update-screen" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
       <div className="setup-light" />
       <div className="update-center">
+        <CoreUpdateMark />{/* Core: the keyhole and its beam over the update */}
         <div className="eyebrow">{installing ? t("Installing") : t("Updating")}</div>
         <div className="update-version">
           <span className="setup-num">{version}</span>

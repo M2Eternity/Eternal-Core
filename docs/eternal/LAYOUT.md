@@ -63,5 +63,9 @@ In-app text still says Aster in a few places (credits, window titles of sign-in 
 the living Core orb replaces Aster's eye everywhere it was drawn, CORE replaces the animated «aster»
 wordmark, and the Core logo replaces the «a» at the top left (src/eternal/shell/). Settings › General ›
 Aster mode brings Aster's marks and look back (`useCoreMarks()` / `coreMarksOn()` in shell/marks.ts).
-Not yet swapped: the setup guide's small cartoon scenes (components/asterScenes, the eye with props) and
+Since 1.3.0 the mark is one drawing with two forms (src/eternal/shell/CoreOrb.tsx): the round orb (the top
+bar, notices, music, small states) and the keyhole (boot and wake, Searching, full-screen loading, the update
+screen), which morph into each other round a fixed heart. The top bar's ball is the Moon (shell/moon.ts), and
+the starfield and the marks rest only while a game's window is in front of Core or a video plays
+(shell/hold.ts, with the `animation_hold` command). Not yet swapped: the setup guide's small cartoon scenes (components/asterScenes, the eye with props) and
 the emulation setup's intro art, which draw the «a» themselves.

@@ -1,10 +1,10 @@
 // Orbit, Core's name for Aster's navigation menu (Vonn, 19 Dec 2026). Aster's menu stays exactly as it is;
-// Core only renames it (brand.ts), lets it wrap round, gives the Jarvis tab (Aster's For you) the Jarvis core
+// Core only renames it (brand.ts), lets it wrap round, gives the Jarvis tab (Aster's For you) Jarvis's mark
 // in place of the clock, and lets the tab names be turned off (Settings › General › Show tab names).
 import { BUILTIN_TABS } from "../../aster";
 import { useStore } from "../../store";
 import { eternalSettings } from "../settings";
-import { JARVIS_CYAN } from "./geometry";
+import { JarvisCore } from "../jarvis/marks";
 import { coreMarksOn } from "./marks";
 
 /** Right past the last tab comes back to the first; Left from the first goes to the last. */
@@ -15,12 +15,10 @@ export function orbitStep(index: number, step: number, length: number): number {
 /** The icon kind HomeMediaIcon draws as the Jarvis core. */
 export const JARVIS_ICON = "jarvis";
 
-/** The Jarvis core (approved Orbit preview): a cyan ring with a cyan dot. Paths, so Orbit can measure it. */
+/** The Jarvis tab's icon: Jarvis's Mark V ringless mark, alive (1.3.0; jarvis/marks.tsx). Its bezel and bars are
+ *  paths, so Orbit can measure it. */
 export function JarvisCoreIcon() {
-  return <svg className="aster-icon core-jarvis-icon" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M12 4a8 8 0 1 1 0 16a8 8 0 1 1 0-16" fill="none" stroke={JARVIS_CYAN} strokeWidth="2" />
-    <path d="M12 8.8a3.2 3.2 0 1 1 0 6.4a3.2 3.2 0 1 1 0-6.4" fill={JARVIS_CYAN} />
-  </svg>;
+  return <JarvisCore className="aster-icon core-jarvis-icon" />;
 }
 
 function applyOrbit() {

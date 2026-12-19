@@ -27,7 +27,7 @@ import { hltbFor } from "../hltb";
 import { situationOf } from "./api";
 import { JarvisCore } from "./marks";
 import { gameFacts, jarvisSpeak } from "./speak";
-import { publishJarvisLine, useJarvisState } from "./state";
+import { publishJarvisLine, setJarvisExpression, useJarvisState } from "./state";
 import { shuffleReel, surprisePick, surprisePool } from "./surprise";
 import "../../views/tonight.css";
 import "./jarvis.css";
@@ -55,21 +55,34 @@ const BUBBLE_WORDS_AFTER = 4;
 const BUBBLE_IN = .35;
 const BUBBLE_OUT = .25;
 const BUBBLE_FADE = .15;
+/** The time between two words as they appear (Aster's speech, ui-speech-word). */
+const WORD_MS = 45;
+/** Jarvis listens this long after a move before he settles (his comment usually comes first). */
+const LISTEN_MS = 1600;
+/** The bubble keeps this far from the page's edges (rem). */
+const BUBBLE_GUTTER = 1.5;
 /** Seven of Aster's picks, then the Surprise me tile: eight across, as Aster's row. */
 const ROW = 7;
 /** The rail's id for the Surprise me tile. */
 const SURPRISE = "core:surprise";
-/** The reveal: how long each cover shows, slowing down, before it lands on the pick. */
+/** The reveal: how long each face of the die shows, slowing down, before it lands on the pick. */
 const REEL_STEPS = [80, 90, 105, 125, 150, 190];
+
+/** Where the bubble hangs from: the centre of Jarvis's mark (x), its foot (y), and the least x the bubble's
+ *  left edge may take (the page's edge, in the stage's own coordinates). */
+type BubbleAnchor = { x: number; y: number; min: number };
 
 function TonightBubble({ voice, anchor, reduced }: {
   voice: string;
-  anchor: { x: number; y: number; tail: number };
+  anchor: BubbleAnchor;
   reduced: boolean | null;
 }) {
   const box = useRef<HTMLParagraphElement>(null);
   const words = useMemo(() => voice.trim().split(/\s+/), [voice]);
   const [split, setSplit] = useState(words.length);
+  // 1.3.0: the bubble hangs straight down from the mark, centred on it; only when that would take it past the
+  // page's edge does it slide along, its tail still under the mark.
+  const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const bubble = box.current;
     const context = document.createElement("canvas").getContext("2d");
@@ -79,7 +92,7 @@ function TonightBubble({ voice, anchor, reduced }: {
       if (!live) return;
       const style = getComputedStyle(bubble);
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const available = Math.min(62 * rem, document.documentElement.clientWidth - 2 * anchor.x)
+      const available = Math.min(62 * rem, document.documentElement.clientWidth - 2 * BUBBLE_GUTTER * rem)
         - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
       context.letterSpacing = style.letterSpacing === "normal" ? "0px" : style.letterSpacing;
@@ -105,13 +118,15 @@ function TonightBubble({ voice, anchor, reduced }: {
       window.removeEventListener("resize", measure);
     };
   }, [words, anchor.x]);
+  useLayoutEffect(() => { if (box.current) setWidth(box.current.offsetWidth); }, [split, voice]);
+  const left = Math.max(anchor.min, anchor.x - width / 2);
 
   const line = (start: number, end: number) => <span className="tonight-bubble-line" aria-hidden="true">
     {reduced ? words.slice(start, end).join(" ") : words.slice(start, end).map((word, i) =>
       <span key={start + i} className="ui-speech-word" style={{ "--i": BUBBLE_WORDS_AFTER + start + i } as CSSProperties}>{i > 0 ? " " : ""}{word}</span>)}
   </span>;
   return <motion.p ref={box} className="tonight-bubble core-jarvis-bubble"
-    style={{ left: anchor.x, top: anchor.y, "--tail-x": `${anchor.tail}px`, "--bubble-x": `${anchor.x}px` } as CSSProperties}
+    style={{ left, top: anchor.y, "--tail-x": `${anchor.x - left}px`, "--bubble-x": `${BUBBLE_GUTTER}rem` } as CSSProperties}
     // The bubble comes out of Jarvis's core: it opens from the tip of its tail, then the words appear.
     initial={reduced ? { opacity: 0 } : { opacity: 0, scale: .72 }} animate={{ opacity: 1, scale: 1 }}
     exit={reduced ? { opacity: 0, transition: { duration: BUBBLE_FADE } } : { opacity: 0, scale: .92, transition: { duration: BUBBLE_OUT, ease: [.4, 0, 1, 1] } }}
@@ -177,6 +192,21 @@ function bubbleSource(): Element | null {
     ?? document.querySelector(".topbar .active-section:not([data-hidden]) .section-icon")
     ?? document.querySelector(".topbar .aster-brand .accented-aster-logo-head")
     ?? document.querySelector(".topbar .aster-brand");
+}
+
+/** The faces the die shows as it rolls, one per step of the reveal. */
+const DIE_ROLL = [3, 6, 2, 4, 1, 5];
+const PIP: Record<string, [number, number]> = { tl: [8, 8], tr: [16, 8], ml: [8, 12], mr: [16, 12], c: [12, 12], bl: [8, 16], br: [16, 16] };
+const FACES: Record<number, string[]> = {
+  1: ["c"], 2: ["tr", "bl"], 3: ["tr", "c", "bl"], 4: ["tl", "tr", "bl", "br"], 5: ["tl", "tr", "c", "bl", "br"], 6: ["tl", "tr", "ml", "mr", "bl", "br"],
+};
+
+/** Surprise me's die: platinum, crimson pips (Core's colours); it tumbles while the stage is "shuffling" (jarvis.css). */
+function Die({ face }: { face: number }) {
+  return <svg className="core-die" viewBox="0 0 24 24" aria-hidden="true">
+    <rect className="core-die-body" x="3" y="3" width="18" height="18" rx="4.4" />
+    {FACES[face].map((spot) => <circle key={spot} className="core-die-pip" cx={PIP[spot][0]} cy={PIP[spot][1]} r="1.75" />)}
+  </svg>;
 }
 
 /** "What do I play now?": a handful of games from the library, each proposed for its own reason. */
@@ -256,7 +286,7 @@ export function JarvisTab({ active }: { active: boolean }) {
 
   // What I say comes out of Jarvis's core in the bar, as a bubble.
   const stage = useRef<HTMLElement>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number; tail: number }>();
+  const [anchor, setAnchor] = useState<BubbleAnchor>();
   useLayoutEffect(() => {
     if (!active) { setAnchor(undefined); return; }
     const read = () => {
@@ -264,7 +294,8 @@ export function JarvisTab({ active }: { active: boolean }) {
       const box = stage.current?.getBoundingClientRect();
       const mark = source?.getBoundingClientRect();
       if (!box || !mark?.width) return undefined;
-      return { x: Math.round(mark.left - box.left), y: Math.round(mark.bottom - box.top), tail: Math.round(mark.width / 2) };
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      return { x: Math.round(mark.left + mark.width / 2 - box.left), y: Math.round(mark.bottom - box.top), min: Math.round(BUBBLE_GUTTER * rem - box.left) };
     };
     // I speak once the page is in and the core stands still: the bubble is born where it will stay, and never
     // moves while it opens. The bar slides when the tab changes, so the place is read until it stops changing.
@@ -272,7 +303,7 @@ export function JarvisTab({ active }: { active: boolean }) {
     let frame = 0, still = 0, before = "";
     const watch = () => {
       const place = read();
-      const key = place ? `${place.x},${place.y},${place.tail}` : "";
+      const key = place ? `${place.x},${place.y},${place.min}` : "";
       still = key && key === before ? still + 1 : 0;
       before = key;
       const waited = performance.now() - started;
@@ -327,7 +358,8 @@ export function JarvisTab({ active }: { active: boolean }) {
   }, [surprise]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (surprise.stage !== "shuffling") return;
-    preloadImages(surprise.reel.map((item) => coverPreloadSrc(item, square, edge, true)), Priority.now, "tonight");
+    // The die rolls (1.3.0) instead of the covers going by: only the game it lands on needs its cover now.
+    preloadImages(surprise.reel.slice(-1).map((item) => coverPreloadSrc(item, square, edge, true)), Priority.now, "tonight");
   }, [surprise.stage === "shuffling" ? surprise.reel : null]); // eslint-disable-line react-hooks/exhaustive-deps
   // The Control Center's Jarvis widget asked for Surprise me: the tab opens on the tile and runs it.
   const surpriseAsked = useJarvisState((state) => state.surpriseAsked);
@@ -340,6 +372,30 @@ export function JarvisTab({ active }: { active: boolean }) {
   }, [active, surpriseAsked, canSurprise, shuffle]);
 
   const voice = comment ?? greeting;
+
+  // Jarvis's mark (1.3.0): speaking while the bubble's words come in, listening while you choose or the die
+  // rolls, resting otherwise.
+  const [listening, setListening] = useState(false);
+  const listenTimer = useRef(0);
+  const listen = () => {
+    setListening(true);
+    window.clearTimeout(listenTimer.current);
+    listenTimer.current = window.setTimeout(() => setListening(false), LISTEN_MS);
+  };
+  useEffect(() => () => window.clearTimeout(listenTimer.current), []);
+  const [speaking, setSpeaking] = useState(false);
+  useEffect(() => {
+    if (!active || !voice || !anchor) return;
+    setSpeaking(true);
+    setListening(false);
+    const words = voice.trim().split(/\s+/).length;
+    const timer = window.setTimeout(() => setSpeaking(false), BUBBLE_IN * 1000 + (BUBBLE_WORDS_AFTER + words) * WORD_MS + 250);
+    return () => { window.clearTimeout(timer); setSpeaking(false); };
+  }, [active, voice, !!anchor]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setJarvisExpression(!active ? "rest" : speaking ? "speaking" : listening || surprise.stage === "shuffling" ? "listening" : "rest");
+  }, [active, speaking, listening, surprise.stage]);
+  useEffect(() => () => setJarvisExpression("rest"), []);
   // The widget shows what Jarvis says here.
   useEffect(() => { if (active && voice) publishJarvisLine(voice); }, [active, voice]);
 
@@ -359,6 +415,7 @@ export function JarvisTab({ active }: { active: boolean }) {
       const next = picks[index];
       if (!next && !(canSurprise && index === picks.length)) return "edge";
       moved.current = true;
+      listen();
       setDir(action === "left" ? "l" : "r");
       if (surprise.stage === "landed") setSurprise({ ...surprise, button: 0 });
       return setWanted(next ? next.game.id : SURPRISE);
@@ -377,6 +434,7 @@ export function JarvisTab({ active }: { active: boolean }) {
     }
     if (action === "x") {
       moved.current = true;
+      listen();
       setWanted(null);
       // Fewer than a full row left: the round starts again, so the row is never down to a game or two.
       setSeen(turned(pool, seen, picks));
@@ -404,7 +462,7 @@ export function JarvisTab({ active }: { active: boolean }) {
     rest: { opacity: 1, x: 0, transition: { duration: reduced ? .2 : .38, ease: [.16, 1, .3, 1] as const } },
     out: { opacity: 0, x: reduced ? 0 : -40, transition: { duration: reduced ? .16 : .18, ease: [.4, 0, 1, 1] as const } },
   };
-  const reelGame = surprise.stage === "shuffling" ? surprise.reel[surprise.step] : landed;
+  const reelGame = landed;
   const heroKey = onSurprise ? `${SURPRISE}:${landed?.id ?? "waiting"}` : game?.id ?? "none";
   return <main ref={stage} className="tonight core-jarvis" aria-label={t("Jarvis")} data-dir={dir}>
     <AnimatePresence mode="wait">
@@ -460,13 +518,11 @@ export function JarvisTab({ active }: { active: boolean }) {
               ? <Cover key={reelGame.id} game={reelGame} focused={active && onSurprise && surprise.stage !== "landed"} artEdge={edge} alwaysSquare
                   onClick={() => { setWanted(SURPRISE); if (surprise.stage === "landed") play(surprise.game); }} />
               : <div className={`cover library-card game-cover-square core-surprise-card${active && onSurprise ? " is-focused" : ""}`} data-ui-click=""
-                  onClick={() => { moved.current = true; setWanted(SURPRISE); shuffle(); }}>
+                  onClick={() => { moved.current = true; setWanted(SURPRISE); if (surprise.stage === "rest") shuffle(); }}>
                   <div className="cover-frame">
                     <div className="library-card-inner">
-                      {/* Tabler "Arrows Shuffle", as Aster's library card draws its own glyph. */}
-                      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M18 4l3 3l-3 3" /><path d="M18 20l3 -3l-3 -3" /><path d="M3 7h3a5 5 0 0 1 5 5a5 5 0 0 0 5 5h5" /><path d="M21 7h-5a4.98 4.98 0 0 0 -3 1m-4 8a4.98 4.98 0 0 1 -3 1h-3" />
-                      </svg>
+                      {/* 1.3.0: a die, which rolls before it lands on the game. */}
+                      <Die face={surprise.stage === "shuffling" ? DIE_ROLL[surprise.step % DIE_ROLL.length] : 5} />
                       <span className="library-card-label">{t("Surprise me")}</span>
                     </div>
                   </div>

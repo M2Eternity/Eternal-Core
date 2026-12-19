@@ -1,0 +1,26 @@
+/* Jarvis's three expressions (marks.tsx), in the living orb's style and his cyan. Only opacity and transforms
+   move; they rest with Core's other animations (hold.ts) and stop with reduced motion, keeping Rest's pose. */
+:root { --core-jarvis-cyan: #3FD0E0; }
+.core-jarvis-core { display: block; flex: none; overflow: visible; }
+.core-jarvis-core :is(.cj-glow, .cj-bar) { transform-box: fill-box; transform-origin: center; }
+.cj-glow { fill: var(--core-jarvis-cyan); opacity: .14; filter: blur(14px); }
+
+/* Rest: slow breathing, 4 s. */
+@keyframes cj-breathe { 0%, 100% { opacity: .08; scale: .9; } 50% { opacity: .3; scale: 1.08; } }
+@keyframes cj-bars-breathe { 0%, 100% { opacity: .82; } 50% { opacity: 1; } }
+.core-jarvis-core[data-expression="rest"] .cj-glow { animation: cj-breathe 4s ease-in-out infinite; }
+.core-jarvis-core[data-expression="rest"] .cj-bar { animation: cj-bars-breathe 4s ease-in-out infinite; }
+
+/* Listening: a quiet watch, the bars rising and settling in turn. */
+@keyframes cj-listen { 0%, 100% { scale: 1 .82; } 50% { scale: 1 1.06; } }
+.core-jarvis-core[data-expression="listening"] .cj-glow { opacity: .26; }
+.core-jarvis-core[data-expression="listening"] .cj-bar { animation: cj-listen 1.6s ease-in-out calc(var(--i) * 140ms) infinite; }
+
+/* Speaking: a pulse with an 80 ms attack and a 300 ms release while the words come in. */
+@keyframes cj-pulse { 0%, 100% { opacity: .2; scale: .96; } 18% { opacity: .55; scale: 1.14; } 70% { opacity: .22; scale: .98; } }
+@keyframes cj-speak { 0%, 100% { scale: 1 .7; } 18% { scale: 1 1.18; } 70% { scale: 1 .8; } }
+.core-jarvis-core[data-expression="speaking"] .cj-glow { animation: cj-pulse .44s linear infinite; }
+.core-jarvis-core[data-expression="speaking"] .cj-bar { animation: cj-speak .44s linear calc((2 - var(--i)) * (2 - var(--i)) * 18ms) infinite; }
+
+:root.core-anim-hold .core-jarvis-core * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { .core-jarvis-core * { animation: none !important; } }

@@ -1,0 +1,18 @@
+/* The Moon's comet touches (moon.ts): sparks and stars drawn over everything, never in the way of a press. */
+.core-comets { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; overflow: hidden; contain: strict; }
+.core-spark {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff, #FF5C77 55%, rgb(224 49 74 / 0) 75%);
+  box-shadow: 0 0 .75rem .19rem rgb(255 92 119 / .75);
+  will-change: transform, opacity;
+}
+.core-comet-star {
+  position: absolute;
+  width: 1.625rem;
+  height: 1.625rem;
+  background: #fff;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  filter: drop-shadow(0 0 .5rem #FF5C77);
+  will-change: transform, opacity;
+}

@@ -9,6 +9,9 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
    - A starfield wherever black shows.
    - Orbit (19 Dec): Aster's navigation menu, renamed, wraps round; tab names can be turned off. The Core
      logo opens the Activities panel (no pill); For you is Jarvis, with the Jarvis core.
+   - The Core logo in the top bar is the round 2.5D orb, its ball the Moon that follows the D-pad; the keyhole
+     is kept for boot and wake, Searching and other big moments, and the two morph round the heart (19 Dec,
+     1.3.0 boards). The bigger top bar: 32 px page icons, a 32 px orb disc, a 44 px divider, a 26 px clock.
    - Aster mode (Settings › General) brings Aster's own marks and look back.
 2. **Anything visually new is shown by Gemini before it's finalised.** A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
