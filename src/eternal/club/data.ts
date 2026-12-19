@@ -163,6 +163,10 @@ export function formatSoon(ms: number) {
 export function formatRange(starts: Maybe<string>, ends: Maybe<string>, months = false) {
   const from = when(starts), to = when(ends, true);
   if (from === null || to === null) return "";
+  return rangeText(from, to, months);
+}
+
+export function rangeText(from: number, to: number, months = false) {
   // A run that ends at midnight is the day before's last.
   const last = new Date(to - 1000);
   if (months) {
@@ -351,7 +355,7 @@ export function seasonState(feed: Feed | null, site: Site | null): SeasonState |
   if (!seasonBeaten) left.push(season?.title ?? t("the Game of the Season"));
   const closed = slots.find((s) => s.closed && s.kind !== "season");
   return {
-    label: formatRange(new Date(start).toISOString().slice(0, 10), new Date(end).toISOString().slice(0, 10), true),
+    label: rangeText(start, end, true),
     slots, tripleCrown: [anyMonth, anyRomhack, seasonBeaten].filter(Boolean).length,
     perfect: slots.filter((s) => s.beaten).length, leftForCrown: left, seasonEnds: end,
     closedNote: closed ? t("{month}'s {kind} is closed", { month: closed.label, kind: closed.kind === "month" ? t("game") : t("romhack") }) : undefined,

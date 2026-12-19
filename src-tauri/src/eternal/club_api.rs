@@ -87,6 +87,21 @@ fn event_code(value: &str) -> Option<&'static str> {
     event_of_words(value)
 }
 
+const EVENT_KEYS: [&str; 9] = ["event", "event_id", "event_code", "type", "kind", "key", "code", "slug", "id"];
+
+/// The event an object names: as text ("gotw", "Game of the Week") or as an object ({"code": "gotw", "name": ...}).
+fn event_in(value: &Value, keys: &[&str]) -> Option<&'static str> {
+    each(value, keys).find_map(|found| match found {
+        Value::Object(_) => text(found, &["code", "id", "slug", "key", "short", "name", "label", "title"]).as_deref().and_then(event_code),
+        other => text_value(other).as_deref().and_then(event_code),
+    })
+}
+
+/// An event's own name, when the event is an object ({"name": "Christmas Special"}).
+fn event_label(value: &Value) -> Option<String> {
+    each(value, &["event"]).find(|v| v.is_object()).and_then(|event| text(event, &["name", "label", "title"]))
+}
+
 fn slug_of_page(page: &str) -> Option<String> {
     let path = page.split(".com").nth(1)?.split(['?', '#']).next()?;
     let rest = path.strip_prefix("/games/")?.trim_end_matches('/');
@@ -139,7 +154,7 @@ pub struct Period {
 
 fn period(value: &Value) -> Option<Period> {
     let out = Period {
-        event: text(value, &["event", "event_id", "type", "kind"]).as_deref().and_then(event_code).map(String::from),
+        event: event_in(value, &["event", "event_id", "type", "kind"]).map(String::from),
         label: text(value, &["label", "name", "period", "title"]),
         starts: when(value, &["starts", "start", "starts_at", "start_date", "start_at", "from", "begins"]),
         ends: when(value, &["ends", "end", "ends_at", "end_date", "end_at", "until", "to"]),
@@ -167,7 +182,7 @@ fn vote(value: &Value) -> Option<VoteWindow> {
         return Some(VoteWindow { status: Some(if *open { "open" } else { "closed" }.into()), ..Default::default() });
     }
     let out = VoteWindow {
-        event: text(value, &["event", "event_id", "type", "kind"]).as_deref().and_then(event_code).map(String::from),
+        event: event_in(value, &["event", "event_id", "type", "kind"]).map(String::from),
         label: text(value, &["label", "name", "title", "period"]),
         status: text(value, &["status", "state", "phase"]).or_else(|| get(value, &["open", "is_open"]).and_then(Value::as_bool)
             .map(|open| if open { "open".into() } else { "closed".into() })),
@@ -236,11 +251,13 @@ fn merged(entry: &Value) -> (Value, bool) {
 fn pick_of(entry: &Value, key: Option<&str>) -> Option<Pick> {
     let (pick, nested) = merged(entry);
     let title = if nested { text(&pick, &["title", "name", "game_title", "game"]) } else { text(&pick, &["title", "game_title", "game", "name"]) }?;
-    let event = text(entry, &["event", "event_id", "event_code", "type", "kind", "key", "code", "slug", "id"]).as_deref().and_then(event_code)
+    let event = event_in(entry, &EVENT_KEYS)
         .or_else(|| key.and_then(event_code))
-        .or_else(|| text(entry, &["event_name", "label", "name"]).as_deref().and_then(event_code))?;
+        .or_else(|| text(entry, &["event_name", "label", "name"]).as_deref().and_then(event_code))
+        .or_else(|| event_in(&pick, &["event", "event_id", "event_code"]))?;
     let console = text(&pick, &["console", "system", "platform", "sys"]);
-    let label = text(entry, &["event_name", "event_label", "label"]).or_else(|| if nested { text(entry, &["name", "title"]) } else { None });
+    let label = event_label(entry).or_else(|| text(entry, &["event_name", "event_label", "label"]))
+        .or_else(|| if nested { text(entry, &["name", "title"]) } else { None });
     let romhack = event == "romhack" || console.as_deref().is_some_and(|c| c.to_ascii_lowercase().contains("romhack"))
         || get(&pick, &["romhack", "is_romhack"]).and_then(Value::as_bool).unwrap_or(false);
     let page = url(&pick, &["page", "url", "page_url", "link", "permalink"], false);
@@ -340,7 +357,7 @@ pub fn schedule(root: &Value) -> Schedule {
             Value::Object(object) => {
                 let kind = text(value, &["type", "kind", "phase"]).unwrap_or_default().to_ascii_lowercase();
                 let is_vote = voting || kind.contains("vote") || object.keys().any(|k| k.starts_with("opens") || k.starts_with("closes"));
-                let own_event = text(value, &["event", "event_id", "event_code"]).as_deref().and_then(event_code).or(event);
+                let own_event = event_in(value, &["event", "event_id", "event_code"]).or(event);
                 let has_dates = object.keys().any(|k| ["start", "end", "open", "close", "from", "until", "reveal"].iter().any(|w| k.contains(w)));
                 if has_dates {
                     if is_vote {
@@ -411,14 +428,14 @@ pub fn games(root: &Value) -> Vec<PastGame> {
         let Some(title) = text(game, &["title", "name", "game_title"]) else { continue };
         let page = url(game, &["page", "url", "page_url", "link", "permalink"], false);
         let runs = get(game, &["picks", "runs", "events", "history"]).and_then(Value::as_array).map(|items| items.iter().filter_map(|run| {
-            let event = text(run, &["event", "event_id", "event_code", "type", "kind"]).as_deref().and_then(event_code)
+            let event = event_in(run, &["event", "event_id", "event_code", "type", "kind"])
                 .or_else(|| text_value(run).as_deref().and_then(event_code))?;
             Some(PickRun { event: event.into(), period: text(run, &["period", "label", "name"]),
                 starts: when(run, &["starts", "start", "starts_at", "start_date", "from"]),
                 ends: when(run, &["ends", "end", "ends_at", "end_date", "until", "to"]) })
         }).collect()).unwrap_or_else(|| {
             // A game with its one pick inline.
-            text(game, &["event", "event_id", "type"]).as_deref().and_then(event_code).map(|event| vec![PickRun { event: event.into(),
+            event_in(game, &["event", "event_id", "type"]).map(|event| vec![PickRun { event: event.into(),
                 period: text(game, &["period"]), starts: when(game, &["starts", "start", "start_date"]), ends: when(game, &["ends", "end", "end_date"]) }])
                 .unwrap_or_default()
         });
@@ -520,6 +537,10 @@ mod tests {
         assert_eq!(picks[0].vote.as_ref().and_then(|v| v.status.as_deref()), Some("upcoming"));
         assert_eq!(picks[0].next.as_ref().and_then(|n| n.label.as_deref()), Some("January 2027"));
         assert_eq!(picks[2].label.as_deref(), Some("Christmas Special"));
+
+        let objects = json!([{"event": {"code": "rhotm", "name": "Romhack of the Month"}, "game": {"title": "Banjo-Kazooie: Gruntch", "console": "N64 romhack"}}]);
+        let picks = current_picks(&objects);
+        assert_eq!((picks[0].event.as_str(), picks[0].label.as_deref(), picks[0].console.as_deref()), ("romhack", Some("Romhack of the Month"), Some("N64")));
     }
 
     #[test]
