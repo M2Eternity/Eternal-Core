@@ -487,3 +487,20 @@ Added in 2.0.0 (shell: one controller scheme, Activities from the header, notice
   (Artwork and themes).
 - `src/components/FilterRibbon.tsx`: `data-core-icon` on a tab that has an icon (tabs as icons, shell/shell.css).
 - `src/components/Hints.tsx`: `coreTopHintLabel` (hold Y talks only where the screen in front says Y is Search).
+Added in 2.0.0 (the game page, Steam downloads, the install mark, skipping launchers), each marked `Core 2.0.0`:
+
+- `src/views/Details.tsx`: `useFiveTiles(game)` beside `coreHltb`; with it the stats row leaves out "12/32 Hours" and the
+  achievements figure, `TimeToBeatDetails` isn't drawn, `coreFiveTiles(...)` turns the button list into the five tiles
+  after `coreGameActions`, and `<CoreGameTiles>` draws them in the button rail in place of `actions.map(...)`
+  (src/eternal/game/GameTiles.tsx).
+- `src/components/GameQuickMenu.tsx`: the `"core-look"` page (Artwork and theme: one row for artwork, game theme and
+  launch curtain) in `Page`, `ownSurface`, `back`, `rows` and the title; Aster's list is `asterActions` and
+  `coreOptionOrder(...)` puts it in the sheet's order; `<CoreOptionsHead>` (the full time to beat) above the items;
+  `<CoreOptionSub>` and `<CoreOptionChevron>` in each row; `data-core-sheet` on the overlay (src/eternal/game/options.tsx).
+- `src/components/Cover.tsx`: `<CoreInstallMark>` (the download icon, the size on focus, the download ring) in place of
+  1.4.0's strip and Install pill; `coreDownload` hides Aster's progress bar for the ring (src/eternal/game/installMark.tsx).
+- `src/util.ts`: `steamPhaseLabel(p.id)` for a waiting Steam row in `installLabel`, and "Answer in Steam" for `client`
+  (src/eternal/devices/steamPhase.ts).
+- `src/store.ts`: `export` on `dropInstall` (a Steam row Core follows ends from src/eternal/devices/steamInstall.ts).
+- `src-tauri/src/launcher.rs`: in `launch`, `core_direct` before `started`, and one arm first in the `Launch::Uri`
+  match that starts the game's own program in place of a menu launcher (src-tauri/src/eternal/launch_skip.rs).

@@ -38,6 +38,7 @@ tauri_build::try_build(
                 "forge_overview", "forge_tile", "forge_game", "forge_set_enabled", "forge_order", "forge_plugins", "forge_swap", "forge_profile", "forge_next_profile", "forge_remove", "forge_browse", "forge_install", "forge_install_framework", "forge_jobs", "forge_job_cancel", "forge_jobs_clear", "forge_fomod_finish", "forge_nexus_open", "forge_nexus_status", "forge_requirements", "forge_check_updates", "forge_update", "forge_saves", "forge_save_now", "forge_save_restore", "forge_before_play", "forge_session", "forge_last_good", "forge_offline_launch", "forge_storage", "forge_free", "forge_phone_start", "forge_phone_status", "forge_phone_stop", "forge_legacy", "forge_legacy_import", "forge_legacy_skip", "forge_rom_choice",
                 "control_state", "control_live", "control_profiles", "control_profile", "control_profile_save",
                 "control_profile_new", "control_game_profile", "control_profile_choose", "control_game", "control_show_all",
+                "steam_install_begin", "boxart_banners", "catalog_art",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

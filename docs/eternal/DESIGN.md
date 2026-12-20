@@ -70,6 +70,16 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      Canon Events is a slim strip on the bar's bottom edge (garland at Christmas, snow line in winter). Settings has one
      "Artwork and themes" category. With Show tab names off, the Library's and Emulation's tabs are icons except the
      one you're on. Apps: no tint over the stars.
+   - Game page, 2.0.0 (1.4.0 tour, T15Game, signed off 20 Dec): five tiles in one row on every game in the library,
+     Play or Install (the lighter tile with a white icon square), Achievements with the tier bar, Forge, Controller,
+     Options; time to beat, Mark as complete, Game settings, Artwork and theme, DLC, the Mods profile and Uninstall (red,
+     last) live in Options, a sheet at the right of the page with one row after another. Store pages, Game Pass's
+     catalogue and apps keep Aster's buttons.
+   - Library install mark, 2.0.0 (T15Library): only the download icon in a small glass mark at the bottom left of the
+     art, its size beside it on focus, nothing under the tile; downloading, a white ring with the percent in the same
+     spot (src/eternal/game/DownloadRing.tsx, shared with Home's rail).
+   - Emulation banners, 2.0.0: the real console banner, cropped once per console and region from an official box scan,
+     never a drawing.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

@@ -443,6 +443,13 @@ async fn steam_install_background(app: AppHandle, id: String, name: String) -> s
     steam_install::install(&app, &id, &name.chars().take(120).collect::<String>()).await
 }
 
+/// Core 2.0.0: a Steam download started in its own task; answers at once (accepted, off or failed) and reports each
+/// step as `core-steam-install` (eternal/steam_install.rs).
+#[tauri::command]
+async fn steam_install_begin(app: AppHandle, id: String, name: String) -> &'static str {
+    steam_install::begin(&app, &id, &name.chars().take(120).collect::<String>())
+}
+
 /// Which of these Steam apps support VR, and which need a headset, as Steam's store says (eternal/vr.rs).
 #[tauri::command]
 async fn steam_vr_support(ids: Vec<u32>) -> Result<vr::Support, String> {
@@ -638,6 +645,20 @@ async fn boxart_clean(app: AppHandle, title: String, console: String) -> Result<
 /// Settings › Emulation › Box art region ("na", "eu", "jp", "world"), read by the next library scan.
 #[tauri::command]
 fn boxart_region_set(region: String) -> Result<(), String> { boxart::set_region(&region) }
+
+/// Core 2.0.0: the real console banners cropped so far (console → PNG), and the missing ones started in the background
+/// (`core-banners` when they're ready; eternal/boxart.rs).
+#[tauri::command]
+fn boxart_banners(app: AppHandle) -> std::collections::HashMap<String, String> {
+    boxart::ensure_banners(&app);
+    boxart::banners_ready(&app)
+}
+
+/// Core 2.0.0: covers, backgrounds and logos for many catalog games in one pass (RomM titles at sync; eternal/boxart.rs).
+#[tauri::command]
+async fn catalog_art(items: Vec<(String, u64)>) -> Result<Vec<boxart::CatalogArt>, String> {
+    boxart::catalog_art(items).await
+}
 
 /// Save before close: a save state from the running emulator, before Core closes it.
 #[tauri::command]
@@ -931,7 +952,8 @@ pub fn init() -> TauriPlugin<Wry> {
             captures_list, capture_share, capture_recycle, pip_place, pip_close, voice_start, voice_stop,
             forge::forge_overview, forge::forge_tile, forge::forge_game, forge::forge_set_enabled, forge::forge_order, forge::forge_plugins, forge::forge_swap, forge::forge_profile, forge::forge_next_profile, forge::forge_remove, forge::forge_browse, forge::forge_install, forge::forge_install_framework, forge::forge_jobs, forge::forge_job_cancel, forge::forge_jobs_clear, forge::forge_fomod_finish, forge::forge_nexus_open, forge::forge_nexus_status, forge::forge_requirements, forge::forge_check_updates, forge::forge_update, forge::forge_saves, forge::forge_save_now, forge::forge_save_restore, forge::forge_before_play, forge::forge_session, forge::forge_last_good, forge::forge_offline_launch, forge::forge_storage, forge::forge_free, forge::forge_phone_start, forge::forge_phone_status, forge::forge_phone_stop, forge::forge_legacy, forge::forge_legacy_import, forge::forge_legacy_skip, forge::forge_rom_choice,
             control::control_state, control::control_live, control::control_profiles, control::control_profile, control::control_profile_save,
-            control::control_profile_new, control::control_game_profile, control::control_profile_choose, control::control_game, control::control_show_all])
+            control::control_profile_new, control::control_game_profile, control::control_profile_choose, control::control_game, control::control_show_all,
+            steam_install_begin, boxart_banners, catalog_art])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

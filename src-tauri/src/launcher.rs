@@ -665,6 +665,9 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
     #[cfg(windows)]
     let ticket = app_serial.map(PackageRequest::App).or_else(||
         curtain.as_ref().filter(|_| package).map(|guard| PackageRequest::Game(guard.ticket())));
+    #[cfg(windows)] // Core 2.0.0: a menu launcher skipped by starting the game's own program (eternal/launch_skip.rs)
+    let core_direct = match &game.launch { Launch::Uri { uri } if !game.managed_install => crate::eternal::launch_skip::direct_program(
+        &app.state::<AppState>().user.lock().unwrap_or_else(|e| e.into_inner()).settings, game, uri), _ => None };
     let started: Result<Option<u32>, String> = (|| Ok(if game.managed_install {
         crate::store_game_operations::launch(app, game, &extra)?
     } else { match &game.launch {
@@ -673,6 +676,13 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
         // emulator from its site, and from Aster that question fails with code 5 (#34).
         // A program it can't start that way, like one that asks for administrator rights every
         // time, goes through the shell as before, which shows that prompt.
+        #[cfg(windows)] // Core 2.0.0: the game's own program in place of its menu launcher
+        Launch::Uri { .. } if core_direct.is_some() => {
+            let path = core_direct.as_deref().ok_or("The game's program is missing")?;
+            let child = crate::eternal::launch_skip::direct_command(game, path, &extra).spawn().map_err(|error| format!("Couldn't start the game: {error}"))?;
+            spawned_process = child_identity(&child);
+            Some(child.id())
+        }
         Launch::Uri { uri } if !extra.is_empty() => {
             let (mut command, track) = match crate::launch_arguments::uri_command(game, uri)? {
                 Some(target) => target,
