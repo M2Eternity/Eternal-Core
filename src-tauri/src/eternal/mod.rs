@@ -67,6 +67,9 @@ pub mod emu_save;
 // Core 1.4.0, Music: podcasts, the next YouTube Music song made ready, YouTube's shared profile.
 pub mod podcasts;
 pub mod ytm_prefetch;
+// Core 2.0.0, Music: Awesome Mix's playback engine, and Core's signed-in YouTube Music page as a go-between.
+pub mod ytm_native;
+pub mod ytm_page;
 pub mod youtube_tv;
 // Core 1.4.0: Settings › Streaming (Vibepollo) and stream mode.
 pub mod vibepollo;
@@ -963,7 +966,8 @@ pub fn init() -> TauriPlugin<Wry> {
             control::control_state, control::control_live, control::control_profiles, control::control_profile, control::control_profile_save,
             control::control_profile_new, control::control_game_profile, control::control_profile_choose, control::control_game, control::control_show_all,
             steam_install_begin, boxart_banners, catalog_art,
-            pip_glide, pip_duck])
+            pip_glide, pip_duck,
+            ytm_page::ytm_speed_dial, ytm_page::ytm_podcasts, ytm_page::ytm_podcast_show, ytm_page::ytm_station])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
