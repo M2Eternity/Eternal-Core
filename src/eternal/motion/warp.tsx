@@ -22,6 +22,7 @@ import { eternalSettings, useEternal } from "../settings";
 import { isSteamUtility } from "../utilities";
 import { coreMarksOn, useCoreMarks, useReducedMotionSetting } from "./common";
 import { WarpField } from "./WarpField";
+import { useWarpPip } from "./warpPip"; // 2.0.0: Warp with picture in picture (T15WarpPip)
 import "./motion.css";
 
 const warpOn = () => coreMarksOn() && eternalSettings().warp;
@@ -58,6 +59,7 @@ export function CoreWarpLaunch({ phase, message }: { phase: string; message?: st
     if (!parent || !on) return;
     parent.classList.toggle("core-warp-handoff", handoff && !reduced);
   }, [on, handoff, reduced]);
+  useWarpPip(root, on, handoff);
 
   useEffect(() => {
     if (!on || handoff) return;

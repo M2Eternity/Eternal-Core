@@ -875,11 +875,20 @@ async fn capture_recycle(app: AppHandle, path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || captures::recycle(&app, &path)).await.map_err(|error| error.to_string())?
 }
 
-/// Opens or moves the picture-in-picture window (an async command: it waits for the main thread).
+/// Opens or moves the picture-in-picture window (an async command: it waits for the main thread). 2.0.0: `aspect`
+/// shapes it to the video's picture, `glide` (ms) moves an open window there smoothly.
 #[tauri::command]
-async fn pip_place(app: AppHandle, corner: pip::Corner, size: pip::Size) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || pip::place(&app, corner, size)).await.map_err(|error| error.to_string())?
+async fn pip_place(app: AppHandle, corner: pip::Corner, size: pip::Size, aspect: Option<f64>, glide: Option<u32>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || pip::place(&app, corner, size, aspect, glide.unwrap_or(0))).await.map_err(|error| error.to_string())?
 }
+
+/// 2.0.0: moves the picture-in-picture window onto the Player card or into Warp's middle (physical pixels).
+#[tauri::command]
+fn pip_glide(app: AppHandle, rect: pip::Rect, ms: u32) -> Result<(), String> { pip::glide(&app, rect, ms) }
+
+/// 2.0.0: lowers the game's sound while picture in picture plays (`dirs`: the running games' folders), or puts it back.
+#[tauri::command]
+fn pip_duck(on: bool, dirs: Vec<String>) { pip::duck(on, dirs); }
 
 #[tauri::command]
 fn pip_close(app: AppHandle, front: bool) { pip::close(&app, front); }
@@ -924,7 +933,8 @@ pub fn init() -> TauriPlugin<Wry> {
             health_system, health_fix, backup_list, backup_create, backup_restore_settings, backup_restore_saves, backup_notes, core_started,
             ha_test, ha_publish, ha_fire, ha_listen, ha_stop, ha_status, ha_streaming,
             capture_configure, capture_button, capture_now, capture_overlay_state, capture_status, capture_game_bar_set,
-            captures_list, capture_share, capture_recycle, pip_place, pip_close, voice_start, voice_stop])
+            captures_list, capture_share, capture_recycle, pip_place, pip_close, voice_start, voice_stop,
+            pip_glide, pip_duck])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             Ok(())

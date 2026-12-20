@@ -61,6 +61,11 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      capture, Guide the Control Center), so the app's footer is a slim pill at the bottom right showing only a
      screen's unusual actions, for about four seconds after arriving; Home, Library and the Store show none
      (src/eternal/footer/SlimHint.tsx). Dialogs keep their own footer.
+   - Picture in picture (signed off 20 Dec, built in 2.0.0, T15Pip/T15WarpPip): just the picture, in the video's own shape
+     with baked-in black bars cut away, rounded corners, no frame, title or bar. Opening the Control Center glides it
+     onto the top of the Player card (about 300 ms, Core's ease-out); in Warp it glides to the middle, about half the
+     screen's width, with the game's logo above and the crimson line and steps below, then back to its corner. The Sound
+     mixer shows games by name and icon and gives the video its own Player row.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

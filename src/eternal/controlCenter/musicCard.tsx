@@ -132,6 +132,8 @@ function PipFace({ active, priority, anchor }: { active: boolean; priority: numb
   const progress = pip.duration ? Math.max(0, Math.min(100, 100 * (pip.position ?? 0) / pip.duration)) : 0;
   return <div className="core-pip-card">
     <div className="core-pip-head"><AsterIcon name="video" /><b>{t("Picture in picture")}</b></div>
+    {/* 2.0.0 (media, T15Pip): the video glides onto this slot while the Control Center is open (pipPlayer.ts). */}
+    <div className="core-pip-dock" data-core-pip-dock="" aria-hidden="true" style={{ "--core-pip-aspect": String(pip.aspect ?? 16 / 9) } as React.CSSProperties} />
     <strong className="core-pip-title">{pip.title || t("A video")}</strong>
     <div className="core-pip-time"><span>{clock(pip.position)}</span><span>{pip.duration ? clock(pip.duration) : ""}</span></div>
     <span className="core-pip-bar" aria-hidden="true"><i style={{ width: `${progress}%` }} /></span>
