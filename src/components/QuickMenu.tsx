@@ -39,6 +39,8 @@ import { CORE_EMULATOR_ICONS, useCoreEmulatorMenuItems } from "../eternal/emulat
 import { useCorePowerButton } from "../eternal/controlCenter/power"; // Core: press sleeps, hold powers off
 import { coreMarksOn } from "../eternal/shell/marks"; // Core
 import { CoreCardHeading } from "../eternal/controlCenter/heading"; // Core
+import { searchFromCenter, useWidgetReorderHold } from "../eternal/controlCenter/controls"; // Core 2.0.0: hold A reorders, Y searches
+import { turnWidgetPage, useWidgetHasPages } from "../eternal/controlCenter/pager"; // Core 2.0.0: the right stick turns one widget's pages
 
 interface Item {
   id: string;
@@ -420,7 +422,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     if (widgets.length) steps.push({ target: "cc-expand", title: "Your widgets can show you more",
       text: "Press {button} to expand the selected widget.", button: "menu" });
     if (enabledWidgets.length > 1) steps.push({ target: "cc-order", title: "Reorder widgets",
-      text: "Press {button}, move the widget with the arrows, then confirm.", button: "y" });
+      text: "Hold {button}, move the widget with the stick, then press it again to drop it.", button: "a" }); // Core 2.0.0
     if (dashboard.current?.querySelector('[data-guide-target="cc-volume"]')) steps.push({
       target: "cc-volume", title: "Volume", text: keyboard
         ? "Select the volume slider and press {button}, then use the left and right arrows."
@@ -477,11 +479,12 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   useEffect(() => {
     if (inside && !paging) setInside(null);
   }, [paging, inside]);
-  // Core (Vonn's 1.3.0 tour): the right stick turns widget pages; it browses News and Your games only once A is in.
+  // Core 2.0.0 (Vonn's scheme): the right stick turns only the focused widget's own pages; L1/R1 turn the Control Center's.
+  const corePaged = useWidgetHasPages(focusedWidget);
   useRightStick((direction, repeat) => {
     if (repeat) return;
-    choosePage(currentPage + (direction === "left" ? -1 : 1));
-  }, CENTER_PRIORITY, !guiding && centerPresent && !widget && at === "widgets" && !paging && !enteredHere && pages.length > 1);
+    turnWidgetPage(focusedWidget, direction === "left" ? -1 : 1);
+  }, CENTER_PRIORITY + 3, !guiding && centerPresent && !widget && at === "widgets" && !draftOrder && corePaged);
   useRightStick((direction, repeat) => {
     if (repeat && !paging) return;
     const card = activePage()?.querySelectorAll<HTMLElement>("[data-widget]")[wi];
@@ -498,7 +501,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
       setInside({ id: focusedWidget, locked: false });
       setWidgetFocus({ id: focusedWidget, part: "control" });
     }
-  }, CENTER_PRIORITY, !guiding && centerPresent && !widget && at === "widgets" && !draftOrder && pagedFocus && paging); // Core: only once A is in
+  }, CENTER_PRIORITY + 3, !guiding && centerPresent && !widget && at === "widgets" && !draftOrder && pagedFocus); // Core 2.0.0: News and Your games turn with the stick, A in or not
   // AnimatePresence can mount the dashboard only after the previous scene exits.
   // Its restored focus attaches the observer even if the earlier effect found no card.
   useEffect(() => {
@@ -589,10 +592,21 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   };
   const openQuickPage = (page: QuickPage | null) => { setQuickPage(page); setWidget("audio"); };
   const closeWidget = () => { setStory(null); setQuickPage(null); setWidget(null); };
+  const reorderHold = useWidgetReorderHold(() => { // Core 2.0.0: hold A on a card moves widgets
+    if (draftOrder || widget || at !== "widgets" || enabledWidgets.length < 2) return;
+    container.current?.focus({ preventScroll: true });
+    setDraftOrder(fullOrder);
+  });
 
-  useInput((a) => {
+  useInput((a, repeat, phase, origin, key) => {
     if (a === "home") return leave();
     if (widget) return "silent";
+    if (a === "a") { // Core 2.0.0: hold A on a card (not inside it) starts moving widgets
+      const card = activePage()?.querySelectorAll<HTMLElement>("[data-widget]")[wi];
+      const onCard = !!card && (hostDocument.activeElement === card || !card.contains(hostDocument.activeElement));
+      const held = reorderHold.take(at === "widgets" && !draftOrder && !enteredHere && !browsing && onCard && enabledWidgets.length > 1, repeat, phase, origin, key);
+      if (held !== undefined) return held;
+    }
     if (a === "b" && !browsing && enteredHere) { // Core: B leaves the widget's buttons for its card
       setEntered(null);
       activePage()?.querySelectorAll<HTMLElement>("[data-widget]")[wi]?.focus({ preventScroll: true });
@@ -605,11 +619,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     }
     if (a === "lb" || a === "rb") return browsing ? "silent" : changePage(a === "lb" ? -1 : 1);
     if (at === "widgets") {
-      if (a === "y" && enteredHere) return "silent"; // Core: Reorder widgets works from the card
-      if (a === "y" && !browsing && !draftOrder && enabledWidgets.length > 1) {
-        container.current?.focus({ preventScroll: true });
-        return setDraftOrder(fullOrder);
-      }
+      if (a === "y") { if (!draftOrder && !browsing) searchFromCenter(leave); return "silent"; } // Core 2.0.0: Y searches; hold A reorders
       if (draftOrder && a === "a") {
         if (draftOrder.some((id, position) => id !== fullOrder[position])) {
           const before = useStore.getState().settings;
@@ -712,10 +722,10 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     }
     if (a === "a") return activate(items[i]);
     return "silent";
-  }, CENTER_PRIORITY, centerPresent);
+  }, CENTER_PRIORITY, centerPresent, reorderHold.holdRepeat); // Core 2.0.0: the held A comes back for the reorder hold
 
   const pageHints: Hint[] = pages.length > 1 ? [[["lb", "rb"], "Widget pages", true]] : [];
-  const widgetsHint: Hint[] = enabledWidgets.length > 1 ? [["y", "Reorder widgets"]] : [];
+  const widgetsHint: Hint[] = enabledWidgets.length > 1 ? [["a", "Hold to move widgets"]] : []; // Core 2.0.0: hold A
   const pinnedHint: Hint = ["x", "Reorder pinned controls"];
   const widgetControlHints: Hint[] = [["a", "Select"], ["menu", "Expand"], ["b", "Close"]];
   const cardHints: Hint[] = [["a", "Enter"], ["menu", "Expand"], ["b", "Close"]]; // Core
@@ -800,7 +810,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
                   layout={!reducedMotion && draftOrder ? "position" : false}
                   animate={{ scale: !reducedMotion && draftOrder && n === wi ? 1.028 : 1, y: draftOrder && n === wi ? -lift : 0 }}
                   transition={{ layout: widgetMove, scale: widgetMove, y: widgetMove }}
-                  className={`cc-widget cc-widget-${id} ${at === "widgets" && n === wi && (draftOrder || (widgetFocus?.id === id && widgetFocus.part === "card")) ? "is-focused" : ""}${draftOrder && n === wi ? " is-picked" : ""}${paging && inside.id === id ? " is-inside" : ""}${entered === id || (paging && inside.id === id) ? " is-entered" : ""}`}
+                  className={`cc-widget cc-widget-${id} ${at === "widgets" && n === wi && (draftOrder || (widgetFocus?.id === id && widgetFocus.part === "card")) ? "is-focused" : ""}${draftOrder && n === wi ? " is-picked" : ""}${paging && inside.id === id ? " is-inside" : ""}${entered === id || (paging && inside.id === id) ? " is-entered" : ""}${reorderHold.holding && !draftOrder && n === wi ? " core-reorder-holding" : ""}`}
                   onFocus={(event) => {
                     if (draftOrder) return;
                     const control = event.target.dataset.ccWidgetControl;

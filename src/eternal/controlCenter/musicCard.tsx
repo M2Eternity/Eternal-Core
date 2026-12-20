@@ -1,11 +1,13 @@
 // Core's additions to Aster's Music card in the Control Center (1.4.0), mounted around ControlCenterMusic by
 // one hook in ControlCenterWidgets.tsx:
 // - L2 and R2 lower and raise the music while the card is focused (the player's own volume, playerVolume.ts);
-// - a second page, Speed dial: six pins, one press plays (speedDial.ts). Down past the player's last row
-//   turns to it, up from its first row turns back;
+// - a second page, Speed dial: six pins, one press plays (speedDial.ts). The right stick turns between the
+//   two pages (2.0.0, pager.ts); inside the card, down past the player's last row turns to it too, up from its
+//   first row turns back;
 // - while a video plays in picture in picture, the card holds its controls once A opens it: A play/pause,
 //   the d-pad 10 seconds back or on, X the corner, Y the size, hold B to close it (pip.ts).
-// Aster mode keeps Aster's card as it is.
+// Aster mode keeps Aster's card as it is. Core 2.0.0 calls the card the Player (titles.ts). Which source the
+// player's buttons drive (whatever is playing) is ControlCenterMusic.tsx's useWidgetSource, build/2.0-music's.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../../i18n";
 import { dispatch, useInput } from "../../input";
@@ -18,6 +20,7 @@ import { HoldRing, usePressHold } from "../hold";
 import { useMusicPlayerVolume } from "../music/playerVolume";
 import { playSpeedDial, speedDialKind, useSpeedDial, SPEED_DIAL_SIZE } from "../music/speedDial";
 import { sendPipCommand, usePipState } from "../media/pip";
+import { useWidgetPager } from "./pager";
 
 const STEP = 5;
 const clock = (seconds = 0) => {
@@ -53,6 +56,13 @@ function CoreMusicFaces({ active, priority, children }: { active: boolean; prior
     volume.set(next);
     return "silent";
   }, priority + 1, active && !pip.active);
+  // The right stick turns the pages (2.0.0).
+  useWidgetPager("music", active && !pip.active, (direction) => {
+    const next = page + direction;
+    if (next < 0 || next > 1) return false;
+    setPage(next as 0 | 1);
+    return true;
+  });
   // The pages: down past the player's last row, up from Speed dial's first.
   useInput((action) => {
     if (action !== "up" && action !== "down") return false;
