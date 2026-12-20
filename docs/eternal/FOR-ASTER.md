@@ -147,3 +147,25 @@ How to keep this list:
 - **Fix:** filter the order by the enabled widgets first, then cut it into sixes; the stand-in swap is then
   unneeded (Core sets it to false).
 - **Commit:** see `git log -S "pages are cut after filtering"`. Patch to be written when offered.
+## 7. Game themes start in the gap between two YouTube Music songs (kept)
+
+- **What's wrong:** between two songs of a YouTube Music queue the native player is briefly "not playing" (the
+  next song's audio is looked up with yt-dlp only when its turn comes, a few seconds). `userMusicPlayback.ts`
+  reads that as the music having stopped, so a game's theme or the interface soundtrack starts in the gap. The same
+  lookup makes every song start after a silence.
+- **Reproduce:** queue a YouTube Music playlist, open the Library on a game with a theme, and let a song end.
+- **Fix:** the user's music counts as playing for a few seconds after it stops while the queue has a next song
+  (`src/eternal/music/queueHold.ts`, wrapped round the tracker's listener in `userMusicPlayback.ts`); and the next
+  song's audio is looked up while the current one plays (`src-tauri/src/eternal/ytm_prefetch.rs`, three calls in
+  `youtube_music.rs`; shuffle picks the next song at that moment so the prepared one is the one that plays).
+- **Commit:** see `git log -S holdThroughQueueGaps`. Patch to be written when offered.
+
+## 8. YouTube (TV) keeps its own browser profile and tries Google's sign-in page (kept)
+
+- **What's wrong:** `site_viewer.rs` opens youtube.com/tv in `youtube-site-webview`, apart from YouTube Music's
+  profile, so signing in to one doesn't sign in the other; and its navigation filter lets the TV page go to Google's
+  sign-in page, which Google often refuses inside an embedded browser ("this browser may not be secure").
+- **Fix:** the TV page shares YouTube Music's profile, and Google's interactive sign-in pages are held back with a
+  line pointing to the TV page's own phone sign-in (a code typed at youtube.com/activate)
+  (`src-tauri/src/eternal/youtube_tv.rs`, two lines in `site_viewer.rs`).
+- **Commit:** see `git log -S SHARED_PROFILE`. Patch to be written when offered.

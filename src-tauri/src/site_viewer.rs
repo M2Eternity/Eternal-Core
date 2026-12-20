@@ -11,7 +11,8 @@ const MAIN: &str = "main";
 const HOME: &str = "https://www.youtube.com/tv";
 // The TV interface is selected by this child only. Aster remains the client brand.
 const TV_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Cobalt/27.lts.3.1040976-gold (unlike Gecko) v8/13.8.258.54-jit gles Starboard/18, Aster_TV_x8664_2026/1.0 (Aster, Windows) Aster/1.0";
-const PROFILE: &str = "youtube-site-webview";
+// Core 1.4.0: YouTube Music's profile, shared, so one sign-in covers both (eternal/youtube_tv.rs).
+const PROFILE: &str = crate::eternal::youtube_tv::SHARED_PROFILE;
 const UNAVAILABLE: &str = "Could not open YouTube";
 static VIEWER: tokio::sync::Mutex<Layout> = tokio::sync::Mutex::const_new(Layout::Hidden);
 
@@ -151,7 +152,7 @@ pub(crate) async fn open_youtube_site(caller: Webview, video_id: Option<String>)
         .disable_drag_drop_handler()
         .devtools(false)
         .initialization_script_for_all_frames(include_str!("youtube_site_navigation.js"))
-        .on_navigation(site_page)
+        .on_navigation({ let app = app.clone(); move |url| crate::eternal::youtube_tv::navigation(&app, url, site_page(url)) }) // Core: phone sign-in
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_page_load(|view, page| {
             if page.event() == PageLoadEvent::Finished && site_page(page.url()) {

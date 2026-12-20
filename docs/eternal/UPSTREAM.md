@@ -303,6 +303,18 @@ Added in 1.4.0 (the Steam store), one line marked `Core:`:
 
 - `src/components/HomeMediaIcon.tsx`: `STORE_ICON` draws `<StoreBagIcon />`, the Store tab's bag with Steam's mark
   (src/eternal/storefront/icon.tsx sets the tab's icon; Aster mode keeps Aster's), beside the Jarvis line.
+Added in 1.4.0 (Music), each marked `Core:`:
+
+- `src/eternal/music/CoreMusicTab.tsx` (already the Music view's import) now shows Core's own Music
+  (`CoreMusic.tsx`: Home, Library, Podcasts, Search); Aster mode keeps 1.3.0's two sources (`AsterMusicSources.tsx`).
+- `src/components/NowPlayingStage.tsx`: `<StageWave>` under the title (the waveform progress; nothing in Aster mode).
+- `src/userMusicPlayback.ts`: the tracker's listener goes through `holdThroughQueueGaps` (src/eternal/music/queueHold.ts),
+  so a queue's gap between songs, and a podcast, still count as the user's music.
+- `src-tauri/src/youtube_music.rs`: three uploads paths in `content_url`; `load_order` resolves through
+  `crate::eternal::ytm_prefetch::resolve` and, once a song starts, calls `ytm_prefetch::ahead`; `Player::next` takes
+  shuffle's prepared pick (`ytm_prefetch::shuffle_choice`).
+- `src-tauri/src/site_viewer.rs`: `PROFILE` is `crate::eternal::youtube_tv::SHARED_PROFILE` (YouTube Music's profile)
+  and `on_navigation` goes through `youtube_tv::navigation` (Google's sign-in pages held back; phone sign-in instead).
 
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.

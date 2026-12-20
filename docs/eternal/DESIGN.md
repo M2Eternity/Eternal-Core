@@ -47,6 +47,10 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      discount and the final price over a soft bottom shade, the hero keeps the struck-through price; the store's
      sections use the smoked-glass pill; rows end in a "See all →" card (Core's ring, not Steam's white). Buy's three
      ways read "Cheapest • <shop>", "Steam" and "Key Site • <site>".
+   - Music (signed off 20 Dec, built in 1.4.0): tabs Home, Library, Podcasts with Search on Y; the player is deep
+     charcoal smoked glass with a faint wash of the cover's colour and a crimson Play/Pause; full-screen now playing
+     keeps the cover, title and artist in one smoked-glass card with a waveform for progress and a lighter clock;
+     search is pure black with a dark-glass box. Small PC / UP / YT badges mark where music comes from.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

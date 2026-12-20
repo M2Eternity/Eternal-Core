@@ -1,0 +1,218 @@
+/* The Music tab in Core 1.4.0 (CoreMusic.tsx; T13Music, T13MusicLibrary, T14MusicPlayer, T14MusicSearch; px at
+   1080p, 1rem = 16px). Pure black behind (the starfield shows through), charcoal tones for depth instead of
+   borders, the smoked-glass pill for the active tab and filter, the crimson ring and short white line on focus. */
+.aster-tab-page.core-music14 { gap: 0; }
+
+/* Tabs: Home, Library, Podcasts, and Search on Y. */
+.cm-tabs { display: flex; align-items: center; gap: .375rem; flex: none; height: 2.875rem; }
+.cm-tab {
+  height: 2.875rem; padding: 0 1.375rem; border: 0; background: transparent; font: inherit;
+  font-size: 1.3125rem; font-weight: 600; cursor: pointer;
+}
+.cm-tab-search { margin-left: .875rem; gap: .625rem; }
+.cm-tab-glyph { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; }
+.cm-tab-glyph svg { width: 100%; height: 100%; }
+
+.cm-scroll {
+  flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none;
+  margin: 0 -1.5rem; padding: 1.75rem 1.5rem 3rem; /* room for focus rings at the edges */
+}
+.cm-scroll::-webkit-scrollbar { display: none; }
+.cm-scroll [data-cm] { scroll-margin: 4.5rem 2rem 3rem; }
+
+/* Sections and headings. */
+.cm-section { margin-top: 2.25rem; }
+.cm-head { display: flex; align-items: baseline; gap: 1rem; margin-bottom: .875rem; }
+.cm-head h2 { margin: 0; font-size: 1.375rem; font-weight: 700; color: #f4f4f1; }
+.cm-note, .cm-count, .cm-muted, .cm-lede { color: rgb(244 244 241 / .52); font-size: .9375rem; font-weight: 600; }
+.cm-note { margin-left: auto; }
+.cm-lede { margin: .875rem 0 0; }
+.cm-ell { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Focus, the Core way: crimson ring and a short white line. */
+.cm-focus-line { position: absolute; left: 50%; bottom: .5rem; translate: -50% 0; width: 1.75rem; height: 3px; border-radius: 999px; background: #fff; opacity: 0; pointer-events: none; }
+.core-music14 .is-focused > .cm-focus-line, .core-music14 .is-focused .cm-tile-frame > .cm-focus-line { opacity: 1; }
+.core-music14 button { font: inherit; color: inherit; }
+.core-music14 button:focus-visible { outline: none; }
+
+/* Source badge (PC, UP, YT). */
+.cm-src {
+  display: inline-grid; place-items: center; flex: none; height: 1.25rem; padding: 0 .375rem; border-radius: .375rem;
+  background: rgb(244 244 241 / .08); color: rgb(244 244 241 / .72); font-size: .6875rem; font-weight: 800; letter-spacing: .06em;
+}
+
+/* Artwork. */
+.cm-art { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 1; border-radius: .875rem; background: #1b1b1e; color: rgb(244 244 241 / .35); }
+.cm-art.is-round { border-radius: 50%; }
+.cm-art > .aster-icon { width: 38%; height: 38%; }
+.cm-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* Tiles. */
+.cm-rail { display: flex; gap: 1rem; overflow-x: auto; overflow-y: visible; scrollbar-width: none; padding: .5rem; margin: -.5rem; }
+.cm-rail::-webkit-scrollbar { display: none; }
+.cm-tile { position: relative; flex: none; width: 9.5rem; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.cm-tile-frame { position: relative; display: block; border-radius: .875rem; transition: box-shadow .16s ease; }
+.cm-tile-frame .cm-art { width: 100%; }
+.cm-tile.is-focused .cm-tile-frame { box-shadow: var(--core-ring); }
+.cm-tile.is-round .cm-tile-frame { border-radius: 50%; }
+.cm-tile > strong { margin-top: .625rem; font-size: .96875rem; font-weight: 650; color: #f4f4f1; }
+.cm-tile > small { display: flex; align-items: center; gap: .375rem; color: rgb(244 244 241 / .52); font-size: .84375rem; font-weight: 600; }
+.cm-tile-tag {
+  position: absolute; left: .5rem; top: .5rem; padding: .1875rem .375rem; border-radius: .375rem; background: rgb(0 0 0 / .6);
+  color: rgb(244 244 241 / .85); font-size: .65625rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+}
+.cm-tile-src { position: absolute; right: .5rem; top: .5rem; }
+.cm-tile-src .cm-src { background: rgb(0 0 0 / .6); }
+.cm-tile-empty { pointer-events: none; }
+.cm-tile-empty .cm-tile-frame { aspect-ratio: 1; background: rgb(244 244 241 / .03); border-radius: .875rem; }
+.cm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.375rem, 1fr)); gap: 1.75rem 2rem; }
+.cm-grid .cm-tile { width: auto; }
+
+/* Rows. */
+.cm-list { display: grid; gap: .375rem; }
+.cm-row {
+  position: relative; display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto auto; align-items: center; gap: 1rem;
+  height: 3.5rem; padding: 0 .875rem; border: 0; border-radius: .75rem; background: rgb(244 244 241 / .03); text-align: left; cursor: pointer;
+}
+.cm-songs .cm-row, .cm-row.has-album { grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 18rem) auto 3.25rem; }
+.cm-row.is-focused { background: #1b1b1e; box-shadow: var(--core-ring); }
+.cm-row[data-dim] .cm-row-copy strong { color: rgb(244 244 241 / .6); }
+.cm-row-art { width: 3rem; border-radius: .5rem; }
+.cm-row-copy { display: grid; min-width: 0; line-height: 1.25; }
+.cm-row-copy strong { font-size: 1.0625rem; font-weight: 650; color: #f4f4f1; }
+.cm-row-copy small { color: rgb(244 244 241 / .58); font-size: .875rem; font-weight: 550; }
+.cm-row-album { color: rgb(244 244 241 / .5); font-size: .9375rem; font-weight: 600; }
+.cm-row-time { color: rgb(244 244 241 / .58); font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+
+/* Pills: filters and small actions. */
+.cm-filters, .cm-actions { display: flex; align-items: center; gap: .625rem; flex-wrap: wrap; }
+.cm-pill { height: 2.625rem; padding: 0 1.125rem; border: 0; background: rgb(244 244 241 / .06); font-size: 1.125rem; font-weight: 620; color: rgb(244 244 241 / .8); cursor: pointer; }
+.cm-pill.is-focused { box-shadow: var(--core-ring); color: #f4f4f1; }
+.cm-count { margin-left: auto; }
+.cm-more { margin-top: 1.5rem; }
+.cm-legend { display: flex; gap: 1.125rem; margin-top: 2.25rem; color: rgb(244 244 241 / .5); font-size: .84375rem; font-weight: 600; }
+.cm-legend span { display: inline-flex; align-items: center; gap: .4375rem; }
+.cm-empty { display: grid; gap: .375rem; margin-top: 2.5rem; max-width: 40rem; }
+.cm-empty strong { font-size: 1.375rem; font-weight: 700; color: #f4f4f1; }
+.cm-empty span { color: rgb(244 244 241 / .6); font-size: 1.0625rem; line-height: 1.45; }
+
+/* Home: the player card (T14MusicPlayer). Aster's own player, in deep charcoal smoked glass with a faint wash of
+   the cover's colour; Play/Pause is crimson and the largest control. */
+.cm-player .music-bp-player {
+  position: relative; isolation: isolate; overflow: hidden;
+  min-height: 23.25rem; padding: 2.25rem; border: 0; border-radius: 1.625rem;
+  --player-focus: #E0314A; --player-muted: rgb(244 244 241 / .72); --player-tile: rgb(244 244 241 / .07); --player-tile-hover: rgb(244 244 241 / .12);
+  background:
+    radial-gradient(55% 95% at 12% 22%, color-mix(in srgb, var(--music-tint) 34%, transparent), transparent 72%),
+    linear-gradient(100deg, rgb(17 17 19 / .35) 0%, rgb(17 17 19 / .78) 42%, rgb(17 17 19 / .92) 100%), #111113;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .07), 0 1.875rem 5rem rgb(0 0 0 / .65);
+}
+.cm-player .music-bp-player-cover .music-bp-art { border: 0; border-radius: 1.125rem; box-shadow: 0 1.375rem 3.125rem rgb(0 0 0 / .55); }
+.cm-player .music-bp-player-meta > strong { font-size: 2.375rem; letter-spacing: -.02em; }
+.cm-player .music-bp-player-meta progress::-webkit-progress-value { background: rgb(244 244 241 / .9); }
+.cm-player .music-bp-player-meta progress::-webkit-progress-bar { background: rgb(244 244 241 / .16); }
+.cm-player .music-bp-transport-button.raised-key { border: 0; border-radius: 999px; background-color: rgb(244 244 241 / .07); box-shadow: none; }
+.cm-player .music-bp-player-primary .music-bp-transport-button { width: 3.75rem; height: 3.75rem; }
+.cm-player .music-bp-transport-button[data-music-control="play"].raised-key {
+  width: 6rem; height: 6rem; background: #E0314A; background-image: none; color: #fff; box-shadow: 0 .625rem 2.125rem rgb(224 49 74 / .45);
+}
+.cm-player .music-bp-transport-button[data-music-control="play"].raised-key.is-focused { box-shadow: 0 0 0 5px #141416, 0 0 0 8px #E0314A, 0 0 1.875rem rgb(224 49 74 / .55); }
+.cm-player .music-bp-transport-button[aria-pressed="true"]::after {
+  content: ""; position: absolute; left: 50%; bottom: .375rem; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #E0314A;
+}
+
+/* Home rows below the player. */
+.cm-home-columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; align-items: start; }
+.cm-home-columns > .cm-section { min-width: 0; }
+.cm-home-columns .cm-row { grid-template-columns: 3rem minmax(0, 1fr) auto auto; }
+.cm-home-columns .cm-tile { width: 8.5rem; }
+.cm-continue { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .875rem; }
+.cm-continue-card {
+  position: relative; display: grid; grid-template-columns: 4rem minmax(0, 1fr); gap: .875rem; align-items: center;
+  padding: .875rem; border: 0; border-radius: .875rem; background: #131315; text-align: left; cursor: pointer;
+}
+.cm-continue-card.is-focused { box-shadow: var(--core-ring); background: #1b1b1e; }
+.cm-continue-card .cm-art { width: 4rem; border-radius: .625rem; }
+.cm-continue-copy { display: grid; min-width: 0; gap: .125rem; }
+.cm-continue-copy > small { color: rgb(244 244 241 / .52); font-size: .8125rem; font-weight: 650; }
+.cm-continue-copy > strong { font-size: 1.03125rem; font-weight: 650; color: #f4f4f1; }
+.cm-progress { display: flex; align-items: center; gap: .625rem; margin-top: .375rem; }
+.cm-progress small { color: rgb(244 244 241 / .6); font-size: .8125rem; font-weight: 600; white-space: nowrap; }
+.cm-bar { position: relative; flex: 1; height: 4px; border-radius: 999px; background: rgb(244 244 241 / .14); overflow: hidden; }
+.cm-bar > i { position: absolute; inset: 0 auto 0 0; background: #E0314A; border-radius: 999px; }
+.cm-card {
+  position: relative; display: flex; align-items: center; gap: 1.125rem; width: min(100%, 40rem); margin-top: 2.25rem;
+  padding: 1.125rem 1.375rem; border: 0; border-radius: 1.125rem; background: #131315; text-align: left; cursor: pointer;
+}
+.cm-card.is-focused { box-shadow: var(--core-ring); background: #1b1b1e; }
+.cm-card strong { display: block; font-size: 1.125rem; font-weight: 650; color: #f4f4f1; }
+.cm-card small { display: block; margin-top: .1875rem; color: rgb(244 244 241 / .62); font-size: .9375rem; line-height: 1.35; }
+.cm-card-icon { flex: none; display: grid; place-items: center; width: 3.625rem; height: 3.625rem; border-radius: .875rem; background: rgb(244 244 241 / .08); color: #f4f4f1; }
+
+/* Podcasts. */
+.cm-mark { display: inline-flex; align-items: center; gap: .4375rem; color: rgb(244 244 241 / .6); font-size: .84375rem; font-weight: 650; white-space: nowrap; }
+.cm-mark .cm-bar { flex: none; width: 2.75rem; }
+.cm-mark.is-new { color: #f4f4f1; }
+.cm-mark.is-new > i { width: 9px; height: 9px; border-radius: 50%; background: #E0314A; }
+.cm-mark.is-played { color: rgb(244 244 241 / .52); }
+.cm-podcasts .cm-row { grid-template-columns: 3rem minmax(0, 1fr) auto; }
+.cm-episode-now { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) auto; gap: 1.125rem; align-items: center; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+.cm-episode-now .cm-art { width: 4.5rem; border-radius: .75rem; }
+.cm-episode-copy { display: grid; min-width: 0; }
+.cm-episode-copy > small { color: rgb(244 244 241 / .55); font-size: .84375rem; font-weight: 650; }
+.cm-episode-copy > strong { font-size: 1.1875rem; font-weight: 650; color: #f4f4f1; }
+.cm-episode-controls { display: flex; align-items: center; gap: .75rem; }
+.cm-round { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border: 0; border-radius: 50%; background: rgb(244 244 241 / .07); font-size: .9375rem; font-weight: 700; cursor: pointer; }
+.cm-round svg { width: 45%; height: 45%; }
+.cm-round.cm-play { width: 4rem; height: 4rem; background: #E0314A; color: #fff; }
+.cm-round.is-focused { box-shadow: var(--core-ring); }
+.cm-round.cm-play.is-focused { box-shadow: 0 0 0 4px #141416, 0 0 0 7px #E0314A; }
+.cm-show-head { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 2rem; align-items: start; }
+.cm-show-head .cm-art { width: 11rem; border-radius: 1rem; }
+.cm-show-head h2 { margin: 0; font-size: 2.25rem; font-weight: 700; letter-spacing: -.02em; color: #f4f4f1; }
+.cm-show-about { margin: .75rem 0 0; max-width: 56rem; color: rgb(244 244 241 / .66); font-size: 1.03125rem; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cm-show-head .cm-actions { margin-top: 1.25rem; }
+
+/* Search (T14MusicSearch): pure black, a dark-glass box, recent searches as chips, categories. */
+.cm-input {
+  display: flex; align-items: center; gap: 1.125rem; height: 5.25rem; padding: 0 1.125rem 0 1.75rem; border-radius: 1.375rem;
+  background: rgb(244 244 241 / .07); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); box-shadow: inset 0 1px 0 rgb(255 255 255 / .06);
+}
+.cm-input-icon { display: grid; color: rgb(244 244 241 / .55); }
+.cm-input .aster-search-field, .cm-input form { flex: 1; min-width: 0; }
+.cm-input .prompt-input {
+  width: 100%; height: 3.25rem; border: 0; background: transparent; box-shadow: none; color: #f4f4f1; font-size: 1.5rem; font-weight: 550;
+}
+.cm-input .prompt-input::placeholder { color: rgb(244 244 241 / .42); }
+.cm-input .prompt-input.is-focused { box-shadow: var(--core-ring); border-radius: .75rem; }
+.cm-input .aster-search-submit { display: none; }
+.cm-input-scope { color: rgb(244 244 241 / .5); font-size: .90625rem; font-weight: 600; white-space: nowrap; }
+.cm-keychip {
+  display: inline-flex; align-items: center; gap: .625rem; height: 3.25rem; padding: 0 1.125rem; border: 0; border-radius: 999px;
+  background: rgb(244 244 241 / .08); color: rgb(244 244 241 / .82); font-size: 1rem; font-weight: 650; white-space: nowrap; cursor: pointer;
+}
+.cm-keychip.is-focused { box-shadow: var(--core-ring); }
+.cm-key { display: inline-grid; place-items: center; min-width: 1.75rem; height: 1.75rem; border-radius: 50%; background: rgb(244 244 241 / .14); font-size: .8125rem; font-weight: 800; }
+.cm-chips { display: flex; gap: .75rem; overflow-x: auto; scrollbar-width: none; padding: .5rem; margin: -.5rem; }
+.cm-chip {
+  position: relative; flex: none; display: inline-flex; align-items: center; gap: .625rem; height: 3.375rem; padding: 0 1.375rem 0 1.125rem; border: 0;
+  border-radius: 999px; background: #131315; color: rgb(244 244 241 / .86); font-size: 1.125rem; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.cm-chip svg { color: rgb(244 244 241 / .45); }
+.cm-chip.is-focused { box-shadow: var(--core-ring); background: #1b1b1e; }
+.cm-chip .cm-focus-line { bottom: .3125rem; }
+.cm-cats { display: flex; gap: 1rem; overflow-x: auto; scrollbar-width: none; padding: .5rem; margin: -.5rem; mask-image: linear-gradient(90deg, #000 88%, transparent); }
+.cm-cat {
+  position: relative; flex: none; display: flex; flex-direction: column; justify-content: space-between; width: 12.25rem; height: 9.375rem;
+  padding: 1.125rem; border: 0; border-radius: 1.25rem; overflow: hidden; text-align: left; color: #fff; cursor: pointer; box-sizing: border-box;
+}
+.cm-cat::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgb(0 0 0 / .35)); }
+.cm-cat > * { position: relative; }
+.cm-cat.is-focused { box-shadow: var(--core-ring); }
+.cm-cat-icon { color: rgb(255 255 255 / .9); }
+.cm-cat-label { font-size: 1.25rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+.cm-cat .cm-focus-line { bottom: .5625rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-tile-frame { transition: none; }
+}

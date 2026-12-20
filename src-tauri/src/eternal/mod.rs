@@ -63,6 +63,10 @@ pub mod launch_skip;
 pub mod rom_files;
 pub mod boxart;
 pub mod emu_save;
+// Core 1.4.0, Music: podcasts, the next YouTube Music song made ready, YouTube's shared profile.
+pub mod podcasts;
+pub mod ytm_prefetch;
+pub mod youtube_tv;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -620,6 +624,15 @@ fn boxart_region_set(region: String) -> Result<(), String> { boxart::set_region(
 async fn emulator_save_state() -> emu_save::Saved {
     tauri::async_runtime::spawn_blocking(emu_save::save_now).await
         .unwrap_or(emu_save::Saved { state: "failed", emulator: None })
+/// Music › Podcasts: shows matching some words, from Apple's public podcast directory.
+#[tauri::command]
+async fn podcast_search(term: String) -> Result<Vec<podcasts::Show>, String> { podcasts::search(&term).await }
+
+/// Music › Podcasts: a show's feed and its newest episodes.
+#[tauri::command]
+async fn podcast_feed(url: String) -> Result<podcasts::Feed, String> {
+    if url.len() > 2048 { return Err("That feed can't be read".into()); }
+    podcasts::feed(&url).await
 }
 
 pub fn init() -> TauriPlugin<Wry> {
@@ -644,6 +657,7 @@ pub fn init() -> TauriPlugin<Wry> {
             lossless_profile_save, steam_input_open, guide_videos, guide_chapters, guide_list, guide_read,
             steam_dlc_list, steam_dlc_switch, steam_download_cancel, steam_controller_layout, launch_skip_known, rom_to_recycle_bin,
             boxart_clean, boxart_region_set, emulator_save_state,
-            store_shop_offers, steam_owns, steam_follow_downloads])
+            store_shop_offers, steam_owns, steam_follow_downloads,
+            podcast_search, podcast_feed])
         .build()
 }

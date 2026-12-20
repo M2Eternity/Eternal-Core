@@ -53,3 +53,6 @@ import { syncBoxArtRegion } from "./game/settingsRows";
 watchGameHdr();
 let boxArtRegionSent = false;
 useStore.subscribe((state) => { if (!boxArtRegionSent && state.settings) { boxArtRegionSent = true; syncBoxArtRegion(); } });
+// Core 1.4.0, Music: Apps › YouTube signs in from the phone, in the profile YouTube Music shares.
+import { watchYouTubeTvSignIn } from "./music/youtubeTv";
+watchYouTubeTvSignIn();

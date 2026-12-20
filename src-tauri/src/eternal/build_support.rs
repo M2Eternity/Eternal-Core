@@ -31,6 +31,7 @@ tauri_build::try_build(
                 "steam_dlc_list", "steam_dlc_switch", "steam_download_cancel", "steam_controller_layout", "launch_skip_known", "rom_to_recycle_bin",
                 "boxart_clean", "boxart_region_set", "emulator_save_state",
                 "store_shop_offers", "steam_owns", "steam_follow_downloads",
+                "podcast_search", "podcast_feed",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
