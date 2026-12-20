@@ -111,6 +111,8 @@ fn content_url(path: &str) -> Option<reqwest::Url> {
         "/" | "/explore" | "/library" | "/library/playlists" | "/library/songs" | "/library/albums" | "/library/artists" | "/search" => true,
         // Core 1.4.0: your YouTube Music uploads, merged into the Music tab's Library.
         "/library/uploaded_songs" | "/library/uploaded_albums" | "/library/uploaded_artists" => true,
+        // Core 2.0.0: your YouTube Music podcasts (shows and episodes are /browse/ pages: MPSP…, MPED…).
+        "/library/podcasts" | "/library/episodes" | "/podcasts" => true,
         "/watch" => url.query_pairs().any(|(k, v)| k == "v" && v.len() == 11 && good_id(&v)),
         "/playlist" => url.query_pairs().any(|(k, v)| k == "list" && good_id(&v)),
         path => path.strip_prefix("/browse/").or_else(|| path.strip_prefix("/channel/")).is_some_and(good_id),

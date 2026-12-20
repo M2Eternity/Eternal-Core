@@ -320,6 +320,25 @@ Added in 1.4.0 (Music), each marked `Core:`:
 - `src-tauri/src/site_viewer.rs`: `PROFILE` is `crate::eternal::youtube_tv::SHARED_PROFILE` (YouTube Music's profile)
   and `on_navigation` goes through `youtube_tv::navigation` (Google's sign-in pages held back; phone sign-in instead).
 
+Added in 2.0.0 (Music, review "Music": Awesome Mix's engine), each marked `Core 2.0.0`:
+
+- `src-tauri/src/youtube_music.rs` (the biggest one): `native` is `crate::eternal::ytm_native` in place of Aster's
+  `youtube_music_native.rs` (left in the tree, no longer compiled); `allowed_page` is `pub(crate)` (the
+  "ytmusic-core" page uses it); podcast paths in `content_url`; `youtube_music_browse` remembers upload ids;
+  `youtube_music_open` takes `radio`; `close_windows` also closes `ytm_page::LABEL`. The `Player` section is rewritten:
+  a `core: CorePlayer` field (the next song lined up for gapless, stall recovery, skipping songs that won't play,
+  radio continuation), a 250 ms `tick`, `peek_next`, `line_up`, `continue_radio`, and `load_order` skips a song that
+  won't play; `snapshot` no longer errors when a song failed. On an upstream change to the Player, keep theirs and
+  re-apply these.
+- `src-tauri/src/youtube_audio.rs`: `YouTubeAudio` is `Clone` with `pub(crate) id`; `--retries 1 --extractor-retries 1`;
+  what yt-dlp said on failure goes to `ytm_prefetch::extractor_said`; new `resolve_with_client` (one player client).
+- `src/youtubeMusic.ts`: `youtubeMusicOpen` takes `radio`.
+- `src/components/ControlCenterMusic.tsx`: the widget follows whatever is playing (`useActiveMusicSource` from
+  src/eternal/music/source.ts), a podcast is a source (`usePodcastWidget`, `podcastControl`), a failed reading keeps
+  the last state, "Queue" for "Playback queue".
+- `src/components/MusicQueueDialog.tsx`, `MusicPlayerSurface.tsx`, `MusicProviderPlayer.tsx`: "Queue" for
+  "Playback queue" (and its "unavailable" line); `src/locales/music-welcome.ts`: the two new lines.
+
 Added in 1.4.0 (Streaming tab, Chat, Settings › Streaming), each marked `Core:` or `Core 1.4.0`:
 
 - `src/views/StreamingTab.tsx`: behind `useCoreMarks()` (src/eternal/watch): no check badge and a "where you stopped"

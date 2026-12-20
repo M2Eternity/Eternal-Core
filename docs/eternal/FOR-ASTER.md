@@ -205,3 +205,17 @@ How to keep this list:
 - **Fix:** refuse the save while settings are unloaded; let only the main window save settings; refuse a save that drops
   most of what was there; keep `user.json.prev` and dated copies; move retired media to a 7-day bin.
 - **Commit:** Core 2.0.0 (settings-reset fix).
+
+## 16. YouTube Music playback stops for good after one bad song, and stutters on a slow line
+
+- **What's wrong:** in youtube_music.rs the auto-advance loop `continue`s forever once `Audio::failed()` is true, so one
+  song whose stream breaks leaves the player silent; `snapshot()` then answers an error on every call, so the widget
+  can't even show or skip it. youtube_music_native.rs keeps about a fifth of a second of audio (4 × 2048 frames), opens a
+  new output device for every song, and FFmpeg reads the address with no reconnect, so any network hiccup is heard.
+  Seek and Previous look the song up with yt-dlp again (ytm_prefetch/no cache), and yt-dlp runs with `--retries 0`.
+- **Fix (Core 2.0.0):** skip a failed song (up to six in a row), never error from `snapshot`; one output stream per
+  listening session with each song a segment of one source (gapless), 30 s of PCM buffered, ranged 10 MB downloads
+  with three tries, reconnect options for very long files, a stream cache keyed by song id kept for the current song,
+  probing each address before use, `--retries 1`, and stall recovery (no progress for 2.8 s: reload at the position).
+- **Where:** src-tauri/src/eternal/ytm_native.rs, ytm_prefetch.rs, and the `Player` section of youtube_music.rs.
+

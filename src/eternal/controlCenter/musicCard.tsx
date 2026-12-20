@@ -16,7 +16,7 @@ import { sliderSound } from "../../sound";
 import { useCoreMarks } from "../shell/marks";
 import { HoldRing, usePressHold } from "../hold";
 import { useMusicPlayerVolume } from "../music/playerVolume";
-import { playSpeedDial, speedDialKind, useSpeedDial, SPEED_DIAL_SIZE } from "../music/speedDial";
+import { playSpeedDial, speedDialKind, useSpeedDialTiles, SPEED_DIAL_SIZE } from "../music/speedDial";
 import { sendPipCommand, usePipState } from "../media/pip";
 
 const STEP = 5;
@@ -90,7 +90,7 @@ function CoreMusicFaces({ active, priority, children }: { active: boolean; prior
 }
 
 function SpeedDialFace() {
-  const pins = useSpeedDial();
+  const pins = useSpeedDialTiles(SPEED_DIAL_SIZE); // 2.0.0 (music slice): your pins, then YouTube Music's own Speed dial
   const slots = Array.from({ length: SPEED_DIAL_SIZE }, (_, index) => pins[index]);
   return <div className="core-speed-dial" aria-label={t("Speed dial")}>
     <div className="core-speed-dial-head"><b>{t("Speed dial")}</b><span>{pins.length ? t("One press plays") : t("Pin anything in Music with X")}</span></div>
