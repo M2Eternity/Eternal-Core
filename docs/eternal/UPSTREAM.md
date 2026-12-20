@@ -530,3 +530,15 @@ Added in 2.0.0 (store slice: Buy, Live TV, Club):
   Edge's own process; and before `return_to_aster` when the tracked window is gone,
   `crate::eternal::edge_family::survivor(...)` hands the pad back to another window of that Edge if one is up
   (src-tauri/src/eternal/edge_family.rs).
+Added in 2.0.0 (Control Center controls, Performance widget, Warp, LG TV), each a line or two marked `Core 2.0.0`:
+
+- `src/components/QuickMenu.tsx`: imports of `controlCenter/controls.tsx` and `controlCenter/pager.ts`; the right stick
+  turns only the focused widget's pages (`useWidgetHasPages`/`turnWidgetPage` replace the page-turning handler, News and
+  Your games turn without A, both at `CENTER_PRIORITY + 3`); `useWidgetReorderHold` after `closeWidget`, its `take(...)`
+  at the top of the main `useInput` (whose handler now takes `repeat, phase, origin, key`) and `holdRepeat` as its
+  padRepeat; Y searches (`searchFromCenter`) instead of reordering; the reorder hint and guide step say hold A; the card
+  gets `core-reorder-holding` while A is held.
+- `src/components/ControlCenterWidgets.tsx` and `src/views/Settings.tsx`: the widget name lists wrapped in
+  `withCoreTitles(...)` (controlCenter/titles.ts: Music is the Player in Core).
+- `src-tauri/src/launch_curtain.rs`: in `configuration_window`, one line after `exe_of(pid)` asks
+  `crate::eternal::warp_launchers::covers(...)` (known launchers are cover while Warp is on).

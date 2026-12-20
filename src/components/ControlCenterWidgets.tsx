@@ -48,12 +48,13 @@ import { CoreWidgetPage, CoreWidgetPreview } from "../eternal/controlCenter/widg
 import { foldNotices } from "../eternal/controlCenter/notices"; // Core: repeats folded
 import { CoreMusicCard } from "../eternal/controlCenter/musicCard"; // Core
 import { CoreGameSessionPage } from "../eternal/controlCenter/nowPlaying"; // Core
+import { withCoreTitles } from "../eternal/controlCenter/titles"; // Core 2.0.0
 import "./discord-call-preview.css";
 
-export const WIDGET_TITLES: Record<WidgetId, string> = {
+export const WIDGET_TITLES: Record<WidgetId, string> = withCoreTitles({ // Core 2.0.0: Music is the Player in Core
   activity: "Your game", weather: "Weather", news: "News", music: "Music", audio: "Quick settings", apps: "Apps", notifications: "Notifications", discord: "Discord",
   ...CORE_WIDGET_TITLES, // Core
-};
+});
 
 export const CENTER_PRIORITY = Layer.update + 10;
 

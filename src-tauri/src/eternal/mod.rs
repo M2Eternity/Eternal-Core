@@ -49,6 +49,7 @@ pub mod power;
 
 // Core 1.4.0: Warp's close (no quit prompts, launchers after a game) and the LG TV.
 pub mod warp;
+pub mod warp_launchers; // Core 2.0.0: Warp stays over known launchers
 pub mod settings_guard; // Core 2.0.0: refuse settings saves that would empty them
 pub mod lgtv;
 // Core 1.4.0: the Control Center (frame rate, the overlay over games, OptiScaler, Lossless Scaling's
@@ -935,6 +936,26 @@ async fn voice_start(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn voice_stop() { voice::stop(); }
 
+/// Core 2.0.0: the TV's address and MAC as Core Legacy remembered them (nothing else is read from its settings).
+#[tauri::command]
+async fn lgtv_legacy() -> lgtv::Remembered { tauri::async_runtime::spawn_blocking(lgtv::legacy_tv).await.unwrap_or_default() }
+
+/// Core 2.0.0: whether Windows Firewall would keep the TVs' answers out.
+#[tauri::command]
+async fn lgtv_firewall() -> bool { tauri::async_runtime::spawn_blocking(lgtv::firewall_blocks).await.unwrap_or(false) }
+
+/// Core 2.0.0: opens Windows' list of apps allowed through the firewall.
+#[tauri::command]
+fn lgtv_firewall_open() -> Result<(), String> { lgtv::open_firewall() }
+
+/// Core 2.0.0: the launcher Warp covers now, or stepped aside for (warp_launchers.rs).
+#[tauri::command]
+fn warp_launcher_state() -> warp_launchers::State { warp_launchers::state() }
+
+/// Core 2.0.0: A on Warp while it covers a launcher lets the launcher through.
+#[tauri::command]
+fn warp_launcher_step_aside() { warp_launchers::step_aside(); }
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -972,7 +993,8 @@ pub fn init() -> TauriPlugin<Wry> {
             control::control_profile_new, control::control_game_profile, control::control_profile_choose, control::control_game, control::control_show_all,
             steam_install_begin, boxart_banners, catalog_art,
             pip_glide, pip_duck,
-            ytm_page::ytm_speed_dial, ytm_page::ytm_podcasts, ytm_page::ytm_podcast_show, ytm_page::ytm_station])
+            ytm_page::ytm_speed_dial, ytm_page::ytm_podcasts, ytm_page::ytm_podcast_show, ytm_page::ytm_station,
+            warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

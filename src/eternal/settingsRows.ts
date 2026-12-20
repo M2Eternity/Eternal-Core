@@ -195,7 +195,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     detail: t("Put Steam, Favorites, VR, Complete, Installed and Other Stores in any order"),
     value: libraryTabsLabel(eternalSettings() as never) || undefined, run: () => setFlow("core:library-tabs") }] satisfies CoreRow[] as unknown as R[])];
 
-  out = withMotionRows(category, out); // 1.4.0: screensaver, Warp, Canon Events, LG TV, sleep, launchers (motion/settingsRows.ts)
+  out = withMotionRows(category, out, setFlow); // 1.4.0: screensaver, Warp, Canon Events, LG TV, sleep, launchers (motion/settingsRows.ts)
   if (category === "emulation") out = [...out, ...(gameEmulationRows() as unknown as R[])]; // 1.4.0: box art, save before closing
   // 2.0.0: Artwork and themes gathers its rows from Game themes, General (Warp), Gaming Mode (launchers) and Emulation (box art).
   if (coreMarksOn()) {

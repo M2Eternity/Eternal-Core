@@ -85,6 +85,15 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      onto the top of the Player card (about 300 ms, Core's ease-out); in Warp it glides to the middle, about half the
      screen's width, with the game's logo above and the crimson line and steps below, then back to its corner. The Sound
      mixer shows games by name and icon and gives the video its own Player row.
+   - Control Center, 2.0.0 (1.4.0 tour, signed off 20 Dec, T15Controls/T15Perf): A opens a widget, hold A moves widgets,
+     B back, Menu a widget's full page, Y search, L1/R1 the Control Center's pages, the left stick between widgets and
+     the right stick only the focused widget's own pages. Music is the Player. The Performance card is the overlay's
+     live preview, one page per level (FPS only, FPS and graph, FPS/CPU/GPU, Full details) with Position (six spots),
+     Look, Colour (white, crimson, green, yellow, purple), Lossless Scaling and OptiScaler under it; the overlay over
+     games follows Core Legacy's (six spots, transparent look, colours).
+   - Warp, 2.0.0: known launchers stay under Warp until the game appears ("Launcher needs you" with A); the close
+     cover is solid black from its first frame; the loading line sits under the logo's real box; boot and sleep marks
+     stand about 46vh tall.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster
