@@ -1,11 +1,12 @@
 // The Moon (signed off 19 Dec 2026, Moon.dc.html; it replaces the focus lean): the ball on the top bar orb's ring
 // follows every focus move in the D-pad's direction, always in front of the ring and the orb. Right and Left
 // glide to the ring's right or left end, Down runs along the front of the ring toward its lowest point, Up hops
-// over the top of the orb. A short trail of fading ghosts follows it and it settles with a small bounce. At
-// rest it sways along the front of the ring and the heart winks now and then (core-orb.css).
+// over the top of the orb, and it settles with a small bounce.
 //
-// Comet touches: a spark leaves the moon for the game you land on when focus moves to a new row, and Play
-// sends a spark from the heart into the game with a bigger star.
+// 1.4.0, the calmer logo (T13Logo): no trail of ghosts and no dark disc round the ball (CoreOrb.tsx); the ball
+// sways once along the front of the ring when the orb appears, then rests where it is until you move. Comet
+// touches are sparing: Play always sends one from the heart into the game, and landing on a new row sends one at
+// most every 30 seconds.
 //
 // Web Animations on transforms only, one element per piece; nothing runs while the animations rest (a game in
 // front, a video, the window hidden: hold.ts), with reduced motion, or when the top bar orb isn't the orb.
@@ -23,10 +24,13 @@ const TOP: Point = { x: 128, y: 30 };
 const HOP_LEFT: Point = { x: 62, y: 44 };
 const HOP_RIGHT: Point = { x: 196, y: 44 };
 const EASE = "cubic-bezier(.45, 0, .25, 1)";
-/** How long the moon rests before it starts to sway. */
+/** How long after the orb appears the moon sways, once. */
 const SWAY_AFTER = 6000;
 const SWAY_MS = 8000;
-const GHOST_LAG = 70;
+/** The front arc the one sway covers, from the right end (0°) toward the left (180°). */
+const SWAY_REACH = 120;
+/** At most one row spark in this long. */
+const ROW_SPARK_GAP_MS = 30_000;
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -35,6 +39,9 @@ let enabled = false;
 let swayTimer = 0;
 let sway: Animation[] = [];
 let moves: Animation[] = [];
+/** The one sway has played since the orb appeared. */
+let swayed = false;
+let lastRowSpark = -Infinity;
 
 const arc = (from: number, to: number, step = 15): Point[] => {
   const points: Point[] = [];
@@ -49,8 +56,7 @@ function parts() {
   if (!svg?.isConnected) return null;
   const ball = svg.querySelector<SVGGElement>(".co-ball-move");
   const body = svg.querySelector<SVGGElement>(".co-ball-body");
-  const ghosts = [...svg.querySelectorAll<SVGGElement>(".co-ghost")].sort((a, b) => Number(a.dataset.ghost) - Number(b.dataset.ghost));
-  return ball && body ? { ball, body, ghosts } : null;
+  return ball && body ? { ball, body } : null;
 }
 
 /** Where an element of the moon is now, in the orb's units. */
@@ -112,15 +118,15 @@ function bounce(body: Element) {
   body.animate([{ scale: "1" }, { scale: "1.35", offset: .4 }, { scale: "1" }], { duration: 260, easing: "ease-out" });
 }
 
-/** A focus move: the moon goes the D-pad's way. */
+/** A focus move: the moon goes the D-pad's way, and stays where it lands. */
 export function moonMove(direction: Direction) {
   if (idle()) return;
   const found = parts();
   if (!found) return;
-  const { ball, body, ghosts } = found;
+  const { ball, body } = found;
   const from = placeOf(ball);
-  const ghostFrom = ghosts.map(placeOf);
   stopSway();
+  swayed = true;
   moves.forEach((animation) => animation.cancel());
   moves = [];
   const path = pathFor(direction, from);
@@ -129,59 +135,43 @@ export function moonMove(direction: Direction) {
     // Already there (Right at the right end, Up on top): it stays, with the settle bounce.
     ball.style.transform = offset(from);
     bounce(body);
-    scheduleSway();
     return;
   }
   const duration = Math.min(650, 300 + length * 1.1);
-  const frames = keyframes(path);
-  svg!.setAttribute("data-moving", "");
-  const main = ball.animate(frames, { duration, easing: EASE, fill: "forwards" });
+  const main = ball.animate(keyframes(path), { duration, easing: EASE, fill: "forwards" });
   moves.push(main);
-  ghosts.forEach((ghost, i) => {
-    const own = [{ ...frames[0], transform: offset(ghostFrom[i]) }, ...frames.slice(1)];
-    moves.push(ghost.animate(own, { duration, delay: GHOST_LAG * (i + 1), easing: EASE, fill: "both" }));
-  });
-  main.finished.then(() => {
-    bounce(body);
-    window.setTimeout(() => { if (moves.includes(main)) svg?.removeAttribute("data-moving"); }, GHOST_LAG * (ghosts.length + 1));
-    scheduleSway();
-  }, () => {});
+  main.finished.then(() => bounce(body), () => {});
 }
 
 function scheduleSway() {
   window.clearTimeout(swayTimer);
+  if (swayed) return;
   swayTimer = window.setTimeout(startSway, SWAY_AFTER);
 }
 
-/** At rest: along the front of the ring, end to end and back, eased, with the heart's wink (CSS). */
+/** Once, when the orb appears: along the front of the ring and back to the right end, eased, then still. */
 function startSway() {
   swayTimer = 0;
-  if (idle()) return;
+  if (idle() || swayed) return;
   const found = parts();
   if (!found) return;
-  const { ball, ghosts } = found;
+  const { ball } = found;
   const from = placeOf(ball);
+  // Only from home (the right end); anywhere else it simply stays where it is.
+  if (distance(from, orbRingPoint(0)) > 4) { swayed = true; return; }
+  swayed = true;
   moves.forEach((animation) => animation.cancel());
   moves = [];
-  // From the top or the bottom it first goes back to the right end.
-  const at = onTop(from) ? -1 : angleOf(from);
-  if (at !== 0 && at !== 180) {
-    const back = ball.animate(keyframes(onTop(from) ? [from, HOP_RIGHT, orbRingPoint(0)] : [from, ...arc(at, 0).slice(1)]),
-      { duration: 900, easing: EASE, fill: "forwards" });
-    ghosts.forEach((ghost) => { ghost.style.transform = ""; });
-    moves.push(back);
-    back.finished.then(() => startSway(), () => {});
-    return;
-  }
   const smooth = (t: number) => t * t * (3 - 2 * t);
-  const frames: Keyframe[] = [{ transform: offset(orbRingPoint(0)), offset: 0 }, { transform: offset(orbRingPoint(0)), offset: .15 }];
-  const steps = 12;
-  for (let i = 1; i <= steps; i++) frames.push({ transform: offset(orbRingPoint(180 * smooth(i / steps))), offset: .15 + .3 * i / steps });
-  frames.push({ transform: offset(orbRingPoint(180)), offset: .6 });
-  for (let i = 1; i <= steps; i++) frames.push({ transform: offset(orbRingPoint(180 - 180 * smooth(i / steps))), offset: .6 + .3 * i / steps });
+  const frames: Keyframe[] = [{ transform: offset(orbRingPoint(0)), offset: 0 }, { transform: offset(orbRingPoint(0)), offset: .1 }];
+  const steps = 10;
+  for (let i = 1; i <= steps; i++) frames.push({ transform: offset(orbRingPoint(SWAY_REACH * smooth(i / steps))), offset: .1 + .38 * i / steps });
+  for (let i = 1; i <= steps; i++) frames.push({ transform: offset(orbRingPoint(SWAY_REACH - SWAY_REACH * smooth(i / steps))), offset: .48 + .44 * i / steps });
   frames.push({ transform: offset(orbRingPoint(0)), offset: 1 });
-  sway = [ball.animate(frames, { duration: SWAY_MS, iterations: Infinity, iterationStart: at === 180 ? .5 : 0, easing: "linear" })];
+  const once = ball.animate(frames, { duration: SWAY_MS, iterations: 1, easing: "linear" });
+  sway = [once];
   svg!.setAttribute("data-swaying", "");
+  once.finished.then(() => { sway = []; svg?.removeAttribute("data-swaying"); }, () => {});
 }
 
 /** Puts the moon home at once (the orb became the keyhole, or motion stopped). */
@@ -192,8 +182,6 @@ function settleHome() {
   const found = parts();
   if (!found) return;
   found.ball.style.transform = "";
-  found.ghosts.forEach((ghost) => { ghost.style.transform = ""; });
-  svg?.removeAttribute("data-moving");
 }
 
 /** The top bar orb hands itself to the moon (null when it unmounts), and says whether it is the orb now. */
@@ -201,7 +189,7 @@ export function moonTarget(element: SVGSVGElement | null, active: boolean) {
   if (element !== svg) { stopSway(); moves = []; svg = element; }
   const was = enabled;
   enabled = !!element && active;
-  if (!enabled) settleHome();
+  if (!enabled) { settleHome(); swayed = false; }
   else if (!was) scheduleSway();
 }
 
@@ -294,15 +282,16 @@ function orbPart(selector: string): Point | null {
 }
 
 /** Landing on a new row: a spark jumps from the moon to the game you land on (a burst at the orb when the
- *  page has no marked item to land on). */
+ *  page has no marked item to land on). 1.4.0: at most one every 30 seconds. */
 function newRowSpark(before: Point | null) {
-  if (idle()) return;
+  if (idle() || performance.now() - lastRowSpark < ROW_SPARK_GAP_MS) return;
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (idle()) return;
     const from = orbPart(".co-world");
     if (!from) return;
     const target = centreOf(focusedItem());
     if (target && before && Math.abs(target.y - before.y) < innerHeight * .1) return; // the same row
+    lastRowSpark = performance.now();
     if (target) sparkFly(from, target, false);
     else burstAt(from);
   }));

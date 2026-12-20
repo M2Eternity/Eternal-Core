@@ -68,6 +68,9 @@
 }
 .cover.is-focused .cover-frame::before { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .cover-frame::before { transition: none; } }
+/* Home (1.4.0, owner's tour): the running game has no dot on its art; its short line under the art shows all the
+   time, in green, focused or not (Cover.tsx core-is-running). */
+.home .cover.core-is-running .cover-frame::before { opacity: 1; background: var(--home-session-green, var(--ui-good, #3ddc84)); }
 
 /* Settings over the starfield: the page drops its flat canvas and the blurred art behind it, so the
    whole page, header included, sits on the same stars (Vonn's fix note, 19 Dec). */

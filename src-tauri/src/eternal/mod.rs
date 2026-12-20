@@ -347,7 +347,7 @@ async fn amd_software_open() -> Result<(), String> { amd_driver::open_software()
 
 /// The program whose window is in front when Core's animations should rest (a tracked game), or None.
 #[tauri::command]
-async fn animation_hold() -> Option<String> {
+async fn animation_hold() -> Option<hold::InFront> {
     tauri::async_runtime::spawn_blocking(hold::game_in_front).await.unwrap_or(None)
 }
 

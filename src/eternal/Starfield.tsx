@@ -16,28 +16,42 @@ interface Star {
 const DENSITY_COUNTS: Record<StarfieldDensity, number> = { sparse: 38, medium: 105, rich: 210 };
 const LAYER_PARALLAX = [0.05, 0.12, 0.22] as const;
 const DRIFT_ANGLE_RAD = (15 * Math.PI) / 180;
-// px/s at 3840 px wide. Gemini's 0.4 was too slow to see on the TV (about one pixel every five
-// seconds on a 1920-wide window); 3 moves a star about 1.5 px a second there, slow but visible.
-const DRIFT_SPEED_4K = 3;
-const FRAME_INTERVAL_MS = 100; // about 10 fps
+// 1.4.0 (signed-off board T13Stars, "Tuned"): each layer drifts at its own speed, far slow and near faster, so the
+// field reads as depth instead of a still picture. px a second at 1920 wide, scaled with the window.
+// (1.3.0 moved every star 1.5 px a second on a 4K TV, which looked like nothing at all.)
+const LAYER_SPEED_1080 = [6, 14, 28] as const;
+// Small, many and dim far away; a few bigger, brighter ones near (about 70 / 22 / 8 in a hundred).
+const LAYER_SHARE = [0.7, 0.92] as const;
+const LAYER_RADIUS = [1.0, 1.4, 1.9] as const;
+const LAYER_ALPHA: readonly (readonly [number, number])[] = [[0.25, 0.45], [0.45, 0.7], [0.8, 1]];
+// About 30 frames a second: at 28 px a second the near stars would visibly step at 10.
+const FRAME_INTERVAL_MS = 33;
+
+const CRIMSON = ["138, 33, 47", "192, 44, 65"] as const;
 
 function pickStarColor(): string {
   const r = Math.random();
-  if (r < 0.7) return Math.random() < 0.5 ? "74, 79, 88" : "113, 121, 133";
-  if (r < 0.95) return "186, 196, 209";
-  return Math.random() < 0.5 ? "138, 33, 47" : "192, 44, 65";
+  if (r < 0.6) return Math.random() < 0.5 ? "150, 158, 170" : "186, 196, 209";
+  if (r < 0.95) return "226, 232, 240";
+  // One star in twenty is crimson (kept from the tuned version, owner's call 19 Dec), drawn bright enough to see.
+  return CRIMSON[Math.random() < 0.5 ? 0 : 1];
 }
 
 function generateStars(count: number, width: number, height: number): Star[] {
   const stars: Star[] = [];
   for (let i = 0; i < count; i++) {
-    const layer = (Math.random() < 0.55 ? 0 : Math.random() < 0.8 ? 1 : 2) as 0 | 1 | 2;
+    const roll = Math.random();
+    const layer = (roll < LAYER_SHARE[0] ? 0 : roll < LAYER_SHARE[1] ? 1 : 2) as 0 | 1 | 2;
+    const color = pickStarColor();
+    const crimson = color === CRIMSON[0] || color === CRIMSON[1];
+    const [low, high] = LAYER_ALPHA[layer];
+    const alpha = low + Math.random() * (high - low);
     stars.push({
       x: Math.random() * Math.max(width, 1),
       y: Math.random() * Math.max(height, 1),
-      radius: layer === 0 ? 1.0 : layer === 1 ? 1.35 : 1.65,
-      baseAlpha: layer === 0 ? 0.22 + Math.random() * 0.12 : layer === 1 ? 0.28 + Math.random() * 0.12 : 0.34 + Math.random() * 0.11,
-      color: pickStarColor(),
+      radius: LAYER_RADIUS[layer] + (crimson ? 0.5 : 0),
+      baseAlpha: crimson ? Math.min(1, Math.max(alpha, 0.6) + 0.3) : alpha,
+      color,
       layer,
       twinkles: Math.random() < 0.25,
       twinklePeriod: 4500 + Math.random() * 4700,
@@ -45,6 +59,29 @@ function generateStars(count: number, width: number, height: number): Star[] {
     });
   }
   return stars;
+}
+
+/** One soft dot per colour and size, drawn once and stamped with drawImage (cheaper than a gradient a star a frame). */
+function starSprite(cache: Map<string, HTMLCanvasElement>, color: string, radius: number, dpr: number): HTMLCanvasElement {
+  const key = `${color}|${radius}|${dpr}`;
+  const found = cache.get(key);
+  if (found) return found;
+  const outer = radius * 1.8;
+  const side = Math.ceil(outer * 2 * dpr) + 2;
+  const sprite = document.createElement("canvas");
+  sprite.width = sprite.height = side;
+  const g = sprite.getContext("2d");
+  if (g) {
+    const c = side / 2;
+    const grad = g.createRadialGradient(c, c, 0, c, c, outer * dpr);
+    grad.addColorStop(0, `rgba(${color}, 1)`);
+    grad.addColorStop(0.5, `rgba(${color}, 0.45)`);
+    grad.addColorStop(1, `rgba(${color}, 0)`);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, side, side);
+  }
+  cache.set(key, sprite);
+  return sprite;
 }
 
 export interface StarfieldProps {
@@ -82,6 +119,7 @@ export function Starfield({ enabled = true, density = "sparse", paused = false, 
     reducedMotionRef.current = motionQuery.matches;
     sizeRef.current = { width: window.innerWidth, height: window.innerHeight };
     starsRef.current = generateStars(DENSITY_COUNTS[density], sizeRef.current.width, sizeRef.current.height);
+    const sprites = new Map<string, HTMLCanvasElement>();
 
     const applyCanvasSize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -109,36 +147,34 @@ export function Starfield({ enabled = true, density = "sparse", paused = false, 
       const moving = advance && !pausedRef.current && !reducedMotionRef.current;
       if (moving) {
         const dtSec = Math.min(Math.max((now - lastStepTime) / 1000, 0), 1);
-        const step = DRIFT_SPEED_4K * (w / 3840) * dtSec;
-        const vx = Math.cos(DRIFT_ANGLE_RAD) * step;
-        const vy = Math.sin(DRIFT_ANGLE_RAD) * step;
+        const scale = (w / 1920) * dtSec;
+        const cos = Math.cos(DRIFT_ANGLE_RAD), sin = Math.sin(DRIFT_ANGLE_RAD);
         for (const s of starsRef.current) {
-          s.x = (s.x + vx + w) % w;
-          s.y = (s.y + vy + h) % h;
+          const step = LAYER_SPEED_1080[s.layer] * scale;
+          s.x = (s.x + cos * step + w) % w;
+          s.y = (s.y + sin * step + h) % h;
         }
       }
       lastStepTime = now;
+      ctx.globalAlpha = 1;
       ctx.fillStyle = backdrop;
       ctx.fillRect(0, 0, w, h);
       const { x: parX, y: parY } = parallaxRef.current;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       for (const s of starsRef.current) {
         const px = (((s.x - parX * LAYER_PARALLAX[s.layer]) % w) + w) % w;
         const py = (((s.y - parY * LAYER_PARALLAX[s.layer]) % h) + h) % h;
         let alpha = s.baseAlpha;
         if (s.twinkles && moving) {
           const wave = 0.5 + 0.5 * Math.sin((now / s.twinklePeriod) * Math.PI * 2 + s.twinklePhase);
-          alpha = s.baseAlpha * (0.2 + 0.8 * wave);
+          alpha = s.baseAlpha * (0.35 + 0.65 * wave);
         }
-        const rOuter = s.radius * 1.8;
-        const grad = ctx.createRadialGradient(px, py, 0, px, py, rOuter);
-        grad.addColorStop(0, `rgba(${s.color}, ${alpha.toFixed(3)})`);
-        grad.addColorStop(0.5, `rgba(${s.color}, ${(alpha * 0.45).toFixed(3)})`);
-        grad.addColorStop(1, `rgba(${s.color}, 0)`);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(px, py, rOuter, 0, Math.PI * 2);
-        ctx.fill();
+        const sprite = starSprite(sprites, s.color, s.radius, dpr);
+        const size = sprite.width / dpr;
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(sprite, px - size / 2, py - size / 2, size, size);
       }
+      ctx.globalAlpha = 1;
     };
 
     let rafId = 0;

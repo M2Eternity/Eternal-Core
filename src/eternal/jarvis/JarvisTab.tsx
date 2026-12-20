@@ -24,10 +24,11 @@ import type { Game } from "../../types";
 import { lastPlayed, playedTime, size } from "../../util";
 import { isEmulatedGame } from "../../views/libraryView";
 import { hltbFor } from "../hltb";
+import { isTool } from "../utilities";
 import { situationOf } from "./api";
 import { JarvisCore } from "./marks";
 import { gameFacts, jarvisSpeak } from "./speak";
-import { publishJarvisLine, setJarvisExpression, useJarvisState } from "./state";
+import { playJarvisMoment, publishJarvisLine, setJarvisExpression, useJarvisState } from "./state";
 import { shuffleReel, surprisePick, surprisePool } from "./surprise";
 import "../../views/tonight.css";
 import "./jarvis.css";
@@ -146,29 +147,41 @@ type Trend = "steam" | "pass" | "played";
 /** A title as the charts and the stores both spell it: letters and digits only. */
 const titleKey = (name: string) => name.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
-/** The one line that says why this game, built from what Aster knows about it. */
+/** The one line that says why this game, built from what Aster knows about it. 1.4.0: hours played are left out
+ *  here; the stats row under it shows them, once (owner's tour). */
 function why({ game, reason, genre }: TonightPick, trend?: Trend): string {
-  const time = game.playtimeMinutes > 0 ? t("{time} played", { time: playedTime(game.playtimeMinutes) }) : "";
   const when = lastPlayed(game.lastPlayed);
   const last = when ? t("last time: {when}", { when }) : "";
   const share = t("{percent}% of the achievements are yours", { percent: Math.round(game.achievements?.percent ?? 0) });
   const facts = reason === "almost" ? [share, last]
-    : reason === "complete" ? [share, time]
+    : reason === "complete" ? [share, last]
     : reason === "fresh" ? [t("installed and not opened yet")]
     : reason === "backlog" ? (game.installed ? [t("waiting on your disk"), game.sizeBytes && !isEmulatedGame(game) ? size(game.sizeBytes) : ""] : [t("in your library, not installed yet")])
-    : reason === "trending" ? [trend === "played" ? t("among the most played on Steam right now") : trend === "steam" ? t("among the best sellers on Steam") : t("among the most played on Game Pass"), time]
-    : reason === "released" ? [t("it came out not long ago"), time]
-    : reason === "leaving" ? [t("it leaves Game Pass soon"), time]
-    : reason === "genre" ? [genre, time]
-    : [time, last];
+    : reason === "trending" ? [trend === "played" ? t("among the most played on Steam right now") : trend === "steam" ? t("among the best sellers on Steam") : t("among the most played on Game Pass")]
+    : reason === "released" ? [t("it came out not long ago")]
+    : reason === "leaving" ? [t("it leaves Game Pass soon")]
+    : reason === "genre" ? [genre, last]
+    : [last];
   return facts.filter(Boolean).join(" · ");
 }
 
-/** The line under a Surprise me game: what it has been, from what Aster knows. */
+/** The line under a Surprise me game: what it has been, from what Aster knows (hours played are in its stats row). */
 function surpriseWhy(game: Game): string {
   const when = lastPlayed(game.lastPlayed);
-  return [game.playtimeMinutes > 0 ? t("{time} played", { time: playedTime(game.playtimeMinutes) }) : t("installed and not opened yet"),
+  return [game.playtimeMinutes > 0 ? "" : t("installed and not opened yet"),
     when ? t("last time: {when}", { when }) : ""].filter(Boolean).join(" · ");
+}
+
+/** What Jarvis may say about a game on this page: everything but the hours played, which the stats row shows. */
+const tabFacts = (game: Game, extra?: Parameters<typeof gameFacts>[1]) => ({ ...gameFacts(game, extra), played: undefined });
+
+/** Hours played, achievements and size: the one place the page shows hours played. */
+function HeroStats({ game }: { game: Game }) {
+  return <div className="hero-stats">
+    {game.playtimeMinutes > 0 && <Stat value={playedTime(game.playtimeMinutes)} label={t("Played")} />}
+    {game.achievements && <AchievementsStat a={game.achievements} />}
+    {game.installed && !isEmulatedGame(game) && <Stat value={size(game.sizeBytes)} label={t("On disk")} />}
+  </div>;
 }
 
 /** The row for one turn of the page: games not seen yet while a full row of them is left, the whole library after that. */
@@ -231,7 +244,7 @@ export function JarvisTab({ active }: { active: boolean }) {
   const [seen, setSeen] = useState<string[]>([]);
   // The whole library: every reason looks only at what is installed, except the games trending right now,
   // which are proposed even when still to install (Andrea, 9 Dec; tonight.ts).
-  const pool = useMemo(() => games.filter((game) => !game.hidden && isGame(game)), [games]);
+  const pool = useMemo(() => games.filter((game) => !game.hidden && isGame(game) && !isTool(game)), [games]); // 1.4.0: no tools
   // The library's games that the stores list at the top right now, and where.
   const trends = useMemo(() => {
     const top = new Set((steamTop ?? []).map((game) => game.steamAppId).filter(Boolean));
@@ -331,7 +344,7 @@ export function JarvisTab({ active }: { active: boolean }) {
   useEffect(() => {
     if (!active || !pick) return;
     const timer = window.setTimeout(() => setComment(jarvisSpeak(situationOf(pick.reason),
-      gameFacts(pick.game, { genre: pick.genre, trend }))), moved.current ? COMMENT_SETTLE : GREETING_HOLD);
+      tabFacts(pick.game, { genre: pick.genre, trend }))), moved.current ? COMMENT_SETTLE : GREETING_HOLD);
     return () => window.clearTimeout(timer);
   }, [active, pick?.game.id, pick?.reason, trend]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -347,7 +360,9 @@ export function JarvisTab({ active }: { active: boolean }) {
   const land = (chosen: Game) => {
     setSurprise({ stage: "landed", game: chosen, button: 0 });
     // Jarvis names the pick, unless the selection has already moved along the row.
-    if (onSurpriseNow.current) setComment(jarvisSpeak("surprise", gameFacts(chosen)));
+    if (onSurpriseNow.current) setComment(jarvisSpeak("surprise", tabFacts(chosen)));
+    // 1.4.0: he winks when Surprise me lands.
+    playJarvisMoment("wink");
   };
   useEffect(() => {
     if (surprise.stage !== "shuffling") return;
@@ -393,15 +408,17 @@ export function JarvisTab({ active }: { active: boolean }) {
     return () => { window.clearTimeout(timer); setSpeaking(false); };
   }, [active, voice, !!anchor]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    setJarvisExpression(!active ? "rest" : speaking ? "speaking" : listening || surprise.stage === "shuffling" ? "listening" : "rest");
+    // 1.4.0: thinking (a light round him) while the die rolls, his pick in the making.
+    setJarvisExpression(!active ? "rest" : surprise.stage === "shuffling" ? "thinking" : speaking ? "speaking" : listening ? "listening" : "rest");
   }, [active, speaking, listening, surprise.stage]);
   useEffect(() => () => setJarvisExpression("rest"), []);
   // The widget shows what Jarvis says here.
   useEffect(() => { if (active && voice) publishJarvisLine(voice); }, [active, voice]);
 
-  const open = useCallback((item: Game) => { setWanted(item.id); openGameDetails(item); }, []);
+  // 1.4.0: taking his pick pleases him (a quick flick of his mark).
+  const open = useCallback((item: Game) => { setWanted(item.id); playJarvisMoment("pleased"); openGameDetails(item); }, []);
   const options = useCallback((item: Game) => { setWanted(item.id); openGameMenu(item); }, []);
-  const play = (item: Game) => { openGameDetails(item); void launchFromDetails(item); };
+  const play = (item: Game) => { playJarvisMoment("pleased"); openGameDetails(item); void launchFromDetails(item); };
 
   useInput((action) => {
     if (!pick && !onSurprise) return false;
@@ -478,6 +495,7 @@ export function JarvisTab({ active }: { active: boolean }) {
             {landed ? <>
               <div className="hero-title"><Img srcs={landed.art.logo} className="hero-logo" trim fallback={<GameName name={landed.name} />} /></div>
               <p className="tonight-why">{surpriseWhy(landed)}</p>
+              <HeroStats game={landed} />
               <div className="hero-actions core-surprise-actions">
                 <button type="button" className={`btn btn-play${active && surprise.stage === "landed" && surprise.button === 0 ? " is-focused" : ""}`} onClick={() => play(landed)}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" /></svg>{t("Play")}
@@ -494,11 +512,7 @@ export function JarvisTab({ active }: { active: boolean }) {
             <p className="tonight-reason">{TITLES[pick.reason]()}</p>
             <div className="hero-title"><Img srcs={game.art.logo} className="hero-logo" trim fallback={<GameName name={game.name} />} /></div>
             <p className="tonight-why">{why(pick, trend)}</p>
-            <div className="hero-stats">
-              {game.playtimeMinutes > 0 && <Stat value={playedTime(game.playtimeMinutes)} label={t("Played")} />}
-              {game.achievements && <AchievementsStat a={game.achievements} />}
-              {game.installed && !isEmulatedGame(game) && <Stat value={size(game.sizeBytes)} label={t("On disk")} />}
-            </div>
+            <HeroStats game={game} />
           </>}
         </motion.div>
       </AnimatePresence>

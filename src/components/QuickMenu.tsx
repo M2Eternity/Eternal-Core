@@ -11,6 +11,7 @@ import { requestShellPowerAction } from "../shellPower";
 import { canQuitAster, useRuntimeMode } from "../runtimeMode";
 import { patchAster, visibleWidgets } from "../aster";
 import { chooseActiveSession } from "./ControlCenterSession";
+import { isToolId, useCloseReasonLog } from "../eternal/utilities"; // Core: one rule for tools
 import { DiscordScenePrimer, CENTER_PRIORITY, WidgetPageContent, WidgetPreview, WIDGET_TITLES } from "./ControlCenterWidgets";
 import { nextMusicControl } from "./ControlCenterMusic";
 import "../control-center.css";
@@ -227,6 +228,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   const youtubeBackground = useStore(s => s.youtubeSiteBackground);
   const sessionGames = useStore(state => state.games);
   const shownSession = useMemo(() => chooseActiveSession(running, sessionGames), [running, sessionGames]);
+  // Core: tools (Lossless Scaling, Steam, launchers) are never what Resume or Close act on (src/eternal/utilities.ts).
+  const closable = useMemo(() => running.filter((entry) => !isToolId(entry.id, sessionGames)), [running, sessionGames]);
   const activityTitle = shownSession?.running.detected ? WIDGET_TITLES.activity : "Your game sessions";
   const selected = useStore((s) => s.detailsId ?? (s.view === "settings" ? null : s.selectedId));
   const install = useStore((s) => Object.values(s.installs)[0]);
@@ -365,11 +368,12 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     }, onFailure).catch((error) => toast(errorText(error), "warn")).finally(() => { leaving.current = false; });
   };
   // The same game the Activity widget shows: «Close game» must never act on another one.
-  const run = shownSession?.running ?? running.find((r) => r.id === selected) ?? running.find((r) => r.detected);
+  const run = shownSession?.running ?? closable.find((r) => r.id === selected) ?? closable.find((r) => r.detected);
   const game = shownSession?.game ?? gameById(run?.id ?? null);
   const resumeGame = shownSession?.game ?? (run?.detected && game && isGame(game) ? game :
-    running.filter(entry => entry.detected).map(entry => gameById(entry.id)).find(entry => entry && isGame(entry)));
+    closable.filter(entry => entry.detected).map(entry => gameById(entry.id)).find(entry => entry && isGame(entry)));
   const closeTarget = resumeGame ?? game;
+  useCloseReasonLog(closeTarget?.id ?? null, sessionGames); // Core: the log says what made Close appear
   const closeYoutube = youtubeOpen && (!youtubeBackground || !closeTarget);
   const coreLossless = useLosslessQuickItem(closeYoutube ? null : resumeGame); // Core: Lossless Scaling
   const items: (Item & { restore?: boolean; showMain?: boolean })[] = [

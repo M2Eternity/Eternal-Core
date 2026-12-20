@@ -4,6 +4,7 @@ import { isGame } from "../../store";
 import { tonightPicks, type TonightReason } from "../../tonight";
 import type { Game } from "../../types";
 import { hltbCached } from "../hltb";
+import { isTool } from "../utilities";
 
 const DAY = 86_400;
 /** "A while": not played these 30 days (or never). */
@@ -15,7 +16,7 @@ const PICKED_MEMORY = 5;
 const SHORT_HOURS = 10;
 
 const now = () => Math.floor(Date.now() / 1000);
-const installedGames = (games: Game[]) => games.filter((game) => !game.hidden && isGame(game) && game.installed);
+const installedGames = (games: Game[]) => games.filter((game) => !game.hidden && isGame(game) && !isTool(game) && game.installed);
 
 function picked(): string[] {
   try {
@@ -75,7 +76,7 @@ const FINISH: TonightReason[] = ["almost", "complete", "resume", "unfinished"];
 /** Finish one: the game Aster's own reasons call closest to done (almost at 100%, then the extras left, the
  *  game in hand, the one left halfway). */
 export function finishPick(games: Game[]): { game: Game; reason: TonightReason } | null {
-  const picks = tonightPicks(games.filter((game) => !game.hidden && isGame(game)), now(), 0, 12);
+  const picks = tonightPicks(games.filter((game) => !game.hidden && isGame(game) && !isTool(game)), now(), 0, 12);
   for (const reason of FINISH) {
     const found = picks.find((pick) => pick.reason === reason);
     if (found) return { game: found.game, reason };

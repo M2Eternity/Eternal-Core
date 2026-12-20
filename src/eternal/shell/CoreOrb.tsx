@@ -176,9 +176,6 @@ export function CoreOrb({ mood = "rest", form: forcedForm, box: forcedBox, size,
         <stop offset=".35" stopColor="#000" /><stop offset=".55" stopColor="#000" stopOpacity=".6" />
         <stop offset=".72" stopColor="#000" stopOpacity="0" />
       </radialGradient>
-      <radialGradient id={`${id}-ball-glow`} cx="50%" cy="50%" r="50%">
-        <stop offset=".4" stopColor={CRIMSON_HI} stopOpacity=".95" /><stop offset="1" stopColor={CRIMSON} stopOpacity="0" />
-      </radialGradient>
       <linearGradient id={`${id}-segment`} x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stopColor="#A81830" /><stop offset="1" stopColor="#4A0B18" />
       </linearGradient>
@@ -321,15 +318,16 @@ export function CoreOrb({ mood = "rest", form: forcedForm, box: forcedBox, size,
 
     {/* The orb's front ring, then the ripple a notice sends out, then the ball, always in front. */}
     <g className="co-round co-round-swing">{orbRing("front")}</g>
+    {/* Music (1.4.0, T13Logo): thin crimson waves either side of the heart rise and fall with it. */}
+    {mood === "music" && form === "orb" && <g className="co-waves" transform={`translate(${ORB.cx} ${ORB.cy})`}>
+      {[46, 61, 77].map((radius, i) => <circle key={radius} className="co-wave" data-wave={i + 1} r={radius} pathLength={100} />)}
+    </g>}
     {flashKind && <circle key={`r${flashKey}`} className="co-ripple" data-kind={flashKind} cx={ORB.cx} cy={ORB.cy} r="77" />}
     <g className="co-ball-home">
-      <g className="co-ghost" data-ghost="2"><circle cx={ORB.ball.cx} cy={ORB.ball.cy} r={ORB.ball.r} fill={`url(#${id}-world)`} /></g>
-      <g className="co-ghost" data-ghost="1"><circle cx={ORB.ball.cx} cy={ORB.ball.cy} r={ORB.ball.r} fill={`url(#${id}-world)`} /></g>
       <g className="co-ball-move">
+        {/* 1.4.0 (T13Logo): a plain lit sphere that simply covers the ring where it sits. No dark disc cut
+            round it, no halo and no trail of ghosts behind it. */}
         <g className="co-ball-body">
-          {/* The tuned gap round the ball (16.5): the ring stops short of it wherever it goes. */}
-          <circle className="co-ball-gap" cx={ORB.ball.cx} cy={ORB.ball.cy} r={ORB.ball.gap} fill="#000" />
-          <circle className="co-ball-glow" cx={ORB.ball.cx} cy={ORB.ball.cy} r={ORB.ball.r * 2} fill={`url(#${id}-ball-glow)`} />
           <circle className="co-world" cx={ORB.ball.cx} cy={ORB.ball.cy} r={ORB.ball.r} fill={`url(#${id}-world)`} />
         </g>
       </g>

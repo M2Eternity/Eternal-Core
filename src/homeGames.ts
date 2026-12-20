@@ -1,6 +1,7 @@
 import { HOME_PIN_LIMIT } from "./aster";
 import { gamePassGames, isGame } from "./store";
 import type { Game, Running, Settings } from "./types";
+import { isTool } from "./eternal/utilities"; // Core: tools stay off the Home rail
 
 const SHELF_SIZE = 20;
 
@@ -15,7 +16,7 @@ export function shelf(games: Game[], running: Running[], installing: Set<string>
   const now = Date.now() / 1000;
   const valid = (date?: number | null) => date && date > 0 && date <= now ? date : 0;
   const sessions = new Map(running.filter(session => session.detected).map(session => [session.id, valid(session.startedAt)]));
-  const ranked = games.filter(game => game.installed && !game.hidden && isGame(game)).map(game => ({
+  const ranked = games.filter(game => game.installed && !game.hidden && isGame(game) && !isTool(game)).map(game => ({
     game,
     played: Math.max(valid(game.lastPlayed), sessions.get(game.id) ?? 0),
     installed: valid(game.installedAt),

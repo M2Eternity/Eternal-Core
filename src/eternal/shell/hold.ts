@@ -7,6 +7,7 @@ import { create } from "zustand";
 import { api, isTauri } from "../../api";
 import { gamesRunning, useStore } from "../../store";
 import { core } from "../coreApi";
+import { isToolExe, isToolId } from "../utilities";
 
 type Hold = {
   /** The tracked game whose window is in front (its program's name), or null. */
@@ -45,6 +46,7 @@ export function useReportVideo(playing: boolean) {
 
 const POLL_MS = 1500;
 let last: string | null = null;
+let lastTool: string | null = null;
 
 function apply() {
   const now = reason();
@@ -68,8 +70,15 @@ export function watchHold() {
       return;
     }
     try {
-      const game = await core<string | null>("animation_hold");
-      if (useCoreHold.getState().game !== game) useCoreHold.setState({ game: game ?? null });
+      const front = await core<{ name: string; id?: string | null } | string | null>("animation_hold");
+      const name = typeof front === "string" ? front : front?.name ?? null;
+      const id = typeof front === "string" ? null : front?.id ?? null;
+      // 1.4.0: a tool in front (Lossless Scaling, Steam, a launcher) never pauses them (utilities.ts).
+      const tool = isToolExe(name) || (!!id && isToolId(id, useStore.getState().games));
+      const game = tool ? null : name;
+      if (tool && name && name !== lastTool) api.log("info", `[core] animations keep running: ${name} in front is a tool`);
+      lastTool = tool ? name : null;
+      if (useCoreHold.getState().game !== game) useCoreHold.setState({ game });
     } catch { /* an older build or a busy moment: ask again */ }
     if (running() && !timer) timer = window.setTimeout(ask, POLL_MS);
   };

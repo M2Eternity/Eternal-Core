@@ -2,6 +2,8 @@ import { comingLabel } from "../eternal/store";
 import { useCoreFamily } from "../eternal/family";
 
 import { useRommInstall } from "../eternal/romm/rommLibrary";
+import { isTool } from "../eternal/utilities"; // Core: one rule for tools
+import { useCoreMarks } from "../eternal/shell/marks";
 import { memo, useRef, useState } from "react";
 import { isGame, isPassTitle, useStore } from "../store";
 import { t } from "../i18n";
@@ -159,7 +161,8 @@ export const Cover = memo(function Cover({
   // the same setting shows or hides both).
   const onPass = useStore((s) => storeMark && gamePassMark && s.settings?.aster?.showCoverStore !== false && isPassTitle(game));
   // An app being open isn't playing: its tile on the Apps tab shows that quietly.
-  const playing = running && isGame(game);
+  const playing = running && isGame(game) && !isTool(game); // Core: tools never show as playing
+  const coreRunLine = useCoreMarks() && playingDot && playing; // Core: Home draws the running game's line in green, no dot
   const status = game.tags?.includes("leaving") ? "leaving" : game.tags?.includes("new") ? "new" : null;
   const showPass = onPass;
   const leavingWithPass = status === "leaving" && showPass && !bottomPassBadge;
@@ -167,7 +170,7 @@ export const Cover = memo(function Cover({
     {t(status === "new" ? "New" : "Leaving")}
   </span>;
   return (
-    <div className={`cover ${square ? "game-cover-square" : ""} ${isGame(game) ? "game-cover" : ""} ${focused ? "is-focused" : ""} ${game.installed || storeArtwork ? "" : "is-uninstalled"} ${className}`} onClick={onClick && (() => onClick(game))} data-id={game.id}
+    <div className={`cover ${square ? "game-cover-square" : ""} ${isGame(game) ? "game-cover" : ""} ${focused ? "is-focused" : ""} ${game.installed || storeArtwork ? "" : "is-uninstalled"}${coreRunLine ? " core-is-running" : ""} ${className}`} onClick={onClick && (() => onClick(game))} data-id={game.id}
       data-ui-click={onClick ? "" : undefined} data-ui-context={onOptions ? "" : undefined}
       data-core-family={useCoreFamily(game, storeArtwork, isGame(game))} /* Core: platform focus edge (src/eternal/family) */
       style={!square && aspect ? { "--cover-aspect": aspect } as React.CSSProperties : undefined}
@@ -190,7 +193,7 @@ export const Cover = memo(function Cover({
             <span style={{ width: `${install.percent}%` }} />
           </span>
         ) : playing ? (
-          playingDot ? <span className="cover-playing-dot live-dot" role="img" aria-label={t("Playing")} />
+          coreRunLine ? null : playingDot ? <span className="cover-playing-dot live-dot" role="img" aria-label={t("Playing")} />
             : <span className="cover-badge">{t("Playing")}</span>
         ) : passBadge ? (bottomPassBadge || leavingWithPass ? null : passBadge) : storeArtwork && game.tags && !game.tags.includes("store") ? (
           <span className="cover-badge">{t("Owned")}</span>

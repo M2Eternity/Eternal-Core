@@ -11,7 +11,7 @@ import { gameById, useStore } from "../../store";
 import type { Game } from "../../types";
 import { core } from "../coreApi";
 import { eternalSettings, setEternal, useEternal } from "../settings";
-import { isSteamUtility } from "../utilities";
+import { isTool } from "../utilities";
 import { refreshLossless, useLossless, watchLosslessState } from "./state";
 import "./lossless.css";
 
@@ -66,7 +66,7 @@ export function useLosslessProperty(game: Game, eligible: boolean) {
   const hotkey = useLossless((s) => s.hotkey);
   const profileMatchesCore = useLossless((s) => s.profileMatchesCore);
   const adminMismatch = useLossless((s) => s.adminMismatch);
-  if (!eligible || !installed || isSteamUtility(game)) return [];
+  if (!eligible || !installed || isTool(game)) return [];
   const on = games.includes(game.id);
   const note = [
     t("When this game is in front, Core presses Lossless Scaling's scale key ({key}) after a few seconds.", { key: hotkey }),
@@ -84,7 +84,7 @@ export function useLosslessProperty(game: Game, eligible: boolean) {
 export function useLosslessQuickItem(game: Game | null | undefined) {
   const installed = useLossless((s) => s.installed);
   const scalingGame = useLossless((s) => s.scalingGame);
-  if (!game || !installed || isSteamUtility(game)) return [];
+  if (!game || !installed || isTool(game)) return [];
   const scaling = scalingGame === game.id;
   return [{ id: "core-lossless", icon: "core-lossless", label: scaling ? t("Stop scaling") : t("Scale with Lossless Scaling"),
     run: () => toggleLossless(game.id) }];

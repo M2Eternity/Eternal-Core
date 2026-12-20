@@ -1,5 +1,5 @@
 import { beginLaunchTransition, type LaunchTransition } from "./launchTransition";
-import { isSteamUtility } from "./eternal/utilities";
+import { isTool } from "./eternal/utilities";
 import { measureStartup, startupMark } from "./startupTrace";
 import { gameBusy, setGameBusy, waitForGameIdle } from "./gameIdle";
 import { rememberActivityOrigin, type ActivityOrigin } from "./activityFlights";
@@ -254,7 +254,7 @@ export const hasEmulatedGames = (s: { games: Game[] }) => s.games.some((g) => !!
 export const isGame = (g: Game) => g.kind !== "app";
 
 /** What's running, leaving out apps: Spotify being open says nothing about where the player is. */
-export const gamesRunning = (s: { running: Running[]; games: Game[] }) => s.running.filter((r) => !s.games.some((g) => g.id === r.id && (!isGame(g) || isSteamUtility(g)))); // Core: Steam software (src/eternal/utilities.ts)
+export const gamesRunning = (s: { running: Running[]; games: Game[] }) => s.running.filter((r) => !s.games.some((g) => g.id === r.id && (!isGame(g) || isTool(g)))); // Core: tools aren't games (src/eternal/utilities.ts)
 
 // A launch reserves time before the first IPC. Keep the reservation until the
 // last game exits, including when the player opens the Center or uses Alt+Tab.

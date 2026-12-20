@@ -36,11 +36,6 @@
 .co-flash { mix-blend-mode: screen; }
 .co-ripple { fill: none; stroke: #FF5C77; stroke-width: 3.6; opacity: 0; }
 .co-ripple[data-kind="done"] { stroke: #fff; }
-.co-ball-glow { opacity: .45; }
-.co-ghost { opacity: 0; }
-.co-ghost[data-ghost="1"] { --ghost: .45; }
-.co-ghost[data-ghost="2"] { --ghost: .22; }
-.core-orb[data-moving] .co-ghost { opacity: var(--ghost); }
 /* The beam is dark until it fires. */
 .co-beam > * { opacity: 0; }
 .co-beam-spark { fill: #fff; }
@@ -71,7 +66,6 @@
 @keyframes co-stem-breathe { 0%, 100% { opacity: .18; } 50% { opacity: .42; } }
 /* At icon size (Main.dc.html, made stronger so it reads at 32 px): the glow over the heart and the ball's. */
 @keyframes co-hglow { 0%, 100% { opacity: .3; scale: .88; } 50% { opacity: 1; scale: 1.12; } }
-@keyframes co-wglow { 0%, 100% { opacity: .2; scale: .85; } 50% { opacity: .95; scale: 1.15; } }
 .core-orb:is([data-mood="rest"], [data-mood="success"], [data-mood="confirm"], [data-mood="boot"]) .co-aura {
   animation: co-breathe 2.6s ease-in-out infinite;
 }
@@ -79,7 +73,6 @@
 .core-orb[data-form="orb"]:is([data-mood="rest"], [data-mood="success"], [data-mood="confirm"], [data-mood="focus"], [data-mood="loading"], [data-mood="update"]) .co-breath {
   animation: co-hglow 2.6s ease-in-out infinite;
 }
-.core-orb[data-form="orb"]:not([data-mood="sleep"], [data-mood="empty"], [data-mood="error"]) .co-ball-glow { animation: co-wglow 2.6s ease-in-out infinite; }
 
 /* The Moon at rest (moon.ts): now and then the heart winks. */
 @keyframes co-wink { 0%, 88%, 96%, 100% { opacity: 0; } 92% { opacity: .75; } }
@@ -88,7 +81,6 @@
 /* Sleep: the heart dims and the ball goes quiet. */
 .core-orb[data-mood="sleep"] .co-heart { opacity: .45; }
 .core-orb[data-mood="sleep"] :is(.co-breath, .co-aura) { opacity: .18; }
-.core-orb[data-mood="sleep"] .co-ball-glow { opacity: 0; }
 
 /* Focus: the heart a little brighter. */
 .core-orb[data-mood="focus"] :is(.co-aura, .co-breath) { opacity: .85; }
@@ -159,8 +151,20 @@
 @keyframes co-halo { 0% { opacity: 0; scale: .9; } 16% { opacity: .85; scale: 1; } 76%, 100% { opacity: 0; scale: 1.6; } }
 .core-orb:is([data-mood="listening"], [data-mood="speaking"]) :is(.co-aura, .co-breath) { opacity: .9; animation: co-pulse .62s linear infinite; }
 .core-orb[data-mood="speaking"] .co-ring-glow { opacity: .35; animation: co-ring-pulse .62s linear infinite; }
-.core-orb[data-mood="music"] :is(.co-aura, .co-breath) { opacity: .85; animation: co-pulse .5s linear infinite; }
-.core-orb[data-mood="music"] .co-halo { opacity: .5; scale: 1.25; animation: co-halo .5s linear infinite; }
+/* Music (1.4.0, T13Logo): no fixed beat any more. The heart keeps an uneven time, like a waveform, and thin
+   crimson waves either side of it rise and fall (left and right arcs of three rings, out of step). */
+@keyframes co-music { 0% { opacity: .5; scale: 1; } 9% { opacity: .88; scale: 1.15; } 17% { opacity: .55; scale: 1.02; }
+  29% { opacity: .76; scale: 1.09; } 37% { opacity: .5; scale: .98; } 52% { opacity: .92; scale: 1.17; } 61% { opacity: .56; scale: 1.01; }
+  74% { opacity: .7; scale: 1.07; } 86% { opacity: .48; scale: .99; } 100% { opacity: .5; scale: 1; } }
+@keyframes co-wave { 0% { opacity: .12; scale: .94; } 18% { opacity: .72; scale: 1.04; } 31% { opacity: .24; scale: .97; }
+  52% { opacity: .6; scale: 1.02; } 67% { opacity: .08; scale: .95; } 84% { opacity: .5; scale: 1.03; } 100% { opacity: .12; scale: .94; } }
+.core-orb[data-mood="music"] :is(.co-aura, .co-breath) { opacity: .7; animation: co-music 3.2s ease-in-out infinite; }
+.co-wave { fill: none; stroke: #E0314A; stroke-width: 2.4; stroke-dasharray: 25 25; stroke-dashoffset: 12.5; opacity: .3;
+  mix-blend-mode: screen; transform-box: fill-box; transform-origin: center; pointer-events: none; }
+.co-wave[data-wave="1"] { stroke: #FF5C77; animation: co-wave 1.9s ease-in-out infinite; }
+.co-wave[data-wave="2"] { animation: co-wave 2.6s ease-in-out -.7s infinite; }
+.co-wave[data-wave="3"] { animation: co-wave 3.3s ease-in-out -1.4s infinite; }
+.core-orb[data-still] .co-wave { opacity: .35; }
 
 /* ---- 6 Error: three flickers in 400 ms, then an ember holds ------------------------------------------- */
 @keyframes co-flicker { 0%, 33%, 67% { opacity: 1; } 17%, 50%, 83% { opacity: .18; } 100% { opacity: .5; } }
@@ -178,6 +182,8 @@
 .co-flash { animation: co-flash 1.9s ease-out 1 both; }
 .co-ripple { animation: co-ripple 1.9s ease-out 1 both; }
 .core-orb[data-form="keyhole"] :is(.co-flash, .co-ripple) { animation-duration: .9s; }
+/* The top bar's orb (1.4.0, calmer logo): the heart only, no ripple round the orb. */
+.core-brand-orb .co-ripple { display: none; }
 /* The keyhole's own flare, as 1.2.0 had it. */
 @keyframes co-flare { 0% { opacity: .72; scale: 1; } 30% { opacity: 1; scale: 1.55; } 100% { opacity: .72; scale: 1; } }
 @keyframes co-ring-flash { 0%, 100% { opacity: 0; } 30% { opacity: .7; } }

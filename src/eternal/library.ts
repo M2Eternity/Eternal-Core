@@ -7,7 +7,7 @@ import { create } from "zustand";
 import { libraryIcons } from "../components/libraryIcons";
 import type { Game, Source } from "../types";
 import { isVrGame } from "./vr";
-import { isSteamUtility } from "./utilities";
+import { isTool } from "./utilities";
 
 /** The fields of Library.tsx's own Filter that Core reads and writes. */
 export type CoreCollection = {
@@ -77,7 +77,7 @@ export function coreLibraryCollections<T extends CoreCollection>(list: T[], stor
   const games = extras?.games ?? [];
   // Favorites: every favourite, installed first (Aster's held only the installed ones), shown even when empty.
   const favorites = extras ? own("fav", asterFavorites?.label ?? "Favorites", installedFirst(games.filter((game) => game.favorite))) : asterFavorites;
-  const vrGames = extras ? installedFirst(games.filter((game) => !isSteamUtility(game) && isVrGame(game, extras.vr))) : [];
+  const vrGames = extras ? installedFirst(games.filter((game) => !isTool(game) && isVrGame(game, extras.vr))) : [];
   const completeGames = extras ? installedFirst(games.filter(isComplete)) : [];
   const vr = vrGames.length ? own(VR_TAB, "VR", vrGames) : undefined;
   const complete = completeGames.length ? own(COMPLETE_TAB, "Complete", completeGames) : undefined;

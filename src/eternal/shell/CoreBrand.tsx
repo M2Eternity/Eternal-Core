@@ -1,8 +1,7 @@
 // The Core logo at the top left (Orbit's start), in the place of Aster's «a». Pressing it, or R3, opens the
 // Activities panel (CoreActivities.tsx). Since 1.3.0 it is the round 2.5D Core orb (Main.dc.html, the bigger top
-// bar: a 32 px disc in a 53 px box) and its moves stay inside it: the heart breathes and the ball glows at rest,
-// a new notice flares the heart with a crimson ripple, something finished (a download or update) flashes it
-// white with a white ripple. A download running: light runs round the ring; music: the heart keeps time; the
+// bar: a 32 px disc in a 53 px box) and its moves stay inside it: the heart breathes at rest and something
+// finished (a download or update) flashes it white (1.4.0: heart only; notices go to the clock instead). A download running: light runs round the ring; music: the heart keeps time; the
 // update downloading: its ring fills crimson; the screen resting (ambient): the heart dims. The ball is the
 // Moon (moon.ts). Waking the PC from sleep plays the boot once more (CoreWake). No count on it (Vonn, 19 Dec:
 // Core's Notifications widget shows it). Reduced motion: stills.
@@ -41,8 +40,9 @@ function useLogoFlash(): CoreFlash | undefined {
       const fresh = [...next.banners, ...next.history].filter((notice) => !seen.has(notice.id));
       fresh.forEach((notice) => seen.add(notice.id));
       const recent = fresh.filter((notice) => Date.now() - notice.at < FRESH_MS && notice.id !== "volume" && !notice.media?.controller);
-      if (!recent.length) return;
-      fire(recent.some(finished) ? "done" : "notice");
+      // 1.4.0: notices no longer flare the logo (the clock turns crimson for them, CoreActivities.tsx); only
+      // something finished still lights the heart, once.
+      if (recent.some(finished)) fire("done");
     });
   }, []);
   // A transfer that leaves the list at its end (no notice for it, e.g. RomM): finished.
