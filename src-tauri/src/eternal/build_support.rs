@@ -39,6 +39,7 @@ tauri_build::try_build(
                 "control_state", "control_live", "control_profiles", "control_profile", "control_profile_save",
                 "control_profile_new", "control_game_profile", "control_profile_choose", "control_game", "control_show_all",
                 "steam_install_begin", "boxart_banners", "catalog_art",
+                "pip_glide", "pip_duck",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
