@@ -150,7 +150,8 @@ function asItem(ref: MusicRef): YouTubeMusicItem {
   return { id, title: ref.title, subtitle: ref.subtitle ?? null, art: ref.art ?? null, kind: ref.kind === "song" ? "track" : ref.kind === "station" ? "playlist" : ref.kind, path: ref.path ?? "" };
 }
 
-function tracksFor(paths: string[]) {
+/** The library's tracks for these file paths, in their order (Speed dial keeps them with a pin). */
+export function tracksFor(paths: string[]) {
   const all = useMusicCatalog.getState().tracks;
   const byPath = new Map(all.map((track) => [track.path.toLowerCase(), track]));
   return paths.map((path) => byPath.get(path.toLowerCase())).filter((track): track is Track => !!track);

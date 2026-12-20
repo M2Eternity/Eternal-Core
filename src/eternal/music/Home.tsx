@@ -9,13 +9,14 @@ import { fromYouTube, playEntry, refOf, useMusicCatalog, type MusicEntry } from 
 import { CastIcon, SignInIcon } from "./icons";
 import { PlayerCard } from "./PlayerCard";
 import { playEpisode, timeLeft } from "./podcastPlayer";
+import { useSpeedDialRefs } from "./speedDial";
 import { useMusicMemory, type MusicRef } from "./state";
 import { Art, Section, Shelf, SongRow, Tile, useFocusProps } from "./ui";
 
 const TYPE: Record<string, string> = { song: "Song", album: "Album", artist: "Artist", playlist: "Playlist", station: "Station" };
 
 export function MusicHome({ active, linked, signIn }: { active: boolean; linked: boolean; signIn: () => void }) {
-  const speedDial = useMusicMemory((state) => state.speedDial);
+  const speedDial = useSpeedDialRefs(); // one list with the Control Center's Speed dial
   const recent = useMusicMemory((state) => state.recent);
   const progress = useMusicMemory((state) => state.progress);
   const local = useMusicCatalog((state) => state.local.songs);

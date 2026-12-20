@@ -12,6 +12,8 @@ import { eternalSettings } from "../settings";
 
 export type OverlayLevel = "fps" | "compact" | "full";
 export type OverlayStyle = "glass" | "oled" | "transparent";
+/** One game's own overlay (Game settings › Performance overlay): hidden for it, or shown at this level while it runs. */
+export type GameOverlay = OverlayLevel | "off";
 export const LEVELS: OverlayLevel[] = ["fps", "compact", "full"];
 export const STYLES: OverlayStyle[] = ["glass", "oled", "transparent"];
 export const LEVEL_NAMES: Record<OverlayLevel, string> = { fps: "FPS only", compact: "Compact", full: "Full" };
@@ -26,7 +28,7 @@ export const LOSSLESS_DEFAULT: LosslessChoice = { framegen: "x2", target: 60, fl
 declare module "../../types" {
   interface AsterSettings {
     /** Core 1.4.0: the performance overlay's level and look (Select pins it: corePerformancePinned). */
-    corePerfOverlay?: { level?: OverlayLevel; style?: OverlayStyle };
+    corePerfOverlay?: { level?: OverlayLevel; style?: OverlayStyle; games?: Record<string, GameOverlay> };
     /** Core 1.4.0: OptiScaler's settings per game (game id). Whether it's on is read from the game's folder. */
     coreOptiGames?: Record<string, OptiChoice>;
     /** Core 1.4.0: Lossless Scaling's settings per game, saved as its own profile for that game. */
@@ -34,19 +36,40 @@ declare module "../../types" {
   }
 }
 
+/** The game in front, by its library id. */
+const gameInFront = (state = useStore.getState()) => state.running.find((entry) => entry.detected)?.id ?? null;
+
+/** The level shown: the game in front's own (from its Game settings) when it has one, otherwise the widget's. */
 export function useOverlayLook() {
   const saved = useStore((state) => state.settings?.aster?.corePerfOverlay);
-  return { level: saved?.level ?? "compact" as OverlayLevel, style: saved?.style ?? "glass" as OverlayStyle };
+  const own = useStore((state) => { const game = gameInFront(state); return game ? state.settings?.aster?.corePerfOverlay?.games?.[game] : undefined; });
+  return { level: own && own !== "off" ? own : saved?.level ?? "compact" as OverlayLevel, style: saved?.style ?? "glass" as OverlayStyle };
 }
 
+/** L2/R2 and LB/RB on the Performance widget. A game in front with its own level gets the change itself, so
+ *  its Game settings page shows the same level. */
 export function stepOverlay(kind: "level" | "style", direction: -1 | 1) {
   const saved = useStore.getState().settings?.aster?.corePerfOverlay ?? {};
+  const game = gameInFront();
+  const own = kind === "level" && game ? saved.games?.[game] : undefined;
   const list: string[] = kind === "level" ? LEVELS : STYLES;
-  const current = (kind === "level" ? saved.level ?? "compact" : saved.style ?? "glass") as string;
+  const current = (own && own !== "off" ? own : kind === "level" ? saved.level ?? "compact" : saved.style ?? "glass") as string;
   const next = list[list.indexOf(current) + direction];
   if (!next) return false;
-  void patchAster({ corePerfOverlay: { ...saved, [kind]: next } }).catch(() => toast(t("Could not save settings"), "warn"));
+  const change = own && own !== "off" && game ? { games: { ...saved.games, [game]: next as OverlayLevel } } : { [kind]: next };
+  void patchAster({ corePerfOverlay: { ...saved, ...change } }).catch(() => toast(t("Could not save settings"), "warn"));
   return true;
+}
+
+/** One game's own overlay choice; undefined when it follows the widget. */
+export const useGameOverlay = (game?: string | null) =>
+  useStore((state) => game ? state.settings?.aster?.corePerfOverlay?.games?.[game] : undefined);
+
+export function saveGameOverlay(game: string, value: GameOverlay | undefined) {
+  const saved = useStore.getState().settings?.aster?.corePerfOverlay ?? {};
+  const games = { ...saved.games };
+  if (value) games[game] = value; else delete games[game];
+  return patchAster({ corePerfOverlay: { ...saved, games } });
 }
 
 export const useOptiChoice = (game?: string | null) =>
@@ -118,13 +141,15 @@ export function watchPerfOverlay() {
   const push = () => {
     const state = useStore.getState();
     const aster = state.settings?.aster;
-    const on = !!aster?.corePerformancePinned && !(aster?.eternal?.asterMode ?? false);
-    const game = state.running.find((entry) => entry.detected)?.id ?? null;
+    const game = gameInFront(state);
+    // A game's own choice (Game settings) wins while it's in front: off hides it, a level shows it at that level.
+    const own = game ? aster?.corePerfOverlay?.games?.[game] : undefined;
+    const on = (own ? own !== "off" : !!aster?.corePerformancePinned) && !(aster?.eternal?.asterMode ?? false);
     const lossless = useLossless.getState();
     const scaling = game && (lossless.scalingGame === game || eternalSettings().losslessGames.includes(game));
     const options = {
       on,
-      level: aster?.corePerfOverlay?.level ?? "compact",
+      level: own && own !== "off" ? own : aster?.corePerfOverlay?.level ?? "compact",
       style: aster?.corePerfOverlay?.style ?? "glass",
       lossless: scaling && game ? losslessSummary(aster?.coreLosslessChoices?.[game] ?? LOSSLESS_DEFAULT) : null,
       opti: game && aster?.coreOptiGames?.[game] ? optiSummary(aster.coreOptiGames[game]) : null,

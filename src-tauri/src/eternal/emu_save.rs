@@ -7,6 +7,8 @@
 //! the emulator saves to by default (RetroArch, PCSX2, DuckStation, PPSSPP: the selected slot), or slot 8 where
 //! every slot has its own key (Dolphin, mGBA), so a slot the player uses by hand is left alone where it can be.
 //! Emulators Core doesn't know are closed as before. On by default, Settings › Emulation.
+//! Where Core's shortcut scheme (emulator_hotkeys.rs) is on and written into the emulator, its save key (F2, the
+//! selected slot) is pressed instead, since the scheme may have taken the default key's place.
 
 use serde::Serialize;
 
@@ -129,10 +131,16 @@ mod native {
 
 /// Asks the running emulator Core knows for a save state, then gives it time to write it. Blocking.
 #[cfg(windows)]
-pub fn save_now() -> Saved {
+pub fn save_now(app: &tauri::AppHandle) -> Saved {
     let Some((pid, name, how)) = native::processes().into_iter()
         .find_map(|(pid, exe)| known(&exe).map(|(name, how)| (pid, name, how))) else {
         return Saved { state: "none", emulator: None };
+    };
+    // Core's shortcut scheme (emulator_hotkeys.rs), once written into this emulator, moves saving to its own key:
+    // that key, not the emulator's default, is the one that saves now.
+    let how = match (how, crate::emulators::core_hotkeys::scheme_save_key(app, pid)) {
+        (How::Key { .. }, Some(vk)) => How::Key { vk, shift: false },
+        (how, _) => how,
     };
     let asked = match how {
         How::RetroArch if retroarch_network_save() => true,
@@ -148,7 +156,7 @@ pub fn save_now() -> Saved {
 }
 
 #[cfg(not(windows))]
-pub fn save_now() -> Saved { Saved { state: "none", emulator: None } }
+pub fn save_now(_app: &tauri::AppHandle) -> Saved { Saved { state: "none", emulator: None } }
 
 #[cfg(test)]
 mod tests {

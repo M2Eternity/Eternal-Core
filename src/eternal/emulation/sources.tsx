@@ -180,14 +180,10 @@ export const sourceHitCount = () => useSources.getState().hits.length;
 
 const consoleLabel = (id: string | null) => id ? t(emulationConsoleName(id)) : t("Console unknown");
 
-export function CoreSourceResults({ query, open, active, onUp, onKeys }: {
-  query: string; open: boolean; active: boolean; onUp: () => void; onKeys: () => void;
-}) {
-  const hits = useSources((state) => state.hits);
+/** Asks his sources for the words once typing pauses; the files that match land in useSources().hits. Used by
+ *  both searches (Aster's and Core's own). Returns whether he has any sources at all. */
+export function useSourceSearch(query: string, open: boolean) {
   const any = useSources((state) => state.list.length > 0);
-  const [index, setIndex] = useState(0);
-  const [picked, setPicked] = useState<SourceEntry | null>(null);
-  const list = useRef<HTMLDivElement>(null);
   useEffect(() => { if (open) void refreshSources(); }, [open]);
   useEffect(() => {
     const text = query.trim();
@@ -198,6 +194,21 @@ export function CoreSourceResults({ query, open, active, onUp, onKeys }: {
     }, 400);
     return () => { live = false; window.clearTimeout(timer); };
   }, [query, open, any]);
+  return any;
+}
+
+/** The line under a file's name in either search: its console and the source it's on. */
+export const sourceHitDetail = (hit: SourceEntry) => `${consoleLabel(hit.console)} · ${hit.sourceName}`;
+export const sourceHitIcon = (hit: Pick<SourceEntry, "kind">) => hit.kind === "web" ? GLOBE : FOLDER;
+
+export function CoreSourceResults({ query, open, active, onUp, onKeys }: {
+  query: string; open: boolean; active: boolean; onUp: () => void; onKeys: () => void;
+}) {
+  const hits = useSources((state) => state.hits);
+  const [index, setIndex] = useState(0);
+  const [picked, setPicked] = useState<SourceEntry | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  useSourceSearch(query, open);
   useEffect(() => { setIndex(0); }, [hits]);
   useEffect(() => { if (active && !hits.length) onKeys(); }, [active, hits.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const i = Math.min(index, Math.max(0, hits.length - 1));
@@ -219,11 +230,11 @@ export function CoreSourceResults({ query, open, active, onUp, onKeys }: {
       {hits.map((hit, n) => <button type="button" key={hit.source + hit.path} role="option" aria-selected={active && n === i}
         className={`core-source-hit${active && n === i ? " is-focused" : ""}`} onClick={() => { setIndex(n); setPicked(hit); }}>
         <span className="core-source-hit-icon">{hit.kind === "web" ? GLOBE : FOLDER}</span>
-        <span className="core-source-hit-text"><strong>{hit.name}</strong><small>{consoleLabel(hit.console)} · {hit.sourceName}</small></span>
+        <span className="core-source-hit-text"><strong>{hit.name}</strong><small>{sourceHitDetail(hit)}</small></span>
         {hit.size != null && <span className="core-source-hit-size">{megabytes(hit.size)}</span>}
       </button>)}
     </div>
-    <AnimatePresence>{picked && <DownloadCard key={picked.source + picked.path} entry={picked} onClose={() => setPicked(null)} />}</AnimatePresence>
+    <AnimatePresence>{picked && <SourceDownloadCard key={picked.source + picked.path} entry={picked} onClose={() => setPicked(null)} />}</AnimatePresence>
   </section>;
 }
 
@@ -249,7 +260,7 @@ function stepLine(job: Job | undefined) {
   return t("Canceled");
 }
 
-function DownloadCard({ entry, onClose }: { entry: SourceEntry; onClose: () => void }) {
+export function SourceDownloadCard({ entry, onClose }: { entry: SourceEntry; onClose: () => void }) {
   const [id, setId] = useState<string | null>(null);
   const job = useSources((state) => id ? state.jobs[id] : undefined);
   const [romm, setRomm] = useState(() => rommReady() && eternalSettings().sourcesToRomm);

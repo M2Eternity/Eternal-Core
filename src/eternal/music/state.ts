@@ -1,7 +1,9 @@
-// What the Music tab remembers (Core 1.4.0): Speed dial, recently played, recent searches, and podcasts
-// (shows followed, how far each episode got, what was finished, the speed). Kept in the page's own storage on
-// this PC; nothing here is an account or a sign-in.
+// What the Music tab remembers (Core 1.4.0): recently played, recent searches, and podcasts (shows followed, how
+// far each episode got, what was finished, the speed). Kept in the page's own storage on this PC; nothing here is
+// an account or a sign-in. Speed dial is one list with the Control Center's, in Core's settings (speedDial.ts).
 import { create } from "zustand";
+import type { Track } from "../../asterApi";
+import { isPinned as pinnedOnDial, pinOf, toggleSpeedDial } from "./speedDial";
 
 export type MusicSource = "pc" | "up" | "yt";
 export type MusicKind = "song" | "album" | "artist" | "playlist" | "station";
@@ -24,7 +26,6 @@ export type PodcastShow = { id: string; title: string; author?: string | null; a
 export type PodcastProgress = { position: number; duration: number; at: number; show: string; title: string; audio: string; art?: string | null };
 
 type Saved = {
-  speedDial: MusicRef[];
   recent: MusicRef[];
   searches: string[];
   shows: PodcastShow[];
@@ -34,12 +35,14 @@ type Saved = {
 };
 
 const KEY = "core.music.v14";
-const EMPTY: Saved = { speedDial: [], recent: [], searches: [], shows: [], progress: {}, played: {}, speed: 1 };
+const EMPTY: Saved = { recent: [], searches: [], shows: [], progress: {}, played: {}, speed: 1 };
 
 function load(): Saved {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    return raw && typeof raw === "object" ? { ...EMPTY, ...raw } : EMPTY;
+    if (!raw || typeof raw !== "object") return EMPTY;
+    const { speedDial: _old, ...rest } = raw as Saved & { speedDial?: unknown }; // 1.4.0 builds before the merge kept pins here
+    return { ...EMPTY, ...rest };
   } catch { return EMPTY; }
 }
 
@@ -48,21 +51,13 @@ useMusicMemory.subscribe((state) => {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* the session keeps it */ }
 });
 
-const SPEED_DIAL = 6;
 const trimPaths = (ref: MusicRef): MusicRef => ref.paths && ref.paths.length > 400 ? { ...ref, paths: ref.paths.slice(0, 400) } : ref;
 
-export const isPinned = (key: string) => useMusicMemory.getState().speedDial.some((ref) => ref.key === key);
+export const isPinned = (key: string) => pinnedOnDial(key);
 
-/** Pins to Speed dial, or unpins. Answers what happened, for the toast. */
-export function togglePin(ref: MusicRef): "pinned" | "unpinned" | "full" {
-  const { speedDial } = useMusicMemory.getState();
-  if (speedDial.some((item) => item.key === ref.key)) {
-    useMusicMemory.setState({ speedDial: speedDial.filter((item) => item.key !== ref.key) });
-    return "unpinned";
-  }
-  if (speedDial.length >= SPEED_DIAL) return "full";
-  useMusicMemory.setState({ speedDial: [...speedDial, trimPaths(ref)] });
-  return "pinned";
+/** Pins to Speed dial (the one the Control Center shows too), or unpins. Answers what happened, for the toast. */
+export function togglePin(ref: MusicRef & { tracks?: Track[] }): "pinned" | "unpinned" | "full" {
+  return toggleSpeedDial(pinOf(ref, ref.tracks));
 }
 
 export function rememberPlayed(ref: MusicRef) {

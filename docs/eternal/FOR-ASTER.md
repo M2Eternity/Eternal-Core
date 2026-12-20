@@ -137,7 +137,7 @@ How to keep this list:
   and draws as an unstyled empty box in a corner.
 - **Fix (Core):** Core's device pop-ups wait until the page is up (src/eternal/devices/Overlay.tsx). **For Aster:**
   render nothing until the host exists, or let `PopupCard` wait for it.
-## 7. Control Center: a widget page holds five when a widget is hidden (1.4.0)
+## 9. Control Center: a widget page holds five when a widget is hidden (1.4.0)
 
 - **What's wrong:** `widgetPages` in `src/components/QuickMenu.tsx` cuts the widget order into pages of six and only
   then takes out the widgets that aren't shown (Discord signed out, a widget switched off). A hidden widget leaves
@@ -147,7 +147,7 @@ How to keep this list:
 - **Fix:** filter the order by the enabled widgets first, then cut it into sixes; the stand-in swap is then
   unneeded (Core sets it to false).
 - **Commit:** see `git log -S "pages are cut after filtering"`. Patch to be written when offered.
-## 7. Game themes start in the gap between two YouTube Music songs (kept)
+## 10. Game themes start in the gap between two YouTube Music songs (kept)
 
 - **What's wrong:** between two songs of a YouTube Music queue the native player is briefly "not playing" (the
   next song's audio is looked up with yt-dlp only when its turn comes, a few seconds). `userMusicPlayback.ts`
@@ -160,7 +160,7 @@ How to keep this list:
   `youtube_music.rs`; shuffle picks the next song at that moment so the prepared one is the one that plays).
 - **Commit:** see `git log -S holdThroughQueueGaps`. Patch to be written when offered.
 
-## 8. YouTube (TV) keeps its own browser profile and tries Google's sign-in page (kept)
+## 11. YouTube (TV) keeps its own browser profile and tries Google's sign-in page (kept)
 
 - **What's wrong:** `site_viewer.rs` opens youtube.com/tv in `youtube-site-webview`, apart from YouTube Music's
   profile, so signing in to one doesn't sign in the other; and its navigation filter lets the TV page go to Google's
@@ -169,7 +169,7 @@ How to keep this list:
   line pointing to the TV page's own phone sign-in (a code typed at youtube.com/activate)
   (`src-tauri/src/eternal/youtube_tv.rs`, two lines in `site_viewer.rs`).
 - **Commit:** see `git log -S SHARED_PROFILE`. Patch to be written when offered.
-## 7. Uninstalling Aster takes another program's Gaming Mode away (kept)
+## 12. Uninstalling Aster takes another program's Gaming Mode away (kept)
 
 - **What's wrong:** Aster's MSI (src-tauri/wix/shell-safety.wxs) and its uninstaller (src-tauri/setup/Setup.cs,
   `ForgetStartWithWindows`) delete the account's Winlogon `Shell` value whenever it names any `aster.exe`, so removing
@@ -180,7 +180,7 @@ How to keep this list:
   location in Setup.cs), as `ForgetStartWithWindows` already does for the Run key.
 - **Commit:** in build/1.4-emu (Core 1.4.0). No patch file yet.
 
-## 8. Two restarts during a Gaming Mode start turn Gaming Mode off (kept)
+## 13. Two restarts during a Gaming Mode start turn Gaming Mode off (kept)
 
 - **What's wrong:** the sign-in guard's ledger (src-tauri/src/shell_mode/guard.rs, `Ledger::begin`) counts a sign-in
   that never reported back as a failure. A PC restarted (or that lost power) while Aster was starting looks the same,
@@ -189,7 +189,7 @@ How to keep this list:
   itself (stall, black window, crash loop; skip after two). The ledger file gains a version 2 line; version 1 still reads.
 - **Commit:** in build/1.4-emu (Core 1.4.0), with guard_tests.rs updated. No patch file yet.
 
-## 9. A Wii Remote is read twice (kept)
+## 14. A Wii Remote is read twice (kept)
 
 - **What's wrong:** SDL's HIDAPI Wii driver opens a Wii Remote on a DolphinBar (mode 4) and sets its report mode while
   another reader (Dolphin, or Core's own) holds it: double presses, missed presses.

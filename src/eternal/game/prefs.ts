@@ -5,14 +5,14 @@ import { setEternal, type EternalSettings } from "../settings";
 
 /** One game's settings page (Options › Game settings). Missing means "as the game has it". */
 export type CoreGameSettings = {
-  /** OptiScaler for this game: off, or the upscaler and its quality ("fsr4:quality"). Read by the Performance widget. */
-  optiscaler?: string;
-  /** Frame limit in frames per second; 0 or missing: no limit. */
+  // OptiScaler and the performance overlay aren't kept here: the Control Center's own settings are the one
+  // place for both (settings.aster.coreOptiGames and corePerfOverlay.games, src/eternal/perf/state.ts), since
+  // it applies them; the Game settings page reads and writes those.
+  /** Frame limit in frames per second; 0 or missing: no limit. Kept only: Core has nothing yet that caps a game's
+   *  frame rate (no RTSS, and Lossless Scaling's profile has no cap). */
   frameLimit?: number;
   /** Windows HDR while this game runs: on, off, or as Windows has it. */
   hdr?: "on" | "off";
-  /** The performance overlay for this game: off, fps, compact or full. Missing: the overlay's own choice. */
-  overlay?: "off" | "fps" | "compact" | "full";
   /** Skip a launcher that is only a menu, where Core knows how (src-tauri/src/eternal/launch_skip.rs). Missing: on. */
   skipLauncher?: boolean;
 };

@@ -25,6 +25,14 @@ export function streamingNow() { return streaming; }
 /** For the LG TV work: while a stream is on and "Leave the TV alone" is set, Core sends the TV nothing. */
 export function streamLeavesTvAlone() { return streaming && eternalSettings().streamLeaveTv; }
 
+/** The same, asked of the host right now: for the moment Core starts or the PC wakes, before the five-second
+ *  reading below has caught a stream that woke the PC. */
+export async function streamLeavesTvAloneNow(): Promise<boolean> {
+  if (!eternalSettings().streamLeaveTv || !isTauri) return false;
+  if (streaming) return true;
+  return core<HostState>("vibepollo_state").then((host) => !!host.streaming, () => false);
+}
+
 
 function rememberMuted(ids: string[]) {
   try { if (ids.length) localStorage.setItem(MUTED_KEY, JSON.stringify(ids)); else localStorage.removeItem(MUTED_KEY); } catch { /* not kept */ }

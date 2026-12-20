@@ -248,6 +248,27 @@ fn emulator_of(settings: &Settings, pid: u32) -> Option<Profile> {
     })
 }
 
+/// Save before close (eternal/emu_save.rs): the key that saves a state in the emulator running as `pid`, when
+/// Core's scheme is on and already written into that emulator's settings (it moves saving to F2 there, so the
+/// emulator's own default key may no longer save). None: the emulator's default key still applies.
+pub(crate) fn scheme_save_key(app: &AppHandle, pid: u32) -> Option<u16> {
+    let state = app.try_state::<AppState>()?;
+    let settings = state.user.lock().unwrap().settings.clone();
+    let on = settings.aster.as_ref().and_then(|aster| aster.get("eternal")).and_then(|eternal| eternal.get("emulatorHotkeys"))
+        .and_then(serde_json::Value::as_bool).unwrap_or(true);
+    if !on { return None; }
+    let profile = emulator_of(&settings, pid)?;
+    // RetroArch saves through its command port (which the scheme turns on), and its F2 is the same as before.
+    if profile.preset == "retroarch" || coverage(&profile.preset).is_none() { return None; }
+    let path = config_file(app, &profile)?;
+    let before = fs::read_to_string(&path).ok()?;
+    let mut after = before.clone();
+    scheme(&profile.preset, &mut after);
+    if after != before { return None; } // not written yet: the emulator's own keys still stand
+    let number: u16 = key("save").trim_start_matches('F').parse().ok()?;
+    Some(0x6F + number) // VK_F1 is 0x70
+}
+
 /// Select + Start in a game (guide.rs asks): true while the window in front is an emulator set up in Aster
 /// and the scheme is on, so Core's menu opens over it.
 pub(crate) fn menu_chord_applies(app: &AppHandle) -> bool {

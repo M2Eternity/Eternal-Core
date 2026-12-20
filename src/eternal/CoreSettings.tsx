@@ -40,14 +40,14 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
   useEffect(() => { // Core 1.4.0: emulators found on this PC, the shortcuts' state, My sources
     if (active && category === "emulation") { void refreshFoundEmulators(); void applyEmulatorShortcuts(false); void refreshSources(); }
   }, [active, category]);
-  if (flow?.startsWith("core:devices:")) return <CoreDeviceFlow flow={flow} onClose={onClose} />;
-  if (flow === "core:library-tabs") return <LibraryTabsManager onClose={onClose} />; // 1.4.0
-  if (flow?.startsWith("core:emulation:")) return <><CoreSourceFlow flow={flow} onClose={onClose} /><CoreEmulatorFlow flow={flow} onClose={onClose} /></>;
   useEffect(() => { // Core 1.4.0: System's Health and Backup rows, the Home Assistant page
     if (active && category === "system") { void refreshBackups(); if (!useHealth.getState().checkedAt) void checkHealth(); }
     if (active && category === "homeAssistant") { void refreshCoreSecrets(); void refreshHaStatus(); }
   }, [active, category]);
+  // Every hook above this line: the flows below return early.
   if (flow?.startsWith("core:devices:")) return <CoreDeviceFlow flow={flow} onClose={onClose} />;
+  if (flow === "core:library-tabs") return <LibraryTabsManager onClose={onClose} />; // 1.4.0
+  if (flow?.startsWith("core:emulation:")) return <><CoreSourceFlow flow={flow} onClose={onClose} /><CoreEmulatorFlow flow={flow} onClose={onClose} /></>;
   if (flow?.startsWith("core:sys:") || flow?.startsWith("core:ha-")) return <SystemFlow flow={flow} onClose={onClose} />;
   if (flow === "core:media:folder") return <CaptureFolderFlow onClose={onClose} />; // Core 1.4.0
   if (!flow || !(CORE_FLOWS as readonly string[]).includes(flow)) return null;

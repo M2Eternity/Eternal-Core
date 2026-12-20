@@ -163,3 +163,36 @@ export function useDiscoverPreset(filter: DiscoverFilter, find: (type: string, i
     available: filter === "all" || !!sources.length,
   };
 }
+
+// ---- A title asked for from elsewhere --------------------------------------------------------------------
+
+/** Core's search (src/eternal/search/CoreSearch.tsx) sends "core:open-title" {type, id, name} for a Watch result
+ *  as it switches to this tab. The tab may not be mounted yet, so the ask waits here until the tab takes it. */
+let pendingTitle: Meta | null = null;
+const titleListeners = new Set<() => void>();
+if (typeof window !== "undefined") {
+  window.addEventListener("core:open-title", (event) => {
+    const detail = (event as CustomEvent<Partial<Meta> | undefined>).detail;
+    if (!detail?.id || (detail.type !== "movie" && detail.type !== "series")) return;
+    pendingTitle = { id: detail.id, type: detail.type, name: detail.name ?? "", poster: detail.poster, background: detail.background };
+    titleListeners.forEach((listen) => listen());
+  });
+}
+
+/** The tab, once it's ready to open a page: calls open with the asked-for title, now and whenever another arrives. */
+export function useOpenTitleRequests(ready: boolean, open: (meta: Meta) => void) {
+  const latest = useRef(open);
+  latest.current = open;
+  useEffect(() => {
+    if (!ready) return;
+    const take = () => {
+      const meta = pendingTitle;
+      if (!meta) return;
+      pendingTitle = null;
+      latest.current(meta);
+    };
+    take();
+    titleListeners.add(take);
+    return () => { titleListeners.delete(take); };
+  }, [ready]);
+}

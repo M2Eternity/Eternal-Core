@@ -41,6 +41,7 @@ import { useCoreActivitiesToggle } from "./CoreBrand";
 import { HoldRing, usePressHold, type HoldState } from "../hold";
 import { agoText, collapseNotices, coreKeptNotice } from "./notices";
 import { coreNoticeAction, runCoreNotice } from "../storefront/afterBuy";
+import { openHealthPage } from "../system/health";
 import "./core-activities.css";
 
 const priority = Layer.overlay + 2;
@@ -378,7 +379,7 @@ export function CoreActivities({ active }: { active: boolean }) {
   const hold = usePressHold({ action: "x", ms: CLEAR_ALL_MS, onTap: clearSelected, onDone: clearAll });
   const holdY = usePressHold({ action: "y", ms: CLEAR_ALL_MS, onTap: updateSelected, onDone: updateAll });
   useEffect(() => { if (!opened || !active || confirmation) { hold.cancel(); holdY.cancel(); } }, [opened, active, confirmation]); // eslint-disable-line react-hooks/exhaustive-deps
-  const opensNotice = (notice: Notice) => notice.media?.open === "aster-update" || !!(notice.media?.gameId && gameById(notice.media.gameId));
+  const opensNotice = (notice: Notice) => notice.media?.open === "aster-update" || notice.media?.open === "core-health" || !!(notice.media?.gameId && gameById(notice.media.gameId));
   const activate = (entry: Entry) => {
     if (entry.kind === "update") {
       // 1.4.0: A opens the game on any row; Y updates.
@@ -391,6 +392,7 @@ export function CoreActivities({ active }: { active: boolean }) {
     if (entry.kind === "notice") {
       if (runCoreNotice(entry.notice)) return "silent" as const; // 1.4.0: "New in your library", A installs it
       if (entry.notice.media?.open === "aster-update") { close(); openAsterUpdates(); return; }
+      if (entry.notice.media?.open === "core-health") { close(); openHealthPage(); return; } // 1.4.0: a Health problem
       const game = entry.notice.media?.gameId ? gameById(entry.notice.media.gameId) : undefined;
       if (!game) return "edge" as const;
       close();

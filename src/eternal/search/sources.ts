@@ -10,23 +10,27 @@ import { gamePassGames, isCatalog, isGame, searchStores, useStore } from "../../
 import { CINEMETA, getCatalog, type Meta } from "../../stremio";
 import type { Game } from "../../types";
 import { matches } from "../../util";
+import type { SourceEntry } from "../emulation/sources";
 import { useRommLibrary } from "../romm/rommLibrary";
 import { coreSearchMatch } from "../search";
 import type { SettingsCategory as AsterCategory } from "../../settingsRoute";
 /** Settings › Controllers is Core's own category (Settings.tsx lists it; the route type predates it). */
 export type SettingsCategory = AsterCategory | "controllers";
 
-export type GroupId = "games" | "apps" | "store" | "music" | "watch" | "settings" | "jarvis";
+export type GroupId = "games" | "apps" | "store" | "music" | "watch" | "settings" | "sources" | "jarvis";
 export const GROUPS: { id: GroupId | "all"; label: string }[] = [
   { id: "all", label: "All" }, { id: "games", label: "Games" }, { id: "apps", label: "Apps" }, { id: "store", label: "Store" },
-  { id: "music", label: "Music" }, { id: "watch", label: "Watch" }, { id: "settings", label: "Settings" }, { id: "jarvis", label: "Jarvis" },
+  { id: "music", label: "Music" }, { id: "watch", label: "Watch" }, { id: "settings", label: "Settings" },
+  // Files on the places he added in Settings › Emulation › My sources; the chip shows only when he has some.
+  { id: "sources", label: "From your sources" }, { id: "jarvis", label: "Jarvis" },
 ];
 
 export type Found =
   | { group: "games" | "apps" | "store"; key: string; game: Game; detail: string }
   | { group: "music"; key: string; track: Track; title: string; detail: string; art?: string | null }
   | { group: "watch"; key: string; meta: Meta; detail: string }
-  | { group: "settings"; key: string; label: string; detail: string; category: SettingsCategory; row?: string };
+  | { group: "settings"; key: string; label: string; detail: string; category: SettingsCategory; row?: string }
+  | { group: "sources"; key: string; entry: SourceEntry; detail: string };
 
 const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 const hasWords = (text: string, query: string) => { const haystack = fold(text); return fold(query).split(" ").every((word) => haystack.includes(word)); };

@@ -16,6 +16,7 @@ import { startTrack } from "../../music";
 import { openAsterSettings, type SettingsCategory as AsterCategory } from "../../settingsRoute";
 import { isGame, launch, openGameDetails, openGameMenu, useStore } from "../../store";
 import type { Game } from "../../types";
+import { megabytes, SourceDownloadCard, sourceHitDetail, sourceHitIcon, useSourceSearch, useSources, type SourceEntry } from "../emulation/sources";
 import { JarvisCore } from "../jarvis/marks";
 import { recentlyPlayed, recentSearches, rememberSearch } from "../search";
 import { useReducedMotionSetting } from "../shell/marks";
@@ -53,16 +54,23 @@ function Icon({ group }: { group: GroupId }) {
     watch: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4" /></>,
     settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></>,
     games: <><rect x="2" y="7" width="20" height="11" rx="5" /><path d="M7 11v3M5.5 12.5h3M16 12h.01M18 14h.01" /></>,
+    sources: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
   };
   return <svg viewBox="0 0 24 24" aria-hidden="true">{paths[group] ?? paths.games}</svg>;
 }
 
+/** The name a result shows, whatever its group. */
+const titleOf = (found: Found) => found.group === "music" ? found.title : found.group === "watch" ? found.meta.name : found.group === "settings" ? found.label
+  : found.group === "sources" ? found.entry.name : found.game.name;
+
 function Row({ found, focused, onPick }: { found: Found; focused: boolean; onPick: () => void }) {
-  const title = found.group === "music" ? found.title : found.group === "watch" ? found.meta.name : found.group === "settings" ? found.label : found.game.name;
-  const picture = found.group === "music" ? found.art : found.group === "watch" ? found.meta.poster : found.group === "settings" ? null : found.game.art.icon[0] ?? found.game.art.cover[0];
-  const value = (found.group === "store" && found.game.price) || "";
+  const title = titleOf(found);
+  const picture = found.group === "music" ? found.art : found.group === "watch" ? found.meta.poster : found.group === "settings" || found.group === "sources" ? null
+    : found.game.art.icon[0] ?? found.game.art.cover[0];
+  const value = (found.group === "store" && found.game.price) || (found.group === "sources" && found.entry.size != null && megabytes(found.entry.size)) || "";
+  const icon = found.group === "sources" ? sourceHitIcon(found.entry) : <Icon group={found.group} />;
   return <button type="button" data-sk={found.key} className={`core-sr${focused ? " is-focused" : ""}`} onClick={onPick}>
-    <span className="core-sr-art">{picture ? <Img srcs={[picture]} lazy fallback={<Icon group={found.group} />} /> : <Icon group={found.group} />}</span>
+    <span className="core-sr-art">{picture ? <Img srcs={[picture]} lazy fallback={icon} /> : icon}</span>
     <span className="core-sr-text"><span className="core-sr-title">{title}</span><span className="core-sr-sub">{found.detail}</span></span>
     {value && <span className="core-sr-value">{value}</span>}
   </button>;
@@ -99,7 +107,7 @@ export function CoreSearch() {
   useLayoutEffect(() => {
     if (!open) { cancelListening(); return; }
     if (useStore.getState().resumeSearch) { useStore.setState({ resumeSearch: false }); return; }
-    setQuery(""); setZone("keys"); setGroup("all"); setFocusKey(null);
+    setQuery(""); setZone("keys"); setGroup("all"); setFocusKey(null); setPicked(null);
     // Y held from the screen behind: talk.
     holdFrom.current = performance.now();
   }, [open]);
@@ -109,8 +117,15 @@ export function CoreSearch() {
   const store = useLater(query, open, storeGames, 350);
   const watching = useLater(query, open, watch, 450);
   const songs = useLater(query, open, music, 250);
+  // Core 1.4.0: files on his own sources (Settings › Emulation › My sources), only when he has added some.
+  const hasSources = useSourceSearch(query, open);
+  const hits = useSources((state) => state.hits);
+  const fromSources = useMemo(() => hasSources && query.trim().length >= 2 ? hits.map((entry): Found =>
+    ({ group: "sources", key: `source:${entry.source}:${entry.path}`, entry, detail: sourceHitDetail(entry) })) : [], [hasSources, hits, query]);
+  const [picked, setPicked] = useState<SourceEntry | null>(null);
+  const groups = useMemo(() => hasSources ? GROUPS : GROUPS.filter((entry) => entry.id !== "sources"), [hasSources]);
   const lists: Record<GroupId, Found[]> = { games: local.games, apps: local.apps, store: store.found, music: songs.found, watch: watching.found,
-    settings: found, jarvis: [] };
+    settings: found, sources: fromSources, jarvis: [] };
   const total = Object.values(lists).reduce((sum, list) => sum + list.length, 0);
   const answer: JarvisAnswer | null = useMemo(() => jarvisAnswer(query, local.games.flatMap((f) => "game" in f ? [f.game] : []), total), [query, local, total]);
   const counts: Record<string, number> = { all: total + (answer ? 1 : 0), jarvis: answer ? 1 : 0,
@@ -136,9 +151,10 @@ export function CoreSearch() {
       case "watch":
         close();
         useStore.setState({ view: "streaming", detailsId: null });
-        // The Streaming tab opens the title when it listens for this (1.4.0 hook); otherwise it opens on Home.
-        return void window.dispatchEvent(new CustomEvent("core:open-title", { detail: { type: item.meta.type, id: item.meta.id, name: item.meta.name } }));
+        // The Streaming tab opens the title's page (src/eternal/watch/watch.ts holds the ask until the tab is ready).
+        return void window.dispatchEvent(new CustomEvent("core:open-title", { detail: { type: item.meta.type, id: item.meta.id, name: item.meta.name, poster: item.meta.poster, background: item.meta.background } }));
       case "settings": close(); return openAsterSettings(item.category as AsterCategory, item.row);
+      case "sources": return setPicked(item.entry);
     }
   };
   const pickTop = (item: Found) => {
@@ -185,9 +201,9 @@ export function CoreSearch() {
     setFocusKey(best.key);
   };
   const stepGroup = (by: -1 | 1) => {
-    const at = GROUPS.findIndex((entry) => entry.id === group) + by;
-    if (at < 0 || at >= GROUPS.length) return "edge" as const;
-    setGroup(GROUPS[at].id);
+    const at = groups.findIndex((entry) => entry.id === group) + by;
+    if (at < 0 || at >= groups.length) return "edge" as const;
+    setGroup(groups[at].id);
     setChipAt(at);
     setFocusKey(null);
   };
@@ -233,8 +249,8 @@ export function CoreSearch() {
     }
     if (zone === "chips") {
       if (action === "left") return chipAt > 0 ? (setChipAt(chipAt - 1), undefined) : "edge";
-      if (action === "right") return chipAt < GROUPS.length - 1 ? (setChipAt(chipAt + 1), undefined) : "edge";
-      if (action === "a") { setGroup(GROUPS[chipAt].id); setFocusKey(null); return; }
+      if (action === "right") return chipAt < groups.length - 1 ? (setChipAt(chipAt + 1), undefined) : "edge";
+      if (action === "a") { setGroup(groups[chipAt].id); setFocusKey(null); return; }
       if (action === "up") return setZone("bar");
       if (action === "down") return goToResults();
       return "silent";
@@ -245,7 +261,7 @@ export function CoreSearch() {
       if (moved === "edge" && action === "down") return setZone("keys");
       return moved;
     }
-    if (action === "up") { const moved = move("up"); if (moved === "edge") { setChipAt(GROUPS.findIndex((entry) => entry.id === group)); setZone("chips"); } return; }
+    if (action === "up") { const moved = move("up"); if (moved === "edge") { setChipAt(groups.findIndex((entry) => entry.id === group)); setZone("chips"); } return; }
     const item = findItem(focusKey);
     if (action === "a") {
       if (focusKey?.startsWith("recent-search:")) { setQuery(focusKey.slice(14)); setZone("results"); setFocusKey(null); return; }
@@ -255,10 +271,11 @@ export function CoreSearch() {
     }
     if (action === "menu") return item && "game" in item && isGame(item.game) ? openGameMenu(item.game) : "edge";
     return "silent";
-  }, Layer.overlay, open && (zone !== "keys" || voice.listening));
+  }, Layer.overlay, open && !picked && (zone !== "keys" || voice.listening));
+  const onSourceFile = zone === "results" && !!focusKey?.startsWith("source:");
   const hints: Hint[] = voice.listening ? [["a", "Search"], ["b", "Cancel"]]
-    : [["a", zone === "bar" && barAt === 1 ? "Talk" : "Open"], [["lb", "rb"], "Groups"], ["y", "Hold to talk"], ["b", "Close"]];
-  useHints(hints, Layer.overlay, open && (zone !== "keys" || voice.listening));
+    : [["a", zone === "bar" && barAt === 1 ? "Talk" : onSourceFile ? "Download" : "Open"], [["lb", "rb"], "Groups"], ["y", "Hold to talk"], ["b", "Close"]];
+  useHints(hints, Layer.overlay, open && !picked && (zone !== "keys" || voice.listening));
 
   const focused = (key: string) => zone === "results" && focusKey === key;
   const listFor = (id: GroupId, limit: number) => lists[id].slice(0, limit);
@@ -271,7 +288,7 @@ export function CoreSearch() {
           : top.group === "watch" && top.meta.background ? <Img srcs={[top.meta.background]} className="core-gt-img" /> : <Icon group={top.group} />}</span>
         <span className="core-top-text">
           <span className="core-cap">{t("Top result")} · {t(GROUPS.find((entry) => entry.id === top.group)?.label ?? "")}</span>
-          <span className="core-top-title">{"game" in top ? top.game.name : top.group === "watch" ? top.meta.name : top.group === "music" ? top.title : top.label}</span>
+          <span className="core-top-title">{titleOf(top)}</span>
           <span className="core-top-sub">{top.detail}</span>
           <span className="core-top-act"><Glyph b="a" />{"game" in top && top.group === "games" && top.game.installed && isGame(top.game) ? t("Play") : t("Open")}</span>
         </span>
@@ -299,6 +316,10 @@ export function CoreSearch() {
         <div className="core-sr-list">{listFor(id, 3).map((item) => <Row key={item.key} found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
       </section>)}
     </div>
+    {lists.sources.length > 0 && <section className="core-s-sources">
+      <Head group="From your sources" count={lists.sources.length} note={t("Files on the places you added")} all={lists.sources.length > 3} />
+      <div className="core-sr-grid">{listFor("sources", 3).map((item) => <Row key={item.key} found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
+    </section>}
   </>;
 
   const groupView = (id: GroupId) => {
@@ -332,7 +353,7 @@ export function CoreSearch() {
       </button>
     </div>
     <nav className="core-s-chips" aria-label={t("Groups")}>
-      {GROUPS.map((entry, n) => <span key={entry.id} className={`core-pill core-s-chip${group === entry.id ? " is-active" : ""}${zone === "chips" && chipAt === n ? " is-focused" : ""}`}>
+      {groups.map((entry, n) => <span key={entry.id} className={`core-pill core-s-chip${group === entry.id ? " is-active" : ""}${zone === "chips" && chipAt === n ? " is-focused" : ""}`}>
         {t(entry.label)}{!empty && <span className="core-cnt">{counts[entry.id] ?? 0}</span>}</span>)}
     </nav>
     <div className={`core-s-results${zone === "results" ? " is-active" : ""}`} ref={results}>
@@ -353,5 +374,7 @@ export function CoreSearch() {
     </motion.section>}</AnimatePresence>
     {zone === "keys" && !voice.listening && <InlineKeyboard search field={input} value={query} maxLength={60} onChange={setQuery}
       inputPriority={Layer.overlay + 1} onConfirm={() => goToResults()} onExitUp={goToResults} restoreOnCancel={false} onCancel={close} />}
+    {/* A file from his sources: its download card (src/eternal/emulation/sources.tsx). */}
+    <AnimatePresence>{picked && <SourceDownloadCard key={picked.source + picked.path} entry={picked} onClose={() => setPicked(null)} />}</AnimatePresence>
   </motion.div>}</AnimatePresence>;
 }

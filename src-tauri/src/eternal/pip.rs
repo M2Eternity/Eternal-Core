@@ -31,7 +31,8 @@ pub(crate) fn is_open() -> bool { OPEN.load(Ordering::Acquire) }
 /// game is in front, the press asks Core's page to bring the video back.
 pub(crate) fn pad(app: &AppHandle, chord: bool) {
     if CHORD.swap(chord, Ordering::AcqRel) == chord || !chord { return; }
-    if is_open() && !super::procs::core_in_front() {
+    // Over an emulator with Core's shortcut scheme, View + Menu is Select + Start: Core's in-game menu has it.
+    if is_open() && !super::procs::core_in_front() && !crate::emulators::core_hotkeys::menu_chord_applies(app) {
         crate::log::info("pip: View + Menu over the game");
         let _ = app.emit_to("main", "core-pip-chord", ());
     }

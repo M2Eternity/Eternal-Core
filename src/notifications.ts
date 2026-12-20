@@ -28,7 +28,7 @@ export type NoticeMedia = {
   /** A fixed time on screen instead of the category's (the controller notice lasts three seconds). */
   duration?: number;
   /** Where selecting the notice leads, besides a game: «aster-update» opens Settings → Aster updates. */
-  open?: "aster-update";
+  open?: "aster-update" | "core-health"; // Core 1.4.0: «core-health» opens Settings › System › Health
   icon?: string | null; /** An app the notice comes from (an AsterIcon brand, e.g. "stremio"): shown instead of the category's icon. */ brand?: string; detail?: string; eventId?: string; /** The game the notice is about: opening it in the history goes to that game. */ gameId?: string; kind?: "achievement" | "message" | "friend" | "invite" | "controller"; provider?: AchievementProvider };
 const noticeSounds = import.meta.glob<string>(["./assets/notifications/*/*.wav", "!./assets/notifications/nintendo/*.wav"],
   { eager: true, query: "?url", import: "default" });

@@ -15,7 +15,7 @@ import {
 import { patchAster } from "../../aster";
 import { useStore } from "../../store";
 
-type OptiState = { supported: boolean; installed: boolean; version?: string | null; antiCheat?: string | null; gpu: { vendor: string; name: string; fsr4: boolean } };
+export type OptiState = { supported: boolean; installed: boolean; version?: string | null; antiCheat?: string | null; gpu: { vendor: string; name: string; fsr4: boolean } };
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -27,6 +27,28 @@ export function useOptiState(game: Game | null) {
   };
   useEffect(refresh, [game?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return { state, setState, refresh };
+}
+
+/** Writes the choice into OptiScaler's own config in the game's folder (applies at the game's next start). */
+export const configureOpti = (game: Game, choice: OptiChoice) => core("opti_configure", { game: game.id, choice });
+
+/** Puts OptiScaler in the game's folder with this choice. Both the widget and Game settings use this. */
+export async function addOptiScaler(game: Game, choice: OptiChoice) {
+  const next = await core<OptiState>("opti_install", { game: game.id });
+  await saveOptiChoice(game.id, choice);
+  await configureOpti(game, choice).catch(() => {});
+  toast(t("OptiScaler is on for {game}. It starts with the game.", { game: game.name }), "good");
+  return next;
+}
+
+/** Takes OptiScaler's files back out of the game's folder and forgets its choice for the game. */
+export async function removeOptiScaler(game: Game) {
+  const next = await core<OptiState>("opti_remove", { game: game.id });
+  const all = { ...(useStore.getState().settings?.aster?.coreOptiGames ?? {}) };
+  delete all[game.id];
+  await patchAster({ coreOptiGames: all });
+  toast(t("OptiScaler is off for {game}; its files are out of the folder", { game: game.name }), "info");
+  return next;
 }
 
 /** One line for the widget's OptiScaler row. */
@@ -56,29 +78,21 @@ export function OptiMenu({ game, back, priority }: { game: Game; back: () => voi
     }
     window.clearTimeout(pending.current);
     pending.current = window.setTimeout(() => {
-      void core("opti_configure", { game: game.id, choice: next }).catch((error) => toast(errorText(error), "warn"));
+      void configureOpti(game, next).catch((error) => toast(errorText(error), "warn"));
     }, 400);
   };
   useEffect(() => () => window.clearTimeout(pending.current), []);
   const install = async () => {
     setBusy(true);
     try {
-      const next = await core<OptiState>("opti_install", { game: game.id });
-      setState(next);
-      await saveOptiChoice(game.id, choice);
-      await core("opti_configure", { game: game.id, choice }).catch(() => {});
-      toast(t("OptiScaler is on for {game}. It starts with the game.", { game: game.name }), "good");
+      setState(await addOptiScaler(game, choice));
     } catch (error) { toast(errorText(error), "warn"); }
     finally { setBusy(false); setAsking(false); }
   };
   const remove = async () => {
     setBusy(true);
     try {
-      setState(await core<OptiState>("opti_remove", { game: game.id }));
-      const all = { ...(useStore.getState().settings?.aster?.coreOptiGames ?? {}) };
-      delete all[game.id];
-      await patchAster({ coreOptiGames: all });
-      toast(t("OptiScaler is off for {game}; its files are out of the folder", { game: game.name }), "info");
+      setState(await removeOptiScaler(game));
     } catch (error) { toast(errorText(error), "warn"); }
     finally { setBusy(false); }
   };

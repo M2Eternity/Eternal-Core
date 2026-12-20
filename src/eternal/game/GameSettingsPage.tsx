@@ -20,14 +20,16 @@ import { isEmulatedGame } from "../../views/libraryView";
 import { core } from "../coreApi";
 import { useLosslessProperty } from "../lossless/lossless";
 import { isSteamUtility } from "../utilities";
+import { addOptiScaler, configureOpti, optiRowText, removeOptiScaler, useOptiState } from "../perf/menus";
+import { OPTI_DEFAULT, saveGameOverlay, saveOptiChoice, useGameOverlay, useOptiChoice, type GameOverlay, type OptiChoice } from "../perf/state";
+import { SettingsPopup } from "../../components/SettingsPopup";
 import { setCoreGameSettings, useCoreGameSettings, useGamePref, type CoreGameSettings } from "./prefs";
 
 const toggle = (on: boolean) => <span aria-hidden="true" className={`switch${on ? " on" : ""}`}><span /></span>;
 
-const OPTISCALER = [
-  ["off", "Off"], ["fsr4:quality", "FSR 4 · Quality"], ["fsr4:balanced", "FSR 4 · Balanced"], ["fsr4:performance", "FSR 4 · Performance"],
-  ["xess:quality", "XeSS · Quality"], ["dlss:quality", "DLSS · Quality"],
-] as const;
+// OptiScaler: the upscaler and quality, written to the Control Center's own choice for the game (it applies them).
+const UPSCALERS: [OptiChoice["upscaler"], string][] = [["fsr4", "FSR 4"], ["fsr31", "FSR 3.1"], ["xess", "XeSS"], ["dlss", "DLSS"]];
+const QUALITIES: [OptiChoice["quality"], string][] = [["quality", "Quality"], ["balanced", "Balanced"], ["performance", "Performance"]];
 const FRAME_LIMITS = [0, 30, 60, 90, 120, 144] as const;
 const HDR = [["default", "As Windows has it"], ["on", "On"], ["off", "Off"]] as const;
 const OVERLAY = [["default", "As the widget has it"], ["off", "Off"], ["fps", "FPS only"], ["compact", "Compact"], ["full", "Full"]] as const;
@@ -43,12 +45,17 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   const rom = isEmulatedGame(live);
   const steamAppId = live.source === "steam" ? live.steamAppId ?? Number(live.sourceId) : 0;
   const pc = !rom && live.kind !== "app" && !live.site && !isSteamUtility(live);
-  const [popin, setPopin] = useState<"launch" | "emulation" | "emulator" | null>(null);
+  const [popin, setPopin] = useState<"launch" | "emulation" | "emulator" | "opti" | null>(null);
   const [launchAvailable, setLaunchAvailable] = useState(false);
   const [skip, setSkip] = useState<LauncherSkip>({ known: false });
   const [ownEmulatorSettings, setOwnEmulatorSettings] = useState(false);
   const launchOptions = useStore((state) => state.settings?.aster?.gameLaunchOptions?.[live.id] ?? "");
   const lossless = useLosslessProperty(live, pc && live.installed);
+  // OptiScaler and the overlay: the Control Center's settings for this game (src/eternal/perf), one place for both.
+  const opti = useOptiState(pc && live.installed ? live : null);
+  const optiChoice = useOptiChoice(live.id);
+  const [optiBusy, setOptiBusy] = useState(false);
+  const overlay = useGameOverlay(live.id);
 
   useEffect(() => {
     let active = true;
@@ -58,6 +65,35 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
     return () => { active = false; };
   }, [live.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const optiRun = async (work: () => Promise<unknown>) => {
+    if (optiBusy) return;
+    setOptiBusy(true);
+    try { await work(); } catch (error) { toast(errorText(error), "warn"); }
+    finally { setOptiBusy(false); opti.refresh(); }
+  };
+  const chooseOpti = (id: string) => {
+    if (id === "off") return void optiRun(() => removeOptiScaler(live));
+    const [upscaler, quality] = id.split(":") as [OptiChoice["upscaler"], OptiChoice["quality"]];
+    const next: OptiChoice = { ...OPTI_DEFAULT, ...optiChoice, upscaler, quality };
+    void saveOptiChoice(live.id, next).catch(() => toast(t("Could not save settings"), "warn"));
+    void configureOpti(live, next).catch((error) => toast(errorText(error), "warn"));
+  };
+  const optiRow = (): PanelRow[] => {
+    const state = opti.state;
+    if (!pc || !live.installed) return [];
+    const line = optiRowText(state, optiChoice);
+    if (!state || state.antiCheat || !state.supported) return [{ id: "optiscaler", label: t("OptiScaler"), detail: line.detail, value: line.value, disabled: true }];
+    if (!state.installed) return [{ id: "optiscaler", label: t("OptiScaler"), detail: line.detail, value: optiBusy ? t("Adding…") : t("Off"),
+      run: () => setPopin("opti") }];
+    const gpu = state.gpu;
+    const upscalers = UPSCALERS.filter(([id]) => id === "fsr4" ? gpu.fsr4 : id === "dlss" ? gpu.vendor === "nvidia" : true);
+    const current = `${optiChoice.upscaler}:${optiChoice.quality}`;
+    const options = [{ id: "off", label: t("Off") }, ...upscalers.flatMap(([upscaler, name]) => QUALITIES.map(([quality, label]) =>
+      ({ id: `${upscaler}:${quality}`, label: `${name} · ${t(label)}` })))];
+    if (!options.some((option) => option.id === current)) options.push({ id: current, label: line.detail.split(" · ").slice(0, 2).join(" · ") });
+    return [{ id: "optiscaler", label: t("OptiScaler"), detail: t("Upscaler and quality · applies when the game next starts"),
+      choice: { value: current, options, onSelect: chooseOpti } }];
+  };
   const change = (patch: Partial<CoreGameSettings>) => void setCoreGameSettings(live.id, patch).catch((error) => toast(errorText(error), "warn"));
   const saveLaunchOptions = async (value: string | null) => {
     setPopin(null);
@@ -74,12 +110,9 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   const performance: PanelRow[] = [
     ...lossless.map((item): PanelRow => ({ id: "lossless", label: t("Lossless Scaling"), detail: t("Frame generation for this game"),
       checked: item.checked, value: toggle(item.checked), run: item.run })),
+    ...optiRow(),
     ...(pc ? [{
-      id: "optiscaler", label: t("OptiScaler"), detail: t("Upscaler and quality"),
-      choice: { value: saved.optiscaler ?? "off", options: OPTISCALER.map(([id, label]) => ({ id, label: t(label) })),
-        onSelect: (id: string) => change({ optiscaler: id === "off" ? undefined : id }) },
-    }, {
-      id: "frame-limit", label: t("Frame limit"), detail: t("Caps the game's frame rate"),
+      id: "frame-limit", label: t("Frame limit"), detail: t("Kept for this game. Core can't cap frame rates yet, so it isn't applied"),
       choice: { value: String(saved.frameLimit ?? 0), options: FRAME_LIMITS.map((fps) => ({ id: String(fps), label: fps ? t("{n} fps", { n: fps }) : t("No limit") })),
         onSelect: (id: string) => change({ frameLimit: Number(id) || undefined }) },
     }] satisfies PanelRow[] : []),
@@ -90,8 +123,8 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
     },
     {
       id: "overlay", label: t("Performance overlay"), detail: t("Off, FPS, Compact or Full"),
-      choice: { value: saved.overlay ?? "default", options: OVERLAY.map(([id, label]) => ({ id, label: t(label) })),
-        onSelect: (id) => change({ overlay: id === "default" ? undefined : id as CoreGameSettings["overlay"] }) },
+      choice: { value: overlay ?? "default", options: OVERLAY.map(([id, label]) => ({ id, label: t(label) })),
+        onSelect: (id) => void saveGameOverlay(live.id, id === "default" ? undefined : id as GameOverlay).catch(() => toast(t("Could not save settings"), "warn")) },
     },
   ];
   const launch: PanelRow[] = [
@@ -120,6 +153,12 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   if (popin === "emulator") return <EmulatorNativeSettings game={{ id: live.id, name: live.name }} onClose={() => setPopin(null)} />;
   return <>
     <PanelList game={live} title={t("Game settings")} rows={rows} active={!popin} themedScroll onClose={onClose} />
+    {popin === "opti" && <SettingsPopup label={t("Add OptiScaler to {game}?", { game: live.name })} heading={t("Add OptiScaler to {game}?", { game: live.name })}
+      intro={t("Core gets OptiScaler's latest release from its official page and puts its files in {game}'s folder. Turn it off and they're taken out again, with {game}'s own files left as they were.", { game: live.name })}
+      initialId="add" onClose={() => setPopin(null)} rows={[
+        { id: "add", label: t("Add OptiScaler"), detail: t("No anti-cheat found"), run: () => { setPopin(null); void optiRun(async () => opti.setState(await addOptiScaler(live, optiChoice))); } },
+        { id: "not-now", label: t("Not now"), run: () => setPopin(null) },
+      ]} />}
     {popin === "launch" && <TextPrompt title={t("Launch options")} initial={launchOptions} hint={t("Example: -windowed")}
       maxLength={LAUNCH_MAX} onDone={(value) => void saveLaunchOptions(value)} />}
   </>;

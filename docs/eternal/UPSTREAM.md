@@ -263,6 +263,7 @@ Added in 1.4.0 for the look (tools, Orbit, Activities, Library, Apps, Club), eac
 - `src/App.tsx`: `view === "club"` in the `hideArtwork` list (the Club on OLED black with the stars).
 - `src/views/Library.tsx`: `orderLibraryTabs(...)` round `coreLibraryCollections(...)` with `useLibraryTabPrefs()`
   (src/eternal/libraryTabs.tsx), and `coreEmptyLine(filter.id)` in the empty state.
+
 Added in 1.4.0 (the Control Center), each marked `Core:`:
 
 - `src/components/QuickMenu.tsx`: `widgetPages` filters hidden widgets before cutting pages (and the Discord stand-in
@@ -278,6 +279,7 @@ Added in 1.4.0 (the Control Center), each marked `Core:`:
 - `src/aster.ts`: `widgetSettingsVersion` 4; a list saved at version 3 gains the 1.4.0 widgets once (`CORE_WIDGETS_1_4`).
 - `src/main.tsx`: the `overlay=core-perf` window renders `src/eternal/perf/Overlay.tsx` (the performance overlay over games).
 - `src-tauri/capabilities/core-perf-overlay.json`: event permissions for that window.
+
 Added in 1.4.0 (the game page, Steam downloads, box art, closing an emulator), each marked `Core:`:
 
 - `src/views/Details.tsx`: the `coreHltb`/`coreBeat`/`coreCompleted` lines beside `useStorePage`; `TimeToBeatStat` and
@@ -299,10 +301,12 @@ Added in 1.4.0 (the game page, Steam downloads, box art, closing an emulator), e
   (one box art region for every file).
 - `src-tauri/src/lib.rs`: `eternal::hltb_page::close_window(...)` beside `news_article::close_window` when the main
   window goes.
+
 Added in 1.4.0 (the Steam store), one line marked `Core:`:
 
 - `src/components/HomeMediaIcon.tsx`: `STORE_ICON` draws `<StoreBagIcon />`, the Store tab's bag with Steam's mark
   (src/eternal/storefront/icon.tsx sets the tab's icon; Aster mode keeps Aster's), beside the Jarvis line.
+
 Added in 1.4.0 (Music), each marked `Core:`:
 
 - `src/eternal/music/CoreMusicTab.tsx` (already the Music view's import) now shows Core's own Music
@@ -315,6 +319,7 @@ Added in 1.4.0 (Music), each marked `Core:`:
   shuffle's prepared pick (`ytm_prefetch::shuffle_choice`).
 - `src-tauri/src/site_viewer.rs`: `PROFILE` is `crate::eternal::youtube_tv::SHARED_PROFILE` (YouTube Music's profile)
   and `on_navigation` goes through `youtube_tv::navigation` (Google's sign-in pages held back; phone sign-in instead).
+
 Added in 1.4.0 (Streaming tab, Chat, Settings › Streaming), each marked `Core:` or `Core 1.4.0`:
 
 - `src/views/StreamingTab.tsx`: behind `useCoreMarks()` (src/eternal/watch): no check badge and a "where you stopped"
@@ -333,6 +338,7 @@ Added in 1.4.0 (Streaming tab, Chat, Settings › Streaming), each marked `Core:
   `shownCategories`/`settingsGuide` (Core shows Streaming, Aster mode Gaming Mode), `useCoreStreaming(...)`, the start-up
   mode read in System too, and `sections` passed to `coreSettingsRows` (Gaming Mode's rows move, src/eternal/streaming).
 - `src/notifications.ts`: `coreHoldsNotice()` in `showNotice` (stream mode holds banners; they still reach Activities).
+
 Added in 1.4.0 (Emulation, Wii Remote, Gaming Mode), each marked `Core` or `Core 1.4.0`:
 
 - `src-tauri/src/emulators.rs`: `#[path = "eternal/emulator_hotkeys.rs"] pub(crate) mod core_hotkeys;` (the one
@@ -355,6 +361,7 @@ Added in 1.4.0 (Emulation, Wii Remote, Gaming Mode), each marked `Core` or `Core
 - `src/components/QuickMenu.tsx`: `CORE_EMULATOR_ICONS` in `ICONS` and `useCoreEmulatorMenuItems` after Resume
   (src/eternal/emulation/emulators.tsx).
 - `src/components/Search.tsx`: the `"sources"` zone and `<CoreSourceResults>` under the results (My sources).
+
 Added in 1.4.0 (capture, Media, picture in picture, the slim footer, one search), each marked `Core:` or `Core 1.4.0`:
 
 - `src-tauri/src/guide.rs`: two calls in the controller loop, right after Home + RT/LT's volume: `capture::pad(...)`
@@ -386,6 +393,15 @@ Added in 1.4.0 for the system (Health, Backup, rollback, Home Assistant), each o
   `restart`, `rollback::arm()` (the watcher that rolls back if the new version never starts).
 - `src/views/Settings.tsx`: the `homeAssistant` category (one line in `CATEGORIES`, an empty list in `sections`); its
   rows come from `coreSettingsRows` (src/eternal/system/rows.tsx).
+
+Added in 1.4.0 where the slices meet, each marked `Core 1.4.0`:
+
+- `src/notifications.ts`: `open` on `NoticeMedia` also takes `"core-health"` (a Health problem in Activities opens the
+  Health page).
+- `src/views/Settings.tsx`: a route to the `core-health` row opens the `core:sys:health` flow (in the `setFlow(...)`
+  of the route effect, beside `aster-update`).
+- `src/views/StreamingTab.tsx`: `useOpenTitleRequests(...)` just above `selectEpisode` (a Watch result from Core's
+  search opens that title's page, src/eternal/watch/watch.ts).
 
 ## Known limits
 

@@ -9,6 +9,7 @@ import { readDisplayModes, previewDisplayMode, finishDisplayMode, setDisplayHdr 
 import { discoverEmulators, installEmulator, type SavedEmulatorProfile } from "../../emulator";
 import { errorText, t } from "../../i18n";
 import { notify } from "../../notifications";
+import { openAsterSettings } from "../../settingsRoute";
 import { gamesRunning, toast, useStore } from "../../store";
 import { core } from "../coreApi";
 import { refreshRommPlatforms, rommReady, useRomm } from "../romm";
@@ -257,6 +258,9 @@ export const problems = (rows: HealthRow[]) => rows.filter((row) => row.state ==
 
 // ——— Activities ———
 
+/** A on a Health notice in Activities: Settings › System, with the Health page open. */
+export function openHealthPage() { openAsterSettings("system", "core-health"); }
+
 const NOTICED_KEY = "core.healthNoticed";
 function noticeProblems(rows: HealthRow[]) {
   if (!eternalSettings().healthNotices) return;
@@ -269,7 +273,7 @@ function noticeProblems(rows: HealthRow[]) {
     const key = `${row.id}:${row.detail}`;
     if ((noticed[key] ?? 0) > day) continue;
     noticed[key] = Date.now();
-    notify(`${row.title}: ${row.detail}`, "warn", "system", false, { brand: "setupChecklist", detail: t("Health") });
+    notify(`${row.title}: ${row.detail}`, "warn", "system", false, { brand: "setupChecklist", detail: t("Health"), open: "core-health" });
   }
   localStorage.setItem(NOTICED_KEY, JSON.stringify(Object.fromEntries(Object.entries(noticed).filter(([, at]) => at > Date.now() - 7 * 86_400_000))));
 }

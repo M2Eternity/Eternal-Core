@@ -5,7 +5,7 @@ import { useWaysToWatch } from "../eternal/streams/useWaysToWatch";
 import { StreamFullDetails, WaysToWatchRow } from "../eternal/streams/WaysToWatch";
 import { CoreLiveTv } from "../eternal/livetv/LiveTv";
 import { useCoreMarks } from "../eternal/shell/marks"; // Core 1.4.0: the Streaming tab's new look (src/eternal/watch)
-import { DISCOVER_FILTERS, GENRE_TINT, WATCH_GENRES, bytesText, clockTime, discoverHeading, onWatchlist, readRecentSearches, rememberRecentSearch, storageLine, timeLeft, useDiscoverPreset, whereYouStopped, type DiscoverFilter, type LibraryFilter } from "../eternal/watch/watch";
+import { DISCOVER_FILTERS, GENRE_TINT, WATCH_GENRES, bytesText, clockTime, discoverHeading, onWatchlist, readRecentSearches, rememberRecentSearch, storageLine, timeLeft, useDiscoverPreset, useOpenTitleRequests, whereYouStopped, type DiscoverFilter, type LibraryFilter } from "../eternal/watch/watch";
 import { CoreWayRow, WatchCaption, WatchFilterStrip, WatchHairline, WatchHeading, WatchMore, WatchOptions, WatchPill, WatchRemoveConfirm } from "../eternal/watch/WatchParts";
 import { activityOrigin, rememberActivityOrigin, type ActivityOrigin } from "../activityFlights";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -1017,6 +1017,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     go("detail");
     if (!cached) work(getTitleMetadata(origin, item.meta), (details) => setOpened(resolveTitle(details)));
   };
+  // Core 1.4.0: a Watch result from Core's search opens that title's page here (src/eternal/watch/watch.ts).
+  useOpenTitleRequests(active && addonsReady, (meta) => openItem({ meta }));
   /** A: an episode's own page of playback sources. The list's scroll is kept for B. */
   const selectEpisode = (video: Video) => {
     if (route === "detail" && current) detailScroll.current[`detail:${cinemaId(current)}`] = viewport.current?.scrollTop ?? 0;

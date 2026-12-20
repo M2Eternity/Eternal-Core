@@ -448,7 +448,8 @@ export function Settings({ active }: { active: boolean }) {
     // The texture pack being downloaded, opened from the RS menu, lands on the panel that shows it.
     const consoleOffer = useSettingsRoute.getState().consoleOffer;
     if (consoleOffer) useSettingsRoute.setState({ consoleOffer: false });
-    setFlow(consoleOffer ? "emulationOffer" : route.batch && useBatchQueue.getState().jobs[route.batch] ? route.batch : route.rowId === "emulation-textures-manage" ? "emulationTextures" : route.rowId === "aster-update" ? "asterUpdate" : null);
+    setFlow(consoleOffer ? "emulationOffer" : route.batch && useBatchQueue.getState().jobs[route.batch] ? route.batch : route.rowId === "emulation-textures-manage" ? "emulationTextures" : route.rowId === "aster-update" ? "asterUpdate"
+      : route.rowId === "core-health" ? "core:sys:health" as Flow : null); // Core 1.4.0: a Health notice in Activities opens the Health page
     useSettingsRoute.setState({ request: null });
   }, [active, route]);
   useEffect(() => {

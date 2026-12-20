@@ -636,9 +636,11 @@ fn boxart_region_set(region: String) -> Result<(), String> { boxart::set_region(
 
 /// Save before close: a save state from the running emulator, before Core closes it.
 #[tauri::command]
-async fn emulator_save_state() -> emu_save::Saved {
-    tauri::async_runtime::spawn_blocking(emu_save::save_now).await
+async fn emulator_save_state(app: AppHandle) -> emu_save::Saved {
+    tauri::async_runtime::spawn_blocking(move || emu_save::save_now(&app)).await
         .unwrap_or(emu_save::Saved { state: "failed", emulator: None })
+}
+
 /// Music › Podcasts: shows matching some words, from Apple's public podcast directory.
 #[tauri::command]
 async fn podcast_search(term: String) -> Result<Vec<podcasts::Show>, String> { podcasts::search(&term).await }
@@ -648,6 +650,8 @@ async fn podcast_search(term: String) -> Result<Vec<podcasts::Show>, String> { p
 async fn podcast_feed(url: String) -> Result<podcasts::Feed, String> {
     if url.len() > 2048 { return Err("That feed can't be read".into()); }
     podcasts::feed(&url).await
+}
+
 // Core 1.4.0: Settings › Streaming (eternal/vibepollo.rs). The port is the host page's on this PC; nothing else is reached.
 
 #[tauri::command]
@@ -682,6 +686,7 @@ async fn vibepollo_restart(port: Option<u16>) -> Result<(), String> { vibepollo:
 async fn stream_mute_outputs(ids: Vec<String>, mute: bool) -> Vec<String> {
     tauri::async_runtime::spawn_blocking(move || vibepollo::mute_outputs(&ids, mute)).await.unwrap_or_default()
 }
+
 // Core 1.4.0, the Emulation slice: the Wii Remote's pointer, emulator shortcuts and Core's in-game menu, My sources.
 
 #[tauri::command]
@@ -742,6 +747,7 @@ fn sources_cancel(id: String) { sources::cancel(&id); }
 
 #[tauri::command]
 fn sources_clear_finished() { sources::clear_finished(); }
+
 // Core 1.4.0, system (health.rs, backup.rs, rollback.rs, home_assistant.rs).
 
 /// At start, before Aster reads its settings (one line in lib.rs's setup): a bad update rolls back, missing settings
@@ -811,6 +817,7 @@ fn ha_status() -> home_assistant::Status { home_assistant::status() }
 
 #[tauri::command]
 async fn ha_streaming() -> Option<bool> { tauri::async_runtime::spawn_blocking(home_assistant::streaming).await.ok().flatten() }
+
 // Core 1.4.0, media: the capture button, the Media page, picture in picture, voice in Search.
 
 /// The capture button on or off, where captures go (None: Videos › Captures) and the running game's name.
@@ -910,16 +917,16 @@ pub fn init() -> TauriPlugin<Wry> {
             store_shop_offers, steam_owns, steam_follow_downloads,
             podcast_search, podcast_feed,
             vibepollo_state, vibepollo_service, vibepollo_read, vibepollo_configure, vibepollo_add_apps, vibepollo_pair, vibepollo_restart,
-            stream_mute_outputs])
+            stream_mute_outputs,
             wiimote_pointer, emulator_hotkeys, emulator_action,
-            sources_list, sources_test, sources_add, sources_remove, sources_search, sources_fetch, sources_jobs, sources_cancel, sources_clear_finished])
-        .setup(|app, _api| {
-            gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
-            Ok(())
-        })
+            sources_list, sources_test, sources_add, sources_remove, sources_search, sources_fetch, sources_jobs, sources_cancel, sources_clear_finished,
             health_system, health_fix, backup_list, backup_create, backup_restore_settings, backup_restore_saves, backup_notes, core_started,
             ha_test, ha_publish, ha_fire, ha_listen, ha_stop, ha_status, ha_streaming,
             capture_configure, capture_button, capture_now, capture_overlay_state, capture_status, capture_game_bar_set,
             captures_list, capture_share, capture_recycle, pip_place, pip_close, voice_start, voice_stop])
+        .setup(|app, _api| {
+            gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
+            Ok(())
+        })
         .build()
 }

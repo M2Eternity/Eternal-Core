@@ -174,7 +174,6 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     if (category === "streaming") out = streamingRows(all.gaming, setFlow);
   }
   if (category === "homeAssistant") out = [...out, ...(homeAssistantRows(setFlow) as unknown as R[])];
-  if (category === "emulation") out = [...out, ...(rommRows(setFlow) as unknown as R[])];
   // Core 1.4.0: the Library's tabs in any order (libraryTabs.tsx).
   if (category === "library") out = [...out, ...([{ kind: "button", id: "core-library-tabs", label: t("Library tabs"),
     detail: t("Put Steam, Favorites, VR, Complete, Installed and Other Stores in any order"),
