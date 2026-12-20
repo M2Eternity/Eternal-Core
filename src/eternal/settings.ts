@@ -129,6 +129,11 @@ export interface EternalSettings {
   controlPlayers?: string[];
   /** Settings › Controllers › Show my controllers to every program: Core hides nothing while this is on. */
   controlShowAll?: boolean;
+  /** Core 2.0.0: a new notice drops out of the header from the clock, as part of Activities (off: Aster's corner banners). */
+  noticesFromClock?: boolean;
+  /** Core 2.0.0: a copy of Settings › Notifications (Aster keeps it in the page's own storage, aster.notificationPreferences),
+   *  so it travels with Core's settings into restore points and comes back after a reset (activities/backup.ts). */
+  noticePreferences?: string;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -208,6 +213,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   controlGames: {},
   controlPlayers: [],
   controlShowAll: false,
+  noticesFromClock: true,
+  noticePreferences: "",
 };
 
 export function eternalSettings(): Required<EternalSettings> {

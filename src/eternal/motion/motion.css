@@ -325,39 +325,32 @@
 .core-canon-glint.is-two { left: 120%; top: 200%; animation-delay: -1.7s; }
 @keyframes core-canon-twinkle { 0%, 100% { opacity: .95; } 50% { opacity: .3; } }
 
-.core-canon-garland {
-  position: fixed;
-  z-index: 24;
-  left: var(--pad-x, 6.5rem);
-  right: 4.5rem;
-  top: calc(var(--shell-header-height, 7rem) - .5rem);
-  width: calc(100vw - var(--pad-x, 6.5rem) - 4.5rem);
-  height: 2.125rem;
-  overflow: visible;
+.core-canon-garland, .core-canon-snowline { display: block; width: 100%; height: 100%; overflow: visible; }
+/* 2.0.0 (T15Header): the season as a slim strip along the top bar's bottom edge, across the whole screen. */
+.core-canon-strip {
+  position: fixed; z-index: 26; left: 0; right: 0;
+  top: calc(var(--shell-header-height, 7rem) - .375rem); height: 1rem;
   pointer-events: none;
 }
+.core-canon-strip.is-snow { top: calc(var(--shell-header-height, 7rem) - .1875rem); height: 2.75rem; }
+.core-canon-flakefall { animation: core-canon-flakefall 6s ease-in infinite; }
+.core-canon-flakefall.f1 { animation-delay: -1.5s; } .core-canon-flakefall.f2 { animation-delay: -3s; } .core-canon-flakefall.f3 { animation-delay: -4.5s; }
+@keyframes core-canon-flakefall { 0% { translate: 0 -10px; opacity: 0; } 15% { opacity: .8; } 100% { translate: 0 18px; opacity: 0; } }
+:root.core-anim-hold .core-canon-flakefall { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .core-canon-flakefall, .core-canon-bulb { animation: none !important; } }
 .core-canon-bulb { animation: core-canon-twinkle 2.8s ease-in-out infinite; }
 .core-canon-bulb.b1 { animation-delay: -.9s; }
 .core-canon-bulb.b2 { animation-delay: -1.8s; }
 :root.core-anim-hold :is(.core-canon-bulb, .core-canon-glint) { animation-play-state: paused; }
 
-.core-canon-countdown {
-  position: fixed;
-  z-index: 24;
-  top: calc(var(--shell-header-height, 7rem) + 2.6rem);
-  right: 6.25rem;
-  display: flex;
-  align-items: center;
-  gap: .6rem;
-  padding: .6rem 1rem;
-  border-radius: .875rem;
-  background: rgb(0 0 0 / .55);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  font-size: 1.25rem;
-  font-weight: 650;
-  pointer-events: none;
+/* 2.0.0: the countdowns are the first row of the Activities drop-down (shell/CoreActivities.tsx). */
+.core-canon-cdrow {
+  display: flex; align-items: center; gap: .75rem; flex: none; height: 3.25rem; padding: 0 1rem; margin-bottom: .375rem;
+  border-radius: .875rem; background: linear-gradient(90deg, rgb(224 49 74 / .16), rgb(224 49 74 / .04));
+  font-size: 1.0625rem; font-weight: 650;
 }
+.core-canon-cdrow .core-canon-flake { width: 1.25rem; height: 1.25rem; color: #FF8A9C; }
+.core-canon-cdrow-dot { width: .5rem; height: .5rem; border-radius: 50%; background: #E0314A; flex: none; }
 .core-canon-countdown-next { font-size: 1.06rem; font-weight: 600; color: rgb(244 244 241 / .72); }
 .core-canon-flake { width: 1.375rem; height: 1.375rem; flex: none; color: #f4f4f1; }
 .core-canon-peek {
@@ -375,7 +368,7 @@
 }
 .core-canon-peek .core-canon-flake { width: 1.1rem; height: 1.1rem; color: #FF8A9C; }
 .core-canon-peek-arrow { font-size: .8rem; }
-.app.is-ambient :is(.core-canon-countdown, .core-canon-garland, .core-canon-peek) { opacity: 0; }
+.app.is-ambient ~ .core-canon-strip, .app.is-ambient .core-canon-strip, .app.is-ambient .core-canon-peek { opacity: 0; }
 
 .core-canon-picks {
   position: fixed;

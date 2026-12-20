@@ -467,3 +467,23 @@ Added in 1.4.0 (motion: boot, sleep, screensaver, Warp, switcher, Canon Events, 
   deadline and `crate::eternal::warp::prompt_up(&left)` in the wait loop (Warp's close skips "are you sure").
 - `src-tauri/Cargo.toml` and `Cargo.lock`: `native-tls` (already in the tree through tokio-tungstenite) as a direct
   Windows dependency, for the LG TV's pinned TLS websocket (src-tauri/src/eternal/lgtv.rs).
+
+Added in 2.0.0 (shell: one controller scheme, Activities from the header, notices from the clock), each marked `Core`:
+
+- `src/input.ts`: `setCoreHomePress` (Home twice, called before `onHome()` and from `markNativeGuidePresentation`),
+  `setCoreViewHold` (hold View opens Settings: `since`/`held` on the View/Menu pair, and a held View sends no tap),
+  `corePadFamily` (whether a pad is a PlayStation pad is read from that pad, not the prompt style, so Create is
+  capture only), `coreHeldMs`, `ownsHeld` (a pass-through layer keeps the presses it owns), `coreLeadStep` and
+  `coreFastNavigation` (L2/R2 to the ends of a list).
+- `src/App.tsx`: `coreShellAvailable`, `coreGoTo` (hold L3 Home, hold View Settings) and `<CoreControls />` after
+  `<CoreViews />` (src/eternal/controls).
+- `src/components/Toasts.tsx`: banners that `coreTakesBanner` claims drop from the clock instead (shell/NoticeDrop.tsx).
+- `src/components/Cover.tsx`: `useSourceInstall` beside `useRommInstall` (a My sources download's ring on Home's rail).
+- `src/views/Home.tsx`: `useCoreRailDownloads(...)` around the shelf (RomM and My sources downloads join the rail);
+  X opens game options as Menu does.
+- `src/views/Library.tsx`: X is game options and Menu opens Sort and filter (X is options everywhere).
+- `src/store.ts`: `openGameDetails` sends a `core-dl:` tile (a My sources download) to the Activities page.
+- `src/views/Settings.tsx`: `coreCategoryRoute(route.category)` and the shown category's label for the title
+  (Artwork and themes).
+- `src/components/FilterRibbon.tsx`: `data-core-icon` on a tab that has an icon (tabs as icons, shell/shell.css).
+- `src/components/Hints.tsx`: `coreTopHintLabel` (hold Y talks only where the screen in front says Y is Search).

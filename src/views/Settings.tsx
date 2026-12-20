@@ -1,4 +1,4 @@
-import { coreCategories, coreSettingsRows } from "../eternal/settingsRows";
+import { coreCategories, coreCategoryRoute, coreSettingsRows } from "../eternal/settingsRows";
 import { useCoreStreaming } from "../eternal/streaming/useCoreStreaming"; // Core 1.4.0
 import { useCoreMarks } from "../eternal/shell/marks";
 import { CoreSettings } from "../eternal/CoreSettings";
@@ -440,7 +440,7 @@ export function Settings({ active }: { active: boolean }) {
   useEffect(() => void Object.assign(WHERE, { category, zone, rowId }), [category, zone, rowId]);
   useEffect(() => {
     if (!active || !route) return;
-    setCategory(route.category);
+    setCategory(coreCategoryRoute(route.category)); // Core 2.0.0: Game themes lives in Artwork and themes
     setZone(route.rowId || route.category === "accounts" ? "rows" : "categories");
     setSearchQuery(null);
     setRowId(route.rowId ?? null);
@@ -1126,7 +1126,7 @@ export function Settings({ active }: { active: boolean }) {
   const selected = actions[row];
   const slider = selected?.kind === "slider" && selected.id === editingVolume && zone === "rows" ? selected : undefined;
   const activeChoices = actions.find((item): item is Extract<ActionRow, { kind: "button" }> => item.kind === "button" && item.id === openChoice)?.choices;
-  const section = CATEGORIES.find(([id]) => id === category)!;
+  const section = shownCategories.find(([id]) => id === category) ?? CATEGORIES.find(([id]) => id === category)!; // Core 2.0.0: shown labels
   // The subtitle preview follows the value under the cursor while a subtitle choice is open.
   const previewKey = openChoice ? CAPTION_PREVIEW[openChoice] : undefined;
   const previewCaptions = previewKey ? cinemaCaptions({ ...captions, [previewKey]: previewKey === "size" ? Number(choiceFocus) : choiceFocus }) : captions;

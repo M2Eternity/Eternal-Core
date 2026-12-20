@@ -2,6 +2,7 @@ import { comingLabel } from "../eternal/store";
 import { useCoreFamily } from "../eternal/family";
 
 import { useRommInstall } from "../eternal/romm/rommLibrary";
+import { useSourceInstall } from "../eternal/home/rail";
 import { isTool } from "../eternal/utilities"; // Core: one rule for tools
 import { isRommServerGame } from "../eternal/romm/rommLibrary";
 import { useCoreMarks } from "../eternal/shell/marks";
@@ -141,7 +142,8 @@ export const Cover = memo(function Cover({
   searchResult?: "buy" | "download" | "ready";
 }) {
   const rommInstall = useRommInstall(game.id); // Core: a RomM download shows its bar like any install
-  const install = useStore((s) => s.installs[game.id]) ?? rommInstall;
+  const sourceInstall = useSourceInstall(game.id); // Core 2.0.0: a My sources download on Home's rail (src/eternal/home/rail.ts)
+  const install = useStore((s) => s.installs[game.id]) ?? rommInstall ?? sourceInstall;
   const pcSquare = useStore((s) => !storeArtwork && isGame(game) && s.settings?.aster?.gameCoverShape === "square");
   const search = searchResult !== undefined;
   const buy = searchResult === "buy";

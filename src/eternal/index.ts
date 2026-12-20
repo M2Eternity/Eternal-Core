@@ -82,3 +82,9 @@ watchForge();
 // Core 2.0.0 (Mark II): Core Control's page route and its "Show my controllers to every program" switch.
 import { watchCoreControl } from "./control";
 watchCoreControl();
+// Core 2.0.0, shell: Home twice flips between the game and Core, and Settings › Notifications travels with Core's
+// settings into restore points (src/eternal/controls, src/eternal/activities).
+import { watchHomeDoublePress } from "./controls/home";
+import { watchNoticePreferences } from "./activities/backup";
+watchHomeDoublePress();
+watchNoticePreferences();

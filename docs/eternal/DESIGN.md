@@ -61,6 +61,15 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      capture, Guide the Control Center), so the app's footer is a slim pill at the bottom right showing only a
      screen's unusual actions, for about four seconds after arriving; Home, Library and the Store show none
      (src/eternal/footer/SlimHint.tsx). Dialogs keep their own footer.
+   - Shell, 2.0.0 (the 1.4.0 tour, signed off 20 Dec; T15Controls, T15Activities, T15Header, T15Library): one controller
+     scheme outside games (L3 Orbit / hold Home, R3 Activities / hold its page, hold View Settings, X options, Y search /
+     hold Y Jarvis in a small panel under the bar, L2/R2 list ends, Home twice game and Core). Activities grows out of the
+     header: the bar takes on its smoked glass (rgb 28 28 31 / .72, blur 18) and the glass pours down under the clock with
+     rounded inner corners, Now / Today / Earlier, the Canon Events countdowns first; the Activities page is a 50 rem list
+     on the stars with All / Downloads / Updates / Notices. A new notice is Activities opened for one row from the clock.
+     Canon Events is a slim strip on the bar's bottom edge (garland at Christmas, snow line in winter). Settings has one
+     "Artwork and themes" category. With Show tab names off, the Library's and Emulation's tabs are icons except the
+     one you're on. Apps: no tint over the stars.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

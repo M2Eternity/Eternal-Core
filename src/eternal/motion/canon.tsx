@@ -141,7 +141,6 @@ export function corePicksDown(): boolean {
 
 export function CanonHome({ active }: { active: boolean }) {
   const look = useLookOn();
-  const countdowns = useCanon((state) => state.countdowns);
   const marks = useCoreMarks();
   const onHome = useStore((state) => state.view === "home" && !state.detailsId && !state.overlay);
   const picks = usePicks();
@@ -165,15 +164,41 @@ export function CanonHome({ active }: { active: boolean }) {
     }
   }, Layer.view + 1, active && open);
 
-  if (!marks || !onHome) return null;
-  const [first, second] = countdowns;
+  // 2.0.0 (T15Header): the season is a slim strip along the top bar's bottom edge on every page, and the countdowns are
+  // the first row of Activities (CanonCountdownRow); the big bar on Home is gone.
+  if (!marks) return null;
   return <>
-    {look === "christmas" && <Garland />}
-    {first && <div className="core-canon-countdown" role="status">
-      {look === "christmas" && <SnowflakeIcon />}
-      <span className="core-canon-countdown-main">{countdownText(first)}</span>
-      {second && <span className="core-canon-countdown-next">· {countdownShort(second)}</span>}
-    </div>}
+    <CanonStrip look={look} />
+    {onHome && <HomePicks picks={picks} open={open} index={index} reduced={reduced} />}
+  </>;
+}
+
+/** The season along the bar's bottom edge: a garland at Christmas, a snow line the rest of the winter. */
+function CanonStrip({ look }: { look?: "christmas" }) {
+  const events = useEternal("canonEvents");
+  const month = new Date().getMonth();
+  const winter = events && (month === 11 || month <= 1);
+  if (look === "christmas") return <div className="core-canon-strip" aria-hidden="true"><Garland /></div>;
+  if (winter) return <div className="core-canon-strip is-snow" aria-hidden="true"><SnowLine /></div>;
+  return null;
+}
+
+/** Canon Events' countdowns, the first row of the Activities drop-down ("Christmas in 4 days · New Year in 11"). */
+export function CanonCountdownRow() {
+  const look = useLookOn();
+  const countdowns = useCanon((state) => state.countdowns);
+  const marks = useCoreMarks();
+  const [first, second] = countdowns;
+  if (!marks || !first) return null;
+  return <div className="core-canon-cdrow" role="status">
+    {look === "christmas" ? <SnowflakeIcon /> : <span className="core-canon-cdrow-dot" aria-hidden="true" />}
+    <span className="core-canon-countdown-main">{countdownText(first)}</span>
+    {second && <span className="core-canon-countdown-next">· {countdownShort(second)}</span>}
+  </div>;
+}
+
+function HomePicks({ picks, open, index, reduced }: { picks: { game: Game; reason: string }[]; open: boolean; index: number; reduced: boolean }) {
+  return <>
     {picks.length > 0 && !open && <div className="core-canon-peek" aria-hidden="true"><SnowflakeIcon />{t("Holiday picks")}<span className="core-canon-peek-arrow">▾</span></div>}
     {open && <section className="core-canon-picks" data-reduced={reduced || undefined} aria-label={t("Holiday picks")}>
       <header className="core-canon-picks-head"><SnowflakeIcon /><h2>{t("Holiday picks")}</h2><span>{t("From your library")}</span></header>
@@ -199,13 +224,37 @@ function SnowflakeIcon() {
 
 /** Shallow swags under Orbit, crimson and white twisted, small bulbs at the low points that twinkle. */
 function Garland() {
-  const swags = 8, width = 1744, step = width / swags;
-  const path = "M0 6 " + Array.from({ length: swags }, (_, i) => `Q${(step * i + step / 2).toFixed(1)} 30 ${(step * (i + 1)).toFixed(1)} 6`).join(" ");
-  return <svg className="core-canon-garland" viewBox={`0 0 ${width} 34`} preserveAspectRatio="none" aria-hidden="true">
-    <path d={path} fill="none" stroke="#E0314A" strokeWidth="2.4" strokeLinecap="round" opacity=".85" vectorEffect="non-scaling-stroke" />
-    <path d={path} fill="none" stroke="#f4f4f1" strokeWidth="2.4" strokeDasharray="7 11" strokeLinecap="round" opacity=".8" vectorEffect="non-scaling-stroke" />
-    {Array.from({ length: swags }, (_, i) => <ellipse key={i} className={`core-canon-bulb b${i % 3}`} cx={step * i + step / 2} cy="19.5" rx="4.2" ry="4.2"
+  // 2.0.0 (T15Header): thirteen shallow swags across the whole bar, 16 px deep at 1080p.
+  const swags = 13, width = 1920, step = width / swags;
+  const path = "M0 3 " + Array.from({ length: swags }, (_, i) => `Q${(step * i + step / 2).toFixed(1)} 13 ${(step * (i + 1)).toFixed(1)} 3`).join(" ");
+  return <svg className="core-canon-garland" viewBox={`0 0 ${width} 16`} preserveAspectRatio="none" aria-hidden="true">
+    <path d={path} fill="none" stroke="#E0314A" strokeWidth="1.8" strokeLinecap="round" opacity=".85" vectorEffect="non-scaling-stroke" />
+    <path d={path} fill="none" stroke="#f4f4f1" strokeWidth="1.8" strokeDasharray="5 8" strokeLinecap="round" opacity=".8" vectorEffect="non-scaling-stroke" />
+    {Array.from({ length: swags }, (_, i) => <ellipse key={i} className={`core-canon-bulb b${i % 3}`} cx={step * i + step / 2} cy="8.6" rx="2.6" ry="2.6"
       fill={i % 2 === 0 ? "#E0314A" : "#f4f4f1"} style={{ "--i": i } as CSSProperties} />)}
+  </svg>;
+}
+
+/** Snow settled on the bar's edge, a few flakes under it (drawn once, the same every time). */
+const SNOW_LINE = (() => {
+  let seed = 5;
+  const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const width = 1920;
+  let d = "M0 0 L0 3 ";
+  for (let x = 0; x < width;) {
+    const step = 18 + random() * 28, depth = 3 + random() * 5;
+    d += `Q${(x + step / 2).toFixed(1)} ${(3 + depth * 1.6).toFixed(1)} ${Math.min(width, x + step).toFixed(1)} 3 `;
+    x += step;
+  }
+  d += `L${width} 0 Z`;
+  const flakes = Array.from({ length: 32 }, () => ({ x: random() * width, y: 16 + random() * 24, r: [1.2, 1.6, 2][Math.floor(random() * 3)], o: .35 + random() * .4 }));
+  return { d, flakes };
+})();
+function SnowLine() {
+  return <svg className="core-canon-snowline" viewBox="0 0 1920 44" preserveAspectRatio="none" aria-hidden="true">
+    <path d={SNOW_LINE.d} fill="#f4f8ff" opacity=".92" />
+    <path d={SNOW_LINE.d} fill="none" stroke="#cfe3ff" strokeWidth="1" opacity=".5" vectorEffect="non-scaling-stroke" />
+    {SNOW_LINE.flakes.map((flake, i) => <circle key={i} className={`core-canon-flakefall f${i % 4}`} cx={flake.x} cy={flake.y} r={flake.r} fill="#fff" opacity={flake.o} />)}
   </svg>;
 }
 
