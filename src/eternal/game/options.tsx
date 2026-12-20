@@ -77,7 +77,8 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   const completed = useCompletedOn(game.id);
   const { armed, arm, clear } = useArmed();
   const [busy, setBusy] = useState(false);
-  const sheet = useFiveTiles(game) && inLibrary;
+  // A RomM server title (not in the library yet) gets the sheet too: its Cancel left the page with the five tiles.
+  const sheet = useFiveTiles(game) && (inLibrary || isRommServerGame(game));
   const running = useStore((state) => state.running.some((entry) => entry.id === game.id));
   const closing = useStore((state) => state.closing.includes(game.id));
   const storeInstall = useStore((state) => state.installs[game.id]);
