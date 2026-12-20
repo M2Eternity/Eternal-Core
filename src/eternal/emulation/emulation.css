@@ -1,0 +1,49 @@
+/* Core 1.4.0, the Emulation tab's moving tab (board T14Emulation): the tab lifts with the crimson ring and the
+   short white line, arrows either side nudge, and the games wait behind, dimmed, until it's let go. */
+html[data-core-tab-moving] .library .library-viewport { opacity: .3; transition: opacity .2s ease; }
+html[data-core-tab-moving] .section-ribbon-outlet .filter[data-core-tab-lifted] {
+  position: relative;
+  translate: 0 -4px;
+  border-radius: 13px;
+  background: rgb(244 244 241 / .12);
+  box-shadow: 0 0 0 3px #E0314A, 0 10px 26px rgb(0 0 0 / .7), 0 0 22px rgb(224 49 74 / .35);
+  overflow: visible;
+}
+html[data-core-tab-moving] .section-ribbon-outlet .filter[data-core-tab-lifted]::after {
+  content: ""; position: absolute; left: 50%; bottom: 6px; width: 24px; height: 3px; margin-left: -12px;
+  border-radius: 2px; background: #f4f4f1;
+}
+html[data-core-tab-moving] .section-ribbon-outlet .filter[data-core-tab-lifted]::before {
+  content: ""; position: absolute; left: -1.6rem; right: -1.6rem; top: 0; bottom: 0; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m15 6-6 6 6 6' fill='none' stroke='%23f4f4f1' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") left center / 1.3rem no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m9 6 6 6-6 6' fill='none' stroke='%23f4f4f1' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right center / 1.3rem no-repeat;
+  animation: core-tab-nudge 1.4s ease-in-out infinite;
+}
+@keyframes core-tab-nudge { 0%, 100% { scale: 1 1; } 50% { scale: 1.05 1; } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-core-tab-moving] .section-ribbon-outlet .filter[data-core-tab-lifted]::before { animation: none; }
+  html[data-core-tab-moving] .library .library-viewport { transition: none; }
+}
+
+/* Core 1.4.0, search's "From your sources" group (board T14Sources): rows on charcoal, no borders, the focused row
+   with the crimson ring and the short white line. */
+.core-source-results { margin: 1.25rem auto 0; width: min(37.5rem, 92%); }
+.core-source-results-head { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 .5rem; }
+.core-source-results-head span { font-size: .8125rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--core-ink); }
+.core-source-results-head small { font-size: .84rem; font-weight: 600; color: var(--core-ink-muted); }
+.core-source-results-list { display: flex; flex-direction: column; gap: .375rem; max-height: 21rem; overflow: auto; scrollbar-width: none; padding: .25rem; }
+.core-source-hit {
+  position: relative; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; align-items: center; gap: .75rem;
+  min-height: 3.375rem; padding: 0 .875rem; border: 0; border-radius: .75rem; background: var(--core-elev-2);
+  color: var(--core-ink); text-align: left; font: inherit; cursor: pointer;
+}
+.core-source-hit.is-focused { box-shadow: var(--core-ring); }
+.core-source-hit.is-focused::after {
+  content: ""; position: absolute; left: .875rem; bottom: .25rem; width: 1.5rem; height: .1875rem; border-radius: 2px; background: var(--core-ink);
+}
+.core-source-hit-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .7rem; background: var(--core-elev-3); }
+.core-source-hit-text { display: flex; flex-direction: column; min-width: 0; }
+.core-source-hit-text strong, .core-source-hit-text small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.core-source-hit-text strong { font-size: 1.03rem; font-weight: 650; }
+.core-source-hit-text small { font-size: .84rem; font-weight: 600; color: rgb(244 244 241 / .58); }
+.core-source-hit-size { font-size: .9rem; font-weight: 650; color: rgb(244 244 241 / .72); white-space: nowrap; }
+.core-source-icon { display: block; flex: none; }

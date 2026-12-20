@@ -127,7 +127,7 @@ fn a_good_start_is_left_alone_and_closing_aster_opens_the_desktop() {
     let (mut sim, mut guard) = (Sim::with([Script { exit: Some((s(3600), true)), ..healthy() }]), fresh("good"));
     play(&mut sim, &mut guard, s(3000));
     assert_eq!(sim.did(), [Do::Start]);
-    assert_eq!(guard.ledger.load(), Record { pending: false, failed: 0, exe: "build-1".into() });
+    assert_eq!(guard.ledger.load(), Record { pending: false, failed: 0, interrupted: 0, exe: "build-1".into() });
     play(&mut sim, &mut guard, s(700));
     assert_eq!(sim.did(), [Do::Start, Do::OpenDesktop(Why::Closed)]);
     assert!(sim.desktop);
@@ -261,9 +261,11 @@ fn sign_ins_that_keep_failing_stop_trying_until_aster_works_or_is_updated() {
 }
 
 #[test]
-fn a_pc_switched_off_on_a_stuck_screen_counts_as_a_failed_sign_in() {
+fn a_pc_switched_off_on_a_stuck_screen_three_times_counts_as_failing() {
+    // Core 1.4.0: an interrupted start is counted apart from a real failure, so two restarts mid-start in a row
+    // no longer turn Gaming Mode off; the third still does.
     let path = ledger_path("power");
-    for _ in 0..2 {
+    for _ in 0..3 {
         // The launcher is gone 10 s into a start that shows nothing: nobody records how it went.
         let (mut sim, mut guard) = (Sim::with([hang()]), sign_in(&path, "build-1"));
         play(&mut sim, &mut guard, s(10));
@@ -272,6 +274,12 @@ fn a_pc_switched_off_on_a_stuck_screen_counts_as_a_failed_sign_in() {
     let (mut sim, mut guard) = (Sim::default(), sign_in(&path, "build-1"));
     play(&mut sim, &mut guard, s(10));
     assert_eq!(sim.did(), [Do::OpenDesktop(Why::RepeatedFailures)]);
+    assert_eq!(Ledger::at(&path).interrupted(), 3);
+    assert_eq!(Ledger::at(&path).failed(), 0);
+    // Aster's own ledger (version 1) still reads.
+    let old = ledger_path("power-v1");
+    std::fs::write(&old, "1 0 1 build-1\n").unwrap();
+    assert_eq!(Ledger::at(&old).load(), Record { pending: false, failed: 1, interrupted: 0, exe: "build-1".into() });
 }
 
 #[test]
@@ -292,7 +300,7 @@ fn a_damaged_or_unwritable_ledger_never_blocks_a_sign_in() {
     // A build path with spaces is kept whole.
     let path = ledger_path("spaces");
     play(&mut Sim::with([hang()]), &mut sign_in(&path, "C:\\Program Files\\Aster 1 2"), s(120));
-    assert_eq!(Ledger::at(&path).load(), Record { pending: false, failed: 1, exe: "C:\\Program Files\\Aster 1 2".into() });
+    assert_eq!(Ledger::at(&path).load(), Record { pending: false, failed: 1, interrupted: 0, exe: "C:\\Program Files\\Aster 1 2".into() });
 }
 
 #[test]

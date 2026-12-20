@@ -17,6 +17,8 @@ import { withMotionRows } from "./motion/settingsRows";
 import { gameEmulationRows, gameLibraryRows } from "./game/settingsRows";
 import { movedGamingRows, streamingRows } from "./streaming/settingsRows";
 import { coreMarksOn } from "./shell/marks";
+import { foundEmulatorRows, shortcutRows } from "./emulation/emulators";
+import { sourceRows } from "./emulation/sources";
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -171,6 +173,12 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   out = withMotionRows(category, out); // 1.4.0: screensaver, Warp, Canon Events, LG TV, sleep, launchers (motion/settingsRows.ts)
   if (category === "emulation") out = [...out, ...(gameEmulationRows() as unknown as R[])]; // 1.4.0: box art, save before closing
   if (category === "library") out = [...out, ...(gameLibraryRows() as unknown as R[])]; // 1.4.0: skip launchers
+  if (category === "emulation") {
+    // Core 1.4.0: every emulator found on this PC after the set-up ones, then the shortcuts, RomM and My sources.
+    const lastProfile = [...out].reverse().find((row) => row.id?.startsWith("emulator-profile-"))?.id ?? "emulation-library-setup";
+    insert(lastProfile, foundEmulatorRows(setFlow) as unknown as CoreRow[]);
+    out = [...out, ...(shortcutRows(setFlow) as unknown as R[]), ...(rommRows(setFlow) as unknown as R[]), ...(sourceRows(setFlow) as unknown as R[])];
+  }
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");

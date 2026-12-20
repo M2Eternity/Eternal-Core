@@ -107,7 +107,7 @@ fn rom_of(rom: &Value) -> Option<(u64, String, Option<u64>)> {
 }
 
 /// A file name RomM gave, usable as-is inside Core's folder: no folders, no tricks.
-fn safe_name(name: &str) -> Option<()> {
+pub(crate) fn safe_name(name: &str) -> Option<()> {
     let bad = name.is_empty() || name.len() > 240 || name.starts_with('.') || name.ends_with(['.', ' '])
         || name.chars().any(|ch| ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'));
     (!bad).then_some(())
@@ -204,7 +204,7 @@ async fn download_with(base: &str, id: u64, name: &str, target: &Path, mut progr
 }
 
 /// The folder Aster's library refresh reads for this console's `file_name`, or what the console's emulator lacks.
-fn place(settings: &crate::store::Settings, console: &str, file_name: &str) -> Result<PathBuf, Missing> {
+pub(crate) fn place(settings: &crate::store::Settings, console: &str, file_name: &str) -> Result<PathBuf, Missing> {
     use crate::emulators::core_romm::{target, Target};
     let extension = Path::new(file_name).extension().map(|ext| ext.to_string_lossy().to_lowercase()).unwrap_or_default();
     let (kind, emulator, name) = match target(settings, console, file_name) {
@@ -217,7 +217,7 @@ fn place(settings: &crate::store::Settings, console: &str, file_name: &str) -> R
     Err(Missing { kind, emulator, name, extension, console })
 }
 
-fn settings_of(app: &tauri::AppHandle) -> Result<crate::store::Settings, String> {
+pub(crate) fn settings_of(app: &tauri::AppHandle) -> Result<crate::store::Settings, String> {
     use tauri::Manager;
     let state = app.state::<crate::store::AppState>();
     let settings = state.user.lock().map_err(|_| "busy")?.settings.clone();
@@ -477,6 +477,51 @@ pub async fn install(app: tauri::AppHandle, address: String, id: u64) -> Result<
         });
     });
     Ok(None)
+}
+
+/// Core 1.4.0, My sources › "Also send to RomM": uploads a placed file to the server's platform for its console
+/// (RomM's upload: POST /api/roms with the platform and file name in headers and the file as a form part). RomM
+/// lists it after its next scan. Never logs the address or the sign-in.
+pub async fn upload(address: &str, console: &str, path: &Path) -> Result<(), String> {
+    use futures::StreamExt;
+    use tokio::io::AsyncReadExt;
+    let base = server(address)?;
+    let list: Value = get(&base, "/api/platforms", &[]).await?.json().await.map_err(|_| UNREACHABLE)?;
+    let platform = list.as_array().into_iter().flatten()
+        .find(|platform| console_for(platform).as_deref() == Some(console))
+        .and_then(|platform| platform.get("id").and_then(Value::as_u64))
+        .ok_or("Your RomM server has no platform for that console yet")?;
+    let name = path.file_name().and_then(|name| name.to_str()).ok_or("That file name doesn't look right")?.to_owned();
+    safe_name(&name).ok_or("That file name doesn't look right")?;
+    let size = tokio::fs::metadata(path).await.map_err(|error| error.to_string())?.len();
+    let file = tokio::fs::File::open(path).await.map_err(|error| error.to_string())?;
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_nanos());
+    let boundary = format!("core-{nanos:x}");
+    let head = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n");
+    let tail = format!("\r\n--{boundary}--\r\n");
+    let length = head.len() as u64 + size + tail.len() as u64;
+    let body = futures::stream::iter([Ok::<Vec<u8>, std::io::Error>(head.into_bytes())])
+        .chain(futures::stream::unfold(Some(file), |file| async move {
+            let mut file = file?;
+            let mut buffer = vec![0u8; 1 << 20];
+            match file.read(&mut buffer).await {
+                Ok(0) => None,
+                Ok(read) => { buffer.truncate(read); Some((Ok(buffer), Some(file))) }
+                Err(error) => Some((Err(error), None)),
+            }
+        }))
+        .chain(futures::stream::iter([Ok(tail.into_bytes())]));
+    log(&format!("upload: {} bytes for {console}", size));
+    let response = CLIENT.post(format!("{base}/api/roms")).header("Authorization", authorization()?)
+        .header("x-upload-platform", platform.to_string()).header("x-upload-filename", name.as_str())
+        .header(reqwest::header::CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+        .header(reqwest::header::CONTENT_LENGTH, length)
+        .body(reqwest::Body::wrap_stream(body)).timeout(Duration::from_secs(6 * 3600)).send().await.map_err(|_| UNREACHABLE)?;
+    match response.status().as_u16() {
+        200..=299 => { log("upload: taken"); Ok(()) }
+        401 | 403 => Err(REFUSED.into()),
+        code => { log(&format!("upload: HTTP {code}")); Err("RomM didn't take the file".into()) }
+    }
 }
 
 pub fn cancel(id: u64) {

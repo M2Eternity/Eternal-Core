@@ -836,6 +836,9 @@ mod native {
             // anyway. Andrea, 14 Dec: battery «sempre sul punto di domanda», light bar and haptics — over
             // Bluetooth all three exist only in the enhanced report, so Aster asks for it.
             hint(c"SDL_JOYSTICK_ENHANCED_REPORTS".as_ptr().cast(), c"1".as_ptr().cast());
+            // Core 1.4.0: Wii Remotes have one owner, Core's own reader (src/eternal/wiimote.rs). SDL's Wii driver
+            // opened the same remote and changed its report mode, which gave double and missed presses.
+            hint(c"SDL_JOYSTICK_HIDAPI_WII".as_ptr().cast(), c"0".as_ptr().cast());
             if !init(SDL_INIT_GAMEPAD) {
                 crate::log::warn("SDL gamepad initialization failed");
                 return;
@@ -859,6 +862,7 @@ mod native {
             let mut keyboard_probe = Instant::now();
             let mut guide_gesture = super::guide_gesture::GuideGesture::default();
             let mut volume_hold = super::guide_gesture::VolumeHold::default();
+            let mut core_menu_chord = false; // Core 1.4.0: Select + Start over an emulator opens Core's menu
             let mut keyboard_click = None;
             let mut scan = Instant::now() - Duration::from_secs(1);
             let mut foreground_game = ForegroundGame::default();
@@ -909,6 +913,8 @@ mod native {
                             physical_playstation |= matches!(actual, 4..=6);
                             kind = kind.max(super::sdl_pad_kind(actual, mapped));
                             if pads.contains_key(id) { continue }
+                            // Core 1.4.0: a Wii Remote is read by Core's own reader only (src/eternal/wiimote.rs).
+                            if pad_vendor.is_some_and(|read| read(*id) == 0x057e) && pad_product.is_some_and(|read| matches!(read(*id), 0x0306 | 0x0330)) { continue }
                             let handle = open(*id);
                             if handle.is_null() { continue; }
                             let sdl_name = pad_name(gamepad_name, *id).filter(|name| !name.contains(['\n', '\r']));
@@ -1263,6 +1269,16 @@ mod native {
                     *LAST_GUIDE_SAMPLE.lock().unwrap() = Some(now);
                 }
                 let input_available = super::input_available();
+                // Core 1.4.0 (src/eternal/emulator_hotkeys.rs): Select + Start, pressed together over an emulator set up
+                // in Aster, opens Core's menu as Home does. Over any other game the pair stays the game's.
+                let chord = !panel_open && pads.values().any(|pad| pressed(pad.handle, 4) && pressed(pad.handle, 6));
+                if chord && !core_menu_chord && input_available && crate::emulators::core_hotkeys::menu_chord_applies(&app) {
+                    crate::log::info("Select + Start over an emulator: Core's menu requested");
+                    let handle = app.clone();
+                    let _ = app.run_on_main_thread(move || show(&handle, false, false));
+                    foreground = GetForegroundWindow();
+                }
+                core_menu_chord = chord;
                 let held_ms = guide_gesture.held(now).map_or(0, |held| held.as_millis());
                 if let Some(long) = guide_gesture.sample(now, guide_down, guide_previously_down,
                     || !input_available || external_keyboard::dismiss(&app)).filter(|_| input_available) {

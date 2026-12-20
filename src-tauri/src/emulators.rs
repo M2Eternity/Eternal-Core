@@ -13,6 +13,8 @@ pub(crate) mod cemu_ready;
 // Core: where a RomM download goes so this refresh finds it (src/eternal/romm_target.rs).
 #[path = "eternal/romm_target.rs"]
 pub(crate) mod core_romm;
+#[path = "eternal/emulator_hotkeys.rs"]
+pub(crate) mod core_hotkeys; // Core 1.4.0: one shortcut scheme, Core's in-game menu
 #[path = "ppsspp_video.rs"]
 mod ppsspp_video;
 #[path = "pcsx2_video.rs"]

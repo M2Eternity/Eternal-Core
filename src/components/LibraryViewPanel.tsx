@@ -1,5 +1,5 @@
 import { t } from "../i18n";
-import { useCoreRommViewRows } from "../eternal/romm/rommView";
+import { useCoreViewRows } from "../eternal/romm/rommView";
 import { resetLibraryView, setLibraryView, type LibraryShow, type LibrarySort, type LibraryView, type LibraryViewOptions } from "../views/libraryView";
 import type { PanelRow } from "./PanelList";
 import { SettingsPopup } from "./SettingsPopup";
@@ -54,5 +54,5 @@ export function LibraryViewPanel({ id, view, options, onClose }: {
     })),
     { id: "library-view-reset", label: t("Reset"), leading: <SettingsShortcutIcon id="library-view-reset" />, run: () => resetLibraryView(id) },
   ];
-  return <SettingsPopup label={t("Sort and filter")} rows={useCoreRommViewRows(id, rows)} onClose={onClose} initialId="library-sort" className="library-view-popup" />;
+  return <SettingsPopup label={t("Sort and filter")} rows={useCoreViewRows(id, rows, onClose) /* Core: Move this tab, RomM */} onClose={onClose} initialId="library-sort" className="library-view-popup" />;
 }

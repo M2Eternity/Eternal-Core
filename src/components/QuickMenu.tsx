@@ -35,6 +35,7 @@ import { CORE_WIDGETS } from "../eternal/controlCenter/ids"; // Core: Core's own
 import { PinnedPerformance, usePerformanceHints } from "../eternal/controlCenter/performance"; // Core
 
 import { LOSSLESS_ICON, useLosslessQuickItem } from "../eternal/lossless/lossless"; // Core: Lossless Scaling
+import { CORE_EMULATOR_ICONS, useCoreEmulatorMenuItems } from "../eternal/emulation/emulators"; // Core 1.4.0: emulator rows
 import { useCorePowerButton } from "../eternal/controlCenter/power"; // Core: press sleeps, hold powers off
 import { coreMarksOn } from "../eternal/shell/marks"; // Core
 import { CoreCardHeading } from "../eternal/controlCenter/heading"; // Core
@@ -60,6 +61,7 @@ const ICONS: Record<string, React.ReactNode> = {
   volume: <><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></>,
   muted: <><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></>,
   "core-lossless": LOSSLESS_ICON, // Core: Lossless Scaling
+  ...CORE_EMULATOR_ICONS, // Core 1.4.0: Save state, Load state… (src/eternal/emulation/emulators.tsx)
   brightness: <><circle cx="12" cy="12" r="3.6" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>,
 };
 
@@ -378,8 +380,10 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   useCloseReasonLog(closeTarget?.id ?? null, sessionGames); // Core: the log says what made Close appear
   const closeYoutube = youtubeOpen && (!youtubeBackground || !closeTarget);
   const coreLossless = useLosslessQuickItem(closeYoutube ? null : resumeGame); // Core: Lossless Scaling
+  const coreEmulator = useCoreEmulatorMenuItems(closeYoutube ? null : resumeGame); // Core 1.4.0: the emulator's own actions
   const items: (Item & { restore?: boolean; showMain?: boolean })[] = [
     ...(resumeGame && !closeYoutube ? [{ id: "resume", label: t("Resume running game"), restore: false, run: () => void resumeGameWindow(resumeGame.id) }] : []),
+    ...coreEmulator, // Core 1.4.0: src/eternal/emulation/emulators.tsx
     ...(closeYoutube ? [{ id: "close", label: t("Close app"), danger: true, confirm: true, run: closeYouTubeSite }] :
       // Andrea, 17 Dec: an error closing Banjo in RetroArch. The panel first gave the game back the front
       // (2.8 s of refused attempts, then «Could not return to the game») only to close it right after.

@@ -88,6 +88,14 @@ export interface EternalSettings {
   streamMuteTv?: boolean;
   streamHoldNotices?: boolean;
   streamSleepAfter?: boolean;
+  /** Core 1.4.0: the order of a tab set's tabs (ids), as moved with Move this tab. */
+  tabOrders?: Partial<Record<"emulation", string[]>>;
+  /** Core 1.4.0: one shortcut scheme for every emulator (Select with a button; no quit combo). */
+  emulatorHotkeys?: boolean;
+  /** Core 1.4.0: the Wii Remote's IR camera moves a pointer in Core (needs a sensor bar or DolphinBar). */
+  wiimotePointer?: boolean;
+  /** Core 1.4.0, My sources: a game got from a source goes up to RomM too (the download card's switch starts here). */
+  sourcesToRomm?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -144,6 +152,10 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   streamMuteTv: true,
   streamHoldNotices: true,
   streamSleepAfter: false,
+  tabOrders: {},
+  emulatorHotkeys: true,
+  wiimotePointer: true,
+  sourcesToRomm: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

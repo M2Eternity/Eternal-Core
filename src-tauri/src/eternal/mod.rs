@@ -69,6 +69,9 @@ pub mod ytm_prefetch;
 pub mod youtube_tv;
 // Core 1.4.0: Settings › Streaming (Vibepollo) and stream mode.
 pub mod vibepollo;
+// Core 1.4.0: My sources, Gaming Mode kept on (emulator shortcuts live in emulators.rs, see core_hotkeys).
+pub mod sources;
+pub mod gaming_mode_keep;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -669,6 +672,66 @@ async fn vibepollo_restart(port: Option<u16>) -> Result<(), String> { vibepollo:
 async fn stream_mute_outputs(ids: Vec<String>, mute: bool) -> Vec<String> {
     tauri::async_runtime::spawn_blocking(move || vibepollo::mute_outputs(&ids, mute)).await.unwrap_or_default()
 }
+// Core 1.4.0, the Emulation slice: the Wii Remote's pointer, emulator shortcuts and Core's in-game menu, My sources.
+
+#[tauri::command]
+fn wiimote_pointer(enabled: bool) { wiimote::set_pointer(enabled); }
+
+/// The one shortcut scheme in every emulator set up in Aster: written (`apply`) or only checked.
+#[tauri::command]
+async fn emulator_hotkeys(app: AppHandle, apply: Option<bool>) -> Vec<crate::emulators::core_hotkeys::Status> {
+    tauri::async_runtime::spawn_blocking(move || crate::emulators::core_hotkeys::apply(&app, apply.unwrap_or(false))).await.unwrap_or_default()
+}
+
+/// A row of Core's in-game menu (save, load, next, previous, fastForward, rewind, screenshot) for the emulator in front.
+#[tauri::command]
+async fn emulator_action(app: AppHandle, action: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::emulators::core_hotkeys::action(&app, &action)).await
+        .map_err(|_| "The emulator didn't answer".to_owned())?
+}
+
+#[tauri::command]
+fn sources_list() -> Vec<sources::Source> { sources::list() }
+
+#[tauri::command]
+async fn sources_test(address: String) -> Result<sources::Tested, String> {
+    if address.len() > 2048 { return Err("That address is too long".into()); }
+    sources::test(&address).await
+}
+
+#[tauri::command]
+fn sources_add(name: String, address: String) -> Result<sources::Source, String> {
+    if address.len() > 2048 { return Err("That address is too long".into()); }
+    sources::add(&name, &address)
+}
+
+#[tauri::command]
+fn sources_remove(id: String) { sources::remove(&id); }
+
+#[tauri::command]
+async fn sources_search(query: String) -> Vec<sources::Entry> {
+    sources::search(&query.chars().take(80).collect::<String>()).await
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SourceFetch { id: String, missing: Option<romm::Missing> }
+
+/// A file from one of his sources: queued, or what the console's emulator lacks. `romm`: also send it there.
+#[tauri::command]
+async fn sources_fetch(app: AppHandle, source: String, path: String, romm: Option<String>) -> Result<SourceFetch, String> {
+    let (id, missing) = sources::fetch(app, source, path, romm.filter(|address| !address.trim().is_empty())).await?;
+    Ok(SourceFetch { id, missing })
+}
+
+#[tauri::command]
+fn sources_jobs() -> Vec<sources::Job> { sources::jobs() }
+
+#[tauri::command]
+fn sources_cancel(id: String) { sources::cancel(&id); }
+
+#[tauri::command]
+fn sources_clear_finished() { sources::clear_finished(); }
 
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
@@ -696,5 +759,11 @@ pub fn init() -> TauriPlugin<Wry> {
             podcast_search, podcast_feed,
             vibepollo_state, vibepollo_service, vibepollo_read, vibepollo_configure, vibepollo_add_apps, vibepollo_pair, vibepollo_restart,
             stream_mute_outputs])
+            wiimote_pointer, emulator_hotkeys, emulator_action,
+            sources_list, sources_test, sources_add, sources_remove, sources_search, sources_fetch, sources_jobs, sources_cancel, sources_clear_finished])
+        .setup(|app, _api| {
+            gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
+            Ok(())
+        })
         .build()
 }

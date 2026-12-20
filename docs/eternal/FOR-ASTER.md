@@ -169,3 +169,31 @@ How to keep this list:
   line pointing to the TV page's own phone sign-in (a code typed at youtube.com/activate)
   (`src-tauri/src/eternal/youtube_tv.rs`, two lines in `site_viewer.rs`).
 - **Commit:** see `git log -S SHARED_PROFILE`. Patch to be written when offered.
+## 7. Uninstalling Aster takes another program's Gaming Mode away (kept)
+
+- **What's wrong:** Aster's MSI (src-tauri/wix/shell-safety.wxs) and its uninstaller (src-tauri/setup/Setup.cs,
+  `ForgetStartWithWindows`) delete the account's Winlogon `Shell` value whenever it names any `aster.exe`, so removing
+  one copy of Aster (or a fork installed in another folder) also removes the Gaming Mode line of the copy that stays.
+- **Reproduce:** install two copies in different folders, turn Gaming Mode on in the second, uninstall the first; the
+  next sign-in opens the Windows desktop and the second copy's switch reads off.
+- **Fix:** match the uninstalled copy's own folder (`[INSTALLDIR]aster.exe` in the custom action; the install
+  location in Setup.cs), as `ForgetStartWithWindows` already does for the Run key.
+- **Commit:** in build/1.4-emu (Core 1.4.0). No patch file yet.
+
+## 8. Two restarts during a Gaming Mode start turn Gaming Mode off (kept)
+
+- **What's wrong:** the sign-in guard's ledger (src-tauri/src/shell_mode/guard.rs, `Ledger::begin`) counts a sign-in
+  that never reported back as a failure. A PC restarted (or that lost power) while Aster was starting looks the same,
+  so two ordinary interruptions in a row skip Gaming Mode until Aster is opened by hand, while the switch still says on.
+- **Fix:** count interrupted sign-ins apart (`interrupted`, skip after three in a row) from failures the guard saw
+  itself (stall, black window, crash loop; skip after two). The ledger file gains a version 2 line; version 1 still reads.
+- **Commit:** in build/1.4-emu (Core 1.4.0), with guard_tests.rs updated. No patch file yet.
+
+## 9. A Wii Remote is read twice (kept)
+
+- **What's wrong:** SDL's HIDAPI Wii driver opens a Wii Remote on a DolphinBar (mode 4) and sets its report mode while
+  another reader (Dolphin, or Core's own) holds it: double presses, missed presses.
+- **Fix:** set `SDL_JOYSTICK_HIDAPI_WII` to "0" before `SDL_Init` in guide.rs (Aster's navigation doesn't use the
+  remote). Core also skips 057E:0306/0330 before opening a pad.
+- **Commit:** in build/1.4-emu (Core 1.4.0). Only relevant to Aster if it wants to leave Wii Remotes to Dolphin.
+

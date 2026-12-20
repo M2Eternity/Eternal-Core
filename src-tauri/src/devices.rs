@@ -372,10 +372,12 @@ mod native {
 
         let mut used = vec![false; hid.len()];
         let mut found = Vec::new();
+        let mut steam_pad = false; // Core 1.4.0
         for raw in raw_controllers() {
             let (Ok(vendor), Ok(product)) = (raw.HardwareVendorId(), raw.HardwareProductId()) else { continue };
             // Steam Input's virtual pad stands in for a real one already listed.
             if vendor == 0x28de && product == 0x11ff {
+                steam_pad = true;
                 continue;
             }
             let wireless = raw.IsWireless().unwrap_or(false);
@@ -433,6 +435,25 @@ mod native {
                 connection: if interface.bluetooth { "bluetooth" } else if says_wireless(&interface.name) { "wireless" } else { "wired" },
                 bluetooth_id: node.map(token),
             });
+        }
+        // Core 1.4.0: a Steam Controller on its puck shows Windows no game controller of its own, only Steam
+        // Input's stand-in, which is skipped above. With both there, the Valve controller is listed by itself
+        // (src/eternal/steam_controller.rs knows its ids): on the puck, Bluetooth or a cable.
+        if steam_pad {
+            for interface in &hid {
+                if !crate::eternal::steam_controller::is_valve_controller(interface.vendor, interface.product)
+                    || found.iter().any(|c: &Controller| c.vendor_id == interface.vendor && c.product_id == interface.product) { continue; }
+                let node = node_of(interface);
+                found.push(Controller {
+                    id: interface.id.clone(),
+                    name: crate::eternal::steam_controller::name(interface.product).to_owned(),
+                    vendor_id: interface.vendor,
+                    product_id: interface.product,
+                    kind: "gamepad",
+                    connection: crate::eternal::steam_controller::connection(interface.product, interface.bluetooth),
+                    bluetooth_id: node.map(token),
+                });
+            }
         }
         Ok(found)
     }

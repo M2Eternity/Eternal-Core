@@ -29,8 +29,15 @@ function press(action: Action, pressed: boolean) {
 }
 
 let enabled: boolean | null = null;
+let pointer: boolean | null = null;
 function follow() {
-  const next = eternalSettings().wiimote;
+  const prefs = eternalSettings();
+  // Core 1.4.0: the IR pointer's switch first, so a remote found next is set up the right way.
+  if (prefs.wiimotePointer !== pointer) {
+    pointer = prefs.wiimotePointer;
+    void core("wiimote_pointer", { enabled: pointer }).catch((error) => console.warn("[core] wii remote pointer", error));
+  }
+  const next = prefs.wiimote;
   if (next === enabled) return;
   enabled = next;
   void core("wiimote_enable", { enabled: next }).catch((error) => console.warn("[core] wii remote", error));

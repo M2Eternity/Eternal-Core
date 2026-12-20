@@ -5,7 +5,14 @@
 //!
 //! Dolphin first: both programs would send the remote commands (lights, report mode) and fight, so
 //! Core lets go the moment Dolphin starts and takes the remote back once Dolphin has closed. Core
-//! never holds it while Dolphin runs. No pointer: the IR camera and motion are left off.
+//! never holds it while Dolphin runs.
+//!
+//! Core 1.4.0: one owner. SDL is told to leave Wii Remotes alone (guide.rs), so this reader is the only
+//! program in Core talking to the remote: no double presses, no fight over the report mode, and turning
+//! "Use the Wii Remote in Core" off really stops everything. With the pointer on, the IR camera is switched
+//! on (report 0x33, WiiBrew's "Extended" IR mode): the two dots of a sensor bar or DolphinBar move Windows'
+//! own pointer over Core, so tiles light up under it, and A clicks where it points while the dots are seen.
+//! Motion stays off.
 //!
 //! Report layout from WiiBrew (Wiimote/Protocol): output 0x11 player lights, 0x12 report mode,
 //! 0x15 status request; input 0x20 status, 0x30..0x37 data, all with the core buttons in bytes 1-2.
@@ -28,6 +35,9 @@ pub enum Status {
 }
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
+static POINTER: AtomicBool = AtomicBool::new(true);
+/// The pointer switch changed while a remote is held: its report mode is set again.
+static POINTER_CHANGED: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicBool = AtomicBool::new(false);
 static STATUS: Mutex<Status> = Mutex::new(Status::Off);
 
@@ -72,6 +82,41 @@ fn is_remote_path(path: &str) -> bool {
     let id = |key: &str| lower.find(key).and_then(|at| lower.get(at + key.len()..at + key.len() + 4))
         .and_then(|hex| u16::from_str_radix(hex, 16).ok());
     id("vid_") == Some(VENDOR) && id("pid_").is_some_and(|pid| PRODUCTS.contains(&pid))
+}
+
+/// Turns the IR pointer on or off (Settings › Controllers › Wii Remote).
+pub fn set_pointer(enabled: bool) {
+    if POINTER.swap(enabled, Ordering::SeqCst) != enabled { POINTER_CHANGED.store(true, Ordering::SeqCst); }
+}
+
+/// The IR camera's dots in an extended report (0x33, bytes 6..18): up to four (x 0..1023, y 0..767).
+fn ir_dots(report: &[u8]) -> Vec<(u16, u16)> {
+    if report.first() != Some(&0x33) || report.len() < 18 { return Vec::new(); }
+    report[6..18].chunks_exact(3).filter(|dot| dot != &[0xff, 0xff, 0xff]).map(|dot| {
+        let x = u16::from(dot[0]) | (u16::from((dot[2] >> 4) & 0x03) << 8);
+        let y = u16::from(dot[1]) | (u16::from((dot[2] >> 6) & 0x03) << 8);
+        (x, y)
+    }).filter(|&(x, y)| x < 1024 && y < 768).collect()
+}
+
+/// Where the remote points, 0..1 across and down the screen: the middle of the two dots farthest apart
+/// (the bar's two ends), mirrored, since the camera sees the bar from the other side. None without two dots.
+fn aim(dots: &[(u16, u16)]) -> Option<(f32, f32)> {
+    if dots.len() < 2 { return None; }
+    let mut best = (0usize, 1usize, 0i32);
+    for a in 0..dots.len() {
+        for b in a + 1..dots.len() {
+            let (dx, dy) = (i32::from(dots[a].0) - i32::from(dots[b].0), i32::from(dots[a].1) - i32::from(dots[b].1));
+            let distance = dx * dx + dy * dy;
+            if distance > best.2 { best = (a, b, distance); }
+        }
+    }
+    let (a, b) = (dots[best.0], dots[best.1]);
+    let x = (f32::from(a.0) + f32::from(b.0)) / 2.0 / 1023.0;
+    let y = (f32::from(a.1) + f32::from(b.1)) / 2.0 / 767.0;
+    // The middle of the camera's view is the middle of the screen; a little margin reaches the edges.
+    let stretch = |value: f32| ((value - 0.5) * 1.25 + 0.5).clamp(0.0, 1.0);
+    Some((stretch(1.0 - x), stretch(y)))
 }
 
 /// Turns reading on or off; the reader thread starts with the first call that turns it on.
@@ -189,13 +234,40 @@ mod platform {
             }
         }
 
-        /// Player light 1, and core buttons only (report 0x30), sent again after any status report.
+        /// Player light 1, then the report mode: core buttons only (0x30), or with the pointer on, buttons,
+        /// motion and the IR camera's dots (0x33), after switching the camera on (WiiBrew, "IR Camera").
         fn setup(&self) {
             self.write(&[0x11, 0x10]);
+            if POINTER.load(Ordering::SeqCst) { self.camera_on(); } else { self.write(&[0x13, 0x00]); self.write(&[0x1a, 0x00]); }
             self.report_mode();
         }
 
-        fn report_mode(&self) { self.write(&[0x12, 0x00, 0x30]); }
+        fn report_mode(&self) { self.write(&[0x12, 0x00, if POINTER.load(Ordering::SeqCst) { 0x33 } else { 0x30 }]); }
+
+        /// Writes `data` to the remote's registers at `address` (output report 0x16).
+        fn poke(&self, address: u32, data: &[u8]) {
+            let mut report = [0u8; 22];
+            report[0] = 0x16;
+            report[1] = 0x04;
+            report[2..5].copy_from_slice(&address.to_be_bytes()[1..]);
+            report[5] = data.len() as u8;
+            report[6..6 + data.len()].copy_from_slice(data);
+            self.write(&report);
+            std::thread::sleep(Duration::from_millis(30));
+        }
+
+        fn camera_on(&self) {
+            self.write(&[0x13, 0x04]);
+            std::thread::sleep(Duration::from_millis(30));
+            self.write(&[0x1a, 0x04]);
+            std::thread::sleep(Duration::from_millis(30));
+            self.poke(0xb00030, &[0x08]);
+            // Sensitivity "level 3" (WiiBrew's suggested blocks), then the extended mode (3).
+            self.poke(0xb00000, &[0x02, 0x00, 0x00, 0x71, 0x01, 0x00, 0xaa, 0x00, 0x64]);
+            self.poke(0xb0001a, &[0x63, 0x03]);
+            self.poke(0xb00033, &[0x03]);
+            self.poke(0xb00030, &[0x08]);
+        }
     }
 
     /// The first slot of the bar with a remote that answers a status request.
@@ -221,6 +293,40 @@ mod platform {
         for press in changes(state, 0) { let _ = app.emit("core-wiimote", press); }
     }
 
+    /// The pointer over Core: Windows' own cursor, so whatever Core shows under a mouse lights up the same way.
+    #[derive(Default)]
+    struct Pointer { at: Option<(f32, f32)>, seen: Option<Instant> }
+
+    impl Pointer {
+        /// Smooths the aim a little and moves the cursor, only while Core's window is in front.
+        fn aim(&mut self, target: Option<(f32, f32)>) {
+            let Some((x, y)) = target else { return };
+            let (px, py) = match self.at {
+                Some((ax, ay)) if (ax - x).abs() < 0.002 && (ay - y).abs() < 0.002 => (ax, ay),
+                Some((ax, ay)) => (ax + (x - ax) * 0.45, ay + (y - ay) * 0.45),
+                None => (x, y),
+            };
+            self.at = Some((px, py));
+            self.seen = Some(Instant::now());
+            if !crate::eternal::procs::core_in_front() { return; }
+            use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SetCursorPos, SM_CXSCREEN, SM_CYSCREEN};
+            unsafe {
+                let (width, height) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+                SetCursorPos((px * (width - 1) as f32).round() as i32, (py * (height - 1) as f32).round() as i32);
+            }
+        }
+
+        /// The dots were seen a moment ago: A clicks where the remote points.
+        fn live(&self) -> bool { self.seen.is_some_and(|seen| seen.elapsed() < Duration::from_millis(400)) && crate::eternal::procs::core_in_front() }
+
+        fn click(down: bool) {
+            use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEINPUT, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP};
+            let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT {
+                dx: 0, dy: 0, mouseData: 0, dwFlags: if down { MOUSEEVENTF_LEFTDOWN } else { MOUSEEVENTF_LEFTUP }, time: 0, dwExtraInfo: 0 } } };
+            unsafe { SendInput(1, &input, std::mem::size_of::<INPUT>() as i32); }
+        }
+    }
+
     pub(super) fn run(app: tauri::AppHandle) {
         loop {
             if !ENABLED.load(Ordering::SeqCst) { set_status(Status::Off); std::thread::sleep(Duration::from_secs(1)); continue; }
@@ -232,13 +338,18 @@ mod platform {
             crate::log::info("[core] wii remote: connected through the DolphinBar");
             let mut state = 0u16;
             let mut checked = Instant::now();
+            let mut pointer = Pointer::default();
+            // A pressed while the remote pointed at the screen is a click, released as one too.
+            let mut clicking = false;
             loop {
-                if !ENABLED.load(Ordering::SeqCst) { release(&app, state); break; }
+                if !ENABLED.load(Ordering::SeqCst) { release(&app, state); if clicking { Pointer::click(false); } break; }
+                if POINTER_CHANGED.swap(false, Ordering::SeqCst) { remote.setup(); pointer = Pointer::default(); }
                 if checked.elapsed() >= Duration::from_secs(1) {
                     checked = Instant::now();
                     // Dolphin first: let go at once and wait for it to close (the outer loop).
                     if dolphin() {
                         release(&app, state);
+                        if clicking { Pointer::click(false); }
                         crate::log::info("[core] wii remote: Dolphin started, handing the remote over");
                         break;
                     }
@@ -246,14 +357,23 @@ mod platform {
                 match remote.read(Duration::from_millis(100)) {
                     Ok(Some(report)) => {
                         if report.first() == Some(&0x20) { remote.report_mode(); }
+                        if POINTER.load(Ordering::SeqCst) { pointer.aim(aim(&ir_dots(&report))); }
                         if let Some(next) = buttons(&report) {
-                            for press in changes(state, next) { let _ = app.emit("core-wiimote", press); }
+                            for press in changes(state, next) {
+                                if press.action == "a" && (clicking || (press.pressed && POINTER.load(Ordering::SeqCst) && pointer.live())) {
+                                    clicking = press.pressed;
+                                    Pointer::click(press.pressed);
+                                    continue;
+                                }
+                                let _ = app.emit("core-wiimote", press);
+                            }
                             state = next;
                         }
                     }
                     Ok(None) => {}
                     Err(()) => {
                         release(&app, state);
+                        if clicking { Pointer::click(false); }
                         crate::log::info("[core] wii remote: disconnected");
                         break;
                     }
@@ -283,6 +403,18 @@ mod tests {
         assert_eq!(presses.len(), 2);
         assert!(buttons(&[0x3d, 0, 0]).is_none());
         assert!(changes(state, state).is_empty());
+    }
+
+    #[test]
+    fn reads_the_ir_dots_and_aims_between_them() {
+        // Two dots at x 300 and 700 (700 = 0x2bc: low byte 0xbc, high bits 2), y 384 (0x180: low 0x80, high 1).
+        let report = [0x33, 0, 0, 0x80, 0x80, 0x80, 0x2c, 0x80, 0x51, 0xbc, 0x80, 0x60, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+        let dots = ir_dots(&report);
+        assert_eq!(dots, vec![(300, 384), (700, 384)]);
+        let (x, y) = aim(&dots).unwrap();
+        assert!((x - 0.5).abs() < 0.02 && (y - 0.5).abs() < 0.02);
+        assert!(aim(&dots[..1]).is_none());
+        assert!(ir_dots(&[0x30, 0, 0]).is_empty());
     }
 
     #[test]

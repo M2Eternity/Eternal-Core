@@ -59,3 +59,9 @@ watchYouTubeTvSignIn();
 // Core 1.4.0: stream mode (Settings › Streaming): the TV, its sound, notices and sleep while Vibepollo streams.
 import { watchStreamMode } from "./streaming/streamMode";
 watchStreamMode();
+// Core 1.4.0, Emulation: My sources' downloads carry on, and the emulator shortcuts are set again after a start.
+import { watchSources } from "./emulation/sources";
+import { watchEmulatorShortcuts } from "./emulation/emulators";
+import "./emulation/emulation.css";
+watchSources();
+watchEmulatorShortcuts();

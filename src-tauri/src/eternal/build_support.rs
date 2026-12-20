@@ -34,6 +34,9 @@ tauri_build::try_build(
                 "podcast_search", "podcast_feed",
                 "vibepollo_state", "vibepollo_service", "vibepollo_read", "vibepollo_configure", "vibepollo_add_apps", "vibepollo_pair", "vibepollo_restart",
                 "stream_mute_outputs",
+
+                "wiimote_pointer", "emulator_hotkeys", "emulator_action",
+                "sources_list", "sources_test", "sources_add", "sources_remove", "sources_search", "sources_fetch", "sources_jobs", "sources_cancel", "sources_clear_finished",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
