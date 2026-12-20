@@ -25,6 +25,12 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      Platform focus edges above still apply to game tiles.
    - Store (signed off 19 Dec, built in 1.3.0): Steam capsules take the white focus of Steam's platform colour;
      buttons and rows keep the crimson ring; Buy's prices are in crimson. Aster mode keeps Aster's own store.
+   - Store, 1.4.0 (T14Store and T13Buy, signed off 20 Dec): the Store tab's icon is a shopping bag with Steam's mark
+     inside; the deal of the day is one wide artwork fading into a dark scrim on the left; shown titles drop ™ and ®
+     (the game's page and receipts keep Steam's name); ratings read "61% Positive"; shelf tiles carry only the
+     discount and the final price over a soft bottom shade, the hero keeps the struck-through price; the store's
+     sections use the smoked-glass pill; rows end in a "See all →" card (Core's ring, not Steam's white). Buy's three
+     ways read "Cheapest • <shop>", "Steam" and "Key Site • <site>".
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

@@ -244,6 +244,11 @@ Added in 1.3.0 (the Steam store), each marked `Core:`:
 - `src-tauri/src/launcher.rs`: `open_site_window` (a shop's page in an Edge app window, adopted like a website app;
   used by src-tauri/src/eternal/buy.rs), just above `open_native_external`.
 
+Added in 1.4.0 (the Steam store), one line marked `Core:`:
+
+- `src/components/HomeMediaIcon.tsx`: `STORE_ICON` draws `<StoreBagIcon />`, the Store tab's bag with Steam's mark
+  (src/eternal/storefront/icon.tsx sets the tab's icon; Aster mode keeps Aster's), beside the Jarvis line.
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 

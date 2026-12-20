@@ -7,6 +7,7 @@ import { errorText, locale, steamLanguage, t } from "../../i18n";
 import { toast, useStore } from "../../store";
 import type { Game, StorePage } from "../../types";
 import { core, refreshCoreSecrets, useCoreSecrets } from "../coreApi";
+import { purchaseScreenBack, watchForPurchase, watchNewGames } from "./afterBuy";
 
 // ---- Facts on a store game -------------------------------------------------------------------------
 
@@ -39,6 +40,16 @@ export function reviewsOf(game: Game): Reviews | null {
   return { score: Number(score) || 0, percent: Number(percent) || 0, label: label.join(":") };
 }
 
+/** A title as the storefront shows it (Core 1.4.0): no ™, ® or ©. The game's page and receipts keep Steam's exact name. */
+export const shownName = (name: string) => name.replace(/[\u2122\u00AE\u00A9]/g, "").replace(/\s{2,}/g, " ").trim();
+
+/** "61% Positive" (Core 1.4.0) rather than Steam's word for it; Steam's word when there's no share yet. */
+export function ratingText(game: Game): string | null {
+  const reviews = reviewsOf(game);
+  if (!reviews) return null;
+  return reviews.percent > 0 ? t("{n}% Positive", { n: reviews.percent }) : reviews.label || null;
+}
+
 /** Steam Deck: 3 verified, 2 playable, 1 unsupported. */
 export const deckOf = (game: Game) => Number(tagValue(game, "deck:")) || 0;
 /** Steam's price before the discount, in the player's currency. */
@@ -61,25 +72,35 @@ export function heroArt(game: Game): string[] {
 // ---- Prices -----------------------------------------------------------------------------------------
 
 type ItadDeal = { shop: string; price: string; regular?: string | null; cut: number; amount: number };
-type ItadPrices = { best?: ItadDeal | null; steam?: ItadDeal | null; lowest?: string | null; store?: ItadDeal | null };
+type ItadPrices = { best?: ItadDeal | null; steam?: ItadDeal | null; lowest?: string | null; store?: ItadDeal | null; stores?: ItadDeal[] };
 type GgPrices = { retail?: string | null; retailAmount?: number | null; keys?: string | null; keysAmount?: number | null; lowestRetail?: string | null; lowestKeys?: string | null };
 type AllPrices = { itad: ItadPrices | null; ggdeals: GgPrices | null; problems: string[] };
+/** One shop on gg.deals' page (src-tauri/src/eternal/ggdeals_page.rs); key sites carry Core's fee estimate. */
+type ShopOffer = { shop: string; price: string; amount: number; total?: string; totalAmount?: number; fees?: string; feesKnown: boolean };
+type PageOffers = { official: ShopOffer[]; keys: ShopOffer[] };
 
-/** One way to buy: who sells it, what it costs now, and what it cost before. */
-export type Offer = { shop: string; price: string; amount: number | null; was?: string | null; cut?: number; source: "steam" | "itad" | "ggdeals" };
+/** One way to buy: who sells it, what it costs now, and what it cost before. Key sites: `price` includes Core's fee
+ *  estimate (`fees`), and `others` are the next cheapest shops for the Buy sheet's second line. */
+export type Offer = {
+  shop: string; price: string; amount: number | null; was?: string | null; cut?: number; source: "steam" | "itad" | "ggdeals";
+  fees?: string | null; others?: { shop: string; price: string }[];
+};
 
 export type GamePrices = {
   at: number;
   steam: Offer | null;
-  /** The cheapest shop other than Steam (official stores). */
+  /** The cheapest official shop that sells Steam keys (Humble, Green Man Gaming, Fanatical, GamesPlanet,
+   *  WinGameStore, IndieGala); never GOG or Epic, which don't. */
   store: Offer | null;
-  /** The cheapest key site (gg.deals). */
+  /** The cheapest key site, fees included (gg.deals' page), or gg.deals' cheapest key price when the page can't be read. */
   keys: Offer | null;
   lowest: string | null;
   lowestKeys: string | null;
   /** The services that answered, for "Prices from …". */
   sources: string[];
   problems: string[];
+  /** gg.deals' page is being read (each shop, with fees). */
+  reading: boolean;
 };
 
 export type DlcInfo = { count: number; allDlc?: { name: string; price?: string | null; cut: number } | null };
@@ -94,19 +115,35 @@ export const useStorePrices = create<PriceState>(() => ({ prices: {}, dlc: {}, l
 const country = () => (locale().split("-")[1] ?? navigator.language.split("-")[1] ?? "US").toUpperCase();
 const KEEP_MS = 30 * 60_000;
 
-function combine(game: Game, found: AllPrices): GamePrices {
+/** Up to two shops after the first, for "Also official: Humble $24.49 · Fanatical $24.99". */
+const others = (list: { shop: string; price: string }[]) => list.slice(1, 3).map(({ shop, price }) => ({ shop, price }));
+
+function combine(game: Game, found: AllPrices, page: PageOffers | null, reading: boolean): GamePrices {
   const steamText = game.price && !isFree(game) ? game.price : found.itad?.steam?.price ?? null;
   const steam: Offer | null = steamText ? { shop: "Steam", price: steamText, amount: priceAmount(steamText), was: wasOf(game), cut: game.discount ?? 0, source: "steam" } : null;
-  const itadStore = found.itad?.store;
   const gg = found.ggdeals;
-  let store: Offer | null = itadStore ? { shop: itadStore.shop, price: itadStore.price, amount: itadStore.amount, was: itadStore.cut ? itadStore.regular : null, cut: itadStore.cut, source: "itad" } : null;
-  if (!store && gg?.retail) store = { shop: "gg.deals", price: gg.retail, amount: gg.retailAmount ?? priceAmount(gg.retail), source: "ggdeals" };
-  const keys: Offer | null = gg?.keys ? { shop: "gg.deals", price: gg.keys, amount: gg.keysAmount ?? priceAmount(gg.keys), source: "ggdeals" } : null;
+  // Official Steam-key shops from both services, one row per shop, cheapest first.
+  const official = new Map<string, Offer>();
+  const add = (offer: Offer) => {
+    const known = official.get(offer.shop.toLowerCase());
+    if (!known || (offer.amount ?? Infinity) < (known.amount ?? Infinity)) official.set(offer.shop.toLowerCase(), offer);
+  };
+  for (const deal of found.itad?.stores ?? []) add({ shop: deal.shop, price: deal.price, amount: deal.amount, was: deal.cut ? deal.regular : null, cut: deal.cut, source: "itad" });
+  for (const offer of page?.official ?? []) add({ shop: offer.shop, price: offer.price, amount: offer.amount, source: "ggdeals" });
+  const stores = [...official.values()].sort((a, b) => (a.amount ?? Infinity) - (b.amount ?? Infinity));
+  const store: Offer | null = stores[0] ? { ...stores[0], others: others(stores) } : null;
+  const keyList = (page?.keys ?? []).map((offer) => ({ shop: offer.shop, price: offer.total ?? offer.price, amount: offer.totalAmount ?? offer.amount, fees: offer.fees ?? null }));
+  const keys: Offer | null = keyList[0] ? { ...keyList[0], source: "ggdeals", others: others(keyList) }
+    : gg?.keys ? { shop: "gg.deals", price: gg.keys, amount: gg.keysAmount ?? priceAmount(gg.keys), source: "ggdeals" } : null;
   const sources = [found.itad && "IsThereAnyDeal", gg && "gg.deals"].filter(Boolean) as string[];
-  return { at: Date.now(), steam, store, keys, lowest: found.itad?.lowest ?? gg?.lowestRetail ?? null, lowestKeys: gg?.lowestKeys ?? null, sources, problems: found.problems ?? [] };
+  return { at: Date.now(), steam, store, keys, lowest: found.itad?.lowest ?? gg?.lowestRetail ?? null, lowestKeys: gg?.lowestKeys ?? null, sources, problems: found.problems ?? [], reading };
 }
 
-/** Every price for a store game (Steam's own, plus IsThereAnyDeal and gg.deals with their keys), kept 30 minutes. */
+/** What each service answered last, per game, so gg.deals' page can join it when it's read. */
+const answers = new Map<number, AllPrices>();
+const pages = new Map<number, PageOffers | null>();
+
+/** Every price for a store game (Steam's own, plus IsThereAnyDeal and gg.deals with each shop on its page), kept 30 minutes. */
 export async function loadPrices(game: Game, force = false) {
   const appid = game.steamAppId;
   if (!appid) return;
@@ -118,15 +155,28 @@ export async function loadPrices(game: Game, force = false) {
   if (!useCoreSecrets.getState().loaded) await refreshCoreSecrets();
   const secrets = useCoreSecrets.getState().set;
   const anyKey = secrets.includes("itad-key") || secrets.includes("ggdeals-key");
+  const gg = secrets.includes("ggdeals-key");
+  const publish = (found: AllPrices, reading: boolean) =>
+    useStorePrices.setState((s) => ({ prices: { ...s.prices, [appid]: combine(game, found, pages.get(appid) ?? null, reading) } }));
+  let found: AllPrices = { itad: null, ggdeals: null, problems: [] };
   try {
-    const found = anyKey ? await core<AllPrices>("store_prices", { appid, country: country() }) : { itad: null, ggdeals: null, problems: [] };
-    useStorePrices.setState((s) => ({ prices: { ...s.prices, [appid]: combine(game, found) } }));
+    if (anyKey) found = await core<AllPrices>("store_prices", { appid, country: country() });
   } catch (error) {
     console.warn("[core] store prices", error);
-    useStorePrices.setState((s) => ({ prices: { ...s.prices, [appid]: combine(game, { itad: null, ggdeals: null, problems: [errorText(error)] }) } }));
+    found = { itad: null, ggdeals: null, problems: [errorText(error)] };
   } finally {
+    answers.set(appid, found);
+    publish(found, gg && !!found.ggdeals);
     useStorePrices.setState((s) => ({ loading: { ...s.loading, [appid]: false } }));
   }
+  // gg.deals' page: each shop and key site, read in a hidden window (a few seconds), then the prices again.
+  if (!gg || !found.ggdeals) return;
+  try {
+    pages.set(appid, await core<PageOffers | null>("store_shop_offers", { appid, country: country() }));
+  } catch (error) {
+    console.warn("[core] gg.deals page", error);
+  }
+  publish(answers.get(appid) ?? found, false);
 }
 
 /** The game's DLC and whether a package on sale includes all of it. */
@@ -190,7 +240,7 @@ export function filterGames(games: Game[], filters: Filters, owned: Set<string>)
 type BuyState = {
   /** The game the Buy sheet is open for. */
   game: Game | null;
-  /** After a key-site page closes: offer Steam's "Activate a product". */
+  /** After a key site's or the cheapest store's window closes: offer Steam's "Activate a product". */
   activate: Game | null;
 };
 export const useBuy = create<BuyState>(() => ({ game: null, activate: null }));
@@ -201,40 +251,48 @@ export function openBuy(game: Game) {
   useBuy.setState({ game });
 }
 
-async function run(command: string, args: Record<string, unknown>) {
-  try { await core(command, args); }
-  catch (error) { toast(errorText(error), "warn"); }
+async function run<T>(command: string, args: Record<string, unknown>): Promise<T | undefined> {
+  try { return await core<T>(command, args); }
+  catch (error) { toast(errorText(error), "warn"); return undefined; }
 }
 
+/** Buy › Steam: Big Picture's store (Core comes back when it closes) or Core's own store window. */
 export async function buyOnSteam(game: Game) {
   useBuy.setState({ game: null });
-  await run("buy_on_steam", { appid: game.steamAppId });
+  const route = await run<string>("buy_on_steam", { appid: game.steamAppId });
+  if (route) watchForPurchase(game, `steam:${route}`);
 }
 
-/** Which game a key-site page was opened for, until its window closes. */
-const keyPages = new Map<string, Game>();
+/** Which game a shop's page was opened for, until its window closes (then: activate the key). */
+const shopPages = new Map<string, Game>();
 
-export async function buyAtShop(game: Game, shop: "store" | "keys") {
+export async function buyAtShop(game: Game, shop: "store" | "keys", name?: string) {
   useBuy.setState({ game: null });
-  if (shop === "keys") keyPages.set(`core-buy:keys:${game.steamAppId}`, game);
-  await run("buy_at_shop", { appid: game.steamAppId, shop });
+  shopPages.set(`core-buy:${shop}:${game.steamAppId}`, game);
+  await run("buy_at_shop", { appid: game.steamAppId, shop, name: name && name !== "gg.deals" ? name : null });
+  watchForPurchase(game, shop);
 }
 
-export async function activateOnSteam() {
+/** Steam's "Activate a product" in Core's own store window, with the key filled in when one is given. The key is
+ *  passed straight on and never kept; once Steam has it, the game shows up in the library (afterBuy.ts). */
+export async function activateOnSteam(game: Game, key?: string | null) {
   useBuy.setState({ activate: null });
-  await run("steam_activate_product", {});
+  await run("steam_activate_product", { key: key ?? null });
+  watchForPurchase(game, "key");
 }
 
-// The Edge window of a key site closed and Core is in front again: offer to activate the key.
+// A shop's Edge window closed and Core is in front again: offer to activate the key, and look for the game.
 let watching = false;
 export function watchBuyReturns() {
   if (watching) return;
   watching = true;
   api.on("app-focus-returned", (id) => {
     if (typeof id !== "string") return;
-    const game = keyPages.get(id);
+    const game = shopPages.get(id);
     if (!game) return;
-    keyPages.delete(id);
+    shopPages.delete(id);
     useBuy.setState({ activate: game });
+    purchaseScreenBack();
   });
+  watchNewGames();
 }

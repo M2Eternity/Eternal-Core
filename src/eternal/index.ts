@@ -29,6 +29,10 @@ import "./shell/shell.css";
 import { watchShell } from "./shell";
 watchShell();
 
+// Core 1.4.0: the Store tab's bag with Steam's mark (src/eternal/storefront/icon.tsx).
+import { watchStoreIcon } from "./storefront/icon";
+watchStoreIcon();
+
 // Core 1.2.0, devices: controller preferences, the Wii Remote, Steam's switches, Lossless Scaling.
 watchPadPreferences();
 watchRemap(); // 1.3.0: button remapping for moving around Core

@@ -65,7 +65,10 @@ export function StorePriceCard({ game }: { game: Game }) {
   const secrets = useCoreSecrets((s) => s.set);
   if (!isSteamStoreGame(game) || game.price === "Free") return null;
   const itad = secrets.includes("itad-key"), gg = secrets.includes("ggdeals-key");
-  const storeName = prices?.store ? (prices.store.source === "itad" ? t("Best store · {shop}", { shop: prices.store.shop }) : t("Best store · via gg.deals")) : t("Best store");
+  // 1.4.0: the same words as Buy. The cheapest store is an official shop that sells Steam keys; a key site's price
+  // includes Core's fee estimate.
+  const storeName = prices?.store ? t("Cheapest • {shop}", { shop: prices.store.shop }) : t("Cheapest store");
+  const keyName = prices?.keys && prices.keys.shop !== "gg.deals" ? t("Key Site • {site}", { site: prices.keys.shop }) : t("Key site · via gg.deals");
   const steam = prices?.steam ?? (game.price ? { shop: "Steam", price: game.price, amount: null, cut: game.discount ?? 0, source: "steam" as const } : null);
   const line = sourcesLine(prices);
   return (
@@ -73,7 +76,8 @@ export function StorePriceCard({ game }: { game: Game }) {
       <div className="core-store-card-head">{t("Prices")}</div>
       <Row name="Steam" offer={steam} />
       <Row name={storeName} offer={prices?.store ?? null} note={!itad && !gg ? t("Add a key in Settings › Accounts") : prices ? t("None found") : t("Reading…")} />
-      <Row name={t("Best key site · via gg.deals")} offer={prices?.keys ?? null} note={!gg ? t("Needs a gg.deals key") : prices ? t("None found") : t("Reading…")} />
+      <Row name={keyName} offer={prices?.keys ?? null} note={!gg ? t("Needs a gg.deals key") : prices && !prices.reading ? t("None found") : t("Reading…")} />
+      {prices?.keys?.fees && <div className="core-store-row is-quiet is-small"><span>{t("Key-site fees, estimated")}</span><span>{prices.keys.fees}</span></div>}
       {prices?.lowest && <div className="core-store-row is-quiet is-small"><span>{t("Lowest ever")}</span><span>{prices.lowest}</span></div>}
       {prices?.lowestKeys && <div className="core-store-row is-quiet is-small"><span>{t("Lowest ever on a key site")}</span><span>{prices.lowestKeys}</span></div>}
       {dlc && dlc.count > 0 && <>

@@ -3,6 +3,10 @@
 // trending, Top sellers, Wishlist and each category are grids that X sorts and filters (Steam sorts by price,
 // reviews, release date and name itself; discount is sorted here). A opens the game's page (every price, Buy).
 // Shown by views/Steam.tsx unless Aster mode is on, which keeps Aster's own store.
+// Core 1.4.0 (T14Store): the deal of the day is one wide artwork fading into a dark scrim on the left (no second
+// cover), titles without ™ or ®, ratings as "61% Positive", tiles with only the discount and the final price over a
+// soft bottom shade (the was-price moves to the caption under the shelves), Featured as the smoked-glass pill, and
+// each row ending in a "See all →" card. Steam's games keep Steam's white focus; the See all card takes Core's ring.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useHints, type Hint } from "../../components/Hints";
 import { Img } from "../../components/Img";
@@ -18,7 +22,7 @@ import { useHltb } from "../hltb";
 import { useWishlistMode } from "../wishlist";
 import { core } from "../coreApi";
 import {
-  capsuleArt, currencySign, filterGames, heroArt, loadDlc, loadPrices, reviewsOf, sortedPage, sortGames, useStorePrices, wasOf,
+  capsuleArt, currencySign, deckOf, filterGames, heroArt, loadDlc, loadPrices, ratingText, reviewsOf, shownName, sortedPage, sortGames, useStorePrices, wasOf,
   type DlcInfo, type Filters, type SortId,
 } from "./data";
 import "./storefront.css";
@@ -40,6 +44,8 @@ const SORTS: { id: SortId; label: string }[] = [
   { id: "name", label: "Name" },
 ];
 const NO_FILTERS: Filters = { hideOwned: false, deck: false, under20: false };
+/** Marks the store's section tabs, so the active one draws as Core's smoked-glass pill (storefront.css). */
+const storePill = () => ({ "data-core-pill": "" });
 const moves = new Set<Action>(["up", "down", "left", "right"]);
 
 function FocusLine() {
@@ -48,13 +54,13 @@ function FocusLine() {
 
 const CHECK = <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>;
 
-/** A game's price as the store's capsules show it: the discount, the price before it, the price now. */
-function PricePill({ game, large = false }: { game: Game; large?: boolean }) {
+const ARROW = <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
+
+/** A tile's price (Core 1.4.0): only the discount and the price now, legible over the art's bottom shade. */
+function TilePrice({ game }: { game: Game }) {
   if (!game.price) return null;
-  const was = wasOf(game);
-  return <span className={`core-store-pill${large ? " is-large" : ""}`}>
+  return <span className="core-store-cap-price">
     {!!game.discount && <span className="core-store-off">−{game.discount}%</span>}
-    {was && <span className="core-store-was">{was}</span>}
     <span>{game.price === "Free" ? t("Free") : game.price}</span>
   </span>;
 }
@@ -62,10 +68,13 @@ function PricePill({ game, large = false }: { game: Game; large?: boolean }) {
 /** A Steam capsule: the game's header art, its price, Owned and All DLC. */
 function Capsule({ game, focused, owned, dlc, onClick }: { game: Game; focused: boolean; owned: boolean; dlc?: DlcInfo; onClick: () => void }) {
   const badges = [owned && t("Owned"), dlc?.allDlc && t("All DLC")].filter(Boolean) as string[];
-  return <div className={`core-store-cap${focused ? " is-focused" : ""}`} data-ui-click="" onClick={onClick} aria-label={game.name}>
-    <Img srcs={capsuleArt(game)} className="core-store-cap-art" lazy fallback={<span className="core-store-cap-name">{game.name}</span>} />
+  const name = shownName(game.name);
+  const priced = !owned && !!game.price;
+  return <div className={`core-store-cap${focused ? " is-focused" : ""}`} data-ui-click="" onClick={onClick} aria-label={name}>
+    <Img srcs={capsuleArt(game)} className="core-store-cap-art" lazy fallback={<span className="core-store-cap-name">{name}</span>} />
+    {(priced || badges.length > 0) && <span className="core-store-cap-shade" aria-hidden="true" />}
     {badges.length > 0 && <span className="core-store-own">{CHECK}{badges.join(" · ")}</span>}
-    {!owned && <PricePill game={game} />}
+    {priced && <TilePrice game={game} />}
     {focused && <FocusLine />}
   </div>;
 }
@@ -267,7 +276,7 @@ export function Storefront({ active }: { active: boolean }) {
   return (
     <main className={`core-store${panel ? " has-panel" : ""}`} aria-label={t("Steam Store")}>
       <SectionRibbon active={active} preserveSpace={false} showAll items={modes.map((entry) => ({ id: entry.id, label: t(entry.label) }))}
-        value={mode.id} label={t("Store sections")} onSelect={(id) => toMode(id as ModeId)} />
+        value={mode.id} label={t("Store sections")} onSelect={(id) => toMode(id as ModeId)} tabData={storePill} />
       <div className="core-store-body" ref={body}>
         {mode.id === "featured" && <>
           {!home && !deal && <p className="core-store-calm" role="status">{t("Opening the store…")}</p>}
@@ -283,8 +292,10 @@ export function Storefront({ active }: { active: boolean }) {
                 <div className="core-store-rail">
                   {s.games.map((g, k) => <Capsule key={g.id} game={g} focused={k === col} owned={owned.has(g.id)} dlc={g.steamAppId ? dlc[g.steamAppId] : undefined}
                     onClick={() => (k === col ? open(g) : (setRow(rowIndex), setCols((st) => ({ ...st, [s.id]: k }))))} />)}
-                  {s.more && <div className={`core-store-cap is-more${col === s.games.length ? " is-focused" : ""}`} data-ui-click=""
-                    onClick={() => toMode(s.more!)}><span>{t("See all")}</span>{col === s.games.length && <FocusLine />}</div>}
+                  {s.more && <div className={`core-store-more${col === s.games.length ? " is-focused" : ""}`} data-ui-click="" role="link"
+                    aria-label={t("See all: {name}", { name: s.title })} onClick={() => toMode(s.more!)}>
+                    <span>{t("See all")}</span><span className="core-store-muted core-store-more-arrow">{ARROW}</span>
+                    {col === s.games.length && <FocusLine />}</div>}
                 </div>
               </ShelfRail>
             </section>;
@@ -322,34 +333,37 @@ export function Storefront({ active }: { active: boolean }) {
   );
 }
 
+/** The deal of the day: one wide artwork fading into a dark scrim on the left, the was-price kept beside the sale
+ *  price, and the best price elsewhere under it. */
 function DealOfTheDay({ game, wish, focused, bestShop, onClick }: { game: Game; wish: boolean; focused: boolean; bestShop: { shop: string; price: string } | null; onClick: () => void }) {
   const hltb = useHltb(game);
-  const reviews = reviewsOf(game);
-  const meta = [game.genres?.[0], reviews?.label, hltb?.main ? t("{n} hours to beat", { n: Math.round(hltb.main) }) : null, comingText(game)].filter(Boolean).join(" · ");
-  return <div className={`core-store-deal${focused ? " is-focused" : ""}`} data-ui-click="" onClick={onClick}>
+  const meta = [game.genres?.[0], ratingText(game), hltb?.main ? t("{n} hours to beat", { n: Math.round(hltb.main) }) : null, comingText(game)].filter(Boolean).join(" · ");
+  const name = shownName(game.name);
+  return <div className={`core-store-deal${focused ? " is-focused" : ""}`} data-ui-click="" onClick={onClick} aria-label={name}>
     <Img srcs={heroArt(game)} className="core-store-deal-bg" />
     <div className="core-store-deal-shade" aria-hidden="true" />
     <div className="core-store-deal-text">
       <div className="core-store-kicker">{wish ? t("Deal of the day · on your wishlist") : t("Deal of the day")}</div>
-      <h1>{game.name}</h1>
+      <h1>{name}</h1>
       {meta && <div className="core-store-muted core-store-deal-meta">{meta}</div>}
       <div className="core-store-deal-price">
         {!!game.discount && <span className="core-store-off is-large">−{game.discount}%</span>}
         {wasOf(game) && <span className="core-store-was is-large">{wasOf(game)}</span>}
         {game.price && <span className="core-store-deal-now">{game.price === "Free" ? t("Free") : game.price}</span>}
-        {bestShop && <span className="core-store-muted">{t("Best price, {price} at {shop}", { price: bestShop.price, shop: bestShop.shop })}</span>}
       </div>
+      {bestShop && <div className="core-store-muted core-store-deal-best">{t("Best price, {price} at {shop}", { price: bestShop.price, shop: bestShop.shop })}</div>}
     </div>
-    <Img srcs={capsuleArt(game)} className="core-store-deal-art" />
     {focused && <FocusLine />}
   </div>;
 }
 
+/** The focused game's name and facts under the shelves; tiles show no was-price, so it's here. */
 function FocusCaption({ game, owned }: { game: Game; owned: boolean }) {
-  const reviews = reviewsOf(game);
-  const meta = [owned ? t("Owned") : null, game.genres?.[0], reviews?.label, reviews?.percent ? t("{n}% positive", { n: reviews.percent }) : null, comingText(game)].filter(Boolean);
+  const was = wasOf(game);
+  const meta = [owned ? t("Owned") : null, game.genres?.[0], ratingText(game), deckOf(game) === 3 ? t("Steam Deck verified") : null, comingText(game),
+    !owned && was ? t("was {price}", { price: was }) : null].filter(Boolean);
   return <div className="core-store-focus" key={game.id}>
-    <span className="core-store-focus-name">{game.name}</span>
+    <span className="core-store-focus-name">{shownName(game.name)}</span>
     {meta.length > 0 && <span className="core-store-muted">{meta.join(" · ")}</span>}
   </div>;
 }
