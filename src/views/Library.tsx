@@ -1,6 +1,7 @@
 import { useShallow } from "zustand/react/shallow";
 import { coreLibraryCollections, useCoreStoreFilter } from "../eternal/library";
 import { useCoreVr } from "../eternal/vr";
+import { coreEmulationCollections, useCoreTabDraft, useCoreTabMover } from "../eternal/emulation/tabs";
 import { CoreStoreFilter, coreStoreStep } from "../eternal/libraryStores";
 import { installRommGame, isRommServerGame, useRommInstall, useRommServerTiles } from "../eternal/romm/rommLibrary";
 import { AnimatePresence, useReducedMotion } from "motion/react";
@@ -125,6 +126,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   // Core: the RomM server's games not on this PC, as tiles of their own in the Emulation tab (src/eternal/romm).
   const rommTiles = useRommServerTiles(emulation && !custom, active, visible);
   const coreVr = useCoreVr(emulation || custom ? [] : visible, active); // Core: the VR tab (src/eternal/vr.ts)
+  const tabDraft = useCoreTabDraft(emulation && !custom ? "emulation" : null); // Core 1.4.0: a tab being moved
 
   const collections = useMemo(() => {
     if (custom) {
@@ -146,7 +148,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
         list.push({ id: "emulation:" + id, label: emulationConsoleName(id), console: id,
           games: emulated.filter((game) => game.emulationPlatform === id), signIn: [] });
       }
-      return list;
+      return coreEmulationCollections(list, emulated, tabDraft); // Core 1.4.0: Favorites always, Installed, your order
     }
     // Show in-flight installs in the grid without marking them playable.
     const pending = new Map<string, Game>();
@@ -192,7 +194,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     // store tabs stay, with their count of 0. With nothing at all, the installed tab stays as the empty state.
     const shown = list.filter((entry) => entry.source || entry.games.length > 0 || entry.signIn.length > 0);
     return shown.length ? coreLibraryCollections(shown, coreStore, { games: visible, vr: coreVr }) : list.slice(0, 1); // Core: Steam, Favorites, VR, Complete, Installed, Other stores
-  }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass, coreStore, rommTiles, coreVr]);
+  }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass, coreStore, rommTiles, coreVr, tabDraft]);
 
   // Each collection sorted and filtered as the player chose with X; its count follows what it shows.
   const views = useLibraryViews();
@@ -369,6 +371,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     return best;
   };
   const rommDownloading = !!useRommInstall(game?.id);
+  useCoreTabMover("emulation", emulation && !custom ? filters.map((entry) => entry.id) : [], active && emulation && !custom && !viewPanel); // Core 1.4.0
   useInput(
     (a) => {
       if (a === "y" && emulation && isRommServerGame(game) && !rommDownloading) return void installRommGame(game!); // Core: Y installs a RomM game
@@ -537,7 +540,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
             </div>
             {tiles.length === 0 && (
               <AsterState kind="empty" compact className="library-grid-empty"
-                title={custom || changes ? t("No matching games") : filter.id === "fav"
+                title={custom || changes ? t("No matching games") : filter.id === "fav" || filter.id === "emulation:fav" /* Core */
                   ? <GlyphText text={t("Add a game to favorites from its game options: press {button} on the game.")} button="menu" />
                   : t("Nothing here")} />
             )}

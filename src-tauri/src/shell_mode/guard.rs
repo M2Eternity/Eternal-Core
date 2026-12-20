@@ -38,6 +38,9 @@ pub struct Limits {
     pub desktop_tries: u32,
     /// Sign-ins that failed in a row before Gaming Mode is skipped.
     pub skip_after: u32,
+    /// Core 1.4.0: sign-ins cut off mid-start (the PC restarted or was switched off before the guard could judge
+    /// the start) in a row before Gaming Mode is skipped. A real hang is caught by the guard's own timers.
+    pub skip_after_interrupted: u32,
     /// The most one look can add to a watched time: a PC that slept does not age a start.
     pub step_cap: Duration,
 }
@@ -48,7 +51,7 @@ pub const LIMITS: Limits = Limits {
     quick: Duration::from_secs(120), max_starts: 3,
     chord: Duration::from_millis(1500), ask: Duration::from_secs(5), handoff: Duration::from_secs(40),
     end: Duration::from_secs(5),
-    desktop_retry: Duration::from_secs(5), desktop_tries: 3, skip_after: 2, step_cap: Duration::from_secs(2),
+    desktop_retry: Duration::from_secs(5), desktop_tries: 3, skip_after: 2, skip_after_interrupted: 3, step_cap: Duration::from_secs(2),
 };
 
 /// What Aster has said about its own start, one byte a fact, on the pipe the launcher gave it.
@@ -129,7 +132,7 @@ pub enum Do {
 pub struct Ledger { path: Option<PathBuf> }
 
 #[derive(Debug, Default, PartialEq)]
-struct Record { pending: bool, failed: u32, exe: String }
+struct Record { pending: bool, failed: u32, interrupted: u32, exe: String }
 
 impl Ledger {
     pub fn at(path: impl Into<PathBuf>) -> Self { Self { path: Some(path.into()) } }
@@ -139,11 +142,17 @@ impl Ledger {
     fn load(&self) -> Record {
         let Some(path) = self.path.as_ref() else { return Record::default() };
         let text = std::fs::read_to_string(path).unwrap_or_default();
-        let mut parts = text.trim_end_matches(['\r', '\n']).splitn(4, ' ');
+        let text = text.trim_end_matches(['\r', '\n']);
+        // Core 1.4.0: version 2 adds the interrupted sign-ins; version 1 (Aster's) still reads.
+        let version = text.split(' ').next().unwrap_or_default();
+        let mut parts = text.splitn(if version == "2" { 5 } else { 4 }, ' ');
         let record = (|| {
-            if parts.next()? != "1" { return None; }
+            let version = parts.next()?;
+            if version != "1" && version != "2" { return None; }
             let pending = match parts.next()? { "0" => false, "1" => true, _ => return None };
-            Some(Record { pending, failed: parts.next()?.parse().ok()?, exe: parts.next()?.to_owned() })
+            let failed = parts.next()?.parse().ok()?;
+            let interrupted = if version == "2" { parts.next()?.parse().ok()? } else { 0 };
+            Some(Record { pending, failed, interrupted, exe: parts.next()?.to_owned() })
         })();
         record.unwrap_or_default()
     }
@@ -151,19 +160,21 @@ impl Ledger {
     fn save(&self, record: &Record) {
         let Some(path) = self.path.as_ref() else { return };
         let temporary = path.with_extension("tmp");
-        let text = format!("1 {} {} {}\n", u8::from(record.pending), record.failed, record.exe);
+        let text = format!("2 {} {} {} {}\n", u8::from(record.pending), record.failed, record.interrupted, record.exe);
         if std::fs::write(&temporary, text).is_ok() { let _ = std::fs::rename(&temporary, path); }
     }
 
     /// A sign-in begins with this build of Aster (`exe`: its size and date). False: Gaming Mode
     /// failed too many sign-ins in a row with this same build, and is skipped.
-    fn begin(&self, exe: &str, skip_after: u32) -> bool {
+    fn begin(&self, exe: &str, skip_after: u32, skip_after_interrupted: u32) -> bool {
         let mut record = self.load();
         // An update is a new chance.
         if record.exe != exe { record = Record { exe: exe.to_owned(), ..Record::default() }; }
-        // The last sign-in never said how it went: the PC was switched off on a stuck screen.
-        if record.pending { record.failed = record.failed.saturating_add(1); record.pending = false; }
-        let go = record.failed < skip_after;
+        // The last sign-in never said how it went: the PC restarted, slept and lost power, or was switched off
+        // during the start. Core 1.4.0: counted apart from real failures (which the guard's timers record), so two
+        // ordinary restarts mid-start don't turn Gaming Mode off; several in a row still do.
+        if record.pending { record.interrupted = record.interrupted.saturating_add(1); record.pending = false; }
+        let go = record.failed < skip_after && record.interrupted < skip_after_interrupted;
         record.pending = go;
         self.save(&record);
         go
@@ -172,7 +183,7 @@ impl Ledger {
     /// Aster's page became ready, from the launcher or started by hand from the desktop.
     pub fn healthy(&self) {
         let mut record = self.load();
-        (record.pending, record.failed) = (false, 0);
+        (record.pending, record.failed, record.interrupted) = (false, 0, 0);
         self.save(&record);
     }
 
@@ -195,6 +206,9 @@ impl Ledger {
 
     #[cfg(test)]
     fn failed(&self) -> u32 { self.load().failed }
+
+    #[cfg(test)]
+    fn interrupted(&self) -> u32 { self.load().interrupted }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -327,7 +341,7 @@ impl Guard {
                 if !self.alone { self.phase = Phase::Resting; return Do::Exit; }
                 if seen.desktop_open { self.phase = Phase::Resting; return Do::Rest; }
                 if self.emergency { return self.desktop(Why::Emergency, seen); }
-                if !self.ledger.begin(&self.exe, self.limits.skip_after) { return self.desktop(Why::RepeatedFailures, seen); }
+                if !self.ledger.begin(&self.exe, self.limits.skip_after, self.limits.skip_after_interrupted) { return self.desktop(Why::RepeatedFailures, seen); }
                 self.start(seen)
             }
             Phase::Starting => {

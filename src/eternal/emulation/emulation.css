@@ -1,0 +1,25 @@
+/* Core 1.4.0, the Emulation tab's moving tab (board T14Emulation): the tab lifts with the crimson ring and the
+   short white line, arrows either side nudge, and the games wait behind, dimmed, until it's let go. */
+html[data-core-tab-moving] .library .library-viewport { opacity: .3; transition: opacity .2s ease; }
+html[data-core-tab-moving] .section-ribbon-outlet .filter[data-core-tab-lifted] {
+  position: relative;
+  translate: 0 -4px;
+  border-radius: 13px;
+  background: rgb(244 244 241 / .12);
+  box-shadow: 0 0 0 3px #E0314A, 0 10px 26px rgb(0 0 0 / .7), 0 0 22px rgb(224 49 74 / .35);
+  overflow: visible;
+}
+html[data-core-tab-moving] .section-ribbon-outlet .filter[data-core-tab-lifted]::after {
+  content: ""; position: absolute; left: 50%; bottom: 6px; width: 24px; height: 3px; margin-left: -12px;
+  border-radius: 2px; background: #f4f4f1;
+}
+html[data-core-tab-moving] .section-ribbon-outlet .filter[data-core-tab-lifted]::before {
+  content: ""; position: absolute; left: -1.6rem; right: -1.6rem; top: 0; bottom: 0; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m15 6-6 6 6 6' fill='none' stroke='%23f4f4f1' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") left center / 1.3rem no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m9 6 6 6-6 6' fill='none' stroke='%23f4f4f1' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right center / 1.3rem no-repeat;
+  animation: core-tab-nudge 1.4s ease-in-out infinite;
+}
+@keyframes core-tab-nudge { 0%, 100% { scale: 1 1; } 50% { scale: 1.05 1; } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-core-tab-moving] .section-ribbon-outlet .filter[data-core-tab-lifted]::before { animation: none; }
+  html[data-core-tab-moving] .library .library-viewport { transition: none; }
+}

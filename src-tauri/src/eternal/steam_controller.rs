@@ -16,6 +16,22 @@ fn is_steam_controller(vendor: u32, product: u32) -> bool {
     vendor == VALVE && CONTROLLER_PRODUCTS.contains(&product)
 }
 
+/// Core 1.4.0, for the controller list (devices.rs): a Valve controller by its HID ids.
+#[cfg(any(windows, test))]
+pub(crate) fn is_valve_controller(vendor: u16, product: u16) -> bool { is_steam_controller(u32::from(vendor), u32::from(product)) }
+
+/// Its name in the list: the 2026 controller ("Triton") or the original.
+#[cfg(any(windows, test))]
+pub(crate) fn name(product: u16) -> &'static str {
+    if matches!(product, 0x1302..=0x1305) { "Steam Controller (2026)" } else { "Steam Controller" }
+}
+
+/// How it's connected, as the list says it: its wireless puck or dongle, Bluetooth, or a cable.
+#[cfg(any(windows, test))]
+pub(crate) fn connection(product: u16, bluetooth: bool) -> &'static str {
+    if bluetooth || matches!(product, 0x1303 | 0x1106) { "bluetooth" } else if matches!(product, 0x1304 | 0x1305 | 0x1142) { "wireless" } else { "wired" }
+}
+
 /// Whether a Steam Controller is plugged in or paired (its HID interface is present).
 #[cfg(windows)]
 pub fn present() -> bool {

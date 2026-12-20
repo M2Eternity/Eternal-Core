@@ -220,9 +220,14 @@ function wiimoteRows(prefs: Required<EternalSettings>): DeviceRow[] {
   const status = useWiimote.getState().status;
   const blacklisted = useSteamTools.getState().state?.blacklisted.length ?? 0;
   return [
+    // Core 1.4.0: off means off. Core's reader is the remote's only owner in Core (SDL leaves it alone), so with
+    // this switch off nothing in Core reads the remote.
     { kind: "toggle", id: "core-wiimote", label: t("Use the Wii Remote in Core"),
-      detail: prefs.wiimote ? t(WIIMOTE_STATUS[status]) : t("D-pad, A, B, Home, plus and minus, through a DolphinBar in mode 4"),
+      detail: prefs.wiimote ? t(WIIMOTE_STATUS[status]) : t("Off: Core doesn't read the remote at all"),
       value: prefs.wiimote, set: (wiimote) => void setEternal({ wiimote }) },
+    ...(prefs.wiimote ? [{ kind: "toggle" as const, id: "core-wiimote-pointer", label: t("Point with the Wii Remote"),
+      detail: t("Aim at the screen to move a pointer and press A where it points. Needs a sensor bar or the DolphinBar's lights."),
+      value: prefs.wiimotePointer, set: (wiimotePointer: boolean) => void setEternal({ wiimotePointer }) }] : []),
     { kind: "toggle", id: "core-steam-wiimote", label: t("Keep Steam away from the Wii Remote"),
       detail: prefs.steamIgnoresWiimote && blacklisted < 2 ? t("Waiting for Steam to close to make the change")
         : t("So Dolphin gets the remote while Steam runs. Steam restarts to take the change."),
@@ -240,7 +245,7 @@ function controllerRows(setFlow: (flow: string) => void): DeviceRow[] {
     const kind = kindOf(controller);
     const battery = batteryOf(controller, batteries, list.length);
     rows.push({ kind: "button", id: `core-pad-${controller.id}`, label: nameOf(controller),
-      detail: [connectionLabel(controller), kind === "steam" || kind === "steam2026" ? t("through Steam Input") : "", battery].filter(Boolean).join(" · "),
+      detail: [kind === "steam2026" && controller.connection === "wireless" ? t("On the puck") : connectionLabel(controller), kind === "steam" || kind === "steam2026" ? t("through Steam Input") : "", battery].filter(Boolean).join(" · "),
       description: t(TREATMENT[kind]), leading: <ControllerMark controller={controller} />,
       run: () => { useControllers.setState({ open: controller.id }); setFlow("core:devices:controller"); } });
   }

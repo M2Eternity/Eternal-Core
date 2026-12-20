@@ -56,6 +56,13 @@ export interface EternalSettings {
   /** Live TV › Sports: pinned teams ("nba:celtics") and leagues ("nba"), whose games come first. */
   liveTvPinnedTeams?: string[];
   liveTvPinnedLeagues?: string[];
+
+  /** Core 1.4.0: the order of a tab set's tabs (ids), as moved with Move this tab. */
+  tabOrders?: Partial<Record<"emulation", string[]>>;
+  /** Core 1.4.0: one shortcut scheme for every emulator (Select with a button; no quit combo). */
+  emulatorHotkeys?: boolean;
+  /** Core 1.4.0: the Wii Remote's IR camera moves a pointer in Core (needs a sensor bar or DolphinBar). */
+  wiimotePointer?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -91,6 +98,10 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvFavourites: [],
   liveTvPinnedTeams: [],
   liveTvPinnedLeagues: [],
+
+  tabOrders: {},
+  emulatorHotkeys: true,
+  wiimotePointer: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

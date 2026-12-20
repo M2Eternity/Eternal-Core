@@ -6,6 +6,7 @@ import type { PanelRow } from "../../components/PanelList";
 import { SettingsShortcutIcon } from "../../components/SettingsShortcutIcon";
 import { useCoreSecrets } from "../coreApi";
 import { setEternal, useEternal } from "../settings";
+import { moveTabRow } from "../emulation/tabs";
 
 const toggle = (on: boolean) => <span aria-hidden="true" className={`switch${on ? " on" : ""}`}><span /></span>;
 
@@ -26,4 +27,11 @@ export function useCoreRommViewRows(id: string, rows: PanelRow[]): PanelRow[] {
   if (show >= 0) list[show] = { ...list[show], sectionTitle: undefined };
   list.splice(at, 0, { ...row, sectionTitle: t("Show") });
   return list;
+}
+
+/** Core 1.4.0: Core's rows in Sort and filter: Move this tab first (src/eternal/emulation/tabs.tsx), then RomM's. */
+export function useCoreViewRows(id: string, rows: PanelRow[], close: () => void): PanelRow[] {
+  const withRomm = useCoreRommViewRows(id, rows);
+  const move = moveTabRow(id, close);
+  return move ? [{ ...move, leading: <SettingsShortcutIcon id="library-sort-az" /> }, ...withRomm] : withRomm;
 }

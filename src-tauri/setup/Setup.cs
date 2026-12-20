@@ -1584,7 +1584,9 @@ namespace Aster.Setup {
       try {
         using (var logon = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows NT\CurrentVersion\Winlogon", true)) {
           string shell = logon == null ? null : logon.GetValue("Shell") as string;
-          if (shell != null && shell.IndexOf("aster.exe", StringComparison.OrdinalIgnoreCase) >= 0) logon.DeleteValue("Shell", false);
+          // Core 1.4.0: only a shell line naming this copy's folder; another copy's (Aster's or Core's) stays.
+          if (shell != null && shell.IndexOf("aster.exe", StringComparison.OrdinalIgnoreCase) >= 0
+              && (installed == null || shell.IndexOf(installed, StringComparison.OrdinalIgnoreCase) >= 0)) logon.DeleteValue("Shell", false);
         }
       } catch (Exception) { }
       try {
