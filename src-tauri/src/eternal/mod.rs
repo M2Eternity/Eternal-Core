@@ -642,6 +642,20 @@ async fn boxart_clean(app: AppHandle, title: String, console: String) -> Result<
 #[tauri::command]
 fn boxart_region_set(region: String) -> Result<(), String> { boxart::set_region(&region) }
 
+/// Core 2.0.0: the real console banners cropped so far (console → PNG), and the missing ones started in the background
+/// (`core-banners` when they're ready; eternal/boxart.rs).
+#[tauri::command]
+fn boxart_banners(app: AppHandle) -> std::collections::HashMap<String, String> {
+    boxart::ensure_banners(&app);
+    boxart::banners_ready(&app)
+}
+
+/// Core 2.0.0: covers, backgrounds and logos for many catalog games in one pass (RomM titles at sync; eternal/boxart.rs).
+#[tauri::command]
+async fn catalog_art(items: Vec<(String, u64)>) -> Result<Vec<boxart::CatalogArt>, String> {
+    boxart::catalog_art(items).await
+}
+
 /// Save before close: a save state from the running emulator, before Core closes it.
 #[tauri::command]
 async fn emulator_save_state(app: AppHandle) -> emu_save::Saved {
