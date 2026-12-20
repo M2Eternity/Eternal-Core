@@ -1,0 +1,62 @@
+/* Core 1.4.0 shared look (signed off 20 Dec): one smoked-glass active pill for tabs and Orbit, a short crimson
+   bar under it, muted grey for the rest, charcoal elevation instead of borders. Pages use these classes rather
+   than their own tab outlines, so every screen reads as one OS chrome. Aster mode leaves pages on Aster's look. */
+:root {
+  --core-black: #000000;
+  --core-elev-1: #0e0e10;
+  --core-elev-2: #131315;
+  --core-elev-3: #1b1b1e;
+  --core-glass: rgb(244 244 241 / .12);
+  --core-glass-soft: rgb(244 244 241 / .06);
+  --core-ink: #f4f4f1;
+  --core-ink-muted: rgb(244 244 241 / .45);
+  --core-crimson: #E0314A;
+  --core-ring: 0 0 0 3px #E0314A, 0 0 22px rgb(224 49 74 / .35);
+}
+
+/* An active tab, filter or Orbit destination. */
+.core-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  border-radius: 999px;
+  color: var(--core-ink-muted);
+  transition: color .16s ease, background-color .16s ease;
+}
+.core-pill.is-active {
+  color: var(--core-ink);
+  background: var(--core-glass);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.core-pill.is-active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: .18rem;
+  width: 1.625rem;
+  height: .1875rem;
+  border-radius: 999px;
+  background: var(--core-crimson);
+  translate: -50% 0;
+}
+/* Filters: the same pill one size down, no bar. */
+.core-pill.is-filter.is-active::after { content: none; }
+
+/* A raised surface without a border. */
+.core-surface { background: var(--core-elev-2); border: 0; border-radius: 1.25rem; }
+.core-surface-glass {
+  background: rgb(19 19 21 / .72);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border: 0;
+  border-radius: 1.25rem;
+}
+
+/* A focused card or row keeps the crimson ring and the short white line (the line comes from existing focus code). */
+.core-focus-ring { box-shadow: var(--core-ring); }
+
+@media (prefers-reduced-motion: reduce) {
+  .core-pill { transition: none; }
+}

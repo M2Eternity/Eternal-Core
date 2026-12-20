@@ -2,6 +2,7 @@
 // Everything Eternal adds to the UI lives under src/eternal so upstream merges stay clean.
 // See docs/eternal/LAYOUT.md for where new features go.
 import "./theme.css";
+import "./ui/glass.css";
 import { useStore } from "../store";
 import { ETERNAL_DEFAULTS } from "./settings";
 import { watchSteamController } from "./steamController";

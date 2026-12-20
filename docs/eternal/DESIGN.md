@@ -18,9 +18,14 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      lighter blue, other retro orange, Epic and GOG black with a grey hairline). The Library's Complete tab
      draws Core Legacy's six-stone Mastery edge instead, still when animations are off.
    - Aster mode (Settings › General) brings Aster's own marks and look back.
+   - One chrome (signed off 20 Dec, 1.4.0): every active tab, filter and Orbit destination is the dark
+     smoked-glass pill with a short crimson bar under it (`.core-pill.is-active`, src/eternal/ui/glass.css);
+     everything else muted grey; depth from charcoal tones (#0e0e10, #131315, #1b1b1e), not borders; no blue,
+     cyan, orange or pink outlines. A focused card or row keeps the crimson ring and the short white line.
+     Platform focus edges above still apply to game tiles.
    - Store (signed off 19 Dec, built in 1.3.0): Steam capsules take the white focus of Steam's platform colour;
      buttons and rows keep the crimson ring; Buy's prices are in crimson. Aster mode keeps Aster's own store.
-2. **Anything visually new is shown by Gemini before it's finalised.** A new screen, component,
+2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster
    component in its existing style doesn't need a mock-up.
