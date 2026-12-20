@@ -1717,7 +1717,7 @@ export async function cancelInstall(game: Game) {
   }
 }
 
-function dropInstall(id: string) {
+export function dropInstall(id: string) { // Core 2.0.0: exported (a Steam row Core follows ends from src/eternal/devices/steamInstall.ts)
   installStarts.delete(id);
   set((s) => {
     const { [id]: _, ...rest } = s.installs;

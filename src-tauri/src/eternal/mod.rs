@@ -439,6 +439,13 @@ async fn steam_install_background(app: AppHandle, id: String, name: String) -> s
     steam_install::install(&app, &id, &name.chars().take(120).collect::<String>()).await
 }
 
+/// Core 2.0.0: a Steam download started in its own task; answers at once (accepted, off or failed) and reports each
+/// step as `core-steam-install` (eternal/steam_install.rs).
+#[tauri::command]
+async fn steam_install_begin(app: AppHandle, id: String, name: String) -> &'static str {
+    steam_install::begin(&app, &id, &name.chars().take(120).collect::<String>())
+}
+
 /// Which of these Steam apps support VR, and which need a headset, as Steam's store says (eternal/vr.rs).
 #[tauri::command]
 async fn steam_vr_support(ids: Vec<u32>) -> Result<vr::Support, String> {
