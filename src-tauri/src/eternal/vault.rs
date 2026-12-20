@@ -6,14 +6,13 @@
 /// Core 1.2.0 adds Live TV's channel list and guide addresses (they often carry the provider's login);
 /// Core 1.3.0 the gg.deals key, typed in Settings › Accounts next to IsThereAnyDeal's.
 /// Core 1.4.0 adds Vibepollo's login (Settings › Streaming), for the host's own page on this PC.
-pub const NAMES: [&str; 8] = ["itad-key", "romm-username", "romm-password", "livetv-playlist", "livetv-guide", "ggdeals-key",
-    "vibepollo-username", "vibepollo-password"];
+/// Core 1.4.0 also adds the Home Assistant long-lived access token ("ha-token"), typed in Settings › Home Assistant.
+pub const NAMES: [&str; 9] = ["itad-key", "romm-username", "romm-password", "livetv-playlist", "livetv-guide", "ggdeals-key",
+    "vibepollo-username", "vibepollo-password", "ha-token"];
 
 /// Core 1.4.0: secrets Core itself makes and keeps (the LG TV's pairing key). The frontend can't set or read them;
 /// only their own module does, through `get_held` and `set_held`.
 pub const HELD: [&str; 1] = ["lgtv-key"];
-/// Core 1.4.0 the Home Assistant long-lived access token ("ha-token"), typed in Settings › Home Assistant.
-pub const NAMES: [&str; 7] = ["itad-key", "romm-username", "romm-password", "livetv-playlist", "livetv-guide", "ggdeals-key", "ha-token"];
 
 fn target(name: &str) -> Result<String, String> {
     if NAMES.contains(&name) { Ok(format!("Core/{name}")) } else { Err("Unknown secret".into()) }

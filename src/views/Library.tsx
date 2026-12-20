@@ -196,9 +196,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     // store tabs stay, with their count of 0. With nothing at all, the installed tab stays as the empty state.
     const shown = list.filter((entry) => entry.source || entry.games.length > 0 || entry.signIn.length > 0);
     return shown.length ? orderLibraryTabs(coreLibraryCollections(shown, coreStore, { games: visible, vr: coreVr }), custom || emulation ? undefined : coreTabs) : list.slice(0, 1); // Core: Steam, Favorites, VR, Complete, Installed, Other Stores, in the order Settings › Library gives
-  }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass, coreStore, rommTiles, coreVr, coreTabs]);
-    return shown.length ? coreLibraryCollections(shown, coreStore, { games: visible, vr: coreVr }) : list.slice(0, 1); // Core: Steam, Favorites, VR, Complete, Installed, Other stores
-  }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass, coreStore, rommTiles, coreVr, tabDraft]);
+  }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass, coreStore, rommTiles, coreVr, coreTabs, tabDraft]);
 
   // Each collection sorted and filtered as the player chose with X; its count follows what it shows.
   const views = useLibraryViews();

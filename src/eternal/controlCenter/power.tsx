@@ -18,10 +18,9 @@ export const CORE_POWER_ID = "shutdown";
 /** Saves settings, then sleeps. Pauses nothing else: Windows does that, and the session wakes as it was. */
 export async function sleepPc() {
   await flushSettings();
+  await import("../system/homeAssistant").then(({ haGoingToSleep }) => haGoingToSleep()).catch(() => {}); // 1.4.0: Home Assistant hears it first
   await coreBeforeSleep(); // 1.4.0: the sleep animation, then the LG TV turns off (src/eternal/motion)
   try { await core("power_sleep"); } finally { coreAfterSleep(); }
-  await import("../system/homeAssistant").then(({ haGoingToSleep }) => haGoingToSleep()).catch(() => {}); // 1.4.0: Home Assistant hears it first
-  await core("power_sleep");
 }
 
 /**

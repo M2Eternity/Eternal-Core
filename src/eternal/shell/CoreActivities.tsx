@@ -426,6 +426,7 @@ export function CoreActivities({ active }: { active: boolean }) {
   // One hint per button (T13Hold): a held button's words open out into what the hold does.
   const hints: Hint[] = [];
   if (selectedActivity?.resume) hints.push(["a", "Resume"]);
+  else if (selected?.kind === "notice" && coreNoticeAction(selected.notice)) hints.push(["a", coreNoticeAction(selected.notice)!]); // store: "Install" on New in your library
   else if (selectedActivity || (selected?.kind === "update" && gameById(selected.game.id))
     || (selected?.kind === "notice" && opensNotice(selected.notice))) hints.push(["a", "Open"]);
   if (actionable.length || done === "y") {
@@ -435,14 +436,6 @@ export function CoreActivities({ active }: { active: boolean }) {
   else if (selected?.kind === "notice" || clearable.length || done === "x") {
     hints.push(["x", done === "x" ? "All cleared" : hold.holding ? "Hold to clear all" : "Clear"]);
   }
-  else if (selectedActivity) hints.push(["a", "Open"]);
-  else if (selected?.kind === "update" && selected.game.actionable) hints.push(["a", "Update"]);
-  else if (selected?.kind === "notice" && coreNoticeAction(selected.notice)) hints.push(["a", coreNoticeAction(selected.notice)!]);
-  else if (selected?.kind === "notice" && opensNotice(selected.notice)) hints.push(["a", "Open"]);
-  if (canCancel) hints.push(["x", "Cancel activity"]);
-  else if (selected?.kind === "notice") hints.push(["x", "Clear"]);
-  if (clearable.length) hints.push(["x", "Hold to clear all"]);
-  if (actionable.length) hints.push(["y", "Update all"]);
   hints.push(["b", "Close"]);
   useHints(hints, priority, opened && active && !confirmation);
 
