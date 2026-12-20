@@ -442,3 +442,11 @@ Added in 1.4.0 (motion: boot, sleep, screensaver, Warp, switcher, Canon Events, 
   deadline and `crate::eternal::warp::prompt_up(&left)` in the wait loop (Warp's close skips "are you sure").
 - `src-tauri/Cargo.toml` and `Cargo.lock`: `native-tls` (already in the tree through tokio-tungstenite) as a direct
   Windows dependency, for the LG TV's pinned TLS websocket (src-tauri/src/eternal/lgtv.rs).
+
+Added in 2.0.0 (store slice: Buy, Live TV, Club):
+
+- `src-tauri/src/launcher.rs`: two hooks in `app_return::observe`. Where the foreground window is looked up, a last
+  `.or_else(...)` with `crate::eternal::edge_family::adopt(...)` takes in a new top-level window of the tracked
+  Edge's own process; and before `return_to_aster` when the tracked window is gone,
+  `crate::eternal::edge_family::survivor(...)` hands the pad back to another window of that Edge if one is up
+  (src-tauri/src/eternal/edge_family.rs).

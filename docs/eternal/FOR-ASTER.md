@@ -205,3 +205,13 @@ How to keep this list:
 - **Fix:** refuse the save while settings are unloaded; let only the main window save settings; refuse a save that drops
   most of what was there; keep `user.json.prev` and dated copies; move retired media to a 7-day bin.
 - **Commit:** Core 2.0.0 (settings-reset fix).
+
+## 16. A website app's second window loses the controller and the way back
+- **What:** `app_return::observe` (src-tauri/src/launcher.rs) only accepts the first window of a site opened in Edge
+  (`Presented::owns_window` wants the tracked window or one it owns). When the site opens a sign-in or checkout in a
+  new top-level window of the same Edge process, the pad stops driving it and the hand-off is dropped as a "switch
+  away", so closing that window doesn't bring Aster back.
+- **Fix:** for browser hand-offs, take in a new top-level window of the tracked Edge's own process (same pid, same
+  process birth when known) and remember the earlier one; when the tracked window closes, move back to a remembered
+  window that is still up before returning to Aster.
+- **Commit:** Core 2.0.0 (build/2.0-store, src-tauri/src/eternal/edge_family.rs).
