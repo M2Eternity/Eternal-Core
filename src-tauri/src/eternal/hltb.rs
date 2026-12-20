@@ -171,7 +171,7 @@ fn hours(seconds: Option<&Value>) -> f64 {
 
 /// The row for this game: the Steam app id first, then the exact name or an alias, then the closest name
 /// (no further than a third of the name's length).
-fn pick_row<'a>(rows: &'a [Value], name: &str, app_id: Option<u32>) -> Option<&'a Value> {
+pub(crate) fn pick_row<'a>(rows: &'a [Value], name: &str, app_id: Option<u32>) -> Option<&'a Value> {
     if let Some(id) = app_id {
         if let Some(row) = rows.iter().find(|row| row.get("profile_steam").and_then(Value::as_u64) == Some(u64::from(id))) { return Some(row); }
     }
@@ -190,7 +190,7 @@ fn pick_row<'a>(rows: &'a [Value], name: &str, app_id: Option<u32>) -> Option<&'
     (best.0 <= 2.max(want.chars().count() / 3)).then_some(best.1)
 }
 
-fn times_from_row(row: &Value) -> Option<HltbTimes> {
+pub(crate) fn times_from_row(row: &Value) -> Option<HltbTimes> {
     let times = HltbTimes {
         main: hours(row.get("comp_main")),
         extras: hours(row.get("comp_plus")),
@@ -283,7 +283,7 @@ async fn search(state: &mut State, path: &str, terms: &[String]) -> Result<Vec<V
 
 /// Shorter names to try when the full one finds nothing: the part before a subtitle, and the name
 /// without edition words ("Game of the Year Edition", "Definitive Edition", "Remastered").
-fn fallback_names(name: &str) -> Vec<String> {
+pub(crate) fn fallback_names(name: &str) -> Vec<String> {
     let mut out = Vec::new();
     let lower = name.to_lowercase();
     for noise in [" game of the year edition", " goty edition", " definitive edition", " complete edition", " deluxe edition",
@@ -302,6 +302,13 @@ fn fallback_names(name: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Core 1.4.0: the search page (hltb_page.rs) answered where this call couldn't: leave the call alone for a while.
+pub async fn rest(duration: Duration) {
+    let mut state = STATE.lock().await;
+    state.paused_until = Some(Instant::now() + duration);
+    state.path = None;
 }
 
 /// Times for a game: `Ok(None)` when HowLongToBeat has none for it, `Err` when the site can't be read

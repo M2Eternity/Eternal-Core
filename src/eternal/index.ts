@@ -43,3 +43,9 @@ watchMotion();
 // Core 1.4.0: the performance overlay over games follows Select's pin, its level and look (perf/state.ts).
 import { watchPerfOverlay } from "./perf/state";
 if (!new URLSearchParams(location.search).get("overlay")) watchPerfOverlay();
+// Core 1.4.0, the game page: HDR per game, and the box art region the library scan reads (src/eternal/game).
+import { watchGameHdr } from "./game/hdr";
+import { syncBoxArtRegion } from "./game/settingsRows";
+watchGameHdr();
+let boxArtRegionSent = false;
+useStore.subscribe((state) => { if (!boxArtRegionSent && state.settings) { boxArtRegionSent = true; syncBoxArtRegion(); } });

@@ -58,8 +58,11 @@ pub(crate) async fn game_launch_options_available(app: AppHandle, id: String) ->
 pub(crate) fn configured(app: &AppHandle, game: &Game) -> Result<Vec<OsString>, String> {
     let state = app.state::<AppState>();
     let value = configured_text(&state.user.lock().unwrap().settings, &game.id).to_owned();
-    if value.trim().is_empty() || !supported(&state, game) { return Ok(Vec::new()); }
-    parse(&value)
+    if !supported(&state, game) { return Ok(Vec::new()); }
+    let mut args = if value.trim().is_empty() { Vec::new() } else { parse(&value)? };
+    // Core: a launcher that is only a menu is skipped where Core knows its switch (eternal/launch_skip.rs).
+    args.extend(crate::eternal::launch_skip::extra(&state.user.lock().unwrap().settings, game, &args));
+    Ok(args)
 }
 
 pub(crate) fn configured_text<'a>(settings: &'a crate::store::Settings, id: &str) -> &'a str {

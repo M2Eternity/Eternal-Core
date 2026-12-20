@@ -12,6 +12,7 @@ import { coreDeviceRows } from "./devices/controllers";
 import { libraryTabsLabel } from "./libraryTabs";
 
 import { withMotionRows } from "./motion/settingsRows";
+import { gameEmulationRows, gameLibraryRows } from "./game/settingsRows";
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -149,6 +150,8 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     value: libraryTabsLabel(eternalSettings() as never) || undefined, run: () => setFlow("core:library-tabs") }] satisfies CoreRow[] as unknown as R[])];
 
   out = withMotionRows(category, out); // 1.4.0: screensaver, Warp, Canon Events, LG TV, sleep, launchers (motion/settingsRows.ts)
+  if (category === "emulation") out = [...out, ...(gameEmulationRows() as unknown as R[])]; // 1.4.0: box art, save before closing
+  if (category === "library") out = [...out, ...(gameLibraryRows() as unknown as R[])]; // 1.4.0: skip launchers
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");

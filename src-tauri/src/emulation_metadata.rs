@@ -747,7 +747,7 @@ pub(crate) fn enrich(
             .or_else(|| automatic_match(&results, console, keys));
         if let Some(details) = details {
             let mut details = details.clone();
-            if let Some(region) = game.region() { details.prefer_region(region); }
+            details.prefer_region(&crate::eternal::boxart::preferred_region(game.region())); // Core: one box art region for every file (eternal/boxart.rs)
             if offline {
                 details.covers.clear();
                 details.backgrounds.clear();

@@ -5,6 +5,7 @@ import { useRommInstall } from "../eternal/romm/rommLibrary";
 import { isTool } from "../eternal/utilities"; // Core: one rule for tools
 import { isRommServerGame } from "../eternal/romm/rommLibrary";
 import { useCoreMarks } from "../eternal/shell/marks";
+import { useCoreBoxArt } from "../eternal/game/boxArt"; // Core: box art option 2
 import { memo, useRef, useState } from "react";
 import { isGame, isPassTitle, useStore } from "../store";
 import { t } from "../i18n";
@@ -154,8 +155,9 @@ export const Cover = memo(function Cover({
   const known = square ? false : knownGogPortrait(game);
   const gogPortrait = known || undefined;
   const awaitingPortrait = known === undefined && gogLookup;
-  const art = awaitingPortrait ? [] : emulation ? [...emulationCoverSources(game, square), ...((search || alwaysSquare) && square ? emulationCoverSources(game, false) : [])]
-    : pcCoverSources(game, square, gogPortrait);
+  const coreBox = useCoreBoxArt(game, emulation && !square && !search); // Core: its banner over clean art (src/eternal/game/boxArt.tsx)
+  const art = coreBox.sources(awaitingPortrait ? [] : emulation ? [...emulationCoverSources(game, square), ...((search || alwaysSquare) && square ? emulationCoverSources(game, false) : [])]
+    : pcCoverSources(game, square, gogPortrait));
   const showStore = useStore((s) => storeMark && game.source !== "custom" && s.settings?.aster?.showCoverStore !== false);
   const showFavorite = useStore((s) => game.favorite && s.settings?.aster?.showCoverFavorite !== false);
   // A Game Pass title the player hasn't bought says "Game Pass" in its store badge (part of the store icons:
@@ -179,7 +181,8 @@ export const Cover = memo(function Cover({
     <div className={`cover ${square ? "game-cover-square" : ""} ${isGame(game) ? "game-cover" : ""} ${focused ? "is-focused" : ""} ${game.installed || storeArtwork ? "" : "is-uninstalled"}${coreRunLine ? " core-is-running" : ""}${coreInstall ? " core-install" : ""} ${className}`} onClick={onClick && (() => onClick(game))} data-id={game.id}
       data-ui-click={onClick ? "" : undefined} data-ui-context={onOptions ? "" : undefined}
       data-core-family={useCoreFamily(game, storeArtwork, isGame(game))} /* Core: platform focus edge (src/eternal/family) */
-      style={!square && aspect ? { "--cover-aspect": aspect } as React.CSSProperties : undefined}
+      data-core-boxart={coreBox.mode}
+      style={!square && aspect ? { "--cover-aspect": aspect, ...coreBox.style } as React.CSSProperties : coreBox.style as React.CSSProperties | undefined}
       onContextMenu={onOptions && ((event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -191,6 +194,7 @@ export const Cover = memo(function Cover({
               aspect={square ? 1 : aspect ?? 2 / 3} emulation={emulation} />
           : <Img srcs={art} className="cover-img" lazy={lazy} cacheLocalCover tilePreview edge={edge} showLoading
               fallback={<CoverPlaceholder game={game} />} />}
+        {coreBox.banner}
         <div className="cover-gloss" />
         <span className="core-family-edge" aria-hidden="true" />{/* Core: Mastery edge (src/eternal/family) */}
         <div className="cover-shine" />

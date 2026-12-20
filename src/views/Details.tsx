@@ -1,4 +1,5 @@
-import { HltbStats } from "../eternal/home";
+import { CoreAchievementsStat, TimeToBeatDetails, TimeToBeatStat, coreGameActions, timeToBeat, useHltb } from "../eternal/game/gamePage"; // Core: the game page (src/eternal/game)
+import { useCompletedOn } from "../eternal/game/complete";
 import { coreStoreActions, StorePriceCard, useStorePage } from "../eternal/storefront/details";
 import { isEmulatedGame } from "./libraryView";
 import { rommPageActions, useRommInstall } from "../eternal/romm/rommLibrary";
@@ -22,7 +23,7 @@ import { isUninstalledGog, useGogCover } from "../gogCover";
 import { Img } from "../components/Img";
 import { achievementSource } from "../achievementLinks";
 import { canStopLauncherWait, externalInstall, openInstallClient } from "../storeInstall";
-import { AchievementsStat, InstallStat, Stat } from "../components/Stat";
+import { InstallStat, Stat } from "../components/Stat";
 import { AchievementList, TROPHY } from "../components/AchievementList";
 import { mergeGameMetadata } from "../components/GameMetadataEditor";
 import { useDetailsThemeCover } from "../components/GameTheme";
@@ -270,7 +271,8 @@ function actionsFor(game: Game, running: boolean, install: InstallProgress | und
       busy: install.state === "canceling", icon: null, run: () => askCancel(game) };
     if (game.source === "steam") {
       const waiting = install.state === "client";
-      return [bar, { id: "steam", label: t(waiting ? "Open Steam installation" : "Manage in Steam"), icon: OPEN_ICON,
+      // Core 1.4.0: Cancel takes it out of Steam's queue (src/eternal/devices/steamInstall.ts).
+      return [bar, ...(install.update ? [] : [cancel]), { id: "steam", label: t(waiting ? "Open Steam installation" : "Manage in Steam"), icon: OPEN_ICON,
         run: () => void (waiting ? openInstallClient(game.id) : api.openSteamDownloads()).catch((e) => toast(errorText(e), "warn")) },
       ];
     }
@@ -549,6 +551,9 @@ export function Details() {
   };
   const rommInstall = useRommInstall(game?.id); // Core: RomM download progress on the button
   useStorePage(game); // Core: a store game's prices and DLC (src/eternal/storefront/details.tsx)
+  const coreHltb = useHltb(game && !isCatalog(game) ? game : null); // Core: time to beat (src/eternal/game/gamePage.tsx)
+  const coreBeat = game && !isStoreItem(game) ? timeToBeat(game, coreHltb) : null;
+  const coreCompleted = useCompletedOn(game?.id);
   const actions = game ? actionsFor(game, running.some((r) => r.id === game.id), install ?? rommInstall, offAccount, storeGame, () => setPickingEdition(true), beginInstall, hasAchievements ? () => setAchievements(true) : null, installOrigin)
     .filter(({ id }) => !failedEmulator || id !== "play") : [];
   // A running game closes from its own page; uninstalling waits until it's closed.
@@ -600,6 +605,7 @@ export function Details() {
     const editions = actions.findIndex((action) => action.id === "editions");
     const options = actions.findIndex((action) => action.id === "options");
     if (editions >= 0 && editions < options) actions.splice(options, 0, ...actions.splice(editions, 1));
+    coreGameActions(game, actions, coreCompleted, isEmulatedGame(game), !isStoreItem(game) && !isCatalog(game)); // Core: Forge, Mark as complete, ROM Uninstall in Options
   }
   // The focus follows the action, not its place: when the game starts or stops, the list changes («Close
   // game» comes and goes) and the same place could hold «Uninstall». An action that disappears hands the
@@ -931,17 +937,17 @@ export function Details() {
           {info?.userScore != null ? <Stat value={String(info.userScore)} label={t("User score")} /> : null}
         </motion.div>}
         {/* Only stats with a value: a game never played or not on this PC has none to show as a dash. */}
-        {!isCatalog(game) && !isStoreItem(game) && !install && (played > 0 || lastSession || (hasAchievements && game.achievements) || info?.metacritic != null || info?.userScore != null || (game.installed && !!game.sizeBytes && !isEmulatedGame(game)) || (isEmulatedGame(game) && !!releaseYear)) && <motion.div ref={statsRow} className="hero-stats" {...(sharing ? still : enter(0.16))}>
-          {played > 0 && <Stat value={playedTime(played)} label={t("Played")} />}
+        {!isCatalog(game) && !isStoreItem(game) && !install && (played > 0 || !!coreBeat || lastSession || (hasAchievements && game.achievements) || info?.metacritic != null || info?.userScore != null || (game.installed && !!game.sizeBytes && !isEmulatedGame(game)) || (isEmulatedGame(game) && !!releaseYear)) && <motion.div ref={statsRow} className="hero-stats" {...(sharing ? still : enter(0.16))}>
+          {played > 0 && !coreBeat && <Stat value={playedTime(played)} label={t("Played")} />}
           {lastSession && <Stat value={lastSession} label={t("Last played")} />}
-          {hasAchievements && game.achievements && <AchievementsStat a={game.achievements} onOpen={() => setAchievements(true)} />}
+          {coreBeat && <TimeToBeatStat beat={coreBeat} />}{/* Core: "12/32 Hours" beside the achievements */}
+          {hasAchievements && game.achievements && <CoreAchievementsStat a={game.achievements} onOpen={() => setAchievements(true)} />}
           {info?.metacritic != null ? <Stat value={String(info.metacritic)} label={t("Critic score")} /> : null}
           {info?.userScore != null ? <Stat value={String(info.userScore)} label={t("User score")} /> : null}
           {game.installed && !!game.sizeBytes && !isEmulatedGame(game) && <Stat value={size(game.sizeBytes)} label={t("On disk")} />}
           {/* Andrea, 10 Dec: an emulated game shows its year of release instead of its size, a figure it always has. */}
           {isEmulatedGame(game) && releaseYear && <Stat value={releaseYear} label={t("Release year")} />}
         </motion.div>}
-        {!install && <HltbStats game={game} />}{/* Core: HowLongToBeat (src/eternal/home.tsx) */}
         {isStoreItem(game) && game.source === "steam" && <StorePriceCard game={game} />}{/* Core: every price (src/eternal/storefront/details.tsx) */}
         {(install || (isCatalog(game) && game.sizeBytes)) && <motion.div className="hero-stats" {...(sharing ? still : enter(0.16))}>
           {install ? <InstallStat install={install} total={game.sizeBytes} /> : <Stat value={size(game.sizeBytes)} label={t("Download size")} />}
@@ -995,6 +1001,7 @@ export function Details() {
             {info?.releaseDate && <span>{info.releaseDate}</span>}
           </motion.div>
         )}
+        {!install && <TimeToBeatDetails times={coreHltb} />}{/* Core: HowLongToBeat's breakdown, in Details */}
         {!!info?.features?.length && (
           <motion.div className="details-tags" {...enter(0.34)}>
             {info.features.map((f) => <span key={f}>{featureLabel(f)}</span>)}

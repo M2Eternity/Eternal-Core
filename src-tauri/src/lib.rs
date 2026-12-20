@@ -3875,6 +3875,7 @@ pub fn run() {
                     youtube_music::close_windows(window.app_handle());
                     spotify_web::close_windows(window.app_handle());
                     news_article::close_window(window.app_handle());
+                    eternal::hltb_page::close_window(window.app_handle()); // Core: HowLongToBeat's hidden page
                     if let Some(spotify) = window.try_state::<spotify_connect::SpotifyConnect>() { spotify.stop(); }
                 }
                 runtime_icon::clear();
