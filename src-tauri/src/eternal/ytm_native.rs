@@ -484,21 +484,19 @@ impl Audio {
         if loaded.as_bool() != Some(true) { return Err(FAIL); }
         let read = |app: &tauri::AppHandle| crate::eternal::ytm_page::quick(app, "pageState", json!({})).unwrap_or_default();
         let until = Instant::now() + Duration::from_secs(15);
-        let mut first = PageSnapshot::default();
-        loop {
+        let first = loop {
             let value = read(app);
             let ours = value["id"].as_str() == Some(id);
             if ours && (value["state"].as_i64() == Some(1) || value["time"].as_f64().unwrap_or(0.) > offset + 0.05) {
-                first = PageSnapshot { time: value["time"].as_f64().unwrap_or(offset), duration: value["duration"].as_f64().unwrap_or(0.),
+                break PageSnapshot { time: value["time"].as_f64().unwrap_or(offset), duration: value["duration"].as_f64().unwrap_or(0.),
                     title: value["title"].as_str().unwrap_or_default().to_owned(), ..Default::default() };
-                break;
             }
             if value["error"].is_string() || Instant::now() >= until {
                 crate::eternal::ytm_page::send(app, "pageControl", json!({ "action": "stop" }));
                 return Err(FAIL);
             }
             std::thread::sleep(Duration::from_millis(250));
-        }
+        };
         PAUSED.store(false, Ordering::Release);
         let snapshot = Arc::new(Mutex::new(first.clone()));
         let stop = Arc::new(AtomicBool::new(false));
