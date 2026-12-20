@@ -99,6 +99,7 @@ async fn run(app: AppHandle) {
                     history: history.clone(),
                     lossless: options.lossless.clone(), opti: options.opti.clone(),
                     fps_note: if status.ready { None } else if status.approved { Some("FPS after a restart".into()) } else { Some("FPS needs a one-time approval".into()) },
+                    scale: 1.0,
                 };
                 show(&app, hwnd, &options.level, frame);
             }
