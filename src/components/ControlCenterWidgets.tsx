@@ -46,6 +46,8 @@ import "./control-center-previews.css";
 import { CORE_WIDGET_TITLES, isCoreWidget } from "../eternal/controlCenter/ids"; // Core: Core's own widgets
 import { CoreWidgetPage, CoreWidgetPreview } from "../eternal/controlCenter/widgets"; // Core
 import { foldNotices } from "../eternal/controlCenter/notices"; // Core: repeats folded
+import { CoreMusicCard } from "../eternal/controlCenter/musicCard"; // Core
+import { CoreGameSessionPage } from "../eternal/controlCenter/nowPlaying"; // Core
 import "./discord-call-preview.css";
 
 export const WIDGET_TITLES: Record<WidgetId, string> = {
@@ -141,7 +143,8 @@ export function WidgetPageContent({ id, back, leave, device, quickPage, article,
 }) {
   if (isCoreWidget(id)) return <CoreWidgetPage id={id} back={back} leave={leave as LeaveCenter} device={device} priority={CENTER_PRIORITY + 1} />; // Core
   switch (id) {
-    case "activity": return <GameSessionPage selected={recentId} back={back} leave={leave} priority={CENTER_PRIORITY + 1} />;
+    case "activity": return <CoreGameSessionPage back={back} leave={leave as LeaveCenter} priority={CENTER_PRIORITY + 1}
+      fallback={<GameSessionPage selected={recentId} back={back} leave={leave} priority={CENTER_PRIORITY + 1} />} />; // Core: the Now playing card
     case "notifications": return <NotificationHistory back={back} priority={CENTER_PRIORITY + 1} />;
     case "discord": return <DiscordWidget back={back} leave={leave} priority={CENTER_PRIORITY + 1} />;
     case "weather": return <WeatherWidget back={back} priority={CENTER_PRIORITY + 1} />;
@@ -176,7 +179,8 @@ export function WidgetPreview({ id, active, inside, onPaged, leave, expand, open
   switch (id) {
     case "weather": return <WeatherPreview />;
     case "news": return <NewsPreview onOpen={openArticle} inside={inside} onPaged={onPaged} shown={shownHeadline} />;
-    case "music": return <ControlCenterMusic active={active} priority={CENTER_PRIORITY + 1} preview expand={expand} />;
+    case "music": return <CoreMusicCard active={active} priority={CENTER_PRIORITY + 1}>{/* Core: L2/R2 volume, Speed dial, PIP controls */}
+      <ControlCenterMusic active={active} priority={CENTER_PRIORITY + 1} preview expand={expand} /></CoreMusicCard>;
     case "activity": return <GameSessionPreview selected={recentId} select={selectRecent} open={openRecent} inside={inside} onPaged={onPaged} />;
     case "notifications": return <NotificationPreview />;
     case "discord": return <DiscordPreview active={active} leave={leave} expand={expand} />;

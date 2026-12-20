@@ -252,6 +252,7 @@ function Tile({ control, focused, editing, pinned, dashboard, onFocus, activate,
   onSliderFocus?: () => void;
   choices: ReturnType<typeof useQuickChoice>;
 }) {
+  const coreTiles = useCoreMarks(); // Core (1.4.0): every level tile shows its value beside the label
   const coreKind = coreAudioKind(control.id); // Core: the Sound and Microphone tiles
   if (coreKind && device) return <CoreAudioTile kind={coreKind} device={device} focused={focused} dashboard={dashboard} onFocus={onFocus} activate={activate} />;
   const slider = control.kind === "level" ? control : null;
@@ -268,7 +269,7 @@ function Tile({ control, focused, editing, pinned, dashboard, onFocus, activate,
       onFocus={onFocus} onClick={activate} {...trigger}>
       <AsterIcon name={control.icon} />
       <strong>{control.label}</strong>
-      {slider ? !dashboard && <output>{valueLabel}</output> : control.kind === "toggle" ?
+      {slider ? (!dashboard || coreTiles) && <output>{valueLabel}</output> : control.kind === "toggle" ?
         <span aria-hidden="true" className={`switch${control.checked ? " on" : ""}`}><span /></span>
         : dashboard && control.id === "system" ? <SystemGlance />
           : control.detail && <span className="cc-quick-detail" title={control.detail}>{control.detail}</span>}

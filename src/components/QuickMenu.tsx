@@ -35,6 +35,8 @@ import { PinnedPerformance, usePerformanceHints } from "../eternal/controlCenter
 
 import { LOSSLESS_ICON, useLosslessQuickItem } from "../eternal/lossless/lossless"; // Core: Lossless Scaling
 import { useCorePowerButton } from "../eternal/controlCenter/power"; // Core: press sleeps, hold powers off
+import { coreMarksOn } from "../eternal/shell/marks"; // Core
+import { CoreCardHeading } from "../eternal/controlCenter/heading"; // Core
 
 interface Item {
   id: string;
@@ -90,10 +92,10 @@ const widgetMove = { type: "spring", stiffness: 435, damping: 34, mass: .7 } as 
 
 function widgetPages(order: WidgetId[], enabled: WidgetId[]) {
   const pages: WidgetId[][] = [];
-  for (let start = 0; start < order.length; start += widgetsPerPage) {
-    const page = order.slice(start, start + widgetsPerPage).filter((id) => enabled.includes(id));
-    if (page.length) pages.push(page);
-  }
+  // Core (Vonn's 1.3.0 tour): hidden widgets (Discord signed out) come out before the order is cut into
+  // pages, so no page is left with a hole.
+  const shown = order.filter((id) => enabled.includes(id));
+  for (let start = 0; start < shown.length; start += widgetsPerPage) pages.push(shown.slice(start, start + widgetsPerPage));
   return pages;
 }
 
@@ -250,8 +252,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   // is alone on the next one. Keep hidden choices and the stored order intact.
   const discordSlot = fullOrder.indexOf("discord");
   const noticesSlot = fullOrder.indexOf("notifications");
-  const standIn = !available("discord") && configuredWidgets.includes("discord") && enabledWidgets.includes("notifications")
-    && discordSlot >= 0 && discordSlot < widgetsPerPage && noticesSlot >= widgetsPerPage;
+  const standIn = false && !available("discord") && configuredWidgets.includes("discord") && enabledWidgets.includes("notifications")
+    && discordSlot >= 0 && discordSlot < widgetsPerPage && noticesSlot >= widgetsPerPage; // Core: pages are cut after filtering, so no stand-in
   if (standIn) [fullOrder[discordSlot], fullOrder[noticesSlot]] = ["notifications", "discord"];
   const pages = widgetPages(draftOrder ?? fullOrder, enabledWidgets);
   const currentPage = Math.max(0, Math.min(page, pages.length - 1));
@@ -467,6 +469,11 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   useEffect(() => {
     if (inside && !paging) setInside(null);
   }, [paging, inside]);
+  // Core (Vonn's 1.3.0 tour): the right stick turns widget pages; it browses News and Your games only once A is in.
+  useRightStick((direction, repeat) => {
+    if (repeat) return;
+    choosePage(currentPage + (direction === "left" ? -1 : 1));
+  }, CENTER_PRIORITY, !guiding && centerPresent && !widget && at === "widgets" && !paging && !enteredHere && pages.length > 1);
   useRightStick((direction, repeat) => {
     if (repeat && !paging) return;
     const card = activePage()?.querySelectorAll<HTMLElement>("[data-widget]")[wi];
@@ -483,7 +490,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
       setInside({ id: focusedWidget, locked: false });
       setWidgetFocus({ id: focusedWidget, part: "control" });
     }
-  }, CENTER_PRIORITY, !guiding && centerPresent && !widget && at === "widgets" && !draftOrder && pagedFocus);
+  }, CENTER_PRIORITY, !guiding && centerPresent && !widget && at === "widgets" && !draftOrder && pagedFocus && paging); // Core: only once A is in
   // AnimatePresence can mount the dashboard only after the previous scene exits.
   // Its restored focus attaches the observer even if the earlier effect found no card.
   useEffect(() => {
@@ -651,6 +658,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
         }
         const next = nextWidget(cards, wi, a, !!draftOrder);
         if (next < 0) {
+          if ((a === "left" || a === "right") && coreMarksOn()) return "edge"; // Core: the left stick and D-pad stop at the edge; the right stick turns pages
           if (a === "left" || a === "right") {
             const visiblePage = activePage();
             const columns = visiblePage ? getComputedStyle(visiblePage).gridTemplateColumns.split(/\s+/).length : 1;
@@ -810,7 +818,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
                     if (!pagedWidget(id) && entered !== id && widgetControls(event.currentTarget).length) { setEntered(id); return; }
                     setWidget(id);
                   }}>
-                  {id !== "weather" && <header className="cc-card-heading"><h2>{t(id === "activity" ? activityTitle : WIDGET_TITLES[id])}</h2></header>}
+                  {id !== "weather" && <header className="cc-card-heading"><h2>{t(id === "activity" ? activityTitle : WIDGET_TITLES[id])}</h2>
+                    <CoreCardHeading id={id} showAll={() => openQuickPage(null)} />{/* Core: Show all ›, the notices' count */}</header>}
                   <div className="cc-widget-controls" inert={!!draftOrder}>
                     <WidgetPreview recentId={recentId} selectRecent={setRecentId}
                       openRecent={(id) => { setRecentId(id); setWidgetIndex(n); setZone("widgets"); setWidget("activity"); }} id={id} active={!draftOrder && at === "widgets" && n === wi && (id !== "discord" || (!widget && centerPresent))} leave={leave}

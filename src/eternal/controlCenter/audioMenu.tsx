@@ -19,6 +19,7 @@ import { toast } from "../../store";
 import { core } from "../coreApi";
 import { useReducedMotionSetting } from "../shell/marks";
 import { appName, useMixer, type MixerApp } from "./audio";
+import { useMusicPlayerVolume } from "../music/playerVolume";
 import { shortDeviceName } from "./audioNames";
 
 const STEP = 2;
@@ -84,11 +85,12 @@ export function CoreAudioTile({ kind, device, focused, dashboard, onFocus, activ
       onFocus={onFocus} onClick={activate}>
       <AsterIcon name={sound ? (muted ? "systemMuted" : "systemVolume") : "micInput"} />
       <strong>{label}</strong>
-      <span className="core-audio-tile-line">
-        <span className="core-audio-tile-name">{name ? shortDeviceName(name) : sound ? t("No output") : t("No microphone")}</span>
-        <output>{value}</output>
+      <output>{value}</output>
+      {/* 1.4.0 (T14ControlCenter): label and level on the first line, the device and its chevron under them */}
+      <span className="core-audio-tile-name">
+        <span>{name ? shortDeviceName(name) : sound ? t("No output") : t("No microphone")}</span>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 7 5 5 5-5" /></svg>
       </span>
-      <svg className="cc-quick-choice-caret" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 7 5 5 5-5" /></svg>
     </button>
     {level != null && <VolumeSlider className="cc-quick-slider-track" label={label} value={level} tabIndex={-1} aria-hidden
       data-aster-navigation onChange={(next) => setLevel(sound ? "volume" : "microphone", next)} />}
@@ -125,6 +127,7 @@ type Row =
   | { id: string; kind: "device"; name: string; current: boolean; run: () => void }
   | { id: string; kind: "mute"; on: boolean; run: () => void }
   | { id: string; kind: "app"; app: MixerApp; level: number }
+  | { id: string; kind: "music"; level: number }
   | { id: string; kind: "mic-app"; app: MicApp };
 
 const micAppName = (app: MicApp) => app.core ? "Core" : appName({ pids: [], name: app.name, core: false, level: 0, muted: false });
@@ -148,6 +151,7 @@ function AudioMenu({ kind, device, priority, reduced }: { kind: CoreAudioKind; d
   const { quick, audio, setLevel, selectAudio } = device;
   const soundMenu = kind === "sound";
   const mixer = useMixer(soundMenu);
+  const music = useMusicPlayerVolume(soundMenu); // 1.4.0: the player's own volume, first in the mixer
   const mic = useMicState(!soundMenu);
   const list = useRef<HTMLDivElement>(null);
   const close = () => { sound.dropdownClose(); useCoreAudioMenu.setState({ open: null }); };
@@ -161,6 +165,7 @@ function AudioMenu({ kind, device, priority, reduced }: { kind: CoreAudioKind; d
     ...endpoints.map((entry): Row => ({ id: `device:${entry.id}`, kind: "device", name: entry.name, current: entry.id === currentId,
       run: () => { if (entry.id !== currentId) selectAudio(soundMenu ? "output" : "input", entry.id); } })),
     ...(!soundMenu && mic.state?.muted != null ? [{ id: "mute", kind: "mute" as const, on: !!mic.state.muted, run: () => mic.setMuted(!mic.state?.muted) }] : []),
+    ...(soundMenu && music.level != null ? [{ id: "music", kind: "music" as const, level: music.level }] : []),
     ...(soundMenu ? (mixer.apps ?? []).map((app): Row => ({ id: `app:${app.core ? "core" : app.name}`, kind: "app", app, level: app.muted ? 0 : app.level }))
       : (mic.state?.apps ?? []).map((app): Row => ({ id: `mic:${app.core ? "core" : app.name}`, kind: "mic-app", app }))),
   ];
@@ -173,6 +178,13 @@ function AudioMenu({ kind, device, priority, reduced }: { kind: CoreAudioKind; d
   }, [focused?.id]);
 
   const adjust = (direction: -1 | 1) => {
+    if (focused?.kind === "music") {
+      const next = Math.max(0, Math.min(100, focused.level + direction * STEP));
+      if (next === focused.level) return "edge" as const;
+      sliderSound(focused.level, next);
+      music.set(next);
+      return "silent" as const;
+    }
     if (focused?.kind === "app") {
       const next = Math.max(0, Math.min(100, focused.level + direction * STEP));
       if (next === focused.level) return "edge" as const;
@@ -212,7 +224,7 @@ function AudioMenu({ kind, device, priority, reduced }: { kind: CoreAudioKind; d
   }, priority);
   const hints: Hint[] = [
     ...(focused?.kind === "device" ? [["a", focused.current ? "In use" : "Use this device"] as Hint] : focused?.kind === "mute" ? [["a", mic.state?.muted ? "Unmute" : "Mute"] as Hint] : []),
-    ["dpadx", focused?.kind === "app" ? "App volume" : soundMenu ? "Volume" : "Level"],
+    ["dpadx", focused?.kind === "music" ? "Music volume" : focused?.kind === "app" ? "App volume" : soundMenu ? "Volume" : "Level"],
     ...(!soundMenu && mic.state?.muted != null ? [["y", mic.state.muted ? "Unmute" : "Mute"] as Hint] : []),
     ["b", "Back"],
   ];
@@ -244,6 +256,12 @@ function AudioMenu({ kind, device, priority, reduced }: { kind: CoreAudioKind; d
       <span className="core-audio-option-name">{t("Mute microphone")}</span>
       <span aria-hidden="true" className={`switch${entry.on ? " on" : ""}`}><span /></span>
     </button>;
+    if (entry.kind === "music") return <div key={entry.id} {...common} className={`core-audio-mix is-music${isFocused ? " is-focused" : ""}`}>
+      <span className="core-audio-option-name">{t("Music")}</span>
+      <VolumeSlider value={entry.level} label={t("Music")} tabIndex={-1}
+        onChange={(next) => { setFocus(entry.id); music.set(next); }} />
+      <output>{entry.level}</output>
+    </div>;
     if (entry.kind === "app") return <div key={entry.id} {...common} className={`core-audio-mix${isFocused ? " is-focused" : ""}`}>
       <span className="core-audio-option-name">{appName(entry.app)}</span>
       <VolumeSlider value={entry.level} label={appName(entry.app)} tabIndex={-1}

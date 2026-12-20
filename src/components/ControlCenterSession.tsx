@@ -3,6 +3,7 @@ import { ScalingBadge } from "../eternal/lossless/lossless"; // Core: Lossless S
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { achievementSource } from "../achievementLinks";
 import { readAchievementList, type AchievementRead } from "../gameInfo";
+import { CoreTimeToBeat } from "../eternal/controlCenter/timeToBeat"; // Core
 import { newestLaunches } from "../homeGames";
 import { locale, t } from "../i18n";
 import { lastPlayed, playtime } from "../util";
@@ -50,7 +51,7 @@ function loadAchievements(id: string, source: Game["source"], key: string, allow
   return request;
 }
 
-function useSessionAchievements(game: Game, requested = false) {
+export function useSessionAchievements(game: Game, requested = false) { // Core: exported for the Now playing card (src/eternal/controlCenter/nowPlaying.tsx)
   const credentials = useStore((state) => game.source === "steam" ? state.accounts?.steam.connected : state.accounts?.xboxGamertag);
   const supported = !isCatalog(game) && !isStoreItem(game) && achievementSource(game);
   const canLoad = supported && (requested || (game.source === "steam" || game.source === "xbox" ? !!(credentials || game.achievements) : true));
@@ -103,6 +104,7 @@ function SessionPreview({ session }: { session: ActiveSession }) {
     <b>{game.name}<ScalingBadge game={game.id} />{/* Core: Lossless Scaling */}</b>
     {running.detected ? <SessionStats session={session} /> :
       <span className="cc-session-time"><span className="live-dot" />{t("Running")}</span>}
+    {running.detected && <CoreTimeToBeat game={game} />}{/* Core: "12 / 32 hours" */}
   </div>;
 }
 

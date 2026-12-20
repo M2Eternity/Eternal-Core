@@ -10,6 +10,7 @@ import { AsterIcon } from "../../components/AsterIcon";
 import type { QuickDevice } from "../../components/QuickSettingsControls";
 import { core } from "../coreApi";
 import { shortDeviceName } from "./audioNames";
+import { useMusicPlayerVolume } from "../music/playerVolume";
 import { CorePanel, type PanelRow } from "./panel";
 
 const STEP = 2;
@@ -107,6 +108,7 @@ export function SoundPage({ device, back, priority }: { device: QuickDevice; bac
   const music = settings?.aster?.interfaceMusic;
   const { quick, audio, setLevel, selectAudio } = device;
   const mixer = useMixer(true);
+  const player = useMusicPlayerVolume(true); // 1.4.0: the player's own volume, first in the mixer
   const deviceRows = (kind: "output" | "input"): PanelRow[] => (kind === "output" ? audio?.outputs : audio?.inputs ?? [])?.map((entry) => {
     const current = entry.id === (kind === "output" ? audio?.currentOutput : audio?.currentInput);
     const short = shortDeviceName(entry.name);
@@ -127,17 +129,20 @@ export function SoundPage({ device, back, priority }: { device: QuickDevice; bac
     { id: "music", kind: "toggle", label: t("Game music in menus"), checked: music?.enabled !== false,
       run: () => commit(patchAster({ interfaceMusic: { ...music, enabled: music?.enabled === false } })) },
   ];
-  const mixerRows: PanelRow[] = (mixer.apps ?? []).map((app) => {
+  const musicRows: PanelRow[] = player.level == null ? [] : [{ id: "music", kind: "level", label: t("Music"), hint: "Volume",
+    detail: player.source === "youtubeMusic" ? "YouTube Music" : t("On this PC"), value: player.level, max: 100, valueText: `${player.level}`,
+    adjust: (direction: -1 | 1) => player.set((player.level ?? 0) + direction * STEP) }];
+  const mixerRows: PanelRow[] = [...musicRows, ...(mixer.apps ?? []).map((app): PanelRow => {
     const level = app.muted ? 0 : app.level;
     return { id: `app:${app.core ? "core" : app.name}`, kind: "level", label: appName(app), hint: "Volume",
       value: level, max: 100, valueText: `${level}`,
       adjust: (direction) => mixer.set(app, Math.max(0, Math.min(100, level + direction * STEP))) };
-  });
+  })];
   return <CorePanel title={t("Audio")} back={back} priority={priority} sections={[
     { id: "devices", title: t("Output"), rows: [...deviceRows("output"),
       ...(audio?.inputs?.length ? [{ id: "mic-heading", kind: "info" as const, label: t("Microphone") }] : []), ...deviceRows("input")] },
     { id: "volume", title: t("Volume"), rows: volumeRows },
     { id: "mixer", title: t("Mixer"), rows: mixerRows,
-      note: mixer.apps === null ? t("Reading the apps playing…") : mixerRows.length ? undefined : t("No app is playing sound right now.") },
+      note: mixer.apps === null ? t("Reading the apps playing…") : mixerRows.length > musicRows.length ? undefined : t("No app is playing sound right now.") },
   ]} />;
 }
