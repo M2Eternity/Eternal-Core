@@ -1,0 +1,109 @@
+/* The Now playing card and its guide (1.4.0, T13NowPlaying). Sizes are the board's px at 1080p (1rem = 16px). */
+.core-np {
+  position: relative; display: flex; flex-direction: column; width: min(47.5rem, 100%); height: min(50rem, 100%); margin: 0 auto;
+  border-radius: 1.25rem; overflow: hidden; background: #131315; box-shadow: 0 0 0 1px rgb(244 244 241 / .10), 0 1.9rem 5rem rgb(0 0 0 / .6);
+  color: #f4f4f1;
+}
+.core-np.is-guide { width: min(58.5rem, 100%); background: #1b1b1e; }
+.core-np-banner { position: relative; flex: none; height: 21.875rem; padding: 1.5rem 1.75rem; display: flex; flex-direction: column; box-sizing: border-box; }
+.core-np-banner-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.core-np-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(19 19 21 / .1), rgb(19 19 21 / .35) 50%, #1b1b1e); }
+.core-np-banner > :not(.core-np-banner-art) { position: relative; z-index: 1; }
+.core-np-banner-top { display: flex; align-items: center; gap: .625rem; }
+.core-np-label { font-size: .8125rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: rgb(244 244 241 / .72); }
+.core-np-chip { margin-inline-start: auto; padding: .25rem .625rem; border-radius: .5rem; background: rgb(0 0 0 / .45); font-size: .8125rem; font-weight: 650; }
+.core-np-title { margin-top: auto; font-size: 2.75rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.05; }
+.core-np-session { margin-top: .75rem; display: flex; align-items: center; gap: 1.375rem; font-size: 1.0625rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.core-np-session > span:not(.core-np-live) { color: rgb(244 244 241 / .72); }
+.core-np-live { display: inline-flex; align-items: center; gap: .5625rem; }
+.core-np-live i { width: .625rem; height: .625rem; border-radius: 50%; background: #4fd58b; animation: core-np-live 1.8s ease-out infinite; }
+@keyframes core-np-live { 0% { box-shadow: 0 0 0 0 rgb(79 213 139 / .6); } 80%, 100% { box-shadow: 0 0 0 .5625rem rgb(79 213 139 / 0); } }
+.core-np-today { display: inline-flex; align-items: center; gap: .375rem; }
+.core-np-today .aster-icon { width: 1.125rem; height: 1.125rem; }
+.core-np-body { flex: 1; min-height: 0; padding: 1.5rem 1.75rem 1.75rem; display: flex; flex-direction: column; gap: 1.375rem; }
+.core-np-meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem; }
+.core-np-meter { display: grid; gap: .6rem; min-width: 0; }
+.core-np-meter-figure b { font-size: 1.75rem; font-weight: 700; }
+.core-np-meter-figure span { font-size: 1.25rem; font-weight: 500; color: rgb(244 244 241 / .72); }
+.core-np-meter-bar { display: block; height: .4375rem; border-radius: 999px; background: rgb(244 244 241 / .12); overflow: hidden; }
+.core-np-meter-bar i { display: block; height: 100%; border-radius: inherit; }
+.core-np-meter small, .core-np-quiet { font-size: .875rem; font-weight: 600; color: rgb(244 244 241 / .55); }
+.core-np-meter.is-empty { align-content: center; }
+.core-np-latest { position: relative; display: flex; align-items: center; gap: .875rem; padding: .625rem .875rem .625rem 1rem; border-radius: .875rem; background: rgb(244 244 241 / .04); overflow: hidden; }
+.core-np-latest::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: .25rem; background: #F5C451; }
+.core-np-latest-icon { flex: none; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: .6875rem; background: #1f1f23; color: #F5C451; overflow: hidden; }
+.core-np-latest-icon img { width: 100%; height: 100%; object-fit: cover; }
+.core-np-latest-copy { flex: 1; display: grid; gap: .125rem; min-width: 0; }
+.core-np-latest-copy strong, .core-np-latest-copy small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-np-latest-copy strong { font-size: 1.0625rem; font-weight: 650; }
+.core-np-latest-copy small { font-size: .875rem; font-weight: 550; color: rgb(244 244 241 / .6); }
+.core-np-rare { padding: .1875rem .5625rem; border-radius: .4375rem; background: #F5C451; color: #0b0b0c; font-size: .72rem; font-weight: 750; letter-spacing: .08em; }
+.core-np-rarity { font-size: .875rem; color: rgb(244 244 241 / .72); font-variant-numeric: tabular-nums; }
+.core-np-keys { margin-top: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.core-np-key { display: grid; grid-template-columns: 2.625rem minmax(0, 1fr); align-items: center; gap: .75rem; height: 6rem; padding: 0 1rem; border-radius: 1rem; background: rgb(244 244 241 / .06); box-sizing: border-box; }
+.core-np-key.is-primary { background: rgb(244 244 241 / .13); }
+.core-np-key-glyph { display: grid; place-items: center; width: 2.625rem; height: 2.625rem; border-radius: 50%; border: 1.5px solid rgb(244 244 241 / .4); font-size: 1.25rem; font-weight: 700; }
+.core-np-key-copy { display: grid; gap: .2rem; min-width: 0; }
+.core-np-key-copy strong { font-size: 1.1875rem; font-weight: 650; }
+.core-np-key-copy small { font-size: .906rem; font-weight: 550; color: rgb(244 244 241 / .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The guide */
+.core-np-guide-head { flex: none; display: flex; align-items: center; gap: .875rem; height: 5.75rem; padding: 0 1.75rem; box-sizing: border-box; background: #131315; }
+.core-np-guide-head .aster-icon { width: 1.6rem; height: 1.6rem; }
+.core-np-guide-head b { font-size: 1.625rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-np-guide-head span { font-size: 1.125rem; font-weight: 600; color: rgb(244 244 241 / .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-np-guide-body, .core-np-reader { flex: 1; min-height: 0; overflow: auto; padding: 1.125rem 1.75rem 1.5rem; display: flex; flex-direction: column; gap: 1.125rem; scrollbar-width: none; }
+.core-np-where { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto; align-items: center; gap: 1.125rem; padding: 1rem 1.125rem; border-radius: 1rem; background: rgb(224 49 74 / .08); box-shadow: inset 0 0 0 1px rgb(224 49 74 / .38); }
+.core-np-where-pin { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 50%; background: rgb(224 49 74 / .16); color: #FF8A9C; }
+.core-np-where-pin .aster-icon { width: 1.6rem; height: 1.6rem; }
+.core-np-where-copy { display: grid; gap: .2rem; min-width: 0; }
+.core-np-where-copy small { font-size: .8rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #FF9AAA; }
+.core-np-where-copy strong { font-size: 1.3125rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-np-where-copy span { font-size: .906rem; font-weight: 550; color: rgb(244 244 241 / .72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-np-where-buttons { display: flex; gap: .625rem; }
+.core-np-pill { position: relative; height: 3rem; padding: 0 1.125rem; border: 0; border-radius: .875rem; background: rgb(244 244 241 / .14); color: #f4f4f1; font: inherit; font-size: 1rem; font-weight: 650; white-space: nowrap; }
+.core-np-pill.is-quiet { background: rgb(244 244 241 / .08); }
+.core-np-section { display: grid; gap: .625rem; }
+.core-np-section-head { display: flex; align-items: baseline; gap: .75rem; }
+.core-np-section-head b { font-size: .8125rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: rgb(244 244 241 / .72); }
+.core-np-section-head span { font-size: .875rem; font-weight: 600; color: rgb(244 244 241 / .5); }
+.core-np-walk { display: grid; grid-template-columns: 25rem minmax(0, 1fr); gap: 1.25rem; }
+.core-np-video { display: grid; gap: .75rem; padding: 0; border: 0; border-radius: .875rem; background: none; color: inherit; font: inherit; text-align: start; position: relative; }
+.core-np-video-art { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: .875rem; overflow: hidden; background: #0a0f1a; }
+.core-np-video-art img { width: 100%; height: 100%; object-fit: cover; }
+.core-np-video-art .core-np-chip { position: absolute; left: .75rem; top: .75rem; margin: 0; background: rgb(0 0 0 / .6); }
+.core-np-video-copy { display: grid; gap: .125rem; min-width: 0; }
+.core-np-video-copy strong { font-size: 1.0625rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-np-video-copy small { font-size: .906rem; font-weight: 550; color: rgb(244 244 241 / .6); }
+.core-np-video-copy .core-np-resume { color: #f4f4f1; font-variant-numeric: tabular-nums; }
+.core-np-chapters { display: flex; flex-direction: column; gap: .125rem; min-width: 0; }
+.core-np-chapter { position: relative; display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) auto auto; align-items: center; gap: .625rem; min-height: 2.75rem; padding: 0 .75rem; border: 0; border-radius: .75rem; background: none; color: inherit; font: inherit; text-align: start; }
+.core-np-chapter strong { font-size: 1rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-np-chapter time, .core-np-chapter-n { font-size: .875rem; font-weight: 600; color: rgb(244 244 241 / .55); font-variant-numeric: tabular-nums; }
+.core-np-chapter.is-done { color: rgb(244 244 241 / .5); }
+.core-np-chapter.is-here { background: rgb(224 49 74 / .1); }
+.core-np-here { padding: .125rem .5rem; border-radius: .4rem; background: var(--eternal-crimson, #E0314A); color: #fff; font-size: .75rem; font-weight: 700; }
+.core-np-guide { position: relative; display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) auto; align-items: center; gap: .875rem; min-height: 4.25rem; padding: 0 1rem; border: 0; border-radius: .875rem; background: rgb(244 244 241 / .05); color: inherit; font: inherit; text-align: start; }
+.core-np-guide .aster-icon { width: 1.4rem; height: 1.4rem; color: rgb(244 244 241 / .72); }
+.core-np-guide-copy { display: grid; gap: .125rem; min-width: 0; }
+.core-np-guide-copy strong { font-size: 1.0625rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-np-guide-copy small { font-size: .875rem; font-weight: 550; color: rgb(244 244 241 / .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-np-rating { font-size: .9375rem; font-weight: 650; color: #F5C451; }
+/* Focus: Core's crimson ring and short white line. */
+.core-np :is(.core-np-pill, .core-np-video, .core-np-chapter, .core-np-guide).is-focused { outline: 2px solid var(--cc-highlight, #E0314A); outline-offset: 2px; }
+.core-np :is(.core-np-pill, .core-np-chapter, .core-np-guide).is-focused::after,
+.core-np .core-np-video.is-focused .core-np-video-art::after {
+  content: ""; position: absolute; left: 50%; bottom: .3rem; width: 2rem; height: 2px; margin-left: -1rem; border-radius: 999px; background: #fff;
+}
+.core-np-reader { gap: .5rem; }
+.core-np-reader h3 { margin: 1rem 0 .25rem; font-size: 1.25rem; font-weight: 700; }
+.core-np-reader p { margin: 0 0 .75rem; font-size: 1.125rem; line-height: 1.55; color: rgb(244 244 241 / .86); white-space: pre-line; max-width: 52rem; }
+
+/* "12 / 32 hours" on the running game's card */
+.core-beat-line { display: flex; align-items: center; gap: .75rem; min-width: 0; margin-top: .35rem; font-size: max(11px, .95rem); color: var(--ink-2, rgb(244 244 241 / .72)); }
+.core-beat-figure { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.core-beat-figure b { color: var(--ink, #f4f4f1); font-weight: 680; }
+.core-beat-bar { flex: 1; max-width: 9rem; height: .3rem; border-radius: 999px; background: rgb(244 244 241 / .14); overflow: hidden; }
+.core-beat-bar i { display: block; height: 100%; background: #f4f4f1; border-radius: inherit; }
+
+@media (prefers-reduced-motion: reduce) { .core-np-live i { animation: none; } }

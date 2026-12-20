@@ -45,6 +45,13 @@ pub mod power;
 // Core 1.4.0: Warp's close (no quit prompts, launchers after a game) and the LG TV.
 pub mod warp;
 pub mod lgtv;
+// Core 1.4.0: the Control Center (frame rate, the overlay over games, OptiScaler, Lossless Scaling's
+// settings, guides for the game being played).
+pub mod presentmon;
+pub mod perf_overlay;
+pub mod optiscaler;
+pub mod lossless_profile;
+pub mod guides;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -427,6 +434,77 @@ async fn lgtv_turn_on(tv: lgtv::Tv) -> lgtv::Outcome {
     tauri::async_runtime::spawn_blocking(move || lgtv::turn_on(&tv)).await.unwrap_or_default()
 }
 
+// Core 1.4.0 (the Control Center).
+
+/// Whether frame rates can be read (eternal/presentmon.rs).
+#[tauri::command]
+async fn fps_status() -> presentmon::Status { presentmon::status() }
+
+/// Fetches PresentMon and asks Windows, once, to let this account read frame times.
+#[tauri::command]
+async fn fps_setup() -> Result<presentmon::Status, String> { presentmon::setup().await }
+
+/// The frame rate of the game in front; asking keeps the capture running for a few seconds.
+#[tauri::command]
+async fn fps_reading() -> Option<presentmon::Reading> {
+    tauri::async_runtime::spawn_blocking(presentmon::reading).await.ok().flatten()
+}
+
+/// The performance overlay over games: pinned or not, its level and look (eternal/perf_overlay.rs).
+#[tauri::command]
+async fn perf_overlay_set(app: AppHandle, options: perf_overlay::Options) {
+    perf_overlay::set(&app, options);
+}
+
+#[tauri::command]
+async fn opti_state(app: AppHandle, game: String) -> optiscaler::State {
+    tauri::async_runtime::spawn_blocking(move || optiscaler::state(&app, &game)).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn opti_install(app: AppHandle, game: String) -> Result<optiscaler::State, String> {
+    optiscaler::install(&app, &game).await
+}
+
+#[tauri::command]
+async fn opti_remove(app: AppHandle, game: String) -> Result<optiscaler::State, String> {
+    tauri::async_runtime::spawn_blocking(move || optiscaler::remove(&app, &game)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn opti_configure(app: AppHandle, game: String, choice: optiscaler::Choice) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || optiscaler::configure(&app, &game, &choice)).await.map_err(|error| error.to_string())?
+}
+
+/// Saves Lossless Scaling's settings for a game as its own profile (eternal/lossless_profile.rs).
+#[tauri::command]
+async fn lossless_profile_save(app: AppHandle, game: String, name: String, choice: lossless_profile::Choice) -> Result<lossless_profile::Saved, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let exe = optiscaler::program_of(&app, &game).and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned()))
+            .ok_or("Core can't find this game's program")?;
+        lossless_profile::save(&name, &exe, &choice)
+    }).await.map_err(|error| error.to_string())?
+}
+
+/// Steam's controller layout page for a game (Steam Input), in Steam.
+#[tauri::command]
+async fn steam_input_open(appid: u32) -> Result<(), String> {
+    if appid == 0 { return Err("Not a Steam game".into()); }
+    crate::launcher::open_external(&format!("steam://controllerconfig/{appid}"))
+}
+
+#[tauri::command]
+async fn guide_videos(query: String) -> Result<Vec<guides::Video>, String> { guides::videos(&query).await }
+
+#[tauri::command]
+async fn guide_chapters(video: String) -> Result<Vec<guides::Chapter>, String> { guides::chapters(&video).await }
+
+#[tauri::command]
+async fn guide_list(appid: u32) -> Result<Vec<guides::Guide>, String> { guides::list(appid).await }
+
+#[tauri::command]
+async fn guide_read(id: String) -> Result<guides::GuideText, String> { guides::read(&id).await }
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -444,6 +522,8 @@ pub fn init() -> TauriPlugin<Wry> {
             mic_state, mic_mute, power_sleep,
             store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback,
             warp_settings, launchers_mark, launchers_after_game,
-            lgtv_discover, lgtv_pair, lgtv_status, lgtv_forget, lgtv_wake, lgtv_sleep, lgtv_switch, lgtv_turn_on])
+            lgtv_discover, lgtv_pair, lgtv_status, lgtv_forget, lgtv_wake, lgtv_sleep, lgtv_switch, lgtv_turn_on,
+            fps_status, fps_setup, fps_reading, perf_overlay_set, opti_state, opti_install, opti_remove, opti_configure,
+            lossless_profile_save, steam_input_open, guide_videos, guide_chapters, guide_list, guide_read])
         .build()
 }

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "core-perf-overlay",
+  "description": "Events for Core's performance overlay window over games",
+  "webviews": ["core-perf-overlay"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

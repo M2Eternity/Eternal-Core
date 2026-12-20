@@ -25,6 +25,9 @@ tauri_build::try_build(
                 "store_prices", "store_dlc", "store_dlc_known", "store_list", "buy_on_steam", "buy_at_shop", "steam_activate_product", "store_window_fallback",
                 "warp_settings", "launchers_mark", "launchers_after_game",
                 "lgtv_discover", "lgtv_pair", "lgtv_status", "lgtv_forget", "lgtv_wake", "lgtv_sleep", "lgtv_switch", "lgtv_turn_on",
+
+                "fps_status", "fps_setup", "fps_reading", "perf_overlay_set", "opti_state", "opti_install", "opti_remove", "opti_configure",
+                "lossless_profile_save", "steam_input_open", "guide_videos", "guide_chapters", "guide_list", "guide_read",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

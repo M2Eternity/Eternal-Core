@@ -1,0 +1,31 @@
+/* Core's performance overlay over a game (1.4.0, T13Overlay). Sizes scale with the window's screen: 1em is
+   the board's 16px at 1080p. Glass can't blur the game (the window can't see it), so it's a darker veil. */
+html.core-perf-overlay-window, html.core-perf-overlay-window body, html.core-perf-overlay-window #root {
+  margin: 0; background: transparent !important; overflow: hidden;
+}
+.core-ovl {
+  font-size: 1rem;
+  position: absolute; left: 1.5em; top: 1.5em; color: #f4f4f1; font-family: "Google Sans Flex Variable", Inter, system-ui, sans-serif;
+  font-weight: 700; font-variant-numeric: tabular-nums; box-sizing: border-box; white-space: nowrap;
+}
+.core-ovl .k { font-size: .72em; font-weight: 750; letter-spacing: .06em; }
+.core-ovl.is-glass { background: rgb(19 19 21 / .72); border: 1px solid rgb(244 244 241 / .12); border-radius: .75em; box-shadow: 0 1.25em 3em -1em rgb(0 0 0 / .7); }
+.core-ovl.is-glass .k { color: rgb(244 244 241 / .6); }
+.core-ovl.is-oled { background: #000; border: 1px solid rgb(224 49 74 / .5); border-radius: .625em; box-shadow: inset 3px 0 0 #E0314A; }
+.core-ovl.is-oled .k { color: #FF5C77; }
+.core-ovl.is-transparent { background: none; text-shadow: 0 1px 2px rgb(0 0 0 / .95), 0 0 10px rgb(0 0 0 / .7); }
+.core-ovl.is-transparent .k { color: rgb(244 244 241 / .82); }
+.core-ovl.is-fps { display: flex; align-items: baseline; gap: .4em; padding: .5em .85em; font-size: 1.25em; }
+.core-ovl.is-fps small { font-size: .55em; font-weight: 600; opacity: .75; }
+.core-ovl.is-compact { display: flex; gap: .875em; padding: .5625em .875em; font-size: 1.0625em; }
+.core-ovl.is-full { width: 23.75em; padding: 1em; }
+.core-ovl-top { display: flex; align-items: baseline; gap: .625em; }
+.core-ovl-top b { font-size: 2.5em; font-weight: 800; line-height: 1; }
+.core-ovl-low { margin-left: auto; font-size: .875em; font-weight: 650; opacity: .72; }
+.core-ovl-graph { display: block; width: 100%; height: 3.75em; margin-top: .625em; }
+.core-ovl-graph polyline { stroke: #FF5C77; stroke-width: 2; stroke-linejoin: round; }
+.core-ovl-mid { stroke: rgb(244 244 241 / .18); stroke-dasharray: 4 4; }
+.core-ovl-time { display: flex; justify-content: space-between; margin: .25em 0 .5em; font-size: .75em; font-weight: 650; opacity: .72; }
+.core-ovl-row { display: grid; grid-template-columns: 7.5em 1fr; align-items: baseline; font-size: 1em; font-weight: 650; line-height: 1.625em; }
+.core-ovl-row .k { font-size: .75em; }
+.core-ovl-rule { height: 1px; margin: .5em 0; background: rgb(244 244 241 / .14); }

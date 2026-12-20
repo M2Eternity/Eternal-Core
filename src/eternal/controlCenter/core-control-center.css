@@ -141,10 +141,64 @@
 }
 
 /* ---- Sound and Microphone (1.3.0, QuickSettings.dc.html): the two audio tiles and their menus ---- */
-.core-audio-tile .cc-quick-control > .core-audio-tile-line { display: flex; align-items: baseline; gap: .5rem; min-width: 0; }
-.core-audio-tile-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(244 244 241 / .82); font-weight: 600; }
-.core-audio-tile-line > output { flex: none; margin-inline-start: auto; font-weight: 600; }
-.cc-pinned-settings .core-audio-tile .cc-quick-control > svg.cc-quick-choice-caret { inset: max(4px, .4rem) max(6px, .6rem) auto auto; }
+/* ---- Quick settings (1.4.0, T14ControlCenter): six borderless dark-slate tiles ----
+   Label and value on the first line, the detail (device, glance) under it, the slider under that, each on
+   its own line so Sound and Microphone never run into their bars. Show all lives in the card header
+   (CoreCardHeading). Aster mode (html.core-aster-mode) keeps Aster's tiles. */
+:root:not(.core-aster-mode) .cc-pinned-settings {
+  grid-template-rows: repeat(3, minmax(0, 1fr)); gap: .625rem; padding: 0; margin-block-start: 1rem;
+}
+:root:not(.core-aster-mode) .cc-pinned-settings > .cc-quick-show-all { display: none; }
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-tile { position: relative; height: 100%; }
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-control {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; grid-auto-flow: row;
+  align-content: center; align-items: center; column-gap: .625rem; row-gap: .25rem;
+  width: 100%; height: 100%; padding: .875rem 1rem; border: 0; border-radius: .875rem; corner-shape: round;
+  background: #1d1e22; box-shadow: none; text-align: start; color: #f4f4f1;
+}
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-tile.is-level .cc-quick-control { padding-block: .875rem 1.75rem; }
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-control:is(:hover, :focus-visible, .is-focused) { background: #26272c; }
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-control > .aster-icon {
+  display: block; grid-area: 1 / 1; width: 1.25rem; height: 1.25rem; color: rgb(244 244 241 / .8);
+}
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-control > strong {
+  grid-area: 1 / 2; display: block; font-size: 1.0625rem; font-weight: 650; line-height: 1.4;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-line-clamp: unset;
+}
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-control > :is(output, .switch) {
+  grid-area: 1 / 3; justify-self: end; font-size: .9375rem; font-weight: 650; color: rgb(244 244 241 / .72); font-variant-numeric: tabular-nums;
+}
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-control > :is(.cc-quick-detail, .cc-quick-glance, .core-audio-tile-name) {
+  grid-area: 2 / 1 / 3 / -1; display: flex; align-items: center; gap: .375rem; width: auto; min-width: 0; height: 1.25rem;
+  font-size: .90625rem; font-weight: 600; color: rgb(244 244 241 / .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-glance { justify-content: flex-start; gap: .25rem; }
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-glance > span { display: inline; }
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-glance > span + span::before { content: "· "; }
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-glance b { font-weight: 600; color: inherit; }
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-control > svg.cc-quick-choice-caret {
+  position: static; grid-area: 1 / 3; width: .95rem; height: .95rem; color: rgb(244 244 241 / .55);
+}
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-pin-mark { display: none; }
+:root:not(.core-aster-mode) .cc-pinned-settings .cc-quick-slider-track.volume-slider {
+  --volume-thumb: 1rem; inset: auto 1rem .875rem; height: 1rem;
+}
+.core-audio-tile-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.core-audio-tile-name > svg { flex: none; width: .95rem; height: .95rem; }
+
+/* The card header's extras: Show all › on Quick settings, the crimson count on Notifications. */
+.core-card-heading-extra { display: inline-flex; align-items: center; gap: .75rem; min-width: 0; margin-inline-start: auto; }
+.core-card-show-all {
+  display: inline-flex; align-items: center; gap: .125rem; height: 1.875rem; padding: 0 .375rem 0 .75rem; border: 0; border-radius: .5625rem;
+  background: transparent; color: rgb(244 244 241 / .72); font: inherit; font-size: 1rem; font-weight: 650; white-space: nowrap;
+}
+.core-card-show-all svg { width: 1rem; height: 1rem; }
+.core-card-show-all:is(:focus-visible, .is-focused, :focus) { outline: 2px solid var(--cc-highlight, #E0314A); outline-offset: 1px; color: #f4f4f1; background: #26272c; }
+.core-count-pill {
+  display: inline-grid; place-items: center; min-width: 1.875rem; height: 1.75rem; padding: 0 .4375rem; border-radius: 999px; box-sizing: border-box;
+  background: var(--eternal-crimson, #E0314A); color: #fff; font-size: .9375rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.core-card-heading-when { color: rgb(244 244 241 / .55); font-size: .9375rem; font-weight: 600; }
 
 .core-audio-menu-layer { position: absolute; inset: 0; z-index: 40; }
 .core-audio-menu-scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .55); }
@@ -219,3 +273,154 @@ html:not(.core-aster-mode) .cc-widget-music .cc-music-player .cc-music-source[ar
 html:not(.core-aster-mode) .cc-widget-music .cc-music-source svg { display: none; }
 html:not(.core-aster-mode) .cc-widget-music .core-music-source-label { display: inline; }
 .cc-music-player button.cc-music-choose.core-music-signin { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+/* ---- Notifications (1.4.0, T14ControlCenter): no big bell; the count is a crimson pill in the header,
+   which leaves the card to three roomy rows. Aster mode keeps the bell. ---- */
+:root:not(.core-aster-mode) .cc-notice-bell { display: none; }
+:root:not(.core-aster-mode) .cc-notice-digest { margin-top: 1rem; }
+:root:not(.core-aster-mode) .cc-notice-latest {
+  justify-content: flex-start; gap: .625rem; padding: 0; border-top: 0; container-type: normal;
+}
+:root:not(.core-aster-mode) .cc-notice-latest li {
+  --notice-icon: 3.25rem;
+  flex: 1 1 0; max-height: 5.875rem; min-height: 0;
+  grid-template-columns: var(--notice-icon) minmax(0, 1fr) auto auto; gap: 1rem;
+  padding: 0 1.125rem; border-radius: 1rem; background: #1b1b1e; box-sizing: border-box;
+}
+:root:not(.core-aster-mode) .cc-notice-latest li > :is(b, time) { align-self: center; }
+:root:not(.core-aster-mode) .cc-notice-latest .cc-notice-icon {
+  display: grid; place-items: center; width: var(--notice-icon); height: var(--notice-icon); border-radius: .8125rem; background: #26272b;
+}
+:root:not(.core-aster-mode) .cc-notice-latest .cc-notice-icon > svg { width: 1.6rem; height: 1.6rem; }
+:root:not(.core-aster-mode) .cc-notice-latest b { font-size: 1.1875rem; font-weight: 650; line-height: 1.25; }
+:root:not(.core-aster-mode) .cc-notice-latest small { margin-top: .25rem; font-size: .9375rem; font-weight: 550; color: rgb(244 244 241 / .6); }
+:root:not(.core-aster-mode) .cc-notice-latest time { font-size: .9375rem; font-weight: 600; color: rgb(244 244 241 / .6); }
+:root:not(.core-aster-mode) .cc-notice-latest .core-notice-count { font-size: .78rem; }
+.core-count-pill { margin-inline-end: auto; }
+
+/* ---- The Music card's second page, Speed dial (1.4.0, T13Music/MusicWidget) and its page marks ---- */
+.core-music-pages {
+  position: absolute; right: .55rem; top: 50%; translate: 0 -50%; z-index: 2; display: grid; gap: .35rem; pointer-events: none;
+}
+.core-music-pages i { display: block; width: .35rem; height: .35rem; border-radius: 50%; background: rgb(244 244 241 / .28); }
+.core-music-pages i.is-on { background: #f4f4f1; height: .9rem; border-radius: 999px; }
+.core-speed-dial { flex: 1; display: flex; flex-direction: column; gap: .7rem; min-height: 0; margin-top: .6rem; padding-right: 1rem; }
+.core-speed-dial-head { display: flex; align-items: baseline; gap: .7rem; min-width: 0; }
+.core-speed-dial-head b { font-size: 1.05rem; font-weight: 680; color: #f4f4f1; }
+.core-speed-dial-head span { color: rgb(244 244 241 / .55); font-size: .9rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-speed-dial-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+.core-speed-dial-pin {
+  position: relative; display: flex; align-items: center; gap: .6rem; min-width: 0; min-height: 0; padding: .45rem; border: 0; border-radius: .75rem;
+  background: #1d1e22; color: #f4f4f1; font: inherit; text-align: start;
+}
+.core-speed-dial-pin.is-empty { background: transparent; box-shadow: inset 0 0 0 1px rgb(244 244 241 / .08); }
+.core-speed-dial-pin:is(:focus-visible, :focus) { outline: 2px solid var(--cc-highlight, #E0314A); outline-offset: 1px; background: #26272c; }
+.core-speed-dial-pin:is(:focus-visible, :focus)::after {
+  content: ""; position: absolute; left: 50%; bottom: .2rem; width: 1.6rem; height: 2px; margin-left: -.8rem; border-radius: 999px; background: #fff;
+}
+.core-speed-dial-art { flex: none; display: grid; place-items: center; height: 100%; max-height: 3.4rem; aspect-ratio: 1; border-radius: .5rem; overflow: hidden; background: #26272b; color: rgb(244 244 241 / .55); }
+.core-speed-dial-art img { width: 100%; height: 100%; object-fit: cover; }
+.core-speed-dial-art .aster-icon { width: 45%; height: 45%; }
+.core-speed-dial-copy { display: grid; gap: .1rem; min-width: 0; }
+.core-speed-dial-copy strong { font-size: .95rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-speed-dial-copy small { font-size: .8rem; font-weight: 600; color: rgb(244 244 241 / .55); }
+
+/* ---- Picture in picture's controls on the Music card (1.4.0, T13Pip) ---- */
+.core-pip-card { flex: 1; display: flex; flex-direction: column; gap: .5rem; min-height: 0; margin-top: .6rem; }
+.core-pip-head { display: flex; align-items: center; gap: .5rem; color: rgb(244 244 241 / .72); font-size: .9rem; }
+.core-pip-head .aster-icon { width: 1.2rem; height: 1.2rem; }
+.core-pip-title { font-size: 1.25rem; font-weight: 680; color: #f4f4f1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.core-pip-time { display: flex; justify-content: space-between; font-size: .9rem; font-weight: 650; font-variant-numeric: tabular-nums; color: rgb(244 244 241 / .72); margin-top: auto; }
+.core-pip-bar { display: block; height: .25rem; border-radius: 999px; background: rgb(244 244 241 / .22); overflow: hidden; }
+.core-pip-bar i { display: block; height: 100%; background: var(--eternal-crimson, #E0314A); }
+.core-pip-control {
+  display: flex; align-items: center; justify-content: center; gap: .7rem; height: 2.6rem; border: 0; border-radius: .75rem;
+  background: rgb(244 244 241 / .12); color: #f4f4f1; font: inherit; font-weight: 650;
+}
+.core-pip-control:is(:focus-visible, :focus) { outline: 2px solid var(--cc-highlight, #E0314A); outline-offset: 1px; }
+.core-pip-closing { display: inline-flex; align-items: center; gap: .4rem; color: rgb(244 244 241 / .72); font-size: .85rem; }
+.core-pip-closing .core-hold-ring { width: 1.2rem; height: 1.2rem; }
+.core-pip-hint { color: rgb(244 244 241 / .5); font-size: .85rem; font-weight: 600; }
+
+/* ---- Media (1.4.0, T14Media): the latest capture large, three more and the rest counted, Open Media ---- */
+.core-media { flex: 1; display: flex; flex-direction: column; gap: .75rem; min-height: 0; margin-top: .85rem; }
+.core-media-latest { position: relative; flex: 1 1 auto; min-height: 0; border-radius: .875rem; overflow: hidden; background: #1b1b1e; }
+.core-media-thumb { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: .75rem; background: #1b1b1e; color: rgb(244 244 241 / .5); }
+.core-media-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.core-media-thumb > .aster-icon { width: 1.6rem; height: 1.6rem; }
+.core-media-thumb.is-large { position: absolute; inset: 0; border-radius: 0; }
+.core-media-latest::after { content: ""; position: absolute; inset: auto 0 0; height: 5.6rem; background: linear-gradient(180deg, transparent, rgb(0 0 0 / .78)); pointer-events: none; }
+.core-media-caption { position: absolute; z-index: 1; left: .875rem; right: .875rem; bottom: .75rem; display: grid; gap: .125rem; min-width: 0; }
+.core-media-caption strong { font-size: 1.1875rem; font-weight: 700; color: #f4f4f1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-media-caption small { font-size: .875rem; font-weight: 600; color: rgb(244 244 241 / .72); }
+.core-media-source { position: absolute; left: .75rem; top: .75rem; padding: .2rem .55rem; border-radius: .45rem; background: rgb(0 0 0 / .55); color: #f4f4f1; font-size: .78rem; font-weight: 650; }
+.core-media-length { position: absolute; right: .4rem; bottom: .35rem; padding: .05rem .35rem; border-radius: .35rem; background: rgb(0 0 0 / .6); color: #f4f4f1; font-size: .72rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.core-media-more { flex: none; display: flex; gap: .75rem; height: 4rem; }
+.core-media-more > .core-media-thumb { flex: none; width: 6.25rem; height: 100%; }
+.core-media-rest { flex: 1; display: grid; place-items: center; border-radius: .75rem; background: #1b1b1e; color: rgb(244 244 241 / .72); font-size: .9375rem; font-weight: 650; }
+.core-media-open {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; height: 2.75rem; border: 0; border-radius: .875rem;
+  background: rgb(244 244 241 / .14); color: #f4f4f1; font: inherit; font-size: 1rem; font-weight: 650;
+}
+.core-media-open .aster-icon { width: 1.25rem; height: 1.25rem; }
+.core-media-open:is(:focus-visible, :focus) { outline: 2px solid var(--cc-highlight, #E0314A); outline-offset: 1px; }
+.core-media-new { margin-inline-end: auto; color: rgb(244 244 241 / .72); font-size: .9375rem; font-weight: 600; }
+.core-count-spacer { margin-inline-end: auto; }
+.cc-widget-media { display: flex; flex-direction: column; }
+
+/* ---- Choice rows in the opened widgets (1.4.0: OptiScaler and Lossless Scaling settings) ---- */
+.core-panel-row.is-choice { flex-wrap: wrap; row-gap: .6rem; }
+.core-panel-row.is-choice .cc-widget-row-main { flex: 1 0 100%; }
+.core-panel-chips { display: flex; flex-wrap: wrap; gap: .5rem; width: 100%; }
+.core-panel-chip {
+  display: inline-grid; gap: .1rem; min-width: 5.5rem; padding: .5rem .9rem; border-radius: .75rem; background: rgb(244 244 241 / .06);
+  color: rgb(244 244 241 / .7); font-size: .95rem; font-weight: 650; text-align: start;
+}
+.core-panel-chip small { font-size: .78rem; font-weight: 550; color: rgb(244 244 241 / .5); }
+.core-panel-chip.is-selected { background: rgb(244 244 241 / .16); color: #f4f4f1; box-shadow: inset 0 -2px 0 var(--eternal-crimson, #E0314A); }
+.core-panel-row.is-disabled { opacity: .45; }
+
+/* ---- Performance (1.4.0, T13Perf): frame rate, the overlay's level and look, the game's tools ---- */
+.core-perf.is-14 { gap: .55rem; margin-top: .35rem; }
+.core-perf.is-14 .core-perf-hero strong { font-size: 2.5rem; font-weight: 750; letter-spacing: -.02em; }
+.core-perf.is-14 .core-perf-hero strong b { font-weight: inherit; }
+.core-perf-unit { font-size: 1.125rem; font-weight: 650; color: rgb(244 244 241 / .6); letter-spacing: 0; }
+.core-perf.is-14 .core-perf-hero > span { font-size: 1rem; font-weight: 600; color: rgb(244 244 241 / .6); }
+.core-perf-looks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .875rem; }
+.core-perf-look { display: grid; gap: .375rem; min-width: 0; }
+.core-perf-look-title { font-size: .8125rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: rgb(244 244 241 / .56); }
+.core-perf-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .375rem; }
+.core-perf-chip {
+  display: grid; justify-items: center; align-content: center; gap: .3rem; height: 3.6rem; border-radius: .75rem; background: rgb(244 244 241 / .06);
+  font-size: .8rem; font-weight: 650; letter-spacing: -.02em; white-space: nowrap; color: rgb(244 244 241 / .66); overflow: hidden;
+}
+.core-perf-chip.is-on { background: rgb(244 244 241 / .16); color: #f4f4f1; }
+.core-perf-mini { position: relative; display: block; width: 3.375rem; height: 1.6rem; border-radius: .3rem; overflow: hidden;
+  background: radial-gradient(70% 90% at 15% 120%, #b9672f, #4a200c 55%, transparent 75%), linear-gradient(180deg, #070a12, #101a30); }
+.core-perf-mini i { position: absolute; left: 3px; top: 3px; border-radius: 2px; }
+.core-perf-mini.is-fps i { width: 13px; height: 7px; background: rgb(0 0 0 / .6); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .5); }
+.core-perf-mini.is-compact i { width: 34px; height: 5px; background: rgb(0 0 0 / .65); box-shadow: inset 3px 0 0 #E0314A; }
+.core-perf-mini.is-full i { width: 17px; height: 19px; background: rgb(0 0 0 / .65); box-shadow: inset 0 2px 0 #E0314A; }
+.core-perf-mini.is-glass i { width: 40px; height: 10px; border-radius: 3px; background: rgb(44 44 50 / .55); box-shadow: inset 0 0 0 1px rgb(244 244 241 / .38); }
+.core-perf-mini.is-oled i { width: 40px; height: 10px; border-radius: 3px; background: #000; box-shadow: inset 0 0 0 1px rgb(224 49 74 / .9); }
+.core-perf-mini.is-transparent i { top: 6px; width: 40px; height: 3px; border-radius: 1px; background: repeating-linear-gradient(90deg, #fff 0 7px, transparent 7px 10px); }
+.core-perf-rows { display: grid; gap: .4rem; }
+.core-perf-row {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; height: 3.1rem; padding: 0 .875rem;
+  border: 0; border-radius: .875rem; background: rgb(244 244 241 / .05); color: #f4f4f1; font: inherit; text-align: start;
+}
+.core-perf-row:disabled { opacity: .55; }
+.core-perf-row:is(:focus-visible, :focus) { outline: 2px solid var(--cc-highlight, #E0314A); outline-offset: 1px; background: rgb(244 244 241 / .1); }
+.core-perf-row:is(:focus-visible, :focus)::after { content: ""; position: absolute; left: 50%; bottom: .2rem; width: 1.8rem; height: 2px; margin-left: -.9rem; border-radius: 999px; background: #fff; }
+.core-perf-row-icon { display: grid; place-items: center; width: 1.4rem; color: rgb(244 244 241 / .8); }
+.core-perf-row-icon svg { width: 1.3rem; height: 1.3rem; }
+.core-perf-row-copy { display: grid; min-width: 0; line-height: 1.2; }
+.core-perf-row-copy strong { font-size: 1.0625rem; font-weight: 650; }
+.core-perf-row-copy small { font-size: .875rem; font-weight: 600; color: rgb(244 244 241 / .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-perf-row-state { display: inline-flex; align-items: center; gap: .375rem; font-size: .9375rem; font-weight: 650; color: rgb(244 244 241 / .6); }
+.core-perf-chevron { width: 1rem; height: 1rem; }
+.core-perf-fps-setup { justify-self: start; padding: .35rem .8rem; border: 0; border-radius: .6rem; background: rgb(224 49 74 / .14); color: #FF9AAA; font: inherit; font-size: .85rem; font-weight: 650; }
+.core-perf-fps-setup:is(:focus-visible, :focus) { outline: 2px solid var(--cc-highlight, #E0314A); outline-offset: 1px; }
+.core-perf.is-14 .core-perf-hint { margin-top: 0; }
+.core-opti-ask { margin: 0 .3rem .6rem; font-size: 1.05rem; line-height: 1.5; color: rgb(244 244 241 / .8); }
+.core-perf-heading { margin-inline-end: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

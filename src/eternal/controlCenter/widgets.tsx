@@ -15,6 +15,8 @@ import { CORE_WIDGET_TITLES, type CoreWidgetId } from "./ids";
 import { JarvisPage, JarvisPreview } from "./jarvis";
 import { PerformancePage, PerformancePreview } from "./performance";
 import { ToolsPage, ToolsPreview } from "./tools";
+import { MediaPreview, openMedia } from "./media";
+import { useEffect } from "react";
 import "./core-control-center.css";
 
 type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
@@ -23,12 +25,13 @@ export function CoreWidgetPreview({ id, active, priority, expand, leave, device 
   id: CoreWidgetId; active: boolean; priority: number; expand: () => void; leave: Leave; device: QuickDevice;
 }) {
   switch (id) {
-    case "performance": return <PerformancePreview active={active} priority={priority} />;
+    case "performance": return <PerformancePreview active={active} priority={priority} expand={expand} />;
     case "sound": return <SoundPreview device={device} active={active} priority={priority} expand={expand} />;
     case "jarvis": return <JarvisPreview leave={leave} />;
     case "tools": return <ToolsPreview leave={leave} />;
     case "club": return <ClubWidget active={active} expand={() => leave(() => openClubTab(), false)} />;
     case "achievements": return <AchievementsWidget active={active} expand={() => leave(openAchievementsPage, false)} />;
+    case "media": return <MediaPreview active={active} leave={leave} priority={priority} />;
   }
 }
 
@@ -53,5 +56,12 @@ export function CoreWidgetPage({ id, back, leave, device, priority }: {
     case "tools": return <ToolsPage back={back} leave={leave} priority={priority} />;
     case "club": return <WidgetSheet id={id} back={back} priority={priority}><ClubWidget active expand={() => leave(() => openClubTab(), false)} /></WidgetSheet>;
     case "achievements": return <WidgetSheet id={id} back={back} priority={priority}><AchievementsWidget active expand={() => leave(openAchievementsPage, false)} /></WidgetSheet>;
+    case "media": return <MediaOpener back={back} leave={leave} />;
   }
+}
+
+/** A (or Menu) on the Media card goes straight to the Media page. */
+function MediaOpener({ back, leave }: { back: () => void; leave: Leave }) {
+  useEffect(() => { openMedia(leave); back(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }

@@ -263,6 +263,21 @@ Added in 1.4.0 for the look (tools, Orbit, Activities, Library, Apps, Club), eac
 - `src/App.tsx`: `view === "club"` in the `hideArtwork` list (the Club on OLED black with the stars).
 - `src/views/Library.tsx`: `orderLibraryTabs(...)` round `coreLibraryCollections(...)` with `useLibraryTabPrefs()`
   (src/eternal/libraryTabs.tsx), and `coreEmptyLine(filter.id)` in the empty state.
+Added in 1.4.0 (the Control Center), each marked `Core:`:
+
+- `src/components/QuickMenu.tsx`: `widgetPages` filters hidden widgets before cutting pages (and the Discord stand-in
+  is off); a second `useRightStick` turns widget pages, the News/Your games one only once A is in; left/right at a
+  card's edge stop (`coreMarksOn()`) instead of turning the page; `<CoreCardHeading>` in each card's header (Show all ›
+  on Quick settings, the notices' crimson count, Media's counts, Performance's game and time).
+- `src/components/ControlCenterWidgets.tsx`: `<CoreMusicCard>` around the Music card's preview (L2/R2 volume, Speed dial,
+  picture-in-picture controls); the "activity" page goes through `<CoreGameSessionPage>` (the Now playing card) with
+  Aster's `GameSessionPage` as its fallback.
+- `src/components/ControlCenterSession.tsx`: `export` on `useSessionAchievements`; `<CoreTimeToBeat>` under the running
+  game's stats.
+- `src/components/QuickSettingsControls.tsx`: `useCoreMarks()` in `Tile` so level tiles show their value on the dashboard.
+- `src/aster.ts`: `widgetSettingsVersion` 4; a list saved at version 3 gains the 1.4.0 widgets once (`CORE_WIDGETS_1_4`).
+- `src/main.tsx`: the `overlay=core-perf` window renders `src/eternal/perf/Overlay.tsx` (the performance overlay over games).
+- `src-tauri/capabilities/core-perf-overlay.json`: event permissions for that window.
 
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.

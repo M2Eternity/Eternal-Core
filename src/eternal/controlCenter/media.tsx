@@ -1,0 +1,113 @@
+// Core's Media widget (1.4.0, T14Media, left part): the latest capture large, three more beside a count of
+// the rest, today's new ones and the totals in the header, and Open Media. A (or Open Media) opens the Media
+// page through openCoreRoute("media"); the captures come from listCaptures() (src/eternal/media/captures.ts).
+// Both belong to the Media work; nothing captured shows a calm empty card.
+import { useEffect, useState } from "react";
+import { toSrc } from "../../api";
+import { locale, t } from "../../i18n";
+import { useInput } from "../../input";
+import { toast } from "../../store";
+import { AsterIcon } from "../../components/AsterIcon";
+import { Img } from "../../components/Img";
+import { listCaptures, type Capture } from "../media/captures";
+import { openCoreRoute } from "../routes";
+
+type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
+
+let cache: { at: number; list: Capture[] } | null = null;
+const listeners = new Set<(list: Capture[]) => void>();
+async function refresh() {
+  try {
+    const list = (await listCaptures()).slice().sort((a, b) => b.at - a.at);
+    cache = { at: Date.now(), list };
+    listeners.forEach((listener) => listener(list));
+  } catch (error) { console.warn("[core] media widget", error); }
+}
+
+export function useCaptures(active: boolean) {
+  const [list, setList] = useState<Capture[] | null>(cache?.list ?? null);
+  useEffect(() => {
+    listeners.add(setList);
+    if (!cache || Date.now() - cache.at > 20_000) void refresh();
+    const timer = active ? window.setInterval(() => { if (!document.hidden) void refresh(); }, 30_000) : undefined;
+    return () => { listeners.delete(setList); window.clearInterval(timer); };
+  }, [active]);
+  return list;
+}
+
+export function mediaCounts(list: Capture[]) {
+  const today = new Date().toDateString();
+  return {
+    today: list.filter((item) => new Date(item.at).toDateString() === today).length,
+    shots: list.filter((item) => item.kind === "screenshot").length,
+    clips: list.filter((item) => item.kind === "clip").length,
+  };
+}
+
+const SOURCE: Record<string, string> = { steam: "Steam", gamebar: "Game Bar", core: "Core", emulator: "Emulator" };
+const length = (seconds?: number | null) => seconds ? `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, "0")}` : "";
+
+export function openMedia(leave: Leave) {
+  leave(() => { if (!openCoreRoute("media")) toast(t("The Media page isn't in this build"), "info"); }, false, true);
+}
+
+function when(at: number) {
+  const date = new Date(at);
+  const today = date.toDateString() === new Date().toDateString();
+  const time = new Intl.DateTimeFormat(locale(), { hour: "numeric", minute: "2-digit" }).format(date);
+  return today ? t("today, {time}", { time }) : new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric" }).format(date);
+}
+
+function Thumb({ item, large = false }: { item: Capture; large?: boolean }) {
+  const picture = item.thumb ?? (item.kind === "screenshot" ? item.path : null);
+  return <span className={`core-media-thumb${large ? " is-large" : ""}`}>
+    {picture ? <Img srcs={[toSrc(picture)]} /> : <AsterIcon name="video" />}
+    {large && <span className="core-media-source">{SOURCE[item.source] ?? item.source}</span>}
+    {item.kind === "clip" && item.durationSeconds ? <span className="core-media-length">{length(item.durationSeconds)}</span> : null}
+  </span>;
+}
+
+export function MediaPreview({ active, leave, priority }: { active: boolean; leave: Leave; priority: number }) {
+  const list = useCaptures(active);
+  // A on the card opens Media at once (the card's one button does the same for the pointer).
+  useInput((action, repeat) => {
+    if (action !== "a" || repeat) return false;
+    openMedia(leave);
+    return;
+  }, priority, active);
+  if (list === null) return <div className="cc-widget-state"><p>{t("Looking for your captures…")}</p></div>;
+  if (!list.length) return <div className="cc-widget-state core-media-empty">
+    <p>{t("Nothing captured yet")}</p>
+    <span>{t("Screenshots and clips from Steam, Game Bar, Core and your emulators land here.")}</span>
+  </div>;
+  const [latest, ...rest] = list;
+  const more = rest.slice(0, 3);
+  const left = list.length - 1 - more.length;
+  return <div className="core-media">
+    <div className="core-media-latest">
+      <Thumb item={latest} large />
+      <span className="core-media-caption">
+        <strong>{latest.game || t("Capture")}</strong>
+        <small>{t(latest.kind === "clip" ? "Clip" : "Screenshot")} · {when(latest.at)}</small>
+      </span>
+    </div>
+    {more.length > 0 && <div className="core-media-more">
+      {more.map((item) => <Thumb key={item.id} item={item} />)}
+      {left > 0 && <span className="core-media-rest">+{left}</span>}
+    </div>}
+    <button type="button" className="core-media-open" data-cc-widget-control="media:open" onClick={() => openMedia(leave)}>
+      <AsterIcon name="photo" />{t("Open Media")}
+    </button>
+  </div>;
+}
+
+/** The counts beside the card's title. */
+export function MediaHeading() {
+  const list = useCaptures(false);
+  if (!list?.length) return null;
+  const counts = mediaCounts(list);
+  return <>
+    {counts.today > 0 ? <span className="core-media-new">{t("{n} new today", { n: counts.today })}</span> : <span className="core-count-spacer" />}
+    <span className="core-card-heading-when">{[counts.shots && t("{n} shots", { n: counts.shots }), counts.clips && t("{n} clips", { n: counts.clips })].filter(Boolean).join(" · ")}</span>
+  </>;
+}

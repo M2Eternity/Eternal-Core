@@ -40,3 +40,6 @@ mountDevicesOverlay();
 // Core 1.4.0 (motion): the LG TV, Warp's close and launchers, Canon Events (src/eternal/motion).
 import { watchMotion } from "./motion";
 watchMotion();
+// Core 1.4.0: the performance overlay over games follows Select's pin, its level and look (perf/state.ts).
+import { watchPerfOverlay } from "./perf/state";
+if (!new URLSearchParams(location.search).get("overlay")) watchPerfOverlay();
