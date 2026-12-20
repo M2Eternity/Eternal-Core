@@ -1,0 +1,658 @@
+//! Core 1.4.0, the capture button (board T14MediaButton). Share on an Xbox pad, Create on a DualSense and
+//! Capture on a Switch pad: a press saves a screenshot, a hold of half a second starts a clip, and the next
+//! press stops it. It works over games too, so the button is read here in Rust from the same SDL loop that
+//! reads Home (guide.rs calls `pad` every tick); Core's own page only asks through `button` for pads it reads
+//! in the browser, and the Control Center's Capture item through `now`.
+//!
+//! Screenshots and clips come from Windows Graphics Capture (the API of the Game Bar and OBS); clips are
+//! encoded by Windows' own Media Foundation H.264 and AAC encoders through the windows-capture crate, with the
+//! game's own sound (process loopback, so Core's music and sounds stay out). Everything lands in the user's
+//! Videos › Captures, beside Game Bar's, or in a folder chosen in Settings › Controllers › Capture. A small
+//! index (core-captures.json) remembers which files are Core's and the game each came from.
+
+use serde::Serialize;
+use std::{
+    path::{Path, PathBuf},
+    sync::{atomic::{AtomicBool, AtomicU64, Ordering}, Arc, LazyLock, Mutex},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use tauri::{AppHandle, Emitter, Manager};
+
+/// The page event for every capture (main window and the overlay above games).
+pub(crate) const EVENT: &str = "core-capture";
+pub(crate) const OVERLAY: &str = "core-capture";
+const HOLD: Duration = Duration::from_millis(500);
+const LONGEST_CLIP: Duration = Duration::from_secs(30 * 60);
+const TOAST: Duration = Duration::from_millis(4600);
+
+#[derive(Clone, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureEvent {
+    /// "shot", "recording", "clip", "failed".
+    pub kind: &'static str,
+    pub path: Option<String>,
+    pub game: Option<String>,
+    /// A clip's length, whole seconds.
+    pub seconds: Option<u64>,
+    /// When the recording started (ms since 1970), for the REC pill's timer.
+    pub started_at: Option<u64>,
+    /// Core wasn't in front: the overlay above the game shows it, not the main window.
+    pub over_game: bool,
+    pub message: Option<String>,
+    /// Game Bar also listens to the Xbox pad's Share button and its captures are on (Core offers to turn them off).
+    pub game_bar_too: bool,
+}
+
+struct Config { enabled: bool, folder: Option<PathBuf>, game: Option<String> }
+static CONFIG: LazyLock<Mutex<Config>> = LazyLock::new(|| Mutex::new(Config { enabled: true, folder: None, game: None }));
+
+fn config<T>(read: impl FnOnce(&mut Config) -> T) -> T {
+    read(&mut CONFIG.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// Settings from the page: the button on or off, the folder (None: Videos › Captures), and the name of the game
+/// Core is running (the window in front is called by it when it's the game).
+pub(crate) fn configure(enabled: bool, folder: Option<String>, game: Option<String>) {
+    config(|c| {
+        c.enabled = enabled;
+        c.folder = folder.map(PathBuf::from).filter(|path| path.is_absolute());
+        c.game = game.map(|name| name.chars().take(120).collect::<String>()).filter(|name| !name.trim().is_empty());
+    });
+}
+
+// ---- The button ---------------------------------------------------------------------------------------
+
+#[derive(Default)]
+struct Button { down: bool, press: u64, stopped: bool, recorded: bool, xbox: bool }
+static BUTTON: LazyLock<Mutex<Button>> = LazyLock::new(Default::default);
+static PRESSES: AtomicU64 = AtomicU64::new(0);
+
+/// Every tick of the controller loop: whether any pad holds its capture button now, and whether one of them is
+/// an Xbox pad (whose Share Game Bar hears too).
+pub(crate) fn pad(app: &AppHandle, down: bool, xbox: bool) {
+    {
+        let button = BUTTON.lock().unwrap_or_else(|e| e.into_inner());
+        if button.down == down { return; }
+    }
+    edge(app, down, xbox);
+}
+
+/// The page's own report, for a pad it reads in the browser (rare: SDL reads nearly every pad).
+pub(crate) fn button(app: &AppHandle, down: bool) { edge(app, down, false); }
+
+fn edge(app: &AppHandle, down: bool, xbox: bool) {
+    let mut button = BUTTON.lock().unwrap_or_else(|e| e.into_inner());
+    if button.down == down { return; }
+    button.down = down;
+    if !config(|c| c.enabled) { return; }
+    if down {
+        let press = PRESSES.fetch_add(1, Ordering::Relaxed) + 1;
+        button.press = press;
+        button.xbox = xbox;
+        button.recorded = false;
+        button.stopped = recording();
+        if button.stopped {
+            let app = app.clone();
+            std::thread::spawn(move || stop_clip(&app));
+            return;
+        }
+        let app = app.clone();
+        let _ = std::thread::Builder::new().name("core-capture-hold".into()).spawn(move || {
+            std::thread::sleep(HOLD);
+            let mut button = BUTTON.lock().unwrap_or_else(|e| e.into_inner());
+            if !button.down || button.press != press { return; }
+            button.recorded = true;
+            let xbox = button.xbox;
+            drop(button);
+            start_clip(&app, xbox);
+        });
+    } else if !button.stopped && !button.recorded {
+        let (app, xbox) = (app.clone(), button.xbox);
+        std::thread::spawn(move || screenshot(&app, xbox));
+    }
+}
+
+/// The Control Center's Capture item (pads without a capture button): "shot" saves a screenshot after
+/// `delay_ms` (time for the panel to leave the screen); "clip" starts a clip, or stops the one running.
+pub(crate) fn now(app: &AppHandle, kind: &str, delay_ms: u64) -> Result<(), String> {
+    let app = app.clone();
+    let kind = kind.to_owned();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(delay_ms.min(3000)));
+        match kind.as_str() {
+            "clip" if recording() => stop_clip(&app),
+            "clip" => start_clip(&app, false),
+            _ => screenshot(&app, false),
+        }
+    });
+    Ok(())
+}
+
+// ---- Where captures go ----------------------------------------------------------------------------------
+
+#[cfg(windows)]
+pub(crate) fn videos_folder() -> Option<PathBuf> {
+    use std::{ffi::OsString, os::windows::ffi::OsStringExt};
+    use windows_sys::Win32::{System::Com::CoTaskMemFree, UI::Shell::{FOLDERID_Videos, SHGetKnownFolderPath}};
+    let mut raw = std::ptr::null_mut();
+    let ok = unsafe { SHGetKnownFolderPath(&FOLDERID_Videos, 0, std::ptr::null_mut(), &mut raw) } == 0;
+    let path = (ok && !raw.is_null()).then(|| {
+        let len = (0..).take_while(|&i| unsafe { *raw.add(i) } != 0).count();
+        PathBuf::from(OsString::from_wide(unsafe { std::slice::from_raw_parts(raw, len) }))
+    });
+    unsafe { CoTaskMemFree(raw as _) };
+    path
+}
+#[cfg(not(windows))]
+pub(crate) fn videos_folder() -> Option<PathBuf> { None }
+
+/// Game Bar's folder, where Core's own captures go too unless another folder was chosen.
+pub(crate) fn game_bar_folder() -> Option<PathBuf> { videos_folder().map(|videos| videos.join("Captures")) }
+
+pub(crate) fn folder() -> Option<PathBuf> { config(|c| c.folder.clone()).or_else(game_bar_folder) }
+
+/// "2026-12-20 21-12-03", local time, the way Game Bar names its files.
+#[cfg(windows)]
+fn stamp() -> String {
+    let mut now = unsafe { std::mem::zeroed::<windows_sys::Win32::Foundation::SYSTEMTIME>() };
+    unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut now) };
+    format!("{:04}-{:02}-{:02} {:02}-{:02}-{:02}", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond)
+}
+#[cfg(not(windows))]
+fn stamp() -> String { unix_ms().to_string() }
+
+fn unix_ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) }
+
+fn file_safe(name: &str) -> String {
+    let cleaned: String = name.chars().map(|ch| if r#"<>:"/\|?*"#.contains(ch) || ch.is_control() { ' ' } else { ch }).collect();
+    let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    let cleaned = cleaned.trim_matches('.').chars().take(80).collect::<String>();
+    if cleaned.is_empty() { "Core".to_owned() } else { cleaned }
+}
+
+fn next_path(game: &str, extension: &str) -> Result<PathBuf, String> {
+    let folder = folder().ok_or("There's no Videos folder to save into")?;
+    std::fs::create_dir_all(&folder).map_err(|_| "Couldn't open the captures folder".to_owned())?;
+    let base = format!("{} {}", file_safe(game), stamp());
+    let mut path = folder.join(format!("{base}.{extension}"));
+    let mut n = 2;
+    while path.exists() { path = folder.join(format!("{base} ({n}).{extension}")); n += 1; }
+    Ok(path)
+}
+
+// ---- The index of Core's own captures -------------------------------------------------------------------
+
+#[derive(Clone, Serialize, serde::Deserialize)]
+pub(crate) struct Indexed { pub path: String, pub game: String, pub at: u64 }
+
+fn index_file() -> PathBuf { crate::paths::get().data().join("core-captures.json") }
+static INDEX: Mutex<()> = Mutex::new(());
+
+pub(crate) fn index() -> Vec<Indexed> {
+    let _guard = INDEX.lock().unwrap_or_else(|e| e.into_inner());
+    std::fs::read(index_file()).ok().and_then(|bytes| serde_json::from_slice::<Vec<Indexed>>(&bytes).ok()).unwrap_or_default()
+}
+
+fn remember(path: &Path, game: &str) {
+    let mut list = index();
+    let _guard = INDEX.lock().unwrap_or_else(|e| e.into_inner());
+    list.retain(|entry| Path::new(&entry.path).exists());
+    list.push(Indexed { path: path.to_string_lossy().into_owned(), game: game.to_owned(), at: unix_ms() });
+    if list.len() > 20_000 { list.drain(..list.len() - 20_000); }
+    if let Ok(bytes) = serde_json::to_vec(&list) {
+        let file = index_file();
+        let temp = file.with_extension("json.tmp");
+        if std::fs::write(&temp, bytes).is_ok() { let _ = std::fs::rename(&temp, &file); }
+    }
+}
+
+// ---- What is being captured --------------------------------------------------------------------------------
+
+struct Target { game: String, over_game: bool, pid: u32, monitor: isize }
+
+#[cfg(windows)]
+fn target() -> Target {
+    use windows_sys::Win32::{Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST}, UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW}};
+    let window = unsafe { GetForegroundWindow() };
+    let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) } as isize;
+    let pid = super::procs::foreground_pid().unwrap_or(0);
+    if super::procs::core_in_front() || window.is_null() {
+        return Target { game: "Core".into(), over_game: false, pid: std::process::id(), monitor };
+    }
+    let game = if crate::launcher::foreground_is_tracked_game(window) { config(|c| c.game.clone()) } else { None }
+        .or_else(|| {
+            let mut text = [0u16; 256];
+            let len = unsafe { GetWindowTextW(window, text.as_mut_ptr(), text.len() as i32) };
+            (len > 0).then(|| String::from_utf16_lossy(&text[..len as usize]))
+        })
+        .unwrap_or_else(|| "Capture".into());
+    Target { game, over_game: true, pid, monitor }
+}
+#[cfg(not(windows))]
+fn target() -> Target { Target { game: "Core".into(), over_game: false, pid: 0, monitor: 0 } }
+
+fn allow(app: &AppHandle, path: &Path) { let _ = app.asset_protocol_scope().allow_file(path); }
+
+fn announce(app: &AppHandle, event: CaptureEvent) {
+    if event.over_game { overlay::show(app, &event); }
+    let _ = app.emit_to("main", EVENT, &event);
+    crate::log::info(&format!("capture: {}{}", event.kind, event.message.as_deref().map(|m| format!(" ({m})")).unwrap_or_default()));
+}
+
+fn failed(app: &AppHandle, over_game: bool, message: &str) {
+    announce(app, CaptureEvent { kind: "failed", over_game, message: Some(message.to_owned()), ..Default::default() });
+}
+
+// ---- Screenshots ---------------------------------------------------------------------------------------------
+
+static SHOOTING: AtomicBool = AtomicBool::new(false);
+
+fn screenshot(app: &AppHandle, xbox: bool) {
+    if SHOOTING.swap(true, Ordering::AcqRel) { return; }
+    let target = target();
+    let result = next_path(&target.game, "png").and_then(|path| win::shot(target.monitor, &path).map(|()| path));
+    SHOOTING.store(false, Ordering::Release);
+    match result {
+        Ok(path) => {
+            remember(&path, &target.game);
+            allow(app, &path);
+            announce(app, CaptureEvent { kind: "shot", path: Some(path.to_string_lossy().into_owned()), game: Some(target.game),
+                over_game: target.over_game, game_bar_too: xbox && game_bar::captures_on(), ..Default::default() });
+        }
+        Err(message) => failed(app, target.over_game, &message),
+    }
+}
+
+// ---- Clips -------------------------------------------------------------------------------------------------
+
+struct Recording {
+    session: win::Session,
+    path: PathBuf,
+    game: String,
+    started: Instant,
+    started_at: u64,
+    over_game: bool,
+}
+static RECORDING: LazyLock<Mutex<Option<Recording>>> = LazyLock::new(Default::default);
+static CLIP_SERIAL: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn recording() -> bool { RECORDING.lock().unwrap_or_else(|e| e.into_inner()).is_some() }
+
+/// The REC pill's start time, while a clip is recording.
+pub(crate) fn recording_since() -> Option<u64> { RECORDING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.started_at) }
+
+fn start_clip(app: &AppHandle, xbox: bool) {
+    let mut slot = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+    if slot.is_some() { return; }
+    let target = target();
+    let started = next_path(&target.game, "mp4")
+        .and_then(|path| win::Session::start(target.monitor, target.pid, &path).map(|session| (path, session)));
+    let (path, session) = match started {
+        Ok(started) => started,
+        Err(message) => { drop(slot); return failed(app, target.over_game, &message); }
+    };
+    let started_at = unix_ms();
+    *slot = Some(Recording { session, path, game: target.game.clone(), started: Instant::now(), started_at, over_game: target.over_game });
+    drop(slot);
+    announce(app, CaptureEvent { kind: "recording", game: Some(target.game), started_at: Some(started_at), over_game: target.over_game,
+        game_bar_too: xbox && game_bar::captures_on(), ..Default::default() });
+    // A clip ends by itself after half an hour, and the overlay follows Core in and out of the front meanwhile.
+    let serial = CLIP_SERIAL.fetch_add(1, Ordering::Relaxed) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_millis(500));
+        if CLIP_SERIAL.load(Ordering::Relaxed) != serial { break; }
+        let long = RECORDING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.started.elapsed() >= LONGEST_CLIP);
+        match long {
+            None => break,
+            Some(true) => { stop_clip(&app); break; }
+            Some(false) => overlay::follow(&app),
+        }
+    });
+}
+
+fn stop_clip(app: &AppHandle) {
+    let Some(recording) = RECORDING.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+    CLIP_SERIAL.fetch_add(1, Ordering::Relaxed);
+    let seconds = recording.started.elapsed().as_secs();
+    let over_game = !super::procs::core_in_front();
+    let finished = recording.session.finish();
+    match finished {
+        Ok(()) if recording.path.is_file() => {
+            remember(&recording.path, &recording.game);
+            allow(app, &recording.path);
+            announce(app, CaptureEvent { kind: "clip", path: Some(recording.path.to_string_lossy().into_owned()), game: Some(recording.game),
+                seconds: Some(seconds), over_game, ..Default::default() });
+        }
+        Ok(()) => failed(app, over_game, "The clip didn't save"),
+        Err(message) => failed(app, over_game || recording.over_game, &message),
+    }
+}
+
+// ---- Windows Graphics Capture, through windows-capture -------------------------------------------------------
+
+#[cfg(windows)]
+mod win {
+    use super::*;
+    use windows_capture::{
+        capture::{CaptureControl, Context, GraphicsCaptureApiHandler},
+        encoder::{AudioSettingsBuilder, ContainerSettingsBuilder, ImageFormat, VideoEncoder, VideoSettingsBuilder, VideoSettingsSubType},
+        frame::Frame,
+        graphics_capture_api::InternalCaptureControl,
+        monitor::Monitor,
+        settings::{ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings, MinimumUpdateIntervalSettings,
+            SecondaryWindowSettings, Settings},
+    };
+
+    type Failure = Box<dyn std::error::Error + Send + Sync>;
+
+    fn monitor(handle: isize) -> Monitor {
+        if handle != 0 { Monitor::from_raw_hmonitor(handle as *mut std::ffi::c_void) } else { Monitor::primary().unwrap_or(Monitor::from_raw_hmonitor(std::ptr::null_mut())) }
+    }
+
+    /// Windows 11 draws no yellow border and no cursor when asked; older builds refuse the request, so the
+    /// second try leaves both as Windows has them.
+    fn settings<F>(handle: isize, flags: F, plain: bool) -> Settings<F, Monitor> {
+        Settings::new(monitor(handle),
+            if plain { CursorCaptureSettings::Default } else { CursorCaptureSettings::WithoutCursor },
+            if plain { DrawBorderSettings::Default } else { DrawBorderSettings::WithoutBorder },
+            SecondaryWindowSettings::Default, MinimumUpdateIntervalSettings::Default, DirtyRegionSettings::Default,
+            ColorFormat::Bgra8, flags)
+    }
+
+    // -- one picture
+
+    struct Shot { path: PathBuf, done: Option<std::sync::mpsc::Sender<Result<(), String>>> }
+
+    impl GraphicsCaptureApiHandler for Shot {
+        type Flags = (PathBuf, std::sync::mpsc::Sender<Result<(), String>>);
+        type Error = Failure;
+        fn new(ctx: Context<Self::Flags>) -> Result<Self, Self::Error> {
+            Ok(Self { path: ctx.flags.0, done: Some(ctx.flags.1) })
+        }
+        fn on_frame_arrived(&mut self, frame: &mut Frame, control: InternalCaptureControl) -> Result<(), Self::Error> {
+            if let Some(done) = self.done.take() {
+                let saved = frame.save_as_image(&self.path, ImageFormat::Png).map_err(|error| format!("{error}"));
+                let _ = done.send(saved);
+            }
+            control.stop();
+            Ok(())
+        }
+    }
+
+    pub(super) fn shot(handle: isize, path: &Path) -> Result<(), String> {
+        for plain in [false, true] {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            let control = match Shot::start_free_threaded(settings(handle, (path.to_owned(), sender), plain)) {
+                Ok(control) => control,
+                Err(error) => { if plain { return Err(format!("Windows wouldn't capture the screen ({error})")); } continue; }
+            };
+            let result = receiver.recv_timeout(Duration::from_secs(4));
+            let _ = control.stop();
+            return match result {
+                Ok(Ok(())) if path.is_file() => Ok(()),
+                Ok(Ok(())) => Err("The screenshot didn't save".into()),
+                Ok(Err(error)) => Err(format!("The screenshot didn't save ({error})")),
+                Err(_) => Err("Windows gave no picture (protected content, or a game in exclusive full screen)".into()),
+            };
+        }
+        Err("Windows wouldn't capture the screen".into())
+    }
+
+    // -- a clip, with the game's own sound
+
+    /// 48 kHz, 16-bit stereo, as the encoder's default AAC settings expect.
+    const RATE: u64 = 48_000;
+    const FRAME_BYTES: usize = 4;
+
+    pub(super) struct Clip {
+        encoder: Option<VideoEncoder>,
+        sound: Arc<Mutex<Vec<u8>>>,
+        sent_frames: u64,
+        started: Option<Instant>,
+        error: Option<String>,
+    }
+
+    pub(super) struct ClipFlags { path: PathBuf, width: u32, height: u32, sound: Arc<Mutex<Vec<u8>>> }
+
+    impl GraphicsCaptureApiHandler for Clip {
+        type Flags = ClipFlags;
+        type Error = Failure;
+        fn new(ctx: Context<Self::Flags>) -> Result<Self, Self::Error> {
+            let flags = ctx.flags;
+            // H.264 plays everywhere (phones, Discord, browsers); 4K gets a little more room than 1080p.
+            let bitrate = if flags.width * flags.height > 2_100_000 { 40_000_000 } else { 16_000_000 };
+            let encoder = VideoEncoder::new(
+                VideoSettingsBuilder::new(flags.width, flags.height).sub_type(VideoSettingsSubType::H264).bitrate(bitrate).frame_rate(60),
+                AudioSettingsBuilder::new(),
+                ContainerSettingsBuilder::new(),
+                &flags.path,
+            )?;
+            Ok(Self { encoder: Some(encoder), sound: flags.sound, sent_frames: 0, started: None, error: None })
+        }
+        fn on_frame_arrived(&mut self, frame: &mut Frame, _control: InternalCaptureControl) -> Result<(), Self::Error> {
+            let Some(encoder) = self.encoder.as_mut() else { return Ok(()) };
+            if let Err(error) = encoder.send_frame(frame) { self.error.get_or_insert(format!("{error}")); return Ok(()); }
+            let started = *self.started.get_or_insert_with(Instant::now);
+            // The game's sound as it came; silence where Windows sent none, so sound and picture stay together.
+            let mut bytes = std::mem::take(&mut *self.sound.lock().unwrap_or_else(|e| e.into_inner()));
+            let have = self.sent_frames + (bytes.len() / FRAME_BYTES) as u64;
+            let due = started.elapsed().as_millis() as u64 * RATE / 1000;
+            if have + RATE / 10 < due {
+                let missing = (due - RATE / 20 - have) as usize * FRAME_BYTES;
+                bytes.splice(0..0, std::iter::repeat_n(0u8, missing));
+            }
+            if !bytes.is_empty() {
+                self.sent_frames += (bytes.len() / FRAME_BYTES) as u64;
+                if let Err(error) = encoder.send_audio_buffer(&bytes, 0) { self.error.get_or_insert(format!("{error}")); }
+            }
+            Ok(())
+        }
+    }
+
+    pub(super) struct Session {
+        control: CaptureControl<Clip, Failure>,
+        sound_stop: Arc<AtomicBool>,
+    }
+
+    impl Session {
+        pub(super) fn start(handle: isize, pid: u32, path: &Path) -> Result<Self, String> {
+            let screen = monitor(handle);
+            let (width, height) = (screen.width().unwrap_or(1920) & !1, screen.height().unwrap_or(1080) & !1);
+            let sound = Arc::new(Mutex::new(Vec::new()));
+            let sound_stop = Arc::new(AtomicBool::new(false));
+            let mut last = String::new();
+            for plain in [false, true] {
+                let flags = ClipFlags { path: path.to_owned(), width, height, sound: sound.clone() };
+                match Clip::start_free_threaded(settings(handle, flags, plain)) {
+                    Ok(control) => {
+                        let (stop, sound) = (sound_stop.clone(), sound.clone());
+                        let _ = std::thread::Builder::new().name("core-capture-sound".into())
+                            .spawn(move || if let Err(error) = listen(pid, &sound, &stop) {
+                                crate::log::info(&format!("capture: the clip has no sound ({error})"));
+                            });
+                        return Ok(Self { control, sound_stop });
+                    }
+                    Err(error) => last = format!("{error}"),
+                }
+            }
+            let _ = std::fs::remove_file(path); // only the empty file the encoder may have opened for this clip
+            Err(format!("Windows wouldn't record the screen ({last})"))
+        }
+
+        pub(super) fn finish(self) -> Result<(), String> {
+            self.sound_stop.store(true, Ordering::Release);
+            let callback = self.control.callback();
+            let stopped = self.control.stop().map_err(|error| format!("{error}"));
+            let mut clip = callback.lock();
+            let finished = clip.encoder.take().map(|encoder| encoder.finish().map_err(|error| format!("{error}"))).unwrap_or(Ok(()));
+            if let Some(error) = clip.error.take() { crate::log::info(&format!("capture: while recording: {error}")); }
+            stopped.and(finished).map_err(|error| format!("The clip didn't finish ({error})"))
+        }
+    }
+
+    /// The sound of the program in front (and the programs it started), never Core's own.
+    fn listen(pid: u32, sound: &Arc<Mutex<Vec<u8>>>, stop: &AtomicBool) -> Result<(), wasapi::WasapiError> {
+        if pid == 0 || pid == std::process::id() { return Ok(()); }
+        let initialized = wasapi::initialize_mta().is_ok();
+        let result = (|| {
+            let format = wasapi::WaveFormat::new(16, 16, wasapi::SampleType::Int, RATE as usize, 2, None);
+            let mut client = wasapi::AudioClient::new_application_loopback_client(pid, true)?;
+            client.initialize_client(&format, wasapi::Direction::Capture,
+                wasapi::StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 0 }, None)?;
+            let event = client.set_get_eventhandle()?;
+            let reader = client.get_audiocaptureclient()?;
+            let mut bytes = Vec::new();
+            client.start_stream()?;
+            while !stop.load(Ordering::Acquire) {
+                let _ = event.wait_for_event(100);
+                while let Some(frames) = reader.get_next_packet_size()?.filter(|&n| n > 0) {
+                    bytes.resize(frames as usize * FRAME_BYTES, 0);
+                    let (actual, flags) = reader.read_from_device(&mut bytes)?;
+                    if actual == 0 { break; }
+                    let chunk = &mut bytes[..actual as usize * FRAME_BYTES];
+                    if flags.flags.silent { chunk.fill(0); }
+                    let mut queue = sound.lock().unwrap_or_else(|e| e.into_inner());
+                    // At most ten seconds wait for the picture: a game whose picture stopped (a loading screen
+                    // Windows doesn't repaint) must not fill memory.
+                    if queue.len() < RATE as usize * FRAME_BYTES * 10 { queue.extend_from_slice(chunk); }
+                }
+            }
+            client.stop_stream()
+        })();
+        if initialized { wasapi::deinitialize(); }
+        result
+    }
+}
+
+#[cfg(not(windows))]
+mod win {
+    use std::path::Path;
+    pub(super) fn shot(_: isize, _: &Path) -> Result<(), String> { Err("Capture needs Windows".into()) }
+    pub(super) struct Session;
+    impl Session {
+        pub(super) fn start(_: isize, _: u32, _: &Path) -> Result<Self, String> { Err("Capture needs Windows".into()) }
+        pub(super) fn finish(self) -> Result<(), String> { Ok(()) }
+    }
+}
+
+// ---- The overlay above games: the toast and the REC pill ---------------------------------------------------------
+
+pub(crate) mod overlay {
+    use super::*;
+
+    static SHOWN: AtomicU64 = AtomicU64::new(0);
+    static LAST: LazyLock<Mutex<Option<CaptureEvent>>> = LazyLock::new(Default::default);
+
+    /// What the overlay page asks for when it has just loaded (an event may have gone before it listened).
+    pub(crate) fn state() -> Option<CaptureEvent> {
+        let last = LAST.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        match recording_since() {
+            Some(started_at) => Some(CaptureEvent { kind: "recording", started_at: Some(started_at), over_game: true, ..last.unwrap_or_default() }),
+            None => last,
+        }
+    }
+
+    pub(crate) fn show(app: &AppHandle, event: &CaptureEvent) {
+        *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(event.clone());
+        let shown = SHOWN.fetch_add(1, Ordering::Relaxed) + 1;
+        place(app, true);
+        let _ = app.emit_to(OVERLAY, EVENT, event);
+        if event.kind == "recording" { return; }
+        // The toast leaves after a few seconds; the window goes with it unless a clip is still recording.
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(TOAST);
+            if SHOWN.load(Ordering::Relaxed) != shown { return; }
+            *LAST.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            if !recording() { place(&app, false); }
+        });
+    }
+
+    /// While a clip records: the overlay shows over a game and steps aside when Core is in front (Core's own
+    /// page shows the REC pill then).
+    pub(crate) fn follow(app: &AppHandle) {
+        place(app, !super::super::procs::core_in_front());
+    }
+
+    #[cfg(windows)]
+    fn place(app: &AppHandle, visible: bool) {
+        use tauri::{WebviewUrl, WebviewWindowBuilder};
+        use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowLongPtrW, SetWindowDisplayAffinity, SetWindowLongPtrW,
+            SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, WDA_EXCLUDEFROMCAPTURE,
+            WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT};
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if !visible {
+                if let Some(hwnd) = handle.get_webview_window(OVERLAY).and_then(|window| window.hwnd().ok()) { unsafe { ShowWindow(hwnd.0, SW_HIDE) }; }
+                return;
+            }
+            let bounds = unsafe {
+                let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..MONITORINFO::default() };
+                if GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST), &mut info) == 0 { return; }
+                info.rcMonitor
+            };
+            let window = handle.get_webview_window(OVERLAY).or_else(|| {
+                let mut builder = WebviewWindowBuilder::new(&handle, OVERLAY, WebviewUrl::App("index.html?overlay=core-capture".into()))
+                    .title("Core").visible(false).focused(false).focusable(false).decorations(false)
+                    .transparent(true).resizable(false).skip_taskbar(true).shadow(false)
+                    .data_directory(crate::paths::get().main_webview().to_path_buf());
+                if let Some(args) = handle.config().app.windows.iter().find(|window| window.label == "main")
+                    .and_then(|window| window.additional_browser_args.as_deref()) {
+                    builder = builder.additional_browser_args(args);
+                }
+                builder.build().map_err(|error| crate::log::warn(&format!("capture overlay: window unavailable ({error})"))).ok()
+            });
+            let Some(window) = window else { return };
+            let _ = window.set_ignore_cursor_events(true);
+            let placed = window.hwnd().is_ok_and(|hwnd| unsafe {
+                let style = GetWindowLongPtrW(hwnd.0, GWL_EXSTYLE);
+                SetWindowLongPtrW(hwnd.0, GWL_EXSTYLE, style | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT) as isize);
+                // The REC pill and the toast never end up in a screenshot or a clip.
+                SetWindowDisplayAffinity(hwnd.0, WDA_EXCLUDEFROMCAPTURE);
+                SetWindowPos(hwnd.0, HWND_TOPMOST, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW) != 0
+            });
+            if !placed { crate::log::warn("capture overlay: could not be placed above the game"); }
+        });
+    }
+    #[cfg(not(windows))]
+    fn place(_: &AppHandle, _: bool) {}
+}
+
+// ---- Game Bar: it hears the Xbox pad's Share button too ---------------------------------------------------------
+
+pub(crate) mod game_bar {
+    const DVR: &str = r"Software\Microsoft\Windows\CurrentVersion\GameDVR";
+    const STORE: &str = r"System\GameConfigStore";
+
+    /// Game Bar's captures are on (Windows' default when the values are missing).
+    #[cfg(windows)]
+    pub(crate) fn captures_on() -> bool {
+        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+        let user = RegKey::predef(HKEY_CURRENT_USER);
+        let dvr = user.open_subkey(DVR).and_then(|key| key.get_value::<u32, _>("AppCaptureEnabled")).unwrap_or(1);
+        let store = user.open_subkey(STORE).and_then(|key| key.get_value::<u32, _>("GameDVR_Enabled")).unwrap_or(1);
+        dvr != 0 && store != 0
+    }
+    #[cfg(not(windows))]
+    pub(crate) fn captures_on() -> bool { false }
+
+    /// Turns Game Bar's captures (its screenshots and recordings, the Share button's included) off or back on,
+    /// the same two switches as Settings › Gaming › Captures. Nothing else of Game Bar changes.
+    #[cfg(windows)]
+    pub(crate) fn set_captures(on: bool) -> Result<(), String> {
+        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+        let user = RegKey::predef(HKEY_CURRENT_USER);
+        let value = u32::from(on);
+        let (dvr, _) = user.create_subkey(DVR).map_err(|_| "Couldn't change Game Bar's setting".to_owned())?;
+        dvr.set_value("AppCaptureEnabled", &value).map_err(|_| "Couldn't change Game Bar's setting".to_owned())?;
+        let (store, _) = user.create_subkey(STORE).map_err(|_| "Couldn't change Game Bar's setting".to_owned())?;
+        store.set_value("GameDVR_Enabled", &value).map_err(|_| "Couldn't change Game Bar's setting".to_owned())?;
+        crate::log::info(&format!("capture: Game Bar captures turned {}", if on { "on" } else { "off" }));
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    pub(crate) fn set_captures(_: bool) -> Result<(), String> { Err("Game Bar needs Windows".into()) }
+}

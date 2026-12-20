@@ -73,3 +73,6 @@ import { watchHomeAssistant } from "./system/homeAssistant";
 watchBackups();
 watchHealth();
 watchHomeAssistant();
+// Core 1.4.0, media: the capture button, the Media page, picture in picture (src/eternal/media/).
+import { watchMedia } from "./media";
+watchMedia();

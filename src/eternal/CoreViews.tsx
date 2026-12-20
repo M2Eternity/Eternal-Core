@@ -7,15 +7,19 @@ import { useStore } from "../store";
 import { CoreBuy } from "./storefront/BuySheet";
 import { CoreMotionLayer } from "./motion";
 import { CoreGamePages } from "./game/pages";
+import { useMediaPage, openMediaPage } from "./media/open";
+import { CaptureToast } from "./media/CaptureToast";
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
 const ClubTab = lazy(() => import("./club/ClubTab").then((module) => ({ default: module.ClubTab })));
+const MediaPage = lazy(() => import("./media/MediaPage").then((module) => ({ default: module.MediaPage })));
 const AchievementsPage = lazy(() => import("./achievements/AchievementsPage").then((module) => ({ default: module.AchievementsPage })));
 
 /** `Host` is App's own view wrapper (OnDemandView), so Core's tabs fade in and out like Aster's. */
 export function CoreViews({ view, active, Host }: { view: string; active: boolean; Host: Host }) {
   const achievements = useAchievementsPage((state) => state.open);
+  const media = useMediaPage((state) => state.open); // Core 1.4.0
   // Buy opens over a game's page too, so it doesn't wait for the tab to be in front; only menus and overlays pause it.
   const buyActive = useStore((state) => !state.overlay && !state.gameMenu);
   return <>
@@ -25,6 +29,8 @@ export function CoreViews({ view, active, Host }: { view: string; active: boolea
     <CoreMotionLayer active={active} />{/* 1.4.0: sleep, Warp's close, the screensaver, Canon Events (motion/) */}
     <Suspense fallback={null}>
       <AnimatePresence>{achievements && <AchievementsPage key="core-achievements" active={active} />}</AnimatePresence>
+      <AnimatePresence>{media && <MediaPage key="core-media" active={active && !achievements} />}</AnimatePresence>
     </Suspense>
+    <CaptureToast interactive onOpen={(path) => openMediaPage(path)} />
   </>;
 }

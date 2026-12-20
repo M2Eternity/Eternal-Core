@@ -20,6 +20,7 @@ import { SystemFlow } from "./system/SystemFlows"; // Core 1.4.0
 import { refreshBackups } from "./system/backup";
 import { checkHealth, useHealth } from "./system/health";
 import { refreshHaStatus } from "./system/homeAssistant";
+import { CaptureFolderFlow } from "./media/settingsRows";
 
 export const CORE_FLOWS = ["core:itad-key", "core:ggdeals-key", "core:romm-url", "core:romm-username", "core:romm-password", "core:club-name",
   "core:livetv-playlist", "core:livetv-guide",
@@ -48,6 +49,7 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
   }, [active, category]);
   if (flow?.startsWith("core:devices:")) return <CoreDeviceFlow flow={flow} onClose={onClose} />;
   if (flow?.startsWith("core:sys:") || flow?.startsWith("core:ha-")) return <SystemFlow flow={flow} onClose={onClose} />;
+  if (flow === "core:media:folder") return <CaptureFolderFlow onClose={onClose} />; // Core 1.4.0
   if (!flow || !(CORE_FLOWS as readonly string[]).includes(flow)) return null;
   const current = flow as CoreFlow;
   const secret = SECRET_OF[current];

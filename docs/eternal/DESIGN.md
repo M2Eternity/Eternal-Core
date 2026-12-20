@@ -56,6 +56,11 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      charcoal smoked glass with a faint wash of the cover's colour and a crimson Play/Pause; full-screen now playing
      keeps the cover, title and artist in one smoked-glass card with a waveform for progress and a lighter clock;
      search is pure black with a dark-glass box. Small PC / UP / YT badges mark where music comes from.
+   - Buttons and the footer (signed off 20 Dec, 1.4.0, T14MediaButton): every button means the same everywhere (A
+     select, B back, X or ☰ options, Y search and hold Y to talk, View + Menu picture in picture, the capture button
+     capture, Guide the Control Center), so the app's footer is a slim pill at the bottom right showing only a
+     screen's unusual actions, for about four seconds after arriving; Home, Library and the Store show none
+     (src/eternal/footer/SlimHint.tsx). Dialogs keep their own footer.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

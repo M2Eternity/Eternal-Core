@@ -7,6 +7,7 @@ import { Glyph, WindowsKeyGlyph, type Button } from "./Glyph";
 import { useRuntimeMode } from "../runtimeMode";
 import "./controller-hints.css";
 import { useStore } from "../store";
+import { CoreSlimHint, useCoreSlimFooter } from "../eternal/footer/SlimHint"; // Core 1.4.0: the slim footer
 const useViewForHints = () => useStore((state) => state.view);
 
 const navigationActions = ["left", "up", "down", "right"] as const;
@@ -210,15 +211,18 @@ export function ScopedHintBar({ items, onAction }: { items: readonly Hint[]; onA
   return <HintLine items={items} onAction={onAction} standalone />;
 }
 
-export function HintBar({ shellShortcuts = false, navigationShortcut = false, controlCenterShortcut = false, singleLine = false, reserve, tutorial }: {
+export function HintBar({ shellShortcuts = false, navigationShortcut = false, controlCenterShortcut = false, singleLine = false, reserve, tutorial, main = false }: {
   shellShortcuts?: boolean;
   navigationShortcut?: boolean;
   controlCenterShortcut?: boolean;
   singleLine?: boolean;
   reserve?: readonly (readonly Hint[])[];
   tutorial?: TutorialHints;
+  /** Core 1.4.0: the app's own footer (App.tsx), which becomes the slim hint. */
+  main?: boolean;
 }) {
   const stacks = useHintStore((s) => s.stacks);
+  const coreSlim = useCoreSlimFooter(); // Core 1.4.0
   const slot = useRef<HTMLDivElement>(null);
   // Between steps Setup releases its hints before the next page registers. Keep
   // the underlying screen out of the footer throughout that interval.
@@ -255,6 +259,8 @@ export function HintBar({ shellShortcuts = false, navigationShortcut = false, co
     lines.forEach((line) => observer.observe(line));
     return () => observer.disconnect();
   }, [singleLine, visibleKey, reserveKey, top?.previewLanguage]);
+  if (main && coreSlim && !tutorial && !inSetup) return <CoreSlimHint items={items} view={view} priority={top?.priority ?? 0}>
+    {(list) => <HintLine items={list} previewLanguage={top?.previewLanguage} />}</CoreSlimHint>; // Core 1.4.0
   const shown = items.length > 0 && <HintLine key={singleLine || controlCenterShortcut ? undefined : visibleKey} items={items}
     previewLanguage={top?.previewLanguage} standalone={!singleLine} tutorial={tutorial} />;
   if (!singleLine) return shown || null;

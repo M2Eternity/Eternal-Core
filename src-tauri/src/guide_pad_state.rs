@@ -60,6 +60,9 @@ impl PadState {
 
 impl PadIdentity {
     pub(super) fn is_virtual(&self) -> bool { self.r#virtual }
+    /// Core 1.4.0: the capture button differs by family (eternal/capture.rs).
+    pub(crate) fn playstation(&self) -> bool { self.family == "playstation" }
+    pub(crate) fn xbox(&self) -> bool { self.family == "xbox" }
 
     #[cfg(windows)]
     pub(super) fn physical_dualsense(&self) -> bool {

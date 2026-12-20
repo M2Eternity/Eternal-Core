@@ -355,6 +355,24 @@ Added in 1.4.0 (Emulation, Wii Remote, Gaming Mode), each marked `Core` or `Core
 - `src/components/QuickMenu.tsx`: `CORE_EMULATOR_ICONS` in `ICONS` and `useCoreEmulatorMenuItems` after Resume
   (src/eternal/emulation/emulators.tsx).
 - `src/components/Search.tsx`: the `"sources"` zone and `<CoreSourceResults>` under the results (My sources).
+Added in 1.4.0 (capture, Media, picture in picture, the slim footer, one search), each marked `Core:` or `Core 1.4.0`:
+
+- `src-tauri/src/guide.rs`: two calls in the controller loop, right after Home + RT/LT's volume: `capture::pad(...)`
+  (the capture button: MISC1, or Create/Back on a PlayStation pad, read over games too) and `pip::pad(...)`
+  (View + Menu, or touchpad + Options, while picture in picture is up). Both in src-tauri/src/eternal/.
+- `src-tauri/src/guide_pad_state.rs`: `playstation()` and `xbox()` on `PadIdentity`.
+- `src-tauri/Cargo.toml`: `windows-capture` (Windows Graphics Capture and Media Foundation's encoders, for
+  screenshots and clips) and the `Media_SpeechRecognition` feature of `windows` (voice in Search).
+- `src/input.ts`: MISC1 at index 18 of `SDL_BUTTONS`; `corePipChord()` when View and Menu come down together and on
+  Ctrl + Shift + P; `coreCaptureButton(...)` for a browser pad's Create; `coreActionHeld` (hold Y to talk). The
+  hooks live in src/eternal/media/inputHooks.ts, a leaf with no imports.
+- `src/main.tsx`: windows loaded as `?overlay=core-…` render src/eternal/media/overlays.tsx (the capture overlay
+  above games and the picture-in-picture window).
+- `src/components/Hints.tsx`: `main` on `HintBar` and `<CoreSlimHint>` before the footer is drawn (the slim hint,
+  src/eternal/footer/SlimHint.tsx); `src/App.tsx` passes `main` to the app's own footer. Aster mode keeps Aster's.
+- `src/components/Search.tsx`: `Search` draws Core's one search (src/eternal/search/CoreSearch.tsx) unless Aster mode
+  is on; Aster's own function is renamed `SearchAster` underneath, otherwise untouched.
+- `src-tauri/capabilities/eternal-overlays.json` (Core's own file): the two new windows' permissions.
 
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.

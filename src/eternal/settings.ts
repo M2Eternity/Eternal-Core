@@ -116,6 +116,12 @@ export interface EternalSettings {
   haUrl?: string;
   haShare?: Record<"playing" | "music" | "streaming" | "awake" | "controllers", boolean>;
   haAllow?: Record<"movie" | "sleep" | "launch", boolean>;
+  /** Core 1.4.0, capture: the capture button on (press: screenshot, hold: clip), and where captures go ("" =
+   *  Videos › Captures, beside Game Bar's). */
+  captureButton?: boolean;
+  captureFolder?: string;
+  /** Game Bar's own captures were offered to be turned off once (so the offer doesn't come back). */
+  captureGameBarAsked?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -189,6 +195,9 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   haUrl: "",
   haShare: { playing: true, music: true, streaming: true, awake: true, controllers: true },
   haAllow: { movie: true, sleep: true, launch: true },
+  captureButton: true,
+  captureFolder: "",
+  captureGameBarAsked: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

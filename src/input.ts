@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import { keepSoundAwake, pointerFeedback, prepareControlFeedback, setCueHook, sound, soundRevision } from "./sound";
 import { showPointerRipple } from "./pointerRipple";
 import { coreNavigated } from "./eternal/shell/moon"; // Core
+import { coreCaptureButton, corePipChord } from "./eternal/media/inputHooks"; // Core 1.4.0: capture button, picture in picture
 import { homeIntroPlaying } from "./homeIntro";
 import { focusedLevel, horizontalRepeater, type HorizontalMove } from "./rightStick";
 import { lean } from "./coverLife";
@@ -418,8 +419,9 @@ type NavigationGamepad = Pick<Gamepad, "index" | "connected" | "mapping"> & {
   axes: readonly number[];
   buttons: readonly (Pick<GamepadButton, "pressed" | "value"> | undefined)[];
 };
-/** Index 17 is the touchpad press (SDL button 20); 16, Home, is read natively. */
-const SDL_BUTTONS = [0, 1, 2, 3, 9, 10, -1, -1, 4, 6, 7, 8, 11, 12, 13, 14, -1, 20] as const;
+/** Index 17 is the touchpad press (SDL button 20); 16, Home, is read natively. Core 1.4.0: index 18 is MISC1 (SDL
+ *  button 15), the Share and Capture buttons; Rust acts on it for SDL's pads (src-tauri/src/eternal/capture.rs). */
+const SDL_BUTTONS = [0, 1, 2, 3, 9, 10, -1, -1, 4, 6, 7, 8, 11, 12, 13, 14, -1, 20, 15] as const;
 let nativeNavigation: NavigationGamepad[] = [];
 let nativePanelTicket: number | undefined;
 let inputPanelTicket: number | undefined;
@@ -487,6 +489,8 @@ const STICK = 0.55;
 const ANALOG_DEAD_ZONE = 0.18;
 
 const held = new Map<Action, { since: number; last: number; owner?: Entry; blocked?: boolean; pointerInterrupted?: boolean }>();
+/** Core 1.4.0: a pad button still held right now (Search's hold Y to talk, src/eternal/search/CoreSearch.tsx). */
+export const coreActionHeld = (action: Action) => !!held.get(action) && !held.get(action)?.pointerInterrupted;
 let lastPad: Gamepad | null = null;
 let lastAnalog: { owner: Entry; at: number } | null = null;
 let lastPadHome: { at: number; origin: Exclude<InputOrigin, "interface"> } | null = null;
@@ -707,6 +711,7 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
   }
   const gamepads: readonly (NavigationGamepad | null)[] = nativeNavigation.length ? nativeNavigation : browserPads;
   const connected = new Set<number>();
+  let captureDown = false; // Core 1.4.0: a browser pad's capture button (Create on a PlayStation pad)
   for (const pad of gamepads) {
     if (!pad?.connected) continue;
     connected.add(pad.index);
@@ -718,7 +723,8 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
     if (viewDown || menuDown) {
       if (!pair) { pair = {single: viewDown ? "view" : "menu", chord: false}; menuPairs.set(pad.index, pair); }
       // Andrea, 14 Dec: View and Menu together are no longer Home; the two pressed together do nothing.
-      if (viewDown && menuDown) pair.chord = true;
+      // Core 1.4.0: the two together are picture in picture (src/eternal/media/pipPlayer.ts).
+      if (viewDown && menuDown && !pair.chord) { pair.chord = true; corePipChord(); }
     } else if (pair) {
       if (!pair.chord) {
         // Only a unique native View release identifies its SDL instance. Browser slots are unrelated.
@@ -727,6 +733,7 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
       }
       menuPairs.delete(pad.index);
     }
+    if (!nativeNavigation.length && padProfile.family === "playstation") captureDown ||= !!pad.buttons[8]?.pressed; // Core 1.4.0
     guidePadStillConnected ||= browserGuide?.lastPressed.has(pad.index) ?? false;
     for (const [i, action] of BUTTONS) {
       if (i === 8 || i === 9) continue;
@@ -758,6 +765,8 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
     }
   }
   for (const index of menuPairs.keys()) if (!connected.has(index)) menuPairs.delete(index);
+  coreCaptureButton(captureDown); // Core 1.4.0: SDL's pads are read in Rust
+
   // A short stick gesture may never cross the digital navigation threshold.
   moving ||= !!browserTilt && Math.hypot(browserTilt.x, browserTilt.y) > .2;
   if (moving && !stickActive) setDevice("pad");
@@ -1041,6 +1050,12 @@ function onKey(e: KeyboardEvent) {
     lastKeyboardOrPointerAt = performance.now();
     setDevice("keys");
     markActivity();
+    return;
+  }
+  // Core 1.4.0: Ctrl + Shift + P is picture in picture (src/eternal/media/pipPlayer.ts).
+  if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "p") {
+    e.preventDefault();
+    if (!e.repeat) corePipChord();
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey && e.key === "Tab")) return;

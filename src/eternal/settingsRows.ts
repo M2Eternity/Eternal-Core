@@ -20,6 +20,7 @@ import { coreMarksOn } from "./shell/marks";
 import { foundEmulatorRows, shortcutRows } from "./emulation/emulators";
 import { sourceRows } from "./emulation/sources";
 import { backupRows, healthRows, homeAssistantRows } from "./system/rows"; // Core 1.4.0
+import { captureRows } from "./media/settingsRows"; // Core 1.4.0
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -147,6 +148,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   // Settings › Controllers and Steam's switch in Gaming Mode (src/eternal/devices).
   // The Steam Controller switch moved from General to Controllers in 1.2.0.
   if (category === "controllers" || category === "gaming") out = [...out, ...(coreDeviceRows(category, setFlow) as unknown as R[])];
+  if (category === "controllers") out = [...out, ...(captureRows(setFlow) as unknown as R[])]; // Core 1.4.0: capture
   // Core 1.3.0: System keeps only system settings. Its controller rows (the list, pairing, DualSense haptics,
   // the controller as a mouse) live in Controllers, which already lists and pairs controllers; the Radeon
   // driver comes here from Video.
