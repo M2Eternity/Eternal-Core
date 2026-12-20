@@ -73,21 +73,22 @@ const tabElement = (id: string) => document.querySelector<HTMLElement>(`.section
  * The move itself, for the tab set's view: remembers which tabs it shows (so Move this tab starts from what's
  * on screen), takes the pad while a tab moves, lifts the moving tab and slides the others past it.
  */
-export function useCoreTabMover(set: TabSet, ids: readonly string[], active: boolean) {
+export function useCoreTabMover(set: TabSet | null, ids: readonly string[], active: boolean) {
   const key = ids.join("|");
   useEffect(() => {
-    useTabMove.setState((state) => ({ shown: { ...state.shown, [set]: [...ids] } }));
+    if (set) useTabMove.setState((state) => ({ shown: { ...state.shown, [set]: [...ids] } }));
   }, [set, key]); // eslint-disable-line react-hooks/exhaustive-deps -- the ids by value
-  const moving = useTabMove((state) => state.set === set ? state.moving : null);
-  const draft = useTabMove((state) => state.set === set ? state.draft : null);
-  const live = active && !!moving && !!draft;
+  const moving = useTabMove((state) => set && state.set === set ? state.moving : null);
+  const draft = useTabMove((state) => set && state.set === set ? state.draft : null);
+  const live = !!set && active && !!moving && !!draft;
   // Leaving the tab (another view, a pop-up over it) puts the tab back where it was.
-  useEffect(() => { if (!active && moving) useTabMove.setState({ set: null, moving: null, draft: null }); }, [active, moving]);
+  useEffect(() => { if (set && !active && moving) useTabMove.setState({ set: null, moving: null, draft: null }); }, [set, active, moving]);
 
   // Where each tab was drawn before a step, to slide it from there (0.2 s, as in Manage tabs).
   const drawn = useRef<Map<string, number> | null>(null);
   const measure = () => new Map(ids.map((id) => [id, tabElement(id)?.getBoundingClientRect().left ?? 0]));
   useLayoutEffect(() => {
+    if (!set) return;
     document.documentElement.toggleAttribute("data-core-tab-moving", live);
     for (const id of ids) {
       const element = tabElement(id);
@@ -106,11 +107,11 @@ export function useCoreTabMover(set: TabSet, ids: readonly string[], active: boo
       if (Math.abs(shift) > .5) element.animate([{ translate: `${shift}px 0` }, { translate: "0 0" }], { duration: 200, easing: "cubic-bezier(.2, .8, .2, 1)" });
     }
   });
-  useEffect(() => () => document.documentElement.removeAttribute("data-core-tab-moving"), []);
+  useEffect(() => () => { if (set) document.documentElement.removeAttribute("data-core-tab-moving"); }, [set]);
 
   const finish = (keep: boolean) => {
     const state = useTabMove.getState();
-    if (keep && state.draft) void setEternal({ tabOrders: { ...eternalSettings().tabOrders, [set]: state.draft } });
+    if (keep && state.draft && set) void setEternal({ tabOrders: { ...eternalSettings().tabOrders, [set]: state.draft } });
     useTabMove.setState({ set: null, moving: null, draft: null });
   };
   const step = (by: number) => {

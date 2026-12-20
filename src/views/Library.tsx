@@ -371,7 +371,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     return best;
   };
   const rommDownloading = !!useRommInstall(game?.id);
-  useCoreTabMover("emulation", emulation && !custom ? filters.map((entry) => entry.id) : [], active && emulation && !custom && !viewPanel); // Core 1.4.0
+  useCoreTabMover(emulation && !custom ? "emulation" : null, filters.map((entry) => entry.id), active && !viewPanel); // Core 1.4.0
   useInput(
     (a) => {
       if (a === "y" && emulation && isRommServerGame(game) && !rommDownloading) return void installRommGame(game!); // Core: Y installs a RomM game

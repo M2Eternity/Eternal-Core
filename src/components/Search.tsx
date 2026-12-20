@@ -13,6 +13,7 @@ import { Cover } from "./Cover";
 import { AsterSearchField } from "./AsterSearchField";
 import { useHints } from "./Hints";
 import { InlineKeyboard } from "./InlineKeyboard";
+import { CoreSourceResults, sourceHitCount } from "../eternal/emulation/sources"; // Core 1.4.0: From your sources
 import { CoreRecentlyPlayedCaption, CoreSearchRecents, coreSearchMatch, recentlyPlayed, recentSearches, rememberSearch, useHltbForLengthSearch } from "../eternal/search";
 
 // Resolve the action for this copy, never by title across stores. Library games are
@@ -37,7 +38,7 @@ export function Search() {
   const xboxOwned = useStore((s) => s.xboxOwned);
   const gamePass = useStore((s) => !!s.settings?.gamePass);
   const [query, setQuery] = useState("");
-  const [zone, setZone] = useState<"keys" | "results" | "recent">("keys"); // Core: "recent", the recent searches row
+  const [zone, setZone] = useState<"keys" | "results" | "recent" | "sources">("keys"); // Core: "recent", the recent searches row; "sources", My sources
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const surface = useScreenEntry<HTMLDivElement>(open ? "search" : null);
@@ -116,6 +117,7 @@ export function Search() {
   }, [query]);
   const close = () => useStore.setState({ overlay: null });
   const goToResults = () => {
+    if (!results.length && sourceHitCount()) { input.current?.blur(); setZone("sources"); return true; } // Core 1.4.0
     if (!results.length) return false;
     rememberSearch(query); // Core: recent searches
     input.current?.blur();
@@ -135,7 +137,7 @@ export function Search() {
           if (i >= results.length - 1) return "edge";
           return setIndex(i + 1);
         case "down":
-          return setZone("keys");
+          return setZone(sourceHitCount() ? "sources" : "keys"); // Core 1.4.0: From your sources sits below
         case "up":
           return !query.trim() && recentSearches().length ? setZone("recent") : "edge"; // Core: up to the recent searches
         case "a":
@@ -231,6 +233,9 @@ export function Search() {
             ))}
           </div>
         )}
+        {/* Core 1.4.0: files from My sources (src/eternal/emulation/sources.tsx) */}
+        <CoreSourceResults query={query} open={open} active={open && zone === "sources"}
+          onUp={() => setZone(results.length ? "results" : "keys")} onKeys={() => setZone("keys")} />
       </div>
       {zone === "keys" && <InlineKeyboard search field={input} value={query} maxLength={40} onChange={setQuery}
         inputPriority={Layer.overlay + 1} onConfirm={() => { goToResults(); }} onExitUp={goToResults}

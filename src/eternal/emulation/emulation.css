@@ -23,3 +23,27 @@ html[data-core-tab-moving] .section-ribbon-outlet .filter[data-core-tab-lifted]:
   html[data-core-tab-moving] .section-ribbon-outlet .filter[data-core-tab-lifted]::before { animation: none; }
   html[data-core-tab-moving] .library .library-viewport { transition: none; }
 }
+
+/* Core 1.4.0, search's "From your sources" group (board T14Sources): rows on charcoal, no borders, the focused row
+   with the crimson ring and the short white line. */
+.core-source-results { margin: 1.25rem auto 0; width: min(37.5rem, 92%); }
+.core-source-results-head { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 .5rem; }
+.core-source-results-head span { font-size: .8125rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--core-ink); }
+.core-source-results-head small { font-size: .84rem; font-weight: 600; color: var(--core-ink-muted); }
+.core-source-results-list { display: flex; flex-direction: column; gap: .375rem; max-height: 21rem; overflow: auto; scrollbar-width: none; padding: .25rem; }
+.core-source-hit {
+  position: relative; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; align-items: center; gap: .75rem;
+  min-height: 3.375rem; padding: 0 .875rem; border: 0; border-radius: .75rem; background: var(--core-elev-2);
+  color: var(--core-ink); text-align: left; font: inherit; cursor: pointer;
+}
+.core-source-hit.is-focused { box-shadow: var(--core-ring); }
+.core-source-hit.is-focused::after {
+  content: ""; position: absolute; left: .875rem; bottom: .25rem; width: 1.5rem; height: .1875rem; border-radius: 2px; background: var(--core-ink);
+}
+.core-source-hit-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .7rem; background: var(--core-elev-3); }
+.core-source-hit-text { display: flex; flex-direction: column; min-width: 0; }
+.core-source-hit-text strong, .core-source-hit-text small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.core-source-hit-text strong { font-size: 1.03rem; font-weight: 650; }
+.core-source-hit-text small { font-size: .84rem; font-weight: 600; color: rgb(244 244 241 / .58); }
+.core-source-hit-size { font-size: .9rem; font-weight: 650; color: rgb(244 244 241 / .72); white-space: nowrap; }
+.core-source-icon { display: block; flex: none; }

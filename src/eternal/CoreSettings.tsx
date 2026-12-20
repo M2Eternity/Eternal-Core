@@ -12,6 +12,8 @@ import { eternalSettings, setEternal } from "./settings";
 import { refreshClub } from "./club/data";
 
 import { CoreDeviceFlow } from "./devices/controllers";
+import { CoreEmulatorFlow, applyEmulatorShortcuts, refreshFoundEmulators } from "./emulation/emulators";
+import { CoreSourceFlow, refreshSources } from "./emulation/sources";
 
 export const CORE_FLOWS = ["core:itad-key", "core:ggdeals-key", "core:romm-url", "core:romm-username", "core:romm-password", "core:club-name",
   "core:livetv-playlist", "core:livetv-guide"] as const;
@@ -26,7 +28,11 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
   useEffect(() => { if (active) void refreshCoreSecrets(); }, [active]);
   useEffect(() => { if (active && category === "cinema") void refreshCoreSecrets(); }, [active, category]);
   useEffect(() => { if (active && category === "emulation") void refreshCoreSecrets().then(refreshRommPlatforms); }, [active, category]);
+  useEffect(() => { // Core 1.4.0: emulators found on this PC, the shortcuts' state, My sources
+    if (active && category === "emulation") { void refreshFoundEmulators(); void applyEmulatorShortcuts(false); void refreshSources(); }
+  }, [active, category]);
   if (flow?.startsWith("core:devices:")) return <CoreDeviceFlow flow={flow} onClose={onClose} />;
+  if (flow?.startsWith("core:emulation:")) return <><CoreSourceFlow flow={flow} onClose={onClose} /><CoreEmulatorFlow flow={flow} onClose={onClose} /></>;
   if (!flow || !(CORE_FLOWS as readonly string[]).includes(flow)) return null;
   const current = flow as CoreFlow;
   const secret = SECRET_OF[current];

@@ -63,6 +63,8 @@ export interface EternalSettings {
   emulatorHotkeys?: boolean;
   /** Core 1.4.0: the Wii Remote's IR camera moves a pointer in Core (needs a sensor bar or DolphinBar). */
   wiimotePointer?: boolean;
+  /** Core 1.4.0, My sources: a game got from a source goes up to RomM too (the download card's switch starts here). */
+  sourcesToRomm?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -102,6 +104,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   tabOrders: {},
   emulatorHotkeys: true,
   wiimotePointer: true,
+  sourcesToRomm: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

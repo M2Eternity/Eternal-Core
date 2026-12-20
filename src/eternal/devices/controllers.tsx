@@ -28,6 +28,8 @@ import { PopupCard, SettingsPopup } from "../../components/SettingsPopup";
 import { eternalSettings, setEternal, useEternal, type EternalSettings } from "../settings";
 import { setSteamIgnoresWiimote, setSteamRemoteControl, refreshSteamTools, useSteamTools } from "./steam";
 import { useWiimote } from "./wiimote";
+import { useEmulationSettings } from "../emulation/emulators";
+import { useSources } from "../emulation/sources";
 import { Switch } from "./Overlay";
 import { amdRows, refreshAmdDriver, useAmdDriver } from "./amd";
 import { REMAPPABLE, REMAP_ACTIONS, buttonMap, changedButtons, remapKey, resetButtons, setButton } from "./remap";
@@ -126,6 +128,9 @@ export function useCoreDevices(active: boolean, category: string): { context?: R
   useSteamTools((s) => s.state);
   useAmdDriver((s) => s.driver);
   useStore((s) => s.settings?.aster?.eternal);
+  useEmulationSettings((s) => s.found); // Core 1.4.0: Settings › Emulation's found emulators and shortcuts
+  useEmulationSettings((s) => s.statuses);
+  useSources((s) => s.list);
   return { context: controllers ? <YourControllers /> : undefined };
 }
 

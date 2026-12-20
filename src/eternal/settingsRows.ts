@@ -9,6 +9,8 @@ import { downloadRommPlatform, useRomm } from "./romm";
 import { shellLookRows, shellTabRows } from "./shell/settingsRows";
 
 import { coreDeviceRows } from "./devices/controllers";
+import { foundEmulatorRows, shortcutRows } from "./emulation/emulators";
+import { sourceRows } from "./emulation/sources";
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -139,7 +141,12 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     const after = out.some((row) => row.id === "update") ? "update" : "reset-guides";
     insert(after, coreDeviceRows("system", setFlow) as unknown as CoreRow[]);
   }
-  if (category === "emulation") out = [...out, ...(rommRows(setFlow) as unknown as R[])];
+  if (category === "emulation") {
+    // Core 1.4.0: every emulator found on this PC after the set-up ones, then the shortcuts, RomM and My sources.
+    const lastProfile = [...out].reverse().find((row) => row.id?.startsWith("emulator-profile-"))?.id ?? "emulation-library-setup";
+    insert(lastProfile, foundEmulatorRows(setFlow) as unknown as CoreRow[]);
+    out = [...out, ...(shortcutRows(setFlow) as unknown as R[]), ...(rommRows(setFlow) as unknown as R[]), ...(sourceRows(setFlow) as unknown as R[])];
+  }
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");

@@ -677,8 +677,9 @@ async fn run(app: &tauri::AppHandle, id: &str, source: &Source, path: &str, name
     } else {
         // The emulator could have changed while this waited its turn.
         let folder = crate::eternal::romm::place(&settings, console, name).unwrap_or(target);
+        // Under its own name in Core's download folder (a leftover from an earlier try there is Core's own).
         let named = work.join(name);
-        if named.exists() && named != part { return Err(format!("A download of {name} is already waiting there")); }
+        if named != part { let _ = tokio::fs::remove_file(&named).await; }
         tokio::fs::rename(&part, &named).await.map_err(|error| error.to_string())?;
         (folder, vec![named])
     };
@@ -692,6 +693,8 @@ async fn run(app: &tauri::AppHandle, id: &str, source: &Source, path: &str, name
     if archive {
         let _ = std::fs::remove_file(&part);
         let _ = std::fs::remove_dir_all(work.join(id));
+    } else {
+        let _ = std::fs::remove_dir(&work); // only when empty: another download may still be waiting there
     }
     placed.into_iter().next().ok_or_else(|| DAMAGED.to_owned())
 }

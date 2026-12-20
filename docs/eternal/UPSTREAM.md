@@ -244,6 +244,29 @@ Added in 1.3.0 (the Steam store), each marked `Core:`:
 - `src-tauri/src/launcher.rs`: `open_site_window` (a shop's page in an Edge app window, adopted like a website app;
   used by src-tauri/src/eternal/buy.rs), just above `open_native_external`.
 
+Added in 1.4.0 (Emulation, Wii Remote, Gaming Mode), each marked `Core` or `Core 1.4.0`:
+
+- `src-tauri/src/emulators.rs`: `#[path = "eternal/emulator_hotkeys.rs"] pub(crate) mod core_hotkeys;` (the one
+  shortcut scheme and Core's in-game menu read the saved profiles and `native_settings::configuration_root`). If
+  upstream renames those, `retroarch_uses_explicit_profile`/`dolphin_uses_explicit_profile` or `saved_profiles`, fix
+  src-tauri/src/eternal/emulator_hotkeys.rs to match.
+- `src-tauri/src/guide.rs`: the `SDL_JOYSTICK_HIDAPI_WII` hint ("0") before `SDL_Init`, a Wii Remote skipped before
+  `SDL_OpenGamepad` (Core's own reader owns it), and Select + Start over an emulator (`core_menu_chord`) opening
+  the panel as Home does.
+- `src-tauri/src/devices.rs`: `steam_pad` and the Valve controller listed by itself when Steam Input's stand-in pad
+  is there (src-tauri/src/eternal/steam_controller.rs).
+- `src-tauri/src/shell_mode/guard.rs` (+ guard_tests.rs): the ledger's version 2 counts sign-ins cut off mid-start
+  (`interrupted`, three in a row) apart from real failures (two); version 1 still reads.
+- `src-tauri/wix/shell-safety.wxs` and `src-tauri/setup/Setup.cs`: the uninstallers remove only a Gaming Mode line
+  naming their own folder.
+- `src/views/Library.tsx`: `useCoreTabDraft`, `coreEmulationCollections(list, emulated, tabDraft)` at the end of the
+  Emulation branch (Favorites always, Installed, the saved order), `useCoreTabMover(...)`, and the Favorites empty line
+  for `emulation:fav` (src/eternal/emulation/tabs.tsx).
+- `src/components/LibraryViewPanel.tsx`: `useCoreViewRows(id, rows, onClose)` (Move this tab, then RomM's row).
+- `src/components/QuickMenu.tsx`: `CORE_EMULATOR_ICONS` in `ICONS` and `useCoreEmulatorMenuItems` after Resume
+  (src/eternal/emulation/emulators.tsx).
+- `src/components/Search.tsx`: the `"sources"` zone and `<CoreSourceResults>` under the results (My sources).
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 
