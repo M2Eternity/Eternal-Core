@@ -1,0 +1,47 @@
+/* Orbit in three zones (1.4.0, signed-off board T14Orbit). Thin hairlines split Gaming, Media & Social and System
+   (SectionNavigation.tsx marks the first tab of each zone); where you are is Core's smoked-glass pill with the short
+   crimson bar under it (ui/glass.css .core-pill.is-active); everything else is muted grey with no ring and no box.
+   Hidden tabs are left out of the row, so they leave no gap, and a zone with nothing in it has no hairline.
+   Aster mode keeps Aster's own row (the classes and the mark aren't set then). */
+
+/* The rest: 45% white, colour taken out of marks that have their own (Jarvis). */
+.section-navigation > .tab.core-pill { border-radius: 1rem; color: var(--core-ink); }
+.section-navigation > .tab.core-pill:not(.is-active) > .section-icon { opacity: .5; filter: grayscale(1); }
+.section-navigation > .tab.core-pill:not(.is-active):is(:hover, :focus-visible) { background: none; box-shadow: none; }
+.section-navigation > .tab.core-pill[aria-current="page"]:not(.is-active) { color: var(--core-ink); }
+
+/* Where you are: the pill, 54 px tall, white icon and name, no ring. */
+.section-navigation > .tab.core-pill.is-active,
+.section-navigation > .tab.core-pill.is-active.is-focused[data-selection-ready] {
+  height: 3.375rem;
+  padding-inline-end: .25rem;
+  background: var(--core-glass);
+  box-shadow: none;
+}
+/* The crimson bar, 26 x 3 px, 9 px under the pill. Aster's own ::after (the focus glow) is set aside here. */
+.section-navigation > .tab.core-pill.is-active::after {
+  inset: auto;
+  left: 50%;
+  bottom: -.5625rem;
+  width: 1.625rem;
+  height: .1875rem;
+  border-radius: 999px;
+  background: var(--core-crimson);
+  box-shadow: none;
+  opacity: 1;
+  animation: none;
+}
+
+/* The hairline before the first tab of a zone: 1 x 36 px, 20% white, 10 px of air each side. */
+.section-navigation > .tab[data-orbit-zone-start] { margin-inline-start: calc(1.25rem + 1px - var(--section-gap, .65rem)); }
+.section-navigation > .tab[data-orbit-zone-start]::before {
+  content: "";
+  position: absolute;
+  left: calc(-.625rem - 1px);
+  top: 50%;
+  width: 1px;
+  height: 2.25rem;
+  translate: 0 -50%;
+  background: rgb(244 244 241 / .2);
+  pointer-events: none;
+}

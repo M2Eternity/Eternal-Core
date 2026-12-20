@@ -222,6 +222,24 @@ function Die({ face }: { face: number }) {
   </svg>;
 }
 
+/** Where the pips sit on a face of the 2.5D die (in % of the face), as on the signed-off board. */
+const PIPS_3D: Record<number, [number, number][]> = {
+  1: [[50, 50]], 2: [[28, 28], [72, 72]], 3: [[26, 26], [50, 50], [74, 74]], 4: [[28, 28], [72, 28], [28, 72], [72, 72]],
+  5: [[26, 26], [74, 26], [50, 50], [26, 74], [74, 74]], 6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]],
+};
+
+/** The die at rest (1.4.0, T13Jarvis): a 2.5D platinum die with crimson pips showing two faces and its top, tilting
+ *  slowly every few seconds over a faint starfield. Pressing it still plays the flat roll (Die). */
+function RestingDie() {
+  const face = (side: string, n: number) => <span className={`core-die3d-face is-${side}`}>
+    {PIPS_3D[n].map(([x, y], i) => <i key={i} className="core-die3d-pip" style={{ left: `${x}%`, top: `${y}%` }} />)}
+  </span>;
+  return <span className="core-die3d" aria-hidden="true">
+    <span className="core-die3d-cube">{face("front", 5)}{face("right", 3)}{face("top", 1)}{face("left", 4)}{face("back", 2)}{face("bottom", 6)}</span>
+    <span className="core-die3d-shadow" />
+  </span>;
+}
+
 /** "What do I play now?": a handful of games from the library, each proposed for its own reason. */
 export function JarvisTab({ active }: { active: boolean }) {
   const games = useStore((state) => state.games);
@@ -535,8 +553,8 @@ export function JarvisTab({ active }: { active: boolean }) {
                   onClick={() => { moved.current = true; setWanted(SURPRISE); if (surprise.stage === "rest") shuffle(); }}>
                   <div className="cover-frame">
                     <div className="library-card-inner">
-                      {/* 1.3.0: a die, which rolls before it lands on the game. */}
-                      <Die face={surprise.stage === "shuffling" ? DIE_ROLL[surprise.step % DIE_ROLL.length] : 5} />
+                      {/* A die, which rolls before it lands on the game; at rest the 2.5D one (1.4.0). */}
+                      {surprise.stage === "shuffling" ? <Die face={DIE_ROLL[surprise.step % DIE_ROLL.length]} /> : <RestingDie />}
                       <span className="library-card-label">{t("Surprise me")}</span>
                     </div>
                   </div>

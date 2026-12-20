@@ -11,6 +11,24 @@
 :root:not(.core-aster-mode) .cover[data-core-family="playstation"] { --core-edge: #0A6FDB; }
 :root:not(.core-aster-mode) .cover[data-core-family="xbox"] { --core-edge: #2BAF3C; }
 :root:not(.core-aster-mode) .cover[data-core-family="vr"] { --core-edge: #B44CFF; }
+/* VR optional (1.4.0): white, and for a moment every few seconds purple; still white with animations off. */
+:root:not(.core-aster-mode) .cover[data-core-family="vr-optional"] { --core-edge: #FFFFFF; }
+@property --core-vr-edge { syntax: "<color>"; inherits: true; initial-value: #FFFFFF; }
+@keyframes core-vr-flicker { 0%, 62%, 100% { --core-vr-edge: #FFFFFF; } 74%, 86% { --core-vr-edge: #B44CFF; } }
+:root:not(.core-aster-mode) .cover[data-core-family="vr-optional"].is-focused {
+  --core-edge: var(--core-vr-edge);
+  animation: core-vr-flicker 4.5s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not(.core-aster-mode) .cover[data-core-family="vr-optional"].is-focused { animation: none; --core-edge: #FFFFFF; }
+}
+:root.core-anim-hold .cover[data-core-family="vr-optional"] { animation-play-state: paused; }
+/* VR tools (SteamVR and the like) and other tools: no coloured edge, only Core's short white line. */
+:root:not(.core-aster-mode) .cover[data-core-family="tool"] {
+  --core-edge: transparent;
+  --focus: 0 0 0 0 transparent;
+  --ui-focus-halo: 0 0 0 transparent;
+}
 :root:not(.core-aster-mode) .cover[data-core-family="sega"] { --core-edge: #5AB8FF; }
 :root:not(.core-aster-mode) .cover[data-core-family="retro"] { --core-edge: #FF8A1F; }
 /* Epic and GOG: a black border with a thin grey hairline around it, so it shows on black; no coloured glow. */

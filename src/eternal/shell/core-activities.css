@@ -1,37 +1,45 @@
 /* Core's Activities panel (CoreActivities.tsx): Aster's panel and rows (activities.css), as a panel down the
    left side, under the Core logo, from the top bar to just above the hints (Activities.dc.html, 1.3.0; sizes
    from the mock-up at 1080p, 1rem = 16px). Nothing hangs over the page any more. */
+/* 1.4.0 (T13Activities): it drops down from the clock at the top right, as an extension of it, from just above
+   the clock to just above the hints, 35 rem wide (560 px at 1080p). */
 .activity-panel.core-activity-panel {
   position: fixed;
   z-index: 60;
-  left: var(--core-activity-left, 4.5rem);
-  top: var(--core-activity-top, 7rem);
-  bottom: var(--core-activity-bottom, 6.875rem);
+  left: auto;
+  right: var(--core-activity-right, 3rem);
+  top: var(--core-activity-top, .5rem);
+  bottom: var(--core-activity-bottom, 6.25rem);
   translate: none;
-  width: min(32.5rem, calc(100vw - 2 * var(--core-activity-left, 4.5rem)));
+  width: min(35rem, calc(100vw - 2 * var(--core-activity-right, 3rem)));
   max-height: none;
-  display: flex; flex-direction: column; gap: .75rem;
-  padding: 1.25rem;
+  display: flex; flex-direction: column; gap: .375rem;
+  padding: 0 .875rem .875rem;
   box-sizing: border-box;
   border-radius: 1.375rem;
-  transform-origin: 0 0;
+  transform-origin: 100% 0;
 }
 .core-activity-panel > .activity-panel-surface {
-  transform-origin: 0 0; background: rgb(20 20 22 / .94); border-color: rgb(244 244 241 / .12);
+  transform-origin: 100% 0; background: rgb(20 20 22 / .97); border-color: rgb(244 244 241 / .14);
+  box-shadow: 0 1.5rem 3.75rem rgb(0 0 0 / .7);
 }
 .core-activity-panel > .setup-scroll-frame { flex: 1 1 auto; min-height: 0; }
-.core-activity-panel > .core-activity-head { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0 .25rem .375rem; }
-.core-activity-head h2 { margin: 0; font-size: 1.5rem; font-weight: 650; }
-.core-activity-count { color: var(--ui-ink-2, rgb(244 244 241 / .72)); font-size: .9375rem; font-variant-numeric: tabular-nums; }
-/* While X is held: the ring around the button and what letting go early means. */
-.core-activity-holding {
-  position: absolute; inset: 0 0 auto auto; display: inline-flex; align-items: center; gap: .6rem; padding-inline-start: 1rem;
-  background: inherit; color: var(--ui-ink-1, #f4f4f1); font-size: .9375rem; font-weight: 600;
+/* The head is the clock, where the top bar's is, with a hairline under it. */
+.core-activity-panel > .core-activity-head {
+  position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  height: var(--core-activity-clock-height, 6rem); margin: 0 -.875rem; padding: 0 1.5rem;
+  border-bottom: 1px solid rgb(244 244 241 / .10);
 }
-.core-activity-hold-glyph { position: relative; display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; }
+.core-activity-title { margin: 0; font-size: 1.125rem; font-weight: 650; color: rgb(244 244 241 / .56); letter-spacing: .02em; }
+.core-activity-clock { display: inline-flex; align-items: baseline; gap: .875rem; font-size: 1.625rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.core-activity-date { color: rgb(244 244 241 / .72); font-weight: 600; }
+/* Section headings: Downloads (pinned), Updates, Notices. */
+.core-activity-section {
+  display: flex; align-items: center; justify-content: space-between; padding: .5rem .375rem .125rem;
+  font-size: .8125rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgb(244 244 241 / .56);
+}
+.core-activity-section-aside { text-transform: none; letter-spacing: 0; font-weight: 600; }
 .core-activity-panel .activity-row.is-clearing { opacity: .45; transition: opacity .9s linear; }
-/* No headings: a hairline under the pinned downloads is the only divider. */
-.core-activity-last-pinned { padding-block-end: .7rem; margin-block-end: .4rem; border-block-end: 1px solid var(--ui-line); }
 .core-activity-pinned { display: inline-flex; align-items: center; gap: .35rem; }
 .core-activity-pinned svg { width: .9rem; height: .9rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 /* Update rows: just the update icon, no label and no button prompt. */
@@ -47,3 +55,15 @@
 .core-activity-new { flex: none; width: .62rem; height: .62rem; margin-inline-end: .4rem; border-radius: 50%; background: var(--eternal-crimson, #E0314A); }
 /* The logo itself: never lit by the pointer (as Aster's pill), the orb is the feedback. */
 .core-brand:is(:hover, :focus-visible) { outline: none; box-shadow: none; background: none; }
+
+/* The top bar's clock (1.4.0): crimson while there are unseen notices, slowly pulsing for important ones (a failed
+   install, a Core update). Set on the root by CoreActivities.tsx; Aster mode never sets it. */
+@keyframes core-clock-pulse { 0%, 100% { color: #E0314A; } 50% { color: #FF9AAA; } }
+:root[data-core-clock]:not(.core-aster-mode) .topbar .shell-clock .clock { color: #E0314A; transition: color .3s ease; }
+:root[data-core-clock="important"]:not(.core-aster-mode) .topbar .shell-clock .clock { animation: core-clock-pulse 3.2s ease-in-out infinite; }
+:root.core-anim-hold .topbar .shell-clock .clock { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { :root[data-core-clock] .topbar .shell-clock .clock { animation: none; } }
+
+/* A footer hint while its button is held (T13Hold): the ring fills round the button and the words read white. */
+.hint.core-hint-held { position: relative; color: var(--ui-ink-1, #f4f4f1); }
+.core-hint-hold { position: absolute; pointer-events: none; }

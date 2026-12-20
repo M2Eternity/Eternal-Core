@@ -62,34 +62,38 @@
 .core-club-art.is-owned img { padding: 3px; box-sizing: border-box; border-radius: .75rem; }
 .core-club-art-initials { font-weight: 700; color: rgb(244 244 241 / .9); font-size: 1.625rem; }
 
-/* ---- Playing now ---- */
-.core-club-now { display: flex; flex-direction: column; gap: 1.25rem; min-height: 0; }
-.core-club-now-grid {
-  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, auto)); gap: 1.25rem;
-}
-.core-club-lead { grid-row: span 2; padding: 1.125rem; display: flex; flex-direction: column; gap: .75rem; }
-.core-club-lead-art { height: 23.75rem; }
+/* ---- Playing now (1.4.0, T13Club) ----
+   OLED black with the stars behind (App.tsx hides the last game's art for the Club, like the Library). The lead
+   pick full height on the left with big box art; the other four as clean rows on the right; one status line. */
+.core-club-now { display: flex; flex-direction: column; gap: 1rem; min-height: 0; flex: 1; }
+.core-club-status { margin: -.75rem 0 0; font-size: 1.125rem; font-weight: 600; color: var(--ui-ink-2); }
+.core-club-now-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 43.75rem minmax(0, 1fr); gap: 1.875rem; }
+.core-club-now .core-club-card { background: rgb(19 19 21 / .85); border: 0; }
+.core-club-now .core-club-card.is-focused { background: #1b1b1e; }
+.core-club-lead { min-height: 0; padding: 1.375rem; display: flex; flex-direction: column; gap: .75rem; }
+.core-club-lead-art { flex: 1; min-height: 0; }
 .core-club-lead-art .core-club-art-initials { font-size: 4.5rem; }
-.core-club-lead-title { font-size: 2.5rem; font-weight: 650; letter-spacing: -.03em; line-height: 1; }
-.core-club-lead > .core-club-muted { font-size: 1rem; }
-.core-club-lead-foot { display: flex; justify-content: space-between; align-items: center; gap: .75rem; font-size: 1.0625rem; }
-.core-club-small { display: flex; gap: 1rem; padding: .875rem; min-width: 0; }
-.core-club-small-art { flex: none; width: 9.375rem; height: 12.5rem; }
-.core-club-small-text { display: flex; flex-direction: column; gap: .4375rem; min-width: 0; }
-.core-club-small-text .core-club-kicker { font-size: .78rem; }
-.core-club-small-title { font-size: 1.25rem; font-weight: 650; line-height: 1.2; }
-.core-club-small-text > .core-club-muted { font-size: .906rem; }
-.core-club-small-text > .core-club-quiet { font-size: .844rem; }
-.core-club-small-ends { font-size: .906rem; font-weight: 600; }
-.core-club-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
-.core-club-strip-card { padding: 1rem 1.375rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-size: 1.0625rem; }
-.core-club-strip-card > .core-club-muted { font-size: .97rem; text-align: right; }
+.core-club-lead-art img { object-fit: contain; background: #000; }
+.core-club-lead .core-club-kicker { margin-top: .375rem; }
+.core-club-lead-title { font-size: 2.625rem; font-weight: 650; letter-spacing: -.03em; line-height: 1; }
+.core-club-lead > .core-club-muted { font-size: 1.03rem; }
+.core-club-lead-foot { display: flex; justify-content: space-between; align-items: center; gap: .875rem; margin-top: .375rem; font-size: 1.1875rem; }
+.core-club-now-rows { min-height: 0; display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 1.125rem; }
+.core-club-pickrow { display: flex; align-items: center; gap: 1.375rem; padding: 1rem 1.625rem 1rem 1rem; min-height: 0; min-width: 0; }
+.core-club-pickrow-art { flex: none; width: 7.375rem; height: min(9.375rem, 100%); }
+.core-club-pickrow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .375rem; }
+.core-club-pickrow-kind { font-size: .8125rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-ink-3); }
+.core-club-pickrow-title { font-size: 1.75rem; font-weight: 650; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-club-pickrow-text > .core-club-muted { font-size: 1rem; }
+.core-club-pickrow-side { flex: none; display: grid; justify-items: end; gap: .75rem; font-size: 1.125rem; }
+.core-club-pickrow-side .core-club-chip { font-size: .875rem; padding: .375rem .75rem; }
+.core-club-pickrow > .core-club-line { left: 1rem; }
 
 /* ---- Leaderboard ---- */
 .core-club-lb { display: flex; flex-direction: column; gap: 1.25rem; min-height: 0; }
 .core-club-lb-table { display: flex; flex-direction: column; gap: .4375rem; overflow: hidden auto; scrollbar-width: none; padding: 4px; margin: -4px; }
 .core-club-lb-row {
-  position: relative; display: grid; grid-template-columns: 4.375rem minmax(0, 2.2fr) 6.875rem minmax(0, 1.6fr) 6.875rem 6.875rem 7.5rem 6.25rem 5.625rem;
+  position: relative; display: grid; grid-template-columns: 4.375rem minmax(0, 2.4fr) minmax(6.875rem, 1fr) minmax(8.75rem, 1fr) minmax(6.25rem, 1fr);
   align-items: center; gap: .75rem; padding: .5625rem 1.125rem; border-radius: .75rem; background: var(--ui-surface-1); font-size: 1rem;
 }
 .core-club-lb-row.is-head { background: none; padding-block: 0; font-size: .844rem; font-weight: 650; color: var(--ui-ink-3); }

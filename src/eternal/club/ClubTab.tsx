@@ -10,7 +10,7 @@ import { t } from "../../i18n";
 import { Layer, useInput, type Action } from "../../input";
 import { useEternal } from "../settings";
 import {
-  beatenBy, clubTotals, currentPicks, endsText, EVENT_COLOR, eventName, eventShort, EVENTS, formatDay, formatMoment, formatRange, formatSoon,
+  beatenBy, currentPicks, endsText, EVENT_COLOR, eventName, eventShort, EVENTS, formatDay, formatMoment, formatRange, formatSoon,
   hoursText, initials, latestRun, libraryGame, libraryLabel, logCompletion, memberPage, nextWeekReveal, numberText, openLink, pastPick,
   playPick, ratingText, refreshClub, sameGame, seasonState, showInLibrary, useClub, useLibraryGames, voteInDiscord, when, CLUB_SITE,
   type Board, type ClubEvent, type ClubPick, type Feed, type LeaderRow, type LibraryMatch, type Site,
@@ -132,14 +132,23 @@ function NoClub({ feed, site }: { feed: Feed | null; site: Site | null }) {
 
 // ---- Playing now ------------------------------------------------------------------------------
 
-/** Card slots: the first pick big on the left, four in a two-by-two grid beside it. */
+/** 1.4.0 (T13Club): the lead pick full height on the left, the other four as rows on the right. */
 const NOW_MOVES: Record<number, Partial<Record<Action, number>>> = {
   0: { right: 1 },
-  1: { left: 0, right: 2, down: 3 },
-  2: { left: 1, down: 4 },
-  3: { left: 0, up: 1, right: 4 },
-  4: { left: 3, up: 2 },
+  1: { left: 0, down: 2 },
+  2: { left: 0, up: 1, down: 3 },
+  3: { left: 0, up: 2, down: 4 },
+  4: { left: 0, up: 3 },
 };
+
+/** This week's number (ISO weeks, as the club counts its Games of the Week). */
+function weekNumber(now = new Date()) {
+  const day = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const weekday = day.getUTCDay() || 7;
+  day.setUTCDate(day.getUTCDate() + 4 - weekday);
+  const yearStart = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
+  return Math.ceil(((day.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+}
 
 function PlayingNow({ active, feed, site, picks, open }: PanelProps) {
   const games = useLibraryGames();
@@ -149,7 +158,6 @@ function PlayingNow({ active, feed, site, picks, open }: PanelProps) {
   const member = site?.member ?? null;
   const season = useMemo(() => seasonState(feed, site), [feed, site]);
   const reveal = useMemo(() => nextWeekReveal(feed, site), [feed, site]);
-  const totals = clubTotals(feed, site);
   const clubName = useEternal("clubName");
 
   useInput((action) => {
@@ -165,52 +173,53 @@ function PlayingNow({ active, feed, site, picks, open }: PanelProps) {
   useHints(cards.length ? [[["lb", "rb"], "Tabs"], ["a", "Open"], ["x", "Log completion"]] : [[["lb", "rb"], "Tabs"]], PANEL, active);
 
   if (!cards.length) return <NoClub feed={feed} site={site} />;
+  // The three small cards of 1.3.0 became one status line.
   const seasonLine = !clubName.trim() ? t("Add your club name in Settings › Accounts")
     : !member ? t("Your name isn't on the club's leaderboard yet")
-      : season ? (season.tripleCrown >= 3 ? t("Triple Crown won") : t("Triple Crown {n} of 3 · {left} left", { n: season.tripleCrown, left: season.leftForCrown.join(", ") }))
+      : season ? (season.tripleCrown >= 3 ? t("Your season: Triple Crown won") : t("Your season: Triple Crown {n} of 3 · {left} left", { n: season.tripleCrown, left: season.leftForCrown.join(", ") }))
         : "";
+  const status = [t("Week {n}", { n: weekNumber() }), seasonLine, reveal && t("Next pick revealed {when}", { when: formatSoon(reveal) })].filter(Boolean).join(" · ");
+  const [lead, ...rest] = cards;
+  const leadMatch = libraryGame(games, lead);
+  const leadBeaten = !!beatenBy(member, lead);
   return <div className="core-club-now">
     {feed?.offline && <Calm>{t("Couldn't reach the club just now. This is what Core saw last.")}</Calm>}
+    <p className="core-club-status">{status}</p>
     <div className="core-club-now-grid">
-      {cards.map((pick, index) => {
-        const match = libraryGame(games, pick);
-        const focused = active && index === at;
-        const beaten = !!beatenBy(member, pick);
-        if (index === 0) return <button type="button" key={pick.event + pick.title} className={`core-club-card core-club-lead${focused ? " is-focused" : ""}`}
-          onClick={() => open(pick)} onFocus={() => setFocus(index)}>
-          <Art src={pick.cover} title={pick.title} inLibrary={!!match} className="core-club-lead-art" />
-          <Kicker event={pick.event}>{pickWhen(pick)}</Kicker>
-          <span className="core-club-lead-title">{pick.title}</span>
-          <span className="core-club-muted">{[pickFacts(pick), pickCounts(pick)].filter(Boolean).join(" · ")}</span>
-          <span className="core-club-lead-foot"><span className="core-club-strong">{endsText(pick.ends)}</span>
-            <span className="core-club-chips">{beaten && <Chip tone="good">{t("Beaten")}</Chip>}<Chip tone={match ? undefined : "outline"}>{libraryLabel(match)}</Chip></span></span>
-          {focused && <FocusLine />}
-        </button>;
-        return <button type="button" key={pick.event + pick.title} className={`core-club-card core-club-small${focused ? " is-focused" : ""}`}
-          onClick={() => open(pick)} onFocus={() => setFocus(index)}>
-          <Art src={pick.cover} title={pick.title} inLibrary={!!match} className="core-club-small-art" />
-          <span className="core-club-small-text">
-            <Kicker event={pick.event}>{eventName(pick)}</Kicker>
-            <span className="core-club-small-title">{pick.title}</span>
-            <span className="core-club-muted">{[pick.console && (pick.romhack && pick.event === "romhack" ? t("{console} romhack", { console: pick.console }) : pick.console),
-              pick.event === "season" && formatRange(pick.starts, pick.ends, true), hoursText(pick.hours)].filter(Boolean).join(" · ")}</span>
-            <span className="core-club-quiet">{[pick.beaten != null && t("{n} beaten", { n: numberText(pick.beaten) }),
-              pick.rating != null && t("rated {n}", { n: ratingText(pick.rating) })].filter(Boolean).join(" · ")}</span>
-            <span className="core-club-strong core-club-small-ends">{endsText(pick.ends)}</span>
-            <span className="core-club-chips"><Chip tone={match ? undefined : "outline"}>{match ? libraryLabel(match) : t("Not in library")}</Chip>
-              {beaten && <Chip tone="good">{t("Beaten")}</Chip>}</span>
-          </span>
-          {focused && <FocusLine />}
-        </button>;
-      })}
-    </div>
-    <div className="core-club-strip">
-      <div className="core-club-card core-club-strip-card"><span className="core-club-strong">{t("Your season")}</span><span className="core-club-muted">{seasonLine}</span></div>
-      <div className="core-club-card core-club-strip-card"><span className="core-club-strong">{t("Next Game of the Week")}</span>
-        <span className="core-club-muted">{reveal ? t("Revealed {when}", { when: formatSoon(reveal) }) : ""}</span></div>
-      <div className="core-club-card core-club-strip-card"><span className="core-club-strong">{t("The club")}</span>
-        <span className="core-club-muted">{[totals.players != null && t("{n} players", { n: numberText(totals.players) }),
-          totals.beaten != null && t("{n} beaten", { n: numberText(totals.beaten) })].filter(Boolean).join(" · ")}</span></div>
+      <button type="button" key={lead.event + lead.title} className={`core-club-card core-club-lead${active && at === 0 ? " is-focused" : ""}`}
+        onClick={() => open(lead)} onFocus={() => setFocus(0)}>
+        <Art src={lead.cover} title={lead.title} inLibrary={!!leadMatch} className="core-club-lead-art" />
+        <Kicker event={lead.event}>{pickWhen(lead)}</Kicker>
+        <span className="core-club-lead-title">{lead.title}</span>
+        <span className="core-club-muted">{[pickFacts(lead), pickCounts(lead)].filter(Boolean).join(" · ")}</span>
+        <span className="core-club-lead-foot">
+          <span className="core-club-chips">{leadBeaten && <Chip tone="good">{t("Beaten")}</Chip>}<Chip tone={leadMatch ? undefined : "outline"}>{libraryLabel(leadMatch)}</Chip></span>
+          <span className="core-club-strong">{endsText(lead.ends)}</span></span>
+        {active && at === 0 && <FocusLine />}
+      </button>
+      <div className="core-club-now-rows">
+        {rest.map((pick, i) => {
+          const index = i + 1;
+          const match = libraryGame(games, pick);
+          const focused = active && index === at;
+          const beaten = !!beatenBy(member, pick);
+          return <button type="button" key={pick.event + pick.title} className={`core-club-card core-club-pickrow${focused ? " is-focused" : ""}`}
+            onClick={() => open(pick)} onFocus={() => setFocus(index)}>
+            <Art src={pick.cover} title={pick.title} inLibrary={!!match} className="core-club-pickrow-art" />
+            <span className="core-club-pickrow-text">
+              <span className="core-club-pickrow-kind">{eventName(pick)}</span>
+              <span className="core-club-pickrow-title">{pick.title}</span>
+              <span className="core-club-muted">{[pick.console && (pick.romhack && pick.event === "romhack" ? t("{console} romhack", { console: pick.console }) : pick.console),
+                hoursText(pick.hours)].filter(Boolean).join(" · ")}</span>
+            </span>
+            <span className="core-club-pickrow-side">
+              <span className="core-club-strong">{endsText(pick.ends)}</span>
+              {beaten ? <Chip tone="good">{t("Beaten")}</Chip> : <Chip tone={match ? undefined : "outline"}>{match ? libraryLabel(match) : t("Not in library")}</Chip>}
+            </span>
+            {focused && <FocusLine />}
+          </button>;
+        })}
+      </div>
     </div>
   </div>;
 }
@@ -271,20 +280,20 @@ function Leaderboard({ active, site }: PanelProps) {
 
   if (!board) return <>{unreadNote(site, "leaderboard") ?? <Calm>{t("The leaderboard isn't here yet. Core reads the club's site once an hour.")}</Calm>}</>;
   const value = (n: number | null | undefined) => n == null ? "–" : numberText(n);
+  // The fourth column follows the sort (hardcore by default and when sorted by beaten or hours).
+  const extraKey: Exclude<SortKey, "beaten" | "hours"> = key === "beaten" || key === "hours" ? "hardcore" : key;
+  const extraLabel = SORTS.find(([id]) => id === extraKey)?.[1].replace(/^(Most|Highest) /, "") ?? "";
+  const extraValue = (row: LeaderRow) => extraKey === "rating" ? (row.rating == null ? "–" : ratingText(row.rating)) : value(row[extraKey] as number | null | undefined);
   const line = ({ row, place }: { row: LeaderRow; place: number }, index: number) => {
     const you = isYou(row);
     const focused = active && index === at;
-    const events = EVENTS.map((event) => row.byEvent?.[event] ?? 0).join(" · ");
+    // 1.4.0 (T13Club): about five columns; the rest are on each member's page (A).
     return <div key={row.name + place} className={`core-club-lb-row${you ? " is-you" : ""}${focused ? " is-focused" : ""}`} onClick={() => setFocus(index)}>
       <span className="core-club-muted">{key === "beaten" ? row.rank : place + 1}</span>
       <span className="core-club-lb-name">{you ? t("You") : row.name}</span>
       <span className="core-club-lb-key">{row.beaten}</span>
-      <span className="core-club-muted">{events}</span>
-      <span className="core-club-muted">{value(row.hardcore)}</span>
-      <span className="core-club-muted">{value(row.mastered)}</span>
-      <span className="core-club-muted">{value(row.firsts)}</span>
+      <span className="core-club-muted">{extraValue(row)}</span>
       <span className="core-club-muted">{value(row.hours == null ? null : Math.round(row.hours))}</span>
-      <span className="core-club-muted">{row.rating == null ? "–" : ratingText(row.rating)}</span>
       {focused && <FocusLine />}
     </div>;
   };
@@ -297,8 +306,8 @@ function Leaderboard({ active, site }: PanelProps) {
     </div>
     <div className="core-club-lb-table" ref={box}>
       <div className="core-club-lb-row is-head">
-        <span>#</span><span>{t("Member")}</span><span>{t("Beaten")}</span><span>{t("Week · Month · Romhack · Season · Special")}</span>
-        <span>{t("Hardcore")}</span><span>{t("Mastered")}</span><span>{t("First clears")}</span><span>{t("Hours")}</span><span>{t("Rating")}</span>
+        <span>#</span><span>{t("Member")}</span><span>{t("Beaten")}</span>
+        <span>{t(extraLabel.charAt(0).toUpperCase() + extraLabel.slice(1))}</span><span>{t("Hours")}</span>
       </div>
       {shown.slice(0, Math.min(shown.length, 10)).map(line)}
       {shown.length > 10 && <><div className="core-club-lb-gap" aria-hidden="true" />{line(shown[10], 10)}</>}

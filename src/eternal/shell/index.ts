@@ -1,6 +1,7 @@
 // Core's shell layer: marks, the living orb, Orbit and the Activities panel (1.2.0); the animation hold and
 // the Moon (1.3.0).
 import { useStore } from "../../store";
+import "./orbit.css";
 import { watchRuntimeIcon } from "./icons";
 import { coreMarksOn } from "./marks";
 import { watchOrbit } from "./orbit";

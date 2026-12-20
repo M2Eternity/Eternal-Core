@@ -17,6 +17,7 @@ import { placeholderHue } from "../util";
 import { GameHeroMark } from "./GameHero";
 import { TrailerSurface } from "./TrailerSurface";
 import { CoreStarfield } from "../eternal/Starfield";
+import { useCoreMarks } from "../eternal/shell/marks";
 
 /** How long a game must stay focused before its trailer starts. */
 const DWELL = 1700;
@@ -456,16 +457,19 @@ export function Background({ mode, ambient = false, hideArtwork = false }: {
   if (!hideArtwork) shownMode.current = mode;
   const layersMode = shownMode.current;
   const pageId = mode === "page" ? id : null;
+  const coreMarks = useCoreMarks(); // Core
 
   const visibleLayer = layer && layer.revision === (revisions[layer.id] ?? 0) ? layer : null;
   const mark = !hideArtwork && !trailerScene && visibleLayer?.id === id && mode !== "dim" && game && composition
     ? <GameHeroMark composition={composition} art={game.art} title={game.name} />
     : null;
 
+  // Core (1.4.0): on Apps only an app's real hero art is drawn; without one, just the stars, no wash and no veil.
+  const coreBareApps = coreMarks && appScene && !(visibleLayer?.app && !visibleLayer.soft && visibleLayer.src);
   return (
-    <div className={hideArtwork ? "bg library-background" : `bg bg-${mode} hero-${layout}`}>
+    <div className={hideArtwork ? "bg library-background" : `bg bg-${mode} hero-${layout}`} data-core-bare={coreBareApps || undefined}>
       <CoreStarfield />{/* Core: stars where black shows (src/eternal/Starfield.tsx) */}
-      {!trailerScene && <Layers layer={visibleLayer} revisions={revisions} mode={layersMode} pageId={pageId} appScene={appScene} layout={layout} mark={mark} markId={id} />}
+      {!trailerScene && <Layers layer={visibleLayer} revisions={revisions} mode={layersMode} pageId={pageId} appScene={appScene} layout={layout} mark={mark} markId={id} heroOnly={coreMarks && appScene} />}
       {!hideArtwork && <>
         {!appScene && <Trailer pageId={pageId} />}
         <div className="bg-light" />
@@ -487,9 +491,11 @@ let shownSerial = 0;
  * shows through can only ever be a more recent game, never one from further back, however fast
  * the shelf is run along, and there is never a frame with no background at all.
  */
-function Layers({ layer, revisions, mode, pageId, appScene, layout, mark, markId }: {
+function Layers({ layer, revisions, mode, pageId, appScene, layout, mark, markId, heroOnly = false }: {
   layer: Layer | null; revisions: Record<string, number>; mode: "home" | "dim" | "page";
   pageId: string | null; appScene: boolean; layout: string; mark: React.ReactNode; markId: string | null;
+  /** Core: only real hero art (no blurred cover, no colour wash). */
+  heroOnly?: boolean;
 }) {
   const [stack, setStack] = useState<Shown[]>([]);
   const latest = useRef(layer);
@@ -538,7 +544,7 @@ function Layers({ layer, revisions, mode, pageId, appScene, layout, mark, markId
     return index > 0 && !previous[index].leaving ? previous.slice(index) : previous;
   });
   // News and other views can leave a game fading beneath the next scene. Apps only show app art.
-  const visible = stack.filter(({ layer }) => (!appScene || layer.app)
+  const visible = stack.filter(({ layer }) => (!appScene || layer.app) && (!heroOnly || (!layer.soft && !!layer.src))
     && (!pageId || layer.id === pageId) && layer.revision === (revisions[layer.id] ?? 0));
 
   return <>

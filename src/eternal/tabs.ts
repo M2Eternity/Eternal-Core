@@ -33,3 +33,26 @@ export function placeNewEternalTabs<T extends { id: string }>(tabs: T[], order: 
   }
   return tabs;
 }
+
+// ---- Orbit in three zones (1.4.0, signed-off board T14Orbit) -----------------------------------------------------
+
+/** Orbit's zones, in order: thin hairlines split them; empty zones leave no hairline. */
+export type OrbitZone = "gaming" | "media" | "system";
+const MEDIA = new Set(["apps", "discord", "xboxstore", "gamepass", "steam", "music", "spotify", "youtubeMusic", "streaming", "news"]);
+
+/** The zone a destination sits in: Settings is System, the apps, chat, stores, music and cinema are Media & Social,
+ *  everything else (Home, Jarvis, Library, Emulation, the Club, your own collections) is Gaming. */
+export function orbitZone(id: string): OrbitZone {
+  if (id === "settings") return "system";
+  return MEDIA.has(id) ? "media" : "gaming";
+}
+const ZONE_ORDER: Record<OrbitZone, number> = { gaming: 0, media: 1, system: 2 };
+
+/** The shown tabs grouped by zone, keeping the order Settings gives them inside each zone. Aster mode keeps
+ *  Aster's flat order. Hidden tabs are already left out, so they leave no gap. */
+export function zoneTabs<T extends { id: string }>(tabs: T[], asterMode?: boolean): T[] {
+  if (asterMode) return tabs;
+  return tabs.map((tab, index) => ({ tab, index }))
+    .sort((a, b) => ZONE_ORDER[orbitZone(a.tab.id)] - ZONE_ORDER[orbitZone(b.tab.id)] || a.index - b.index)
+    .map(({ tab }) => tab);
+}

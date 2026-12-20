@@ -1487,7 +1487,7 @@ export function App() {
       <div className="aster-scene" data-dashboard-preview={sceneFrame !== null || undefined} inert={pageSuspended}
         aria-hidden={pageSuspended || undefined} style={{ transform: sceneTransform, opacity: sceneFrame?.visible === false ? 0 : undefined }}>
       <Background mode={bgMode} ambient={ambient} hideArtwork={!ambient && bgMode === "dim" &&
-        (view === "library" || view === "emulation" || view === "gamepass" || view === "steam" || view === "xboxstore" || !!custom)} />
+        (view === "library" || view === "emulation" || view === "gamepass" || view === "steam" || view === "xboxstore" || view === "club" || !!custom)} />{/* Core: the Club on OLED black with the stars (1.4.0) */}
       <TopBar weather={weather} navigationAvailable={navigationAvailable && !shellGuide} controlCenterShortcut={controlCenterShortcut}
         navigationOpen={navigationAvailable && navigationOpen} navigationClosing={navigationClosing} selection={selectedSection.current} openNavigation={openNavigation}
         closeNavigation={closeNavigation} selectSection={selectSection} navigationExit={navigationExit} />

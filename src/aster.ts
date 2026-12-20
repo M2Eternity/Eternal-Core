@@ -1,7 +1,7 @@
 import { MUSIC_TAB_ALWAYS, SPOTIFY_HIDDEN } from "./eternal/services";
 import { CORE_WIDGETS } from "./eternal/controlCenter/ids"; // Core: Core's widgets
 
-import { addEternalTabs, placeNewEternalTabs } from "./eternal/tabs";
+import { addEternalTabs, placeNewEternalTabs, zoneTabs } from "./eternal/tabs";
 import type { InterfaceMusicSettings } from "./interfaceMusic";
 import { api, isTauri } from "./api";
 import type { ServiceLinks } from "./serviceLinks";
@@ -107,7 +107,7 @@ export function tabOptions(settings: Settings | null, accounts: AccountsStatus |
 
 export function tabsFor(settings: Settings | null, accounts: AccountsStatus | null, links: ServiceLinks, emulated = false) {
   const options = tabOptions(settings, accounts, links, emulated);
-  const shown = options.filter((tab) => tab.available && tab.visible);
+  const shown = zoneTabs(options.filter((tab) => tab.available && tab.visible), settings?.aster?.eternal?.asterMode); // Core: Orbit's three zones
   if (shown.some((tab) => !tab.required)) return shown;
   const home = options.find((tab) => tab.id === "home")!;
   return [{ ...home, visible: true }, ...shown];

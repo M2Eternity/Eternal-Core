@@ -105,3 +105,6 @@
    isn't drawn and black shows, with the stars. An app's real artwork still shows, as a game's does on Home.
    Aster mode keeps Aster's coloured backdrop. */
 :root.core-stars:not(.core-aster-mode) .app.view-apps:not(.aster-light) .bg-layer .bg-image[style*="radial-gradient"] { visibility: hidden; }
+/* 1.4.0: the 1.3.0 fix caught only that one kind of background. Now Apps draws only an app's real hero art
+   (Background.tsx); an app without one leaves just the stars: no blurred wash and none of Aster's veil over them. */
+:root:not(.core-aster-mode) .app:not(.aster-light) .bg[data-core-bare] > :is(.bg-light, .bg-shade, .bg-grain) { visibility: hidden; }

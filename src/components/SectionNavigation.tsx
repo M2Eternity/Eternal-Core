@@ -11,6 +11,8 @@ import { SHORTCUT_PREFIX } from "./ShortcutGlyph";
 import { observeSectionLabels } from "./sectionLabelFade";
 import "./section-navigation.css";
 import { orbitStep } from "../eternal/shell/orbit";
+import { orbitZone } from "../eternal/tabs"; // Core: Orbit's three zones (1.4.0)
+import { useCoreMarks } from "../eternal/shell/marks";
 
 type Sections = ReturnType<typeof tabsFor>;
 type AccordionProps = {
@@ -147,6 +149,7 @@ function SectionAccordion({ tabs, current, focused, onFocus, onSelect }: Accordi
   }, [focused, present, interactive, labels]);
 
   const movingToSlot = !!chosen && chosen === focused && !reduced;
+  const coreMarks = useCoreMarks(); // Core: the smoked-glass pill and the zones' hairlines (shell/orbit.css)
   return <div className="section-navigation-frame">
     <nav ref={track} aria-label={t("Navigation menu")} inert={!present || !interactive}
       aria-hidden={!interactive || undefined} className="section-navigation">
@@ -158,8 +161,9 @@ function SectionAccordion({ tabs, current, focused, onFocus, onSelect }: Accordi
       const exit = moveIntoSlot
         ? { opacity: [1, 1, 0], x: -selectedOffset.current, transition: { duration: .27, ease, times: [0, .8, 1] } }
         : { ...hidden, transition: { duration: .22, delay: reduced || pinned ? 0 : Math.min(.25, (tabs.length - index - 1) * .022), ease } };
-      return <motion.button key={tab.id} type="button" className={`tab is-compact${focused === tab.id ? " is-focused" : ""}`}
-        data-section-id={tab.id} data-show-name={present && focused === tab.id || undefined}
+      const zoneStart = coreMarks && index > 0 && orbitZone(tabs[index - 1].id) !== orbitZone(tab.id); // Core
+      return <motion.button key={tab.id} type="button" className={`tab is-compact${focused === tab.id ? " is-focused" : ""}${coreMarks ? ` core-pill${focused === tab.id ? " is-active" : ""}` : ""}`}
+        data-section-id={tab.id} data-orbit-zone-start={zoneStart || undefined} data-show-name={present && focused === tab.id || undefined}
         data-selection-ready={entered.current.has(tab.id) || undefined} aria-label={label}
         aria-current={tab.id === current ? "page" : undefined} tabIndex={focused === tab.id ? 0 : -1}
         initial={hidden} animate={{ opacity: 1, x: 0 }}

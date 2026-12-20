@@ -4,6 +4,9 @@
 //! steam_store.rs makes for art and genres) says it in `platforms.vr_support` (`vrhmd`, `vrhmd_only` and
 //! one flag per headset). The store's "VR" tag and its VR feature categories count too. The frontend keeps the answers for a month
 //! (src/eternal/vr.ts), so the store is asked only about games it hasn't seen.
+//!
+//! 1.4.0 (VR edges): the answer also says which of them need a headset (`vrhmd_only`, or the "VR Only" feature
+//! category): those get the purple edge, games where VR is optional keep the white edge with a slow purple flicker.
 
 use serde_json::{json, Value};
 
@@ -13,6 +16,8 @@ const BATCH: usize = 100;
 const VR_TAGS: [u64; 1] = [21978];
 /// Steam's feature categories "VR Support" (old), "VR Supported" and "VR Only".
 const VR_CATEGORIES: [u64; 3] = [31, 53, 54];
+/// Steam's feature category "VR Only".
+const VR_ONLY_CATEGORY: u64 = 54;
 
 fn supports_vr(item: &Value) -> bool {
     let headset = item.pointer("/platforms/vr_support").and_then(Value::as_object)
@@ -24,9 +29,25 @@ fn supports_vr(item: &Value) -> bool {
     headset || tagged || category
 }
 
-/// The ids among `ids` that support VR. Err when Steam couldn't be reached, so nothing is cached then.
-pub async fn supported(ids: &[u32]) -> Result<Vec<u32>, String> {
-    let mut found = Vec::new();
+/// A game that can't be played without a headset.
+fn needs_headset(item: &Value) -> bool {
+    let only_flag = item.pointer("/platforms/vr_support/vrhmd_only").and_then(Value::as_bool) == Some(true);
+    let only_category = item.pointer("/categories/feature_categoryids").and_then(Value::as_array)
+        .is_some_and(|ids| ids.iter().filter_map(Value::as_u64).any(|id| id == VR_ONLY_CATEGORY));
+    only_flag || only_category
+}
+
+/// What Steam's store says about a batch: the ids that support VR, and of those the ones that need a headset.
+#[derive(serde::Serialize, Default)]
+pub struct Support {
+    pub vr: Vec<u32>,
+    pub only: Vec<u32>,
+}
+
+/// The ids among `ids` that support VR, and which of them are VR only. Err when Steam couldn't be reached, so
+/// nothing is cached then.
+pub async fn supported(ids: &[u32]) -> Result<Support, String> {
+    let mut found = Support::default();
     let ids: Vec<u32> = ids.iter().copied().filter(|id| *id > 0).take(5000).collect();
     for batch in ids.chunks(BATCH) {
         let query = json!({
@@ -37,8 +58,11 @@ pub async fn supported(ids: &[u32]) -> Result<Vec<u32>, String> {
         let answer = crate::art::get_json(crate::art::client().get(ITEMS).query(&[("input_json", query.to_string())])).await
             .ok_or("Steam's store couldn't be reached")?;
         let items = answer.pointer("/response/store_items").and_then(Value::as_array).ok_or("Steam's store answered oddly")?;
-        found.extend(items.iter().filter(|item| supports_vr(item))
-            .filter_map(|item| item.get("appid").and_then(Value::as_u64)).filter_map(|id| u32::try_from(id).ok()));
+        for item in items.iter().filter(|item| supports_vr(item)) {
+            let Some(id) = item.get("appid").and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok()) else { continue };
+            found.vr.push(id);
+            if needs_headset(item) { found.only.push(id); }
+        }
     }
     Ok(found)
 }
@@ -54,5 +78,12 @@ mod tests {
         assert!(!supports_vr(&json!({ "platforms": { "windows": true, "vr_support": {} }, "tagids": [19] })));
         assert!(!supports_vr(&json!({ "platforms": { "vr_support": { "vrhmd": false } } })));
         assert!(supports_vr(&json!({ "categories": { "feature_categoryids": [2, 54] } })));
+    }
+
+    #[test]
+    fn tells_vr_only_from_vr_optional() {
+        assert!(needs_headset(&json!({ "platforms": { "vr_support": { "vrhmd": true, "vrhmd_only": true } } })));
+        assert!(needs_headset(&json!({ "categories": { "feature_categoryids": [54] } })));
+        assert!(!needs_headset(&json!({ "platforms": { "vr_support": { "vrhmd": true } }, "categories": { "feature_categoryids": [53] } })));
     }
 }

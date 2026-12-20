@@ -359,9 +359,9 @@ async fn steam_install_background(app: AppHandle, id: String, name: String) -> s
     steam_install::install(&app, &id, &name.chars().take(120).collect::<String>()).await
 }
 
-/// Which of these Steam apps support VR, as Steam's store says (eternal/vr.rs).
+/// Which of these Steam apps support VR, and which need a headset, as Steam's store says (eternal/vr.rs).
 #[tauri::command]
-async fn steam_vr_support(ids: Vec<u32>) -> Result<Vec<u32>, String> {
+async fn steam_vr_support(ids: Vec<u32>) -> Result<vr::Support, String> {
     vr::supported(&ids).await
 }
 
