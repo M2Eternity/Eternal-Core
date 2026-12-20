@@ -299,6 +299,10 @@ Added in 1.4.0 (the game page, Steam downloads, box art, closing an emulator), e
   (one box art region for every file).
 - `src-tauri/src/lib.rs`: `eternal::hltb_page::close_window(...)` beside `news_article::close_window` when the main
   window goes.
+Added in 1.4.0 (the Steam store), one line marked `Core:`:
+
+- `src/components/HomeMediaIcon.tsx`: `STORE_ICON` draws `<StoreBagIcon />`, the Store tab's bag with Steam's mark
+  (src/eternal/storefront/icon.tsx sets the tab's icon; Aster mode keeps Aster's), beside the Jarvis line.
 
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.

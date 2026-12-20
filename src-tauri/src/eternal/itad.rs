@@ -34,8 +34,11 @@ pub struct Prices {
     pub steam: Option<Deal>,
     /// The lowest price on record, any shop.
     pub lowest: Option<String>,
-    /// Core 1.3.0: the cheapest current deal at a shop other than Steam (Buy's "cheapest store").
+    /// The cheapest current deal at an official shop that sells Steam keys (Buy's "Cheapest • <shop>"; since
+    /// Core 1.4.0 never GOG or Epic, which don't sell Steam keys: keyshops.rs).
     pub store: Option<Deal>,
+    /// Core 1.4.0: every Steam-key shop's current deal, cheapest first, under Core's name for the shop.
+    pub stores: Vec<Deal>,
 }
 
 static CACHE: LazyLock<Mutex<HashMap<(u32, String), (Instant, Option<Prices>)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -67,8 +70,14 @@ fn prices_of(entry: &Value) -> Prices {
     let best = deals.iter().min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, deal)| deal.clone());
     let steam = deals.iter().find(|(_, deal)| deal.shop == "Steam").map(|(_, deal)| deal.clone());
     let lowest = entry.pointer("/historyLow/all").and_then(money);
-    let store = deals.iter().filter(|(_, deal)| deal.shop != "Steam").min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, deal)| deal.clone());
-    Prices { best, steam, lowest, store }
+    let mut stores: Vec<Deal> = deals.iter().filter_map(|(_, deal)| super::keyshops::steam_key_store(&deal.shop)
+        .map(|shown| Deal { shop: shown.to_string(), ..deal.clone() })).collect();
+    stores.sort_by(|a, b| a.amount.total_cmp(&b.amount));
+    // One row per shop (IsThereAnyDeal lists GamesPlanet once per region).
+    let mut seen = std::collections::HashSet::new();
+    stores.retain(|deal| seen.insert(deal.shop.clone()));
+    let store = stores.first().cloned();
+    Prices { best, steam, lowest, store, stores }
 }
 
 async fn ask(appid: u32, country: &str, key: &str) -> Result<Option<Prices>, String> {
@@ -98,7 +107,7 @@ pub async fn prices(appid: u32, country: &str) -> Result<Option<Prices>, String>
     Ok(found)
 }
 
-/// What was last read for a game, any country (Buy opens the cheapest store's page from it).
+/// What was last read for a game, any country (Buy opens the chosen store's page from it).
 pub fn kept(appid: u32) -> Option<Prices> {
     CACHE.lock().ok()?.iter().filter(|((id, _), _)| *id == appid).max_by_key(|(_, (at, _))| *at).and_then(|(_, (_, found))| found.clone())
 }
@@ -115,6 +124,14 @@ mod tests {
         assert_eq!(prices.best.as_ref().map(|d| d.shop.as_str()), Some("GOG"));
         assert_eq!(prices.steam.as_ref().map(|d| d.price.as_str()), Some("$19.99"));
         assert_eq!(prices.lowest.as_deref(), Some("$4.99"));
-        assert_eq!(prices.store.as_ref().map(|d| d.shop.as_str()), Some("GOG"));
+        // GOG sells no Steam keys: it never becomes Buy's cheapest store.
+        assert_eq!(prices.store, None);
+        let entry = serde_json::json!({"id": "x", "deals": [
+            {"shop": {"id": 36, "name": "GreenManGaming"}, "price": {"amount": 23.99, "currency": "USD"}, "cut": 40},
+            {"shop": {"id": 37, "name": "Humble Store"}, "price": {"amount": 24.49, "currency": "USD"}, "cut": 39},
+            {"shop": {"id": 35, "name": "GOG"}, "price": {"amount": 14.99, "currency": "USD"}, "cut": 63}]});
+        let prices = super::prices_of(&entry);
+        assert_eq!(prices.store.as_ref().map(|d| d.shop.as_str()), Some("Green Man Gaming"));
+        assert_eq!(prices.stores.iter().map(|d| d.shop.as_str()).collect::<Vec<_>>(), ["Green Man Gaming", "Humble"]);
     }
 }

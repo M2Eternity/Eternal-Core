@@ -3,9 +3,13 @@
 //! Escape (or the pad's B, routed like the sign-in windows) closes it. Steam's own page does the rest.
 //! Since Core 1.3.0 Buy goes to Steam's own store in Big Picture (buy.rs); this window serves the Wishlist
 //! button, and every step logs as "[core] store window" so a fallback to Steam says why.
+//! Core 1.4.0: it's also Buy › Steam's fallback when Core can't watch Big Picture, and Steam's "Activate a
+//! product" page (registerkey) with a key already filled in; Vonn ticks Steam's agreement and presses Continue
+//! himself. A key travels only in the page's address, which is never logged (only host and path are). When the
+//! window closes, "core-store-window-closed" tells the frontend Core has the screen back.
 
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
 const LABEL: &str = "core-steam-store";
 /// The label of the window open now. Each window gets a label of its own: a closed window keeps its label until
@@ -31,14 +35,34 @@ fn where_(url: &Url) -> String {
 }
 
 pub fn open(app: &AppHandle, appid: u32, wishlist: bool) -> Result<(), String> {
-    let result = open_inner(app, appid, wishlist);
+    log(&format!("opening app {appid}{}", if wishlist { " at its wishlist button" } else { "" }));
+    let result = page(appid, wishlist).and_then(|url| open_inner(app, url));
     if let Err(error) = &result { crate::log::warn(&format!("[core] store window: couldn't open for app {appid}: {error}")); }
     result
 }
 
-fn open_inner(app: &AppHandle, appid: u32, wishlist: bool) -> Result<(), String> {
-    let url = page(appid, wishlist)?;
-    log(&format!("opening app {appid}{}", if wishlist { " at its wishlist button" } else { "" }));
+/// A Steam product key as Steam prints them (AAAAA-BBBBB-CCCCC, five groups, or the older shapes): letters,
+/// digits and dashes only, so nothing else ever reaches the address.
+pub fn key_shaped(key: &str) -> bool {
+    let groups: Vec<&str> = key.split('-').collect();
+    (10..=40).contains(&key.len()) && groups.len() >= 2 && groups.iter().all(|group| (3..=8).contains(&group.len()))
+        && key.chars().all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '-')
+}
+
+/// Steam's "Activate a product" page in this window, with the key filled in when there is one.
+pub fn register_key(app: &AppHandle, key: Option<&str>) -> Result<(), String> {
+    let mut url = Url::parse("https://store.steampowered.com/account/registerkey").map_err(|error| error.to_string())?;
+    if let Some(key) = key {
+        if !key_shaped(key) { return Err("That doesn't look like a Steam key".into()); }
+        url.query_pairs_mut().append_pair("key", key);
+    }
+    log(&format!("opening Activate a product{}", if key.is_some() { " with a key filled in" } else { "" }));
+    let result = open_inner(app, url);
+    if let Err(error) = &result { crate::log::warn(&format!("[core] store window: couldn't open Activate a product: {error}")); }
+    result
+}
+
+fn open_inner(app: &AppHandle, url: Url) -> Result<(), String> {
     let current = CURRENT.lock().ok().and_then(|label| label.clone());
     if let Some(window) = current.as_deref().and_then(|label| app.get_webview_window(label)) {
         let usable = window.is_visible().unwrap_or(false);
@@ -79,9 +103,12 @@ fn open_inner(app: &AppHandle, appid: u32, wishlist: bool) -> Result<(), String>
     crate::login_window::track(&window);
     if let Ok(mut current) = CURRENT.lock() { *current = Some(label.clone()); }
     let closed = label.clone();
+    let handle = app.clone();
     window.on_window_event(move |event| {
         if matches!(event, tauri::WindowEvent::Destroyed) {
             if let Ok(mut current) = CURRENT.lock() { if current.as_deref() == Some(closed.as_str()) { *current = None; } }
+            // Core 1.4.0: Core has the screen back (Buy checks for a new game, offers to activate a key).
+            let _ = handle.emit("core-store-window-closed", ());
         }
     });
     let _ = window.set_focus();
@@ -102,5 +129,17 @@ mod tests {
         assert!(super::allowed(&tauri::Url::parse("https://checkout.steampowered.com/checkout/").unwrap()));
         assert!(!super::allowed(&tauri::Url::parse("steam://store/10").unwrap()));
         assert_eq!(super::where_(&tauri::Url::parse("https://store.steampowered.com/login/?redir=x").unwrap()), "store.steampowered.com/login/");
+        assert_eq!(super::where_(&tauri::Url::parse("https://store.steampowered.com/account/registerkey?key=AAAAA-BBBBB-CCCCC").unwrap()),
+            "store.steampowered.com/account/registerkey");
+    }
+
+    #[test]
+    fn only_key_shaped_text_reaches_the_address() {
+        assert!(super::key_shaped("AAAAA-BBBBB-CCCCC"));
+        assert!(super::key_shaped("AAAAA-BBBBB-CCCCC-DDDDD-EEEEE"));
+        assert!(!super::key_shaped("AAAAA BBBBB CCCCC"));
+        assert!(!super::key_shaped("aaaaa-bbbbb-ccccc"));
+        assert!(!super::key_shaped("AAAAA-BBBBB-CCCCC&x=1"));
+        assert!(!super::key_shaped("https://example.com"));
     }
 }

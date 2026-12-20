@@ -39,6 +39,10 @@ pub mod hold;
 // Core 1.3.0: Steam downloads, VR, RetroAchievements extras.
 pub mod steam_install;
 pub mod vr;
+// Core 1.4.0, the Steam store: key shops and fees, gg.deals' page, a new game after a Buy.
+pub mod keyshops;
+pub mod ggdeals_page;
+pub mod library_watch;
 pub mod retro;
 pub mod shell_takeover;
 pub mod power;
@@ -138,24 +142,46 @@ async fn store_list(list: String, tag: Option<u32>, start: u32, sort: String, de
     storefront::list(&list, tag, start.min(10_000), &sort, deck, &language).await
 }
 
-/// Buy › Steam: the game's page in Steam's own store, in Big Picture.
+/// Buy › Steam: the game's page in Steam's own store, in Big Picture (Core comes back when the store closes), or in
+/// Core's own store window. Answers "bigpicture" or "window".
 #[tauri::command]
-async fn buy_on_steam(app: AppHandle, appid: u32) -> Result<(), String> {
+async fn buy_on_steam(app: AppHandle, appid: u32) -> Result<String, String> {
     if appid == 0 { return Err("Not a Steam game".into()); }
-    buy::steam_store(app, appid).await
+    buy::steam_store(app, appid).await.map(str::to_string)
 }
 
-/// Buy › the cheapest store ("store") or the key site ("keys"), in an Edge app window.
+/// Buy › the cheapest store ("store") or the key site ("keys"), in an Edge app window; `name` is the shop Buy showed.
 #[tauri::command]
-async fn buy_at_shop(app: AppHandle, appid: u32, shop: String) -> Result<(), String> {
+async fn buy_at_shop(app: AppHandle, appid: u32, shop: String, name: Option<String>) -> Result<(), String> {
     let shop = buy::Shop::parse(&shop).ok_or("Unknown shop")?;
-    buy::open_shop(app, appid, shop).await
+    buy::open_shop(app, appid, shop, name).await
 }
 
-/// Steam's "Activate a product", after a key-site purchase.
+/// Steam's "Activate a product" in Core's own store window, with the key filled in when there is one. The key is
+/// never kept or logged.
 #[tauri::command]
-async fn steam_activate_product(app: AppHandle) -> Result<(), String> {
-    buy::activate(app).await
+async fn steam_activate_product(app: AppHandle, key: Option<String>) -> Result<(), String> {
+    buy::activate(&app, key)
+}
+
+/// Core 1.4.0: every shop on gg.deals' page for a game (official Steam-key shops, key sites with fees).
+#[tauri::command]
+async fn store_shop_offers(app: AppHandle, appid: u32, country: Option<String>) -> Result<Option<ggdeals_page::PageOffers>, String> {
+    if appid == 0 { return Ok(None); }
+    ggdeals_page::offers_for(&app, appid, country.as_deref().unwrap_or("US")).await
+}
+
+/// Core 1.4.0: whether Steam lists the game as owned now (after a Buy). None when Core can't tell.
+#[tauri::command]
+async fn steam_owns(app: AppHandle, appid: u32) -> Option<bool> {
+    if appid == 0 { return None; }
+    library_watch::owns(&app, appid).await
+}
+
+/// Core 1.4.0: downloads started outside Core (Big Picture) get their row in Activities, from now on every 15 s.
+#[tauri::command]
+async fn steam_follow_downloads(app: AppHandle) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || library_watch::watch_downloads(&app)).await.unwrap_or_default()
 }
 
 /// The frontend's reason for falling back from Core's store window to Steam (logged).
@@ -617,6 +643,7 @@ pub fn init() -> TauriPlugin<Wry> {
             fps_status, fps_setup, fps_reading, perf_overlay_set, opti_state, opti_install, opti_remove, opti_configure,
             lossless_profile_save, steam_input_open, guide_videos, guide_chapters, guide_list, guide_read,
             steam_dlc_list, steam_dlc_switch, steam_download_cancel, steam_controller_layout, launch_skip_known, rom_to_recycle_bin,
-            boxart_clean, boxart_region_set, emulator_save_state])
+            boxart_clean, boxart_region_set, emulator_save_state,
+            store_shop_offers, steam_owns, steam_follow_downloads])
         .build()
 }

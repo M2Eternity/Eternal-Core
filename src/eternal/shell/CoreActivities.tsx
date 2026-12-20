@@ -40,6 +40,7 @@ import { dateText, timeText } from "../../clock";
 import { useCoreActivitiesToggle } from "./CoreBrand";
 import { HoldRing, usePressHold, type HoldState } from "../hold";
 import { agoText, collapseNotices, coreKeptNotice } from "./notices";
+import { coreNoticeAction, runCoreNotice } from "../storefront/afterBuy";
 import "./core-activities.css";
 
 const priority = Layer.overlay + 2;
@@ -388,6 +389,7 @@ export function CoreActivities({ active }: { active: boolean }) {
       return;
     }
     if (entry.kind === "notice") {
+      if (runCoreNotice(entry.notice)) return "silent" as const; // 1.4.0: "New in your library", A installs it
       if (entry.notice.media?.open === "aster-update") { close(); openAsterUpdates(); return; }
       const game = entry.notice.media?.gameId ? gameById(entry.notice.media.gameId) : undefined;
       if (!game) return "edge" as const;
@@ -433,6 +435,14 @@ export function CoreActivities({ active }: { active: boolean }) {
   else if (selected?.kind === "notice" || clearable.length || done === "x") {
     hints.push(["x", done === "x" ? "All cleared" : hold.holding ? "Hold to clear all" : "Clear"]);
   }
+  else if (selectedActivity) hints.push(["a", "Open"]);
+  else if (selected?.kind === "update" && selected.game.actionable) hints.push(["a", "Update"]);
+  else if (selected?.kind === "notice" && coreNoticeAction(selected.notice)) hints.push(["a", coreNoticeAction(selected.notice)!]);
+  else if (selected?.kind === "notice" && opensNotice(selected.notice)) hints.push(["a", "Open"]);
+  if (canCancel) hints.push(["x", "Cancel activity"]);
+  else if (selected?.kind === "notice") hints.push(["x", "Clear"]);
+  if (clearable.length) hints.push(["x", "Hold to clear all"]);
+  if (actionable.length) hints.push(["y", "Update all"]);
   hints.push(["b", "Close"]);
   useHints(hints, priority, opened && active && !confirmation);
 

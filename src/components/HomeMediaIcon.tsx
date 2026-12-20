@@ -3,6 +3,7 @@ import { SourceIcon } from "./Glyph";
 import { SHORTCUT_PREFIX, ShortcutGlyph, useShortcutIcons } from "./ShortcutGlyph";
 import gamePassLogo from "../assets/game-pass.svg";
 import { JARVIS_ICON, JarvisCoreIcon } from "../eternal/shell/orbit"; // Core: the Jarvis tab's core
+import { STORE_ICON, StoreBagIcon } from "../eternal/storefront/icon"; // Core: the Store tab's bag
 
 const glyphs = import.meta.glob("../assets/shortcuts/*.svg", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
 
@@ -21,6 +22,7 @@ export function HomeMediaIcon({ kind }: { kind: string }) {
   }
   if (kind === "xbox") return <SourceIcon source="xbox" />;
   if (kind === JARVIS_ICON) return <JarvisCoreIcon />; // Core
+  if (kind === STORE_ICON) return <StoreBagIcon />; // Core: the Store tab's bag (1.4.0)
   const glyph = kind === "gamepass" ? gamePassLogo : glyphs[`../assets/shortcuts/${shortcuts[kind]}.svg`];
   return glyph ? <span className={kind === "gamepass" ? "home-media-glyph home-media-gamepass" : "home-media-glyph"} style={{ maskImage: `url(${JSON.stringify(glyph)})` }} aria-hidden="true" />
     : <AsterIcon name={kind} />;
