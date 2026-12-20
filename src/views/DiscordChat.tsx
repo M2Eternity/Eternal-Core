@@ -13,6 +13,8 @@ import { PanelRowButton } from "../components/PanelList";
 import { AsterLoader } from "../components/AsterLoader";
 import { AsterState } from "../design";
 import { locale, t } from "../i18n";
+import { useCoreMarks } from "../eternal/shell/marks"; // Core 1.4.0: the chat on black (src/eternal/chat)
+import { CORE_QUICK_REPLIES } from "../eternal/chat/chat";
 
 /* A Discord conversation in Aster: messages grouped by author as in Discord, system messages with their
    wave, reactions, the message answered, link previews and files; pinned messages and threads; the
@@ -121,6 +123,8 @@ type ChatProps = {
   onWave: (message: DiscordMessage) => void; onCancelReply: () => void;
   onImage: (message: string, url: string) => void;
   viewport: RefObject<HTMLDivElement | null>;
+  /** Core 1.4.0: ··· in a channel's header (threads, pinned messages, notifications). */
+  onMore?: () => void;
 };
 
 function Tool({ id, icon, label, on, disabled, onClick }: { id: string; icon: DiscordIconName; label: string; on?: boolean; disabled?: boolean; onClick: () => void }) {
@@ -251,12 +255,24 @@ export function Chat(props: ChatProps) {
     ...pending.map((entry) => ({ id: "pending:" + entry.at, author: "", text: entry.text, mine: true, time: new Date(entry.at).toISOString(), pending: true }))];
   const self = conversation?.messages.find((message) => message.mine);
   const canSend = !!conversation?.canSend && !busy;
+  // Core 1.4.0: a channel's header is just "# name" with Search and ···; quick replies sit above the message box.
+  const core = useCoreMarks();
+  const coreChannel = core && channel && !!props.onMore;
+  const replies = core ? CORE_QUICK_REPLIES : QUICK_REPLIES;
+  const chips = <div className="dc-chips" role="group" aria-label={t("Quick replies")}>
+    {replies.map((text, index) => <button key={text} type="button" className="dc-chip" data-dc-item data-dc-key={"chip:" + index} data-dc-hint="Send"
+      aria-disabled={!canSend} onClick={() => { if (canSend) props.onReply(t(text)); }}>{t(text)}</button>)}
+  </div>;
+  const typing = <p className="dc-typing" aria-live="polite">{conversation?.typing && <><span className="dc-typing-dots" aria-hidden="true"><i /><i /><i /></span>{conversation.typing}</>}</p>;
   return <>
     <header className="dc-chat-head">
       {channel ? <span className="dc-hash is-title" aria-hidden="true">#</span> : <Avatar name={title} src={avatar} size="lg" status={status} />}
-      <span className="dc-chat-title"><strong>{title}</strong>{(channel ? server : detail) && <small>{channel ? server : detail}</small>}</span>
+      <span className="dc-chat-title"><strong>{title}</strong>{!coreChannel && (channel ? server : detail) && <small>{channel ? server : detail}</small>}</span>
       <span className="dc-chat-tools">
-        {channel ? <>
+        {coreChannel ? <>
+          <Tool id="search" icon="search" label={side?.kind === "search" ? "Close search" : "Search"} on={side?.kind === "search"} onClick={props.onSearch} />
+          <Tool id="more" icon="more" label="More options" on={side?.kind === "threads" || side?.kind === "pins"} onClick={props.onMore!} />
+        </> : channel ? <>
           <Tool id="threads" icon="threads" label={side?.kind === "threads" ? "Close threads" : "Threads"} on={side?.kind === "threads"} onClick={props.onThreads} />
           <Tool id="notify" icon="bell" label="Notification settings" onClick={props.onNotify} />
           <Tool id="pins" icon="pins" label={side?.kind === "pins" ? "Close pinned messages" : "Pinned messages"} on={side?.kind === "pins"} onClick={props.onPins} />
@@ -369,6 +385,8 @@ export function Chat(props: ChatProps) {
         <button type="button" className="dc-tool is-small" data-dc-item data-dc-key="reply-cancel" data-dc-hint="Cancel reply" aria-label={t("Cancel reply")}
           onClick={props.onCancelReply}><Icon name="close" /></button>
       </div>}
+      {core && typing}
+      {core && chips}
       <div className="dc-compose-row">
         <button type="button" className="dc-compose" data-dc-item data-dc-key="compose" data-dc-entry data-dc-hint="Write a message"
           aria-disabled={!canSend} onClick={() => { if (canSend) props.onWrite(); }}>
@@ -379,11 +397,8 @@ export function Chat(props: ChatProps) {
         <Tool id="gif" icon="gif" label="GIF" disabled={!canSend} onClick={() => { if (canSend) props.onGifs(); }} />
         <Tool id="emoji" icon="smile" label="Emoji" disabled={!canSend} onClick={() => { if (canSend) props.onEmoji(); }} />
       </div>
-      <div className="dc-chips" role="group" aria-label={t("Quick replies")}>
-        {QUICK_REPLIES.map((text, index) => <button key={text} type="button" className="dc-chip" data-dc-item data-dc-key={"chip:" + index} data-dc-hint="Send"
-          aria-disabled={!canSend} onClick={() => { if (canSend) props.onReply(t(text)); }}>{t(text)}</button>)}
-      </div>
-      <p className="dc-typing" aria-live="polite">{conversation?.typing && <><span className="dc-typing-dots" aria-hidden="true"><i /><i /><i /></span>{conversation.typing}</>}</p>
+      {!core && chips}
+      {!core && typing}
     </footer>}
   </>;
 }

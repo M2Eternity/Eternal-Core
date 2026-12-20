@@ -10,17 +10,20 @@ import { refreshRommPlatforms } from "./romm";
 import { loadLiveTv } from "./livetv/liveTvData";
 import { eternalSettings, setEternal } from "./settings";
 import { refreshClub } from "./club/data";
+import { pairDevice, refreshVibepollo } from "./streaming/vibepollo";
 
 import { CoreDeviceFlow } from "./devices/controllers";
 import { LibraryTabsManager } from "./libraryTabs";
 
 export const CORE_FLOWS = ["core:itad-key", "core:ggdeals-key", "core:romm-url", "core:romm-username", "core:romm-password", "core:club-name",
-  "core:livetv-playlist", "core:livetv-guide"] as const;
+  "core:livetv-playlist", "core:livetv-guide",
+  "core:vibepollo-username", "core:vibepollo-password", "core:vibepollo-pin"] as const; // 1.4.0: Settings › Streaming
 type CoreFlow = typeof CORE_FLOWS[number];
 
 const SECRET_OF: Partial<Record<CoreFlow, CoreSecret>> = {
   "core:itad-key": "itad-key", "core:ggdeals-key": "ggdeals-key", "core:romm-username": "romm-username", "core:romm-password": "romm-password",
   "core:livetv-playlist": "livetv-playlist", "core:livetv-guide": "livetv-guide",
+  "core:vibepollo-username": "vibepollo-username", "core:vibepollo-password": "vibepollo-password",
 };
 
 export function CoreSettings({ category, flow, active, onClose }: { category: string; flow: string | null; active: boolean; onClose: () => void }) {
@@ -42,21 +45,26 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
 
     "core:livetv-playlist": [t("Channel list"), t("Your provider's M3U address. It's kept in Windows' Credential Manager and never shown again. Leave it empty to remove it.")],
     "core:livetv-guide": [t("TV guide"), t("Your provider's XMLTV address. It's kept in Windows' Credential Manager and never shown again. Leave it empty to remove it.")],
+    "core:vibepollo-username": [t("Vibepollo username"), t("The one you sign in to Vibepollo's own page with. Kept in Windows' Credential Manager.")],
+    "core:vibepollo-password": [t("Vibepollo password"), t("Kept in Windows' Credential Manager and only sent to Vibepollo's page on this PC. Leave it empty to remove it.")],
+    "core:vibepollo-pin": [t("Pair a device"), t("The four digits Moonlight shows on the other screen.")],
   };
   const [title, hint] = titles[current];
   const done = async (value: string | null) => {
     if (value === null) return onClose();
     try {
       if (secret) await saveCoreSecret(secret, value);
+      else if (current === "core:vibepollo-pin") { onClose(); void pairDevice(value); return; }
       else if (current === "core:club-name") { await setEternal({ clubName: value.trim().slice(0, 64) }); void refreshClub(); }
       else await setEternal({ rommUrl: value });
       if (current.startsWith("core:romm")) void refreshRommPlatforms();
       if (current.startsWith("core:livetv")) void loadLiveTv(true);
+      if (current.startsWith("core:vibepollo")) void refreshVibepollo();
     } catch (error) {
       toast(errorText(error), "warn");
     }
     onClose();
   };
   return <TextPrompt title={title} hint={hint} initial={current === "core:romm-url" ? eternalSettings().rommUrl : current === "core:club-name" ? eternalSettings().clubName : ""}
-    masked={current === "core:itad-key" || current === "core:ggdeals-key" || current === "core:romm-password"} onDone={(value) => void done(value)} />;
+    masked={current === "core:itad-key" || current === "core:ggdeals-key" || current === "core:romm-password" || current === "core:vibepollo-password"} onDone={(value) => void done(value)} />;
 }

@@ -32,6 +32,8 @@ tauri_build::try_build(
                 "boxart_clean", "boxart_region_set", "emulator_save_state",
                 "store_shop_offers", "steam_owns", "steam_follow_downloads",
                 "podcast_search", "podcast_feed",
+                "vibepollo_state", "vibepollo_service", "vibepollo_read", "vibepollo_configure", "vibepollo_add_apps", "vibepollo_pair", "vibepollo_restart",
+                "stream_mute_outputs",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

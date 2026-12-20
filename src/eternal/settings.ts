@@ -82,6 +82,12 @@ export interface EternalSettings {
   lgtv?: { address: string; name: string; mac?: string; input?: string; certificate?: string } | null;
   lgtvWake?: boolean;
   lgtvSleep?: boolean;
+  /** Core 1.4.0 stream mode (Settings › Streaming), while Vibepollo streams this PC: Core leaves the TV alone (no power,
+   *  input or picture changes), keeps sound off the TV, holds notices for Activities, and sleeps the PC after. */
+  streamLeaveTv?: boolean;
+  streamMuteTv?: boolean;
+  streamHoldNotices?: boolean;
+  streamSleepAfter?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -134,6 +140,10 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   lgtv: null,
   lgtvWake: true,
   lgtvSleep: true,
+  streamLeaveTv: true,
+  streamMuteTv: true,
+  streamHoldNotices: true,
+  streamSleepAfter: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

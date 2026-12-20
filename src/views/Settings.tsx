@@ -1,4 +1,6 @@
-import { coreSettingsRows } from "../eternal/settingsRows";
+import { coreCategories, coreSettingsRows } from "../eternal/settingsRows";
+import { useCoreStreaming } from "../eternal/streaming/useCoreStreaming"; // Core 1.4.0
+import { useCoreMarks } from "../eternal/shell/marks";
 import { CoreSettings } from "../eternal/CoreSettings";
 import { CORE_WIDGETS, CORE_WIDGET_TITLES } from "../eternal/controlCenter/ids"; // Core: Core's own widgets
 
@@ -145,6 +147,7 @@ const CATEGORIES = [
   ["library", "Library", "library"],
   ["accounts", "Accounts", "accounts"],
   ["gaming", "Gaming Mode", "gaming"],
+  ["streaming", "Streaming", "streaming"], // Core 1.4.0: Settings › Streaming in place of Gaming Mode (src/eternal/streaming)
   ["controllers", "Controllers", "gamepad"], // Core: Settings › Controllers (src/eternal/devices)
   ["center", "Control Center", "center"],
   ["emulation", "Emulation", "gamepad"],
@@ -193,6 +196,9 @@ function SettingsCategoryIcon({ name }: { name: typeof CATEGORIES[number][2] }) 
       return <StartupModeIcon gaming={false} />;
     case "gaming":
       return <StartupModeIcon gaming />;
+    case "streaming": // Core 1.4.0: a screen sending to another
+      return <svg className="aster-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 8V6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5H14M3 12a7 7 0 0 1 7 7M3 15.5A3.5 3.5 0 0 1 6.5 19M3 19h.01" /></svg>;
     case "accounts":
     case "center":
     case "system":
@@ -269,10 +275,14 @@ export function Settings({ active }: { active: boolean }) {
   const route = useSettingsRoute((state) => state.request);
   const activeView = useStore((state) => state.view);
   const [category, setCategory] = useState<Category>(WHERE.category);
+  // Core 1.4.0: Streaming in place of Gaming Mode (Aster mode keeps Aster's list); the guide follows what's shown.
+  const shownCategories = coreCategories(SHOWN_CATEGORIES, useCoreMarks());
+  const settingsGuide = SETTINGS_GUIDE.filter((step) => shownCategories.some(([id]) => id === step.category));
+  useCoreStreaming(active, category);
   // Open the categories covered by the guide in sidebar order.
   const guide = useFirstVisit("settings");
   useEffect(() => {
-    if (active && !guide.complete) setCategory(SETTINGS_GUIDE[Math.min(guide.index, SETTINGS_GUIDE.length - 1)].category);
+    if (active && !guide.complete) setCategory(settingsGuide[Math.min(guide.index, settingsGuide.length - 1)].category);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, guide.complete]);
   // Account sign-in lives inside General. Both directions share the same opaque page.
@@ -356,7 +366,7 @@ export function Settings({ active }: { active: boolean }) {
   const [spotifyReceiverLinked, setSpotifyReceiverLinked] = useState(false);
   const youtubeTool = useYouTubeTool(active && category === "gameThemes" && isTauri);
   const mode = useRuntimeMode((state) => state.mode);
-  const startupMode = useWindowsStartupMode(active && category === "gaming", !!settings?.aster?.gamingModeDefault);
+  const startupMode = useWindowsStartupMode(active && (category === "gaming" || category === "system"), !!settings?.aster?.gamingModeDefault); // Core: also in System
   const canQuit = canQuitAster(mode);
   const pendingPower = systemActions.find(([action, { id }]) => id === flow && (action !== "quit" || canQuit))?.[0];
   useEffect(() => {
@@ -1036,6 +1046,7 @@ export function Settings({ active }: { active: boolean }) {
         run: () => setFlow("gamingStartupProcesses") },
     ],
     controllers: [], // Core: rows from coreSettingsRows (src/eternal/devices/controllers.tsx)
+    streaming: [], // Core 1.4.0: rows from coreSettingsRows (src/eternal/streaming)
     system: [
       { kind: "group", label: t("Devices") },
       ...(devices.controllers ?? []).map((controller): Row => ({ kind: "button", id: `device-${controller.id}`,
@@ -1103,7 +1114,7 @@ export function Settings({ active }: { active: boolean }) {
     setRowId("category-accounts");
     setZone("rows");
   };
-  const rows = coreSettingsRows(category, searchRows ?? sections[category], (next) => setFlow(next as Flow)); // Core: src/eternal/settingsRows.ts
+  const rows = coreSettingsRows(category, searchRows ?? sections[category], (next) => setFlow(next as Flow), searchRows ? undefined : sections); // Core: src/eternal/settingsRows.ts
   const actions = rows.filter(isAction);
   const effectiveRow = category === "appearance"
     ? rowId === "accent" ? accentSelected : rowId === "theme" ? themeSelected : rowId
@@ -1176,8 +1187,8 @@ export function Settings({ active }: { active: boolean }) {
   return <SettingsInput active={active && !flow && !openChoice && !searchPrompt} zone={zone}
     onCategory={(direction) => {
       if (searchQuery !== null) { setSearchQuery(null); setRowId(null); }
-      const current = SHOWN_CATEGORIES.findIndex(([id]) => id === (category === "accounts" ? "appearance" : category));
-      const next = SHOWN_CATEGORIES[current + direction];
+      const current = shownCategories.findIndex(([id]) => id === (category === "accounts" ? "appearance" : category));
+      const next = shownCategories[current + direction];
       if (!next) return "edge";
       chooseCategory(next[0]);
     }}
@@ -1228,16 +1239,16 @@ export function Settings({ active }: { active: boolean }) {
     <SettingsVolumeInput slider={active ? slider : undefined} onClose={() => setEditingVolume(null)} />
     <SettingsChoiceInput active={active && !!activeChoices} choices={activeChoices?.options ?? []}
       focus={choiceFocus} onFocus={setChoiceFocus} onSelect={selectChoice} onClose={dismissChoices} />
-    {active && !guide.complete && !flow && !accountsPage && <FirstVisitGuide steps={SETTINGS_GUIDE} index={guide.index}
+    {active && !guide.complete && !flow && !accountsPage && <FirstVisitGuide steps={settingsGuide} index={guide.index}
       onAdvance={() => {
-        if (guide.index === SETTINGS_GUIDE.length - 1) return guide.finish();
+        if (guide.index === settingsGuide.length - 1) return guide.finish();
         guide.setIndex(guide.index + 1);
-        setCategory(SETTINGS_GUIDE[guide.index + 1].category);
+        setCategory(settingsGuide[guide.index + 1].category);
       }}
       onBack={() => {
         if (guide.index === 0) return guide.finish();
         guide.setIndex(guide.index - 1);
-        setCategory(SETTINGS_GUIDE[guide.index - 1].category);
+        setCategory(settingsGuide[guide.index - 1].category);
       }} />}
     <main className="settings aster-settings" data-automatic-accent={(prefs?.accent ?? DEFAULT_ACCENT) === ""} aria-labelledby="aster-settings-title">
       <h1 className="page-title" id="aster-settings-title">{t(accountsPage ? "Accounts" : "Settings")}</h1>
@@ -1253,7 +1264,7 @@ export function Settings({ active }: { active: boolean }) {
       <div className="settings-body" inert={!!flow}>
         {!accountsPage && <nav className="aster-settings-nav" aria-labelledby="aster-settings-title">
           <SetupScroll frameClassName="is-panel-list" className="aster-settings-categories raised-key-scope" label={t("Settings")} viewportRef={categoryList}>
-            {SHOWN_CATEGORIES.map(([id, label, icon]) => <button key={id} type="button" data-guide-target={"settings-" + id} className={`settings-cat raised-key${id === category ? " is-current" : ""}${id === category && zone === "categories" ? " is-focused" : ""}`}
+            {shownCategories.map(([id, label, icon]) => <button key={id} type="button" data-guide-target={"settings-" + id} className={`settings-cat raised-key${id === category ? " is-current" : ""}${id === category && zone === "categories" ? " is-focused" : ""}`}
               aria-current={id === category ? "true" : undefined} aria-controls="aster-settings-options"
               onFocus={() => chooseCategory(id)} onClick={() => chooseCategory(id)}>
               <span className="settings-cat-icon raised-key-icon" aria-hidden="true">{hasSettingsShortcut("category-" + id) ? <SettingsShortcutIcon id={"category-" + id} /> : <SettingsCategoryIcon name={icon} />}</span>

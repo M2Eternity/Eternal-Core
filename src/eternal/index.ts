@@ -56,3 +56,6 @@ useStore.subscribe((state) => { if (!boxArtRegionSent && state.settings) { boxAr
 // Core 1.4.0, Music: Apps › YouTube signs in from the phone, in the profile YouTube Music shares.
 import { watchYouTubeTvSignIn } from "./music/youtubeTv";
 watchYouTubeTvSignIn();
+// Core 1.4.0: stream mode (Settings › Streaming): the TV, its sound, notices and sleep while Vibepollo streams.
+import { watchStreamMode } from "./streaming/streamMode";
+watchStreamMode();

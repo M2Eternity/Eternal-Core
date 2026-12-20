@@ -315,6 +315,24 @@ Added in 1.4.0 (Music), each marked `Core:`:
   shuffle's prepared pick (`ytm_prefetch::shuffle_choice`).
 - `src-tauri/src/site_viewer.rs`: `PROFILE` is `crate::eternal::youtube_tv::SHARED_PROFILE` (YouTube Music's profile)
   and `on_navigation` goes through `youtube_tv::navigation` (Google's sign-in pages held back; phone sign-in instead).
+Added in 1.4.0 (Streaming tab, Chat, Settings › Streaming), each marked `Core:` or `Core 1.4.0`:
+
+- `src/views/StreamingTab.tsx`: behind `useCoreMarks()` (src/eternal/watch): no check badge and a "where you stopped"
+  caption in `CinemaCard`; one fact line with Directed by in `TitleMetadata`; Core's state (quick filters, Watchlist,
+  `removing`, recent searches) and `useDiscoverPreset`; `libraryCounts`/`shownSaved` (the portal and `libraryEmpty` use
+  `shownSaved`); X, Options and hints (`sectionHasMenu` on Home); the downloads wheel's navigation skipped for Core's grid;
+  Play/Resume, In Library and Collection on a title's page, cast-only `CinemaPeople`; `WaysRow` (`CoreWayRow`) and one pill
+  strip for Ways to Watch; Discover's filter strip and preset grid; Search's recent chips and genres; Library's pills;
+  Downloads' header, every cover and its caption; `sectionFields` (the Options fields, lifted out of the JSX) and
+  `WatchOptions` in place of `CinemaTabOptions`; `WatchRemoveConfirm`; `data-core-watch` on the page.
+- `src/views/DiscordChat.tsx`: `useCoreMarks()` in `Chat`: a channel's header is "# name" with Search and ··· (`onMore`),
+  the quick replies (`CORE_QUICK_REPLIES`) and the typing line above the message box (`chips`/`typing` consts).
+- `src/views/DiscordTab.tsx`: the `"more"` sheet kind, `channelMoreRows(...)` in `sheetFor`, `onMore` in `chatProps`.
+- `src/components/DiscordParts.tsx`: the `"more"` icon (···).
+- `src/views/Settings.tsx`: `["streaming", …]` in `CATEGORIES` and its icon case, `streaming: []` in the sections,
+  `shownCategories`/`settingsGuide` (Core shows Streaming, Aster mode Gaming Mode), `useCoreStreaming(...)`, the start-up
+  mode read in System too, and `sections` passed to `coreSettingsRows` (Gaming Mode's rows move, src/eternal/streaming).
+- `src/notifications.ts`: `coreHoldsNotice()` in `showNotice` (stream mode holds banners; they still reach Activities).
 
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.

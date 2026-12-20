@@ -67,6 +67,8 @@ pub mod emu_save;
 pub mod podcasts;
 pub mod ytm_prefetch;
 pub mod youtube_tv;
+// Core 1.4.0: Settings › Streaming (Vibepollo) and stream mode.
+pub mod vibepollo;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -633,6 +635,39 @@ async fn podcast_search(term: String) -> Result<Vec<podcasts::Show>, String> { p
 async fn podcast_feed(url: String) -> Result<podcasts::Feed, String> {
     if url.len() > 2048 { return Err("That feed can't be read".into()); }
     podcasts::feed(&url).await
+// Core 1.4.0: Settings › Streaming (eternal/vibepollo.rs). The port is the host page's on this PC; nothing else is reached.
+
+#[tauri::command]
+async fn vibepollo_state() -> vibepollo::HostState {
+    tauri::async_runtime::spawn_blocking(vibepollo::state).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn vibepollo_service(on: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || vibepollo::set_running(on)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn vibepollo_read(what: String, port: Option<u16>) -> Result<serde_json::Value, String> { vibepollo::read(port, &what).await }
+
+#[tauri::command]
+async fn vibepollo_configure(changes: serde_json::Map<String, serde_json::Value>, port: Option<u16>) -> Result<(), String> {
+    vibepollo::configure(port, changes).await
+}
+
+#[tauri::command]
+async fn vibepollo_add_apps(apps: Vec<vibepollo::NewApp>, port: Option<u16>) -> Result<u32, String> { vibepollo::add_apps(port, apps).await }
+
+#[tauri::command]
+async fn vibepollo_pair(pin: String, name: String, port: Option<u16>) -> Result<(), String> { vibepollo::pair(port, &pin, &name).await }
+
+#[tauri::command]
+async fn vibepollo_restart(port: Option<u16>) -> Result<(), String> { vibepollo::restart(port).await }
+
+/// Stream mode: mutes the TV's outputs while a stream is on, and puts back only those it muted.
+#[tauri::command]
+async fn stream_mute_outputs(ids: Vec<String>, mute: bool) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || vibepollo::mute_outputs(&ids, mute)).await.unwrap_or_default()
 }
 
 pub fn init() -> TauriPlugin<Wry> {
@@ -658,6 +693,8 @@ pub fn init() -> TauriPlugin<Wry> {
             steam_dlc_list, steam_dlc_switch, steam_download_cancel, steam_controller_layout, launch_skip_known, rom_to_recycle_bin,
             boxart_clean, boxart_region_set, emulator_save_state,
             store_shop_offers, steam_owns, steam_follow_downloads,
-            podcast_search, podcast_feed])
+            podcast_search, podcast_feed,
+            vibepollo_state, vibepollo_service, vibepollo_read, vibepollo_configure, vibepollo_add_apps, vibepollo_pair, vibepollo_restart,
+            stream_mute_outputs])
         .build()
 }

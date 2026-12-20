@@ -4,6 +4,9 @@ import { QUALITY_FILTERS, subtitleNames } from "../eternal/streams/streamInfo";
 import { useWaysToWatch } from "../eternal/streams/useWaysToWatch";
 import { StreamFullDetails, WaysToWatchRow } from "../eternal/streams/WaysToWatch";
 import { CoreLiveTv } from "../eternal/livetv/LiveTv";
+import { useCoreMarks } from "../eternal/shell/marks"; // Core 1.4.0: the Streaming tab's new look (src/eternal/watch)
+import { DISCOVER_FILTERS, GENRE_TINT, WATCH_GENRES, bytesText, clockTime, discoverHeading, onWatchlist, readRecentSearches, rememberRecentSearch, storageLine, timeLeft, useDiscoverPreset, whereYouStopped, type DiscoverFilter, type LibraryFilter } from "../eternal/watch/watch";
+import { CoreWayRow, WatchCaption, WatchFilterStrip, WatchHairline, WatchHeading, WatchMore, WatchOptions, WatchPill, WatchRemoveConfirm } from "../eternal/watch/WatchParts";
 import { activityOrigin, rememberActivityOrigin, type ActivityOrigin } from "../activityFlights";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -438,9 +441,13 @@ function TitleMetadata({ meta, logoAbsent, home = false, people, children }: { m
   // A series lists its cast only, and no running time: each episode shows its own.
   const director = series ? "" : credits(meta.director, 3);
   const cast = credits(meta.cast, 5);
+  // Core 1.4.0: one clean line (at most two genres); on a title's page Directed by joins it, and Home shows no credits.
+  const core = useCoreMarks();
+  const genres = Array.isArray(meta.genres) ? meta.genres : [];
   const facts = [meta.releaseInfo || meta.year, series ? undefined : runtimeText(meta.runtime),
     meta.imdbRating ? <span className="cinema-imdb-rating"><img src={imdbLogo} alt="IMDb" /> {meta.imdbRating}</span> : undefined,
-    ...(Array.isArray(meta.genres) ? meta.genres : [])].filter(Boolean);
+    ...(core ? genres.length ? [genres.slice(0, 2).join(", ")] : [] : genres),
+    ...(core && !home && director ? [<span className="core-watch-director">{c("Directed by")} <b>{director}</b></span>] : [])].filter(Boolean);
   return <article className={`cinema-title-info ${home ? "cinema-title-home" : "cinema-title-detail"}`} aria-label={meta.name}>
     <div className="cinema-title-copy">
       <TitleName meta={meta} logoAbsent={logoAbsent} />
@@ -449,7 +456,7 @@ function TitleMetadata({ meta, logoAbsent, home = false, people, children }: { m
       {children}
       {(home || meta.description) && <p className="cinema-title-description">{meta.description}</p>}
       {people ?? ((home || director || cast) && <dl className="cinema-title-credits">
-        {director && <div><dt>{c("Directed by")}</dt><dd>{director}</dd></div>}
+        {director && !core && <div><dt>{c("Directed by")}</dt><dd>{director}</dd></div>}
         {cast && <div><dt>{c("Cast")}</dt><dd>{cast}</dd></div>}
       </dl>)}
     </div>
@@ -473,6 +480,7 @@ type CardProps = {
 /** A title's tile. Memoised, with stable callbacks: moving the selection re-renders the tile it leaves and
  *  the one it reaches, never every tile of every row (that cost a long task on each press while scrolling). */
 const CinemaCard = memo(function CinemaCard({ item, id, focused, saved, progress, libraryProfile, onOpen, onFocusId, onPreview }: CardProps) {
+  const core = useCoreMarks(); // Core 1.4.0: no check badges; Continue Watching says where you stopped
   return <button type="button" className={actionClass(focused, "cinema-card")} data-cinema-focus={id} onFocus={() => onFocusId(id)}
     // A mouse that really moved: a row sliding under a pointer left where it was also sends this event, with no movement,
     // and the title shown above would then stop following the pad.
@@ -480,10 +488,11 @@ const CinemaCard = memo(function CinemaCard({ item, id, focused, saved, progress
     aria-label={item.meta.type === "series" && progress && progress.videoTitle !== item.meta.name ? `${item.meta.name} · ${progress.videoTitle}` : item.meta.name}
     onClick={() => onOpen(item, progress ? { id: progress.videoId, title: progress.videoTitle } : undefined)}>
     <Poster item={item.meta} libraryImage={libraryProfile ? <CinemaLibraryPoster item={item} profile={libraryProfile} /> : undefined}>
-      {saved && <span className="cinema-saved" aria-hidden="true">✓</span>}
+      {saved && !core && <span className="cinema-saved" aria-hidden="true">✓</span>}
       {progress && <progress aria-label={c("Continue watching")} value={progress.position} max={progress.duration} />}
       <span className="cover-gloss" aria-hidden="true" /><span className="cover-shine" aria-hidden="true" />
     </Poster>
+    {core && progress && <WatchCaption title={item.meta.name} line={whereYouStopped(progress)} />}
   </button>;
 });
 
@@ -655,7 +664,14 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     : route === "sources" && current ? `sources:${cinemaId(current)}:${selectedEpisode?.id ?? ""}` : route ??
     (section === "downloads" && downloadSeries ? `downloads:${downloadSeries}` : section);
   const [wayDetails, setWayDetails] = useState<number>(); // Core: X on a "Ways to watch" row
-  const modal = !!(searchTyping || sectionMenu || extrasPopup || personPopup || folderPicker || downloadAction || torrentLoading || wayDetails !== undefined);
+  // Core 1.4.0 (src/eternal/watch): Discover's quick filters, Library's Watchlist, asking before a title leaves the
+  // Library, and the recent searches.
+  const core = useCoreMarks();
+  const [discoverFilter, setDiscoverFilter] = useState<DiscoverFilter>("all");
+  const [watchlistOnly, setWatchlistOnly] = useState(false);
+  const [removing, setRemoving] = useState<CinemaItem | null>(null);
+  const [recentSearches, setRecentSearches] = useState(() => readRecentSearches(profile));
+  const modal = !!(searchTyping || sectionMenu || extrasPopup || personPopup || folderPicker || downloadAction || torrentLoading || wayDetails !== undefined || removing);
 
   useEffect(() => {
     let live = true;
@@ -697,6 +713,12 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const discoverKey = selectedShelf && JSON.stringify([shelfResourceId(selectedShelf), facet?.name, currentGenre]);
   const discoverSelection = useRef(discoverKey);
   discoverSelection.current = discoverKey;
+  const findCinemeta = useCallback((type: string, id: string) => {
+    const shelf = officialCatalogs.find(({ catalog }) => catalog.type === type && catalog.id === id);
+    return shelf && { url: shelf.addon.url, catalog: shelf.catalog };
+  }, [officialCatalogs]);
+  const preset = useDiscoverPreset(core ? discoverFilter : "all", findCinemeta, active && !route && section === "discover"); // Core 1.4.0
+  const presetShown = core && discoverFilter !== "all";
 
   // Andrea, 14 Dec: the rows follow the order and the switches of Settings → Stremio → «Manage sections».
   const sectionOrder = useStore((s) => s.settings?.aster?.cinemaSectionOrder);
@@ -853,6 +875,12 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     }
     return result;
   }, [saved, librarySort, libraryType, account, watched, history]);
+  // Core 1.4.0: Library's filter pills (All, Movies, Series, Watchlist) with their counts.
+  const unstarted = useCallback((item: CinemaItem) => onWatchlist(item, cinemaId(item), watched, history, account), [watched, history, account]);
+  const libraryCounts = useMemo(() => core ? { all: saved.length, movie: saved.filter((item) => item.meta.type === "movie").length,
+    series: saved.filter((item) => item.meta.type === "series").length, watchlist: saved.filter(unstarted).length } : undefined, [core, saved, unstarted]);
+  const shownSaved = useMemo(() => core && watchlistOnly ? savedItems.filter(unstarted) : savedItems, [core, watchlistOnly, savedItems, unstarted]);
+  const libraryFilter: LibraryFilter = core && watchlistOnly ? "watchlist" : libraryType;
   // Memoised: the Continue watching row keeps the same titles (and doesn't re-render) while the focus moves.
   const viewing = useMemo(() => distinct([...history, ...account.flatMap((item) => {
     if (!item.videoId || !item.position || !item.duration || item.position >= item.duration - 5) return [];
@@ -1016,6 +1044,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     if (text === query && searchStatus !== "failed") return;
     setQuery(text);
     setSearchText(text);
+    if (core && text) setRecentSearches(rememberRecentSearch(profile, text)); // Core 1.4.0: recent searches
     setSearchResults([]);
     setSearchStatus(text ? "loading" : "idle");
     setSearchAttempt((previous) => previous + 1);
@@ -1328,7 +1357,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     return () => { live = false; window.clearTimeout(timer); preloadArtwork([], "logos"); };
   }, [active, defaultMetaOrigin, homeItem, shelvesContent, viewing]);
   const itemFromFocus = route === "detail" || route === "sources" ? current : section === "home" ? homeFocus :
-    [...saved, ...searchResults, ...(discovered?.items ?? [])].find((item) => focused.endsWith(`|${cinemaId(item)}`));
+    [...saved, ...searchResults, ...(discovered?.items ?? []), ...preset.items].find((item) => focused.endsWith(`|${cinemaId(item)}`)); // Core: quick filters
   const selectedJob = jobs.find((job) => focused === `job:${job.id}`);
   const downloadGroups = useMemo(() => {
     const ordered = [...jobs].reverse();
@@ -1429,7 +1458,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     returningLibraryFocus.current = remembered.current.library;
     if (remembered.current.library) setFocused(remembered.current.library);
     return () => { libraryGrid.remove(); };
-  }, [scene, libraryGrid, savedItems.length > 0]);
+  }, [scene, libraryGrid, shownSaved.length > 0]); // Core: Watchlist can empty the grid
   useLayoutEffect(() => {
     const top = detailScroll.current[scene];
     if (top === undefined || !viewport.current) return;
@@ -1486,7 +1515,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     const box = viewport.current;
     return () => { if (box) stopGridScroll(box); };
   }, [active, smoothGrid, modal]);
-  const sectionHasMenu = !route && (section === "discover" || section === "library" || section === "downloads" && !movingDownloads);
+  const sectionHasMenu = !route && (section === "discover" || section === "library" || section === "downloads" && !movingDownloads
+    || core && section === "home" && !!highlighted); // Core 1.4.0: Remove from Continue Watching lives in Options
   const downloadInventory = !route && section === "downloads" && !!downloadSeries;
   const scrollToEdge = (bottom: boolean) => {
     const box = viewport.current;
@@ -1560,7 +1590,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         if (node.ownerDocument.activeElement === node.ownerDocument.body) node.focus({ preventScroll: true });
       }
     } else if (focused) setFocused("");
-  }, [active, scene, modal, busy, section, genre, kind, discoveryShelf, provider, activeSeason, activeDownloadSeason, jobs.length, saved.length, libraryType, librarySort, viewing.length, activeDiscovery?.items.length, searchResults.length, shelvesContent, matchingSources, episode?.id]);
+  }, [active, scene, modal, busy, section, genre, kind, discoveryShelf, provider, activeSeason, activeDownloadSeason, jobs.length, saved.length, libraryType, librarySort, viewing.length, activeDiscovery?.items.length, searchResults.length, shelvesContent, matchingSources, episode?.id,
+    preset.items.length, discoverFilter, watchlistOnly]); // Core 1.4.0
   const back = () => {
     if (route === "sources") {
       // Back to the list, on the same episode, where the list was.
@@ -1598,6 +1629,9 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     if (action === "menu" && sectionHasMenu) { setSectionMenu(true); return; }
     if (action === "x") {
       if (ways.indexOf(focused) >= 0) return setWayDetails(ways.indexOf(focused)); // Core: Full details
+      // Core 1.4.0: removing moves to Options on Home and in the Library; elsewhere X adds, and asks before removing.
+      if (core && (highlighted || !route && section === "library")) return false;
+      if (core && itemFromFocus) return isSaved(itemFromFocus) ? setRemoving(itemFromFocus) : saveItem(itemFromFocus);
       if (highlighted) return removeHistory(highlighted);
       if (itemFromFocus) return saveItem(itemFromFocus);
       if (!route && section === "downloads") {
@@ -1651,7 +1685,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       return currentNode.click();
     }
     if (action !== "up" && action !== "down" && action !== "left" && action !== "right") return false;
-    if (scene === "downloads" && !downloadSeries && wheel.length) {
+    if (scene === "downloads" && !downloadSeries && wheel.length && !core) { // Core 1.4.0: a grid from the left, moved like any other
       const activeCover = viewport.current?.ownerDocument.activeElement;
       const activeId = activeCover instanceof HTMLElement && viewport.current?.contains(activeCover)
         && activeCover.matches(".cinema-wheel-cover") ? activeCover.dataset.cinemaFocus : undefined;
@@ -1672,6 +1706,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       ? nextHomeCard(elements, currentNode, action === "down" ? 1 : -1)
       : scene === "search" && action === "down" && currentNode === searchField.current
         ? elements.find((item) => item.dataset.cinemaFocus?.startsWith("search|"))
+          ?? (core ? elements.find((item) => /^(recent|genre):/.test(item.dataset.cinemaFocus ?? "")) : undefined) // Core: recent, genres
         : nextCinemaFocus(elements, currentNode, action));
     const destination = !horizontal && next?.dataset.cinemaFocus?.startsWith("season:")
       ? elements.find((item) => item.dataset.cinemaFocus === `season:${activeSeasonTab}`) ?? next : next;
@@ -1701,7 +1736,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       ? [[["lb", "rb"], c("Season"), true] as Hint] : !route ? [[["lb", "rb"], "Tabs"] as Hint]
       : (route === "detail" && !isSeries || route === "sources") && streams.length ? [[["lb", "rb"], t("Quality")] as Hint] : []), // Core: quality
     ["a", t("Select")],
-    ...(ways.indexOf(focused) >= 0 ? [["x", t("Full details")] as Hint] : highlighted ? [["x", c("Remove from continue watching")] as Hint] : itemFromFocus
+    ...(ways.indexOf(focused) >= 0 ? [["x", t("Full details")] as Hint] : core && (highlighted || !route && section === "library") ? []
+      : highlighted ? [["x", c("Remove from continue watching")] as Hint] : itemFromFocus
       ? [["x", c(isSaved(itemFromFocus) ? "Remove from library" : "Add to library")] as Hint]
       : selectedJob ? [["x", c("Delete download")] as Hint] : []),
     ["y", c("Search")],
@@ -1717,6 +1753,9 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const button = (id: string, content: ReactNode, run: () => void, selected = false, disabled = false) => <button type="button"
     key={id} className={actionClass(active && focused === id, `aster-row cinema-button${selected ? " is-current" : ""}`)}
     disabled={disabled} onClick={run} {...attrs(id)}>{content}</button>;
+  // Core 1.4.0: a glass filter pill (src/eternal/watch), moved through like the buttons above.
+  const pill = (id: string, label: string, run: () => void, selected: boolean, count?: number) => <WatchPill key={id} id={id} label={label}
+    count={count} active={selected} focused={active && focused === id} onFocusId={remember} onSelect={run} />;
   // The tiles' callbacks never change, so a memoised tile is rendered again only when its own state does.
   const cardActions = useRef({ openItem, remember });
   cardActions.current = { openItem, remember };
@@ -1880,6 +1919,19 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   if (scene === "library") visitedLibrary.current = true;
   // Core: "Ways to watch" (approved 19 Dec 2026): plain-words rows, Best match first, quality filters on LB/RB,
   // X for full details (src/eternal/streams). Aster's source buttons and its Watch/Download actions are kept.
+  // Core 1.4.0: a title's page leads with Play, or Resume where you stopped (a series opens that episode's ways to watch).
+  const resumeEntry = current ? viewing.find((entry) => cinemaId(entry) === cinemaId(current)) : undefined;
+  const playTitle = () => {
+    if (!current) return;
+    if (isSeries) { if (episode) selectEpisode(episode); return; }
+    const stream = ways.best >= 0 ? visibleStreams[ways.best] : undefined;
+    if (stream && isPlayable(stream)) return pickStream(stream);
+    toast(t(sourcesLoading ? "Still finding a way to watch it." : "No way to watch this one yet."), "info", "stremio");
+  };
+  const resumeLine = core && resumeEntry && (isSeries
+    ? whereYouStopped(resumeEntry)
+    : [timeLeft(resumeEntry.position, resumeEntry.duration), t("resumes at {time}", { time: clockTime(resumeEntry.position) })].filter(Boolean).join(" · "));
+  const WaysRow = core ? CoreWayRow : WaysToWatchRow; // Core 1.4.0: the whole row plays, the icon at its right downloads
   const sourceSection = (route === "detail" && !isSeries || route === "sources") && sourceId && <section className="cinema-source-results" aria-label={t("Ways to watch")}>
     <h2>{t("Ways to watch")}</h2>
     <AnimatePresence>{sourcesLoading && <AsterSearching key="sources" className="cinema-searching" caption={c("Checking playback sources…")} />}</AnimatePresence>
@@ -1887,7 +1939,13 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       <p role="alert">{c("Could not load playback sources")}</p>
       <div className="cinema-tools">{button("retry-sources", c("Retry"), () => setSourceResult(undefined))}</div>
     </div>}
-    {streams.length > 0 && <div className="cinema-tools core-way-filters">
+    {streams.length > 0 && core && <WatchFilterStrip label={t("Quality and source")}>{/* Core 1.4.0: one strip, a hairline between */}
+      {QUALITY_FILTERS.map(({ id, label }) => pill(`quality:${id}`, t(label), () => ways.setQuality(id), ways.quality === id))}
+      {sourceNames.length > 1 && <WatchHairline />}
+      {sourceNames.length > 1 && pill("source:all", c("All sources"), () => setProvider(""), !activeProvider)}
+      {sourceNames.length > 1 && sourceNames.map((name) => pill(`source:${name}`, name, () => setProvider(name), name === activeProvider))}
+    </WatchFilterStrip>}
+    {streams.length > 0 && !core && <div className="cinema-tools core-way-filters">
       {QUALITY_FILTERS.map(({ id, label }) => button(`quality:${id}`, t(label), () => ways.setQuality(id), ways.quality === id))}
       {sourceNames.length > 1 && <span className="core-way-gap" aria-hidden="true" />}
       {sourceNames.length > 1 && button("source:all", c("All sources"), () => setProvider(""), !activeProvider)}
@@ -1900,7 +1958,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       const id = "stream:" + (sourceId ?? "") + ":" + activeProvider + ":" + index;
       const watchId = id + ":watch";
       const downloadId = id + ":download";
-      return <WaysToWatchRow key={id} info={ways.infos[index]} best={index === ways.best}
+      return <WaysRow key={id} info={ways.infos[index]} best={index === ways.best}
         focusedAction={focused === watchId ? "watch" : focused === downloadId ? "download" : undefined}
         watch={{ id: watchId, onClick: () => pickStream(stream), disabled: !playable }}
         download={downloadAllowed ? { id: downloadId, onClick: () => download(stream, activityOrigin(
@@ -1911,12 +1969,30 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     {!busy && !sourcesLoading && !sourcesError && !visibleStreams.some(isPlayable) && <p>{t("No compatible streams found")}</p>}
     {!sourcesLoading && visibleStreams.some(isPlayable) && !ways.order.length && <p role="status">{t("None in this quality. LB and RB change it.")}</p>}
   </section>;
+  const sectionFields: Parameters<typeof CinemaTabOptions>[0]["fields"] = section === "discover" ? [
+        { id: "type", label: c("Content type"), value: kind, options: contentTypes, onSelect: changeKind },
+        ...(selectedShelf ? [{ id: "catalog", label: t("Catalog"), value: shelfId(selectedShelf),
+          options: discoverable.map((shelf) => ({ id: shelfId(shelf), label: catalogLabel(shelf) })),
+           onSelect: (id: string) => { setDiscoveryShelf(id); setGenre(""); } }] : []),
+        ...(genres?.length ? [{ id: "genre", label: c(discoverYear ? "Release year" : facet?.name === "category" ? "Collection" : "Genre"), value: currentGenre,
+          options: [...(genreRequired ? [] : [{ id: "", label: c(facet?.name === "category" ? "All collections" : "All genres") }]), ...genres.map((id) => ({ id, label: id }))],
+           onSelect: setGenre }] : []),
+      ] : section === "library" ? [
+        { id: "type", label: c("Content type"), value: libraryType,
+          options: [{ id: "all", label: c("All titles") }, ...contentTypes],
+          onSelect: (id) => savePreference({ cinemaLibraryType: id === "movie" || id === "series" ? id : "all" }) },
+        { id: "sort", label: c("Sort"), value: librarySort,
+          options: cinemaLibrarySorts.map((id, index) => ({ id, label: c(["Recently added", "Last watched", "Title", "Most watched"][index]) })),
+          onSelect: (id) => savePreference({ cinemaLibrarySort: cinemaLibrarySorts.find((option) => option === id) ?? "recent" }) },
+      ] : [{ id: "sort", label: c("Sort"), value: downloadSort,
+        options: [{ id: "date", label: c("Download date") }, { id: "title", label: c("Title") }, { id: "year", label: c("Release year") }],
+        onSelect: (id) => savePreference({ cinemaDownloadSort: id === "title" || id === "year" ? id : "date" }) }];
   const wayStream = wayDetails !== undefined ? visibleStreams[wayDetails] : undefined;
-  const libraryEmpty = section === "library" && !savedItems.length;
+  const libraryEmpty = section === "library" && !shownSaved.length;
   const downloadsEmpty = section === "downloads" && jobsError === false && !jobs.length && !movingDownloads;
   return <>
     <CinemaLogoGlow />
-    {visitedLibrary.current && createPortal(savedItems.map(item => card(item, "saved")), libraryGrid)}
+    {visitedLibrary.current && createPortal(shownSaved.map(item => card(item, "saved")), libraryGrid)}
     {/* Always mounted: Home, a title and its sources share one backdrop, which stays still between them. */}
     <CinemaHeroBackdrop active={active} shown={!!detailMeta || !route && section === "home"}
       homePending={homeItem ? selectedHero?.details === undefined : undefined}
@@ -1938,7 +2014,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
           selectEpisode(nextEpisode);
         } : undefined} /> :
       <section ref={cinemaPage} className="aster-tab-page cinema-page" data-cinema-section={section} data-cinema-route={route || section} data-dir={direction}
-        data-cinema-empty={!route && (libraryEmpty || downloadsEmpty) || undefined}>
+        data-cinema-empty={!route && (libraryEmpty || downloadsEmpty) || undefined} data-core-watch={core || undefined}>
         {!route &&
           <div className="cinema-tab-navigation">
             <SectionRibbon active={active && !modal && !(section === "downloads" && downloadSeasons.length > 1)}
@@ -1959,13 +2035,27 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         {!route && section === "livetv" ? <CoreLiveTv active={active && !modal} tabActive={active} /> : /* Core: Live TV */
         <SetupScroll className="cinema-scroll" key={!route && section === "downloads" ? section : scene} viewportRef={viewport} frameClassName="is-panel-list cinema-scroll-frame" label={title}>
           {!route && section === "home" && <>
-            {viewing.length > 0 && rail(c("Continue watching"), "history", viewing, undefined, true)}
+            {viewing.length > 0 && rail(c("Continue watching"), "history", viewing, core ? t(viewing.length === 1 ? "{n} title" : "{n} titles", { n: viewing.length }) : undefined, true)}
             {shelvesContent.map(({ shelf, items, nextOffset }) => rail(catalogLabel(shelf), shelfId(shelf), items, undefined, false, nextOffset !== null))}
             {!shelvesContent.length && boardReady && <p className="aster-panel-copy">{t("No titles found")}</p>}
             {homeLimit < homePlan.length && <div className="cinema-home-end" ref={homeEnd} aria-hidden="true" />}
           </>}
-          {!route && section === "discover" && <>
-            {selectedShelf && !officialCatalogs.includes(selectedShelf) && <h2 className="cinema-catalog-name">{catalogLabel(selectedShelf)}</h2>}
+          {!route && section === "discover" && core && <>{/* Core 1.4.0: quick filters, a heading, six columns */}
+            <WatchFilterStrip label={t("Filters")}>{DISCOVER_FILTERS.map(({ id, label }) => pill(`dfilter:${id}`, t(label), () => setDiscoverFilter(id), discoverFilter === id))}</WatchFilterStrip>
+            {presetShown ? <WatchHeading {...discoverHeading(discoverFilter)!} />
+              : selectedShelf && <WatchHeading title={currentGenre ? `${catalogLabel(selectedShelf)} · ${currentGenre}` : catalogLabel(selectedShelf)} />}
+          </>}
+          {!route && section === "discover" && presetShown && <>
+            {preset.items.length > 0 && <div className="cinema-grid">{preset.items.map((item) => card(item, "discover"))}</div>}
+            {preset.failed ? <div className="cinema-discover-feedback">
+              <p className="aster-panel-copy" role="alert">{c("Could not load this catalog")}</p>
+              {button("retry-catalog", c("Retry"), preset.retry)}
+            </div> : preset.loading ? <AsterLoader variant="block" delay={200} />
+              : !preset.items.length && <p className="aster-panel-copy" role="status">{t("No titles found")}</p>}
+            <WatchMore root={viewport} onVisible={preset.more} />
+          </>}
+          {!route && section === "discover" && !presetShown && <>
+            {selectedShelf && !officialCatalogs.includes(selectedShelf) && !core && <h2 className="cinema-catalog-name">{catalogLabel(selectedShelf)}</h2>}
             {discoveredItems.length > 0 && <div className="cinema-grid">{discoveredItems.map((item) => card(item, "discover"))}</div>}
             {activeDiscovery?.failed ? <div className="cinema-discover-feedback">
               <p className="aster-panel-copy" role="alert">{c("Could not load this catalog")}</p>
@@ -1981,12 +2071,34 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
             <AsterSearchField ref={searchField} className="aster-view-search" {...attrs("search")} focused={focused === "search"}
               aria-label={c("Search films and series")} placeholder={c("Search films and series")} value={searchText}
               onChange={(event) => setSearchText(event.target.value)} submit={() => performSearch(searchText)} submitLabel={c("Search")} />
+            {core && !query && <>{/* Core 1.4.0: recent searches and genres to pick with the D-pad */}
+              {recentSearches.length > 0 && <><h2 className="core-watch-label">{t("Recent Searches")}</h2>
+                <div className="core-watch-chips">{recentSearches.map((text, index) => <button key={text} type="button"
+                  className={"core-watch-chip" + (active && focused === `recent:${index}` ? " is-focused" : "")} {...attrs(`recent:${index}`)}
+                  onClick={() => { setSearchText(text); performSearch(text); }}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" /></svg>{text}</button>)}</div></>}
+              <h2 className="core-watch-label">{t("Browse Genres")}</h2>
+              <div className="core-watch-genres">{WATCH_GENRES.map((name) => <button key={name} type="button" style={{ "--tint": GENRE_TINT[name] } as CSSProperties}
+                className={"core-watch-genre" + (active && focused === `genre:${name}` ? " is-focused" : "")} {...attrs(`genre:${name}`)}
+                onClick={() => {
+                  const shelf = officialCatalogs.find(({ catalog }) => catalog.type === "movie" && catalog.id === "top");
+                  setKind("movie"); setDiscoverFilter("all");
+                  if (shelf) setDiscoveryShelf(shelfId(shelf));
+                  setGenre(name); changeSection("discover");
+                }}>{t(name)}</button>)}</div>
+            </>}
             {searchResults.length > 0 && <div className="cinema-grid cinema-search-results">{searchResults.map((item) => card(item, "search"))}</div>}
             {/* A search that waits on the network: Aster with the lens, after 200 ms, fading in and out. */}
             <AnimatePresence>{searchStatus === "loading" && <AsterSearching key="searching" className="cinema-searching" caption={t("Searching…")} />}</AnimatePresence>
             {searchStatus === "failed" && <AsterState kind="error" compact title={t("Could not load the content")} />}
             {query && searchStatus === "idle" && !searchResults.length && <AsterState kind="empty" compact title={t("No titles found")} />}
           </>}
+          {!route && section === "library" && core && libraryCounts && saved.length > 0 && <WatchFilterStrip label={t("Filters")}>{/* Core 1.4.0 */}
+            {pill("lfilter:all", t("All"), () => { setWatchlistOnly(false); savePreference({ cinemaLibraryType: "all" }); }, libraryFilter === "all", libraryCounts.all)}
+            {pill("lfilter:movie", t("Movies"), () => { setWatchlistOnly(false); savePreference({ cinemaLibraryType: "movie" }); }, libraryFilter === "movie", libraryCounts.movie)}
+            {pill("lfilter:series", t("Series"), () => { setWatchlistOnly(false); savePreference({ cinemaLibraryType: "series" }); }, libraryFilter === "series", libraryCounts.series)}
+            {pill("lfilter:watchlist", t("Watchlist"), () => { setWatchlistOnly(true); savePreference({ cinemaLibraryType: "all" }); }, libraryFilter === "watchlist", libraryCounts.watchlist)}
+          </WatchFilterStrip>}
           {!route && section === "library" && <>
             {libraryEmpty ? <AsterState kind="empty" compact className="cinema-empty-state" icon={<AsterIcon name="library" />}
               title={saved.length ? t("No titles found") : c("No saved films or series")} /> : <div ref={libraryMount} />}
@@ -1996,23 +2108,30 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
             {jobsError && <AsterState kind="error" compact title={c("Download error")} />}
             {downloadsEmpty && <AsterState kind="empty" compact className="cinema-empty-state" icon={<AsterIcon name="download" />}
               title={c("No downloads")} />}
+            {core && wheelSelection && <div className="core-watch-downloads-head">{/* Core 1.4.0: what's here and how much room it takes */}
+              <h2>{seriesDownloads ? downloadTitle(seriesDownloads[0]) : c("Downloads")}</h2>
+              <span>· {seriesDownloads ? t("{n} episodes", { n: seriesDownloads.length })
+                : storageLine(wheel.length, jobs.reduce((sum, job) => sum + (job.total ?? 0), 0), language())}</span></div>}
             {wheelSelection && <section className="cinema-download-wheel" data-open={!!seriesDownloads}>
               <div className="cinema-download-stage">
                 {wheel.map(([id, list], index) => {
                   const distance = index - wheelIndex;
                   const away = Math.abs(distance);
-                  if (away > 6) return null;
+                  if (away > 6 && !core) return null; // Core: every download, in a grid from the left
                   const scale = .34 + .66 * Math.exp(-.9 * (Math.hypot(distance, .3) - .3));
                   const x = Math.sign(distance) * (536 * (1 - Math.exp(-away * .88)) + 54 * away) / 19.2;
                   const item = list.find(job => job.artwork?.poster || job.media?.poster) ?? list[0];
                   const style = { "--wheel-x": x + "cqw", "--wheel-scale": scale, "--wheel-lift": (1 - scale) * .09,
                     "--wheel-light": .35 + .65 * Math.exp(-away*.65), zIndex: 7-away } as CSSProperties;
-                  return <button type="button" key={id} {...attrs(id)} style={style} disabled={!!seriesDownloads}
-                    tabIndex={away === 0 && !seriesDownloads ? 0 : -1} aria-label={downloadTitle(item)}
-                    className={actionClass(active && !seriesDownloads && away === 0, "cinema-card cinema-wheel-cover")}
+                  const total = list.reduce((sum, job) => sum + (job.total ?? 0), 0);
+                  return <button type="button" key={id} {...attrs(id)} style={core ? undefined : style} disabled={!!seriesDownloads}
+                    tabIndex={(core ? focused === id : away === 0) && !seriesDownloads ? 0 : -1} aria-label={downloadTitle(item)}
+                    className={actionClass(active && !seriesDownloads && (core ? focused === id : away === 0), "cinema-card cinema-wheel-cover")}
                     data-central={away === 0 || undefined}
                     onClick={() => id.startsWith("series:") ? openDownloadSeries(id) : activateDownload(item)}>
                     <span className="cinema-poster"><DownloadArtwork job={item} /></span>
+                    {core && <WatchCaption title={downloadTitle(item)} line={[id.startsWith("series:") ? t("{n} episodes", { n: list.length }) : undefined,
+                      item.status !== "complete" ? c(downloadStatus[item.status]) : undefined, total ? bytesText(total, language()) : undefined].filter(Boolean).join(" · ")} />}
                   </button>;
                 })}
               </div>
@@ -2038,15 +2157,19 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
           </>}
           {route === "detail" && current && <>
             <TitleMetadata meta={current.meta} logoAbsent={opened?.logoAbsent ?? false}
-              people={detailPeople.length > 0 || waitingForPeople ? <CinemaPeople people={detailPeople} waiting={waitingForPeople}
+              people={detailPeople.length > 0 || waitingForPeople ? <CinemaPeople people={core ? detailPeople.filter((person) => person.role !== "director") : detailPeople} waiting={waitingForPeople}
                 focused={active ? focused : null} attrs={attrs} onOpen={setPersonPopup} /> : undefined}>
               <div className="cinema-tools" {...topActionScroll(viewport)}>
+                {core && button("play", <>{/* Core 1.4.0: Play first, solid white; In Library asks before removing */}
+                  <svg className="aster-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor" /></svg>
+                  <span>{t(resumeEntry ? "Resume" : "Play")}</span>
+                </>, playTitle)}
                 {button("save", <>
-                <svg className="aster-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-                  <path d={isSaved(current) ? "M5 12h14" : "M5 12h14m-7-7v14"} />
+                <svg className="aster-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d={core && isSaved(current) ? "m5 12 5 5 9-10" : isSaved(current) ? "M5 12h14" : "M5 12h14m-7-7v14"} />
                 </svg>
-                <span>{c(isSaved(current) ? "Remove from library" : "Add to library")}</span>
-              </>, () => saveItem(current))}
+                <span>{core ? t(isSaved(current) ? "In Library" : "Add to Library") : c(isSaved(current) ? "Remove from library" : "Add to library")}</span>
+              </>, () => core && isSaved(current) ? setRemoving(current) : saveItem(current))}
                 {hasReviews && button("reviews", <>
                   <svg className="aster-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
                     <path d="m12 4 2.4 5 5.5.7-4 3.8 1 5.4-4.9-2.7-4.9 2.7 1-5.4-4-3.8 5.5-.7Z" />
@@ -2057,8 +2180,10 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
                   <svg className="aster-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M4 8h11v12H4ZM7 5h11v12M10 2h11v12" />
                   </svg>
-                  <span>{saga.name} · {c("{n} titles", { n: sagaParts?.length ?? saga.parts.length })}</span>
+                  <span>{core ? t("Collection") : saga.name} · {c("{n} titles", { n: sagaParts?.length ?? saga.parts.length })}</span>
                 </>, () => setExtrasPopup("saga"))}</div>
+              {resumeLine && <div className="core-watch-resume"><span aria-hidden="true">
+                <i style={{ width: `${Math.min(100, 100 * resumeEntry!.position / Math.max(1, resumeEntry!.duration))}%` }} /></span>{resumeLine}</div>}
             </TitleMetadata>
             {isSeries && <section className="cinema-episode-panel" aria-label={c("Episodes")}>
               {showSeasonTabs ? <FilterRibbon items={seasons.map((number) => ({ id: seasonTabId(number), label: seasonLabel(number) }))}
@@ -2113,31 +2238,22 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         onClose={() => closeCollection(`person:${personPopup.key}`)} onPick={(part) => closeCollection(`person:${personPopup.key}`, part)} />}
     </AnimatePresence>
     <AnimatePresence>
-    {sectionMenu && sectionHasMenu && <CinemaTabOptions title={contextualTitle} onClose={() => setSectionMenu(false)}
+    {sectionMenu && sectionHasMenu && !core && <CinemaTabOptions title={contextualTitle} onClose={() => setSectionMenu(false)}
       folder={section === "downloads" && cinemaDownloadsAvailable ? { path: downloadFolder, onPick: () => { setSectionMenu(false); setFolderPicker("manage"); } } : undefined}
-      fields={section === "discover" ? [
-        { id: "type", label: c("Content type"), value: kind, options: contentTypes, onSelect: changeKind },
-        ...(selectedShelf ? [{ id: "catalog", label: t("Catalog"), value: shelfId(selectedShelf),
-          options: discoverable.map((shelf) => ({ id: shelfId(shelf), label: catalogLabel(shelf) })),
-           onSelect: (id: string) => { setDiscoveryShelf(id); setGenre(""); } }] : []),
-        ...(genres?.length ? [{ id: "genre", label: c(discoverYear ? "Release year" : facet?.name === "category" ? "Collection" : "Genre"), value: currentGenre,
-          options: [...(genreRequired ? [] : [{ id: "", label: c(facet?.name === "category" ? "All collections" : "All genres") }]), ...genres.map((id) => ({ id, label: id }))],
-           onSelect: setGenre }] : []),
-      ] : section === "library" ? [
-        { id: "type", label: c("Content type"), value: libraryType,
-          options: [{ id: "all", label: c("All titles") }, ...contentTypes],
-          onSelect: (id) => savePreference({ cinemaLibraryType: id === "movie" || id === "series" ? id : "all" }) },
-        { id: "sort", label: c("Sort"), value: librarySort,
-          options: cinemaLibrarySorts.map((id, index) => ({ id, label: c(["Recently added", "Last watched", "Title", "Most watched"][index]) })),
-          onSelect: (id) => savePreference({ cinemaLibrarySort: cinemaLibrarySorts.find((option) => option === id) ?? "recent" }) },
-      ] : [{ id: "sort", label: c("Sort"), value: downloadSort,
-        options: [{ id: "date", label: c("Download date") }, { id: "title", label: c("Title") }, { id: "year", label: c("Release year") }],
-        onSelect: (id) => savePreference({ cinemaDownloadSort: id === "title" || id === "year" ? id : "date" }) }]} />}
+      fields={sectionFields} />}
+    {sectionMenu && sectionHasMenu && core && <WatchOptions onClose={() => setSectionMenu(false)} fields={section === "home" ? []
+      : sectionFields.map((field) => ({ ...field, onSelect: (value: string) => { setDiscoverFilter("all"); if (field.id === "type") setWatchlistOnly(false); field.onSelect(value); } }))}
+      title={section === "home" ? c("Continue watching") : contextualTitle}
+      folder={section === "downloads" && cinemaDownloadsAvailable ? { path: downloadFolder, label: c("Download folder"), onPick: () => { setSectionMenu(false); setFolderPicker("manage"); } } : undefined}
+      actions={section === "home" && highlighted ? [{ id: "remove-history", label: c("Remove from continue watching"), danger: true, run: () => removeHistory(highlighted) }]
+        : section === "library" && itemFromFocus && isSaved(itemFromFocus) ? [{ id: "remove-library", label: c("Remove from library"), detail: itemFromFocus.meta.name, danger: true, run: () => saveItem(itemFromFocus) }]
+        : []} />}{/* Core 1.4.0: removing lives in Options */}
     </AnimatePresence>
     {wayStream && wayDetails !== undefined && <StreamFullDetails info={ways.infos[wayDetails]} subtitles={subtitleNames(wayStream, subtitles, language())}
       watch={isPlayable(wayStream) ? () => pickStream(wayStream) : undefined}
       download={supportedTorrent(wayStream) || (cinemaDownloadsAvailable && !!directLink(wayStream)) ? () => download(wayStream, undefined) : undefined}
       onClose={() => setWayDetails(undefined)} />}{/* Core: Full details */}
+    {removing && <WatchRemoveConfirm name={removing.meta.name} onRemove={() => { if (isSaved(removing)) saveItem(removing); }} onClose={() => setRemoving(null)} />}{/* Core 1.4.0 */}
     {torrentLoading && <CinemaLoading title={torrentLoading.title} artwork={torrentLoading.artwork} error={torrentLoading.error} active={active}
       message={c(torrentLoading.job?.status === "downloading" ? "Buffering" : "Finding torrent sources")}
       sample={torrentLoading.job}
