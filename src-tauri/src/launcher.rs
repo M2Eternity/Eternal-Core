@@ -642,8 +642,13 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
             .and_then(serde_json::Value::as_bool).unwrap_or(false);
         remember_compositor_choice(&game.id, off);
     }
+    // Core 2.0.0: Core Control hides the real pads and plugs in its virtual ones before the game starts; when it
+    // takes the game, Aster's own DualSense-as-Xbox pad below stays out of the way.
     #[cfg(windows)]
-    if resolved.is_none() && !game.is_app() && game.site.is_none() && game.emulation_platform.is_none() {
+    let core_control = resolved.is_none() && !game.is_app() && game.site.is_none()
+        && crate::eternal::control::prepare(game, requested_at, curtain.as_ref().map(|guard| std::sync::Arc::downgrade(&guard.pad_lifetime)));
+    #[cfg(windows)]
+    if !core_control && resolved.is_none() && !game.is_app() && game.site.is_none() && game.emulation_platform.is_none() {
         let state = app.state::<AppState>();
         let enabled = state.user.lock().unwrap_or_else(|error| error.into_inner()).settings.aster.as_ref()
             .and_then(|prefs| prefs.get("gameDualSenseAsXbox")).and_then(|games| games.get(&game.id))

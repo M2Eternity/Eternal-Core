@@ -122,6 +122,13 @@ export interface EternalSettings {
   captureFolder?: string;
   /** Game Bar's own captures were offered to be turned off once (so the offer doesn't come back). */
   captureGameBarAsked?: boolean;
+  /** Core 2.0.0, Core Control: each game's choice ("core" Core Control, "steam" Steam Input, "direct" Game sees your
+   *  controller); a game not listed uses Core Control unless Core falls back by itself (src-tauri/src/eternal/control). */
+  controlGames?: Record<string, "core" | "steam" | "direct">;
+  /** Players P1 to P4 in this order (controller keys as Core Control reports them); others follow as they connect. */
+  controlPlayers?: string[];
+  /** Settings › Controllers › Show my controllers to every program: Core hides nothing while this is on. */
+  controlShowAll?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -198,6 +205,9 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   captureButton: true,
   captureFolder: "",
   captureGameBarAsked: false,
+  controlGames: {},
+  controlPlayers: [],
+  controlShowAll: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

@@ -31,7 +31,7 @@ import { ControllerBatteries } from "./ControllerBatteries";
 import { useShellWeather } from "./TopBarWeather";
 import type { Headline } from "./controlCenterNews";
 import { QuickSettingsPrimer, type QuickPage } from "./QuickSettingsControls";
-import { CORE_WIDGETS } from "../eternal/controlCenter/ids"; // Core: Core's own widgets
+import { CORE_WIDGETS, widgetSpan } from "../eternal/controlCenter/ids"; // Core: Core's own widgets
 import { PinnedPerformance, usePerformanceHints } from "../eternal/controlCenter/performance"; // Core
 
 import { LOSSLESS_ICON, useLosslessQuickItem } from "../eternal/lossless/lossless"; // Core: Lossless Scaling
@@ -98,7 +98,13 @@ function widgetPages(order: WidgetId[], enabled: WidgetId[]) {
   // Core (Vonn's 1.3.0 tour): hidden widgets (Discord signed out) come out before the order is cut into
   // pages, so no page is left with a hole.
   const shown = order.filter((id) => enabled.includes(id));
-  for (let start = 0; start < shown.length; start += widgetsPerPage) pages.push(shown.slice(start, start + widgetsPerPage));
+  // Core 2.0.0: a double-width widget (Core Control) takes two of a page's six cells.
+  let used = widgetsPerPage;
+  for (const id of shown) {
+    if (used + widgetSpan(id) > widgetsPerPage) { pages.push([]); used = 0; }
+    pages[pages.length - 1].push(id);
+    used += widgetSpan(id);
+  }
   return pages;
 }
 

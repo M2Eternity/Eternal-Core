@@ -16,6 +16,8 @@ import { JarvisPage, JarvisPreview } from "./jarvis";
 import { PerformancePage, PerformancePreview } from "./performance";
 import { ToolsPage, ToolsPreview } from "./tools";
 import { MediaPreview, openMedia } from "./media";
+import { ControlWidgetPreview } from "../control/ControlWidget"; // Core 2.0.0
+import { openControlPage } from "../control/open";
 import { useEffect } from "react";
 import "./core-control-center.css";
 
@@ -32,6 +34,7 @@ export function CoreWidgetPreview({ id, active, priority, expand, leave, device 
     case "club": return <ClubWidget active={active} expand={() => leave(() => openClubTab(), false)} />;
     case "achievements": return <AchievementsWidget active={active} expand={() => leave(openAchievementsPage, false)} />;
     case "media": return <MediaPreview active={active} leave={leave} priority={priority} />;
+    case "control": return <ControlWidgetPreview active={active} priority={priority} />;
   }
 }
 
@@ -57,11 +60,18 @@ export function CoreWidgetPage({ id, back, leave, device, priority }: {
     case "club": return <WidgetSheet id={id} back={back} priority={priority}><ClubWidget active expand={() => leave(() => openClubTab(), false)} /></WidgetSheet>;
     case "achievements": return <WidgetSheet id={id} back={back} priority={priority}><AchievementsWidget active expand={() => leave(openAchievementsPage, false)} /></WidgetSheet>;
     case "media": return <MediaOpener back={back} leave={leave} />;
+    case "control": return <ControlOpener back={back} leave={leave} />;
   }
 }
 
 /** A (or Menu) on the Media card goes straight to the Media page. */
 function MediaOpener({ back, leave }: { back: () => void; leave: Leave }) {
   useEffect(() => { openMedia(leave); back(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+/** Core 2.0.0: Menu on the Core Control card opens full Core Control. */
+function ControlOpener({ back, leave }: { back: () => void; leave: Leave }) {
+  useEffect(() => { leave(() => openControlPage(), false); back(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }

@@ -79,3 +79,6 @@ watchMedia();
 // Core 2.0.0, Forge: downloads into Activities, the 6-hourly update check, sessions for last known good (forge/).
 import { watchForge } from "./forge/background";
 watchForge();
+// Core 2.0.0 (Mark II): Core Control's page route and its "Show my controllers to every program" switch.
+import { watchCoreControl } from "./control";
+watchCoreControl();
