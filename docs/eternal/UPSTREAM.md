@@ -442,3 +442,16 @@ Added in 1.4.0 (motion: boot, sleep, screensaver, Warp, switcher, Canon Events, 
   deadline and `crate::eternal::warp::prompt_up(&left)` in the wait loop (Warp's close skips "are you sure").
 - `src-tauri/Cargo.toml` and `Cargo.lock`: `native-tls` (already in the tree through tokio-tungstenite) as a direct
   Windows dependency, for the LG TV's pinned TLS websocket (src-tauri/src/eternal/lgtv.rs).
+
+Added in 2.0.0 (Control Center controls, Performance widget, Warp, LG TV), each a line or two marked `Core 2.0.0`:
+
+- `src/components/QuickMenu.tsx`: imports of `controlCenter/controls.tsx` and `controlCenter/pager.ts`; the right stick
+  turns only the focused widget's pages (`useWidgetHasPages`/`turnWidgetPage` replace the page-turning handler, News and
+  Your games turn without A, both at `CENTER_PRIORITY + 3`); `useWidgetReorderHold` after `closeWidget`, its `take(...)`
+  at the top of the main `useInput` (whose handler now takes `repeat, phase, origin, key`) and `holdRepeat` as its
+  padRepeat; Y searches (`searchFromCenter`) instead of reordering; the reorder hint and guide step say hold A; the card
+  gets `core-reorder-holding` while A is held.
+- `src/components/ControlCenterWidgets.tsx` and `src/views/Settings.tsx`: the widget name lists wrapped in
+  `withCoreTitles(...)` (controlCenter/titles.ts: Music is the Player in Core).
+- `src-tauri/src/launch_curtain.rs`: in `configuration_window`, one line after `exe_of(pid)` asks
+  `crate::eternal::warp_launchers::covers(...)` (known launchers are cover while Warp is on).
