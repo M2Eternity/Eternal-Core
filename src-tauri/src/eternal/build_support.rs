@@ -37,6 +37,8 @@ tauri_build::try_build(
 
                 "wiimote_pointer", "emulator_hotkeys", "emulator_action",
                 "sources_list", "sources_test", "sources_add", "sources_remove", "sources_search", "sources_fetch", "sources_jobs", "sources_cancel", "sources_clear_finished",
+                "health_system", "health_fix", "backup_list", "backup_create", "backup_restore_settings", "backup_restore_saves", "backup_notes", "core_started",
+                "ha_test", "ha_publish", "ha_fire", "ha_listen", "ha_stop", "ha_status", "ha_streaming",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

@@ -136,7 +136,8 @@ pub async fn check(current: String) -> Result<UpdateCheck, String> {
         return Err(CHECK_ERROR.into());
     }
     let github: GithubRelease = response.json().await.map_err(|_| CHECK_ERROR.to_owned())?;
-    let release = release_from(github)?.filter(|release| newer(&release.version, &current));
+    let release = release_from(github)?.filter(|release| newer(&release.version, &current))
+        .filter(|release| !crate::eternal::rollback::refused(&release.version)); // Core: a release that was rolled back isn't offered again
     Ok(UpdateCheck { current, release })
 }
 
@@ -195,6 +196,7 @@ pub async fn install(release: Release, current: String, events: tauri::ipc::Chan
     let report = |share: f64| { let _ = events.send(UpdateEvent::Progress { share }); };
     report(0.0);
     let setup = download(&release, &current, |share| report(share * DOWNLOAD_SHARE)).await?;
+    crate::eternal::rollback::before_update(&current, &release.version).await; // Core: settings and the previous setup kept (rollback.rs)
     let _ = events.send(UpdateEvent::Installing);
     crate::log::info(&format!("aster update: installing {}", release.version));
     let progress = updates_folder().join("install-progress.txt");
@@ -216,6 +218,7 @@ pub async fn install(release: Release, current: String, events: tauri::ipc::Chan
 
 /// Starts this Aster again once the update is installed, in the mode it is in now.
 pub fn restart(app: &tauri::AppHandle) -> Result<(), String> {
+    crate::eternal::rollback::arm(); // Core: the rollback watcher takes over (rollback.rs)
     #[cfg(windows)]
     {
         // Started by Windows as this account's shell: the launcher starts Aster again after an unclean exit.

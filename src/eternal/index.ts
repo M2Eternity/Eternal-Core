@@ -65,3 +65,11 @@ import { watchEmulatorShortcuts } from "./emulation/emulators";
 import "./emulation/emulation.css";
 watchSources();
 watchEmulatorShortcuts();
+// Core 1.4.0, system: Health, the expanded Backup (with update night and the rollback guard's "started"), and the
+// Home Assistant bridge. Each runs only as far as it's set up. See src/eternal/system/.
+import { watchHealth } from "./system/health";
+import { watchBackups } from "./system/backup";
+import { watchHomeAssistant } from "./system/homeAssistant";
+watchBackups();
+watchHealth();
+watchHomeAssistant();

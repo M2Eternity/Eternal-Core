@@ -19,6 +19,7 @@ import { movedGamingRows, streamingRows } from "./streaming/settingsRows";
 import { coreMarksOn } from "./shell/marks";
 import { foundEmulatorRows, shortcutRows } from "./emulation/emulators";
 import { sourceRows } from "./emulation/sources";
+import { backupRows, healthRows, homeAssistantRows } from "./system/rows"; // Core 1.4.0
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -155,6 +156,12 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
       && !(row.id && (SYSTEM_DEVICE_ROWS.has(row.id) || row.id.startsWith("device-"))));
     const after = out.some((row) => row.id === "update") ? "update" : "reset-guides";
     insert(after, coreDeviceRows("system", setFlow) as unknown as CoreRow[]);
+    // Core 1.4.0: Health first, and Backup, expanded, just above Aster's own backup rows.
+    out = [...(healthRows(setFlow) as unknown as R[]), ...out];
+    const asterBackup = out.findIndex((row) => row.id === "backup-create");
+    const at = asterBackup > 0 && out[asterBackup - 1].kind === "group" ? asterBackup - 1 : asterBackup;
+    if (at >= 0) out = [...out.slice(0, at), ...(backupRows(setFlow) as unknown as R[]), ...out.slice(at)];
+    else out = [...out, ...(backupRows(setFlow) as unknown as R[])];
   }
   // Core 1.4.0: Gaming Mode split up. Start-up and the idle pointer go to System, the Home button to Controllers,
   // Steam to Library, the streaming services to Streaming's own home.
@@ -164,6 +171,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     if (category === "library") out = [...out, ...(coreDeviceRows("gaming", setFlow) as unknown as R[])];
     if (category === "streaming") out = streamingRows(all.gaming, setFlow);
   }
+  if (category === "homeAssistant") out = [...out, ...(homeAssistantRows(setFlow) as unknown as R[])];
   if (category === "emulation") out = [...out, ...(rommRows(setFlow) as unknown as R[])];
   // Core 1.4.0: the Library's tabs in any order (libraryTabs.tsx).
   if (category === "library") out = [...out, ...([{ kind: "button", id: "core-library-tabs", label: t("Library tabs"),

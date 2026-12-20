@@ -96,6 +96,26 @@ export interface EternalSettings {
   wiimotePointer?: boolean;
   /** Core 1.4.0, My sources: a game got from a source goes up to RomM too (the download card's switch starts here). */
   sourcesToRomm?: boolean;
+  // Core 1.4.0, system (src/eternal/system).
+  /** Health: problems also go to Activities (once a day each, never during a game or a stream). */
+  healthNotices?: boolean;
+  /** Health: the picture and the sound output as they should be (learned the first time, or kept with Y). */
+  healthDisplay?: { name: string; width: number; height: number; hz: number; hdr: boolean | null } | null;
+  healthSound?: { id: string; name: string } | null;
+  /** Health: controllers Core has seen, by name, and when last (ms). */
+  healthControllers?: Record<string, number>;
+  /** Backup: a folder on the home server (empty = this PC), how many restore points to keep, and what goes in them. */
+  backupFolder?: string;
+  backupKeep?: number;
+  backupSettings?: boolean;
+  backupSaves?: boolean;
+  backupArtwork?: boolean;
+  /** The night of the last update-night save backup (YYYY-MM-DD). */
+  backupLastNight?: string;
+  /** Home Assistant: its address (the token lives in Credential Manager), what Core shares, what it may ask. */
+  haUrl?: string;
+  haShare?: Record<"playing" | "music" | "streaming" | "awake" | "controllers", boolean>;
+  haAllow?: Record<"movie" | "sleep" | "launch", boolean>;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -156,6 +176,19 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   emulatorHotkeys: true,
   wiimotePointer: true,
   sourcesToRomm: false,
+  healthNotices: true,
+  healthDisplay: null,
+  healthSound: null,
+  healthControllers: {},
+  backupFolder: "",
+  backupKeep: 10,
+  backupSettings: true,
+  backupSaves: true,
+  backupArtwork: true,
+  backupLastNight: "",
+  haUrl: "",
+  haShare: { playing: true, music: true, streaming: true, awake: true, controllers: true },
+  haAllow: { movie: true, sleep: true, launch: true },
 };
 
 export function eternalSettings(): Required<EternalSettings> {

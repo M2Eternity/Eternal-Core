@@ -1,0 +1,54 @@
+/* Core 1.4.0, system pages: Health, Restore points, Home Assistant (boards T13Health, T13Backup, T13HomeAssistant). */
+.core-health-dot {
+  flex: none;
+  display: inline-block;
+  width: .69rem;
+  height: .69rem;
+  border-radius: 50%;
+  background: rgb(244 244 241 / .35);
+}
+.core-health-dot.is-ok { background: #3DD68C; }
+.core-health-dot.is-warn { background: #F5C451; box-shadow: 0 0 .6rem #F5C451; }
+.core-health-dot.is-bad { background: #FF4D5E; box-shadow: 0 0 .6rem #FF4D5E; }
+.core-health-line.is-warn { color: #F5D27A; }
+.core-health-line.is-bad { color: #FF8A96; }
+
+.core-health-summary {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.core-health-summary .core-health-dot { width: 1rem; height: 1rem; }
+.core-health-summary strong { display: block; font-size: 1.4rem; font-weight: 700; }
+.core-health-summary small { display: block; margin-top: .2rem; font-size: .94rem; font-weight: 600; color: rgb(244 244 241 / .62); }
+
+/* Restore points: a dot per point on the timeline, coloured by what made it (board T13Backup). */
+.core-point-dot {
+  flex: none;
+  display: inline-block;
+  width: .75rem;
+  height: .75rem;
+  border-radius: 50%;
+  background: #f4f4f1;
+  box-shadow: 0 0 0 .25rem #0c0c0e;
+}
+.core-point-dot.is-release, .core-point-dot.is-update { background: #E0314A; }
+.core-point-dot.is-manual { background: #3DD68C; }
+.core-point-dot.is-night { background: #8b8b92; }
+.core-point-dot.is-before-restore { background: #F5C451; }
+
+/* Home Assistant: the live dot and the entities Latveria sees. */
+@keyframes core-ha-live { 0%, 100% { opacity: 1 } 50% { opacity: .35 } }
+.core-ha-live {
+  display: inline-block;
+  width: .56rem;
+  height: .56rem;
+  margin-right: .5rem;
+  border-radius: 50%;
+  background: #3DD68C;
+  animation: core-ha-live 2s ease-in-out infinite;
+}
+.core-ha-live.is-off { background: rgb(244 244 241 / .35); animation: none; }
+.core-ha-entity { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .84rem; color: rgb(244 244 241 / .66); }
+@media (prefers-reduced-motion: reduce) { .core-ha-live { animation: none; } }
+html.core-anim-hold .core-ha-live { animation: none; }

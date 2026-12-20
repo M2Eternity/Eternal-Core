@@ -12,6 +12,8 @@ pub const NAMES: [&str; 8] = ["itad-key", "romm-username", "romm-password", "liv
 /// Core 1.4.0: secrets Core itself makes and keeps (the LG TV's pairing key). The frontend can't set or read them;
 /// only their own module does, through `get_held` and `set_held`.
 pub const HELD: [&str; 1] = ["lgtv-key"];
+/// Core 1.4.0 the Home Assistant long-lived access token ("ha-token"), typed in Settings › Home Assistant.
+pub const NAMES: [&str; 7] = ["itad-key", "romm-username", "romm-password", "livetv-playlist", "livetv-guide", "ggdeals-key", "ha-token"];
 
 fn target(name: &str) -> Result<String, String> {
     if NAMES.contains(&name) { Ok(format!("Core/{name}")) } else { Err("Unknown secret".into()) }

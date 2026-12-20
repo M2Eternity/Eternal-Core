@@ -3361,6 +3361,7 @@ pub fn run() {
             launch_feedback::log_status();
             #[cfg(windows)]
             log::record_hardware();
+            eternal::before_load(&dir, &app.package_info().version.to_string()); // Core: rollback, settings auto-restore (src/eternal)
             let state = AppState::load(dir);
             startup_trace::mark("state-loaded");
             install_default_apps(&state);
