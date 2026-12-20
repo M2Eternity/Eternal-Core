@@ -42,6 +42,11 @@ pub mod retro;
 pub mod shell_takeover;
 pub mod power;
 
+// Core 1.4.0, Music: podcasts, the next YouTube Music song made ready, YouTube's shared profile.
+pub mod podcasts;
+pub mod ytm_prefetch;
+pub mod youtube_tv;
+
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
 
@@ -369,6 +374,17 @@ async fn steam_vr_support(ids: Vec<u32>) -> Result<Vec<u32>, String> {
 #[tauri::command]
 fn retro_extras(id: String) -> Option<retro::Extras> { retro::extras(&id) }
 
+/// Music › Podcasts: shows matching some words, from Apple's public podcast directory.
+#[tauri::command]
+async fn podcast_search(term: String) -> Result<Vec<podcasts::Show>, String> { podcasts::search(&term).await }
+
+/// Music › Podcasts: a show's feed and its newest episodes.
+#[tauri::command]
+async fn podcast_feed(url: String) -> Result<podcasts::Feed, String> {
+    if url.len() > 2048 { return Err("That feed can't be read".into()); }
+    podcasts::feed(&url).await
+}
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -384,6 +400,7 @@ pub fn init() -> TauriPlugin<Wry> {
             animation_hold,
             steam_install_background, steam_vr_support, retro_extras,
             mic_state, mic_mute, power_sleep,
-            store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback])
+            store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback,
+            podcast_search, podcast_feed])
         .build()
 }

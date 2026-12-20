@@ -109,6 +109,8 @@ fn content_url(path: &str) -> Option<reqwest::Url> {
     };
     let valid = match url.path() {
         "/" | "/explore" | "/library" | "/library/playlists" | "/library/songs" | "/library/albums" | "/library/artists" | "/search" => true,
+        // Core 1.4.0: your YouTube Music uploads, merged into the Music tab's Library.
+        "/library/uploaded_songs" | "/library/uploaded_albums" | "/library/uploaded_artists" => true,
         "/watch" => url.query_pairs().any(|(k, v)| k == "v" && v.len() == 11 && good_id(&v)),
         "/playlist" => url.query_pairs().any(|(k, v)| k == "list" && good_id(&v)),
         path => path.strip_prefix("/browse/").or_else(|| path.strip_prefix("/channel/")).is_some_and(good_id),
@@ -754,7 +756,10 @@ impl Player {
         let mut order = self.order.clone();
         if !(automatic && self.repeat == "one") {
             if !order.next.is_empty() {
-                let index = if self.shuffle {
+                // Core: shuffle plays the song made ready in advance, when it is still queued.
+                let prepared = if self.shuffle { crate::eternal::ytm_prefetch::shuffle_choice(&order.next.iter()
+                    .map(|entry| content_url(&entry.uri).and_then(|url| video_id(&url).ok()).unwrap_or_default()).collect::<Vec<_>>()) } else { None };
+                let index = if let Some(index) = prepared { index } else if self.shuffle {
                     std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
                         .unwrap_or_default()
@@ -879,7 +884,7 @@ async fn load_order(
         let media = tokio::select! {
             biased;
             _ = cancel.wait_for(|value| *value) => return Ok(None),
-            result = crate::youtube_audio::resolve_youtube_audio(app.clone(), id) =>
+            result = crate::eternal::ytm_prefetch::resolve(app.clone(), id) => // Core: the next song may be ready
                 result.map_err(|_| "youtube-music-content")?,
         };
         let host = app.clone();
@@ -907,6 +912,9 @@ async fn load_order(
             crate::music_exclusive::youtube_started(&app);
         }
         player.auto_advance = play;
+        // Core 1.4.0: look the next song up while this one plays (eternal/ytm_prefetch.rs).
+        let upcoming = player.order.next.iter().filter_map(|entry| content_url(&entry.uri).and_then(|url| video_id(&url).ok())).collect();
+        crate::eternal::ytm_prefetch::ahead(&app, upcoming, player.shuffle);
     }
     Ok(())
 }
