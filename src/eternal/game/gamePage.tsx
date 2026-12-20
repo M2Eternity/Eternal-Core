@@ -106,13 +106,14 @@ let forgeLine = 0;
  * Core's buttons on a game's page, after Aster's: the Forge anvil right after Options and Mark as complete after
  * it; a ROM's Remove leaves the row for a red Uninstall in Options. `completed`: the day it was marked, if it was.
  */
-export function coreGameActions<A extends PageAction>(game: Game, actions: A[], completed: string | undefined, isRom: boolean) {
+export function coreGameActions<A extends PageAction>(game: Game, actions: A[], completed: string | undefined, isRom: boolean, owned = true) {
   if (isRom) {
     const remove = actions.findIndex((action) => action.id === "remove");
     if (remove >= 0) actions.splice(remove, 1);
   }
   const options = actions.findIndex((action) => action.id === "options");
-  if (options < 0 || game.kind === "app") return;
+  // Store pages (a game to buy) keep their own buttons.
+  if (options < 0 || game.kind === "app" || !owned) return;
   const forge = { id: "core-forge", label: t("Forge"), icon: ANVIL,
     run: () => toast(t(FORGE_LINES[forgeLine++ % FORGE_LINES.length]), "info") } as A;
   const complete = { id: "core-complete", label: completed ? t("Completed · {date}", { date: completedDate(completed) }) : t("Mark as complete"),

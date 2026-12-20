@@ -605,7 +605,7 @@ export function Details() {
     const editions = actions.findIndex((action) => action.id === "editions");
     const options = actions.findIndex((action) => action.id === "options");
     if (editions >= 0 && editions < options) actions.splice(options, 0, ...actions.splice(editions, 1));
-    coreGameActions(game, actions, coreCompleted, isEmulatedGame(game)); // Core: Forge, Mark as complete, ROM Uninstall in Options
+    coreGameActions(game, actions, coreCompleted, isEmulatedGame(game), !isStoreItem(game) && !isCatalog(game)); // Core: Forge, Mark as complete, ROM Uninstall in Options
   }
   // The focus follows the action, not its place: when the game starts or stops, the list changes («Close
   // game» comes and goes) and the same place could hold «Uninstall». An action that disappears hands the

@@ -47,12 +47,12 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   const rom = isEmulatedGame(game);
   const steam = game.source === "steam" && inLibrary && (game.steamAppId ?? Number(game.sourceId)) > 0;
   const first: Item[] = [
-    ...(inLibrary || rom ? [{ id: "core-game-settings", label: t("Game settings"), icon: SETTINGS, run: () => openCoreGamePage("settings", game) }] : []),
+    ...(inLibrary ? [{ id: "core-game-settings", label: t("Game settings"), icon: SETTINGS, run: () => openCoreGamePage("settings", game) }] : []),
     ...(steam ? [{ id: "core-dlc", label: t("DLC"), icon: DLC, run: () => openCoreGamePage("dlc", game) }] : []),
   ];
-  const last: Item[] = [
+  const last: Item[] = inLibrary ? [
     { id: "core-mark-complete", label: t("Mark as complete"), icon: CHECK, checked: !!completed, run: () => void toggleComplete(game) },
-  ];
+  ] : [];
   if (rom && inLibrary && game.installed && !isRommServerGame(game)) {
     last.push({
       id: "core-rom-uninstall", icon: TRASH, busy,
