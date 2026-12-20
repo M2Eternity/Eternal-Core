@@ -23,6 +23,9 @@ tauri_build::try_build(
 
                 "mic_state", "mic_mute", "power_sleep",
                 "store_prices", "store_dlc", "store_dlc_known", "store_list", "buy_on_steam", "buy_at_shop", "steam_activate_product", "store_window_fallback",
+
+                "capture_configure", "capture_button", "capture_now", "capture_overlay_state", "capture_status", "capture_game_bar_set",
+                "captures_list", "capture_share", "capture_recycle", "pip_place", "pip_close", "voice_start", "voice_stop",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

@@ -12,6 +12,7 @@ import { eternalSettings, setEternal } from "./settings";
 import { refreshClub } from "./club/data";
 
 import { CoreDeviceFlow } from "./devices/controllers";
+import { CaptureFolderFlow } from "./media/settingsRows";
 
 export const CORE_FLOWS = ["core:itad-key", "core:ggdeals-key", "core:romm-url", "core:romm-username", "core:romm-password", "core:club-name",
   "core:livetv-playlist", "core:livetv-guide"] as const;
@@ -27,6 +28,7 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
   useEffect(() => { if (active && category === "cinema") void refreshCoreSecrets(); }, [active, category]);
   useEffect(() => { if (active && category === "emulation") void refreshCoreSecrets().then(refreshRommPlatforms); }, [active, category]);
   if (flow?.startsWith("core:devices:")) return <CoreDeviceFlow flow={flow} onClose={onClose} />;
+  if (flow === "core:media:folder") return <CaptureFolderFlow onClose={onClose} />; // Core 1.4.0
   if (!flow || !(CORE_FLOWS as readonly string[]).includes(flow)) return null;
   const current = flow as CoreFlow;
   const secret = SECRET_OF[current];

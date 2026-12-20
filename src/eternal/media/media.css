@@ -1,0 +1,104 @@
+/* Core 1.4.0: the capture toast and REC pill (T14MediaButton), the Media page and its viewer (T14Media), and
+   the picture-in-picture window (T13Pip). Boards at 1920×1080 (1rem = 16px). Pure black, charcoal tones for
+   depth, the smoked-glass pill with the crimson bar for the active filter, the crimson ring and short white line
+   on the focused tile. */
+
+/* ---- Capture toast and REC pill ---- */
+.core-capture-layer { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; }
+.core-capture-toast {
+  position: absolute; left: 2rem; bottom: 2rem; display: flex; align-items: center; gap: .875rem; height: 5.25rem;
+  padding: 0 1.25rem 0 .75rem; border-radius: 1rem; background: rgb(19 19 21 / .92);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 .625rem 1.875rem rgb(0 0 0 / .5); color: #f4f4f1;
+}
+.core-capture-thumb { flex: none; width: 6.5rem; height: 3.75rem; border-radius: .5rem; object-fit: cover; background: #1b1b1e;
+  box-shadow: 0 0 0 1px rgb(244 244 241 / .18); }
+.core-capture-thumb.is-empty { background: #1b1b1e; }
+.core-capture-toast.is-failed .core-capture-thumb { background: rgb(224 49 74 / .22); box-shadow: none; }
+.core-capture-text { display: grid; gap: .15rem; min-width: 0; max-width: 28rem; }
+.core-capture-title { font-size: 1.125rem; font-weight: 700; }
+.core-capture-sub { font-size: .875rem; font-weight: 600; color: rgb(244 244 241 / .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-capture-open { display: inline-flex; align-items: center; gap: .45rem; margin-left: .625rem; font-size: .95rem; font-weight: 650; }
+.core-rec { position: absolute; right: 2rem; top: 2rem; display: grid; justify-items: end; gap: .5rem; }
+.core-rec-pill {
+  display: inline-flex; align-items: center; gap: .6rem; height: 2.5rem; padding: 0 1rem 0 .85rem; border-radius: 999px;
+  background: rgb(0 0 0 / .66); color: #f4f4f1; font-size: 1rem; font-weight: 750; font-variant-numeric: tabular-nums;
+}
+.core-rec-dot { width: .8rem; height: .8rem; border-radius: 50%; background: #FF3B4E; animation: core-rec-blink 1.2s steps(1) infinite; }
+@keyframes core-rec-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: .2; } }
+.core-rec-hint { padding: .3rem .75rem; border-radius: 999px; background: rgb(0 0 0 / .55); color: rgb(244 244 241 / .8); font-size: .85rem; font-weight: 650; }
+@media (prefers-reduced-motion: reduce) { .core-rec-dot { animation: none; } }
+:root[data-animations-off] .core-rec-dot { animation: none; }
+
+/* The overlay window above a game is all transparent apart from the toast and the pill. */
+html.core-capture-window, html.core-capture-window body, html.core-capture-window #root { background: transparent !important; }
+
+/* ---- The Media page ---- */
+.core-media-page { position: absolute; inset: 0; z-index: 20; background: #000; color: #f4f4f1; overflow: hidden; }
+.core-media-head {
+  position: absolute; top: 6.25rem; left: var(--pad-x, 6.5rem); right: var(--ui-gutter-end, 6.5rem);
+  display: flex; align-items: center; gap: .875rem;
+}
+.core-media-icon { display: grid; place-items: center; width: 3rem; height: 2.75rem; border-radius: .875rem; background: rgb(244 244 241 / .12);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.core-media-icon svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.core-media-head h1 { margin: 0; font-size: 2.25rem; font-weight: 700; letter-spacing: -.02em; }
+.core-media-total { margin-left: auto; font-size: .95rem; font-weight: 600; color: rgb(244 244 241 / .45); }
+.core-media-tabs { position: absolute; top: 10.25rem; left: calc(var(--pad-x, 6.5rem) - .5rem); display: flex; align-items: center; gap: .375rem; }
+.core-media-tab { height: 2.75rem; padding: 0 1.1rem; border-radius: .8rem; font-size: 1.2rem; font-weight: 620; white-space: nowrap; }
+.core-media-count { font-size: .95rem; font-weight: 650; color: rgb(244 244 241 / .45); }
+.core-media-tab.is-active .core-media-count { color: rgb(244 244 241 / .7); }
+.core-media-chev { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.core-media-body { position: absolute; top: 14.5rem; left: var(--pad-x, 6.5rem); right: var(--ui-gutter-end, 6.5rem); bottom: 7.5rem; overflow: hidden; }
+.core-media-rows { position: relative; transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .core-media-rows { transition: none; } }
+.core-media-group { position: absolute; left: 0; right: 0; height: 3.6rem; display: flex; align-items: flex-end; gap: .75rem; padding-bottom: .625rem; box-sizing: border-box; }
+.core-media-game { font-size: 1.2rem; font-weight: 700; }
+.core-media-meta { font-size: .9rem; font-weight: 600; color: rgb(244 244 241 / .45); }
+.core-media-tiles { position: absolute; left: 0; right: 0; height: 9.6rem; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1rem; }
+.core-media-tile { position: relative; height: 8.6rem; border-radius: .75rem; overflow: visible; background: #131315; }
+.core-media-tile > img, .core-media-tile > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: .75rem; }
+.core-media-tile.is-focused { box-shadow: 0 0 0 3px #E0314A, 0 0 1.375rem rgb(224 49 74 / .35); }
+.core-media-tile::after {
+  content: ""; position: absolute; left: 50%; bottom: .45rem; translate: -50% 0; width: var(--core-focus-line-width, 2.2rem);
+  height: var(--core-focus-line-height, 3px); border-radius: 999px; background: #fff; opacity: 0; transition: opacity .2s ease;
+}
+.core-media-tile.is-focused::after { opacity: 1; }
+.core-media-src, .core-media-dur {
+  position: absolute; z-index: 1; display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .5rem; border-radius: .45rem;
+  background: rgb(0 0 0 / .62); font-size: .78rem; font-weight: 650; color: rgb(244 244 241 / .9);
+}
+.core-media-src { left: .5rem; top: .5rem; }
+.core-media-dur { left: .5rem; bottom: .5rem; font-weight: 700; }
+.core-media-dur svg { width: .7rem; height: .7rem; fill: currentColor; }
+.core-media-empty { display: grid; gap: .5rem; place-content: center; height: 100%; text-align: center; font-size: 1.35rem; font-weight: 650; }
+.core-media-empty span { font-size: 1rem; font-weight: 550; color: rgb(244 244 241 / .55); }
+.core-media-info {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 6rem; display: flex; align-items: center; gap: 1rem;
+  padding: 0 var(--ui-gutter-end, 6.5rem) 0 var(--pad-x, 6.5rem); background: #1b1b1e;
+}
+.core-media-info-text { display: grid; gap: .2rem; min-width: 0; flex: 1; }
+.core-media-info-text strong { font-size: 1.125rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-media-info-text span { font-size: .9rem; font-weight: 600; color: rgb(244 244 241 / .6); }
+
+/* ---- Viewer ---- */
+.core-media-viewer { position: absolute; inset: 0; z-index: 30; background: #000; display: grid; place-items: center; }
+.core-media-viewer > img, .core-media-viewer > video { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; }
+.core-media-viewer-bar {
+  position: absolute; left: var(--pad-x, 6.5rem); right: var(--ui-gutter-end, 6.5rem); bottom: 5.5rem; display: flex; align-items: center; gap: 1rem;
+  padding: .75rem 1.1rem; border-radius: 1rem; background: rgb(19 19 21 / .72); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+.core-media-viewer-bar strong { font-size: 1.05rem; font-weight: 700; }
+.core-media-viewer-time { font-size: .95rem; font-weight: 650; font-variant-numeric: tabular-nums; color: rgb(244 244 241 / .8); }
+.core-media-viewer-count { margin-left: auto; font-size: .9rem; font-weight: 600; color: rgb(244 244 241 / .5); }
+
+/* ---- Picture in picture ---- */
+html.core-pip-window, html.core-pip-window body, html.core-pip-window #root { background: transparent !important; overflow: hidden; }
+.core-pip { position: fixed; inset: 0; border-radius: .75rem; overflow: hidden; background: transparent;
+  box-shadow: inset 0 0 0 2px rgb(244 244 241 / .85); }
+.core-pip.is-html { background: #000; }
+.core-pip video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.core-pip-bar { position: absolute; left: .5rem; right: .5rem; bottom: .4rem; height: .25rem; border-radius: 999px; background: rgb(244 244 241 / .22); }
+.core-pip-bar > i { display: block; height: 100%; border-radius: 999px; background: #E0314A; }
+.core-pip-chip { position: absolute; left: .5rem; top: .5rem; padding: .15rem .5rem; border-radius: 999px; background: rgb(0 0 0 / .6);
+  font-size: .75rem; font-weight: 650; color: rgb(244 244 241 / .9); max-width: calc(100% - 1rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-pip.is-paused::after { content: "❚❚"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 2rem; color: rgb(244 244 241 / .85); background: rgb(0 0 0 / .25); }

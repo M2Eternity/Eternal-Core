@@ -56,6 +56,13 @@ export interface EternalSettings {
   /** Live TV › Sports: pinned teams ("nba:celtics") and leagues ("nba"), whose games come first. */
   liveTvPinnedTeams?: string[];
   liveTvPinnedLeagues?: string[];
+
+  /** Core 1.4.0, capture: the capture button on (press: screenshot, hold: clip), and where captures go ("" =
+   *  Videos › Captures, beside Game Bar's). */
+  captureButton?: boolean;
+  captureFolder?: string;
+  /** Game Bar's own captures were offered to be turned off once (so the offer doesn't come back). */
+  captureGameBarAsked?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -91,6 +98,10 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvFavourites: [],
   liveTvPinnedTeams: [],
   liveTvPinnedLeagues: [],
+
+  captureButton: true,
+  captureFolder: "",
+  captureGameBarAsked: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

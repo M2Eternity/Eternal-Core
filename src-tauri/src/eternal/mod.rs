@@ -42,6 +42,12 @@ pub mod retro;
 pub mod shell_takeover;
 pub mod power;
 
+// Core 1.4.0: capture, Media, picture in picture, voice in Search.
+pub mod capture;
+pub mod captures;
+pub mod pip;
+pub mod voice;
+
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
 
@@ -369,6 +375,80 @@ async fn steam_vr_support(ids: Vec<u32>) -> Result<Vec<u32>, String> {
 #[tauri::command]
 fn retro_extras(id: String) -> Option<retro::Extras> { retro::extras(&id) }
 
+// Core 1.4.0, media: the capture button, the Media page, picture in picture, voice in Search.
+
+/// The capture button on or off, where captures go (None: Videos › Captures) and the running game's name.
+#[tauri::command]
+fn capture_configure(enabled: bool, folder: Option<String>, game: Option<String>) { capture::configure(enabled, folder, game); }
+
+/// The capture button of a pad Core's page reads itself (SDL's pads are read in Rust).
+#[tauri::command]
+fn capture_button(app: AppHandle, down: bool) { capture::button(&app, down); }
+
+/// The Control Center's Capture item: "shot", or "clip" (starts, or stops the one recording).
+#[tauri::command]
+fn capture_now(app: AppHandle, kind: String, delay_ms: Option<u64>) -> Result<(), String> { capture::now(&app, &kind, delay_ms.unwrap_or(0)) }
+
+/// The capture overlay's page asks what to show once it has loaded.
+#[tauri::command]
+fn capture_overlay_state() -> Option<capture::CaptureEvent> { capture::overlay::state() }
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CaptureStatus { recording_since: Option<u64>, folder: Option<String>, game_bar_folder: Option<String>, game_bar_captures: bool }
+
+#[tauri::command]
+async fn capture_status() -> CaptureStatus {
+    tauri::async_runtime::spawn_blocking(|| CaptureStatus {
+        recording_since: capture::recording_since(),
+        folder: capture::folder().map(|path| path.to_string_lossy().into_owned()),
+        game_bar_folder: capture::game_bar_folder().map(|path| path.to_string_lossy().into_owned()),
+        game_bar_captures: capture::game_bar::captures_on(),
+    }).await.unwrap_or(CaptureStatus { recording_since: None, folder: None, game_bar_folder: None, game_bar_captures: false })
+}
+
+/// Game Bar's own captures off (or back on), on the player's press in Settings.
+#[tauri::command]
+async fn capture_game_bar_set(on: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || capture::game_bar::set_captures(on)).await.map_err(|error| error.to_string())?
+}
+
+/// Every screenshot and clip on the PC, newest first (read in place).
+#[tauri::command]
+async fn captures_list(app: AppHandle) -> Vec<captures::Capture> {
+    tauri::async_runtime::spawn_blocking(move || captures::list(&app)).await.unwrap_or_default()
+}
+
+/// Share: the capture goes on the clipboard as a file.
+#[tauri::command]
+async fn capture_share(app: AppHandle, path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || captures::copy(&app, &path)).await.map_err(|error| error.to_string())?
+}
+
+/// Delete, after the page asked: to the Recycle Bin only.
+#[tauri::command]
+async fn capture_recycle(app: AppHandle, path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || captures::recycle(&app, &path)).await.map_err(|error| error.to_string())?
+}
+
+/// Opens or moves the picture-in-picture window (an async command: it waits for the main thread).
+#[tauri::command]
+async fn pip_place(app: AppHandle, corner: pip::Corner, size: pip::Size) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || pip::place(&app, corner, size)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn pip_close(app: AppHandle, front: bool) { pip::close(&app, front); }
+
+/// Hold Y in Search: Windows listens until `voice_stop`.
+#[tauri::command]
+async fn voice_start(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || voice::start(&app)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn voice_stop() { voice::stop(); }
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -384,6 +464,8 @@ pub fn init() -> TauriPlugin<Wry> {
             animation_hold,
             steam_install_background, steam_vr_support, retro_extras,
             mic_state, mic_mute, power_sleep,
-            store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback])
+            store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback,
+            capture_configure, capture_button, capture_now, capture_overlay_state, capture_status, capture_game_bar_set,
+            captures_list, capture_share, capture_recycle, pip_place, pip_close, voice_start, voice_stop])
         .build()
 }

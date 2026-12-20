@@ -73,6 +73,8 @@ winreg = "0.55"
 webview2-com = "=0.39.1"
 # WinRT lists for the Devices section (request 104): already in the lock as a dependency of windows.
 windows-collections = "=0.3.2"
+# Core 1.4.0: screenshots and clips (Windows Graphics Capture, Media Foundation's H.264/AAC), eternal/capture.rs.
+windows-capture = "=2.0.1"
 wasapi = "=0.27.0"
 # COM interfaces for the control center: Core Audio volume and WMI brightness.
 windows = { version = "0.62", features = [
@@ -89,6 +91,7 @@ windows = { version = "0.62", features = [
   "Win32_System_WinRT",
   "Win32_UI_Input_XboxController",
   "Media_Control",
+  "Media_SpeechRecognition", # Core 1.4.0: voice in Search (eternal/voice.rs)
   "Media_Audio",
   "Media_Devices",
   "Storage_Streams",

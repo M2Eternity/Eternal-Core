@@ -1217,6 +1217,13 @@ mod native {
                 if trigger != 0 { guide_gesture.consume(); }
                 let points = volume_hold.sample(now, trigger);
                 if points != 0 { crate::volume_watch::nudge(points); }
+                // Core 1.4.0: the capture button, over games too (eternal/capture.rs). Create on a PlayStation pad (its
+                // MISC1 is the mic mute), Share or Capture (MISC1) on the others.
+                crate::eternal::capture::pad(&app, pads.values().any(|pad| if pad.identity.playstation() { pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK) }
+                    else { pressed(pad.handle, 15) }), pads.values().any(|pad| pad.identity.xbox() && pressed(pad.handle, 15)));
+                // Core 1.4.0: View + Menu (touchpad + Options on a PlayStation pad) brings picture in picture back (eternal/pip.rs).
+                crate::eternal::pip::pad(&app, pads.values().any(|pad| pressed(pad.handle, SDL_GAMEPAD_BUTTON_START)
+                    && (pressed(pad.handle, 20) || !pad.identity.playstation() && pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK))));
                 let youtube_has_input = !panel_open && crate::site_viewer::TvPad::owns_navigation(foreground);
                 // Gameplay suppresses WebView navigation, but not a deliberate hold on the launch screen.
                 curtain_back.update(|| {

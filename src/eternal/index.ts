@@ -36,3 +36,7 @@ watchWiimote();
 watchSteamTools();
 watchLossless();
 mountDevicesOverlay();
+
+// Core 1.4.0, media: the capture button, the Media page, picture in picture (src/eternal/media/).
+import { watchMedia } from "./media";
+watchMedia();

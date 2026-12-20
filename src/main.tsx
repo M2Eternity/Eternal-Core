@@ -37,6 +37,10 @@ if (new URLSearchParams(location.search).get("overlay") === "external-keyboard")
 } else if (new URLSearchParams(location.search).get("overlay") === "notice") {
   document.documentElement.classList.add("aster-notice-window");
   void import("./components/NoticeOverlay").then(({ NoticeOverlay }) => root.render(<NoticeOverlay />));
+} else if (new URLSearchParams(location.search).get("overlay")?.startsWith("core-")) {
+  // Core 1.4.0: the capture overlay and picture in picture (src/eternal/media/overlays.tsx).
+  const name = new URLSearchParams(location.search).get("overlay");
+  void import("./eternal/media/overlays").then(({ coreOverlay }) => root.render(coreOverlay(name)));
 } else if (new URLSearchParams(location.search).get("overlay") === "app-hints") {
   document.documentElement.classList.add("aster-app-hints-window");
   void import("./components/AppHints").then(({ AppHints }) => root.render(<AppHints />));
