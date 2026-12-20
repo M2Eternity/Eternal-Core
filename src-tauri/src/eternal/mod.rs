@@ -49,6 +49,7 @@ pub mod power;
 
 // Core 1.4.0: Warp's close (no quit prompts, launchers after a game) and the LG TV.
 pub mod warp;
+pub mod settings_guard; // Core 2.0.0: refuse settings saves that would empty them
 pub mod lgtv;
 // Core 1.4.0: the Control Center (frame rate, the overlay over games, OptiScaler, Lossless Scaling's
 // settings, guides for the game being played).

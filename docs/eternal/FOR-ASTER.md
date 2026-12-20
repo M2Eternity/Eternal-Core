@@ -197,3 +197,11 @@ How to keep this list:
   remote). Core also skips 057E:0306/0330 before opening a pad.
 - **Commit:** in build/1.4-emu (Core 1.4.0). Only relevant to Aster if it wants to leave Wii Remotes to Dolphin.
 
+
+### 15. A settings save before settings load writes defaults over the real file
+- **What:** `saveSettings` (src/store.ts) spreads `get().settings!` into the patch even when settings were never loaded
+  (a second window, or a save during start-up). The backend then replaces the whole settings object with that patch and
+  retires the media it no longer names (replaced_media.rs), so one stray save wipes settings and deletes custom media.
+- **Fix:** refuse the save while settings are unloaded; let only the main window save settings; refuse a save that drops
+  most of what was there; keep `user.json.prev` and dated copies; move retired media to a 7-day bin.
+- **Commit:** Core 2.0.0 (settings-reset fix).

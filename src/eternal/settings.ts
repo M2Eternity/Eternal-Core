@@ -209,6 +209,7 @@ export function useEternal<K extends keyof EternalSettings>(key: K): Required<Et
 }
 
 export function setEternal(change: Partial<EternalSettings>) {
+  if (!useStore.getState().settings) return Promise.resolve(); // Core 2.0.0: never save before settings load
   const current = useStore.getState().settings?.aster?.eternal ?? {};
   return patchAster({ eternal: { ...current, ...change } });
 }

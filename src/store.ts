@@ -1173,6 +1173,8 @@ export function commitSettings(update: (settings: Settings) => Settings) {
 }
 
 export async function saveSettings(patch: Partial<Settings>) {
+  // Core 2.0.0: a save before settings have loaded would write defaults over the real file (the 1.4.0 reset).
+  if (!get().settings) throw new Error("Settings aren't loaded yet; not saving.");
   const keyChanged = patch.steamgriddbKey !== undefined && patch.steamgriddbKey !== get().settings?.steamgriddbKey;
   const settings = { ...get().settings!, ...patch };
   set({ settings });
