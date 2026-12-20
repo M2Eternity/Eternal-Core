@@ -104,11 +104,11 @@ fn prices_of(game: &Value, names: &HashMap<String, String>) -> Prices {
 
 async fn ask(appid: u32) -> Result<Option<Prices>, String> {
     let id = appid.to_string();
-    let found = get(&format!("{API}/games"), &[("steamAppID", &id)]).await?;
+    let found = get(&format!("{API}/games"), &[("steamAppID", id.as_str())]).await?;
     let entry = found.as_array().and_then(|list| list.iter().find(|game| text(game.get("steamAppID")).as_deref() == Some(id.as_str()))
         .or_else(|| list.first()));
     let Some(game_id) = entry.and_then(|game| text(game.get("gameID"))) else { return Ok(None) };
-    let game = get(&format!("{API}/games"), &[("id", &game_id)]).await?;
+    let game = get(&format!("{API}/games"), &[("id", game_id.as_str())]).await?;
     let names = store_names().await;
     Ok(Some(prices_of(&game, &names)))
 }
