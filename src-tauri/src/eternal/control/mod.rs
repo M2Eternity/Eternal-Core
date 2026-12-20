@@ -522,7 +522,8 @@ pub struct ControlState {
 pub async fn control_state() -> ControlState {
     tauri::async_runtime::spawn_blocking(|| {
         let (vibeshine, vigem) = vpad::installed();
-        let pads = LIVE.lock().map(|live| live.pads.clone()).unwrap_or_default();
+        // Asking keeps the pads' list fresh while something on screen shows it.
+        let pads = LIVE.lock().map(|mut live| { live.lease = Some(Instant::now()); live.pads.clone() }).unwrap_or_default();
         let runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
         let game = runtime.sessions.iter().max_by_key(|(_, session)| session.requested_at).map(|(id, session)| (id.clone(), session.name.clone()));
         ControlState {
@@ -536,28 +537,28 @@ pub async fn control_state() -> ControlState {
 
 /// The pads' live state for the tester and action mode; asking keeps the controller loop reading for a few seconds.
 #[tauri::command]
-pub fn control_live() -> Vec<LivePad> {
+pub async fn control_live() -> Vec<LivePad> {
     let mut live = LIVE.lock().unwrap_or_else(|error| error.into_inner());
     live.lease = Some(Instant::now());
     live.pads.clone()
 }
 
 #[tauri::command]
-pub fn control_profiles(kind: Option<String>) -> Vec<Profile> { store::list(kind.as_deref()) }
+pub async fn control_profiles(kind: Option<String>) -> Vec<Profile> { store::list(kind.as_deref()) }
 
 /// The profile a game (or no game) uses for a kind of controller, built in when none is saved yet.
 #[tauri::command]
-pub fn control_profile(game: Option<String>, kind: String) -> Profile { store::resolve(game.as_deref(), &kind) }
+pub async fn control_profile(game: Option<String>, kind: String) -> Profile { store::resolve(game.as_deref(), &kind) }
 
 #[tauri::command]
-pub fn control_profile_save(profile: Profile) -> Result<Profile, String> {
+pub async fn control_profile_save(profile: Profile) -> Result<Profile, String> {
     let saved = store::save(profile)?;
     PROFILES.fetch_add(1, Ordering::AcqRel);
     Ok(saved)
 }
 
 #[tauri::command]
-pub fn control_profile_new(kind: String, name: String, base: Option<String>) -> Result<Profile, String> {
+pub async fn control_profile_new(kind: String, name: String, base: Option<String>) -> Result<Profile, String> {
     if !model::KINDS.contains(&kind.as_str()) { return Err("Unknown kind of controller".into()); }
     let base = base.and_then(|id| store::get(&id));
     let created = store::create(&kind, name.trim(), base.as_ref())?;
@@ -567,7 +568,7 @@ pub fn control_profile_new(kind: String, name: String, base: Option<String>) -> 
 
 /// A game's own profile for a kind, made from what it uses now (Changes apply to: this game only).
 #[tauri::command]
-pub fn control_game_profile(game: String, game_name: String, kind: String) -> Result<Profile, String> {
+pub async fn control_game_profile(game: String, game_name: String, kind: String) -> Result<Profile, String> {
     let id = store::game_profile_id(&game, &kind);
     if let Some(existing) = store::get(&id) { return Ok(existing); }
     let mut profile = store::resolve(Some(&game), &kind);
@@ -581,7 +582,7 @@ pub fn control_game_profile(game: String, game_name: String, kind: String) -> Re
 }
 
 #[tauri::command]
-pub fn control_profile_choose(game: String, kind: String, profile: Option<String>) -> Result<(), String> {
+pub async fn control_profile_choose(game: String, kind: String, profile: Option<String>) -> Result<(), String> {
     store::choose(&game, &kind, profile.as_deref())?;
     PROFILES.fetch_add(1, Ordering::AcqRel);
     Ok(())
@@ -598,7 +599,7 @@ pub async fn control_game(game: GameRef) -> GameMode {
 
 /// Settings › Controllers › "Show my controllers to every program": on shows everything again at once.
 #[tauri::command]
-pub fn control_show_all(on: bool) {
+pub async fn control_show_all(on: bool) {
     let mut runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
     runtime.show_all = on;
     runtime.settings_at = Some(Instant::now());
