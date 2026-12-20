@@ -122,6 +122,11 @@ export interface EternalSettings {
   captureFolder?: string;
   /** Game Bar's own captures were offered to be turned off once (so the offer doesn't come back). */
   captureGameBarAsked?: boolean;
+  /** Core 2.0.0: a new notice drops out of the header from the clock, as part of Activities (off: Aster's corner banners). */
+  noticesFromClock?: boolean;
+  /** Core 2.0.0: a copy of Settings › Notifications (Aster keeps it in the page's own storage, aster.notificationPreferences),
+   *  so it travels with Core's settings into restore points and comes back after a reset (activities/backup.ts). */
+  noticePreferences?: string;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -198,6 +203,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   captureButton: true,
   captureFolder: "",
   captureGameBarAsked: false,
+  noticesFromClock: true,
+  noticePreferences: "",
 };
 
 export function eternalSettings(): Required<EternalSettings> {
