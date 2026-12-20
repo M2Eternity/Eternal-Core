@@ -1319,6 +1319,7 @@ async function launchSelected(game: Game, origin?: ActivityOrigin, details = fal
     }
     return;
   }
+  if (isTauri && !(await import("./eternal/forge/tile").then((forge) => forge.forgeBeforePlay(game)).catch(() => true))) return; // Core: Forge checks its mods first (src/eternal/forge/tile.tsx)
   const curtain = get().settings?.aster?.gameMedia?.[game.id]?.curtain;
   const hideCurtain = curtain?.hidden;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;

@@ -403,6 +403,17 @@ Added in 1.4.0 where the slices meet, each marked `Core 1.4.0`:
 - `src/views/StreamingTab.tsx`: `useOpenTitleRequests(...)` just above `selectEpisode` (a Watch result from Core's
   search opens that title's page, src/eternal/watch/watch.ts).
 
+Added in 2.0.0 for Forge (src/eternal/forge/, src-tauri/src/eternal/forge/), each one line marked `Core:`:
+
+- `src-tauri/src/lib.rs`: in the single-instance callback, `eternal::forge::nxm_from_args(&args)` before the Gaming
+  Mode branch (an nxm:// link from Nexus Mods goes to the waiting Forge download; it has to come before
+  `gaming_mode::requested(args)`, which takes `args`).
+- `src-tauri/src/emulators.rs`: in `game_for_launch`, the launch arguments use
+  `crate::eternal::forge::rom_for_launch(&game.id, &rom)` (Forge's patched copy or Riivolution's launch file);
+  `validate_rom` still checks the ROM itself.
+- `src/store.ts`: in `launchSelected`, just before `const curtain`, Forge's check before Play
+  (`forgeBeforePlay`, loaded with `import()` so store.ts doesn't import Forge's page code).
+
 ## Known limits
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever

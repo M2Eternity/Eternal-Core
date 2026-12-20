@@ -9,6 +9,7 @@ import { CoreMotionLayer } from "./motion";
 import { CoreGamePages } from "./game/pages";
 import { useMediaPage, openMediaPage } from "./media/open";
 import { CaptureToast } from "./media/CaptureToast";
+import { ForgeLayer } from "./forge/ForgePage"; // Core 2.0.0
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -32,5 +33,6 @@ export function CoreViews({ view, active, Host }: { view: string; active: boolea
       <AnimatePresence>{media && <MediaPage key="core-media" active={active && !achievements} />}</AnimatePresence>
     </Suspense>
     <CaptureToast interactive onOpen={(path) => openMediaPage(path)} />
+    <ForgeLayer active={active} />{/* 2.0.0: a game's Forge page (forge/) */}
   </>;
 }

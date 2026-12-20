@@ -14,6 +14,7 @@ import { isRommServerGame } from "../romm/rommLibrary";
 import { isSteamUtility } from "../utilities";
 import { toggleComplete, useCompletedOn } from "./complete";
 import { openCoreGamePage } from "./pages";
+import { forgeOptionItems } from "../forge/tile";
 import { pickedRommArt, setPickedRommArt } from "./rommArt";
 
 type Item = { id: string; label?: string; icon?: ReactNode; checked?: boolean; busy?: boolean; note?: string; run: () => void };
@@ -49,6 +50,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   const first: Item[] = [
     ...(inLibrary ? [{ id: "core-game-settings", label: t("Game settings"), icon: SETTINGS, run: () => openCoreGamePage("settings", game) }] : []),
     ...(steam ? [{ id: "core-dlc", label: t("DLC"), icon: DLC, run: () => openCoreGamePage("dlc", game) }] : []),
+    ...(inLibrary ? forgeOptionItems(game) : []), // Core 2.0.0: Mods profile, Play patched/original (src/eternal/forge/tile.tsx)
   ];
   const last: Item[] = inLibrary ? [
     { id: "core-mark-complete", label: t("Mark as complete"), icon: CHECK, checked: !!completed, run: () => void toggleComplete(game) },

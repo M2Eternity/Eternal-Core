@@ -112,6 +112,7 @@ pub struct Summary {
     pub last_good: Option<i64>,
     pub waiting: bool,
     pub patched: bool,
+    pub patched_copy: bool,
 }
 
 pub fn summary(game: &GameRec) -> Summary {
@@ -126,6 +127,7 @@ pub fn summary(game: &GameRec) -> Summary {
         last_good: game.last_good.as_ref().map(|good| good.at),
         waiting: game.waiting,
         patched: game.rom_patched.is_some() && game.rom_choice.as_deref() != Some("original"),
+        patched_copy: game.rom_patched.is_some(),
     }
 }
 

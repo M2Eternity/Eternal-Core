@@ -187,6 +187,9 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     const lastProfile = [...out].reverse().find((row) => row.id?.startsWith("emulator-profile-"))?.id ?? "emulation-library-setup";
     insert(lastProfile, foundEmulatorRows(setFlow) as unknown as CoreRow[]);
     out = [...out, ...(shortcutRows(setFlow) as unknown as R[]), ...(rommRows(setFlow) as unknown as R[]), ...(sourceRows(setFlow) as unknown as R[])];
+    // Core 2.0.0: texture packs moved to each game's Forge page (src/eternal/forge/). The 16:9 switch (in Emulation
+    // graphics) and its Widescreen Patches download stay here.
+    out = out.filter((row) => row.id !== "emulation-textures-manage" && row.id !== "emulation-textures-download");
   }
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "accounts") {

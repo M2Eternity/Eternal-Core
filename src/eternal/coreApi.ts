@@ -33,7 +33,8 @@ export async function steamWishlist(): Promise<Game[]> {
 
 export type CoreSecret = "itad-key" | "romm-username" | "romm-password" | "livetv-playlist" | "livetv-guide" | "ggdeals-key"
   | "vibepollo-username" | "vibepollo-password" // Core 1.4.0: Settings › Streaming
-  | "ha-token"; // Core 1.4.0: Settings › Home Assistant
+  | "ha-token" // Core 1.4.0: Settings › Home Assistant
+  | "nexus-key"; // Core 2.0.0: Forge (entered from the phone page; never read back into the app)
 /** Which of Core's secrets are set (never their values). */
 export const useCoreSecrets = create<{ set: CoreSecret[]; loaded: boolean }>(() => ({ set: [], loaded: false }));
 export async function refreshCoreSecrets() {

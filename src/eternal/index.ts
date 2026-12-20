@@ -76,3 +76,6 @@ watchHomeAssistant();
 // Core 1.4.0, media: the capture button, the Media page, picture in picture (src/eternal/media/).
 import { watchMedia } from "./media";
 watchMedia();
+// Core 2.0.0, Forge: downloads into Activities, the 6-hourly update check, sessions for last known good (forge/).
+import { watchForge } from "./forge/background";
+watchForge();
