@@ -894,6 +894,18 @@ async fn voice_start(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn voice_stop() { voice::stop(); }
 
+/// Core 2.0.0: the TV's address and MAC as Core Legacy remembered them (nothing else is read from its settings).
+#[tauri::command]
+async fn lgtv_legacy() -> lgtv::Remembered { tauri::async_runtime::spawn_blocking(lgtv::legacy_tv).await.unwrap_or_default() }
+
+/// Core 2.0.0: whether Windows Firewall would keep the TVs' answers out.
+#[tauri::command]
+async fn lgtv_firewall() -> bool { tauri::async_runtime::spawn_blocking(lgtv::firewall_blocks).await.unwrap_or(false) }
+
+/// Core 2.0.0: opens Windows' list of apps allowed through the firewall.
+#[tauri::command]
+fn lgtv_firewall_open() -> Result<(), String> { lgtv::open_firewall() }
+
 /// Core 2.0.0: the launcher Warp covers now, or stepped aside for (warp_launchers.rs).
 #[tauri::command]
 fn warp_launcher_state() -> warp_launchers::State { warp_launchers::state() }
@@ -934,7 +946,7 @@ pub fn init() -> TauriPlugin<Wry> {
             ha_test, ha_publish, ha_fire, ha_listen, ha_stop, ha_status, ha_streaming,
             capture_configure, capture_button, capture_now, capture_overlay_state, capture_status, capture_game_bar_set,
             captures_list, capture_share, capture_recycle, pip_place, pip_close, voice_start, voice_stop,
-            warp_launcher_state, warp_launcher_step_aside])
+            warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             Ok(())
