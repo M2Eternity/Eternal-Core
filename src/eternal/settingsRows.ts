@@ -191,7 +191,8 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
       { id: "enter", label: t("Enter key") }, { id: "open", label: t("Open {site}", { site }) }],
       choose: (value) => value === "open" ? void api.openUrl(url).catch((error) => toast(errorText(error), "warn")) : setFlow(flow) });
     out = [...out, ...([{ kind: "group", label: t("Prices") }, { kind: "button", id: "core-itad", label: "IsThereAnyDeal",
-      detail: itad ? undefined : t("Add your free API key to see the best price for store games"),
+      // Core 2.0.0: no prompt once gg.deals' key is set (CheapShark covers the official shops without a key).
+      detail: itad || ggdeals ? undefined : t("Add your free API key to see the best price for store games"),
       value: itad ? t("Connected") : undefined, run: () => setFlow("core:itad-key"),
       choices: keyChoices("core:itad-key", "IsThereAnyDeal", "https://isthereanydeal.com/apps/my/") },
     { kind: "button", id: "core-ggdeals", label: "gg.deals",
