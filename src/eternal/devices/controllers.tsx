@@ -10,8 +10,9 @@
 // page can remap its buttons for moving around Core (remap.ts).
 //
 // Only what Core can really apply is here. Left out of the preview, because neither Windows nor
-// Aster's input lets Core set them: the controller order (player numbers), the vibration strength,
-// the DualSense's adaptive triggers, microphone light, idle switch-off and player lights.
+// Aster's input lets Core set them: the microphone light, idle switch-off and player lights.
+// Core 2.0.0: the player order, vibration strength and the DualSense's trigger resistance in games come with
+// Core Control (src/eternal/control): its rows here, the rest on its page.
 import { AnimatePresence } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { create } from "zustand";
