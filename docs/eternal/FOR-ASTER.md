@@ -118,3 +118,22 @@ How to keep this list:
   `src/eternal/devices/steamHandoff.ts`).
 - **Commit:** see `git log -S steamHandoffNotice`. Patch to be written when offered (fold it into entry 5's patch).
 
+
+## 7. Orbit measures icons drawn inside a transformed group too small and off-centre (1.4.0)
+
+- **What's wrong:** `SectionIcon` (src/components/SectionNavigation.tsx) fits a tab's SVG icon by the union of its
+  paths' `getBBox()`. `getBBox()` leaves out the transform of any parent group, so an icon whose paths sit in a
+  `<g transform="translate(...) scale(...)">` is measured round its own origin: the viewBox it sets is wrong, and the
+  icon shows small and off-centre. Aster's own icons have no transformed groups today, so it only bit Core's Jarvis
+  mark; a custom tab icon drawn that way would hit it too.
+- **Fix (Core):** the Jarvis mark is drawn in plain coordinates (src/eternal/jarvis/marks.tsx). **For Aster:** in
+  `SectionIcon`'s `size()`, map each path's box through `path.getCTM()` relative to the SVG's (or use
+  `getBoundingClientRect()` and the SVG's screen matrix) before taking the union.
+
+## 8. A pop-up opened before the page exists lands in the bare document (1.4.0)
+
+- **What's wrong:** `pagePopupHost()` (src/surface.ts) falls back to `document.body` when `.app > .aster-scene` isn't
+  there yet. A pop-up opened that early (Core's case: a controller prompt at start-up) is portalled outside the app
+  and draws as an unstyled empty box in a corner.
+- **Fix (Core):** Core's device pop-ups wait until the page is up (src/eternal/devices/Overlay.tsx). **For Aster:**
+  render nothing until the host exists, or let `PopupCard` wait for it.

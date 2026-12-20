@@ -23,6 +23,12 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      everything else muted grey; depth from charcoal tones (#0e0e10, #131315, #1b1b1e), not borders; no blue,
      cyan, orange or pink outlines. A focused card or row keeps the crimson ring and the short white line.
      Platform focus edges above still apply to game tiles.
+   - 1.4.0 (signed off 20 Dec): Orbit in three zones split by hairlines (Gaming, Media & Social, System), where you are
+     the smoked-glass pill with the crimson bar; Activities drops down from the clock (R3), the clock crimson for
+     unseen notices and pulsing for important ones; the calmer logo (no trail or disc, one sway then rest, sparks
+     only on Play and at most one row spark in 30 s, music as waveform rings round the heart); VR edges (VR only
+     purple, VR optional white with a slow purple flicker, tools none); the install mark as a glass strip on the
+     tile with a white Install pill on focus; Home's running game shows its line in green, no dot.
    - Store (signed off 19 Dec, built in 1.3.0): Steam capsules take the white focus of Steam's platform colour;
      buttons and rows keep the crimson ring; Buy's prices are in crimson. Aster mode keeps Aster's own store.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,

@@ -67,5 +67,6 @@ Since 1.3.0 the mark is one drawing with two forms (src/eternal/shell/CoreOrb.ts
 bar, notices, music, small states) and the keyhole (boot and wake, Searching, full-screen loading, the update
 screen), which morph into each other round a fixed heart. The top bar's ball is the Moon (shell/moon.ts), and
 the starfield and the marks rest only while a game's window is in front of Core or a video plays
-(shell/hold.ts, with the `animation_hold` command). Not yet swapped: the setup guide's small cartoon scenes (components/asterScenes, the eye with props) and
+(shell/hold.ts, with the `animation_hold` command; since 1.4.0 a tool in front, such as Lossless Scaling or Steam,
+never counts). Tools are one rule everywhere: `isTool` in src/eternal/utilities.ts. Not yet swapped: the setup guide's small cartoon scenes (components/asterScenes, the eye with props) and
 the emulation setup's intro art, which draw the «a» themselves.

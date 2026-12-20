@@ -244,6 +244,26 @@ Added in 1.3.0 (the Steam store), each marked `Core:`:
 - `src-tauri/src/launcher.rs`: `open_site_window` (a shop's page in an Edge app window, adopted like a website app;
   used by src-tauri/src/eternal/buy.rs), just above `open_native_external`.
 
+Added in 1.4.0 for the look (tools, Orbit, Activities, Library, Apps, Club), each marked `Core:`:
+
+- `src/store.ts`: `gamesRunning` leaves out tools with `isTool` (src/eternal/utilities.ts: Steam software, Steam itself
+  and Big Picture, launchers) where it used `isSteamUtility`.
+- `src/components/ControlCenterSession.tsx`: `isTool` in place of `isSteamUtility` (two lines).
+- `src/components/QuickMenu.tsx`: `closable` (running entries less tools) feeds `run` and `resumeGame`, and
+  `useCloseReasonLog(...)` logs what made Close appear.
+- `src/homeGames.ts`: `!isTool(game)` in `shelf`'s ranked filter (tools stay off the Home rail).
+- `src/components/Cover.tsx`: `!isTool(game)` in `playing`; `coreRunLine` (Home's running game: no dot, the green
+  line) and its class; `coreInstall` (the install strip in place of `.cover-install`, the focus pill under the tile,
+  its class); imports of `size`, `useCoreMarks`, `isRommServerGame`.
+- `src/components/SectionNavigation.tsx`: `core-pill`/`is-active` classes and `data-orbit-zone-start` on each tab
+  button (Orbit's three zones, src/eternal/shell/orbit.css); `useCoreMarks()` in `SectionAccordion`.
+- `src/aster.ts`: `zoneTabs(...)` round the shown tabs in `tabsFor` (src/eternal/tabs.ts).
+- `src/components/Background.tsx`: `useCoreMarks()`, `data-core-bare` on `.bg` and `heroOnly` on `Layers` (Apps draws
+  only real hero art).
+- `src/App.tsx`: `view === "club"` in the `hideArtwork` list (the Club on OLED black with the stars).
+- `src/views/Library.tsx`: `orderLibraryTabs(...)` round `coreLibraryCollections(...)` with `useLibraryTabPrefs()`
+  (src/eternal/libraryTabs.tsx), and `coreEmptyLine(filter.id)` in the empty state.
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 
