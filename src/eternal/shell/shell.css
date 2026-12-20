@@ -75,6 +75,6 @@
   z-index: 2147482000;
   display: grid;
   place-items: center;
-  background: #000;
+  background: transparent; /* 1.4.0: the boot (motion/boot.tsx) brings its own black and lets Home show as the orb flies */
   pointer-events: none;
 }

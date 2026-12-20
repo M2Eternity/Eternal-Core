@@ -288,3 +288,21 @@ to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 Bug fixes we make that would also help Aster are listed in [FOR-ASTER.md](FOR-ASTER.md), with a
 patch each in `for-aster/`. Vonn's rule (19 Dec 2026): set them aside to let Aster's developers know;
 nothing goes upstream (issue, PR or message) until he says yes.
+
+Added in 1.4.0 (motion: boot, sleep, screensaver, Warp, switcher, Canon Events, LG TV), each a line or two marked `Core:`:
+
+- `src/components/AsterIntro.tsx`: the wrapper draws `CoreBoot` (src/eternal/motion/boot.tsx); `introDuration()`
+  beside `INTRO_DURATION` (Core's boot is longer).
+- `src/App.tsx`: `introDuration()` in place of `INTRO_DURATION` in the welcome's timer; `useShowcase(ambient &&
+  !coreSaverChosen(prefs))` (Core's screensaver replaces Aster's trailers when chosen) and its import.
+- `src/components/LaunchScene.tsx`: `<CoreWarpLaunch phase message />` after `.launch-art` (Warp, motion/warp.tsx).
+- `src/components/WindowDashboard.tsx`: `useCoreFlick(...)` (flick up to close): its import, the hook after
+  `useWindowIcon`, `flick.liftBoxes(...)` around `layout(...)` in `boxes`, `flick.closeRef` after `close`, the
+  `flick.input(...)` line at the top of the main `useInput`, `{flick.chip}` after the title and `{flick.ask}` in
+  the caption.
+- `src/views/Home.tsx`: `corePicksDown() || "edge"` on Down at the shelf (Holiday picks, motion/canon.tsx).
+- `src/shellPower.ts`: `coreBeforeShutdown()` before a shutdown (the sleep animation when on for shutdown, the LG TV).
+- `src-tauri/src/launcher.rs`: in `close_session`, `crate::eternal::warp::close_grace(CLOSE_GRACE)` for the
+  deadline and `crate::eternal::warp::prompt_up(&left)` in the wait loop (Warp's close skips "are you sure").
+- `src-tauri/Cargo.toml` and `Cargo.lock`: `native-tls` (already in the tree through tokio-tungstenite) as a direct
+  Windows dependency, for the LG TV's pinned TLS websocket (src-tauri/src/eternal/lgtv.rs).

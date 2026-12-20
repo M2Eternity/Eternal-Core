@@ -226,6 +226,7 @@ dependencies = [
  "lofty",
  "log",
  "lzma-rs",
+ "native-tls",
  "percent-encoding",
  "png",
  "protobuf",

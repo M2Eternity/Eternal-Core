@@ -28,7 +28,7 @@ import { diveIntoEye, HomeIntro } from "./components/HomeIntro";
 import { homeIntroPlaying, introPupil, useHomeIntroPlaying } from "./homeIntro";
 import { ModeTransition } from "./components/GamingSplash";
 import "./components/startup-welcome.css";
-import { AsterIntro, INTRO_DURATION, STARTUP_INTRO_VARIANT } from "./components/AsterIntro";
+import { AsterIntro, introDuration, STARTUP_INTRO_VARIANT } from "./components/AsterIntro"; // Core: introDuration
 import { LaunchOverlay } from "./components/LaunchOverlay";
 import { YouTubeSite } from "./components/YouTubeSite";
 import { holdSiteMusic } from "./gameThemePreviewAudio";
@@ -82,6 +82,7 @@ import { Settings } from "./views/Settings";
 import { Setup } from "./views/Setup";
 import { Steam } from "./views/Steam";
 import { CoreViews } from "./eternal/CoreViews"; // Core: Core's own tabs and pages
+import { coreSaverChosen } from "./eternal/motion/saver"; // Core
 
 /** One minute, the shortest choice in Settings › Show the screensaver after (Andrea, 9 Dec). */
 const AMBIENT_AFTER = 60_000;
@@ -1047,7 +1048,7 @@ export function App() {
     !cinemaPlayerOpen && !watchingTrailer && !emulationSetupOpen;
   const ambientInterrupted = setup || emulationSetupOpen || emulationLoading || newsReaderOpen || !!menuGame;
   const ambient = useAmbient(ambientReady, ambientAllowed, (prefs?.ambientSeconds ?? AMBIENT_AFTER / 1000) * 1000, ambientInterrupted);
-  useShowcase(ambient);
+  useShowcase(ambient && !coreSaverChosen(prefs)); // Core: Core's screensaver instead of the trailers (src/eternal/motion/saver.tsx)
   const warm = useWarmTabs(ambientReady && !gameRunning && !idle && !launching && !updateShown);
   const emulationAvailable = useStore(hasEmulatedGames);
   useEffect(() => {
@@ -1294,7 +1295,7 @@ export function App() {
     startupMark("welcome-ready");
     welcomeReady.current = true;
     const reducedIntro = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const duration = reducedIntro ? 650 : INTRO_DURATION + 500;
+    const duration = reducedIntro ? 650 : introDuration() + 500;
     const timeout = window.setTimeout(() => setWelcomePhase(reducedIntro || setup || updateShown ? "leaving" : "diving"),
       Math.max(0, duration - (performance.now() - welcomeStart)));
     return () => window.clearTimeout(timeout);

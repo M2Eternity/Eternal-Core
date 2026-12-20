@@ -4,6 +4,7 @@ import { errorText, t } from "./i18n";
 import { closeMusicStage, stopTrack } from "./music";
 import { canQuitAster, refreshRuntimeMode, useRuntimeMode } from "./runtimeMode";
 import { flushSettings, toast } from "./store";
+import { coreBeforeShutdown } from "./eternal/motion/power"; // Core
 
 type ModeAction = "desktop" | "fullscreen";
 export const useModeTransition = create<{ target: ModeAction | null; desktopHandoff: boolean }>(() => ({
@@ -63,7 +64,9 @@ export async function shellPowerAction(action: "shutdown" | "restart" | "desktop
 
 export function requestShellPowerAction(action: Parameters<typeof shellPowerAction>[0]) {
   if (action !== "desktop" && action !== "fullscreen") {
-    void shellPowerAction(action).catch((error) => toast(errorText(error), "warn"));
+    // Core: before shutdown, the sleep animation (when on for shutdown) and the LG TV off (src/eternal/motion/power.ts).
+    void (action === "shutdown" ? coreBeforeShutdown() : Promise.resolve()).then(() => shellPowerAction(action))
+      .catch((error) => toast(errorText(error), "warn"));
     return;
   }
   if (switchingModes) {

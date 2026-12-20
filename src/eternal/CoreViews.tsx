@@ -5,6 +5,7 @@ import { AnimatePresence } from "motion/react";
 import { useAchievementsPage } from "./achievements/open";
 import { useStore } from "../store";
 import { CoreBuy } from "./storefront/BuySheet";
+import { CoreMotionLayer } from "./motion";
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -19,6 +20,7 @@ export function CoreViews({ view, active, Host }: { view: string; active: boolea
   return <>
     <Host keepAlive selected={view === "club"}>{(selected) => <ClubTab active={active && selected && !achievements} />}</Host>
     <CoreBuy active={buyActive} />
+    <CoreMotionLayer active={active} />{/* 1.4.0: sleep, Warp's close, the screensaver, Canon Events (motion/) */}
     <Suspense fallback={null}>
       <AnimatePresence>{achievements && <AchievementsPage key="core-achievements" active={active} />}</AnimatePresence>
     </Suspense>

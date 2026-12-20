@@ -1171,7 +1171,7 @@ fn close_session(app: &AppHandle, id: &str, tracked_only: bool) -> Result<(), St
     let poll = if dolphin.is_some() { Duration::from_millis(125) } else { Duration::from_millis(250) };
     #[cfg(not(windows))]
     let poll = Duration::from_millis(250);
-    let deadline = Instant::now() + CLOSE_GRACE;
+    let deadline = Instant::now() + crate::eternal::warp::close_grace(CLOSE_GRACE); // Core: Warp's short grace
     // An app that keeps running in the tray once its window is closed is closed as far as the
     // player can tell; it isn't ended.
     if target.is_some_and(|t| t.window) {
@@ -1192,6 +1192,7 @@ fn close_session(app: &AppHandle, id: &str, tracked_only: bool) -> Result<(), St
         }
         std::thread::sleep(poll);
         left = alive(&mut sys);
+        if crate::eternal::warp::prompt_up(&left) { break; } // Core: a "Quit?" box ends the game at once
     }
     #[cfg(windows)]
     if let Some(pending) = dolphin.as_ref() {

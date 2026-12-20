@@ -11,6 +11,8 @@ import { shellLookRows, shellTabRows } from "./shell/settingsRows";
 import { coreDeviceRows } from "./devices/controllers";
 import { libraryTabsLabel } from "./libraryTabs";
 
+import { withMotionRows } from "./motion/settingsRows";
+
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
   | { kind: "button"; id: string; label: string; detail?: string; value?: string; icon?: "youtubeMusic"; run: () => void;
@@ -145,6 +147,8 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   if (category === "library") out = [...out, ...([{ kind: "button", id: "core-library-tabs", label: t("Library tabs"),
     detail: t("Put Steam, Favorites, VR, Complete, Installed and Other Stores in any order"),
     value: libraryTabsLabel(eternalSettings() as never) || undefined, run: () => setFlow("core:library-tabs") }] satisfies CoreRow[] as unknown as R[])];
+
+  out = withMotionRows(category, out); // 1.4.0: screensaver, Warp, Canon Events, LG TV, sleep, launchers (motion/settingsRows.ts)
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");

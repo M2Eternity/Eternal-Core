@@ -23,6 +23,8 @@ tauri_build::try_build(
 
                 "mic_state", "mic_mute", "power_sleep",
                 "store_prices", "store_dlc", "store_dlc_known", "store_list", "buy_on_steam", "buy_at_shop", "steam_activate_product", "store_window_fallback",
+                "warp_settings", "launchers_mark", "launchers_after_game",
+                "lgtv_discover", "lgtv_pair", "lgtv_status", "lgtv_forget", "lgtv_wake", "lgtv_sleep", "lgtv_switch", "lgtv_turn_on",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

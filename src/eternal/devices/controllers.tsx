@@ -32,6 +32,7 @@ import { Switch } from "./Overlay";
 import { amdRows, refreshAmdDriver, useAmdDriver } from "./amd";
 import { REMAPPABLE, REMAP_ACTIONS, buttonMap, changedButtons, remapKey, resetButtons, setButton } from "./remap";
 import "./devices.css";
+import { useMotionSettings } from "../motion/settingsRows";
 
 // ——— What Core knows about a controller ———
 
@@ -126,6 +127,7 @@ export function useCoreDevices(active: boolean, category: string): { context?: R
   useSteamTools((s) => s.state);
   useAmdDriver((s) => s.driver);
   useStore((s) => s.settings?.aster?.eternal);
+  useMotionSettings(active, category); // 1.4.0: the LG TV's rows (motion/settingsRows.ts)
   return { context: controllers ? <YourControllers /> : undefined };
 }
 

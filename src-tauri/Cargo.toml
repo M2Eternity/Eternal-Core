@@ -63,6 +63,8 @@ vergen = { version = "=9.0.6", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 tokio-tungstenite = { version = "=0.28.0", default-features = false, features = ["handshake", "connect", "native-tls"] }
+# Core 1.4.0: the LG TV's websocket over TLS with its self-signed certificate pinned (eternal/lgtv.rs).
+native-tls = "0.2"
 librespot = { version = "=0.8.0", default-features = false, features = ["native-tls", "rodio-backend", "with-libmdns"] }
 log = "0.4" # E88: librespot's warnings and errors go to aster.log
 rodio = { version = "0.21.1", default-features = false, features = ["playback"] }

@@ -36,3 +36,7 @@ watchWiimote();
 watchSteamTools();
 watchLossless();
 mountDevicesOverlay();
+
+// Core 1.4.0 (motion): the LG TV, Warp's close and launchers, Canon Events (src/eternal/motion).
+import { watchMotion } from "./motion";
+watchMotion();

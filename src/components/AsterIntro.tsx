@@ -4,8 +4,8 @@ import { MONOGRAM_PATH, WORDMARK_BOX, WORDMARK_PATH } from "../brandMark";
 import { eyeSound } from "../sound";
 import { AsterEye, type EyeLook, type EyeMood } from "./AsterEye";
 import "./aster-intro.css";
-import { CoreIntro } from "../eternal/shell/eye"; // Core: Boot and wake, then CORE
-import { useCoreMarks } from "../eternal/shell/marks";
+import { CoreBoot, CORE_BOOT_MS } from "../eternal/motion/boot"; // Core 1.4.0: the new boot
+import { coreMarksOn, useCoreMarks } from "../eternal/shell/marks";
 
 /**
  * Opening of Aster. The startup animation uses the illuminated drawing of the monogram.
@@ -18,6 +18,8 @@ export type IntroVariant = "awaken" | "stroke" | "glance";
 export const STARTUP_INTRO_VARIANT: IntroVariant = "stroke";
 /** Time before the intro reaches its resting pose; the app can leave from here on. */
 export const INTRO_DURATION = 2600;
+/** Core: Core's boot takes longer (src/eternal/motion/boot.tsx). */
+export const introDuration = () => coreMarksOn() ? CORE_BOOT_MS : INTRO_DURATION;
 
 type Beat = [at: number, mood: EyeMood, look?: EyeLook];
 const SCRIPTS: Record<IntroVariant, Beat[]> = {
@@ -39,7 +41,7 @@ const SOUNDS: Record<IntroVariant, [at: number, cue: Cue][]> = {
 
 // Core: Core's boot unless Aster mode is on.
 export function AsterIntro(props: Parameters<typeof AsterIntroAster>[0]) {
-  return useCoreMarks() ? <CoreIntro {...props} /> : <AsterIntroAster {...props} />;
+  return useCoreMarks() ? <CoreBoot label={props.label} /> : <AsterIntroAster {...props} />;
 }
 
 function AsterIntroAster({ variant, label, silent = false, diving = false }: {
