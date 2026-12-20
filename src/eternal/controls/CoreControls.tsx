@@ -11,6 +11,7 @@ import { flushSync } from "react-dom";
 import { coreFastNavigation, coreLeadStep, Layer, setCoreViewHold, topPriority, useInput } from "../../input";
 import { sound } from "../../sound";
 import { useStore } from "../../store";
+import { coreTopHintLabel } from "../../components/Hints";
 import { useCoreMarks } from "../shell/marks";
 import { openActivitiesPage } from "../activities/open";
 import { pressOrHold } from "./hold";
@@ -100,6 +101,9 @@ export function CoreControls({ available, view, shellShortcuts, navigationOpen, 
       // Only where Y means Core's search: the tab itself in front, nothing over it.
       const state = useStore.getState();
       if (!shellShortcuts || navigationOpen || OWN_Y.has(view) || state.overlay || topPriority() >= Layer.page) return false;
+      // A screen that gives Y a job of its own (Install on a RomM game) keeps it.
+      const said = coreTopHintLabel("y");
+      if (said && !/search/i.test(said)) return false;
       pressOrHold(action, origin, {
         tap: () => { if (!useStore.getState().overlay) useStore.setState({ overlay: "search" }); },
         hold: () => { if (action === "y") startTalking(); },
@@ -112,6 +116,7 @@ export function CoreControls({ available, view, shellShortcuts, navigationOpen, 
   // L2/R2, last of all: only a screen that has no use of its own for them gets here.
   useInput((action, repeat) => {
     if (action !== "lt" && action !== "rt") return false;
+    if (view === "home") return false; // Home's rail and hero aren't a list
     if (repeat) return "silent";
     if (!jumpToEnd(action === "lt" ? "up" : "down")) return false;
     sound.move();

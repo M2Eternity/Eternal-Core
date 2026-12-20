@@ -461,3 +461,4 @@ Added in 2.0.0 (shell: one controller scheme, Activities from the header, notice
 - `src/views/Settings.tsx`: `coreCategoryRoute(route.category)` and the shown category's label for the title
   (Artwork and themes).
 - `src/components/FilterRibbon.tsx`: `data-core-icon` on a tab that has an icon (tabs as icons, shell/shell.css).
+- `src/components/Hints.tsx`: `coreTopHintLabel` (hold Y talks only where the screen in front says Y is Search).
