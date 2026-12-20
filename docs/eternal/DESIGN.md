@@ -25,6 +25,11 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      Platform focus edges above still apply to game tiles.
    - Store (signed off 19 Dec, built in 1.3.0): Steam capsules take the white focus of Steam's platform colour;
      buttons and rows keep the crimson ring; Buy's prices are in crimson. Aster mode keeps Aster's own store.
+   - Buttons and the footer (signed off 20 Dec, 1.4.0, T14MediaButton): every button means the same everywhere (A
+     select, B back, X or ☰ options, Y search and hold Y to talk, View + Menu picture in picture, the capture button
+     capture, Guide the Control Center), so the app's footer is a slim pill at the bottom right showing only a
+     screen's unusual actions, for about four seconds after arriving; Home, Library and the Store show none
+     (src/eternal/footer/SlimHint.tsx). Dialogs keep their own footer.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

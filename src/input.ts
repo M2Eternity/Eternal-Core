@@ -489,6 +489,8 @@ const STICK = 0.55;
 const ANALOG_DEAD_ZONE = 0.18;
 
 const held = new Map<Action, { since: number; last: number; owner?: Entry; blocked?: boolean; pointerInterrupted?: boolean }>();
+/** Core 1.4.0: a pad button still held right now (Search's hold Y to talk, src/eternal/search/CoreSearch.tsx). */
+export const coreActionHeld = (action: Action) => !!held.get(action) && !held.get(action)?.pointerInterrupted;
 let lastPad: Gamepad | null = null;
 let lastAnalog: { owner: Entry; at: number } | null = null;
 let lastPadHome: { at: number; origin: Exclude<InputOrigin, "interface"> } | null = null;

@@ -45,9 +45,10 @@ function publish() {
   window.dispatchEvent(new CustomEvent("core:pip-state", { detail }));
 }
 
-/** The video playing on a Core page, if any (the biggest one that is actually playing). */
+/** The video playing on a Core page, if any (the biggest one that is actually playing, with its sound). */
 function playingVideo(): HTMLVideoElement | null {
-  const videos = [...document.querySelectorAll("video")].filter((video) => !video.paused && !video.ended && video.readyState >= 2
+  // Muted ones are backdrops (Home's trailers), not something being watched.
+  const videos = [...document.querySelectorAll("video")].filter((video) => !video.paused && !video.ended && !video.muted && video.readyState >= 2
     && video.currentSrc && !video.currentSrc.startsWith("blob:") && video.getBoundingClientRect().width > 160);
   return videos.sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0] ?? null;
 }

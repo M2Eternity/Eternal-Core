@@ -13,6 +13,8 @@ import { Cover } from "./Cover";
 import { AsterSearchField } from "./AsterSearchField";
 import { useHints } from "./Hints";
 import { InlineKeyboard } from "./InlineKeyboard";
+import { CoreSearch } from "../eternal/search/CoreSearch"; // Core 1.4.0: one search for everything
+import { useCoreMarks } from "../eternal/shell/marks";
 import { CoreRecentlyPlayedCaption, CoreSearchRecents, coreSearchMatch, recentlyPlayed, recentSearches, rememberSearch, useHltbForLengthSearch } from "../eternal/search";
 
 // Resolve the action for this copy, never by title across stores. Library games are
@@ -28,7 +30,12 @@ function resultAction(game: Game, access: boolean | null | undefined, ownership:
   return "download";
 }
 
+/** Core 1.4.0: Core's one search for everything (src/eternal/search/CoreSearch.tsx); Aster mode keeps Aster's. */
 export function Search() {
+  return useCoreMarks() ? <CoreSearch /> : <SearchAster />;
+}
+
+function SearchAster() {
   const open = useStore((s) => s.overlay === "search");
   const games = useStore((s) => s.games);
   const catalog = useStore((s) => s.catalog);

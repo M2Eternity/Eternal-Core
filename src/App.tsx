@@ -1577,7 +1577,7 @@ export function App() {
       {windowDashboardGuideVisible && <WindowDashboardFirstVisit />}
       {/* Andrea, 10 Dec (E24): no «Control Center» hint over the launch window. */}
       {!showingLaunch && youtubeSuspended && !navigationOpen && !navigationClosing && !shellGuide && <HintBar shellShortcuts={shellShortcuts}
-        navigationShortcut={navigationAvailable} controlCenterShortcut={controlCenterShortcut} />}
+        navigationShortcut={navigationAvailable} controlCenterShortcut={controlCenterShortcut} main />}
       </SectionRibbonProvider></ShellGuideContext.Provider></Boundary>
     </div>
     {welcomeVisible && <div ref={welcomeSurface} className={`startup-welcome is-${introTheme}`} data-hide-launch-pointer={gamingActive && !startupError || undefined} data-leaving={welcomePhase === "leaving" && !startupError || undefined}>
