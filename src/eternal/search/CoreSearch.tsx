@@ -255,10 +255,10 @@ export function CoreSearch() {
     }
     if (action === "menu") return item && "game" in item && isGame(item.game) ? openGameMenu(item.game) : "edge";
     return "silent";
-  }, Layer.overlay, open && zone !== "keys");
+  }, Layer.overlay, open && (zone !== "keys" || voice.listening));
   const hints: Hint[] = voice.listening ? [["a", "Search"], ["b", "Cancel"]]
     : [["a", zone === "bar" && barAt === 1 ? "Talk" : "Open"], [["lb", "rb"], "Groups"], ["y", "Hold to talk"], ["b", "Close"]];
-  useHints(hints, Layer.overlay, open && zone !== "keys");
+  useHints(hints, Layer.overlay, open && (zone !== "keys" || voice.listening));
 
   const focused = (key: string) => zone === "results" && focusKey === key;
   const listFor = (id: GroupId, limit: number) => lists[id].slice(0, limit);

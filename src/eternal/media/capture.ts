@@ -8,7 +8,7 @@ import { isTauri } from "../../api";
 import { t } from "../../i18n";
 import { gamesRunning, toast, useStore } from "../../store";
 import { core } from "../coreApi";
-import { eternalSettings } from "../settings";
+import { eternalSettings, setEternal } from "../settings";
 
 export type CaptureEvent = {
   kind: "shot" | "recording" | "clip" | "failed";
@@ -99,6 +99,7 @@ export function watchCapture() {
     // Game Bar heard the Xbox pad's Share too: say once, calmly, where its capture can be turned off.
     if (payload.gameBarToo && !gameBarOffered && !eternalSettings().captureGameBarAsked) {
       gameBarOffered = true;
+      void setEternal({ captureGameBarAsked: true });
       window.setTimeout(() => toast(t("Game Bar heard that too. Settings › Controllers › Capture can turn its captures off."), "info"), TOAST_MS + 400);
     }
   }, { target: "main" })).catch(() => {});

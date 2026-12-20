@@ -259,7 +259,7 @@ export function HintBar({ shellShortcuts = false, navigationShortcut = false, co
     lines.forEach((line) => observer.observe(line));
     return () => observer.disconnect();
   }, [singleLine, visibleKey, reserveKey, top?.previewLanguage]);
-  if (main && coreSlim && !tutorial) return <CoreSlimHint items={items} view={view} priority={top?.priority ?? 0}>
+  if (main && coreSlim && !tutorial && !inSetup) return <CoreSlimHint items={items} view={view} priority={top?.priority ?? 0}>
     {(list) => <HintLine items={list} previewLanguage={top?.previewLanguage} />}</CoreSlimHint>; // Core 1.4.0
   const shown = items.length > 0 && <HintLine key={singleLine || controlCenterShortcut ? undefined : visibleKey} items={items}
     previewLanguage={top?.previewLanguage} standalone={!singleLine} tutorial={tutorial} />;
