@@ -42,6 +42,12 @@ pub mod retro;
 pub mod shell_takeover;
 pub mod power;
 
+// Core 1.4.0, system: Health, Backup expanded, rollback on a bad update, the Home Assistant bridge.
+pub mod health;
+pub mod backup;
+pub mod rollback;
+pub mod home_assistant;
+
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
 
@@ -369,6 +375,76 @@ async fn steam_vr_support(ids: Vec<u32>) -> Result<Vec<u32>, String> {
 #[tauri::command]
 fn retro_extras(id: String) -> Option<retro::Extras> { retro::extras(&id) }
 
+// Core 1.4.0, system (health.rs, backup.rs, rollback.rs, home_assistant.rs).
+
+/// At start, before Aster reads its settings (one line in lib.rs's setup): a bad update rolls back, missing settings
+/// come back from Core's last copy, and a new version gets a restore point.
+pub fn before_load(dir: &std::path::Path, version: &str) {
+    rollback::on_start(version);
+    backup::before_load(dir, version);
+}
+
+#[tauri::command]
+async fn health_system() -> health::SystemHealth { health::check().await }
+
+#[tauri::command]
+async fn health_fix(id: String) -> Result<(), String> { health::fix(&id).await }
+
+#[tauri::command]
+async fn backup_list(folder: String) -> backup::Listing {
+    tauri::async_runtime::spawn_blocking(move || backup::list(&folder)).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn backup_create(app: AppHandle, request: backup::Request) -> Result<backup::Point, String> { backup::create(app, request).await }
+
+#[tauri::command]
+async fn backup_restore_settings(app: AppHandle, folder: String, id: String) -> Result<(), String> {
+    backup::restore_settings(app, folder, id).await
+}
+
+#[tauri::command]
+async fn backup_restore_saves(app: AppHandle, folder: String, id: String, item: String, emulators: Vec<backup::EmulatorPlace>) -> Result<(), String> {
+    backup::restore_saves(app, folder, id, item, emulators).await
+}
+
+/// What happened while nobody watched (settings restored at start, an update rolled back), once.
+#[tauri::command]
+fn backup_notes() -> Vec<String> { backup::take_notes() }
+
+/// The frontend's word that this version's screen came up and stayed (rollback.rs).
+#[tauri::command]
+fn core_started(app: AppHandle) {
+    let version = app.package_info().version.to_string();
+    rollback::confirm(&version);
+    tauri::async_runtime::spawn(rollback::keep_current(version));
+}
+
+#[tauri::command]
+async fn ha_test(address: String) -> Result<home_assistant::Test, String> { home_assistant::test(&address).await }
+
+#[tauri::command]
+async fn ha_publish(address: String, entity: String, state: String, attributes: serde_json::Value) -> Result<(), String> {
+    home_assistant::publish(&address, &entity, &state, attributes).await
+}
+
+#[tauri::command]
+async fn ha_fire(address: String, kind: String, data: serde_json::Value) -> Result<(), String> {
+    home_assistant::fire(&address, &kind, data).await
+}
+
+#[tauri::command]
+fn ha_listen(app: AppHandle, address: String) -> Result<(), String> { home_assistant::listen(app, &address) }
+
+#[tauri::command]
+fn ha_stop() { home_assistant::stop(); }
+
+#[tauri::command]
+fn ha_status() -> home_assistant::Status { home_assistant::status() }
+
+#[tauri::command]
+async fn ha_streaming() -> Option<bool> { tauri::async_runtime::spawn_blocking(home_assistant::streaming).await.ok().flatten() }
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -384,6 +460,8 @@ pub fn init() -> TauriPlugin<Wry> {
             animation_hold,
             steam_install_background, steam_vr_support, retro_extras,
             mic_state, mic_mute, power_sleep,
-            store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback])
+            store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback,
+            health_system, health_fix, backup_list, backup_create, backup_restore_settings, backup_restore_saves, backup_notes, core_started,
+            ha_test, ha_publish, ha_fire, ha_listen, ha_stop, ha_status, ha_streaming])
         .build()
 }

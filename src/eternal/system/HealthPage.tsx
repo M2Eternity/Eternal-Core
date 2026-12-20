@@ -1,0 +1,74 @@
+// Settings › System › Health (Core 1.4.0, board T13Health): every check on one page, grouped as on the board, its
+// state as a dot and a line, and the fix on the row itself. A runs the fix (twice where it downloads or Windows
+// asks), X checks again, Y keeps the picture or the sound output as they are now.
+import { useEffect, useState } from "react";
+import { t } from "../../i18n";
+import { Layer, useInput } from "../../input";
+import type { Hint } from "../../components/Hints";
+import type { PanelRow } from "../../components/PanelList";
+import { PanelRowAction } from "../../components/PanelList";
+import { SettingsPopup } from "../../components/SettingsPopup";
+import { Switch } from "../devices/Overlay";
+import { setEternal, useEternal } from "../settings";
+import { GROUPS, checkHealth, fixQuickOnes, problems, runFix, useHealth, type HealthRow } from "./health";
+import "./system.css";
+
+function Dot({ state }: { state: HealthRow["state"] }) {
+  return <span className={`core-health-dot is-${state}`} aria-hidden="true" />;
+}
+
+export function HealthPage({ onClose }: { onClose: () => void }) {
+  const { rows, checkedAt, running } = useHealth();
+  const notices = useEternal("healthNotices");
+  const [armed, setArmed] = useState<string | null>(null);
+  const [focus, setFocus] = useState<string | null>(null);
+  const [fixing, setFixing] = useState<string | null>(null);
+  useEffect(() => { void checkHealth(); }, []);
+  const wrong = problems(rows);
+  const quick = wrong.filter((row) => row.fix?.quick);
+  const focused = rows.find((row) => row.id === focus);
+  useInput((action, repeat) => {
+    if (repeat) return false;
+    if (action === "x") { setArmed(null); void checkHealth(); return; }
+    if (action === "y" && focused?.keep) { void focused.keep().then(checkHealth); return; }
+    return false;
+  }, Layer.modal + 1);
+  const press = async (row: HealthRow) => {
+    if (!row.fix || fixing) return;
+    if (row.fix.confirm && armed !== row.id) { setArmed(row.id); return; }
+    setArmed(null);
+    setFixing(row.id);
+    try { await runFix(row); } finally { setFixing(null); }
+  };
+  const list: PanelRow[] = [];
+  if (quick.length > 1) list.push({ id: "core-health-quick", label: t("Fix the {n} quick ones", { n: quick.length }),
+    detail: quick.map((row) => row.title).join(", "), run: () => { if (!fixing) { setFixing("quick"); void fixQuickOnes().finally(() => setFixing(null)); } } });
+  for (const [group, label] of GROUPS) {
+    const inGroup = rows.filter((row) => row.group === group);
+    const ok = inGroup.filter((row) => row.state === "ok").length;
+    inGroup.forEach((row, index) => list.push({
+      id: `core-health-${row.id}`,
+      sectionTitle: index === 0 ? `${t(label)} · ${t("{ok} of {n} OK", { ok, n: inGroup.length })}` : undefined,
+      leading: <Dot state={row.state} />,
+      label: row.title,
+      detail: <span className={`core-health-line is-${row.state}`}>{row.detail}</span>,
+      value: fixing === row.id ? t("Working…") : row.fix && row.state !== "ok"
+        ? <PanelRowAction label={armed === row.id && row.fix.confirm ? row.fix.confirm : row.fix.label} /> : undefined,
+      readOnly: !row.fix || row.state === "ok" ? true : undefined,
+      run: row.fix && row.state !== "ok" ? () => void press(row) : undefined,
+    }));
+  }
+  list.push({ id: "core-health-notices", label: t("Tell me in Activities"), sectionTitle: t("Notices"),
+    detail: t("Once a day per problem, never while a game or a stream is running."),
+    value: <Switch on={notices} />, run: () => void setEternal({ healthNotices: !notices }) });
+  const hints: Hint[] = [["x", "Check again"]];
+  if (focused?.keep) hints.push(["y", "Keep it this way"]);
+  const at = checkedAt ? new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(checkedAt) : null;
+  const summary = running && !rows.length ? t("Checking…")
+    : !wrong.length ? t("All good") : wrong.length === 1 ? t("One thing needs a look") : t("{n} things need a look", { n: wrong.length });
+  const state: HealthRow["state"] = !rows.length ? "unknown" : wrong.some((row) => row.state === "bad") ? "bad" : wrong.length ? "warn" : "ok";
+  const intro = <span className="core-health-summary"><Dot state={state} /><span><strong>{summary}</strong>
+    <small>{at ? t("{ok} of {n} OK · checked {time}, and again after every wake", { ok: rows.filter((row) => row.state === "ok").length, n: rows.length, time: at }) : t("Checking…")}</small></span></span>;
+  return <SettingsPopup label={t("Health")} heading={t("Health")} intro={intro} rows={list} extraHints={hints}
+    onFocusRow={(id) => setFocus(id.replace(/^core-health-/, ""))} onClose={onClose} className="core-health-page" />;
+}

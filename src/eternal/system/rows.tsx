@@ -1,0 +1,158 @@
+// Core 1.4.0, system rows in Settings (applied by settingsRows.ts): Health and the expanded Backup in System, and
+// Settings › Home Assistant. The pages they open are in SystemFlows.tsx.
+import type { ReactNode } from "react";
+import { t } from "../../i18n";
+import { eternalSettings, setEternal, type EternalSettings } from "../settings";
+import { useCoreSecrets } from "../coreApi";
+import { backUpNow, sizeText, useBackups } from "./backup";
+import { problems, useHealth } from "./health";
+import { HA_ENTITIES, testHomeAssistant, useHaConfigured, useHomeAssistant } from "./homeAssistant";
+
+type SystemRow =
+  | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
+  | { kind: "button"; id: string; label: string; detail?: string; value?: ReactNode; run: () => void;
+    choices?: { selected: string; options: { id: string; label: string }[]; choose: (value: string) => void } }
+  | { kind: "group"; label: string };
+
+export const SYSTEM_FLOWS = ["core:sys:health", "core:sys:restore", "core:sys:backup-folder", "core:ha-url", "core:ha-token"] as const;
+
+// ——— Live values (each subscribes itself, so the row stays current while Settings shows it) ———
+
+function HealthValue() {
+  const rows = useHealth((s) => s.rows);
+  const checked = useHealth((s) => s.checkedAt);
+  if (!checked) return <>{t("Check")}</>;
+  const wrong = problems(rows).length;
+  return <>{!wrong ? t("All good") : wrong === 1 ? t("One thing needs a look") : t("{n} things need a look", { n: wrong })}</>;
+}
+
+function PointsValue() {
+  const listing = useBackups((s) => s.listing);
+  if (!listing) return null;
+  const newest = listing.points[0];
+  if (!newest) return <>{t("None yet")}</>;
+  return <>{t("{n} · last {date}", { n: listing.points.length,
+    date: new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(newest.at * 1000) })}</>;
+}
+
+function BackUpValue() {
+  const busy = useBackups((s) => s.busy);
+  return busy ? <>{t("Backing up…")}</> : null;
+}
+
+function HaStatusValue() {
+  const { status, test, testError } = useHomeAssistant();
+  const configured = useHaConfigured();
+  if (!configured) return <>{t("Not set up")}</>;
+  if (testError) return <><span className="core-ha-live is-off" aria-hidden="true" />{testError}</>;
+  const on = status?.listening || !!test;
+  return <><span className={`core-ha-live${on ? "" : " is-off"}`} aria-hidden="true" />
+    {test ? t("Connected · {ms} ms", { ms: test.ms }) : status?.error ?? (on ? t("Connected") : t("Test"))}</>;
+}
+
+function HaEntityValue({ entity }: { entity: string }) {
+  const sent = useHomeAssistant((s) => s.sent[entity as keyof typeof s.sent]);
+  return <>{sent ? sent.state : "—"}</>;
+}
+
+// ——— System ———
+
+export function healthRows(setFlow: (flow: string) => void): SystemRow[] {
+  return [
+    { kind: "group", label: t("Health") },
+    { kind: "button", id: "core-health", label: t("Health"), detail: t("Steam, emulators, RomM, the TV, sound and the PC, with the fix on each row"),
+      value: <HealthValue />, run: () => setFlow("core:sys:health") },
+  ];
+}
+
+const KEEP = [5, 10, 20, 30];
+
+export function backupRows(setFlow: (flow: string) => void): SystemRow[] {
+  const prefs = eternalSettings();
+  const listing = useBackups.getState().listing;
+  const folder = prefs.backupFolder.trim();
+  return [
+    { kind: "group", label: t("Backup") },
+    { kind: "button", id: "core-backup-now", label: t("Back up now"), detail: t("Settings, saves and artwork in one restore point"),
+      value: <BackUpValue />, run: () => void backUpNow("manual") },
+    { kind: "button", id: "core-backup-points", label: t("Restore points"), detail: t("Settings and saves on one timeline"),
+      value: <PointsValue />, run: () => setFlow("core:sys:restore") },
+    { kind: "toggle", id: "core-backup-settings", label: t("Core settings, with each release"),
+      detail: t("Copied before every Core update and kept with its version. Put back by themselves if they ever go missing."),
+      value: prefs.backupSettings, set: (backupSettings) => void setEternal({ backupSettings }) },
+    { kind: "toggle", id: "core-backup-saves", label: t("Game saves, before update night"),
+      detail: listing && !listing.ludusavi ? t("At 5:00 AM. Emulator saves only: install Ludusavi for every game's saves.")
+        : t("At 5:00 AM: Ludusavi for games without cloud saves, plus emulator saves"),
+      value: prefs.backupSaves, set: (backupSaves) => void setEternal({ backupSaves }) },
+    { kind: "toggle", id: "core-backup-artwork", label: t("Artwork and Launch Curtains"), detail: t("Preferences, artwork, Launch Curtains and media, as in Aster"),
+      value: prefs.backupArtwork, set: (backupArtwork) => void setEternal({ backupArtwork }) },
+    { kind: "button", id: "core-backup-where", label: t("Where backups go"),
+      detail: listing?.folderUnreachable ? t("The folder can't be reached right now: backups stay on this PC until it can") : t("This PC, or a folder on the home server"),
+      run: () => {}, choices: {
+        selected: folder ? "folder" : "pc",
+        options: [{ id: "pc", label: t("This PC") }, ...(folder ? [{ id: "folder", label: folder }] : []), { id: "type", label: t("Type a folder or network path…") }],
+        choose: (value) => {
+          if (value === "pc") void setEternal({ backupFolder: "" });
+          if (value === "type") setFlow("core:sys:backup-folder");
+        },
+      } },
+    { kind: "button", id: "core-backup-keep", label: t("Keep the last"), detail: t("Older ones are removed as new ones arrive. Only Core's own restore points, never your files."),
+      run: () => {}, choices: {
+        selected: String(prefs.backupKeep),
+        options: KEEP.map((n) => ({ id: String(n), label: t("{n} restore points", { n }) })),
+        choose: (value) => { const n = Number(value); if (KEEP.includes(n)) void setEternal({ backupKeep: n }); },
+      } },
+    ...(listing?.points.length ? [{ kind: "button", id: "core-backup-size", label: t("Space used"),
+      detail: listing.localFolder, value: sizeText(listing.points.reduce((sum, point) => sum + point.bytes, 0)), run: () => {} } satisfies SystemRow] : []),
+  ];
+}
+
+// ——— Settings › Home Assistant ———
+
+type ShareKey = keyof NonNullable<EternalSettings["haShare"]>;
+type AllowKey = keyof NonNullable<EternalSettings["haAllow"]>;
+const SHARE: [ShareKey, string, string][] = [
+  ["playing", "What's playing", "Game, store and when it started"],
+  ["music", "Music now playing", "Song, artist and source"],
+  ["streaming", "Streaming", "Whether Moonlight is streaming from this PC"],
+  ["awake", "Core awake or asleep", ""],
+  ["controllers", "Controller connected", "Which ones"],
+];
+const ALLOW: [AllowKey, string, string][] = [
+  ["movie", "Movie mode", "A video starts in Core: Latveria can dim the lights, and bring them back when it stops"],
+  ["sleep", "Sleep with the house", "Latveria's sleep mode turns on: Core sleeps too (never while a game runs)"],
+  ["launch", "Jarvis can start a game", "Ask Jarvis anywhere in the house; the game opens on the TV"],
+];
+
+export function homeAssistantRows(setFlow: (flow: string) => void): SystemRow[] {
+  const prefs = eternalSettings();
+  const token = useCoreSecrets.getState().set.includes("ha-token");
+  const configured = !!prefs.haUrl.trim() && token;
+  const name = useHomeAssistant.getState().test?.name;
+  const rows: SystemRow[] = [
+    { kind: "group", label: name || "Home Assistant" },
+    { kind: "button", id: "core-ha-status", label: t("Connection"), value: <HaStatusValue />, run: () => void testHomeAssistant() },
+    { kind: "button", id: "core-ha-url", label: t("Address"), value: prefs.haUrl || undefined,
+      detail: prefs.haUrl ? undefined : t("Your Home Assistant, for example homeassistant.local:8123"), run: () => setFlow("core:ha-url") },
+    { kind: "button", id: "core-ha-token", label: t("Access token"), value: token ? t("Saved") : undefined,
+      detail: t("A long-lived token from your Home Assistant profile page. Typed once by you, kept in Windows' Credential Manager, never shown again."),
+      run: () => setFlow("core:ha-token") },
+  ];
+  if (!configured) return rows;
+  const share = (key: ShareKey, value: boolean) => void setEternal({ haShare: { ...eternalSettings().haShare, [key]: value } });
+  const allow = (key: AllowKey, value: boolean) => void setEternal({ haAllow: { ...eternalSettings().haAllow, [key]: value } });
+  rows.push({ kind: "group", label: t("What Core shares") },
+    ...SHARE.map(([key, label, detail]): SystemRow => ({ kind: "toggle", id: `core-ha-share-${key}`, label: t(label), detail: detail ? t(detail) : undefined,
+      value: prefs.haShare[key], set: (value) => share(key, value) })),
+    { kind: "group", label: t("What Home Assistant can do in Core") },
+    ...ALLOW.map(([key, label, detail]): SystemRow => ({ kind: "toggle", id: `core-ha-allow-${key}`, label: t(label), detail: t(detail),
+      value: prefs.haAllow[key], set: (value) => allow(key, value) })),
+    { kind: "button", id: "core-ha-security", label: t("Locks, the garage and the alarm"),
+      detail: t("Never run from Core. Core can't see or send them; they stay on your phone, with confirmation."), run: () => {} },
+    { kind: "button", id: "core-ha-how", label: t("Asking Core from Home Assistant"),
+      detail: t("An automation fires the event core_command with action: sleep, or action: launch and game: the game's name."), run: () => {} },
+    { kind: "group", label: t("What Latveria sees") },
+    ...HA_ENTITIES.map(([entity]): SystemRow => ({ kind: "button", id: `core-ha-entity-${entity}`, label: entity,
+      value: <HaEntityValue entity={entity} />, run: () => {} })));
+  return rows;
+}

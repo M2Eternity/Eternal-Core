@@ -31,7 +31,7 @@ export async function steamWishlist(): Promise<Game[]> {
   return games;
 }
 
-export type CoreSecret = "itad-key" | "romm-username" | "romm-password" | "livetv-playlist" | "livetv-guide" | "ggdeals-key";
+export type CoreSecret = "itad-key" | "romm-username" | "romm-password" | "livetv-playlist" | "livetv-guide" | "ggdeals-key" | "ha-token";
 /** Which of Core's secrets are set (never their values). */
 export const useCoreSecrets = create<{ set: CoreSecret[]; loaded: boolean }>(() => ({ set: [], loaded: false }));
 export async function refreshCoreSecrets() {

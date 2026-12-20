@@ -152,6 +152,7 @@ const CATEGORIES = [
   ["gameThemes", "Game themes", "music"],
   ["music", "Music", "music"],
   ["cinema", "Stremio", "stremio"],
+  ["homeAssistant", "Home Assistant", "home"], // Core 1.4.0: Settings › Home Assistant (src/eternal/system)
   ["system", "System", "system"],
 ] as const;
 type Category = typeof CATEGORIES[number][0];
@@ -1036,6 +1037,7 @@ export function Settings({ active }: { active: boolean }) {
         run: () => setFlow("gamingStartupProcesses") },
     ],
     controllers: [], // Core: rows from coreSettingsRows (src/eternal/devices/controllers.tsx)
+    homeAssistant: [], // Core 1.4.0: rows from coreSettingsRows (src/eternal/system/rows.tsx)
     system: [
       { kind: "group", label: t("Devices") },
       ...(devices.controllers ?? []).map((controller): Row => ({ kind: "button", id: `device-${controller.id}`,

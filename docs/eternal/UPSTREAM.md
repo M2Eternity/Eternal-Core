@@ -247,6 +247,16 @@ Added in 1.3.0 (the Steam store), each marked `Core:`:
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 
+Added in 1.4.0 for the system (Health, Backup, rollback, Home Assistant), each one line marked `Core:`:
+
+- `src-tauri/src/lib.rs`: `eternal::before_load(&dir, …)` just before `AppState::load(dir)` (a bad update rolls back,
+  missing settings come back from Core's last copy, a new version gets a restore point).
+- `src-tauri/src/aster_update.rs`: in `check`, a release that was rolled back isn't offered again; in `install`,
+  `rollback::before_update` after the download (settings and the previous version's setup kept); at the top of
+  `restart`, `rollback::arm()` (the watcher that rolls back if the new version never starts).
+- `src/views/Settings.tsx`: the `homeAssistant` category (one line in `CATEGORIES`, an empty list in `sections`); its
+  rows come from `coreSettingsRows` (src/eternal/system/rows.tsx).
+
 ## Known limits
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever

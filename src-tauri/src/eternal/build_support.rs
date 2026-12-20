@@ -23,6 +23,8 @@ tauri_build::try_build(
 
                 "mic_state", "mic_mute", "power_sleep",
                 "store_prices", "store_dlc", "store_dlc_known", "store_list", "buy_on_steam", "buy_at_shop", "steam_activate_product", "store_window_fallback",
+                "health_system", "health_fix", "backup_list", "backup_create", "backup_restore_settings", "backup_restore_saves", "backup_notes", "core_started",
+                "ha_test", "ha_publish", "ha_fire", "ha_listen", "ha_stop", "ha_status", "ha_streaming",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
