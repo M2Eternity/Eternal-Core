@@ -25,6 +25,10 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      Platform focus edges above still apply to game tiles.
    - Store (signed off 19 Dec, built in 1.3.0): Steam capsules take the white focus of Steam's platform colour;
      buttons and rows keep the crimson ring; Buy's prices are in crimson. Aster mode keeps Aster's own store.
+   - Control Center (signed off 20 Dec, 1.4.0, T14ControlCenter/T13Perf/T13NowPlaying): Quick settings tiles are
+     borderless dark slate (#1d1e22) with the label and value on one line, the detail under it and the slider under
+     that; Show all › sits in the card header. Notifications have no bell: a crimson count pill beside the title and
+     three roomy rows. The right stick turns widget pages; the D-pad stops at the edge.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

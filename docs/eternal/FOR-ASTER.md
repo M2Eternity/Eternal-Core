@@ -118,3 +118,14 @@ How to keep this list:
   `src/eternal/devices/steamHandoff.ts`).
 - **Commit:** see `git log -S steamHandoffNotice`. Patch to be written when offered (fold it into entry 5's patch).
 
+
+## 7. Control Center: a widget page holds five when a widget is hidden (1.4.0)
+
+- **What's wrong:** `widgetPages` in `src/components/QuickMenu.tsx` cuts the widget order into pages of six and only
+  then takes out the widgets that aren't shown (Discord signed out, a widget switched off). A hidden widget leaves
+  a hole, so a page can hold five or fewer while the next page starts a new one. The Discord/Notifications
+  "stand-in" swap patches only that one case.
+- **Reproduce:** sign Discord out with eight or more widgets on; the first page shows five.
+- **Fix:** filter the order by the enabled widgets first, then cut it into sixes; the stand-in swap is then
+  unneeded (Core sets it to false).
+- **Commit:** see `git log -S "pages are cut after filtering"`. Patch to be written when offered.

@@ -36,3 +36,7 @@ watchWiimote();
 watchSteamTools();
 watchLossless();
 mountDevicesOverlay();
+
+// Core 1.4.0: the performance overlay over games follows Select's pin, its level and look (perf/state.ts).
+import { watchPerfOverlay } from "./perf/state";
+if (!new URLSearchParams(location.search).get("overlay")) watchPerfOverlay();

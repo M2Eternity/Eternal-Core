@@ -40,6 +40,9 @@ if (new URLSearchParams(location.search).get("overlay") === "external-keyboard")
 } else if (new URLSearchParams(location.search).get("overlay") === "app-hints") {
   document.documentElement.classList.add("aster-app-hints-window");
   void import("./components/AppHints").then(({ AppHints }) => root.render(<AppHints />));
+} else if (new URLSearchParams(location.search).get("overlay") === "core-perf") { // Core: the performance overlay over games
+  document.documentElement.classList.add("core-perf-overlay-window");
+  void import("./eternal/perf/Overlay").then(({ PerfOverlay }) => root.render(<PerfOverlay />));
 } else {
   startupMark("module-ready");
   root.render(<StrictMode><App /></StrictMode>);

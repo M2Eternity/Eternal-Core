@@ -25,7 +25,7 @@ export function CoreWidgetPreview({ id, active, priority, expand, leave, device 
   id: CoreWidgetId; active: boolean; priority: number; expand: () => void; leave: Leave; device: QuickDevice;
 }) {
   switch (id) {
-    case "performance": return <PerformancePreview active={active} priority={priority} />;
+    case "performance": return <PerformancePreview active={active} priority={priority} expand={expand} />;
     case "sound": return <SoundPreview device={device} active={active} priority={priority} expand={expand} />;
     case "jarvis": return <JarvisPreview leave={leave} />;
     case "tools": return <ToolsPreview leave={leave} />;

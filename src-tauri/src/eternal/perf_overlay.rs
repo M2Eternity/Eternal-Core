@@ -51,6 +51,8 @@ struct Frame {
     opti: Option<String>,
     /// PresentMon isn't set up yet, or waits for the next sign-in.
     fps_note: Option<String>,
+    /// The screen's height against 1080 lines, so the page draws at the board's size on any TV.
+    scale: f64,
 }
 
 static OPTIONS: LazyLock<Mutex<Options>> = LazyLock::new(|| Mutex::new(Options::default()));
@@ -123,7 +125,7 @@ fn game_in_front() -> Option<isize> {
 fn game_in_front() -> Option<isize> { None }
 
 #[cfg(windows)]
-fn show(app: &AppHandle, front: isize, level: &str, frame: Frame) {
+fn show(app: &AppHandle, front: isize, level: &str, mut frame: Frame) {
     use tauri::{WebviewUrl, WebviewWindowBuilder};
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE,
@@ -134,6 +136,8 @@ fn show(app: &AppHandle, front: isize, level: &str, frame: Frame) {
         info.rcMonitor
     };
     let (width, height) = (bounds.right - bounds.left, bounds.bottom - bounds.top);
+    if height <= 0 || width <= 0 { return; }
+    frame.scale = f64::from(height) / 1080.0;
     // Room for the level at the top left; the rest of the window is see-through and lets the pointer through.
     let (share_w, share_h) = match level { "full" => (0.24, 0.52), "compact" => (0.42, 0.14), _ => (0.16, 0.14) };
     let (w, h) = ((width as f64 * share_w) as i32, (height as f64 * share_h) as i32);
