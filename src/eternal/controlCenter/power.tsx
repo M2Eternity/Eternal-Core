@@ -9,6 +9,7 @@ import { flushSettings, toast } from "../../store";
 import { core } from "../coreApi";
 import { HoldRing, usePressHold } from "../hold";
 import { useCoreMarks } from "../shell/marks";
+import { coreAfterSleep, coreBeforeSleep } from "../motion/power";
 
 /** How long A is held to power off. */
 export const POWER_OFF_MS = 1500;
@@ -17,7 +18,8 @@ export const CORE_POWER_ID = "shutdown";
 /** Saves settings, then sleeps. Pauses nothing else: Windows does that, and the session wakes as it was. */
 export async function sleepPc() {
   await flushSettings();
-  await core("power_sleep");
+  await coreBeforeSleep(); // 1.4.0: the sleep animation, then the LG TV turns off (src/eternal/motion)
+  try { await core("power_sleep"); } finally { coreAfterSleep(); }
 }
 
 /**

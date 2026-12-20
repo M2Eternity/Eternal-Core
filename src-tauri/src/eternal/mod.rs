@@ -42,6 +42,10 @@ pub mod retro;
 pub mod shell_takeover;
 pub mod power;
 
+// Core 1.4.0: Warp's close (no quit prompts, launchers after a game) and the LG TV.
+pub mod warp;
+pub mod lgtv;
+
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
 
@@ -369,6 +373,60 @@ async fn steam_vr_support(ids: Vec<u32>) -> Result<Vec<u32>, String> {
 #[tauri::command]
 fn retro_extras(id: String) -> Option<retro::Extras> { retro::extras(&id) }
 
+// Core 1.4.0 (motion): Warp's close, launchers after a game, the LG TV.
+
+/// Warp covers a closing game: a short grace, and a "Quit?" dialog ends it at once (eternal/warp.rs).
+#[tauri::command]
+fn warp_settings(skip_prompts: bool) { warp::set_skip_prompts(skip_prompts); }
+
+/// A game launch begins: which launchers are open already.
+#[tauri::command]
+async fn launchers_mark(fresh: bool) { let _ = tauri::async_runtime::spawn_blocking(move || warp::mark(fresh)).await; }
+
+/// A game ended: close the launchers that came up for it, unless they're downloading.
+#[tauri::command]
+fn launchers_after_game(others_running: bool) { warp::after_game(others_running); }
+
+/// webOS TVs on the network (eternal/lgtv.rs).
+#[tauri::command]
+async fn lgtv_discover() -> Vec<lgtv::Found> {
+    tauri::async_runtime::spawn_blocking(lgtv::discover).await.unwrap_or_default()
+}
+
+/// Pairs with the TV: its prompt shows on the TV. The key stays in Credential Manager.
+#[tauri::command]
+async fn lgtv_pair(address: String) -> lgtv::Outcome {
+    tauri::async_runtime::spawn_blocking(move || lgtv::pair(&address)).await.unwrap_or_default()
+}
+
+#[tauri::command]
+fn lgtv_status() -> bool { lgtv::paired() }
+
+#[tauri::command]
+fn lgtv_forget() -> Result<(), String> { lgtv::forget() }
+
+/// The TV comes on and shows Core (start and wake), unless it's on showing something else.
+#[tauri::command]
+async fn lgtv_wake(tv: lgtv::Tv) -> lgtv::Outcome {
+    tauri::async_runtime::spawn_blocking(move || lgtv::wake(&tv)).await.unwrap_or_default()
+}
+
+/// Core sleeps the PC: the TV turns off, only while it shows Core.
+#[tauri::command]
+async fn lgtv_sleep(tv: lgtv::Tv) -> lgtv::Outcome {
+    tauri::async_runtime::spawn_blocking(move || lgtv::sleep(&tv)).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn lgtv_switch(tv: lgtv::Tv) -> lgtv::Outcome {
+    tauri::async_runtime::spawn_blocking(move || lgtv::switch_now(&tv)).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn lgtv_turn_on(tv: lgtv::Tv) -> lgtv::Outcome {
+    tauri::async_runtime::spawn_blocking(move || lgtv::turn_on(&tv)).await.unwrap_or_default()
+}
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -384,6 +442,8 @@ pub fn init() -> TauriPlugin<Wry> {
             animation_hold,
             steam_install_background, steam_vr_support, retro_extras,
             mic_state, mic_mute, power_sleep,
-            store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback])
+            store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback,
+            warp_settings, launchers_mark, launchers_after_game,
+            lgtv_discover, lgtv_pair, lgtv_status, lgtv_forget, lgtv_wake, lgtv_sleep, lgtv_switch, lgtv_turn_on])
         .build()
 }

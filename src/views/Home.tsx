@@ -27,6 +27,7 @@ import { warmLibraryCovers } from "./Library";
 import { useLayoutChanges } from "../layoutChanges";
 import { installLabel, lastPlayed, playedTime } from "../util";
 import { HltbStat, useEternalHome } from "../eternal/home";
+import { corePicksDown } from "../eternal/motion/canon"; // Core
 
 
 /** Card geometry in rem; mirrors .shelf .cover in CSS. */
@@ -342,7 +343,7 @@ export function Home({ active }: { active: boolean }) {
           setBtn(0);
           return setZone("hub");
         case "down":
-          return "edge";
+          return corePicksDown() || "edge"; // Core: Holiday picks (src/eternal/motion/canon.tsx)
         case "a":
           if (!game) return openLibrary();
           return openFromHero(game);

@@ -12,6 +12,7 @@ import type { Game } from "../types";
 import { GameName } from "./GameName";
 import { Img } from "./Img";
 import "../game-media.css";
+import { CoreWarpLaunch } from "../eternal/motion/warp"; // Core
 
 export const HIDE_HOLD_MS = 2000;
 // Same critically damped curve as the native launch timer.
@@ -103,6 +104,7 @@ export function LaunchScene({ game, settings, phase = "starting", message, trans
         "--launch-drift": { delay, duration: interactive || reduced ? 0 : preview ? .2 : 12, ease: "easeOut" } }}>
       <Img srcs={art} className="launch-art-img" hero />
     </motion.div>
+    {!preview && <CoreWarpLaunch phase={phase} message={message} />}{/* Core: Warp (src/eternal/motion/warp.tsx) */}
 
     {transition?.from ? <LaunchFlight transition={transition} scale={placement.size / 100} /> : settings?.showLogo !== false && (!automatic || game.art.logo.length > 0) && <motion.div className="launch-center" initial={transition ? { opacity: 0 } : foregroundStart}
       animate={foreground} transition={foregroundEntry}>

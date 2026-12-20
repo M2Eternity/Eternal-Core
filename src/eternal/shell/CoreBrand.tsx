@@ -16,7 +16,8 @@ import { useNotifications, type Notice } from "../../notifications";
 import { useStore } from "../../store";
 import { useUserMusicAudible } from "../../userMusicPlayback";
 import { CoreOrb, type CoreFlash, type CoreMood } from "./CoreOrb";
-import { CoreIntro } from "./eye";
+import { CoreBoot, BOOT_FLY_MS } from "../motion/boot"; // 1.4.0: the new boot plays on wake too
+import { CanonOrbCap } from "../motion/canon";
 import { animationsHeld } from "./hold";
 import { useReducedMotionSetting } from "./marks";
 import { moonTarget } from "./moon";
@@ -88,7 +89,7 @@ function useLogoMood(ambient: boolean): { mood: CoreMood; progress?: number } {
 
 /** A gap this long between two ticks of a 5 s timer means the PC slept. */
 const SLEPT_MS = 90_000;
-const WAKE_SHOW_MS = 2900;
+const WAKE_SHOW_MS = 3350 + BOOT_FLY_MS;
 
 function useWake(): number {
   const [wakes, setWakes] = useState(0);
@@ -123,7 +124,7 @@ function CoreWake({ wakes }: { wakes: number }) {
   return createPortal(<AnimatePresence>
     {shown > 0 && <motion.div key={shown} className="core-wake" aria-hidden="true" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: .45 } }} transition={{ duration: .25 }}>
-      <CoreIntro />
+      <CoreBoot wake />
     </motion.div>}
   </AnimatePresence>, document.body);
 }
@@ -147,6 +148,7 @@ export function CoreBrandButton({ buttonRef, disabled, expanded }: {
       <span className="accented-aster-logo aster-brand-icon" aria-hidden="true">
         <span className="accented-aster-logo-head">
           <CoreOrb svgRef={orb} mood={mood} progress={progress} flash={flash} form="orb" box="full" className="aster-eye core-brand-orb" />
+          <CanonOrbCap />{/* 1.4.0: the season's touch (motion/canon.tsx) */}
         </span>
       </span>
     </button>

@@ -56,6 +56,32 @@ export interface EternalSettings {
   /** Live TV › Sports: pinned teams ("nba:celtics") and leagues ("nba"), whose games come first. */
   liveTvPinnedTeams?: string[];
   liveTvPinnedLeagues?: string[];
+
+  // Core 1.4.0 (motion): boot, sleep, the screensaver, Warp, Canon Events and the LG TV (src/eternal/motion).
+  /** The sleep animation before Core sleeps the PC (Settings › System). */
+  sleepAnimation?: boolean;
+  /** And before it shuts the PC down. */
+  sleepAnimationShutdown?: boolean;
+  /** Core's screensaver (the orb bounce) instead of Aster's trailers. */
+  saverStyle?: "core" | "aster";
+  saverClock?: "off" | "1" | "5";
+  saverFinale?: boolean;
+  saverNowPlaying?: boolean;
+  /** Minutes before the screensaver dims (0 = never). */
+  saverDim?: number;
+  /** Minutes of screensaver before the TV turns off (0 = never; needs the LG TV). */
+  saverTvOff?: number;
+  /** Warp: Core's launch and close screens. Closing skips the game's "are you sure" prompts. */
+  warp?: boolean;
+  /** Close the EA app, Ubisoft Connect, Rockstar and Battle.net after the game they started ends. */
+  closeLaunchers?: boolean;
+  canonEvents?: boolean;
+  canonTiers?: ("canon" | "core" | "events")[];
+  canonQuietInGames?: boolean;
+  /** The LG TV (Settings › Video). No secrets here: its pairing key lives in Credential Manager. */
+  lgtv?: { address: string; name: string; mac?: string; input?: string; certificate?: string } | null;
+  lgtvWake?: boolean;
+  lgtvSleep?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -91,6 +117,23 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvFavourites: [],
   liveTvPinnedTeams: [],
   liveTvPinnedLeagues: [],
+
+  sleepAnimation: true,
+  sleepAnimationShutdown: false,
+  saverStyle: "core",
+  saverClock: "1",
+  saverFinale: true,
+  saverNowPlaying: true,
+  saverDim: 10,
+  saverTvOff: 30,
+  warp: true,
+  closeLaunchers: true,
+  canonEvents: true,
+  canonTiers: ["canon", "core", "events"],
+  canonQuietInGames: true,
+  lgtv: null,
+  lgtvWake: true,
+  lgtvSleep: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

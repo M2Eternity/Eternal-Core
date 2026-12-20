@@ -20,6 +20,7 @@ import { ShellPowerConfirmation, SYSTEM_POWER_ACTIONS, type SystemPowerAction } 
 import { canQuitAster, useRuntimeMode } from "../runtimeMode";
 import { SystemMonitor } from "./SystemMonitor";
 import "./window-dashboard.css";
+import { useCoreFlick } from "../eternal/motion/switcher"; // Core: flick up to close
 
 /** One card: a game or an app, with every window it has open (see window_dashboard.rs). The first
     card is Aster itself: the way back to it, with nothing to close and no options. */
@@ -250,9 +251,11 @@ function DashboardVisit({ dismiss, ready = true, image, fromAster = false, trace
   const currentKey = keyOf(current);
   const game = useStore(s => current.gameId ? s.games.find(g => g.id === current.gameId) : undefined);
   const icon = useWindowIcon(current, true);
+  const flick = useCoreFlick(currentKey, !!current.home, current.title); // Core: flick up to close (src/eternal/motion)
   const accent = useInterfaceAccent();
-  const boxes = useMemo(() => awaitingList ? [] : layout(size.width, size.height, visible, index, !!menu),
-    [awaitingList, size.width, size.height, visible, index, menu]);
+  const boxes = useMemo(() => awaitingList ? [] : flick.liftBoxes(layout(size.width, size.height, visible, index, !!menu), index),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [awaitingList, size.width, size.height, visible, index, menu, flick.lift, flick.leaving]);
   // Windows draws DWM previews above the WebView, independent of CSS stacking.
   // Submit only the shrinking preview first. Selecting a neighbour or opening
   // options immediately restores the ordinary interactive layout.
@@ -727,6 +730,7 @@ function DashboardVisit({ dismiss, ready = true, image, fromAster = false, trace
     if (entry.youtube) return closeYouTubeSite();
     if (!await action(entry, "close")) setError(t("Window unavailable"));
   });
+  flick.closeRef.current = () => void close(current); // Core
 
   /** B, or Home held again: back to what was in front when the screen opened. */
   const leave = () => guarded(async () => {
@@ -865,6 +869,7 @@ function DashboardVisit({ dismiss, ready = true, image, fromAster = false, trace
     const request = ++viewRequest.current;
     if (busy.current) return "silent";
     if (!repeat) clicked.current = null;
+    if (!menu) { const flicked = flick.input(a, repeat); if (flicked !== undefined) return flicked; } // Core: flick up to close
     if (menu) {
       if (a === "up" || a === "down") {
         const next = row + (a === "up" ? -1 : 1);
@@ -980,9 +985,10 @@ function DashboardVisit({ dismiss, ready = true, image, fromAster = false, trace
     {focusBox && <div className="window-dashboard-caption" style={{ left: focusBox.x, top: focusBox.y + focusBox.h, width: focusBox.w }}>
       <span key={currentKey} className="window-dashboard-title">
         {current.home ? <AccentedAsterLogo accent={accent} alt="" /> : icon && <img src={icon} alt="" />}
-        <strong>{current.title}</strong>
+        <strong>{current.title}</strong>{flick.chip}
       </span>
       {count > 1 && <small>{t("{n} windows", { n: count })}</small>}
+      {flick.ask}
       {menu && <div className="window-dashboard-options" role="menu" aria-label={t("Options")} inert={powerShowing}>
         {options.map((option, n) => <PanelRowButton key={option.id} role="menuitem" focused={n === row} tabIndex={n === row ? 0 : -1}
           ref={n === row && !powerShowing ? (node) => node?.focus({ preventScroll: true }) : undefined}

@@ -7,17 +7,32 @@
 /// Core 1.3.0 the gg.deals key, typed in Settings › Accounts next to IsThereAnyDeal's.
 pub const NAMES: [&str; 6] = ["itad-key", "romm-username", "romm-password", "livetv-playlist", "livetv-guide", "ggdeals-key"];
 
+/// Core 1.4.0: secrets Core itself makes and keeps (the LG TV's pairing key). The frontend can't set or read them;
+/// only their own module does, through `get_held` and `set_held`.
+pub const HELD: [&str; 1] = ["lgtv-key"];
+
 fn target(name: &str) -> Result<String, String> {
     if NAMES.contains(&name) { Ok(format!("Core/{name}")) } else { Err("Unknown secret".into()) }
 }
+
+fn held_target(name: &str) -> Result<String, String> {
+    if HELD.contains(&name) { Ok(format!("Core/{name}")) } else { Err("Unknown secret".into()) }
+}
+
+/// A secret Core keeps for itself (HELD), never handed to the frontend.
+pub fn get_held(name: &str) -> Option<String> { read(&held_target(name).ok()?) }
+pub fn set_held(name: &str, value: &str) -> Result<(), String> { write(&held_target(name)?, value) }
+
+pub fn get(name: &str) -> Option<String> { read(&target(name).ok()?) }
+pub fn set(name: &str, value: &str) -> Result<(), String> { write(&target(name)?, value) }
 
 #[cfg(windows)]
 fn wide(text: &str) -> Vec<u16> { text.encode_utf16().chain(std::iter::once(0)).collect() }
 
 #[cfg(windows)]
-pub fn get(name: &str) -> Option<String> {
+fn read(target: &str) -> Option<String> {
     use windows_sys::Win32::Security::Credentials::{CredFree, CredReadW, CREDENTIALW, CRED_TYPE_GENERIC};
-    let target = wide(&target(name).ok()?);
+    let target = wide(target);
     let mut found: *mut CREDENTIALW = std::ptr::null_mut();
     unsafe {
         if CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut found) == 0 || found.is_null() { return None; }
@@ -29,9 +44,9 @@ pub fn get(name: &str) -> Option<String> {
 }
 
 #[cfg(windows)]
-pub fn set(name: &str, value: &str) -> Result<(), String> {
+fn write(target: &str, value: &str) -> Result<(), String> {
     use windows_sys::Win32::Security::Credentials::{CredDeleteW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC};
-    let mut target = wide(&target(name)?);
+    let mut target = wide(target);
     if value.is_empty() {
         unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) };
         return Ok(());
@@ -53,10 +68,10 @@ pub fn set(name: &str, value: &str) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-pub fn get(name: &str) -> Option<String> { let _ = target(name).ok()?; None }
+fn read(_target: &str) -> Option<String> { None }
 
 #[cfg(not(windows))]
-pub fn set(name: &str, _value: &str) -> Result<(), String> { target(name).map(|_| ()).and(Err("Only on Windows".into())) }
+fn write(_target: &str, _value: &str) -> Result<(), String> { Err("Only on Windows".into()) }
 
 /// Checks a value before it's kept: no control characters, a sane length (long enough for a playlist
 /// address with its login; Credential Manager holds up to 2,560 bytes).

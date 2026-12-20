@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { useCinemaPlayerOpen } from "../cinemaState";
 import { useEternal } from "./settings";
 import { useAnimationsHeld, useReportVideo } from "./shell/hold";
+import { CanonSky } from "./motion/canon";
 
 export type StarfieldDensity = "sparse" | "medium" | "rich";
 
@@ -205,5 +206,8 @@ export function CoreStarfield() {
   useReportVideo(useCinemaPlayerOpen());
   const held = useAnimationsHeld();
   const oled = useEternal("oled");
-  return <Starfield enabled={enabled} density={density} paused={held} backdrop={oled ? "#000000" : "#0b0b0c"} />;
+  return <>
+    <Starfield enabled={enabled} density={density} paused={held} backdrop={oled ? "#000000" : "#0b0b0c"} />
+    <CanonSky />{/* 1.4.0: Canon Events' snow over the stars (motion/canon.tsx) */}
+  </>;
 }
