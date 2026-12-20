@@ -83,6 +83,8 @@ pub mod capture;
 pub mod captures;
 pub mod pip;
 pub mod voice;
+// Core 2.0.0 (Mark II): Core Control, virtual Xbox pads mapped through per-game profiles.
+pub mod control;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -924,9 +926,12 @@ pub fn init() -> TauriPlugin<Wry> {
             health_system, health_fix, backup_list, backup_create, backup_restore_settings, backup_restore_saves, backup_notes, core_started,
             ha_test, ha_publish, ha_fire, ha_listen, ha_stop, ha_status, ha_streaming,
             capture_configure, capture_button, capture_now, capture_overlay_state, capture_status, capture_game_bar_set,
-            captures_list, capture_share, capture_recycle, pip_place, pip_close, voice_start, voice_stop])
+            captures_list, capture_share, capture_recycle, pip_place, pip_close, voice_start, voice_stop,
+            control::control_state, control::control_live, control::control_profiles, control::control_profile, control::control_profile_save,
+            control::control_profile_new, control::control_game_profile, control::control_profile_choose, control::control_game, control::control_show_all])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
+            control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
             Ok(())
         })
         .build()

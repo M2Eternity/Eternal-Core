@@ -253,6 +253,11 @@ fn settings_point(dir: &Path, kind: &str, version: &str, other: Option<&str>) ->
     let (point_dir, mut point) = new_point(&root, kind, version).ok()?;
     point.other_version = other.map(str::to_owned);
     point.settings = write_json(&point_dir.join(SETTINGS), &portable(&settings));
+    // Core 2.0.0: Core Control's profiles go with the settings (Mark II spec › Files and settings Core keeps).
+    if let Some(profiles) = crate::eternal::control::store::root().map(|dir| dir.join("profiles")).filter(|dir| dir.is_dir()) {
+        let mut budget = 64 * 1024 * 1024;
+        let _ = copy_tree(&profiles, &point_dir.join("control-profiles"), &mut budget);
+    }
     let mut point = finish(&point_dir, point)?;
     point.place = place.into();
     prune(&root, keep);

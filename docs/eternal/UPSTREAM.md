@@ -403,6 +403,21 @@ Added in 1.4.0 where the slices meet, each marked `Core 1.4.0`:
 - `src/views/StreamingTab.tsx`: `useOpenTitleRequests(...)` just above `selectEpisode` (a Watch result from Core's
   search opens that title's page, src/eternal/watch/watch.ts).
 
+Added in 2.0.0 for Core Control (src/eternal/control, src-tauri/src/eternal/control), each marked `Core 2.0.0`:
+
+- `src-tauri/src/guide.rs`: after Aster's DualSense-as-Xbox block in the controller loop, `eternal::control::tick(...)`
+  gets every real pad's state while `control::wanted()`, and the loop plays back the rumble and DualSense trigger effects
+  it returns.
+- `src-tauri/src/launcher.rs`: `let core_control = ... eternal::control::prepare(...)` just before Aster's
+  `gameDualSenseAsXbox` block, which then also checks `!core_control`.
+- `src-tauri/src/dualsense_xbox.rs`: the first line of `confirm`, `keep` and `finish` forwards to
+  `eternal::control::{confirm, keep, finish}`, so a Core Control session lives exactly as long as Aster's game session.
+- `src/components/QuickMenu.tsx`: `widgetPages` counts a double-width widget (`widgetSpan`, Core Control) as two cells.
+- `src/aster.ts`: `widgetSettingsVersion` 5 and its step that shows the Core Control widget once.
+- `src-tauri/setup/Setup.cs`: `Drivers` (HidHide and ViGEmBus, pinned SHA-256) after a successful install and in
+  `ApplyUpdate`; `Drivers.ForgetCore` in `Removal.Run` before the package is removed; the `StepDrivers` text.
+- `src-tauri/Cargo.toml`: `vigem-client` (Windows).
+
 ## Known limits
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever

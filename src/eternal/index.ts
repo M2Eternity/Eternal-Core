@@ -76,3 +76,6 @@ watchHomeAssistant();
 // Core 1.4.0, media: the capture button, the Media page, picture in picture (src/eternal/media/).
 import { watchMedia } from "./media";
 watchMedia();
+// Core 2.0.0 (Mark II): Core Control's page route and its "Show my controllers to every program" switch.
+import { watchCoreControl } from "./control";
+watchCoreControl();
