@@ -3295,6 +3295,7 @@ pub fn run() {
                 guide::open_panel(app, dashboard);
                 #[cfg(not(windows))]
                 let _ = dashboard;
+            } else if eternal::forge::nxm_from_args(&args) { // Core: an nxm link for Forge (src/eternal/forge/nexus.rs)
             } else if let Some(enabled) = gaming_mode::requested(args) {
                 gaming_mode::second_launch(app, enabled);
             } else { launcher::to_front(app); }

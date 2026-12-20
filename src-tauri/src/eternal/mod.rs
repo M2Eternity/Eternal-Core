@@ -83,6 +83,8 @@ pub mod capture;
 pub mod captures;
 pub mod pip;
 pub mod voice;
+// Core 2.0.0 (Mark II): Forge, the mod manager on every game's page (eternal/forge).
+pub mod forge;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -924,7 +926,8 @@ pub fn init() -> TauriPlugin<Wry> {
             health_system, health_fix, backup_list, backup_create, backup_restore_settings, backup_restore_saves, backup_notes, core_started,
             ha_test, ha_publish, ha_fire, ha_listen, ha_stop, ha_status, ha_streaming,
             capture_configure, capture_button, capture_now, capture_overlay_state, capture_status, capture_game_bar_set,
-            captures_list, capture_share, capture_recycle, pip_place, pip_close, voice_start, voice_stop])
+            captures_list, capture_share, capture_recycle, pip_place, pip_close, voice_start, voice_stop,
+            forge::forge_overview, forge::forge_tile, forge::forge_game, forge::forge_set_enabled, forge::forge_order, forge::forge_plugins, forge::forge_swap, forge::forge_profile, forge::forge_next_profile, forge::forge_remove, forge::forge_browse, forge::forge_install, forge::forge_install_framework, forge::forge_jobs, forge::forge_job_cancel, forge::forge_jobs_clear, forge::forge_fomod_finish, forge::forge_nexus_open, forge::forge_nexus_status, forge::forge_requirements, forge::forge_check_updates, forge::forge_update, forge::forge_saves, forge::forge_save_now, forge::forge_save_restore, forge::forge_before_play, forge::forge_session, forge::forge_last_good, forge::forge_offline_launch, forge::forge_storage, forge::forge_free, forge::forge_phone_start, forge::forge_phone_status, forge::forge_phone_stop, forge::forge_legacy, forge::forge_legacy_import, forge::forge_legacy_skip, forge::forge_rom_choice])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             Ok(())

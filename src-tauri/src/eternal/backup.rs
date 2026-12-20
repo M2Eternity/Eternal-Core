@@ -253,6 +253,7 @@ fn settings_point(dir: &Path, kind: &str, version: &str, other: Option<&str>) ->
     let (point_dir, mut point) = new_point(&root, kind, version).ok()?;
     point.other_version = other.map(str::to_owned);
     point.settings = write_json(&point_dir.join(SETTINGS), &portable(&settings));
+    super::forge::copy_records_into(&point_dir); // Core 2.0.0: Forge's records go with the settings
     let mut point = finish(&point_dir, point)?;
     point.place = place.into();
     prune(&root, keep);
