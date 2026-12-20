@@ -7,7 +7,7 @@ import { create } from "zustand";
 import { libraryIcons } from "../components/libraryIcons";
 import type { Game, Source } from "../types";
 import { isVrGame } from "./vr";
-import { isTool } from "./utilities";
+import { isSteamUtility } from "./utilities";
 
 /** The fields of Library.tsx's own Filter that Core reads and writes. */
 export type CoreCollection = {
@@ -59,8 +59,8 @@ export function coreStoreChoices(entry: object): CoreStoreChoice[] {
 }
 
 /**
- * Aster's collections in Core's order: Steam, Favorites, VR, Complete, Installed, Other stores (VR and Complete only
- * when they hold a game). `store` is the store
+ * Aster's collections in Core's order: Steam, Favorites, VR, Complete, Installed, Other Stores (Favorites, VR and
+ * Complete always, 1.4.0). `store` is the store
  * filter's choice: Other stores then holds only that store's games. The store tabs and Game Pass go into
  * Other stores; Aster's "Downloadable" collection goes too, since Steam and Other stores already hold
  * each store's games that aren't installed (it stays when Aster made no store collections at all).
@@ -77,10 +77,11 @@ export function coreLibraryCollections<T extends CoreCollection>(list: T[], stor
   const games = extras?.games ?? [];
   // Favorites: every favourite, installed first (Aster's held only the installed ones), shown even when empty.
   const favorites = extras ? own("fav", asterFavorites?.label ?? "Favorites", installedFirst(games.filter((game) => game.favorite))) : asterFavorites;
-  const vrGames = extras ? installedFirst(games.filter((game) => !isTool(game) && isVrGame(game, extras.vr))) : [];
+  const vrGames = extras ? installedFirst(games.filter((game) => !isSteamUtility(game) && isVrGame(game, extras.vr))) : [];
   const completeGames = extras ? installedFirst(games.filter(isComplete)) : [];
-  const vr = vrGames.length ? own(VR_TAB, "VR", vrGames) : undefined;
-  const complete = completeGames.length ? own(COMPLETE_TAB, "Complete", completeGames) : undefined;
+  // 1.4.0 (owner's tour): Favorites, VR and Complete are always there, with a line saying so when empty.
+  const vr = extras ? own(VR_TAB, "VR", vrGames) : undefined;
+  const complete = extras ? own(COMPLETE_TAB, "Complete", completeGames) : undefined;
   const out = [steam, favorites, vr, complete, installed].filter((entry): entry is T => !!entry);
   if (others.length) {
     const seen = new Set<string>();
@@ -99,7 +100,7 @@ export function coreLibraryCollections<T extends CoreCollection>(list: T[], stor
     out.push({
       ...others[0],
       id: OTHER_STORES,
-      label: "Other stores",
+      label: "Other Stores",
       // A source keeps Aster's store-collection defaults (installed first in Sort and filter); the tab's
       // own icon comes from libraryIcons, so no store's icon shows on it.
       source: picked?.source ?? others[0].source,
@@ -116,4 +117,11 @@ export function coreLibraryCollections<T extends CoreCollection>(list: T[], stor
     out.push(entry);
   }
   return out.length ? out : list;
+}
+
+/** The line an empty Core tab shows (Library.tsx), or undefined for Aster's own. */
+export function coreEmptyLine(id: string): string | undefined {
+  if (id === VR_TAB) return "No VR games yet. Games that play in a headset gather here.";
+  if (id === COMPLETE_TAB) return "Nothing complete yet. Finish one, or mark it complete on its page.";
+  return undefined;
 }

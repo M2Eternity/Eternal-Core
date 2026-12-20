@@ -1,5 +1,6 @@
 import { useShallow } from "zustand/react/shallow";
-import { coreLibraryCollections, useCoreStoreFilter } from "../eternal/library";
+import { coreEmptyLine, coreLibraryCollections, useCoreStoreFilter } from "../eternal/library";
+import { orderLibraryTabs, useLibraryTabPrefs } from "../eternal/libraryTabs";
 import { useCoreVr } from "../eternal/vr";
 import { CoreStoreFilter, coreStoreStep } from "../eternal/libraryStores";
 import { installRommGame, isRommServerGame, useRommInstall, useRommServerTiles } from "../eternal/romm/rommLibrary";
@@ -117,6 +118,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   const xboxOwned = useStore((s) => s.xboxOwned);
   const gamePass = useStore((s) => !!s.settings?.gamePass && !!s.settings?.sources.xbox);
   const coreStore = useCoreStoreFilter((s) => s.value); // Core: the store filter inside Other stores
+  const coreTabs = useLibraryTabPrefs(); // Core: the Library tabs' order (Settings › Library)
   // Andrea (E9): emulated games live in the Emulation tab only, never among the PC games («Installed»,
   // «Local games»). Custom collections still see every game.
   const visible = useMemo(() => games.filter((g) => !g.hidden && isGame(g)
@@ -191,8 +193,8 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     // Collections with no games aren't shown (no favourites, nothing recent…); the
     // store tabs stay, with their count of 0. With nothing at all, the installed tab stays as the empty state.
     const shown = list.filter((entry) => entry.source || entry.games.length > 0 || entry.signIn.length > 0);
-    return shown.length ? coreLibraryCollections(shown, coreStore, { games: visible, vr: coreVr }) : list.slice(0, 1); // Core: Steam, Favorites, VR, Complete, Installed, Other stores
-  }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass, coreStore, rommTiles, coreVr]);
+    return shown.length ? orderLibraryTabs(coreLibraryCollections(shown, coreStore, { games: visible, vr: coreVr }), custom || emulation ? undefined : coreTabs) : list.slice(0, 1); // Core: Steam, Favorites, VR, Complete, Installed, Other Stores, in the order Settings › Library gives
+  }, [games, visible, installed, installing, storeGames, sources, steamIn, xboxIn, custom, emulation, language, catalog, xboxOwned, gamePass, coreStore, rommTiles, coreVr, coreTabs]);
 
   // Each collection sorted and filtered as the player chose with X; its count follows what it shows.
   const views = useLibraryViews();
@@ -539,7 +541,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
               <AsterState kind="empty" compact className="library-grid-empty"
                 title={custom || changes ? t("No matching games") : filter.id === "fav"
                   ? <GlyphText text={t("Add a game to favorites from its game options: press {button} on the game.")} button="menu" />
-                  : t("Nothing here")} />
+                  : t(coreEmptyLine(filter.id) ?? "Nothing here") /* Core: VR and Complete when empty */} />
             )}
           </div>
         </div>
