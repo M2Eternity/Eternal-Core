@@ -134,6 +134,9 @@ export interface EternalSettings {
   /** Core 2.0.0: a copy of Settings › Notifications (Aster keeps it in the page's own storage, aster.notificationPreferences),
    *  so it travels with Core's settings into restore points and comes back after a reset (activities/backup.ts). */
   noticePreferences?: string;
+  /** Core 2.0.0: Live TV's providers' plain names, by slot (index 0 is provider 1); "" is an unused slot. Their
+   *  addresses are Core secrets (livetv-playlist[-N], livetv-guide[-N]), never kept here. */
+  liveTvProviders?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -215,6 +218,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   controlShowAll: false,
   noticesFromClock: true,
   noticePreferences: "",
+  liveTvProviders: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

@@ -3081,7 +3081,11 @@ mod app_return {
             let root = unsafe { GetAncestor(foreground, GA_ROOTOWNER) };
             let owner = request.presented.filter(|window| window.owns_window(foreground))
                 .or_else(|| usable(root).then(|| app_window(root, request)).flatten()
-                    .filter(|window| window.owns_window(foreground)));
+                    .filter(|window| window.owns_window(foreground)))
+                // Core 2.0.0: a second window of the same Edge (a shop's sign-in or checkout page) is taken in too.
+                .or_else(|| crate::eternal::edge_family::adopt(request.ticket, request.browser, request.presented.map(|p| (p.hwnd, p.owner)),
+                    root as isize, request.native_created).map(|(hwnd, owner)| Presented { hwnd, owner, content: owner })
+                    .filter(|window| usable(root) && window.owns_window(foreground)));
             if let Some(owner) = owner {
                 let acquired = request.presented.is_none_or(|old| old.hwnd != owner.hwnd || old.content != owner.content);
                 request.presented = Some(owner);
@@ -3099,6 +3103,12 @@ mod app_return {
 
         let old = previous.hwnd as HWND;
         if !window_present(old) || !previous.same_contents() {
+            // Core 2.0.0: when one of several windows of the same Edge closes, the pad stays with the others.
+            if let Some((hwnd, owner)) = crate::eternal::edge_family::survivor(request.ticket, previous.hwnd, previous.owner, |hwnd| usable(hwnd as HWND)) {
+                request.presented = Some(Presented { hwnd, owner, content: owner });
+                request.departed = None;
+                return;
+            }
             let request = handoff.take().expect("observed handoff");
             drop(handoff);
             return_to_aster(app, request, foreground as isize);

@@ -58,6 +58,10 @@ pub mod perf_overlay;
 pub mod optiscaler;
 pub mod lossless_profile;
 pub mod guides;
+// Core 2.0.0: the pad follows a second window of the same Edge (launcher.rs app_return::observe).
+pub mod edge_family;
+// Core 2.0.0: Buy's cheapest official shop without an IsThereAnyDeal key.
+pub mod cheapshark;
 // Core 1.4.0: the game page (HowLongToBeat's page, DLC, launchers, ROM files, box art, save before close).
 pub mod steam_dlc;
 pub mod launch_skip;
@@ -177,11 +181,12 @@ async fn buy_on_steam(app: AppHandle, appid: u32) -> Result<String, String> {
     buy::steam_store(app, appid).await.map(str::to_string)
 }
 
-/// Buy › the cheapest store ("store") or the key site ("keys"), in an Edge app window; `name` is the shop Buy showed.
+/// Buy › the cheapest store ("store") or the key site ("keys"), in an Edge app window; `name` is the shop Buy showed,
+/// `title` the game's name (for the shop's search page when Core has no direct link; Core 2.0.0).
 #[tauri::command]
-async fn buy_at_shop(app: AppHandle, appid: u32, shop: String, name: Option<String>) -> Result<(), String> {
+async fn buy_at_shop(app: AppHandle, appid: u32, shop: String, name: Option<String>, title: Option<String>) -> Result<(), String> {
     let shop = buy::Shop::parse(&shop).ok_or("Unknown shop")?;
-    buy::open_shop(app, appid, shop, name).await
+    buy::open_shop(app, appid, shop, name, title).await
 }
 
 /// Steam's "Activate a product" in Core's own store window, with the key filled in when there is one. The key is

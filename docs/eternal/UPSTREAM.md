@@ -523,3 +523,10 @@ Added in 2.0.0 (the game page, Steam downloads, the install mark, skipping launc
 - `src/store.ts`: `export` on `dropInstall` (a Steam row Core follows ends from src/eternal/devices/steamInstall.ts).
 - `src-tauri/src/launcher.rs`: in `launch`, `core_direct` before `started`, and one arm first in the `Launch::Uri`
   match that starts the game's own program in place of a menu launcher (src-tauri/src/eternal/launch_skip.rs).
+Added in 2.0.0 (store slice: Buy, Live TV, Club):
+
+- `src-tauri/src/launcher.rs`: two hooks in `app_return::observe`. Where the foreground window is looked up, a last
+  `.or_else(...)` with `crate::eternal::edge_family::adopt(...)` takes in a new top-level window of the tracked
+  Edge's own process; and before `return_to_aster` when the tracked window is gone,
+  `crate::eternal::edge_family::survivor(...)` hands the pad back to another window of that Edge if one is up
+  (src-tauri/src/eternal/edge_family.rs).

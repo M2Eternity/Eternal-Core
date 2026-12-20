@@ -21,6 +21,7 @@ import { foundEmulatorRows, shortcutRows } from "./emulation/emulators";
 import { sourceRows } from "./emulation/sources";
 import { backupRows, healthRows, homeAssistantRows } from "./system/rows"; // Core 1.4.0
 import { captureRows } from "./media/settingsRows"; // Core 1.4.0
+import { providerRows } from "./livetv/providers"; // Core 2.0.0: Live TV providers
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -114,16 +115,9 @@ function rommRows(setFlow: (flow: string) => void): CoreRow[] {
   return rows;
 }
 
-/** Core 1.2.0 Live TV: the channel list (M3U) and the guide (XMLTV), kept as Core secrets. */
+/** Core 1.2.0 Live TV; Core 2.0.0: up to six providers, each with its list and guide (livetv/providers.tsx). */
 function liveTvRows(setFlow: (flow: string) => void): CoreRow[] {
-  const secrets = useCoreSecrets.getState().set;
-  return [
-    { kind: "group", label: t("Live TV") },
-    { kind: "button", id: "core-livetv-playlist", label: t("Channel list"), value: secrets.includes("livetv-playlist") ? t("Saved") : undefined,
-      detail: secrets.includes("livetv-playlist") ? undefined : t("The address of your M3U playlist"), run: () => setFlow("core:livetv-playlist") },
-    { kind: "button", id: "core-livetv-guide", label: t("TV guide"), value: secrets.includes("livetv-guide") ? t("Saved") : undefined,
-      detail: secrets.includes("livetv-guide") ? undefined : t("The address of your XMLTV guide"), run: () => setFlow("core:livetv-guide") },
-  ];
+  return providerRows(setFlow) as CoreRow[];
 }
 
 /** Core 1.4.0: the categories Settings shows. Core has Streaming and no Gaming Mode (its rows moved, see
@@ -231,7 +225,8 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
       { id: "enter", label: t("Enter key") }, { id: "open", label: t("Open {site}", { site }) }],
       choose: (value) => value === "open" ? void api.openUrl(url).catch((error) => toast(errorText(error), "warn")) : setFlow(flow) });
     out = [...out, ...([{ kind: "group", label: t("Prices") }, { kind: "button", id: "core-itad", label: "IsThereAnyDeal",
-      detail: itad ? undefined : t("Add your free API key to see the best price for store games"),
+      // Core 2.0.0: no prompt once gg.deals' key is set (CheapShark covers the official shops without a key).
+      detail: itad || ggdeals ? undefined : t("Add your free API key to see the best price for store games"),
       value: itad ? t("Connected") : undefined, run: () => setFlow("core:itad-key"),
       choices: keyChoices("core:itad-key", "IsThereAnyDeal", "https://isthereanydeal.com/apps/my/") },
     { kind: "button", id: "core-ggdeals", label: "gg.deals",
