@@ -1,0 +1,35 @@
+/* Full-screen now playing in Core (1.4.0, T14MusicAmbient; px at 1080p, 1rem = 16px). The cover, title and artist
+   sit in one dark smoked-glass card, so the text never fights a bright effect behind it; a small waveform doubles
+   as the progress bar; the clock is lighter and dimmer. Aster mode keeps Aster's stage. */
+:root:not(.core-aster-mode) .np-stage-player {
+  right: auto;
+  width: min(68.75rem, calc(100% - 2 * var(--pad-x)));
+  padding: 1.625rem 2.125rem 1.625rem 1.625rem;
+  box-sizing: border-box;
+  border-radius: 1.875rem;
+  background: rgb(10 10 12 / .58);
+  -webkit-backdrop-filter: blur(34px) saturate(1.15);
+  backdrop-filter: blur(34px) saturate(1.15);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 1.5rem 4.375rem rgb(0 0 0 / .5);
+  align-items: center;
+}
+:root:not(.core-aster-mode) .np-stage-player .np-stage-cover { box-shadow: 0 1rem 2.5rem rgb(0 0 0 / .5); border-radius: 1rem; }
+:root:not(.core-aster-mode) .np-stage-info { text-shadow: none; }
+:root:not(.core-aster-mode) .np-stage-info p { color: rgb(244 244 241 / .78); }
+/* The clock: light weight, about 60% brightness, weather dimmer still. */
+:root:not(.core-aster-mode) .np-status { color: rgb(244 244 241 / .62); font-weight: 400; text-shadow: 0 2px 14px rgb(0 0 0 / .55); }
+:root:not(.core-aster-mode) .np-status time { font-weight: 300; letter-spacing: -.01em; }
+:root:not(.core-aster-mode) .np-status .np-weather { color: rgb(244 244 241 / .48); }
+:root:not(.core-aster-mode) .np-status.is-centered time { font-weight: 200; }
+/* Play/Pause is crimson, as on Home. */
+:root:not(.core-aster-mode) .np-stage-transport button:nth-child(2) { background: #E0314A; color: #fff; }
+
+.core-np-wave { display: flex; align-items: center; gap: 1rem; margin-top: 1.25rem; min-width: 0; }
+.core-np-time { flex: none; color: rgb(244 244 241 / .7); font-size: 1.0625rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.core-np-time.is-end { color: rgb(244 244 241 / .5); }
+.core-np-bars { flex: 1; display: flex; align-items: center; gap: .25rem; height: 2.75rem; min-width: 0; }
+.core-np-bars i { flex: 1; max-width: .1875rem; border-radius: 2px; background: rgb(244 244 241 / .30); transform-origin: center; }
+.core-np-bars i.is-played { background: rgb(244 244 241 / .88); }
+.core-np-wave[data-playing] .core-np-bars i { animation: core-np-wave 1.4s ease-in-out infinite alternate; }
+@keyframes core-np-wave { from { transform: scaleY(.55); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .core-np-wave[data-playing] .core-np-bars i { animation: none; } }

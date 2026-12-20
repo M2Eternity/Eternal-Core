@@ -36,3 +36,7 @@ watchWiimote();
 watchSteamTools();
 watchLossless();
 mountDevicesOverlay();
+
+// Core 1.4.0, Music: Apps › YouTube signs in from the phone, in the profile YouTube Music shares.
+import { watchYouTubeTvSignIn } from "./music/youtubeTv";
+watchYouTubeTvSignIn();

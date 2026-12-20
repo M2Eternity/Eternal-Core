@@ -18,6 +18,7 @@ import { useClock } from "./TopBar";
 import { timeText } from "../clock";
 import { WeatherMark } from "./WeatherMark";
 import "./now-playing-stage.css";
+import { StageWave } from "../eternal/music/StageWave"; // Core
 
 type Props = {
   title?: string;
@@ -287,6 +288,7 @@ export function NowPlayingStage({
             {options.title && <h1>{title || t("Choose a track to play")}</h1>}
             {options.artist && artist && <p className="np-stage-artist">{artist}</p>}
             {options.artist && album && <p className="np-stage-album">{album}</p>}
+            <StageWave title={title} />{/* Core 1.4.0: waveform progress */}
           </div>
           {options.controls && <div className="np-stage-controls" data-shown={showControls} inert={!showControls}
             aria-hidden={!showControls}>

@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "./api";
 import { mediaSession } from "./asterApi";
 import { useMusic } from "./music";
+import { holdThroughQueueGaps } from "./eternal/music/queueHold"; // Core
 import { createUserMusicTracker, userMusicPlaying, type MusicStartSource, type UserMusicState } from "./userMusicCore";
 
 // One cached view of the user's music for every game sound. Local playback is read from the
@@ -29,7 +30,8 @@ const tracker = createUserMusicTracker({
 });
 
 const useUserMusic = create<UserMusicState>(() => tracker.get());
-tracker.subscribe((next) => useUserMusic.setState(next, true));
+// Core 1.4.0: a queue's gap between songs still counts as playing (eternal/music/queueHold.ts).
+tracker.subscribe(holdThroughQueueGaps((next) => useUserMusic.setState(next, true), tracker.get));
 
 tracker.setLocal(useMusic.getState().playing);
 const stopLocal = useMusic.subscribe((state) => tracker.setLocal(state.playing));
