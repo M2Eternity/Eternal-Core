@@ -122,6 +122,9 @@ export interface EternalSettings {
   captureFolder?: string;
   /** Game Bar's own captures were offered to be turned off once (so the offer doesn't come back). */
   captureGameBarAsked?: boolean;
+  /** Core 2.0.0: Live TV's providers' plain names, by slot (index 0 is provider 1); "" is an unused slot. Their
+   *  addresses are Core secrets (livetv-playlist[-N], livetv-guide[-N]), never kept here. */
+  liveTvProviders?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -198,6 +201,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   captureButton: true,
   captureFolder: "",
   captureGameBarAsked: false,
+  liveTvProviders: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {
