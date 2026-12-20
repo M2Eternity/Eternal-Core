@@ -49,6 +49,7 @@ pub mod power;
 
 // Core 1.4.0: Warp's close (no quit prompts, launchers after a game) and the LG TV.
 pub mod warp;
+pub mod warp_launchers; // Core 2.0.0: Warp stays over known launchers
 pub mod settings_guard; // Core 2.0.0: refuse settings saves that would empty them
 pub mod lgtv;
 // Core 1.4.0: the Control Center (frame rate, the overlay over games, OptiScaler, Lossless Scaling's
@@ -893,6 +894,14 @@ async fn voice_start(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn voice_stop() { voice::stop(); }
 
+/// Core 2.0.0: the launcher Warp covers now, or stepped aside for (warp_launchers.rs).
+#[tauri::command]
+fn warp_launcher_state() -> warp_launchers::State { warp_launchers::state() }
+
+/// Core 2.0.0: A on Warp while it covers a launcher lets the launcher through.
+#[tauri::command]
+fn warp_launcher_step_aside() { warp_launchers::step_aside(); }
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -924,7 +933,8 @@ pub fn init() -> TauriPlugin<Wry> {
             health_system, health_fix, backup_list, backup_create, backup_restore_settings, backup_restore_saves, backup_notes, core_started,
             ha_test, ha_publish, ha_fire, ha_listen, ha_stop, ha_status, ha_streaming,
             capture_configure, capture_button, capture_now, capture_overlay_state, capture_status, capture_game_bar_set,
-            captures_list, capture_share, capture_recycle, pip_place, pip_close, voice_start, voice_stop])
+            captures_list, capture_share, capture_recycle, pip_place, pip_close, voice_start, voice_stop,
+            warp_launcher_state, warp_launcher_step_aside])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             Ok(())
