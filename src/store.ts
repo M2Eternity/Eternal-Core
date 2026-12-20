@@ -1238,6 +1238,8 @@ export function openGameMenu(game: Game) {
 }
 
 export function openGameDetails(game: Game) {
+  // Core 2.0.0: a My sources download on Home's rail has no game page yet: its tile opens the Activities page.
+  if (game.id.startsWith("core-dl:")) { void import("./eternal/activities/open").then(({ openActivitiesPage }) => openActivitiesPage()); return; }
   set({ detailsId: game.id, detailsBackToSearch: get().overlay === "search", overlay: null });
 }
 
