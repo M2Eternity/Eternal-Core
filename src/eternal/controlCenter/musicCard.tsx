@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../../i18n";
 import { dispatch, useInput } from "../../input";
-import { useHints, type Hint } from "../../components/Hints";
+import { useHints } from "../../components/Hints";
 import { Img } from "../../components/Img";
 import { AsterIcon } from "../../components/AsterIcon";
 import { sliderSound } from "../../sound";
@@ -80,7 +80,6 @@ function CoreMusicFaces({ active, priority, children }: { active: boolean; prior
     const first = card.querySelector<HTMLElement>(page === 1 ? "[data-cc-widget-control^='dial:']" : "[data-cc-widget-control]");
     first?.focus({ preventScroll: true });
   }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
-  useHints(volume.level != null ? [[["lt", "rt"], "Music volume", true] as Hint] : [], priority, active && !pip.active && !entered(anchor.current));
 
   return <>
     <span ref={anchor} hidden />

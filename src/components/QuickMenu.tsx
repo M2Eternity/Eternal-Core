@@ -712,7 +712,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   const widgetControlHints: Hint[] = [["a", "Select"], ["menu", "Expand"], ["b", "Close"]];
   const cardHints: Hint[] = [["a", "Enter"], ["menu", "Expand"], ["b", "Close"]]; // Core
   const enteredHints: Hint[] = [["a", "Select"], ["menu", "Expand"], ["b", "Back"]]; // Core
-  const coreHints = usePerformanceHints(at === "widgets" && focusedWidget === "performance" && !draftOrder); // Core: Select pins
+  const coreHints: Hint[] = [...usePerformanceHints(at === "widgets" && focusedWidget === "performance" && !draftOrder), // Core: Select pins
+    ...(at === "widgets" && focusedWidget === "music" && !draftOrder && coreMarksOn() ? [[["lt", "rt"], "Music volume", true] as Hint] : [])]; // Core
   const editorHints: Hint[] = [...pageHints, ["dpad", "Move"], ["a", "Confirm"], ["b", "Cancel"]];
   const browseHints: Hint[] = [["a", focusedWidget === "news" ? "Read article" : "Achievements"], ["menu", "Expand"], ["b", "Back"]];
   const hintItems: Hint[] = draftOrder ? editorHints : browsing ? browseHints : at === "widgets" && pagedFocus ? [
