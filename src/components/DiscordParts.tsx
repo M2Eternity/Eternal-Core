@@ -30,8 +30,10 @@ export function activityOf(entry: { detail?: string; gameName?: string; status?:
 
 export type DiscordIconName = "mic" | "mic-off" | "headphones" | "headphones-off" | "hangup" | "phone" | "speaker" | "pin" | "message" | "user" | "signal" | "gamepad" | "image"
   | "calendar" | "eye" | "globe" | "keyboard" | "settings" | "at" | "threads" | "video" | "arrow" | "edit" | "trash" | "unread" | "logout" | "pins" | "reply" | "copy" | "smile" | "file" | "link" | "users" | "bell" | "shield" | "palette" | "check" | "close" | "folder"
-  | "search" | "user-add" | "profile" | "gif" | "forward" | "star" | "bell-off" | "stage" | "forum" | "megaphone" | "lock";
+  | "search" | "user-add" | "profile" | "gif" | "forward" | "star" | "bell-off" | "stage" | "forum" | "megaphone" | "lock"
+  | "more"; // Core 1.4.0: ··· in a channel's header
 const PATHS: Record<string, string> = {
+  more: "M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z", // Core
   mic: "M12 2a3.5 3.5 0 0 0-3.5 3.5v6a3.5 3.5 0 0 0 7 0v-6A3.5 3.5 0 0 0 12 2ZM5.5 10.5a1 1 0 0 1 1 1 5.5 5.5 0 0 0 11 0 1 1 0 1 1 2 0 7.5 7.5 0 0 1-6.5 7.43V21h2.5a1 1 0 1 1 0 2h-7a1 1 0 1 1 0-2H11v-2.07a7.5 7.5 0 0 1-6.5-7.43 1 1 0 0 1 1-1Z",
   headphones: "M12 3a9 9 0 0 0-9 9v5.5A2.5 2.5 0 0 0 5.5 20H7a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H5v-1a7 7 0 0 1 14 0v1h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h1.5a2.5 2.5 0 0 0 2.5-2.5V12a9 9 0 0 0-9-9Z",
   hangup: "M12 8.5c-3.9 0-7.4 1.2-9.4 3.2a1.5 1.5 0 0 0 0 2.1l1.7 1.7a1.5 1.5 0 0 0 1.9.2l2.2-1.4a1.5 1.5 0 0 0 .7-1.3v-1.5c.9-.3 1.9-.4 2.9-.4s2 .1 2.9.4V13a1.5 1.5 0 0 0 .7 1.3l2.2 1.4a1.5 1.5 0 0 0 1.9-.2l1.7-1.7a1.5 1.5 0 0 0 0-2.1c-2-2-5.5-3.2-9.4-3.2Z",

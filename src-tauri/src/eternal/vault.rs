@@ -5,7 +5,9 @@
 /// The secrets Core keeps. Anything else is refused.
 /// Core 1.2.0 adds Live TV's channel list and guide addresses (they often carry the provider's login);
 /// Core 1.3.0 the gg.deals key, typed in Settings › Accounts next to IsThereAnyDeal's.
-pub const NAMES: [&str; 6] = ["itad-key", "romm-username", "romm-password", "livetv-playlist", "livetv-guide", "ggdeals-key"];
+/// Core 1.4.0 adds Vibepollo's login (Settings › Streaming), for the host's own page on this PC.
+pub const NAMES: [&str; 8] = ["itad-key", "romm-username", "romm-password", "livetv-playlist", "livetv-guide", "ggdeals-key",
+    "vibepollo-username", "vibepollo-password"];
 
 fn target(name: &str) -> Result<String, String> {
     if NAMES.contains(&name) { Ok(format!("Core/{name}")) } else { Err("Unknown secret".into()) }

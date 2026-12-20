@@ -23,6 +23,11 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      everything else muted grey; depth from charcoal tones (#0e0e10, #131315, #1b1b1e), not borders; no blue,
      cyan, orange or pink outlines. A focused card or row keeps the crimson ring and the short white line.
      Platform focus edges above still apply to game tiles.
+   - Streaming and Chat (signed off 20 Dec, built in 1.4.0): black with the stars and no blurred art behind; posters
+     without badges or borders; Discover and Library in six columns with glass filter pills; a title's page leads with
+     a solid white Play or Resume, the rest dark glass; Ways to Watch rows are one target with a quiet Best Match badge.
+     Discord sits on charcoal panels with no outlines, a white pill beside the open server and the player's dock at
+     the foot of the first column.
    - Store (signed off 19 Dec, built in 1.3.0): Steam capsules take the white focus of Steam's platform colour;
      buttons and rows keep the crimson ring; Buy's prices are in crimson. Aster mode keeps Aster's own store.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,

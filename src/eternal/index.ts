@@ -36,3 +36,7 @@ watchWiimote();
 watchSteamTools();
 watchLossless();
 mountDevicesOverlay();
+
+// Core 1.4.0: stream mode (Settings › Streaming): the TV, its sound, notices and sleep while Vibepollo streams.
+import { watchStreamMode } from "./streaming/streamMode";
+watchStreamMode();

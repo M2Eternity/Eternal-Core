@@ -9,6 +9,8 @@ import { downloadRommPlatform, useRomm } from "./romm";
 import { shellLookRows, shellTabRows } from "./shell/settingsRows";
 
 import { coreDeviceRows } from "./devices/controllers";
+import { movedGamingRows, streamingRows } from "./streaming/settingsRows";
+import { coreMarksOn } from "./shell/marks";
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -114,7 +116,14 @@ function liveTvRows(setFlow: (flow: string) => void): CoreRow[] {
   ];
 }
 
-export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], setFlow: (flow: string) => void): R[] {
+/** Core 1.4.0: the categories Settings shows. Core has Streaming and no Gaming Mode (its rows moved, see
+ *  streaming/settingsRows.ts); Aster mode keeps Aster's list. */
+export function coreCategories<C extends readonly [string, ...unknown[]]>(categories: readonly C[], core: boolean): C[] {
+  return categories.filter(([id]) => core ? id !== "gaming" : id !== "streaming");
+}
+
+/** `all`: every section's own rows, so Core can move Gaming Mode's rows to where they belong (1.4.0). */
+export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], setFlow: (flow: string) => void, all?: Record<string, R[]>): R[] {
   let out = SPOTIFY_HIDDEN
     ? rows.filter((row) => !(row.id && SPOTIFY_ROW.test(row.id)) && !(row.kind === "group" && row.label === "Spotify"))
     : rows;
@@ -138,6 +147,14 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
       && !(row.id && (SYSTEM_DEVICE_ROWS.has(row.id) || row.id.startsWith("device-"))));
     const after = out.some((row) => row.id === "update") ? "update" : "reset-guides";
     insert(after, coreDeviceRows("system", setFlow) as unknown as CoreRow[]);
+  }
+  // Core 1.4.0: Gaming Mode split up. Start-up and the idle pointer go to System, the Home button to Controllers,
+  // Steam to Library, the streaming services to Streaming's own home.
+  if (coreMarksOn() && all) {
+    if (category === "system") out = [...movedGamingRows("system", all.gaming), ...out];
+    if (category === "controllers") out = [...out, ...movedGamingRows("controllers", all.gaming)];
+    if (category === "library") out = [...out, ...(coreDeviceRows("gaming", setFlow) as unknown as R[])];
+    if (category === "streaming") out = streamingRows(all.gaming, setFlow);
   }
   if (category === "emulation") out = [...out, ...(rommRows(setFlow) as unknown as R[])];
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];

@@ -1,3 +1,4 @@
+import { coreHoldsNotice } from "./eternal/streaming/noticeHold"; // Core 1.4.0
 import { create } from "zustand";
 import { t } from "./i18n";
 import type { ControllerBattery, PadProfile } from "./padProfiles";
@@ -327,6 +328,7 @@ function showNotice(entry: Notice, preview: boolean, position?: NotificationPosi
   const current = useNotifications.getState();
   const preference = current.preferences[category];
   const kind = media?.kind ?? (category === "achievements" ? "achievement" : tone === "warn" ? "warning" : category === "installs" ? "download" : "system");
+  if (!preview && !requiredNotice(entry) && coreHoldsNotice()) return 0; // Core: stream mode holds notices (src/eternal/streaming)
   if (!media?.silent) void playNotice(current.global.theme, kind, preference.volume ?? current.global.volume);
   if (!preview && !preference.showBanner && !requiredNotice(entry)) return 0;
   useNotifications.setState((state) => {

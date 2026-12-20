@@ -42,6 +42,9 @@ pub mod retro;
 pub mod shell_takeover;
 pub mod power;
 
+// Core 1.4.0: Settings › Streaming (Vibepollo) and stream mode.
+pub mod vibepollo;
+
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
 
@@ -369,6 +372,41 @@ async fn steam_vr_support(ids: Vec<u32>) -> Result<Vec<u32>, String> {
 #[tauri::command]
 fn retro_extras(id: String) -> Option<retro::Extras> { retro::extras(&id) }
 
+// Core 1.4.0: Settings › Streaming (eternal/vibepollo.rs). The port is the host page's on this PC; nothing else is reached.
+
+#[tauri::command]
+async fn vibepollo_state() -> vibepollo::HostState {
+    tauri::async_runtime::spawn_blocking(vibepollo::state).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn vibepollo_service(on: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || vibepollo::set_running(on)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn vibepollo_read(what: String, port: Option<u16>) -> Result<serde_json::Value, String> { vibepollo::read(port, &what).await }
+
+#[tauri::command]
+async fn vibepollo_configure(changes: serde_json::Map<String, serde_json::Value>, port: Option<u16>) -> Result<(), String> {
+    vibepollo::configure(port, changes).await
+}
+
+#[tauri::command]
+async fn vibepollo_add_apps(apps: Vec<vibepollo::NewApp>, port: Option<u16>) -> Result<u32, String> { vibepollo::add_apps(port, apps).await }
+
+#[tauri::command]
+async fn vibepollo_pair(pin: String, name: String, port: Option<u16>) -> Result<(), String> { vibepollo::pair(port, &pin, &name).await }
+
+#[tauri::command]
+async fn vibepollo_restart(port: Option<u16>) -> Result<(), String> { vibepollo::restart(port).await }
+
+/// Stream mode: mutes the TV's outputs while a stream is on, and puts back only those it muted.
+#[tauri::command]
+async fn stream_mute_outputs(ids: Vec<String>, mute: bool) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || vibepollo::mute_outputs(&ids, mute)).await.unwrap_or_default()
+}
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -384,6 +422,8 @@ pub fn init() -> TauriPlugin<Wry> {
             animation_hold,
             steam_install_background, steam_vr_support, retro_extras,
             mic_state, mic_mute, power_sleep,
-            store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback])
+            store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback,
+            vibepollo_state, vibepollo_service, vibepollo_read, vibepollo_configure, vibepollo_add_apps, vibepollo_pair, vibepollo_restart,
+            stream_mute_outputs])
         .build()
 }

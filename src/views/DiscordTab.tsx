@@ -5,6 +5,7 @@ import { cachedDiscordConversation, discordChannels, discordInvoke, discordSnaps
   pinDiscordFriend, refreshDiscordState, rememberDiscordChannels, rememberDiscordConversation, takeDiscordConversation, useDiscordWidget, visibleDiscordPins, voiceListeners } from "../discord";
 import type { DiscordConversation, DiscordEntry, DiscordFriend, DiscordMessage, DiscordWidgetState, VoiceControl } from "../discord";
 import { guardDiscordChannels } from "../eternal/discordGuard";
+import { channelMoreRows } from "../eternal/chat/chat"; // Core 1.4.0: ··· in a channel's header
 import { DiscordApiFailure, discordApi, discordErrorCode, discordErrorText, keys, reloadDiscord, updateDiscordCache, useDiscordRead, useDiscordVoiceRead } from "../discordData";
 import type { DiscordActivity, DiscordApiProfile, DiscordChannels, DiscordEvent, DiscordMessages, DiscordNotify, DiscordSearch, DiscordThread,
   DiscordVoiceUser } from "../discordData";
@@ -202,7 +203,7 @@ export function DiscordTab({ active, embedded }: { active: boolean; embedded?: {
   const [signingIn, setSigningIn] = useState(false);
   const [sideOf, setSideOf] = useState<{ key: string; kind: "pins" | "threads" | "search" | "profile"; query?: string } | null>(null);
   // The action sheet: a message's menu, a picker of emoji, a channel's notifications, a friend's actions.
-  type SheetState = { kind: "message" | "react" | "compose" | "notify" | "friend" | "gif" | "add"; key: string; id?: string; armed?: boolean;
+  type SheetState = { kind: "message" | "react" | "compose" | "notify" | "friend" | "gif" | "add" | "more"; key: string; id?: string; armed?: boolean;
     gifs?: { id: string; src: string }[] | null };
   const [sheetState, setSheet] = useState<SheetState | null>(null);
   const [threadBy, setThreadBy] = useState<Record<string, DiscordEntry>>({});
@@ -792,6 +793,8 @@ export function DiscordTab({ active, embedded }: { active: boolean; embedded?: {
         detail: activityOf(person), face: { name: person.name, src: person.avatar, status: presenceOf(person) }, hint: "Add", run: () => void addToDm(person) })) };
     }
     if (current.kind === "compose") return { title: t("Emoji"), emoji: (emoji) => { setSheet(null); write(emoji + " "); }, rows: [] };
+    if (current.kind === "more") return channelMoreRows({ threadsOpen: sideShown?.kind === "threads", pinsOpen: sideShown?.kind === "pins", // Core 1.4.0
+      close: () => setSheet(null), threads: () => showSide("threads"), pins: () => showSide("pins"), notifications, after: () => focusLater("chat", "more") });
     const entry = conversation?.messages.find((item) => item.id === current.id);
     if (!entry) return undefined;
     const emoji = (char: string) => void react(entry.id, char);
@@ -957,6 +960,7 @@ export function DiscordTab({ active, embedded }: { active: boolean; embedded?: {
     onCancelReply: cancelReply,
     onSearch: () => search(), onProfile: () => void profile(), onGifs: () => void gifs(), onJump: (id: string) => void jump(id),
     onAddFriends: () => { if (convKey) { setSheet({ kind: "add", key: convKey }); focusLater("menu"); } },
+    onMore: () => { if (convKey) { setSheet({ kind: "more", key: convKey }); focusLater("menu"); } }, // Core 1.4.0
   };
 
   function dmsPage() {

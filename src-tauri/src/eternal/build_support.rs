@@ -23,6 +23,8 @@ tauri_build::try_build(
 
                 "mic_state", "mic_mute", "power_sleep",
                 "store_prices", "store_dlc", "store_dlc_known", "store_list", "buy_on_steam", "buy_at_shop", "steam_activate_product", "store_window_fallback",
+                "vibepollo_state", "vibepollo_service", "vibepollo_read", "vibepollo_configure", "vibepollo_add_apps", "vibepollo_pair", "vibepollo_restart",
+                "stream_mute_outputs",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
