@@ -22,7 +22,8 @@ import { emulationConsoleName } from "./components/EmulationConsoleMark";
 import { canStopLauncherWait, externalInstall, launcherInstallFeedback, launcherTracksInstall, resumeExternalInstall } from "./storeInstall";
 import type { StoreUpdate, UpdateSource } from "./storeUpdates";
 import { steamHandoff, steamHandoffNotice } from "./eternal/devices/steamHandoff"; // Core: Steam updates hand-off
-import { coreSteamInstall } from "./eternal/devices/steamInstall"; // Core: Steam downloads out of sight
+import { coreSteamCancel, coreSteamInstall } from "./eternal/devices/steamInstall"; // Core: Steam downloads out of sight
+import { saveBeforeClose } from "./eternal/game/closing"; // Core: save before closing an emulator
 
 export type View = import("./types").BuiltinTab | `custom:${string}`;
 export type Overlay = "menu" | "search" | null;
@@ -1434,6 +1435,7 @@ export async function closeRunning(id: string) {
   const closingSession = get().running.find((entry) => entry.id === id);
   set((s) => ({ closing: [...s.closing, id] }));
   try {
+    await saveBeforeClose(id); // Core: an emulator's save state first (src/eternal/game/closing.ts)
     await api.closeGame(id);
   } catch (e) {
     toast(errorText(e), "warn");
@@ -1687,6 +1689,7 @@ export function askCancel(game: Game) {
     return;
   }
   if (!game.managedInstall && (game.source === "steam" || externalInstall(game.source))) {
+    if (game.source === "steam" && isTauri) return void coreSteamCancel(game); // Core: out of Steam's queue, Steam stays hidden
     return void api.cancelInstall(game.id).catch((e) => toast(errorText(e), "warn", "installs", game.id));
   }
   if (install.downloaded < 1024 ** 2) return void cancelInstall(game);

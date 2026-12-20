@@ -244,6 +244,28 @@ Added in 1.3.0 (the Steam store), each marked `Core:`:
 - `src-tauri/src/launcher.rs`: `open_site_window` (a shop's page in an Edge app window, adopted like a website app;
   used by src-tauri/src/eternal/buy.rs), just above `open_native_external`.
 
+Added in 1.4.0 (the game page, Steam downloads, box art, closing an emulator), each marked `Core:`:
+
+- `src/views/Details.tsx`: the `coreHltb`/`coreBeat`/`coreCompleted` lines beside `useStorePage`; `TimeToBeatStat` and
+  `CoreAchievementsStat` in the stats row (Played gives way to "12/32 Hours" when HowLongToBeat has times);
+  `coreGameActions(...)` after the Options/Editions ordering (Forge, Mark as complete, a ROM's Remove leaves the row);
+  `<TimeToBeatDetails>` after the credits (in place of 1.3.0's `HltbStats`); Cancel on a Steam download.
+- `src/components/GameQuickMenu.tsx`: `useCoreOptionItems(...)` (`...coreItems.first` before Properties,
+  `...coreItems.last` before Remove) and `draft={coreArtworkDraft(current)}` on the artwork page (src/eternal/game/options.tsx).
+- `src/components/Cover.tsx`: `useCoreBoxArt(...)` wraps the tile's sources, `data-core-boxart` and its style, and
+  `{coreBox.banner}` before the gloss (src/eternal/game/boxArt.tsx).
+- `src/emulationCovers.ts`: `consoleAspect` returns the portrait shape while box art option 2 is on.
+- `src/store.ts`: `saveBeforeClose(id)` before `api.closeGame` in `closeRunning`; `coreSteamCancel(game)` for a
+  Steam download in `askCancel`.
+- `src-tauri/src/steam_install.rs`: `pub(crate) fn detach(id)` above `cancel` (Core stops following a download it
+  took out of Steam's queue).
+- `src-tauri/src/launch_arguments.rs`: `configured` adds `crate::eternal::launch_skip::extra(...)` (a launcher that
+  is only a menu is skipped where Core knows its switch).
+- `src-tauri/src/emulation_metadata.rs`: `prefer_region(...)` takes `crate::eternal::boxart::preferred_region(...)`
+  (one box art region for every file).
+- `src-tauri/src/lib.rs`: `eternal::hltb_page::close_window(...)` beside `news_article::close_window` when the main
+  window goes.
+
 `src/App.tsx` (tabs) and lib.rs's `generate_handler!` list are upstream's busiest spots. Don't add
 to them: Eternal commands go on the `eternal` plugin, see LAYOUT.md.
 

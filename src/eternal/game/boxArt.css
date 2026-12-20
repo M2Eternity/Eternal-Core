@@ -1,0 +1,10 @@
+/* Core 1.4.0, box art option 2 (boxArt.tsx, board T13BoxArt2). The banner is drawn at the tile's own width. */
+.core-box-banner { position: absolute; inset: 0 0 auto 0; display: block; width: 100%; height: auto; z-index: 1; pointer-events: none; }
+/* Portrait tiles: the art fills them (no blurred side fill). */
+.cover[data-core-boxart] .cover-frame > .cover-img-fitted { object-fit: cover; }
+.cover[data-core-boxart] .cover-frame > .cover-image-fill { display: none; }
+/* A box scan: its bottom strip (rating, seals, publisher) is pushed out of the tile; Core's banner covers its own. */
+.cover[data-core-boxart="scan"] .cover-frame > .cover-img-fitted {
+  transform-origin: 50% 0;
+  transform: scale(calc(1 / (1 - var(--core-box-bottom, .08))));
+}

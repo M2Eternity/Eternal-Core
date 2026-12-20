@@ -23,6 +23,8 @@ tauri_build::try_build(
 
                 "mic_state", "mic_mute", "power_sleep",
                 "store_prices", "store_dlc", "store_dlc_known", "store_list", "buy_on_steam", "buy_at_shop", "steam_activate_product", "store_window_fallback",
+                "steam_dlc_list", "steam_dlc_switch", "steam_download_cancel", "steam_controller_layout", "launch_skip_known", "rom_to_recycle_bin",
+                "boxart_clean", "boxart_region_set", "emulator_save_state",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

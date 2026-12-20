@@ -8,6 +8,7 @@
 use tauri::{plugin::TauriPlugin, AppHandle, Wry};
 
 pub mod hltb;
+pub mod hltb_page;
 pub(crate) mod store;
 pub mod steam_controller;
 pub mod itad;
@@ -42,14 +43,37 @@ pub mod retro;
 pub mod shell_takeover;
 pub mod power;
 
+// Core 1.4.0: the game page (HowLongToBeat's page, DLC, launchers, ROM files, box art, save before close).
+pub mod steam_dlc;
+pub mod launch_skip;
+pub mod rom_files;
+pub mod boxart;
+pub mod emu_save;
+
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
 
 
+/// How long to beat: the site's search call when it answers, else its own search page in a hidden window
+/// (1.4.0, hltb_page.rs), which keeps working when the call moves.
 #[tauri::command]
-async fn hltb_lookup(name: String, app_id: Option<u32>) -> Result<Option<hltb::HltbTimes>, String> {
+async fn hltb_lookup(app: AppHandle, name: String, app_id: Option<u32>) -> Result<Option<hltb::HltbTimes>, String> {
     if name.trim().is_empty() || name.len() > 200 { return Ok(None); }
-    hltb::lookup(&name, app_id).await
+    let reason = match hltb::lookup(&name, app_id).await {
+        Ok(found) => return Ok(found),
+        Err(reason) => reason,
+    };
+    match hltb_page::lookup(&app, &name, app_id).await {
+        Ok(found) => {
+            // The page works and the call doesn't: the page answers for the next six hours.
+            hltb::rest(std::time::Duration::from_secs(6 * 3600)).await;
+            Ok(found)
+        }
+        Err(page) => {
+            crate::log::warn(&format!("[core] hltb: {name}: neither the search call ({reason}) nor the page ({page}) answered"));
+            Err(page)
+        }
+    }
 }
 
 #[tauri::command]
@@ -369,6 +393,75 @@ async fn steam_vr_support(ids: Vec<u32>) -> Result<Vec<u32>, String> {
 #[tauri::command]
 fn retro_extras(id: String) -> Option<retro::Extras> { retro::extras(&id) }
 
+// Core 1.4.0, the game page (src/eternal/game).
+
+/// A game's DLC: every one Steam's store lists, with what the player owns and has on from Steam itself.
+#[tauri::command]
+async fn steam_dlc_list(appid: u32, country: Option<String>) -> Result<steam_dlc::DlcList, String> {
+    if appid == 0 { return Err("Not a Steam game".into()); }
+    steam_dlc::list(appid, country.as_deref().unwrap_or("US")).await
+}
+
+/// Turns an owned DLC on or off through Steam ("ok", "dialog", "off", "unreachable").
+#[tauri::command]
+async fn steam_dlc_switch(appid: u32, dlc: u32, enabled: bool) -> &'static str {
+    if appid == 0 || dlc == 0 { return "unreachable"; }
+    steam_dlc::switch(appid, dlc, enabled).await
+}
+
+/// Cancel on a downloading Steam game: out of Steam's queue, and Core stops following it.
+#[tauri::command]
+async fn steam_download_cancel(id: String) -> &'static str {
+    let Some(appid) = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0) else { return "unreachable" };
+    let state = steam_dlc::dequeue(appid).await;
+    if state == "ok" { crate::steam_install::detach(&id); }
+    crate::log::info(&format!("[core] steam cancel {id}: {state}"));
+    state
+}
+
+/// Game settings › Controller layout: Steam Input's layout screen for the game.
+#[tauri::command]
+fn steam_controller_layout(appid: u32) -> Result<(), String> {
+    if appid == 0 { return Err("Not a Steam game".into()); }
+    steam_dlc::controller_layout(appid)
+}
+
+#[derive(serde::Serialize)]
+struct LauncherSkip { known: bool, how: Option<&'static str> }
+
+/// Whether Core knows how to skip this game's launcher (Game settings shows the switch only then).
+#[tauri::command]
+fn launch_skip_known(app: AppHandle, id: String) -> LauncherSkip {
+    use tauri::Manager;
+    let state = app.state::<crate::store::AppState>();
+    let how = crate::find_game(&state, &id).as_ref().and_then(launch_skip::known);
+    LauncherSkip { known: how.is_some(), how }
+}
+
+/// A ROM's Uninstall: its files to the Recycle Bin (never deleted outright).
+#[tauri::command]
+async fn rom_to_recycle_bin(paths: Vec<String>) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || rom_files::recycle(&paths)).await.map_err(|error| error.to_string())?
+}
+
+/// Box art option 2: clean portrait art for a game on a console (SteamGridDB, the player's own key).
+#[tauri::command]
+async fn boxart_clean(app: AppHandle, title: String, console: String) -> Result<Option<String>, String> {
+    if title.trim().is_empty() || title.chars().count() > 180 || console.len() > 24 { return Ok(None); }
+    boxart::clean(&app, title.trim(), &console).await
+}
+
+/// Settings › Emulation › Box art region ("na", "eu", "jp", "world"), read by the next library scan.
+#[tauri::command]
+fn boxart_region_set(region: String) -> Result<(), String> { boxart::set_region(&region) }
+
+/// Save before close: a save state from the running emulator, before Core closes it.
+#[tauri::command]
+async fn emulator_save_state() -> emu_save::Saved {
+    tauri::async_runtime::spawn_blocking(emu_save::save_now).await
+        .unwrap_or(emu_save::Saved { state: "failed", emulator: None })
+}
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -384,6 +477,8 @@ pub fn init() -> TauriPlugin<Wry> {
             animation_hold,
             steam_install_background, steam_vr_support, retro_extras,
             mic_state, mic_mute, power_sleep,
-            store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback])
+            store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback,
+            steam_dlc_list, steam_dlc_switch, steam_download_cancel, steam_controller_layout, launch_skip_known, rom_to_recycle_bin,
+            boxart_clean, boxart_region_set, emulator_save_state])
         .build()
 }

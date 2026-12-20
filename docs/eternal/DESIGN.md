@@ -25,6 +25,12 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      Platform focus edges above still apply to game tiles.
    - Store (signed off 19 Dec, built in 1.3.0): Steam capsules take the white focus of Steam's platform colour;
      buttons and rows keep the crimson ring; Buy's prices are in crimson. Aster mode keeps Aster's own store.
+   - Game page (signed off 20 Dec, built in 1.4.0): time to beat is "12/32 Hours", drawn as Aster draws the
+     achievements figure beside it, with HowLongToBeat's breakdown in Details; the achievements bar takes Core Legacy's
+     tier colours as it fills (grey, crimson from 50%, gold from 75%, crimson to gold from 90%, the six stones at 100%).
+   - Emulation box art (option 2, signed off 20 Dec, built in 1.4.0): portrait tiles, Core's own console banner at the
+     top over clean art, a cropped North American scan where no clean art exists; Aster mode and "Box scans as they
+     are" keep the scans.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

@@ -9,6 +9,7 @@ import { downloadRommPlatform, useRomm } from "./romm";
 import { shellLookRows, shellTabRows } from "./shell/settingsRows";
 
 import { coreDeviceRows } from "./devices/controllers";
+import { gameEmulationRows, gameLibraryRows } from "./game/settingsRows";
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -140,6 +141,8 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     insert(after, coreDeviceRows("system", setFlow) as unknown as CoreRow[]);
   }
   if (category === "emulation") out = [...out, ...(rommRows(setFlow) as unknown as R[])];
+  if (category === "emulation") out = [...out, ...(gameEmulationRows() as unknown as R[])]; // 1.4.0: box art, save before closing
+  if (category === "library") out = [...out, ...(gameLibraryRows() as unknown as R[])]; // 1.4.0: skip launchers
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");

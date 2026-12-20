@@ -22,6 +22,7 @@ import type { Game, InstallProgress } from "../../types";
 import { core, refreshCoreSecrets, useCoreSecrets } from "../coreApi";
 import { eternalSettings, useEternal } from "../settings";
 import { knownArt, requestArt } from "./rommArt";
+import { carryPickedRommArt, onPickedRommArt, pickedRommArt } from "../game/rommArt";
 
 export type ServerGame = {
   id: number; platformId: number; console: string; name: string; fileName: string; size: number | null;
@@ -52,8 +53,10 @@ function ready() {
 }
 
 function tileOf(game: ServerGame): Game {
-  // Aster's catalog cover first (by title and console), IGDB's public one after it.
-  const covers = [...knownArt(game.console, game.name) ?? [], ...game.covers];
+  // The cover picked in the artwork picker first (1.4.0, game/rommArt.ts), then Aster's catalog cover (by title and
+  // console), IGDB's public one after it.
+  const picked = pickedRommArt(game.console, game.name);
+  const covers = [...(picked ? [picked] : []), ...knownArt(game.console, game.name) ?? [], ...game.covers];
   return {
     id: PREFIX + game.id, source: "custom", sourceId: "romm-" + game.id, name: game.name,
     art: { cover: covers, squareCover: covers, hero: [], logo: [], icon: [] },
@@ -92,6 +95,7 @@ function publish(games: ServerGame[]) {
     return old && JSON.stringify(old) === JSON.stringify(tile) ? old : tile;
   });
   useRommLibrary.setState({ games, tiles });
+  onPickedRommArt(() => publish(useRommLibrary.getState().games));
   requestArt(games.map((game) => ({ console: game.console, title: game.name })), () => publish(useRommLibrary.getState().games));
   useStore.setState((state) => ({ storeGames: {
     ...Object.fromEntries(Object.entries(state.storeGames).filter(([id]) => !id.startsWith(PREFIX))),
@@ -269,6 +273,7 @@ async function settle(install: Install) {
   done();
   if (found) {
     rommLog(`install ${install.id}: ready to play as ${found.id}`);
+    await carryPickedRommArt(install.console, name, found.id); // 1.4.0: the cover picked for the tile comes along
     // Its page moves to the library's own game (Play).
     if (useStore.getState().detailsId === PREFIX + install.id) useStore.setState({ detailsId: found.id });
     await refreshRommLibrary();

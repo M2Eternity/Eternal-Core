@@ -1,0 +1,32 @@
+// Core 1.4.0: the pages Core opens from a game's Options (Game settings, DLC), mounted once in CoreViews.tsx.
+// B goes back to Options, as Aster's own pages there do.
+import { lazy, Suspense } from "react";
+import { AnimatePresence } from "motion/react";
+import { create } from "zustand";
+import { openGameMenu, useStore } from "../../store";
+import type { Game } from "../../types";
+
+type Page = { kind: "settings" | "dlc"; game: Game };
+export const useCoreGamePage = create<{ page: Page | null }>(() => ({ page: null }));
+
+export function openCoreGamePage(kind: Page["kind"], game: Game) {
+  useStore.setState({ gameMenu: null });
+  useCoreGamePage.setState({ page: { kind, game } });
+}
+
+function closeCoreGamePage() {
+  const page = useCoreGamePage.getState().page;
+  useCoreGamePage.setState({ page: null });
+  if (page) openGameMenu(page.game);
+}
+
+const GameSettingsPage = lazy(() => import("./GameSettingsPage").then((module) => ({ default: module.GameSettingsPage })));
+const DlcPage = lazy(() => import("./DlcPage").then((module) => ({ default: module.DlcPage })));
+
+export function CoreGamePages() {
+  const page = useCoreGamePage((state) => state.page);
+  return <Suspense fallback={null}><AnimatePresence>
+    {page?.kind === "settings" && <GameSettingsPage key={"settings:" + page.game.id} game={page.game} onClose={closeCoreGamePage} />}
+    {page?.kind === "dlc" && <DlcPage key={"dlc:" + page.game.id} game={page.game} onClose={closeCoreGamePage} />}
+  </AnimatePresence></Suspense>;
+}

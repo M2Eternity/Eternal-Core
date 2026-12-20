@@ -347,6 +347,13 @@ pub(crate) fn follow_passive_update(app: &AppHandle, appid: u32, path: PathBuf, 
     std::thread::spawn(move || follow(&app, &id, job, Some(path), Some(manifest), None));
 }
 
+/// Core: stop following a transfer Core took out of Steam's queue (eternal/steam_dlc.rs); its row goes quietly.
+pub(crate) fn detach(id: &str) {
+    if let Ok(appid) = appid_of(id) {
+        if let Some(job) = JOBS.lock().unwrap().get_mut(&appid) { *job = Job::Detached; }
+    }
+}
+
 /// Drop only our pending observation. Active transfers stay under Steam's queue controls.
 pub fn cancel(id: &str) -> Result<(), String> {
     let appid = appid_of(id)?;

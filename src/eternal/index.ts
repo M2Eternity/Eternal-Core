@@ -36,3 +36,10 @@ watchWiimote();
 watchSteamTools();
 watchLossless();
 mountDevicesOverlay();
+
+// Core 1.4.0, the game page: HDR per game, and the box art region the library scan reads (src/eternal/game).
+import { watchGameHdr } from "./game/hdr";
+import { syncBoxArtRegion } from "./game/settingsRows";
+watchGameHdr();
+let boxArtRegionSent = false;
+useStore.subscribe((state) => { if (!boxArtRegionSent && state.settings) { boxArtRegionSent = true; syncBoxArtRegion(); } });

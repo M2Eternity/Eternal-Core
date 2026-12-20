@@ -30,6 +30,7 @@ import { InlineKeyboard } from "./InlineKeyboard";
 import { SetupScroll } from "./SetupScroll";
 import "./game-quick-menu.css";
 import { useLosslessProperty } from "../eternal/lossless/lossless"; // Core: Lossless Scaling per game
+import { coreArtworkDraft, useCoreOptionItems } from "../eternal/game/options"; // Core: Game settings, DLC, Mark as complete, ROM Uninstall
 
 type Page = "menu" | "properties" | "metadata" | "artwork" | "association" | "curtain" | "theme" | "enhancements" | "emulator";
 type Item = { id: string; label?: string; icon?: ReactNode; checked?: boolean; busy?: boolean; note?: string; run: () => void };
@@ -75,6 +76,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const appMenu = current.kind === "app";
   const prefs = useStore((state) => state.settings?.aster);
   const coreLossless = useLosslessProperty(current, !!libraryGame && !appMenu && !current.site); // Core: Lossless Scaling
+  const coreItems = useCoreOptionItems(current, !!libraryGame, onClose); // Core: src/eternal/game/options.tsx
   const [page, setPage] = useState<Page>("menu");
   const [removalOpen, setRemovalOpen] = useState(false);
   const removed = useRef(false);
@@ -331,6 +333,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
     }
   }
   const actions: Item[] = [
+    ...coreItems.first, // Core: Game settings, DLC
     { id: "properties", label: t("Properties"), icon: glyph.properties, run: () => setPage("properties") },
     { id: "artwork", label: t("Artwork"), icon: glyph.artwork, run: () => setPage("artwork") },
     ...(!appMenu ? [
@@ -351,6 +354,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
         run: () => void toggleHomePin(),
       }] : []),
     ] : []),
+    ...coreItems.last, // Core: Mark as complete, a ROM's Uninstall
     ...(appMenu && libraryGame ? [{ id: "remove-app", label: t("Remove"),
       icon: <path d="M4 6h16M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6" />, run: () => setRemovalOpen(true) }] : []),
   ];
@@ -421,7 +425,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   if (page === "emulator") return <EmulatorNativeSettings key="game-emulator" game={{ id: current.id, name: current.name }} onClose={back} />;
   if (page === "enhancements") return <EmulationEnhancements key="game-enhancements" game={current} onClose={back}
     initialTexture={gameEnhancements?.texture} initialImprovements={gameEnhancements?.choices} />;
-  if (page === "artwork") return <ArtPicker game={current} onClose={back} />;
+  if (page === "artwork") return <ArtPicker game={current} onClose={back} draft={coreArtworkDraft(current)} />; // Core: a RomM tile keeps its pick
   if (page === "association") return <GameAssociationPicker game={current} onClose={back} />;
   if (page === "curtain" || page === "theme") return <GameMediaSettings key={page} game={current} category={page} onClose={back} />;
   if (detailsPage) return <GameMetadataEditor key={current.id} game={current} original={metadata?.key === detailsKey ? metadata.value : null}
