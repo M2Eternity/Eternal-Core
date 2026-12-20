@@ -239,7 +239,7 @@ function SaverScene() {
         const due = date.getSeconds() >= 6 && (clockEvery === "1" || minute % 5 === 0) && minute !== lastMinuteShown;
         if (due && !flight) {
           lastMinuteShown = minute;
-          const text = timeText(date, timeFormat).replace(/\s?[AaPp]\.?[Mm]\.?$/u, "").replace(/[^\d:]/gu, "");
+          const text = timeText(date, timeFormat).replace(/\s?[AaPp]\.?[Mm]\.?$/u, "").replace(/[^\d:]/gu, "").replace(/^0(\d)/u, "$1");
           clockState = { shownAt: ms, dots: clockDots(text, w, h, minute).dots, text, minute };
           setClockUp({ text, date: dateText(date, dateFormat === "system" || !dateFormat ? "weekdayLong" : dateFormat) });
         }

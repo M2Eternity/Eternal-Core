@@ -199,7 +199,8 @@ mod session {
         pub fn connect(address: &str, pinned: Option<&str>, timeout: Duration) -> Result<Session, Failure> {
             let ip: IpAddr = address.trim().parse().map_err(|_| Failure::Failed)?;
             let tcp = TcpStream::connect_timeout(&SocketAddr::new(ip, SECURE_PORT), timeout).map_err(|_| Failure::Unreachable)?;
-            let _ = tcp.set_read_timeout(Some(Duration::from_millis(400)));
+            // The whole timeout for the TLS and websocket handshakes; short reads after, so a wait can be cut off.
+            let _ = tcp.set_read_timeout(Some(timeout));
             let _ = tcp.set_write_timeout(Some(timeout));
             let _ = tcp.set_nodelay(true);
             let connector = native_tls::TlsConnector::builder()
@@ -216,6 +217,7 @@ mod session {
             if pinned.is_some_and(|pin| !pin.is_empty() && !pin.eq_ignore_ascii_case(&certificate)) { return Err(Failure::CertificateChanged); }
             let url = if ip.is_ipv6() { format!("wss://[{host}]:{SECURE_PORT}") } else { format!("wss://{host}:{SECURE_PORT}") };
             let (socket, _) = tungstenite::client::client(url, tls).map_err(|_| Failure::Unreachable)?;
+            let _ = socket.get_ref().get_ref().set_read_timeout(Some(Duration::from_millis(400)));
             Ok(Session { socket, next: 0, certificate })
         }
 
