@@ -97,3 +97,19 @@ pages. The Buy sheet is `src/eternal/storefront/BuySheet.tsx`. The Exclusives ta
 games, Epic, GOG, and EA app, Ubisoft and Battle.net through IsThereAnyDeal; the weekly "not on Steam" check kept in
 `%LOCALAPPDATA%\Core\Store\steam-check.json`) and `src/eternal/storefront/Exclusives.tsx` (PC Game Pass from Aster's
 catalogue; reminders for the next free game kept in the window's local storage).
+## Jarvis at home (2.2.0)
+
+Core has no model of its own ("Yes, one brain at home", 21 Dec). Holding Y sends the words to Jarvis on Home Assistant
+through the 1.4.0 bridge's address and token: `src/eternal/jarvis/home.ts` (asks, finds the assistant named Jarvis and
+keeps it in `eternal.haJarvis`, ids and names only), the pure rules in `jarvis/homeRules.ts` (which assistant, the words
+that never leave the TV, the fallback; `homeRules.test.mjs`), and Rust's `ask`/`assistants` in `home_assistant.rs`
+(REST `/api/conversation/process` naming the agent; the WebSocket's `conversation/agent/list` and
+`assist_pipeline/pipeline/list`). Words about locks, doors, the garage or the alarm are refused in both places. The
+hold-Y panel is `controls/VoicePanel.tsx`; Settings › Home Assistant › Jarvis shows and changes who answers.
+
+## Restart with a suspended game (2.2.0)
+
+Core's own Restart and Power off ask first while a game is suspended (`src/eternal/resume/powerGuard.tsx`, mounted as
+`<PowerAsk />` in CoreViews). Restarts Core doesn't start: `src-tauri/src/eternal/power_guard.rs` subclasses the main
+window, answers WM_QUERYENDSESSION with no and a ShutdownBlockReasonCreate reason naming the game while one is
+suspended (kept in step from resume.rs's `emit_state`), and lets Core's own shutdown through (`power_guard_allow`).

@@ -186,6 +186,147 @@ pub fn listen(app: AppHandle, address: &str) -> Result<(), String> {
     Ok(())
 }
 
+// ——— Jarvis at home (Core 2.2.0, the owner's call 21 Dec: "Yes, one brain at home") ———
+//
+// Core has no model of its own: holding Y sends the words to Home Assistant's conversation API, naming the Jarvis agent,
+// with a short line about what's on screen. Words that reach for a lock, a door, the garage or the alarm are refused
+// here as well as in the frontend (src/eternal/jarvis/homeRules.ts): those stay on the phone, with confirmation.
+// Neither the words nor the answer are logged.
+
+pub const SECURITY: &str = "security";
+
+/// One conversation agent, as Home Assistant lists it.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Agent { pub id: String, pub name: String }
+
+/// One Assist pipeline and its conversation agent.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Pipeline { pub id: String, pub name: String, pub agent: Option<String> }
+
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Assistants { pub agents: Vec<Agent>, pub pipelines: Vec<Pipeline>, pub preferred: Option<String> }
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Reply { pub speech: String, pub conversation_id: Option<String>, pub failed: bool, pub ms: u64 }
+
+fn short(value: Option<&Value>, length: usize) -> Option<String> {
+    let text: String = value?.as_str()?.chars().filter(|c| !c.is_control()).take(length).collect();
+    let text = text.trim().to_owned();
+    (!text.is_empty()).then_some(text)
+}
+
+/// `conversation/agent/list`'s result.
+fn read_agents(result: &Value) -> Vec<Agent> {
+    result.get("agents").and_then(Value::as_array).map(|list| list.iter().filter_map(|agent| Some(Agent {
+        id: short(agent.get("id"), 120)?, name: short(agent.get("name"), 80)?,
+    })).take(40).collect()).unwrap_or_default()
+}
+
+/// `assist_pipeline/pipeline/list`'s result: the pipelines and the preferred one's id.
+fn read_pipelines(result: &Value) -> (Vec<Pipeline>, Option<String>) {
+    let list: Vec<Pipeline> = result.get("pipelines").and_then(Value::as_array).map(|list| list.iter().filter_map(|pipeline| Some(Pipeline {
+        id: short(pipeline.get("id"), 120)?, name: short(pipeline.get("name"), 80)?, agent: short(pipeline.get("conversation_engine"), 120),
+    })).take(40).collect()).unwrap_or_default();
+    (list, short(result.get("preferred_pipeline"), 120))
+}
+
+/// An agent id as Home Assistant writes them ("conversation.latveria", or a config entry's id).
+fn agent_ok(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 120 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+fn fold(text: &str) -> String {
+    let mut out = String::from(" ");
+    let mut gap = true;
+    for c in text.chars().flat_map(char::to_lowercase) {
+        if c == '\'' || c == '\u{2019}' { continue; }
+        if c.is_ascii_alphanumeric() { out.push(c); gap = false; } else if !gap { out.push(' '); gap = true; }
+    }
+    let mut out = out.trim_end().to_owned();
+    out.push(' ');
+    out
+}
+
+fn has(text: &str, words: &[&str]) -> bool { words.iter().any(|word| text.contains(&format!(" {word} "))) }
+
+/// The frontend's `securityAsk`, word for word: the words reach for a lock, a door, the garage or the alarm.
+pub fn security_ask(words: &str) -> bool {
+    const GARAGE: [&str; 4] = ["garage", "garages", "garage door", "carport"];
+    const ALARM: [&str; 6] = ["alarm", "alarms", "security", "alarm system", "security system", "alarmo"];
+    const ALARM_ACTS: [&str; 23] = ["arm", "arms", "armed", "arming", "disarm", "disarms", "disarmed", "disarming", "set", "turn", "switch",
+        "activate", "deactivate", "enable", "disable", "silence", "off", "on", "stop", "start", "reset", "trigger", "is"];
+    const ARM_TARGETS: [&str; 11] = ["house", "home", "system", "away", "night", "stay", "vacation", "everything", "perimeter", "zones", "zone"];
+    const DOORS: [&str; 15] = ["door", "doors", "front door", "back door", "side door", "deadbolt", "deadbolts", "smart lock", "smart locks",
+        "the gate", "front gate", "driveway gate", "garden gate", "porch door", "patio door"];
+    const LOCK_ACTS: [&str; 21] = ["lock", "locks", "locked", "locking", "unlock", "unlocks", "unlocked", "unlocking", "open", "opens", "opened",
+        "opening", "close", "closes", "closed", "closing", "shut", "secure", "bolt", "unbolt", "let"];
+    const LOCK_VERBS: [&str; 6] = ["lock", "unlock", "locked", "unlocked", "locking", "unlocking"];
+    const HOUSE: [&str; 5] = ["house", "home", "up", "the place", "the doors"];
+    const LOCK_NOUNS: [&str; 5] = ["locks", "the lock", "the locks", "door lock", "door locks"];
+    const LOCK_NOUN_ACTS: [&str; 12] = ["unlock", "unlocked", "locked", "open", "opened", "close", "closed", "shut", "secure", "check", "status", "are"];
+    let text = fold(words);
+    if text.trim().is_empty() { return false; }
+    has(&text, &GARAGE)
+        || (has(&text, &ALARM) && (has(&text, &ALARM_ACTS) || has(&text, &["status"])))
+        || (has(&text, &["arm", "disarm"]) && has(&text, &ARM_TARGETS))
+        || (has(&text, &DOORS) && has(&text, &LOCK_ACTS))
+        || (has(&text, &LOCK_VERBS) && has(&text, &HOUSE))
+        || (has(&text, &LOCK_NOUNS) && has(&text, &LOCK_NOUN_ACTS))
+}
+
+/// The answer's spoken text and whether Home Assistant called it an error.
+fn read_reply(body: &Value) -> Option<(String, Option<String>, bool)> {
+    let response = body.get("response")?;
+    let speech = response.get("speech")?;
+    let text = speech.get("plain").and_then(|plain| plain.get("speech"))
+        .or_else(|| speech.get("ssml").and_then(|ssml| ssml.get("speech")))?.as_str()?;
+    let text: String = text.chars().filter(|c| !c.is_control() || *c == '\n').take(1200).collect();
+    let failed = response.get("response_type").and_then(Value::as_str) == Some("error");
+    Some((text.trim().to_owned(), short(body.get("conversation_id"), 120), failed))
+}
+
+/// Asks Jarvis at home: `words` as heard, `context` the short line about the screen (left out for Home Assistant's own
+/// assistant), `agent` the assistant to name. Short time limits: the frontend falls back to the TV's own answer.
+pub async fn ask(address: &str, words: &str, context: Option<&str>, agent: Option<&str>, conversation: Option<&str>) -> Result<Reply, String> {
+    let words: String = words.chars().filter(|c| !c.is_control()).take(500).collect();
+    let words = words.trim();
+    if words.is_empty() { return Err("Nothing to ask".into()); }
+    if security_ask(words) { return Err(SECURITY.into()); }
+    let url = base(address)?.join("api/conversation/process").map_err(|_| "That address doesn't look right")?;
+    let context: Option<String> = context.map(|text| text.chars().filter(|c| !c.is_control()).take(400).collect::<String>())
+        .filter(|text| !text.trim().is_empty());
+    let text = match &context { Some(line) => format!("{words}\n\n(Core, on the TV: {line})"), None => words.to_owned() };
+    let mut body = serde_json::Map::new();
+    body.insert("text".into(), text.into());
+    if let Some(agent) = agent.filter(|id| agent_ok(id)) { body.insert("agent_id".into(), agent.into()); }
+    if let Some(id) = conversation.filter(|id| agent_ok(id)) { body.insert("conversation_id".into(), id.into()); }
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(9)).connect_timeout(std::time::Duration::from_secs(3))
+        .user_agent("Core (Jarvis)").build().unwrap_or_default();
+    let started = std::time::Instant::now();
+    let response = client.post(url).bearer_auth(token()?).json(&Value::Object(body)).send().await
+        .map_err(|_| "Home Assistant didn't answer".to_owned())?;
+    if !response.status().is_success() { return Err(refused(response.status())); }
+    let answer: Value = response.json().await.map_err(|_| "Home Assistant's answer didn't read".to_owned())?;
+    let (speech, conversation_id, failed) = read_reply(&answer).ok_or("Home Assistant's answer didn't read")?;
+    let ms = started.elapsed().as_millis() as u64;
+    crate::log::info(&format!("[core] jarvis: home answered in {ms} ms{}", if failed { " (an error)" } else { "" }));
+    Ok(Reply { speech, conversation_id, failed, ms })
+}
+
+/// The conversation agents and Assist pipelines Home Assistant has, over its WebSocket API (it has no REST list).
+#[cfg(windows)]
+pub async fn assistants(address: &str) -> Result<Assistants, String> { socket::assistants(&base(address)?).await }
+
+#[cfg(not(windows))]
+pub async fn assistants(address: &str) -> Result<Assistants, String> {
+    base(address)?;
+    Err("Needs Windows".into())
+}
+
 /// Whether a game stream (Sunshine or Apollo, to Moonlight) is on: the host runs and its log's last word on a client
 /// is "connected". None when neither host is installed.
 pub fn streaming() -> Option<bool> {
@@ -227,6 +368,51 @@ mod socket {
                 Err(_) => return Some(json!({ "type": "idle" })),
             }
         }
+    }
+
+    /// Connects and signs in with the token (auth_required, the token, auth_ok).
+    async fn signed_in(url: &reqwest::Url) -> Result<tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>, String> {
+        let mut address = url.clone();
+        let scheme = if url.scheme() == "https" { "wss" } else { "ws" };
+        address.set_scheme(scheme).map_err(|_| "That address doesn't look right".to_owned())?;
+        address.set_path("/api/websocket");
+        let config = WebSocketConfig::default().max_message_size(Some(1 << 20)).max_frame_size(Some(1 << 20));
+        let connected = tokio::time::timeout(std::time::Duration::from_secs(5),
+            tokio_tungstenite::connect_async_with_config(address.as_str(), Some(config), false)).await;
+        let Ok(Ok((mut socket, _))) = connected else { return Err("Home Assistant didn't answer".into()) };
+        let first = next(&mut socket).await.ok_or("Home Assistant didn't answer")?;
+        if first.get("type").and_then(Value::as_str) != Some("auth_required") { return Err("That isn't Home Assistant's address".into()); }
+        let token = token()?;
+        socket.send(Message::text(json!({ "type": "auth", "access_token": token }).to_string())).await.map_err(|_| "Home Assistant didn't answer".to_owned())?;
+        drop(token);
+        let answer = next(&mut socket).await.ok_or("Home Assistant didn't answer")?;
+        if answer.get("type").and_then(Value::as_str) != Some("auth_ok") { return Err(REFUSED.into()); }
+        Ok(socket)
+    }
+
+    /// Jarvis at home (2.2.0): the conversation agents and the Assist pipelines, one short connection.
+    pub async fn assistants(url: &reqwest::Url) -> Result<Assistants, String> {
+        let mut socket = signed_in(url).await?;
+        for (id, kind) in [(1, "conversation/agent/list"), (2, "assist_pipeline/pipeline/list")] {
+            socket.send(Message::text(json!({ "id": id, "type": kind }).to_string())).await.map_err(|_| "Home Assistant didn't answer".to_owned())?;
+        }
+        let mut found = Assistants::default();
+        let mut waiting = 2;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        while waiting > 0 && std::time::Instant::now() < deadline {
+            let Some(message) = next(&mut socket).await else { break };
+            if message.get("type").and_then(Value::as_str) != Some("result") { continue; }
+            let result = message.get("result").cloned().unwrap_or(Value::Null);
+            match message.get("id").and_then(Value::as_u64) {
+                Some(1) => { found.agents = read_agents(&result); waiting -= 1; }
+                Some(2) => { let (pipelines, preferred) = read_pipelines(&result); found.pipelines = pipelines; found.preferred = preferred; waiting -= 1; }
+                _ => {}
+            }
+        }
+        let _ = socket.close(None).await;
+        if waiting == 2 { return Err("Home Assistant didn't list its assistants".into()); }
+        crate::log::info(&format!("[core] jarvis: home has {} assistants, {} pipelines", found.agents.len(), found.pipelines.len()));
+        Ok(found)
     }
 
     pub async fn session(app: &AppHandle, url: &reqwest::Url, generation: u64) -> Result<(), String> {
@@ -288,6 +474,33 @@ mod tests {
         assert_eq!(command(&json!({"action": "launch"})), None);
         assert_eq!(command(&json!({"action": "unlock", "entity": "lock.front_door"})), None);
         assert_eq!(command(&json!({"action": "open_garage"})), None);
+    }
+
+    #[test]
+    fn security_words_never_reach_home() {
+        for words in ["unlock the front door", "Lock the back door", "is the front door locked?", "open the garage", "close the garage door",
+            "arm the alarm", "disarm the alarm", "set the alarm", "arm away", "disarm the system", "lock up", "lock the house",
+            "open the door", "check the locks", "are the locks locked", "turn off the security system", "open the gate", "unlock the deadbolt"] {
+            assert!(security_ask(words), "{words}");
+        }
+        for words in ["how do I unlock the secret ending", "how do I lock on to enemies", "open Baldur's Gate 3", "what should I play tonight",
+            "how do I pick the lock in Skyrim", "disarm the bomb in Counter-Strike", "unlock all achievements in Celeste", ""] {
+            assert!(!security_ask(words), "{words}");
+        }
+    }
+
+    #[test]
+    fn assistants_and_answers_read() {
+        let agents = read_agents(&json!({"agents": [{"id": "conversation.latveria", "name": "Jarvis", "supported_languages": "*"}, {"id": "", "name": "x"}]}));
+        assert_eq!(agents, vec![Agent { id: "conversation.latveria".into(), name: "Jarvis".into() }]);
+        let (pipelines, preferred) = read_pipelines(&json!({"pipelines": [{"id": "01h", "name": "Jarvis", "conversation_engine": "conversation.latveria"}], "preferred_pipeline": "01h"}));
+        assert_eq!(pipelines[0].agent.as_deref(), Some("conversation.latveria"));
+        assert_eq!(preferred.as_deref(), Some("01h"));
+        let reply = read_reply(&json!({"response": {"speech": {"plain": {"speech": "Sixty hours, sir."}}, "response_type": "query_answer"}, "conversation_id": "abc"}));
+        assert_eq!(reply, Some((String::from("Sixty hours, sir."), Some(String::from("abc")), false)));
+        let error = read_reply(&json!({"response": {"speech": {"plain": {"speech": "Sorry"}}, "response_type": "error"}}));
+        assert_eq!(error.map(|(_, _, failed)| failed), Some(true));
+        assert!(agent_ok("conversation.latveria") && agent_ok("01JABCDEF") && !agent_ok("a b") && !agent_ok(""));
     }
 
     #[test]

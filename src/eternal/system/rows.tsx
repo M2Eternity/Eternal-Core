@@ -7,6 +7,7 @@ import { useCoreSecrets } from "../coreApi";
 import { backUpNow, sizeText, useBackups } from "./backup";
 import { problems, useHealth } from "./health";
 import { HA_ENTITIES, testHomeAssistant, useHaConfigured, useHomeAssistant } from "./homeAssistant";
+import { chooseJarvis } from "../jarvis/home"; // Core 2.2.0: Jarvis at home
 
 type SystemRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -124,6 +125,26 @@ const ALLOW: [AllowKey, string, string][] = [
   ["launch", "Jarvis can start a game", "Ask Jarvis anywhere in the house; the game opens on the TV"],
 ];
 
+/** Core 2.2.0: which of Home Assistant's assistants answers when Y is held (the one named Jarvis, found by itself). */
+function jarvisRows(): SystemRow[] {
+  const saved = eternalSettings().haJarvis;
+  const choices = saved?.choices ?? [];
+  const detail = !saved || (!saved.id && !choices.length) ? t("Core hasn't seen Home Assistant's list of assistants yet. Until it does, Home Assistant's own assistant answers.")
+    : saved.how === "chosen" ? t("Your choice. Hold Y anywhere in Core and ask.")
+    : saved.how === "found" ? t("Found by name in Home Assistant. Hold Y anywhere in Core and ask.")
+    : saved.id ? t("No assistant called Jarvis in Home Assistant, so the house's default one answers.")
+    : t("No assistant called Jarvis in Home Assistant, so Home Assistant's own assistant answers.");
+  const selected = saved?.id && choices.some((choice) => choice.id === saved.id) ? saved.id : "auto";
+  return [
+    { kind: "group", label: "Jarvis" },
+    { kind: "button", id: "core-ha-jarvis", label: t("Who answers when you hold Y"), detail, run: () => {},
+      choices: { selected, choose: chooseJarvis, options: [
+        { id: "auto", label: saved?.how === "chosen" ? t("Find Jarvis by name") : t("Look again") },
+        ...choices.map((choice) => ({ id: choice.id, label: choice.name })),
+      ] } },
+  ];
+}
+
 export function homeAssistantRows(setFlow: (flow: string) => void): SystemRow[] {
   const prefs = eternalSettings();
   const token = useCoreSecrets.getState().set.includes("ha-token");
@@ -139,6 +160,7 @@ export function homeAssistantRows(setFlow: (flow: string) => void): SystemRow[] 
       run: () => setFlow("core:ha-token") },
   ];
   if (!configured) return rows;
+  rows.push(...jarvisRows());
   const share = (key: ShareKey, value: boolean) => void setEternal({ haShare: { ...eternalSettings().haShare, [key]: value } });
   const allow = (key: AllowKey, value: boolean) => void setEternal({ haAllow: { ...eternalSettings().haAllow, [key]: value } });
   rows.push({ kind: "group", label: t("What Core shares") },
@@ -148,7 +170,7 @@ export function homeAssistantRows(setFlow: (flow: string) => void): SystemRow[] 
     ...ALLOW.map(([key, label, detail]): SystemRow => ({ kind: "toggle", id: `core-ha-allow-${key}`, label: t(label), detail: t(detail),
       value: prefs.haAllow[key], set: (value) => allow(key, value) })),
     { kind: "button", id: "core-ha-security", label: t("Locks, the garage and the alarm"),
-      detail: t("Never run from Core. Core can't see or send them; they stay on your phone, with confirmation."), run: () => {} },
+      detail: t("Never run from Core, by voice either: Core doesn't pass on words about them. They stay on your phone, with confirmation."), run: () => {} },
     { kind: "button", id: "core-ha-how", label: t("Asking Core from Home Assistant"),
       detail: t("An automation fires the event core_command with action: sleep, or action: launch and game: the game's name."), run: () => {} },
     { kind: "group", label: t("What Latveria sees") },

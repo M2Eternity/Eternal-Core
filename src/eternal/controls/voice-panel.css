@@ -11,3 +11,6 @@
 .core-voice-said:empty { display: none; }
 .core-voice-line { font-size: 1.25rem; font-weight: 620; line-height: 1.35; }
 .core-voice-line.is-waiting { color: rgb(244 244 241 / .62); }
+/* Core 2.2.0: Jarvis at home can say more than a line: smaller type, six lines at most. */
+.core-voice-line.is-long { font-size: 1.0625rem; line-height: 1.4; }
+.core-voice-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }

@@ -644,3 +644,10 @@ Added in 2.1.0 (Control Center: one page style, Player, Quick Resume, Now Playin
 - No change to `src/eternal/media/pipPlayer.ts` (build/2.1-media's): the Player card and its extended view keep the
   `data-core-pip-dock` attribute contract, on one slot at a time (the newest mounted, controlCenter/pipDock.ts), and
   2.1-media's `findDock()` looks for it in the Control Center's own window over a game.
+Added in 2.2.0 (Jarvis at home, and a warning before a restart with a suspended game, build/2.2-jarvis), each marked `Core 2.2.0`:
+
+- `src/shellPower.ts`: `requestShellPowerAction(action, coreWarned = false)`: a restart or power off first goes through
+  `coreConfirmPower` (src/eternal/resume/powerGuard.tsx, loaded with a dynamic import), which asks while a game is
+  suspended and tells Rust the shutdown is Core's own; `coreWarned` skips the question when it was already asked.
+- `src/components/ShellPowerConfirmation.tsx` (new hotspot): `usePowerWarning(action)` gives the dialog Core's words
+  (the suspended game named, "Restart anyway" / "Go back") while a game is suspended, and passes `coreWarned` on.

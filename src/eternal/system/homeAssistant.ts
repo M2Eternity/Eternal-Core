@@ -4,6 +4,7 @@
 // lights while a video plays (binary_sensor.core_video). Nothing runs until an address and a token are set, and each
 // part can be turned off in Settings › Home Assistant. Security actions (locks, the garage, the alarm) never run
 // from Core: the Rust side answers only "sleep" and "launch" (src-tauri/src/eternal/home_assistant.rs).
+// Core 2.2.0: holding Y asks Jarvis at home through the same address and token (src/eternal/jarvis/home.ts).
 import { create } from "zustand";
 import { api, isTauri } from "../../api";
 import { errorText, t } from "../../i18n";
@@ -176,6 +177,7 @@ async function start() {
   stop();
   if (!haConfigured()) return;
   runningFor = key;
+  window.setTimeout(() => void import("../jarvis/home").then(({ discoverJarvis }) => discoverJarvis()), 8_000); // 2.2.0: Jarvis at home
   void publish("binary_sensor.core_awake", "on");
   void fire("awake");
   sharePlaying(); shareVideo();
@@ -207,6 +209,7 @@ async function start() {
 
 export async function refreshHaStatus() {
   if (!isTauri) return;
+  if (haConfigured()) void import("../jarvis/home").then(({ discoverJarvis }) => discoverJarvis()); // 2.2.0: who answers on hold Y
   const status = await core<{ listening: boolean; error: string | null }>("ha_status").catch(() => null);
   useHomeAssistant.setState({ status });
 }
