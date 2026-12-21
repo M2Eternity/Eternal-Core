@@ -23,7 +23,6 @@ import { core } from "../coreApi";
 import { setVideoAudible } from "../music/queueHold";
 import { reducedMotion } from "../motion/common";
 import { setPipChordHandler } from "./inputHooks";
-import { pipDockSlot } from "../controlCenter/pipDock"; // Core 2.1.0 (build/2.1-cc): the Player slot in any window
 import "./media.css"; // 2.0.0: the Player card's slot (.core-pip-dock) lives in the main window
 
 export type PipCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
@@ -215,9 +214,9 @@ export const pipAspect = () => active?.aspect ?? 16 / 9;
 export const pipActive = () => !!active;
 
 /** A box on Core's page as a place on the screen (Core's window fills the screen it's on). */
-export function screenRect(box: { left: number; top: number; width: number; height: number }, view: Window = window): PipRect {
-  const scale = view.devicePixelRatio || 1;
-  return { x: Math.round((view.screenX + box.left) * scale), y: Math.round((view.screenY + box.top) * scale),
+export function screenRect(box: { left: number; top: number; width: number; height: number }): PipRect {
+  const scale = window.devicePixelRatio || 1;
+  return { x: Math.round((window.screenX + box.left) * scale), y: Math.round((window.screenY + box.top) * scale),
     width: Math.round(box.width * scale), height: Math.round(box.height * scale) };
 }
 
@@ -226,15 +225,12 @@ function watchDock() {
   let last: DOMRect | null = null;
   window.setInterval(() => {
     if (!active) { last = null; return; }
-    // Core 2.1.0 (build/2.1-cc): the Player's registered slot first, in whichever window draws it (over a game the
-    // Control Center is its own popup window), then Core's own page as before.
-    const slot = pipDockSlot() ?? (document.hidden ? null : document.querySelector<HTMLElement>("[data-core-pip-dock]"));
-    const view = slot?.ownerDocument.defaultView ?? window;
+    const slot = document.hidden ? null : document.querySelector<HTMLElement>("[data-core-pip-dock]");
     const box = slot?.getBoundingClientRect();
     if (!box || box.width < 40 || box.height < 24) { last = null; setPipStage("dock", null); return; }
     const still = last && Math.abs(last.left - box.left) < 1 && Math.abs(last.top - box.top) < 1 && Math.abs(last.width - box.width) < 1;
     last = box;
-    if (still) setPipStage("dock", screenRect(box, view));
+    if (still) setPipStage("dock", screenRect(box));
   }, 120);
 }
 

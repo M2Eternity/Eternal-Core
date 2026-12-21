@@ -577,5 +577,6 @@ Added in 2.1.0 (Control Center: one page style, Player, Quick Resume, Now Playin
   round the Music page (Start: the Player's extended view), `extended` and `device` passed to `CoreGameSessionPage`.
 - `src/components/ControlCenterMusic.tsx`: `elapsed`/`duration` in the remote playback state and `useCorePlayer(...)`
   appended at the end (the Player card's own face reads the same player).
-- `src/eternal/media/pipPlayer.ts` (Core's own file, build/2.1-media's): `watchDock` asks `pipDockSlot()` first and
-  `screenRect` takes the slot's window, so the video docks into the Player card over a game (the popup window).
+- No change to `src/eternal/media/pipPlayer.ts` (build/2.1-media's): the Player card and its extended view keep the
+  `data-core-pip-dock` attribute contract, on one slot at a time (the newest mounted, controlCenter/pipDock.ts), and
+  2.1-media's `findDock()` looks for it in the Control Center's own window over a game.

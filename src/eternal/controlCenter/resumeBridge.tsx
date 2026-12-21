@@ -4,7 +4,8 @@
 //   useSuspendedGames(): { id, title, suspendedAt, memoryBytes }[]
 //   resumeGame(id)                       wake a suspended game and bring it to the front
 //   suspendGame(id)                      suspend a running game
-//   closeGame(id, { fully: boolean })    close a game: fully ends it (suspended or running)
+//   closeGame(id, { fully: boolean })    fully: true ends it (suspended or running); false suspends it when Core may,
+//                                        else closes it fully with a notice; resolves { suspended, reason? }
 //   canSuspend(id): { ok, reason? }      whether Core may suspend it (anti-cheat, online, admin…); may be a promise
 //   setNeverSuspend(id, on)              a game that always closes fully
 //
@@ -123,29 +124,30 @@ export async function playOrResume(game: Game) {
   await launchFromDetails(game);
 }
 
+// build/2.1-warp's early close cover (src/eternal/motion/warp.tsx, cancelWarpClose): QuickMenu.tsx starts Warp's cover
+// as Close game is pressed; when Quick Resume suspends the game instead, the cover has to come down again. Loaded lazily
+// so this builds on a branch where warp.tsx has no cancelWarpClose yet.
+const warpModules = import.meta.glob("../motion/warp.tsx");
+function cancelWarpCover(id: string) {
+  const load = warpModules["../motion/warp.tsx"] as (() => Promise<{ cancelWarpClose?: (id: string) => void }>) | undefined;
+  if (load) void load().then((mod) => mod.cancelWarpClose?.(id)).catch(() => {});
+}
+
 /**
  * Close game (the Control Center's bottom row, Now Playing's button): suspends the game when Core may, else says
- * why and closes it fully. Without the engine it closes as before.
+ * why and closes it fully. The engine's closeGame(id, { fully: false }) does exactly that (and says it itself: "X can't
+ * be suspended, so it's closing fully" with the reason); without the engine it closes as before.
  */
 export async function closeOrSuspend(game: Game) {
   const api = await loadApi();
   if (!api) { await closeRunning(game.id); return; }
-  let verdict: Verdict = { ok: false };
-  try { verdict = await Promise.resolve(api.canSuspend(game.id)); } catch { /* treated as no */ }
-  if (verdict?.ok) {
-    // The engine says so itself once the game is held ("… is suspended"), so no notice here.
-    try { await Promise.resolve(api.suspendGame(game.id)); return; } catch (error) {
-      const reason = error instanceof Error ? error.message.trim() : "";
-      console.warn("[core] quick resume: suspend failed, closing", error);
-      toast(reason ? t("{game} can't be suspended ({reason}), so it's closing fully.", { game: game.name, reason })
-        : t("{game} wouldn't suspend, so it's closing fully.", { game: game.name }), "info", "system", game.id);
-    }
-  } else {
-    const reason = verdict?.reason?.trim();
-    toast(reason ? t("{game} can't be suspended ({reason}), so it's closing fully.", { game: game.name, reason })
-      : t("{game} can't be suspended, so it's closing fully.", { game: game.name }), "info", "system", game.id);
+  let result: unknown;
+  try { result = await Promise.resolve(api.closeGame(game.id, { fully: false })); } catch (error) {
+    console.warn("[core] quick resume: close failed, closing as before", error);
+    await closeRunning(game.id);
+    return;
   }
-  try { await Promise.resolve(api.closeGame(game.id, { fully: true })); } catch { await closeRunning(game.id); }
+  if (result && typeof result === "object" && (result as { suspended?: boolean }).suspended) cancelWarpCover(game.id);
 }
 
 /** Suspend now (Now Playing's Suspend button). */
