@@ -314,12 +314,10 @@ async fn epic_exclusives(country: &str) -> Result<Vec<Item>, String> {
     let country = country_code(country);
     let mut found: Vec<Item> = Vec::new();
     // The well-known titles first: each search's best hit, when its name matches.
-    let known = stream::iter(EPIC_KNOWN.iter()).map(|title| {
-        let country = country.clone();
-        async move {
-            let answer = epic_query(json!({ "keywords": title, "country": country, "locale": "en-US", "count": 5 })).await?;
-            epic_items(&answer).into_iter().find(|item| normalise(&item.title) == normalise(title))
-        }
+    // Owned titles: a stream over borrowed ones makes the command's future not Send.
+    let known = stream::iter(EPIC_KNOWN.iter().map(|title| (title.to_string(), country.clone()))).map(|(title, country): (String, String)| async move {
+        let answer = epic_query(json!({ "keywords": title, "country": country, "locale": "en-US", "count": 5 })).await?;
+        epic_items(&answer).into_iter().find(|item| normalise(&item.title) == normalise(&title))
     }).buffered(3).collect::<Vec<_>>().await;
     found.extend(known.into_iter().flatten());
     let newest = epic_query(json!({ "country": country, "locale": "en-US", "sortBy": "releaseDate", "sortDir": "DESC", "count": 40 })).await;
