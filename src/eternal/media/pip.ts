@@ -48,7 +48,7 @@ export type PipState = {
   source?: string;
   /** 2.1.0: a series in Streaming has a next episode (the "next" command plays it now), and what it is. */
   hasNext?: boolean;
-  upNext?: { title: string; detail?: string }[];
+  upNext?: { title: string; detail?: string; art?: string }[];
 };
 export type PipCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 export type PipSize = "small" | "medium" | "large";
