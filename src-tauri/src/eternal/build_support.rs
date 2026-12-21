@@ -1,7 +1,23 @@
 // Included by build.rs in place of `tauri_build::build()`: the same build, plus the permissions of
 // Core's "eternal" plugin (src/eternal/mod.rs). Keep this command list in step with generate_handler! in mod.rs.
 tauri_build::try_build(
-    tauri_build::Attributes::new().plugin(
+    tauri_build::Attributes::new()
+        // Core 2.2.0: test executables never get Tauri's resource manifest (it's linked into the app's own exe only), so
+        // they stop at once on Windows with STATUS_ENTRYPOINT_NOT_FOUND (comctl32 v6 imports). For the CI test build
+        // only (CORE_TEST_MANIFEST set), the same manifest is embedded by the linker in every target instead.
+        .windows_attributes({
+            println!("cargo:rerun-if-env-changed=CORE_TEST_MANIFEST");
+            if std::env::var_os("CORE_TEST_MANIFEST").is_some() {
+                let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/eternal/test-common-controls.manifest");
+                println!("cargo:rerun-if-changed={}", manifest.display());
+                println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
+                println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", manifest.display());
+                tauri_build::WindowsAttributes::new_without_app_manifest()
+            } else {
+                tauri_build::WindowsAttributes::new()
+            }
+        })
+        .plugin(
         "eternal",
         tauri_build::InlinedPlugin::new()
             .commands(&[

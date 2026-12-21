@@ -141,6 +141,9 @@ jobs:
         timeout-minutes: 75
         env:
           CARGO_PROFILE_DEV_DEBUG: "0"
+          # build_support.rs: embed the Common Controls manifest in the test executables too (Tauri links it into the
+          # app's exe only, and a test exe without it stops with STATUS_ENTRYPOINT_NOT_FOUND).
+          CORE_TEST_MANIFEST: "1"
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Fail the check if a front-end test failed
