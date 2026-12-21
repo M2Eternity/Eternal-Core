@@ -104,6 +104,15 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      and closes with its opening rise played backwards. Music: a tile with no artwork is its title on a card tinted from
      the title, and a shelf (Speed dial too) shows only once it has something in it. Live TV: the guide steps out of
      sight while a channel plays; A on the banner brings it back.
+   - Control Center, 2.1.0 (2.0.0 tour, signed off 21 Dec, T20Widgets/T20Resume/T20Pip): one page style, Core's panel
+     (#131315, 1.5 rem corners, a 1.625 rem title, charcoal rows with no outlines) for every page and every widget's
+     extended view (src/eternal/controlCenter/xpanel.tsx, widgets21.css); every widget is one cell. Widget buttons are value
+     buttons: what's set, big, under what it is, small, and a press moves to the next choice ("Top right", "Shuffle off").
+     The game slot is Quick Resume while nothing runs (A focuses, A again resumes or plays the page's game, the right stick
+     turns games, suspended ones carry the moon mark) and Now Playing while a game runs (achievement progress with the tier
+     bar; Start opens the quick performance settings, the old Performance widget's). The Player keeps today's card with the
+     content as the focus: a bar between the times, the name under it, A pauses; a video's corner and size are plain values,
+     never a drawing. Close game says what it does (Suspends / Closes fully).
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

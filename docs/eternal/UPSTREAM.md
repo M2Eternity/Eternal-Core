@@ -566,3 +566,16 @@ Added in 2.0.0 (Stremio: next episode and preferred source, src/eternal/streams)
   `closePlayer` and the torrent screen's B stop it; the player's key adds the stream address (a second source of the
   same episode mounts a fresh player); its `nextEpisode` plays the next episode instead of opening its sources; the
   add-on pills follow `sortByPreference(...)`.
+Added in 2.1.0 (Control Center: one page style, Player, Quick Resume, Now Playing), each marked `Core 2.1.0`:
+
+- `src/widgetAvailability.ts`: `useCoreRetiredWidget()` (controlCenter/retired.ts) hides the Performance widget in Core
+  (its options live in Now Playing); Aster mode keeps it.
+- `src/components/QuickMenu.tsx`: the game slot's title through `coreActivityTitle(...)` (Quick Resume / Now Playing);
+  `useCoreCloseGame(closeTarget)` (controlCenter/closeGame.ts) gives the bottom row's Close game its label and its run
+  (suspends when Quick Resume may, else a notice and a full close).
+- `src/components/ControlCenterWidgets.tsx`: `<CoreSlotPreview>` round the activity card's preview, `<CorePlayerPage>`
+  round the Music page (Start: the Player's extended view), `extended` and `device` passed to `CoreGameSessionPage`.
+- `src/components/ControlCenterMusic.tsx`: `elapsed`/`duration` in the remote playback state and `useCorePlayer(...)`
+  appended at the end (the Player card's own face reads the same player).
+- `src/eternal/media/pipPlayer.ts` (Core's own file, build/2.1-media's): `watchDock` asks `pipDockSlot()` first and
+  `screenRect` takes the slot's window, so the video docks into the Player card over a game (the popup window).
