@@ -97,3 +97,6 @@ watchWhiteBox();
 // Core 2.1.0: Quick Resume follows Rust's suspended games and their notices (resume/api.ts; main window only).
 import { watchResume } from "./resume/api";
 watchResume();
+// Core 2.2.0: a Steam Controller in Steam's Desktop layout (keys and mouse) counts as the controller (devices/steamKeys.ts).
+import { watchSteamKeys } from "./devices/steamKeys";
+watchSteamKeys();

@@ -632,6 +632,11 @@ function fallbackGuide(dashboard: boolean) {
   }, 48);
 }
 const menuPairs = new Map<number, { single: Action; chord: boolean; since?: number; held?: boolean }>();
+/** Core 2.2.0: once View and Menu fire picture in picture on any pad, no View or Menu tap counts again, from any pad or
+ *  source, until every pad has let go of both for CHORD_SETTLE_MS. The per-pad pairs above are dropped when a pad's
+ *  index or source changes mid-chord (picture in picture moves the foreground), which leaked a lone View. */
+let chordLatch: { releasedAt: number | null } | null = null;
+const CHORD_SETTLE_MS = 250;
 const padInputs = new Map<number, { id: string; buttons: number; axes: number }>();
 
 function recordPadInput(pad: Gamepad, analog: boolean) {
@@ -744,6 +749,7 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
   let moving = false;
   const browserPads = inputWindow.navigator.getGamepads?.() ?? [];
   let latest: Gamepad | undefined;
+  let menuHeldAnywhere = false; // Core 2.2.0: View or Menu down on any pad, from either source
   const guidePressed = new Set<number>();
   let guidePadStillConnected = false;
   for (const pad of browserPads) {
@@ -757,6 +763,7 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
       pad.timestamp === latest.timestamp && pad.index === lastPad?.index)) {
       latest = pad;
     }
+    if (pad.mapping === "standard") menuHeldAnywhere ||= !!pad.buttons[8]?.pressed || !!pad.buttons[9]?.pressed || !!pad.buttons[17]?.pressed;
     if (pad.mapping === "standard" && "__TAURI_INTERNALS__" in window) {
       if (pad.buttons[16]?.pressed) guidePressed.add(pad.index);
       guidePadStillConnected ||= browserGuide?.lastPressed.has(pad.index) ?? false;
@@ -776,16 +783,18 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
     const playstation = corePadFamily(pad) === "playstation";
     const viewDown = touchpad || !playstation && !!pad.buttons[8]?.pressed, menuDown = !!pad.buttons[9]?.pressed;
     let pair = menuPairs.get(pad.index);
+    menuHeldAnywhere ||= viewDown || menuDown || !!pad.buttons[8]?.pressed;
     if (viewDown || menuDown) {
-      if (!pair) { pair = {single: viewDown ? "view" : "menu", chord: false, since: performance.now()}; menuPairs.set(pad.index, pair); }
+      // Core 2.2.0: a pair that starts while the chord's latch holds is part of that chord, never a tap.
+      if (!pair) { pair = {single: viewDown ? "view" : "menu", chord: !!chordLatch, since: performance.now()}; menuPairs.set(pad.index, pair); }
       // Andrea, 14 Dec: View and Menu together are no longer Home; the two pressed together do nothing.
       // Core 1.4.0: the two together are picture in picture (src/eternal/media/pipPlayer.ts).
-      if (viewDown && menuDown && !pair.chord) { pair.chord = true; corePipChord(); }
+      if (viewDown && menuDown && !pair.chord) { pair.chord = true; chordLatch = { releasedAt: null }; corePipChord(); }
       // Core 2.0.0: View held alone opens Settings, once; letting go then does nothing more.
       if (viewDown && !menuDown && !pair.chord && !pair.held && pair.single === "view" && coreViewHold
         && performance.now() - (pair.since ?? performance.now()) >= CORE_VIEW_HOLD_MS) { pair.held = true; markActivity(); setDevice("pad"); coreViewHold(); }
     } else if (pair) {
-      if (!pair.chord && !pair.held) {
+      if (!pair.chord && !pair.held && !chordLatch) {
         // Only a unique native View release identifies its SDL instance. Browser slots are unrelated.
         if (pair.single === "view") viewPadId = !out.has("view") && pad.index < -1 ? -pad.index - 1 : undefined;
         out.add(pair.single);
@@ -824,6 +833,12 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
     }
   }
   for (const index of menuPairs.keys()) if (!connected.has(index)) menuPairs.delete(index);
+  if (chordLatch) { // Core 2.2.0: the latch lets go once every pad has released View and Menu for a moment
+    const now = performance.now();
+    if (menuHeldAnywhere) chordLatch.releasedAt = null;
+    else if (chordLatch.releasedAt === null) chordLatch.releasedAt = now;
+    else if (now - chordLatch.releasedAt >= CHORD_SETTLE_MS) chordLatch = null;
+  }
   coreCaptureButton(captureDown); // Core 1.4.0: SDL's pads are read in Rust
 
   // A short stick gesture may never cross the digital navigation threshold.
@@ -1082,6 +1097,18 @@ function replayBack() {
 }
 
 let lastPadPress = -Infinity;
+// Core 2.2.0: Steam's Desktop layout types keys and moves the mouse for a Steam Controller; while one is connected
+// those count as the controller, with its prompts (src/eternal/devices/steamKeys.ts).
+type CoreSteamKeys = { seen: (e: KeyboardEvent) => void; key: (e: KeyboardEvent, typing: boolean) => boolean; pointer: () => boolean };
+let coreSteamKeys: CoreSteamKeys | null = null;
+export function setCoreSteamKeys(hooks: CoreSteamKeys | null) { coreSteamKeys = hooks; }
+const STEAM_DESKTOP_CLAIM: PadClaim = { key: "core:steam-desktop", profile: { family: "xbox", model: "core-steam-controller", home: "generic" } };
+function coreSteamPadPress() {
+  const now = performance.now();
+  lastPadPress = Math.max(lastPadPress, now);
+  updatePadOwnership(claimPad(padOwnership, STEAM_DESKTOP_CLAIM, now));
+  setDevice("pad");
+}
 /** A key that arrives while a pad button is down, or right after a press, comes from the pad. */
 function padSendsKeys() {
   return performance.now() - lastPadPress < PAD_HANDOFF_MS;
@@ -1098,6 +1125,7 @@ function onKey(e: KeyboardEvent) {
   }
   const target = e.target as HTMLElement | null;
   const typing = (target?.tagName === "INPUT" && target.getAttribute("type") !== "range" && !target.hasAttribute("data-aster-navigation")) || target?.tagName === "TEXTAREA";
+  coreSteamKeys?.seen(e); // Core 2.2.0
   if (e.isComposing || e.keyCode === 229) return;
   if (textEntryActive() && (e.key === "F1" || e.key === "Tab" || e.key === "F2")) {
     if (e.key === "F2" || textEntryBlocksHome()) {
@@ -1124,7 +1152,8 @@ function onKey(e: KeyboardEvent) {
   // The mouse stays the active device: hints and focus rings must not jump to the keyboard.
   // Nor does a pad that sends keys of its own (Steam Input's desktop layout, Windows
   // controller mappings): the hints keep showing the pad's buttons.
-  if (!pointerBack && !e.repeat && !padSendsKeys()) {
+  if (!pointerBack && !e.repeat && coreSteamKeys?.key(e, typing)) coreSteamPadPress(); // Core 2.2.0: Steam Controller
+  else if (!pointerBack && !e.repeat && !padSendsKeys()) {
     lastKeyboardOrPointerAt = performance.now();
     setDevice("keys");
   }
@@ -1219,10 +1248,11 @@ function installMouseIdle(window: Window, signal: AbortSignal) {
     }
     // A held navigation button must be released before it can reclaim focus from the mouse.
     for (const press of held.values()) press.pointerInterrupted = true;
-    lastKeyboardOrPointerAt = performance.now();
+    const steamPad = !!coreSteamKeys?.pointer(); // Core 2.2.0: a Steam Controller's trackpad keeps its prompts
+    if (!steamPad) lastKeyboardOrPointerAt = performance.now();
     frame.removeAttribute("data-pad-cursor");
     frame.setAttribute("data-pointer-navigation", "");
-    showDevice("keys");
+    if (!steamPad) showDevice("keys");
     if (window === globalThis.window && event.type === "pointerdown" && (event.button === 0 || event.button === 2)) {
       showPointerRipple(event.clientX, event.clientY, event.button === 2);
     }
