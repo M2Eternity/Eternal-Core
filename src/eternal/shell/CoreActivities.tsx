@@ -26,6 +26,7 @@ import { HoldRing, usePressHold, type HoldState } from "../hold";
 import { coreNoticeAction } from "../storefront/afterBuy";
 import { EntryContent, GROUP_LABEL, groupOf, importantNotice, markNoticesSeen, noticesSeenUntil, rowLabel, Section, updateNotice, useActivityModel,
   type Entry } from "../activities/model";
+import { pressSteamRow, steamRowAction } from "../activities/model"; // 2.1.0: Start now on a queued Steam download
 import { useActivitiesPage } from "../activities/open";
 import { CanonCountdownRow } from "../motion/canon";
 import { useCoreShell } from "../controls/state";
@@ -214,6 +215,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   useInput((action, repeat, phase, origin, key) => {
     if (confirmation) return false;
     if (action === "x") return hold.handle(repeat, phase, origin, key);
+    if (action === "y" && selected?.kind === "activity" && steamRowAction(selected.row) === "start") { if (!repeat) pressSteamRow(selected.row); return "silent"; } // 2.1.0: Start now
     if (action === "y") return model.actionable.length || selected?.kind === "update" ? holdY.handle(repeat, phase, origin, key) : "silent";
     if (!repeat && (action === "r3" || action === "b" || action === "view")) { close(); return "silent"; }
     if (action === "up" || action === "down") {
@@ -231,7 +233,8 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   else if (selected?.kind === "notice" && coreNoticeAction(selected.notice)) hints.push(["a", coreNoticeAction(selected.notice)!]);
   else if (selectedActivity || (selected?.kind === "update" && gameById(selected.game.id))
     || (selected?.kind === "notice" && model.opensNotice(selected.notice))) hints.push(["a", "Open"]);
-  if (model.actionable.length || done === "y") {
+  if (selected?.kind === "activity" && steamRowAction(selected.row) === "start") hints.push(["y", "Start now"]); // 2.1.0
+  else if (model.actionable.length || done === "y") {
     hints.push(["y", done === "y" ? "Updating all" : holdY.holding ? "Hold to update all" : "Update"]);
   }
   if (canCancel && !hold.holding && done !== "x") hints.push(["x", "Cancel activity"]);

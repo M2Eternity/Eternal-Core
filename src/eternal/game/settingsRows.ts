@@ -34,7 +34,7 @@ export function syncBoxArtRegion() {
 export function gameEmulationRows(): Row[] {
   return [
     { kind: "group", label: t("Box art") },
-    { kind: "button", id: "core-boxart-style", label: t("Box art"), detail: t("Clean art needs your SteamGridDB key (Settings › Artwork). Without it, Core crops the box scan."),
+    { kind: "button", id: "core-boxart-style", label: t("Box art"), detail: t("Clean art needs your SteamGridDB key (Settings › Artwork). Without it, each game shows its whole box, with its own banner."),
       run: () => {}, choices: { selected: gamePref("boxArtStyle"), options: STYLES.map(([id, label]) => ({ id, label: t(label) })),
         choose: (value) => save({ boxArtStyle: value === "scan" ? "scan" : "clean" }) } },
     { kind: "button", id: "core-boxart-region", label: t("Box art region"), detail: t("One region for every box. New covers arrive with the next library scan."),

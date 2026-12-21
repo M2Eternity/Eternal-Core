@@ -566,3 +566,9 @@ Added in 2.0.0 (Stremio: next episode and preferred source, src/eternal/streams)
   `closePlayer` and the torrent screen's B stop it; the player's key adds the stream address (a second source of the
   same episode mounts a fresh player); its `nextEpisode` plays the next episode instead of opening its sources; the
   add-on pills follow `sortByPreference(...)`.
+Added in 2.1.0 (Library downloads, tabs and Emulation art), each marked `Core 2.1.0`:
+
+- `src/views/Details.tsx`: `coreSteamRowPress(game)` first in the download bar's `run` (Start now on a Steam download
+  queued behind others, Retry after Steam didn't answer; src/eternal/devices/steamInstall.ts), and its import.
+- `src/gameInfo.ts`: `coreDetails(id) ?? api.getDetails(...)` in `fetchGameInfo` (a RomM server game's page from the
+  catalog kept on this PC; src/eternal/game/detailsHook.ts), and its import.

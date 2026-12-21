@@ -1,3 +1,4 @@
+import { coreSteamRowPress } from "../eternal/devices/steamInstall"; // Core 2.1.0
 import { CoreAchievementsStat, TimeToBeatDetails, TimeToBeatStat, coreGameActions, timeToBeat, useHltb } from "../eternal/game/gamePage"; // Core: the game page (src/eternal/game)
 import { useCompletedOn } from "../eternal/game/complete";
 import { CoreGameTiles, coreFiveTiles, useFiveTiles } from "../eternal/game/GameTiles"; // Core 2.0.0: five tiles on every game
@@ -264,6 +265,7 @@ function actionsFor(game: Game, running: boolean, install: InstallProgress | und
     const bar: Action = { id: "play", label: installLabel(install), primary: true, progress: install.total > 0 || (game.managedInstall && install.percent > 0) ? install.percent : undefined,
       // A download of Aster's own that a crash or a closed Aster interrupted goes on where it was.
       icon: DOWNLOAD, run: () => {
+        if (coreSteamRowPress(game)) return; // Core 2.1.0: Start now / Retry on a Steam download (src/eternal/devices/steamInstall.ts)
         if (canStopLauncherWait(game, install)) askCancel(game);
         else if (install.state === "paused" && game.managedInstall) void startInstall(game, true);
       } };

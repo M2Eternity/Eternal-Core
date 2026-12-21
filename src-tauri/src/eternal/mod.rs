@@ -669,6 +669,14 @@ async fn catalog_art(items: Vec<(String, u64)>) -> Result<Vec<boxart::CatalogArt
     boxart::catalog_art(items).await
 }
 
+/// Core 2.1.0: a catalog game's page facts from the catalog kept on this PC (a RomM server game's page before it's
+/// installed; eternal/boxart.rs).
+#[tauri::command]
+async fn catalog_details(console: String, id: u64) -> Option<boxart::CatalogDetails> {
+    if id == 0 || console.len() > 24 { return None; }
+    boxart::catalog_details(&console, id).await
+}
+
 /// Save before close: a save state from the running emulator, before Core closes it.
 #[tauri::command]
 async fn emulator_save_state(app: AppHandle) -> emu_save::Saved {
@@ -991,7 +999,7 @@ pub fn init() -> TauriPlugin<Wry> {
             forge::forge_overview, forge::forge_tile, forge::forge_game, forge::forge_set_enabled, forge::forge_order, forge::forge_plugins, forge::forge_swap, forge::forge_profile, forge::forge_next_profile, forge::forge_remove, forge::forge_browse, forge::forge_install, forge::forge_install_framework, forge::forge_jobs, forge::forge_job_cancel, forge::forge_jobs_clear, forge::forge_fomod_finish, forge::forge_nexus_open, forge::forge_nexus_status, forge::forge_requirements, forge::forge_check_updates, forge::forge_update, forge::forge_saves, forge::forge_save_now, forge::forge_save_restore, forge::forge_before_play, forge::forge_session, forge::forge_last_good, forge::forge_offline_launch, forge::forge_storage, forge::forge_free, forge::forge_phone_start, forge::forge_phone_status, forge::forge_phone_stop, forge::forge_legacy, forge::forge_legacy_import, forge::forge_legacy_skip, forge::forge_rom_choice,
             control::control_state, control::control_live, control::control_profiles, control::control_profile, control::control_profile_save,
             control::control_profile_new, control::control_game_profile, control::control_profile_choose, control::control_game, control::control_show_all,
-            steam_install_begin, boxart_banners, catalog_art,
+            steam_install_begin, boxart_banners, catalog_art, catalog_details,
             pip_glide, pip_duck,
             ytm_page::ytm_speed_dial, ytm_page::ytm_podcasts, ytm_page::ytm_podcast_show, ytm_page::ytm_station,
             warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open])

@@ -15,7 +15,9 @@ import { clearNotificationHistory, noticeCategoryText, noticeText, removeNotific
 import { sound } from "../../sound";
 import { gameById, openGameDetails, startSteamUpdates, startStoreUpdate, toast, useStore } from "../../store";
 import { useStoreUpdates, type StoreUpdate } from "../../storeUpdates";
-import { SOURCE_NAME, speedText } from "../../util";
+import { SOURCE_NAME, speedText, timeLeft } from "../../util";
+import { coreSteamRowPress } from "../devices/steamInstall";
+import { steamPhase, steamRowPress } from "../devices/steamPhase";
 import { agoText, collapseNotices, coreKeptNotice } from "../shell/notices";
 import { runCoreNotice } from "../storefront/afterBuy";
 import { openHealthPage } from "../system/health";
@@ -80,20 +82,43 @@ export function filterOf(entry: Entry): Exclude<Filter, "all"> {
   return "notices";
 }
 
+/** 2.1.0 (board T20Library): a download under way reads "42% · 12.3 MB/s · 8 min left", as on the tile. */
+function transferLine(row: ActivityRow, update: boolean): string | undefined {
+  if (row.kind !== "install" || row.state !== "running" || update || row.progress?.unit !== "bytes" || !row.speed) return undefined;
+  const { done, total } = row.progress;
+  if (total <= 0 || done >= total) return undefined;
+  return [`${Math.round(100 * done / total)}%`, speedText(row.speed), timeLeft((total - done) / row.speed)].join(" · ");
+}
+
+/** The Steam row Core started that waits on a press of its own (Start now, Retry), or undefined. */
+export function steamRowAction(row: ActivityRow | undefined): "start" | "retry" | undefined {
+  return row?.kind === "install" && row.gameId ? steamRowPress(row.gameId) : undefined;
+}
+
+/** Y on a Steam download queued behind others: Steam starts it now. A on one Steam didn't answer: tries again. */
+export function pressSteamRow(row: ActivityRow): boolean {
+  if (!row.gameId) return false;
+  const game = gameById(row.gameId);
+  return coreSteamRowPress(game ?? { id: row.gameId, name: row.title });
+}
+
 export function PinnedRow({ row }: { row: ActivityRow }) {
+  const update = useStore((state) => !!(row.gameId && state.installs[row.gameId]?.update));
+  const line = transferLine(row, update);
+  const coreSteam = row.kind === "install" && !!row.gameId && !!steamPhase(row.gameId);
   return <>
     <ActivityArt item={row} />
     <span className="activity-row-information">
       <span className="activity-row-heading"><ActivityTitle title={row.title} />
         <span className="activity-speed core-activity-pinned">
           {row.progress ? `${Math.round(100 * row.progress.done / Math.max(1, row.progress.total))}%`
-            : row.speed ? speedText(row.speed) : row.state === "queued" ? t("Next") : null}
+            : row.speed ? speedText(row.speed) : row.state === "queued" && !coreSteam ? t("Next") : null}
         </span>
       </span>
       {row.download ? <span className="activity-row-heading activity-row-detail">
         <ActivityTitle title={row.download.title} />
         {!!row.download.speed && <span className="activity-speed">{speedText(row.download.speed)}</span>}
-      </span> : <span className="activity-row-detail">{row.secondary ?? t(stateLabels[row.state])}{row.speed ? ` · ${speedText(row.speed)}` : ""}</span>}
+      </span> : <span className="activity-row-detail">{line ?? <>{row.secondary ?? t(stateLabels[row.state])}{row.speed ? ` · ${speedText(row.speed)}` : ""}</>}</span>}
       {row.state === "queued" && !row.progress
         ? <span className="activity-no-progress" aria-hidden="true" />
         : <AsterProgress label={row.title} value={row.progress?.done} total={row.progress?.total} />}
@@ -194,6 +219,8 @@ export function useActivityModel(active: boolean, close: () => void) {
     }
     if (entry.row.kind === "install" && entry.row.state === "queued" && entry.id.startsWith("install:") && updating.has(entry.row.gameId)) return "silent" as const;
     if (entry.row.resume) { entry.row.resume(); return "silent" as const; }
+    // 2.1.0: A on a Steam row Steam didn't answer tries again (Start now is Y).
+    if (steamRowAction(entry.row) === "retry" && pressSteamRow(entry.row)) return "silent" as const;
     close();
     entry.row.open();
   };

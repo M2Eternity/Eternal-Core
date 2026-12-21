@@ -88,3 +88,6 @@ import { watchHomeDoublePress } from "./controls/home";
 import { watchNoticePreferences } from "./activities/backup";
 watchHomeDoublePress();
 watchNoticePreferences();
+// Core 2.1.0, Emulation: every game's page put together ahead of time, installed or not (emulation/prescrape.ts).
+import { watchPrescrape } from "./emulation/prescrape";
+watchPrescrape();
