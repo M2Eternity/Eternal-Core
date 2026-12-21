@@ -104,6 +104,12 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      and closes with its opening rise played backwards. Music: a tile with no artwork is its title on a card tinted from
      the title, and a shelf (Speed dial too) shows only once it has something in it. Live TV: the guide steps out of
      sight while a channel plays; A on the banner brings it back.
+   - Picture in picture and recording, 2.1.0 (2.0.0 tour, T20Pip/T20Media, signed off 21 Dec): no Windows border and no
+     title on the video; it docks onto the Player card in games too and stays on top of everything; View + Menu again
+     grows it to 85% of the screen's height with its controls (seek bar with times, title, back 10, Play/Pause in the
+     accent with the white line, forward 10, volume, corner, close), and B or View + Menu shrinks it; a Stremio series
+     counts down to the next episode in a small card inside the video. Recording: one smoked-glass chip at the top right,
+     REC and its timer with "Press to stop", then "Saving…", then the saved clip with its picture and length.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

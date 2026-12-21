@@ -927,6 +927,17 @@ fn pip_duck(on: bool, dirs: Vec<String>) { pip::duck(on, dirs); }
 #[tauri::command]
 fn pip_close(app: AppHandle, front: bool) { pip::close(&app, front); }
 
+/// 2.1.0: onto the Player card's slot, given in its page's CSS pixels (`label`: "main" or the Control Center's window).
+#[tauri::command]
+fn pip_dock(app: AppHandle, label: String, rect: pip::CssRect, view: pip::CssSize, ms: u32) -> Result<(), String> {
+    if label != "main" && label != "control-center" { return Err("Not a Core window".into()); }
+    pip::dock(&app, &label, rect, view, ms)
+}
+
+/// 2.1.0: the big view (about 85% of the screen's height), or its end.
+#[tauri::command]
+fn pip_big(app: AppHandle, on: bool, aspect: Option<f64>, ms: Option<u32>) -> Result<(), String> { pip::set_big(&app, on, aspect, ms.unwrap_or(0)) }
+
 /// Hold Y in Search: Windows listens until `voice_stop`.
 #[tauri::command]
 async fn voice_start(app: AppHandle) -> Result<(), String> {
@@ -994,7 +1005,8 @@ pub fn init() -> TauriPlugin<Wry> {
             steam_install_begin, boxart_banners, catalog_art,
             pip_glide, pip_duck,
             ytm_page::ytm_speed_dial, ytm_page::ytm_podcasts, ytm_page::ytm_podcast_show, ytm_page::ytm_station,
-            warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open])
+            warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open,
+            pip_dock, pip_big])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

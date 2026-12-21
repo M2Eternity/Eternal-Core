@@ -566,3 +566,11 @@ Added in 2.0.0 (Stremio: next episode and preferred source, src/eternal/streams)
   `closePlayer` and the torrent screen's B stop it; the player's key adds the stream address (a second source of the
   same episode mounts a fresh player); its `nextEpisode` plays the next episode instead of opening its sources; the
   add-on pills follow `sortByPreference(...)`.
+Added in 2.1.0 (picture in picture and recording, build/2.1-media), each marked `Core 2.1.0`:
+
+- `src-tauri/src/guide.rs`: the `pip::pad(...)` call in the controller loop takes a second argument, a closure that folds
+  every pad's SDL buttons into one bit set (read only while picture in picture's big view is up over a game).
+- `src-tauri/src/launch_curtain.rs`: `Layer::show` and `Layer::keep_above` call `crate::eternal::pip::reassert()` right
+  after raising the curtain, so the picture-in-picture window stays above Warp.
+- `src/controlCenterWindow.ts`: `controlCenterChild()`, the Control Center's own window while it is open over a game
+  (picture in picture docks onto its Player card, src/eternal/media/pipPlayer.ts).
