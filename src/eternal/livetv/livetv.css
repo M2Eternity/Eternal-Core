@@ -157,3 +157,6 @@
 @media (prefers-reduced-motion: reduce) { .core-sports-tile { transition: none; } .core-sports-tile.is-focused { transform: none; } }
 
 .core-livetv-missing { flex: none; color: var(--ink-2); font-size: clamp(12px, .95rem, 17px); font-weight: 600; }
+
+/* 2.0.0: nothing of the guide draws over a playing channel (the native player sits under the page). */
+.core-livetv[data-watching] > :is(.filter-rail, .core-livetv-missing, .core-livetv-preview, .core-livetv-guide, .core-sports) { visibility: hidden; }

@@ -1,6 +1,6 @@
 // Shared pieces of the Music tab (Core 1.4.0): focus keys, tiles, rows and shelves.
 // Every focusable thing carries data-cm="<key>"; CoreMusic.tsx moves between them with the D-pad and A clicks.
-import { createContext, useContext, type MouseEvent, type ReactNode } from "react";
+import { createContext, useContext, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { AsterIcon } from "../../components/AsterIcon";
 import { Img } from "../../components/Img";
 import { musicTimeLabel } from "../../musicPlayer";
@@ -24,9 +24,19 @@ export function useFocusProps(key: string, className = "") {
 // Core 2.0.0 (tour 1.4.0): no PC / UP / YT badges; one library is one library. `source` stays on items for
 // playback, never shown.
 
-export function Art({ src, round = false, icon = "music", className = "" }: { src?: string | null; round?: boolean; icon?: string; className?: string }) {
-  return <span className={`cm-art${round ? " is-round" : ""} ${className}`} aria-hidden="true">
-    <AsterIcon name={icon} />
+/** 2.0.0: a tile with no artwork (or art that won't load) is its title on a tinted card, never an empty grey square. */
+const TINTS = ["#E0314A", "#3FD0E0", "#9a74e8", "#e78943", "#329d71", "#4c85f2", "#d773ab"];
+function tintOf(text: string) {
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) | 0;
+  return TINTS[Math.abs(hash) % TINTS.length];
+}
+
+export function Art({ src, round = false, icon = "music", className = "", title }: { src?: string | null; round?: boolean; icon?: string; className?: string; title?: string }) {
+  const named = !!title?.trim();
+  return <span className={`cm-art${round ? " is-round" : ""}${named ? " has-title" : ""} ${className}`} aria-hidden="true"
+    style={named ? { "--cm-tint": tintOf(title!) } as CSSProperties : undefined}>
+    {named ? <span className="cm-art-title">{title}</span> : <AsterIcon name={icon} />}
     {src && <Img srcs={[src]} lazy />}
   </span>;
 }
@@ -40,7 +50,7 @@ export function Tile({ id, title, subtitle, art, tag, round, onPress, width, pin
   if (pin) pins.set(id, pin);
   return <button type="button" {...props} style={width ? { width } : undefined} onClick={onPress} aria-label={[title, subtitle].filter(Boolean).join(", ")}>
     <span className="cm-tile-frame">
-      <Art src={art} round={round} icon={round ? "artist" : "music"} />
+      <Art src={art} round={round} icon={round ? "artist" : "music"} title={title} />
       {tag && <span className="cm-tile-tag">{tag}</span>}
       <span className="cm-focus-line" aria-hidden="true" />
     </span>

@@ -26,7 +26,8 @@ import { carryPickedRommArt, onPickedRommArt, pickedRommArt } from "../game/romm
 
 export type ServerGame = {
   id: number; platformId: number; console: string; name: string; fileName: string; size: number | null;
-  covers: string[]; year: string | null; summary: string | null; downloaded: boolean;
+  covers: string[]; /** 2.0.0: IGDB's screenshots RomM lists (romm.rs), the page's background until the catalog has one. */
+  backgrounds?: string[]; year: string | null; summary: string | null; downloaded: boolean;
 };
 type Install = { id: number; console: string; state: "queued" | "downloading" | "done" | "error" | "canceled";
   received: number; total: number | null; error: string | null; file: string | null };
@@ -61,7 +62,7 @@ function tileOf(game: ServerGame): Game {
   const { hero, logo } = knownExtraArt(game.console, game.name);
   return {
     id: PREFIX + game.id, source: "custom", sourceId: "romm-" + game.id, name: game.name,
-    art: { cover: covers, squareCover: covers, hero, logo, icon: [] },
+    art: { cover: covers, squareCover: covers, hero: hero.length ? hero : game.backgrounds ?? [], logo, icon: [] },
     playtimeMinutes: 0, favorite: false, hidden: false, installed: false, sizeBytes: game.size,
     emulationPlatform: game.console, releaseDate: game.year,
   };

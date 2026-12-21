@@ -115,7 +115,7 @@ const SETTINGS: [label: string, category: SettingsCategory, row?: string, words?
   ["Windows Game Bar settings", "gaming", "windows-game-bar"], ["Accounts", "accounts", undefined, "sign in steam xbox epic"],
   ["IsThereAnyDeal", "accounts", "core-itad", "prices key"], ["gg.deals", "accounts", "core-ggdeals", "prices key"],
   ["Core updates", "system", "aster-update", "update version"], ["Windows Update", "system", "windows-update"],
-  ["Artwork and themes", "artwork", undefined, "covers steamgriddb box art warp launch curtain soundbite"], ["Game themes", "gameThemes", undefined, "music themes"],
+  ["Customization", "artwork", undefined, "artwork themes customize covers steamgriddb box art warp launch curtain soundbite"], ["Game themes", "gameThemes", undefined, "music themes"],
 ];
 
 export function settings(query: string): Found[] {

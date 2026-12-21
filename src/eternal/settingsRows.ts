@@ -123,17 +123,17 @@ function liveTvRows(setFlow: (flow: string) => void): CoreRow[] {
 /** Core 1.4.0: the categories Settings shows. Core has Streaming and no Gaming Mode (its rows moved, see
  *  streaming/settingsRows.ts); Aster mode keeps Aster's list. */
 export function coreCategories<C extends readonly [string, ...unknown[]]>(categories: readonly C[], core: boolean): C[] {
-  // 2.0.0 (the 1.4.0 tour): Artwork, Game themes and the launch screens are one category in Core, "Artwork and themes".
+  // 2.0.0 (the 1.4.0 tour): Artwork, Game themes and the launch screens are one category in Core, "Customization".
   return categories.filter(([id]) => core ? id !== "gaming" && id !== "gameThemes" : id !== "streaming")
-    .map((entry) => core && entry[0] === "artwork" ? [entry[0], "Artwork and themes", ...entry.slice(2)] as unknown as C : entry);
+    .map((entry) => core && entry[0] === "artwork" ? [entry[0], "Customization", ...entry.slice(2)] as unknown as C : entry);
 }
 
-/** 2.0.0: a route to a category Core folds into another (Game themes into Artwork and themes). */
+/** 2.0.0: a route to a category Core folds into another (Game themes into Customization). */
 export function coreCategoryRoute<T extends string>(category: T): T {
   return coreMarksOn() && category === "gameThemes" ? "artwork" as T : category;
 }
 
-/** 2.0.0: Artwork and themes, in Core: Aster's Artwork rows, then Game themes, then the launch (Warp, the launch sound's
+/** 2.0.0: Customization, in Core: Aster's Artwork rows, then Game themes, then the launch (Warp, the launch sound's
  *  volume lives with the themes, closing launchers) and box art for emulated games. Each row leaves its old home. */
 function artworkAndThemes<R extends AnyRow>(artwork: R[], themes: R[]): R[] {
   const group = (label: string) => ({ kind: "group", label } as unknown as R);
@@ -197,7 +197,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
 
   out = withMotionRows(category, out, setFlow); // 1.4.0: screensaver, Warp, Canon Events, LG TV, sleep, launchers (motion/settingsRows.ts)
   if (category === "emulation") out = [...out, ...(gameEmulationRows() as unknown as R[])]; // 1.4.0: box art, save before closing
-  // 2.0.0: Artwork and themes gathers its rows from Game themes, General (Warp), Gaming Mode (launchers) and Emulation (box art).
+  // 2.0.0: Customization gathers its rows from Game themes, General (Warp), Gaming Mode (launchers) and Emulation (box art).
   if (coreMarksOn()) {
     if (category === "artwork" && all) out = artworkAndThemes(out, all.gameThemes ?? []);
     if (category === "appearance") out = out.filter((row) => row.id !== "core-warp");

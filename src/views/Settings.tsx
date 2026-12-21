@@ -441,7 +441,7 @@ export function Settings({ active }: { active: boolean }) {
   useEffect(() => void Object.assign(WHERE, { category, zone, rowId }), [category, zone, rowId]);
   useEffect(() => {
     if (!active || !route) return;
-    setCategory(coreCategoryRoute(route.category)); // Core 2.0.0: Game themes lives in Artwork and themes
+    setCategory(coreCategoryRoute(route.category)); // Core 2.0.0: Game themes lives in Customization
     setZone(route.rowId || route.category === "accounts" ? "rows" : "categories");
     setSearchQuery(null);
     setRowId(route.rowId ?? null);

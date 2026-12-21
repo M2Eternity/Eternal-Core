@@ -3,14 +3,13 @@
 // orb wears a snow cap, a countdown sits on Home ("Christmas in 5 days · New Year in 11") and Holiday picks from
 // the library wait one press down from the shelf. What it never changes: black stays black, crimson stays Core's
 // colour, nothing moves and focus looks the same; everything rests while a game or video is in front.
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
 import { create } from "zustand";
 import { t } from "../../i18n";
 import { Layer, useInput } from "../../input";
 import { isGame, openGameDetails, openGameMenu, useStore } from "../../store";
 import type { Game } from "../../types";
 import { Img } from "../../components/Img";
-import { Glyph } from "../../components/Glyph";
 import { steamWishlist } from "../coreApi";
 import { eternalSettings, useEternal } from "../settings";
 import { isSteamUtility } from "../utilities";
@@ -198,9 +197,20 @@ export function CanonCountdownRow() {
 }
 
 function HomePicks({ picks, open, index, reduced }: { picks: { game: Game; reason: string }[]; open: boolean; index: number; reduced: boolean }) {
+  // 2.0.0 (Vonn's notes): no button prompts in the row, and closing plays the opening rise in reverse rather than cutting.
+  const [shown, setShown] = useState(open);
+  const [closing, setClosing] = useState(false);
+  useLayoutEffect(() => {
+    if (open) { setShown(true); setClosing(false); }
+    else if (shown) setClosing(true);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const visible = open || shown;
   return <>
-    {picks.length > 0 && !open && <div className="core-canon-peek" aria-hidden="true"><SnowflakeIcon />{t("Holiday picks")}<span className="core-canon-peek-arrow">▾</span></div>}
-    {open && <section className="core-canon-picks" data-reduced={reduced || undefined} aria-label={t("Holiday picks")}>
+    {picks.length > 0 && !visible && <div className="core-canon-peek" aria-hidden="true"><SnowflakeIcon />{t("Holiday picks")}<span className="core-canon-peek-arrow">▾</span></div>}
+    {visible && <section className={`core-canon-picks${closing && !open ? " is-closing" : ""}`} data-reduced={reduced || undefined} aria-label={t("Holiday picks")}
+      inert={!open} onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget && closing && !open) { setShown(false); setClosing(false); }
+      }}>
       <header className="core-canon-picks-head"><SnowflakeIcon /><h2>{t("Holiday picks")}</h2><span>{t("From your library")}</span></header>
       <div className="core-canon-picks-row">
         {picks.map((pick, position) => <button key={pick.game.id} type="button" className={`core-canon-pick${position === index ? " is-focused" : ""}`}
@@ -211,7 +221,6 @@ function HomePicks({ picks, open, index, reduced }: { picks: { game: Game; reaso
           <span className="core-canon-pick-why">{pick.reason}</span>
         </button>)}
       </div>
-      <footer className="core-canon-picks-hints"><span><Glyph b="a" />{t("Open")}</span><span><Glyph b="b" />{t("Back")}</span></footer>
     </section>}
   </>;
 }

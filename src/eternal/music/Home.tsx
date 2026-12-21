@@ -47,11 +47,11 @@ export function MusicHome({ active, linked, signIn }: { active: boolean; linked:
 
     {!linked && <SignInRow onPress={signIn} />}
 
-    <Shelf title={t("Speed dial")} note={pinned ? undefined : t("Pin anything with X")}>
+    {/* 2.0.0 (Vonn's tour photo): no empty grey squares; the shelf shows once it has something in it. */}
+    {speedDial.length > 0 && <Shelf title={t("Speed dial")} note={pinned ? undefined : t("Pin anything with X")}>
       {speedDial.map((pin) => <Tile key={pin.id} id={`dial:${pin.id}`} title={pin.title} subtitle={pin.subtitle ?? speedDialKind(pin)} art={pin.art}
         tag={speedDialKind(pin)} round={pin.kind === "artist"} onPress={() => void playSpeedDial(pin)} pin={refOfPin(pin)} />)}
-      {speedDial.length < 6 && <EmptyDial count={6 - speedDial.length} />}
-    </Shelf>
+    </Shelf>}
 
     {listening.length > 0 && <Section title={t("Continue listening")} note={t("Podcasts · picks up where you stopped")}>
       <div className="cm-continue">
@@ -79,11 +79,6 @@ export function MusicHome({ active, linked, signIn }: { active: boolean; linked:
 
     <CastCard />
   </div>;
-}
-
-function EmptyDial({ count }: { count: number }) {
-  return <>{Array.from({ length: count }, (_, index) => <span key={index} className="cm-tile cm-tile-empty" aria-hidden="true">
-    <span className="cm-tile-frame" /></span>)}</>;
 }
 
 function ContinueCard({ id, show, title, art, pct, left, onPress }: { id: string; show: string; title: string; art?: string | null; pct: number; left: string; onPress: () => void }) {

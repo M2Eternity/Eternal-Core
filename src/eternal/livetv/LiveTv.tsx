@@ -182,7 +182,9 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
   const tabs = <FilterRibbon items={[{ id: "sports" as const, label: t("Sports") }, { id: "guide" as const, label: t("Guide") }]} value={tab}
     label={t("Live TV")} onSelect={setTab} buttons={["lt", "rt"]} showAll />;
   const missing = (status.providerErrors ?? []).map((entry) => providerName(entry.provider));
-  return <div className="core-livetv" data-tabbed="">
+  // 2.0.0 (Vonn's tour photo: the guide drawn over the playing stream): while a channel plays, the guide and Sports step
+  // out of sight (kept, so B comes back to the same place); A on the banner brings the guide back on demand.
+  return <div className="core-livetv" data-tabbed="" data-watching={watching || undefined}>
     {tabs}
     {missing.length > 0 && <div className="core-livetv-missing">{missing.length === 1
       ? t("{name}'s list didn't answer; its channels are missing for now.", { name: missing[0] })

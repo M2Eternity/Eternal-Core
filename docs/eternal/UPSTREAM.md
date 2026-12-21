@@ -503,7 +503,7 @@ Added in 2.0.0 (shell: one controller scheme, Activities from the header, notice
 - `src/views/Library.tsx`: X is game options and Menu opens Sort and filter (X is options everywhere).
 - `src/store.ts`: `openGameDetails` sends a `core-dl:` tile (a My sources download) to the Activities page.
 - `src/views/Settings.tsx`: `coreCategoryRoute(route.category)` and the shown category's label for the title
-  (Artwork and themes).
+  (Customization).
 - `src/components/FilterRibbon.tsx`: `data-core-icon` on a tab that has an icon (tabs as icons, shell/shell.css).
 - `src/components/Hints.tsx`: `coreTopHintLabel` (hold Y talks only where the screen in front says Y is Search).
 Added in 2.0.0 (the game page, Steam downloads, the install mark, skipping launchers), each marked `Core 2.0.0`:
@@ -535,10 +535,21 @@ Added in 2.0.0 (Control Center controls, Performance widget, Warp, LG TV), each 
 - `src/components/QuickMenu.tsx`: imports of `controlCenter/controls.tsx` and `controlCenter/pager.ts`; the right stick
   turns only the focused widget's pages (`useWidgetHasPages`/`turnWidgetPage` replace the page-turning handler, News and
   Your games turn without A, both at `CENTER_PRIORITY + 3`); `useWidgetReorderHold` after `closeWidget`, its `take(...)`
-  at the top of the main `useInput` (whose handler now takes `repeat, phase, origin, key`) and `holdRepeat` as its
+  in a pass-through `useInput` at `CENTER_PRIORITY + 5` above every widget (integration pass), with `holdRepeat` as its
   padRepeat; Y searches (`searchFromCenter`) instead of reordering; the reorder hint and guide step say hold A; the card
   gets `core-reorder-holding` while A is held.
 - `src/components/ControlCenterWidgets.tsx` and `src/views/Settings.tsx`: the widget name lists wrapped in
   `withCoreTitles(...)` (controlCenter/titles.ts: Music is the Player in Core).
 - `src-tauri/src/launch_curtain.rs`: in `configuration_window`, one line after `exe_of(pid)` asks
   `crate::eternal::warp_launchers::covers(...)` (known launchers are cover while Warp is on).
+Added in 2.0.0 (integration pass), each marked `Core 2.0.0`:
+
+- `src/components/QuickMenu.tsx`: the `extended` state and `useWidgetStartHold` (controlCenter/extended.tsx) beside the
+  reorder hold; one pass-through `useInput` at `CENTER_PRIORITY + 5` takes A (hold A to move widgets) and Menu (press:
+  the extended view, hold: the full page) before any widget; the main handler returns early while the extended view is
+  up (B closes it) and no longer answers Menu; `<ExtendedWidget>` after `.cc-rise` holds `WidgetPageContent ... extended`;
+  widget previews are inactive while it shows; `extendedHints`; the Audio device list loads for Audio/Sound extended.
+- `src/components/ControlCenterWidgets.tsx`: `WidgetPageContent` takes `extended` and passes it to `CoreWidgetPage`.
+- `src/components/ControlCenterMusic.tsx`: `notice` in the playback state and one `<small className="core-music-notice">`
+  under the track name (YouTube Music's skipped-a-song line).
+- `src/youtubeMusic.ts`: `notice?` on `YouTubeMusicPlayer`.
