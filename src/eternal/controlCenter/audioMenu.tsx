@@ -22,12 +22,15 @@ import { appName, useMixer, type MixerApp } from "./audio";
 import { useMusicPlayerVolume } from "../music/playerVolume";
 import { shortDeviceName } from "./audioNames";
 import { MixerLabel, PipMixerLabel, useMixerGames, usePipMixerRow } from "../media/mixerApps"; // 2.0.0 (media)
+import { BluetoothTile, CORE_BLUETOOTH_PIN, bluetoothOffered, rememberPins, toggleBluetooth, withBluetoothPin } from "./bluetooth"; // 2.2.0
 
 const STEP = 2;
 export type CoreAudioKind = "sound" | "mic";
 export const CORE_AUDIO_PINS = { sound: "core-sound", mic: "core-mic" } as const;
-const PIN_KIND: Record<string, CoreAudioKind> = { "core-sound": "sound", "core-mic": "mic" };
-export const coreAudioKind = (id: string): CoreAudioKind | undefined => PIN_KIND[id];
+/** 2.2.0: the Bluetooth tile joins Sound and Microphone through the same door (bluetooth.tsx). */
+export type CoreTileKind = CoreAudioKind | "bluetooth";
+const PIN_KIND: Record<string, CoreTileKind> = { "core-sound": "sound", "core-mic": "mic", [CORE_BLUETOOTH_PIN]: "bluetooth" };
+export const coreAudioKind = (id: string): CoreTileKind | undefined => PIN_KIND[id];
 
 /** Which menu is open (one Control Center at a time). */
 export const useCoreAudioMenu = create<{ open: CoreAudioKind | null }>(() => ({ open: null }));
@@ -44,7 +47,12 @@ const TO_ASTER: Record<string, string> = { [CORE_AUDIO_PINS.sound]: "volume", [C
 /** The pins as this mode shows them: in Core, the first of Aster's audio pins takes the tile's place. */
 export function coreAudioPins(ids: string[], coreMode: boolean): string[] {
   const map = coreMode ? TO_CORE : TO_ASTER;
-  return [...new Set(ids.map((id) => map[id] ?? id))];
+  const pins = [...new Set(ids.map((id) => map[id] ?? id))];
+  if (!coreMode) return pins.filter((id) => id !== CORE_BLUETOOTH_PIN);
+  // 2.2.0: Bluetooth beside Sound, once (bluetooth.tsx writes it down the first time it shows).
+  const shown = withBluetoothPin(pins, CORE_AUDIO_PINS.sound);
+  rememberPins(shown);
+  return shown;
 }
 
 /** Device reads the primer must start for these pins. */
@@ -59,6 +67,8 @@ export function coreAudioControls({ quick, audio }: QuickDevice): AudioControl[]
   return [
     ...(quick?.volume != null || audio?.outputs.length ? [{ id: CORE_AUDIO_PINS.sound, label: t("Sound"), icon: "systemVolume", kind: "action" as const,
       detail: shortDeviceName(output) || undefined, run: () => openCoreAudioMenu("sound") }] : []),
+    // 2.2.0: Bluetooth, right after Sound (not on a PC without a radio).
+    ...(bluetoothOffered() ? [{ id: CORE_BLUETOOTH_PIN, label: t("Bluetooth"), icon: "bluetooth", kind: "action" as const, run: () => void toggleBluetooth() }] : []),
     ...(audio?.microphone != null || audio?.inputs.length ? [{ id: CORE_AUDIO_PINS.mic, label: t("Microphone"), icon: "micInput", kind: "action" as const,
       detail: shortDeviceName(input) || undefined, run: () => openCoreAudioMenu("mic") }] : []),
   ];
@@ -69,8 +79,9 @@ export function coreAudioControls({ quick, audio }: QuickDevice): AudioControl[]
 /** The tile: name and level on top, the device's short name and a caret, the level along the bottom.
  *  The right stick adjusts the level while the tile is selected, as on Aster's own level tiles. */
 export function CoreAudioTile({ kind, device, focused, dashboard, onFocus, activate }: {
-  kind: CoreAudioKind; device: QuickDevice; focused?: boolean; dashboard?: boolean; onFocus?: () => void; activate: () => void;
+  kind: CoreTileKind; device: QuickDevice; focused?: boolean; dashboard?: boolean; onFocus?: () => void; activate: () => void;
 }) {
+  if (kind === "bluetooth") return <BluetoothTile focused={focused} dashboard={dashboard} onFocus={onFocus} activate={activate} />;
   const { quick, audio, setLevel } = device;
   const sound = kind === "sound";
   const level = sound ? quick?.volume : audio?.microphone;

@@ -99,6 +99,7 @@ pub mod screen_probe; // Core 2.1.0: what covers the bottom left after a restart
 pub mod exclusives; // Core 2.1.0: the store's Exclusives tab
 // Core 2.1.0: Quick Resume and enhanced sleep (suspend, resume, the refusal rules, room before a launch).
 pub mod resume;
+pub mod bluetooth; // Core 2.2.0: the Bluetooth tile in Quick settings (Windows' own radio switch)
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1051,7 +1052,8 @@ pub fn init() -> TauriPlugin<Wry> {
             warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open,
             store_exclusives, store_not_on_steam, store_open_exclusive,
             resume::resume_state, resume::resume_check, resume::resume_suspend, resume::resume_resume, resume::resume_release, resume::resume_force_close,
-            pip_dock, pip_big])
+            pip_dock, pip_big,
+            bluetooth::bluetooth_state, bluetooth::bluetooth_set])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

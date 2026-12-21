@@ -19,6 +19,7 @@ import {
   closeFully, closeOrSuspend, playOrResume, setNeverSuspend, suspendNow, SuspendedFeed, useCanSuspend, useNeverSuspend, useSuspended,
 } from "./resumeBridge";
 import { art, sessionClock, turnSlot, useAchievementCount, useSlotCurrent, useSlotGames, useSlotPage, useSlotSession, type SlotEntry } from "./slot";
+import { tileRows as rowsOfTiles } from "./cc22";
 import { ICONS, ValuePill, ValueTile, XPanel, XRow, agoText, sizeText, tierFill, useFocusGrid, useKeepInView } from "./xpanel";
 
 type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
@@ -203,13 +204,18 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
   const counts = useAchievementCount(game);
   const share = counts.total ? counts.unlocked / counts.total : 0;
   const verdict = useCanSuspend(game.id);
+  // 2.2.0 (his photo): the game in front reads as what it is. A suspended game isn't Now Playing any more (slot.tsx), but
+  // while the panel catches up its Suspend row offers Resume, never "It's already suspended".
+  const held = useSuspended().some((entry) => entry.id === game.id);
   const tiles = useNowPlayingTiles(game);
   const { reading, status } = useFps(true);
   const fpsSetting = useFpsStatus((state) => state.setting);
   const needsApproval = !!status && !status.ready;
   const history = useFpsHistory(reading?.fps);
-  const tileIds = [...tiles.map((tile) => tile.id), ...(needsApproval ? ["fps-setup"] : [])];
-  const tileRows = Array.from({ length: Math.ceil(tileIds.length / 3) }, (_, row) => tileIds.slice(row * 3, row * 3 + 3));
+  // Four rows of three value buttons; the one-time frame-rate approval is a tile of its own, in the place of the live
+  // figures it unlocks (2.2.0: it used to sit as a line over the tiles, which ran past the panel).
+  const tileIds = tiles.map((tile) => tile.id);
+  const tileRows = rowsOfTiles(tileIds, needsApproval);
   const left = [["achievements", "guide"], ["suspend", "close"]];
   const grid = Array.from({ length: Math.max(left.length, tileRows.length) }, (_, row) => {
     const tilesRow = tileRows[row] ?? [];
@@ -222,7 +228,9 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
     switch (id) {
       case "achievements": return open({ kind: "achievements", game });
       case "guide": return open({ kind: "guide", game });
-      case "suspend": return verdict?.ok ? leave(() => void suspendNow(game), false, true) : undefined;
+      case "suspend":
+        if (held) return leave(() => void playOrResume(game), false);
+        return verdict?.ok ? leave(() => void suspendNow(game), false, true) : undefined;
       case "close": return leave(() => void closeOrSuspend(game), false);
     }
   };
@@ -242,7 +250,10 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
   const right = useKeepInView(focus);
   const focusedTile = tiles.find((tile) => tile.id === focus);
   const left_ = counts.total - counts.unlocked;
+  const suspendLine = held ? t("It's suspended · back in seconds")
+    : verdict === undefined ? "…" : verdict.ok ? t("Back in seconds") : verdict.reason ?? t("Not for this game");
   return <XPanel title={t("Now Playing")} meta={t("{game} · saved for this game", { game: game.name })} extended={extended} priority={priority}
+    className="core-np-panel"
     hints={[["a", "Next choice"], ...(focusedTile?.step ? [["lt", "Adjust"] as ["lt", string]] : []), ["x", "Achievements"], ["y", "Guide"], ["b", "Back"]]}>
     <div className="core-xp-split core-np-x">
       <div className="core-xp-col">
@@ -264,29 +275,32 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
           <XRow id="achievements" icon={ICONS.trophy} title={t("Achievements")} sub={counts.total ? (left_ ? t("{n} to go", { n: left_ }) : t("All of them. Well played.")) : t("What it tracks")}
             focused={focus === "achievements"} onPress={() => press("achievements")} />
           <XRow id="guide" icon={ICONS.book} title={t("Guide")} sub={guideLine(game)} focused={focus === "guide"} onPress={() => press("guide")} />
-          <XRow id="suspend" icon={ICONS.moon} title={t("Suspend")} disabled={!verdict?.ok}
-            sub={verdict === undefined ? "…" : verdict.ok ? t("Back in seconds") : verdict.reason ?? t("Not for this game")} focused={focus === "suspend"} onPress={() => press("suspend")} />
-          <XRow id="close" icon={ICONS.close} title={t("Close game")} danger sub={verdict?.ok ? t("Suspends it if it can") : t("Closes it fully")}
+          <XRow id="suspend" icon={held ? ICONS.play : ICONS.moon} title={t(held ? "Resume" : "Suspend")} disabled={!held && !verdict?.ok}
+            sub={suspendLine} focused={focus === "suspend"} onPress={() => press("suspend")} />
+          <XRow id="close" icon={ICONS.close} title={t("Close game")} danger sub={held ? t("Ends it fully") : verdict?.ok ? t("Suspends it if it can") : t("Closes it fully")}
             focused={focus === "close"} onPress={() => press("close")} />
         </div>
       </div>
-      <div className="core-xp-col">
+      <div className="core-xp-col core-np-right">
         <span className="core-xp-section">{t("Quick settings · A moves each to its next choice")}</span>
         <div className="core-xp-scroll" ref={right}>
           <div className="core-vt-grid">
             {tiles.map((tile) => <ValueTile key={tile.id} id={tile.id} label={tile.label} value={tile.value} icon={tile.icon} title={tile.note}
               focused={focus === tile.id} disabled={tile.disabled} onPress={() => press(tile.id)} />)}
-            {needsApproval && <ValueTile id="fps-setup" label="Frame rates" value={fpsSetting ? t("Waiting for Windows…") : t("Approve once")} icon={ICONS.gauge}
-              focused={focus === "fps-setup"} onPress={() => press("fps-setup")} />}
           </div>
         </div>
-        {focusedTile?.note && <span className="core-xp-note">{focusedTile.note}</span>}
-        <div className="core-np-now"><b>{t("Right now")}</b>
-          {reading ? <><span>{t("{n} fps", { n: Math.round(reading.fps) })}</span><span>{t("1% low {n}", { n: Math.round(reading.low) })}</span>
-            <span>{t("{ms} ms a frame", { ms: Math.round(reading.frameMs * 10) / 10 })}</span></>
-            : <span>{needsApproval ? t("Frame rates need a one-time approval") : t("Waiting for the game's first frames")}</span>}
-        </div>
-        <Graph values={history} />
+        <span className="core-xp-note core-np-tile-note">{focusedTile?.note ?? ""}</span>
+        {needsApproval
+          ? <div className="core-np-approve"><ValueTile id="fps-setup" label="Frame rates need a one-time approval" icon={ICONS.gauge}
+            value={fpsSetting ? t("Waiting for Windows…") : t("A approves it, once")} focused={focus === "fps-setup"} onPress={() => press("fps-setup")} /></div>
+          : <>
+            <div className="core-np-now"><b>{t("Right now")}</b>
+              {reading ? <><span>{t("{n} fps", { n: Math.round(reading.fps) })}</span><span>{t("1% low {n}", { n: Math.round(reading.low) })}</span>
+                <span>{t("{ms} ms a frame", { ms: Math.round(reading.frameMs * 10) / 10 })}</span></>
+                : <span>{t("Waiting for the game's first frames")}</span>}
+            </div>
+            <Graph values={history} />
+          </>}
       </div>
     </div>
   </XPanel>;

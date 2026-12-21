@@ -154,6 +154,14 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      bar; Start opens the quick performance settings, the old Performance widget's). The Player keeps today's card with the
      content as the focus: a bar between the times, the name under it, A pauses; a video's corner and size are plain values,
      never a drawing. Close game says what it does (Suspends / Closes fully).
+   - Control Center, 2.2.0 (2.1.0 tour, signed off 21 Dec, T21Player/T21Overlay; widgets22.css): the Player card is the blend
+     of his two Gemini ideas: at rest no buttons, the biggest picture the cell allows, the bar with both times, the name and
+     its source; focused, three bare icons (10 s back, pause/play, 10 s on) fade in under the picture, which shrinks only
+     enough for them, and a press shows a glass mark over the picture that fades. The PiP icon in the header is the video's
+     corner and size (a little screen in that corner, larger with the size); X and Y change it. The D-pad's left and right
+     skip on the focused Player card while the left stick still moves between widgets. Now Playing has a second page (right
+     stick): the overlay's levels as a list with a live preview in its real corner, then Corner and Skip launchers. A
+     suspended game never shows as Now Playing. Quick settings gains Bluetooth beside Sound (Windows' own radio switch).
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster
