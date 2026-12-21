@@ -131,6 +131,10 @@ function stremioNextRows(setFlow: (flow: string) => void): CoreRow[] {
     { kind: "toggle", id: "core-autoplay-next", label: t("Play next episode automatically"),
       detail: t("Near the end of an episode, the next one counts down and plays. B keeps watching."),
       value: prefs.autoPlayNext, set: (autoPlayNext) => void setEternal({ autoPlayNext }) },
+    // Core 2.2.0 (the 2.1.0 tour, T21Stremio): Ways to watch plays its Best match by itself.
+    { kind: "toggle", id: "core-autoplay-best", label: t("Play the best match by itself"),
+      detail: t("When you pick something to watch, Play best match counts down four seconds and plays. Any button stops it."),
+      value: prefs.autoPlayBest, set: (autoPlayBest) => void setEternal({ autoPlayBest }) },
     { kind: "button", id: "core-preferred-source", label: t("Preferred source"),
       detail: prefs.streamSourceOrder.length ? t("The add-on tried first, for Ways to watch and the next episode")
         : t("Every add-on alike, FlixStreams last. Pick the one tried first."),

@@ -151,6 +151,8 @@ export interface EternalSettings {
   quickResume?: boolean;
   /** Core 2.1.0: games never suspended (ids); Rust reads it before every suspend (src-tauri/src/eternal/resume.rs). */
   neverSuspend?: string[];
+  /** Core 2.2.0: Ways to watch counts four seconds down on its Best match, then plays it (streams/autoplay.ts). */
+  autoPlayBest?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -239,6 +241,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   controlMenus: true,
   quickResume: true,
   neverSuspend: [],
+  autoPlayBest: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {
