@@ -88,3 +88,6 @@ import { watchHomeDoublePress } from "./controls/home";
 import { watchNoticePreferences } from "./activities/backup";
 watchHomeDoublePress();
 watchNoticePreferences();
+// Core 2.1.0: Quick Resume follows Rust's suspended games and their notices (resume/api.ts; main window only).
+import { watchResume } from "./resume/api";
+watchResume();

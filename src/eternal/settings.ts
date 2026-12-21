@@ -142,6 +142,10 @@ export interface EternalSettings {
   streamSourceOrder?: string[];
   /** Core 2.0.0: near the end of an episode, a Next episode card counts down and the next one plays. */
   autoPlayNext?: boolean;
+  /** Core 2.1.0: Quick Resume (suspending games, and the game in front when Core sleeps the PC). Rust reads it too. */
+  quickResume?: boolean;
+  /** Core 2.1.0: games never suspended (ids); Rust reads it before every suspend (src-tauri/src/eternal/resume.rs). */
+  neverSuspend?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -226,6 +230,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvProviders: [],
   streamSourceOrder: [],
   autoPlayNext: true,
+  quickResume: true,
+  neverSuspend: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

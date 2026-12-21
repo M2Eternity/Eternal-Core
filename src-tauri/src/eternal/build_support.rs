@@ -42,6 +42,7 @@ tauri_build::try_build(
                 "pip_glide", "pip_duck",
                 "ytm_speed_dial", "ytm_podcasts", "ytm_podcast_show", "ytm_station",
                 "warp_launcher_state", "warp_launcher_step_aside", "lgtv_legacy", "lgtv_firewall", "lgtv_firewall_open",
+                "resume_state", "resume_check", "resume_suspend", "resume_resume", "resume_release", "resume_force_close",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

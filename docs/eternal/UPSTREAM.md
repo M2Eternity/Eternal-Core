@@ -566,3 +566,13 @@ Added in 2.0.0 (Stremio: next episode and preferred source, src/eternal/streams)
   `closePlayer` and the torrent screen's B stop it; the player's key adds the stream address (a second source of the
   same episode mounts a fresh player); its `nextEpisode` plays the next episode instead of opening its sources; the
   add-on pills follow `sortByPreference(...)`.
+Added in 2.1.0 (Quick Resume and enhanced sleep, src-tauri/src/eternal/resume.rs, src/eternal/resume/), each marked `Core 2.1.0`:
+
+- `src-tauri/src/launcher.rs`: `launch` calls `crate::eternal::resume::before_launch(...)` before the launch arguments
+  (room for the new game); `close` calls `resume::before_close(...)` first (a suspended game is let go so it can save);
+  `switch_to` resumes a suspended game (`resume::switch_to`); the tracker adds `resume::parked_time(id)` to a session's
+  `since` before crediting minutes (time suspended isn't playtime); `keep_game_in_front` and
+  `keep_screen_on_while_playing` leave suspended games out (`resume::parked`).
+- `src/store.ts`: `!isParked(r.id)` in `gamesRunning` (a suspended game is parked, not playing) and `updateHold()` at the
+  top of `installUpdate` (the first press names the suspended games), both from src/eternal/resume/parked.ts, a leaf
+  module with no imports.

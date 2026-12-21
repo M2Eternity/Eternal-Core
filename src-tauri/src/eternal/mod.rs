@@ -95,6 +95,8 @@ pub mod voice;
 pub mod forge;
 // Core 2.0.0 (Mark II): Core Control, virtual Xbox pads mapped through per-game profiles.
 pub mod control;
+// Core 2.1.0: Quick Resume and enhanced sleep (suspend, resume, the refusal rules, room before a launch).
+pub mod resume;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -994,10 +996,12 @@ pub fn init() -> TauriPlugin<Wry> {
             steam_install_begin, boxart_banners, catalog_art,
             pip_glide, pip_duck,
             ytm_page::ytm_speed_dial, ytm_page::ytm_podcasts, ytm_page::ytm_podcast_show, ytm_page::ytm_station,
-            warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open])
+            warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open,
+            resume::resume_state, resume::resume_check, resume::resume_suspend, resume::resume_resume, resume::resume_release, resume::resume_force_close])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
+            resume::init(app); // Core 2.1.0: Quick Resume picks up games still suspended from before Core restarted
             Ok(())
         })
         .build()
