@@ -1457,7 +1457,6 @@ impl Layer {
             }).skip(1).take(128).map(classify);
             if should_raise(windows_above, topmost(hwnd)) {
                 SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, POSITION);
-                crate::eternal::pip::reassert(); // Core 2.1.0: picture in picture stays above Warp's curtain
             }
         }
     }

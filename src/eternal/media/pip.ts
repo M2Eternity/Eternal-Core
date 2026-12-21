@@ -23,6 +23,7 @@
 // and size as values (for the card's "Top right" / "Medium"), and whether the big view is up. Two more commands:
 //        "big"   grow to about 85% of the screen with its controls, or shrink back (View + Menu does the same)
 //        "full"  back to full screen in Core at the same second
+//        "next"  the series' next episode, now (when hasNext)
 import { useEffect, useState } from "react";
 
 export type PipState = {
@@ -43,10 +44,15 @@ export type PipState = {
   detail?: string;
   /** 2.1.0: the big view is up. */
   big?: boolean;
+  /** 2.1.0: the same line as `detail`, under the name build/2.1-cc's Player card reads. */
+  source?: string;
+  /** 2.1.0: a series in Streaming has a next episode (the "next" command plays it now), and what it is. */
+  hasNext?: boolean;
+  upNext?: { title: string; detail?: string }[];
 };
 export type PipCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 export type PipSize = "small" | "medium" | "large";
-export type PipCommand = "report" | "play-pause" | "back-10" | "forward-10" | "corner" | "size" | "close" | "big" | "full";
+export type PipCommand = "report" | "play-pause" | "back-10" | "forward-10" | "corner" | "size" | "close" | "big" | "full" | "next";
 
 const CORNER_NAMES: Record<PipCorner, string> = { "top-left": "Top left", "top-right": "Top right", "bottom-left": "Bottom left", "bottom-right": "Bottom right" };
 const SIZE_NAMES: Record<PipSize, string> = { small: "Small", medium: "Medium", large: "Large" };

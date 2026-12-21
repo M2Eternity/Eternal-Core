@@ -570,7 +570,8 @@ Added in 2.1.0 (picture in picture and recording, build/2.1-media), each marked 
 
 - `src-tauri/src/guide.rs`: the `pip::pad(...)` call in the controller loop takes a second argument, a closure that folds
   every pad's SDL buttons into one bit set (read only while picture in picture's big view is up over a game).
-- `src-tauri/src/launch_curtain.rs`: `Layer::show` and `Layer::keep_above` call `crate::eternal::pip::reassert()` right
-  after raising the curtain, so the picture-in-picture window stays above Warp.
+- `src-tauri/src/launch_curtain.rs`: `Layer::show` calls `crate::eternal::pip::reassert()` right after raising the
+  curtain, so the picture-in-picture window stays above Warp. (Later raises in `keep_above` are covered by build/2.1-warp's
+  `warp_launchers::lift_pip` and by pip.rs's own keep-on-top watch, every 150 ms.)
 - `src/controlCenterWindow.ts`: `controlCenterChild()`, the Control Center's own window while it is open over a game
   (picture in picture docks onto its Player card, src/eternal/media/pipPlayer.ts).

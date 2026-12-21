@@ -6,9 +6,9 @@
 //
 // 2.1.0 (the 2.0.0 tour's video, T20Warp): top to bottom it is logo, video, then the line and its steps (with no video,
 // the line sits right under the logo: warp.tsx). The video never drops behind Warp's curtain (Rust re-raises it after
-// every raise of the curtain, launch_curtain.rs → pip::reassert), it glides in once Warp is black, and it leaves for its
-// corner in about a third of a second as the hand-off begins, before the curtain drops, rather than a second after the
-// game shows. `leaveWarpPip()` lets Warp send it away earlier still, when it knows the curtain is about to go.
+// every raise of the curtain: pip::reassert, warp_launchers::lift_pip, and pip.rs's keep-on-top watch), it glides in
+// once Warp is black, and it leaves for its corner in about a third of a second as the hand-off begins, before the
+// curtain drops, rather than a second after the game shows. `leaveWarpPip()` lets Warp send it away earlier still, when it knows the curtain is about to go.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { usePipState } from "../media/pip";
 import { setPipStage } from "../media/pipPlayer";

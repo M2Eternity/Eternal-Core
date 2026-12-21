@@ -7,7 +7,7 @@
 // The Control Center's Player card talks to it through two window events (its own src/eternal/media/pip.ts):
 //   "core:pip-state"   PipState   sent here on every change
 //   "core:pip-command" { cmd }    toggle | play-pause | seek+10 | forward-10 | seek-10 | back-10 | corner | size | close | report
-//                                 | volume (with level) | big | full
+//                                 | volume (with level) | big | full | next
 //
 // 2.0.0 (the 1.4.0 tour, T15Pip / T15WarpPip): the window takes the picture's shape once its page has found it
 // ("core-pip-shape"); it glides onto the Player card's slot while the Control Center is open and into the middle of
@@ -31,6 +31,7 @@ import { pauseLocalMusicForPreview } from "../../music";
 import { t } from "../../i18n";
 import { gamesRunning, toast, useStore } from "../../store";
 import { controlCenterChild } from "../../controlCenterWindow";
+import { pipDockSlot } from "../controlCenter/pipDock"; // build/2.1-cc's registry: the Player card's slot in any window
 import { core } from "../coreApi";
 import { setVideoAudible } from "../music/queueHold";
 import { reducedMotion } from "../motion/common";
@@ -75,7 +76,9 @@ let big = false;
 function publish() {
   const detail: PipState = active
     ? { active: true, title: active.source.title, position: active.report.position, duration: active.report.duration, playing: active.report.playing,
-        corner: place.corner, size: place.size, aspect: active.aspect, volume: active.report.volume ?? 100, detail: active.detail, big }
+        corner: place.corner, size: place.size, aspect: active.aspect, volume: active.report.volume ?? 100, detail: active.detail, big,
+        // build/2.1-cc's Player card reads the detail line as `source`, and offers Next while a series has one.
+        source: active.detail, ...upNextState() }
     : { active: false };
   window.dispatchEvent(new CustomEvent("core:pip-state", { detail }));
 }
@@ -310,14 +313,18 @@ export const pipActive = () => !!active;
 
 /** A box on Core's page as a place on the screen (Core's window fills the screen it's on). Kept for other callers;
  *  picture in picture itself now places from the page (pip_dock), which counts the window's zoom and DPI. */
-export function screenRect(box: PipBox): PipRect {
-  const scale = window.devicePixelRatio || 1;
-  return { x: Math.round((window.screenX + box.left) * scale), y: Math.round((window.screenY + box.top) * scale),
+export function screenRect(box: PipBox, view: Window = window): PipRect {
+  const scale = view.devicePixelRatio || 1;
+  return { x: Math.round((view.screenX + box.left) * scale), y: Math.round((view.screenY + box.top) * scale),
     width: Math.round(box.width * scale), height: Math.round(box.height * scale) };
 }
 
-/** The Player card's slot: in the Control Center's own window over a game, or on Core's page. */
+/** The Player card's slot: the one the card registered (build/2.1-cc's pipDock.ts, in whichever window draws it), else
+ *  one found in the Control Center's own window over a game, or on Core's page. */
 function findDock(): { slot: HTMLElement; label: Label; win: Window } | null {
+  const registered = pipDockSlot();
+  const view = registered?.ownerDocument.defaultView;
+  if (registered && view) return { slot: registered, label: view === window ? "main" : "control-center", win: view };
   const child = controlCenterChild();
   if (child) {
     try {
@@ -389,6 +396,12 @@ const LEAD_S = 30;
 const NEXT_WAIT_MS = 120_000;
 type NextCard = { phase: "idle" | "count" | "starting"; left: number; at: number; dismissed: boolean; timer?: number };
 let nextCard: NextCard = { phase: "idle", left: COUNTDOWN_S, at: 0, dismissed: false };
+
+/** For the Player card: whether a next episode can follow, and what it is. */
+function upNextState(): { hasNext: boolean; upNext?: { title: string; detail?: string }[] } {
+  const up = active?.series ? pipUpNext() : undefined;
+  return up ? { hasNext: true, upNext: [{ title: up.title, detail: up.code || undefined }] } : { hasNext: false };
+}
 
 function resetNext() {
   if (nextCard.timer) window.clearTimeout(nextCard.timer);
@@ -516,6 +529,8 @@ function command(cmd: string, level?: number) {
     case "close": return void closePip();
     case "full": return void backToFullScreen();
     case "big": return void setBig(!big);
+    // build/2.1-cc's Player extended view: Next plays the next episode of the series now.
+    case "next": if (active?.series && pipUpNext()) void playNextInPip(); return;
   }
 }
 
