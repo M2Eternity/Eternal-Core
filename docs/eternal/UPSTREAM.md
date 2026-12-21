@@ -630,3 +630,17 @@ Added in 2.1.0 (picture in picture and recording, build/2.1-media), each marked 
   `warp_launchers::lift_pip` and by pip.rs's own keep-on-top watch, every 150 ms.)
 - `src/controlCenterWindow.ts`: `controlCenterChild()`, the Control Center's own window while it is open over a game
   (picture in picture docks onto its Player card, src/eternal/media/pipPlayer.ts).
+Added in 2.1.0 (Control Center: one page style, Player, Quick Resume, Now Playing), each marked `Core 2.1.0`:
+
+- `src/widgetAvailability.ts`: `useCoreRetiredWidget()` (controlCenter/retired.ts) hides the Performance widget in Core
+  (its options live in Now Playing); Aster mode keeps it.
+- `src/components/QuickMenu.tsx`: the game slot's title through `coreActivityTitle(...)` (Quick Resume / Now Playing);
+  `useCoreCloseGame(closeTarget)` (controlCenter/closeGame.ts) gives the bottom row's Close game its label and its run
+  (suspends when Quick Resume may, else a notice and a full close).
+- `src/components/ControlCenterWidgets.tsx`: `<CoreSlotPreview>` round the activity card's preview, `<CorePlayerPage>`
+  round the Music page (Start: the Player's extended view), `extended` and `device` passed to `CoreGameSessionPage`.
+- `src/components/ControlCenterMusic.tsx`: `elapsed`/`duration` in the remote playback state and `useCorePlayer(...)`
+  appended at the end (the Player card's own face reads the same player).
+- No change to `src/eternal/media/pipPlayer.ts` (build/2.1-media's): the Player card and its extended view keep the
+  `data-core-pip-dock` attribute contract, on one slot at a time (the newest mounted, controlCenter/pipDock.ts), and
+  2.1-media's `findDock()` looks for it in the Control Center's own window over a game.
