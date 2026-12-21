@@ -131,6 +131,14 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      clears on the left and the full table on the right; your crowns large; seven past picks to a row; four events to vote.
    - HDR, 2.1.0: Settings › Video › Keep HDR on (on by default): Windows HDR goes on once at start and stays on; only a
      game set to HDR Off switches it, and every switch is logged.
+   - Music, 2.1.0 (2.0.0 tour, T20Music, signed off 21 Dec): YouTube Music's own layout for a TV. Tabs Home, Search,
+     Library, Podcasts (Search a full tab again). Home: YouTube Music's mood chips, Speed dial as square tiles with the name
+     on the art beside Quick picks, then Listen again, Mixed for you and its other shelves. Search: a big rounded bar, recent
+     searches with their art, history rows, Explore tiles, moods and genres. Library: YouTube Music's chips (Playlists,
+     Songs, Albums, Artists, Podcasts, Uploads) with the order and grid/list on the right showing their current value;
+     Uploads with Shuffle (white) and Play all (glass). Podcasts: three Continue listening cards, New episodes beside Your
+     shows. The player is a smoked-glass bar across the foot of the screen with a thin progress line, Start for the full
+     player. When YouTube Music can't be reached a part says so calmly; an empty part never shows.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster
