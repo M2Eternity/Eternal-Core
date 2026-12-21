@@ -553,3 +553,16 @@ Added in 2.0.0 (integration pass), each marked `Core 2.0.0`:
 - `src/components/ControlCenterMusic.tsx`: `notice` in the playback state and one `<small className="core-music-notice">`
   under the track name (YouTube Music's skipped-a-song line).
 - `src/youtubeMusic.ts`: `notice?` on `YouTubeMusicPlayer`.
+Added in 2.0.0 (Stremio: next episode and preferred source, src/eternal/streams), each marked `Core 2.0.0`:
+
+- `src/views/CinemaPlayer.tsx`: `PlayerProps` gains `upNext`, `onFailed` and `onStarted`; in `NativePlayback`,
+  `onStarted` when the first picture shows, `onFailed` at the end of `fail`, and `<NextEpisodeCard>` after the
+  Buffering line.
+- `src/views/MpvPlayback.tsx`: the same three props; `onStarted` once `started`, `onFailed` where a stream errors after
+  it started, `<NextEpisodeCard>` after the Buffering line.
+- `src/views/StreamingTab.tsx`: `useNextEpisodePlayback(...)` after `useWaysToWatch`; `pickStream`, `playTorrent` and
+  `torrentRequest` take the episode to play (`NextPick`) instead of only the page's; a torrent tried for the next
+  episode hands over on failure (45 s) instead of showing its error; `startPlayer` tells the hook a source opened;
+  `closePlayer` and the torrent screen's B stop it; the player's key adds the stream address (a second source of the
+  same episode mounts a fresh player); its `nextEpisode` plays the next episode instead of opening its sources; the
+  add-on pills follow `sortByPreference(...)`.

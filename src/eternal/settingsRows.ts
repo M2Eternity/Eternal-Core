@@ -22,6 +22,7 @@ import { sourceRows } from "./emulation/sources";
 import { backupRows, healthRows, homeAssistantRows } from "./system/rows"; // Core 1.4.0
 import { captureRows } from "./media/settingsRows"; // Core 1.4.0
 import { providerRows } from "./livetv/providers"; // Core 2.0.0: Live TV providers
+import { preferredSourceLabel } from "./streams/PreferredSources"; // Core 2.0.0: Stremio's preferred source
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -120,6 +121,20 @@ function liveTvRows(setFlow: (flow: string) => void): CoreRow[] {
   return providerRows(setFlow) as CoreRow[];
 }
 
+/** Core 2.0.0 (owner's notes, 20 Dec): Stremio's next episode and the add-on tried first (src/eternal/streams). */
+function stremioNextRows(setFlow: (flow: string) => void): CoreRow[] {
+  const prefs = eternalSettings();
+  return [
+    { kind: "toggle", id: "core-autoplay-next", label: t("Play next episode automatically"),
+      detail: t("Near the end of an episode, the next one counts down and plays. B keeps watching."),
+      value: prefs.autoPlayNext, set: (autoPlayNext) => void setEternal({ autoPlayNext }) },
+    { kind: "button", id: "core-preferred-source", label: t("Preferred source"),
+      detail: prefs.streamSourceOrder.length ? t("The add-on tried first, for Ways to watch and the next episode")
+        : t("Every add-on alike, FlixStreams last. Pick the one tried first."),
+      value: preferredSourceLabel(prefs.streamSourceOrder) || undefined, run: () => setFlow("core:stremio-sources") },
+  ];
+}
+
 /** Core 1.4.0: the categories Settings shows. Core has Streaming and no Gaming Mode (its rows moved, see
  *  streaming/settingsRows.ts); Aster mode keeps Aster's list. */
 export function coreCategories<C extends readonly [string, ...unknown[]]>(categories: readonly C[], core: boolean): C[] {
@@ -216,6 +231,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     // graphics) and its Widescreen Patches download stay here.
     out = out.filter((row) => row.id !== "emulation-textures-manage" && row.id !== "emulation-textures-download");
   }
+  if (category === "cinema") insert("shoulder-seek", stremioNextRows(setFlow)); // Core 2.0.0: next episode, preferred source
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");

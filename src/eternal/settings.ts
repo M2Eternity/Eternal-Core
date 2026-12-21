@@ -137,6 +137,11 @@ export interface EternalSettings {
   /** Core 2.0.0: Live TV's providers' plain names, by slot (index 0 is provider 1); "" is an unused slot. Their
    *  addresses are Core secrets (livetv-playlist[-N], livetv-guide[-N]), never kept here. */
   liveTvProviders?: string[];
+  /** Core 2.0.0: Stremio's add-ons by name, the first tried first (Ways to watch, Best match, Play next episode). Empty:
+   *  every add-on equal and FlixStreams last (it came in for Live TV). Names only: add-on addresses can hold keys. */
+  streamSourceOrder?: string[];
+  /** Core 2.0.0: near the end of an episode, a Next episode card counts down and the next one plays. */
+  autoPlayNext?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -219,6 +224,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   noticesFromClock: true,
   noticePreferences: "",
   liveTvProviders: [],
+  streamSourceOrder: [],
+  autoPlayNext: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {
