@@ -353,14 +353,92 @@ fn refresh_verdicts(app: &AppHandle) -> bool {
 
 /// Whether this running game may be suspended now, and if not, one plain reason. In doubt, it may not.
 pub fn check(app: &AppHandle, id: &str) -> Verdict {
-    if parked(id) { return Verdict::no("It's already suspended."); }
-    if !enabled(app) { return Verdict::no("Quick Resume is off in Settings."); }
+    let enabled = enabled(app);
     let Some(state) = app.try_state::<crate::store::AppState>() else { return Verdict::no("Core is still starting.") };
-    let Some(game) = crate::find_game(&state, id) else { return Verdict::no("Core doesn't know this game.") };
-    let name = game.name.clone();
-    if game.is_app() { return Verdict::no("Only games can be suspended."); }
-    if never_suspend(app, id) { return Verdict::no(format!("You set {name} to never suspend.")); }
-    platform::check(&game)
+    let game = crate::find_game(&state, id);
+    let rules = Rules { parked: parked(id), enabled, known: game.is_some(), app: game.as_ref().is_some_and(|game| game.is_app()),
+        never: never_suspend(app, id) };
+    if let Some(verdict) = rules.verdict(game.as_ref().map_or("this game", |game| game.name.as_str())) { return verdict; }
+    match game { Some(game) => platform::check(&game), None => Verdict::no("Core doesn't know this game.") }
+}
+
+/// The rules that come before anything is asked of Windows, in the order they're said. None: Windows is asked next.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Rules { pub parked: bool, pub enabled: bool, pub known: bool, pub app: bool, pub never: bool }
+
+impl Rules {
+    pub(crate) fn verdict(self, name: &str) -> Option<Verdict> {
+        if self.parked { return Some(Verdict::no("It's already suspended.")); }
+        if !self.enabled { return Some(Verdict::no("Quick Resume is off in Settings.")); }
+        if !self.known { return Some(Verdict::no("Core doesn't know this game.")); }
+        if self.app { return Some(Verdict::no("Only games can be suspended.")); }
+        if self.never { return Some(Verdict::no(format!("You set {name} to never suspend."))); }
+        None
+    }
+}
+
+/// What Windows and the game's files said, in the order Core asks (cheapest and least intrusive first: a game's own
+/// libraries are read only when nothing else refused). Each None is "nothing found"; Err is "couldn't tell".
+pub(crate) struct Findings<'a> {
+    pub name: &'a str,
+    pub emulated: bool,
+    pub processes_found: bool,
+    pub online: Option<&'a str>,
+    pub forge: Option<String>,
+    /// None: no folder to scan. Some(Err): the folder couldn't be read.
+    pub folder: Option<Result<Option<&'static str>, ()>>,
+    pub running: Option<&'static str>,
+}
+
+impl Findings<'_> {
+    /// Everything up to the game's own libraries. Some: refused. None: read them next (`after_modules`).
+    pub(crate) fn verdict(&self) -> Option<Verdict> {
+        let name = self.name;
+        if !self.processes_found { return Some(Verdict::no(format!("Core can't find {name}'s processes, so it won't risk it."))); }
+        if let Some(listed) = self.online {
+            return Some(Verdict::no(format!("{listed} is played online; suspending it would drop you from the game.")));
+        }
+        if let Some(product) = &self.forge { return Some(Verdict::no(format!("{name} uses {product}, so Core won't suspend it."))); }
+        // No folder, or one Core can't read (a Store game's): only the game's own libraries can clear it (after_modules).
+        if !self.emulated {
+            if let Some(Ok(Some(product))) = self.folder {
+                return Some(Verdict::no(format!("{name} uses {product}, so Core won't suspend it.")));
+            }
+        }
+        if let Some(product) = self.running {
+            return Some(Verdict::no(format!("{product} is running, so Core won't suspend games right now.")));
+        }
+        None
+    }
+
+    /// The game's own libraries, once read. `modules`: Err when they couldn't be read.
+    pub(crate) fn after_modules(&self, modules: Result<Option<&'static str>, ()>) -> Option<Verdict> {
+        let name = self.name;
+        let unreadable = !self.emulated && !matches!(self.folder, Some(Ok(None)));
+        match modules {
+            Ok(Some(product)) => Some(Verdict::no(format!("{name} has {product} loaded, so Core won't suspend it."))),
+            Err(()) if unreadable => Some(Verdict::no(format!("Core can't look inside {name} for anti-cheat, so it won't risk it."))),
+            _ => None,
+        }
+    }
+}
+
+/// The suspended game to close next to make room: the oldest, never the one being launched, never one tried already.
+pub(crate) fn next_to_close<'a>(games: &'a [Entry], launching: Option<&str>, tried: &[String]) -> Option<&'a Entry> {
+    games.iter().filter(|game| Some(game.id.as_str()) != launching && !tried.contains(&game.id)).min_by_key(|game| game.suspended_at)
+}
+
+/// Processes already held by another suspended game (two games on one emulator mustn't thaw each other).
+pub(crate) fn held_by_others(games: &[Entry], id: &str) -> Vec<Proc> {
+    games.iter().filter(|game| game.id != id).flat_map(|game| game.processes.iter().copied()).collect()
+}
+
+/// How far a page file Windows manages can still grow: up to three times the RAM, at most an eighth of its drive,
+/// keeping 2 GB of the drive free (Scarlett's FreeCommit). `commit_limit` is RAM plus today's page file.
+pub(crate) fn page_file_room(ram: u64, commit_limit: u64, drive_total: u64, drive_available: u64) -> u64 {
+    let current = commit_limit.saturating_sub(ram);
+    let cap = (3 * ram).min(drive_total / 8).max(current);
+    cap.saturating_sub(current).min(drive_available.saturating_sub(2 * GB))
 }
 
 /// One game from the protected list (adapted from Scarlett's AntiCheatCheck.cs, MIT; see CREDITS.md), plus online games
@@ -505,7 +583,7 @@ fn freeze(app: &AppHandle, id: &str, in_ram: bool, front: bool, checked: bool) -
         if !verdict.ok { return Err(verdict.reason.unwrap_or_else(|| "Core won't suspend it.".into())); }
     }
     let title = title_of(app, id);
-    let held: Vec<Proc> = state().games.iter().flat_map(|game| game.processes.clone()).collect();
+    let held: Vec<Proc> = held_by_others(&state().games, id);
     let entry = platform::freeze(id, &title, &held, in_ram)?;
     let shown = Shown { id: entry.id.clone(), title: entry.title.clone(), suspended_at: entry.suspended_at, memory_bytes: entry.memory_bytes };
     crate::log::info(&format!("[core] quick resume: suspended {title} ({} processes, {} MB{})", entry.processes.len(),
@@ -627,9 +705,7 @@ fn gentle_close(app: &AppHandle, entry: &Entry) -> bool {
     false
 }
 
-fn oldest(except: Option<&str>) -> Option<Entry> {
-    state().games.iter().filter(|game| Some(game.id.as_str()) != except).min_by_key(|game| game.suspended_at).cloned()
-}
+fn oldest(except: Option<&str>) -> Option<Entry> { next_to_close(&state().games, except, &[]).cloned() }
 
 /// launcher.rs's `launch`: room for the new game. Games kept in RAM for sleep are paged out; then, while less than
 /// ~10 GB of commit is free, the oldest suspended game is closed (given 30 s to save). A game that won't close stays.
@@ -645,8 +721,7 @@ pub fn before_launch(app: &AppHandle, id: &str) {
     }
     let mut tried: Vec<String> = Vec::new();
     while platform::headroom() < RESERVE {
-        let Some(entry) = state().games.iter().filter(|game| game.id != id && !tried.contains(&game.id))
-            .min_by_key(|game| game.suspended_at).cloned() else { break };
+        let Some(entry) = next_to_close(&state().games, Some(id), &tried).cloned() else { break };
         tried.push(entry.id.clone());
         gentle_close(app, &entry);
     }
@@ -715,7 +790,7 @@ pub async fn resume_force_close(app: AppHandle, id: String) -> Result<(), String
 
 #[cfg(windows)]
 mod platform {
-    use super::{anticheat_module, anticheat_program, listed, marker, never_frozen, now_ms, Entry, Proc, Verdict, GB};
+    use super::{anticheat_module, anticheat_program, listed, marker, never_frozen, now_ms, page_file_room, Entry, Findings, Proc, Verdict};
     use std::collections::HashMap;
     use std::path::Path;
     use std::sync::{LazyLock, Mutex};
@@ -830,8 +905,29 @@ mod platform {
         Ok(found)
     }
 
+    /// Each process's libraries, read at most once a minute: a game's anti-cheat loads as it starts, and the verdicts are
+    /// refreshed every 3 seconds, so the game isn't opened that often.
+    static MODULE_SCANS: LazyLock<Mutex<HashMap<(u32, u64), (Instant, Result<Option<&'static str>, ()>)>>> = LazyLock::new(Default::default);
+    const MODULE_RESCAN: Duration = Duration::from_secs(60);
+
     /// An anti-cheat library loaded in one of these processes. Err: a process's libraries couldn't be read.
     fn modules(processes: &[Proc]) -> Result<Option<&'static str>, ()> {
+        let mut failed = false;
+        let mut scans = MODULE_SCANS.lock().unwrap_or_else(|e| e.into_inner());
+        scans.retain(|_, (at, _)| at.elapsed() < MODULE_RESCAN * 10);
+        for process in processes {
+            let key = (process.pid, process.created);
+            let cached = scans.get(&key).filter(|(at, _)| at.elapsed() < MODULE_RESCAN).map(|(_, result)| *result);
+            let result = match cached {
+                Some(result) => result,
+                None => { let result = modules_read(std::slice::from_ref(process)); scans.insert(key, (Instant::now(), result)); result }
+            };
+            match result { Ok(Some(product)) => return Ok(Some(product)), Err(()) => failed = true, Ok(None) => {} }
+        }
+        if failed { Err(()) } else { Ok(None) }
+    }
+
+    fn modules_read(processes: &[Proc]) -> Result<Option<&'static str>, ()> {
         use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Module32FirstW, Module32NextW,
             MODULEENTRY32W, TH32CS_SNAPMODULE, TH32CS_SNAPMODULE32};
         let mut failed = false;
@@ -933,39 +1029,26 @@ mod platform {
     pub fn check(game: &crate::model::Game) -> Verdict {
         let name = game.name.as_str();
         let processes = processes(&game.id, &[]);
-        if processes.is_empty() { return Verdict::no(format!("Core can't find {name}'s processes, so it won't risk it.")); }
         let programs: Vec<String> = processes.iter().filter_map(|process| file_of(process.pid)).collect();
-        // A non-Steam copy's Steam id is a name match: still the same game, so it counts too (stricter).
-        if let Some(listed) = listed(game.steam_app_id, &programs) {
-            return Verdict::no(format!("{listed} is played online; suspending it would drop you from the game."));
-        }
         let emulated = game.emulation_platform.is_some() || game.source_id.starts_with("emu-");
+        let dir = game.install_dir.as_deref().map(Path::new).filter(|dir| dir.is_dir());
+        // Cheapest and least intrusive first; each step only once the ones before it found nothing. A game's own
+        // libraries are read last, so a protected game is never opened that way when anything else already says no.
+        let mut findings = Findings { name, emulated, processes_found: !processes.is_empty(),
+            // A non-Steam copy's Steam id is a name match: still the same game, so it counts too (stricter).
+            online: listed(game.steam_app_id, &programs), forge: None, folder: None, running: None };
+        if let Some(refused) = findings.verdict() { return refused; }
         if !emulated {
-            let steam = game.steam_app_id;
-            if let Some(dir) = game.install_dir.as_deref().map(Path::new).filter(|dir| dir.is_dir()) {
-                let forge = crate::eternal::forge::anticheat::check(steam, dir);
-                if forge.protected {
-                    let product = forge.product.unwrap_or_else(|| "anti-cheat".into());
-                    return Verdict::no(format!("{name} uses {product}, so Core won't suspend it."));
-                }
-            }
-            let folder = game.install_dir.as_deref().map(Path::new).filter(|dir| dir.is_dir()).map(scan);
-            match folder {
-                Some(Ok(Some(product))) => return Verdict::no(format!("{name} uses {product}, so Core won't suspend it.")),
-                Some(Ok(None)) => {}
-                // A folder Core can't read (a Store game's) is cleared only by reading the game's own libraries below.
-                _ => if modules(&processes).is_err() {
-                    return Verdict::no(format!("Core can't look inside {name} for anti-cheat, so it won't risk it."));
-                },
+            if let Some(dir) = dir {
+                let forge = crate::eternal::forge::anticheat::check(game.steam_app_id, dir);
+                if forge.protected { findings.forge = Some(forge.product.unwrap_or_else(|| "anti-cheat".into())); }
+                if findings.forge.is_none() { findings.folder = Some(scan(dir)); }
             }
         }
-        match modules(&processes) {
-            Ok(Some(product)) => return Verdict::no(format!("{name} has {product} loaded, so Core won't suspend it.")),
-            Ok(None) | Err(()) => {}
-        }
-        if let Some(product) = anticheat_running() {
-            return Verdict::no(format!("{product} is running, so Core won't suspend games right now."));
-        }
+        if let Some(refused) = findings.verdict() { return refused; }
+        findings.running = anticheat_running();
+        if let Some(refused) = findings.verdict() { return refused; }
+        if let Some(refused) = findings.after_modules(modules(&processes)) { return refused; }
         let anchor = largest_window(&processes.iter().map(|p| p.pid).collect::<Vec<_>>()).map(window_pid)
             .filter(|pid| processes.iter().any(|p| p.pid == *pid));
         for process in &processes {
@@ -1017,9 +1100,7 @@ mod platform {
         let root: Vec<u16> = format!("{drive}:\\").encode_utf16().chain(Some(0)).collect();
         let (mut available, mut total, mut free) = (0u64, 0u64, 0u64);
         if unsafe { GetDiskFreeSpaceExW(root.as_ptr(), &mut available, &mut total, &mut free) } == 0 { return 0; }
-        let current = commit_limit.saturating_sub(ram);
-        let cap = (3 * ram).min(total / 8).max(current);
-        cap.saturating_sub(current).min(available.saturating_sub(2 * GB))
+        page_file_room(ram, commit_limit, total, available)
     }
 
     /// The drive of a page file Windows sizes itself ("?:\pagefile.sys", or one with sizes 0 0), if any.
@@ -1183,6 +1264,116 @@ mod tests {
         assert_eq!(marker("pbsvc.exe", false, Some("data")), None);
         assert_eq!(anticheat_module("EasyAntiCheat_x64.dll"), Some("Easy Anti-Cheat"));
         assert_eq!(anticheat_module("d3d12.dll"), None);
+    }
+
+    fn entry(id: &str, at: i64, pids: &[u32]) -> Entry {
+        let processes: Vec<Proc> = pids.iter().map(|&pid| Proc { pid, created: u64::from(pid) * 10 }).collect();
+        Entry { id: id.into(), title: id.into(), suspended_at: at, memory_bytes: 0, anchor: processes[0], processes,
+            muted: Vec::new(), in_ram: false }
+    }
+
+    fn findings(name: &str) -> Findings<'_> {
+        Findings { name, emulated: false, processes_found: true, online: None, forge: None, folder: Some(Ok(None)), running: None }
+    }
+
+    #[test]
+    fn settings_rules_come_first_in_order() {
+        let ok = Rules { parked: false, enabled: true, known: true, app: false, never: false };
+        assert!(ok.verdict("Hades").is_none());
+        let reason = |rules: Rules| rules.verdict("Hades").and_then(|verdict| verdict.reason).unwrap();
+        assert_eq!(reason(Rules { parked: true, enabled: false, ..ok }), "It's already suspended.");
+        assert_eq!(reason(Rules { enabled: false, never: true, ..ok }), "Quick Resume is off in Settings.");
+        assert_eq!(reason(Rules { known: false, ..ok }), "Core doesn't know this game.");
+        assert_eq!(reason(Rules { app: true, ..ok }), "Only games can be suspended.");
+        assert_eq!(reason(Rules { never: true, ..ok }), "You set Hades to never suspend.");
+        assert!(!Rules::default().verdict("x").unwrap().ok);
+    }
+
+    #[test]
+    fn findings_refuse_with_one_reason() {
+        assert!(findings("Hades").verdict().is_none());
+        assert!(findings("Hades").after_modules(Ok(None)).is_none());
+        fn no(findings: Findings<'_>) -> String { findings.verdict().unwrap().reason.unwrap() }
+        assert!(no(Findings { processes_found: false, ..findings("Hades") }).contains("can't find"));
+        assert!(no(Findings { online: Some("Apex Legends"), ..findings("Apex") }).starts_with("Apex Legends is played online"));
+        assert!(no(Findings { forge: Some("BattlEye".into()), ..findings("DayZ") }).contains("uses BattlEye"));
+        assert!(no(Findings { folder: Some(Ok(Some("Easy Anti-Cheat"))), ..findings("Elden") }).contains("Easy Anti-Cheat"));
+        assert!(no(Findings { running: Some("Riot Vanguard"), ..findings("Hades") }).starts_with("Riot Vanguard is running"));
+        // Online comes before anti-cheat: one plain reason, the most useful one.
+        let both = Findings { online: Some("Fortnite"), running: Some("Easy Anti-Cheat"), ..findings("Fortnite") };
+        assert!(no(both).starts_with("Fortnite"));
+    }
+
+    #[test]
+    fn unreadable_games_are_refused_when_in_doubt() {
+        // A folder Core couldn't read is cleared only by reading the game's libraries.
+        let store = Findings { folder: Some(Err(())), ..findings("Forza") };
+        assert!(store.verdict().is_none());
+        assert!(store.after_modules(Ok(None)).is_none());
+        assert!(store.after_modules(Err(())).unwrap().reason.unwrap().contains("won't risk it"));
+        // No folder at all counts as unreadable too.
+        let nowhere = Findings { folder: None, ..findings("Loose") };
+        assert!(!nowhere.after_modules(Err(())).unwrap().ok);
+        // A clean folder and unreadable libraries (a protected helper) is still fine.
+        assert!(findings("Hades").after_modules(Err(())).is_none());
+        // An anti-cheat library always refuses, emulated or not.
+        let emulated = Findings { emulated: true, folder: None, ..findings("Dolphin") };
+        assert!(emulated.after_modules(Err(())).is_none());
+        assert!(!emulated.after_modules(Ok(Some("an anti-cheat"))).unwrap().ok);
+        // An emulator's folder markers don't count (the ROM isn't the emulator), but a running anti-cheat does.
+        let emulated_marked = Findings { folder: Some(Ok(Some("BattlEye"))), ..emulated };
+        assert!(emulated_marked.verdict().is_none());
+    }
+
+    #[test]
+    fn room_is_made_oldest_first() {
+        let games = vec![entry("b", 200, &[2]), entry("a", 100, &[1]), entry("c", 300, &[3])];
+        assert_eq!(next_to_close(&games, None, &[]).map(|game| game.id.as_str()), Some("a"));
+        assert_eq!(next_to_close(&games, Some("a"), &[]).map(|game| game.id.as_str()), Some("b"));
+        assert_eq!(next_to_close(&games, None, &["a".into(), "b".into()]).map(|game| game.id.as_str()), Some("c"));
+        assert!(next_to_close(&games, Some("c"), &["a".into(), "b".into()]).is_none());
+        assert!(next_to_close(&[], None, &[]).is_none());
+    }
+
+    #[test]
+    fn processes_held_by_another_game_are_skipped() {
+        let games = vec![entry("one", 1, &[10, 11]), entry("two", 2, &[20])];
+        let held = held_by_others(&games, "one");
+        assert_eq!(held, vec![Proc { pid: 20, created: 200 }]);
+        assert_eq!(held_by_others(&games, "three").len(), 3);
+        // A reused pid (other start time) isn't the held process.
+        assert!(!held.contains(&Proc { pid: 20, created: 1 }));
+    }
+
+    #[test]
+    fn page_file_room_follows_windows_limits() {
+        // 32 GB RAM, 8 GB page file now, a 1 TB drive with 500 GB free: up to 96 GB, so 88 GB more.
+        assert_eq!(page_file_room(32 * GB, 40 * GB, 1024 * GB, 500 * GB), 88 * GB);
+        // A small drive: an eighth of it caps the file.
+        assert_eq!(page_file_room(32 * GB, 40 * GB, 256 * GB, 200 * GB), 24 * GB);
+        // Almost no free space: 2 GB is always left.
+        assert_eq!(page_file_room(32 * GB, 40 * GB, 1024 * GB, 3 * GB), GB);
+        assert_eq!(page_file_room(32 * GB, 40 * GB, 1024 * GB, GB), 0);
+        // Already past the cap: no more growth.
+        assert_eq!(page_file_room(16 * GB, 80 * GB, 1024 * GB, 500 * GB), 0);
+    }
+
+    #[test]
+    fn services_drivers_and_helpers() {
+        assert_eq!(anticheat_program("BEDaisy.sys"), Some("BattlEye"));
+        assert_eq!(anticheat_program("vgk.sys"), Some("Riot Vanguard"));
+        assert_eq!(anticheat_program("EasyAntiCheat_EOS"), Some("Easy Anti-Cheat"));
+        assert_eq!(anticheat_program("FACEIT"), Some("FACEIT"));
+        assert_eq!(anticheat_program("atvi-randgrid_sr"), Some("Ricochet"));
+        assert_eq!(anticheat_program("mhyprot3"), Some("HoYoverse anti-cheat"));
+        assert_eq!(anticheat_program("Audiosrv"), None);
+        assert_eq!(marker("EasyAntiCheat", true, None), Some("Easy Anti-Cheat"));
+        assert_eq!(marker("BattlEye", true, None), Some("BattlEye"));
+        assert_eq!(marker("Binaries", true, None), None);
+        assert!(never_frozen("Steam.exe") && never_frozen("steamwebhelper.exe") && never_frozen("explorer.exe"));
+        assert!(!never_frozen("eldenring.exe"));
+        assert_eq!(listed(None, &["CS2.EXE".into()]), Some("Counter-Strike 2"));
+        assert_eq!(listed(Some(1172470), &[]), Some("Apex Legends"));
     }
 
     #[test]

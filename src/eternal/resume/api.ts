@@ -228,6 +228,15 @@ function apply(snapshot: Snapshot) {
   if (setParked(suspended)) useStore.setState((state) => ({ running: [...state.running] }));
 }
 
+/** A Close game that suspended instead: Warp's early black cover (build/2.1-warp's `beginWarpClose`, where a caller put
+ *  it up before the panel closed) lifts again. Read loosely, so this works with or without that export. */
+function liftWarpClose(id: string) {
+  void import("../motion/warp").then((warp) => {
+    const cancel = (warp as unknown as { cancelWarpClose?: (id: string) => void }).cancelWarpClose;
+    if (typeof cancel === "function") cancel(id);
+  }, () => {});
+}
+
 function onPhase(phase: Phase) {
   const game = phase.title || gameById(phase.id)?.name || t("The game");
   switch (phase.phase) {
@@ -235,6 +244,7 @@ function onPhase(phase: Phase) {
     case "resumed": endResuming(phase.id, true); break;
     case "failed": endResuming(phase.id, false); break;
     case "suspended":
+      liftWarpClose(phase.id);
       if (!phase.sleep) notify(pick([
         t("Suspended {game}. Quick Resume has it, right where you left off.", { game }),
         t("{game} is suspended. Back in seconds from Quick Resume.", { game }),
