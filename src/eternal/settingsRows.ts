@@ -23,6 +23,8 @@ import { backupRows, healthRows, homeAssistantRows } from "./system/rows"; // Co
 import { captureRows } from "./media/settingsRows"; // Core 1.4.0
 import { providerRows } from "./livetv/providers"; // Core 2.0.0: Live TV providers
 import { preferredSourceLabel } from "./streams/PreferredSources"; // Core 2.0.0: Stremio's preferred source
+import { customizingGame, openGameCustomizationPage } from "./game/customize"; // Core 2.1.0: Customization for one game
+import { hdrRows } from "./game/hdr"; // Core 2.1.0: Keep HDR on
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -163,6 +165,18 @@ function artworkAndThemes<R extends AnyRow>(artwork: R[], themes: R[]): R[] {
   ];
 }
 
+/** 2.1.0: Settings › Customization opened from a game's Options starts with that game's own three pages. */
+function gameCustomizationRows(): CoreRow[] {
+  const game = customizingGame();
+  if (!game) return [];
+  return [
+    { kind: "group", label: game.name },
+    { kind: "button", id: "core-game-artwork", label: t("Artwork"), detail: t("Cover, background and logo"), run: () => openGameCustomizationPage("artwork") },
+    { kind: "button", id: "core-game-theme", label: t("Game theme"), detail: t("Music on the game's page"), run: () => openGameCustomizationPage("theme") },
+    { kind: "button", id: "core-game-curtain", label: t("Launch curtain"), detail: t("What shows while it starts"), run: () => openGameCustomizationPage("curtain") },
+  ];
+}
+
 /** `all`: every section's own rows, so Core can move Gaming Mode's rows to where they belong (1.4.0). */
 export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], setFlow: (flow: string) => void, all?: Record<string, R[]>): R[] {
   let out = SPOTIFY_HIDDEN
@@ -215,6 +229,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   // 2.0.0: Customization gathers its rows from Game themes, General (Warp), Gaming Mode (launchers) and Emulation (box art).
   if (coreMarksOn()) {
     if (category === "artwork" && all) out = artworkAndThemes(out, all.gameThemes ?? []);
+    if (category === "artwork") out = [...(gameCustomizationRows() as unknown as R[]), ...out]; // 2.1.0: opened from a game's Options
     if (category === "appearance") out = out.filter((row) => row.id !== "core-warp");
     if (category === "emulation") {
       const boxGroup = t("Box art");
@@ -233,6 +248,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   }
   if (category === "cinema") insert("shoulder-seek", stremioNextRows(setFlow)); // Core 2.0.0: next episode, preferred source
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
+  if (category === "video" && coreMarksOn()) out = [...out, ...(hdrRows() as unknown as R[])]; // 2.1.0: Keep HDR on
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");
     const ggdeals = useCoreSecrets.getState().set.includes("ggdeals-key"); // Core 1.3.0: key-site prices

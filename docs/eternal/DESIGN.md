@@ -104,6 +104,27 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      and closes with its opening rise played backwards. Music: a tile with no artwork is its title on a card tinted from
      the title, and a shelf (Speed dial too) shows only once it has something in it. Live TV: the guide steps out of
      sight while a channel plays; A on the banner brings it back.
+   - Shell, 2.1.0 (the 2.0.0 tour, signed off 21 Dec, T20Header/T20Activities): the bar stays invisible and gets no glass.
+     R3 Activities is one card of its own smoked glass (rgb 28 28 31 / .72, blur 18) that drops straight down from under
+     the time and date, its left and right edges on that block's (never narrower than 20 rem, then it grows to the left),
+     12 px below, rounded all round, unrolling top edge first; two-line rows, every icon (the countdown's snowflake too) in
+     one 40 px column. A new notice is 1.4.0's card (Aster's banner in the chosen theme), centred under the time and date,
+     on every page Core draws (the Control Center's own clock while it's out); with Activities open it joins its list.
+     L3 again closes Orbit. Canon Events hangs right under the time and date, exactly as wide (Option A). The starfield
+     draws every frame again (2.0.0's 8 fps idle step is gone); only a covered field rests.
+   - Game page, 2.1.0 (T20Game, "the smaller icon design was perfect"): 1.4.0's row is back, Aster's buttons, Play then
+     small icons that open out to their name on focus: Achievements, Options, Forge, Controller. Stats as in 1.4.0.
+     Options is a wide sheet sitting exactly above the trailers and art row (its edges, 16 px above it): "Options" and the
+     game's name on one line, the time to beat at the left, the rows in three columns; the page dims. "Artwork and
+     theme" is Customization, a link to Settings › Customization, which then starts with that game's Artwork, Game theme
+     and Launch curtain.
+   - Jarvis, 2.1.0 (T20Jarvis): one die, the d6, a 2.5D cube in charcoal glass with pips in the accent colour, the same at
+     rest, rolling (three hops in about 0.9 s) and in the corner of the game it picked. "Surprise me" is said once (the
+     title on the die); the card is the die alone, "Roll the die" under it; after the roll "The die picked" and Roll again.
+   - Club, 2.1.0 (T20Club): every tab is laid out for the whole page: the leaderboard's podium, your standing and latest
+     clears on the left and the full table on the right; your crowns large; seven past picks to a row; four events to vote.
+   - HDR, 2.1.0: Settings › Video › Keep HDR on (on by default): Windows HDR goes on once at start and stays on; only a
+     game set to HDR Off switches it, and every switch is logged.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

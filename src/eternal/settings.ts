@@ -142,6 +142,9 @@ export interface EternalSettings {
   streamSourceOrder?: string[];
   /** Core 2.0.0: near the end of an episode, a Next episode card counts down and the next one plays. */
   autoPlayNext?: boolean;
+  /** Core 2.1.0 (Vonn's 2.0.0 tour, "as many pages should be in HDR as possible"): Windows HDR goes on once when Core
+   *  starts and stays on; nothing in Core turns it off again but a game set to HDR Off (src/eternal/game/hdr.ts). */
+  keepHdrOn?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -226,6 +229,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvProviders: [],
   streamSourceOrder: [],
   autoPlayNext: true,
+  keepHdrOn: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

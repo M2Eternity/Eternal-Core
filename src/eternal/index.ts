@@ -91,3 +91,6 @@ watchNoticePreferences();
 // Core 2.1.0, Emulation: every game's page put together ahead of time, installed or not (emulation/prescrape.ts).
 import { watchPrescrape } from "./emulation/prescrape";
 watchPrescrape();
+// Core 2.1.0: the white box after a restart: a few looks at the bottom left of the page and the windows over it, logged.
+import { watchWhiteBox } from "./shell/whiteBox";
+watchWhiteBox();
