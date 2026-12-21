@@ -94,3 +94,6 @@ watchPrescrape();
 // Core 2.1.0: the white box after a restart: a few looks at the bottom left of the page and the windows over it, logged.
 import { watchWhiteBox } from "./shell/whiteBox";
 watchWhiteBox();
+// Core 2.1.0: Quick Resume follows Rust's suspended games and their notices (resume/api.ts; main window only).
+import { watchResume } from "./resume/api";
+watchResume();

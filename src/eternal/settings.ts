@@ -147,6 +147,10 @@ export interface EternalSettings {
   keepHdrOn?: boolean;
   /** Core 2.1.0: Core Control's profile for each controller moves you around Core's menus too (src/eternal/control/uiRemap.ts). */
   controlMenus?: boolean;
+  /** Core 2.1.0: Quick Resume (suspending games, and the game in front when Core sleeps the PC). Rust reads it too. */
+  quickResume?: boolean;
+  /** Core 2.1.0: games never suspended (ids); Rust reads it before every suspend (src-tauri/src/eternal/resume.rs). */
+  neverSuspend?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -233,6 +237,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   autoPlayNext: true,
   keepHdrOn: true,
   controlMenus: true,
+  quickResume: true,
+  neverSuspend: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

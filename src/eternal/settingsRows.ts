@@ -25,6 +25,7 @@ import { providerRows } from "./livetv/providers"; // Core 2.0.0: Live TV provid
 import { preferredSourceLabel } from "./streams/PreferredSources"; // Core 2.0.0: Stremio's preferred source
 import { customizingGame, openGameCustomizationPage } from "./game/customize"; // Core 2.1.0: Customization for one game
 import { hdrRows } from "./game/hdr"; // Core 2.1.0: Keep HDR on
+import { quickResumeRows } from "./resume/settingsRows"; // Core 2.1.0: Quick Resume
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -160,7 +161,7 @@ function artworkAndThemes<R extends AnyRow>(artwork: R[], themes: R[]): R[] {
   return [
     ...artwork,
     ...(themes.length ? [group(t("Game themes")), ...themes] : []),
-    group(t("Launch")), ...warp, ...launchers,
+    group(t("Launch")), ...warp, ...launchers, ...(quickResumeRows() as unknown as R[]),
     ...(boxArt.length ? [group(t("Box art for emulated games")), ...boxArt] : []),
   ];
 }

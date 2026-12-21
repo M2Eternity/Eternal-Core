@@ -146,6 +146,10 @@ fn game_in_front(app: &AppHandle) -> Option<isize> {
     if is_app { return None; }
     if crate::eternal::presentmon::status().running && !crate::eternal::presentmon::presenting(pid) { return None; }
     Some(hwnd as isize)
+    if pid == 0 || pid == std::process::id() || crate::eternal::resume::parked_pid(pid) { return None; } // 2.1.0: not over a suspended game
+    let presenting = crate::eternal::presentmon::status().ready
+        && crate::eternal::presentmon::reading().is_some_and(|reading| reading.pid == pid);
+    (presenting || crate::launcher::window_game_id(pid).is_some()).then_some(hwnd as isize)
 }
 #[cfg(not(windows))]
 fn game_in_front(_app: &AppHandle) -> Option<isize> { None }
