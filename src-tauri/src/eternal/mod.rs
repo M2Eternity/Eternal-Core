@@ -95,6 +95,7 @@ pub mod voice;
 pub mod forge;
 // Core 2.0.0 (Mark II): Core Control, virtual Xbox pads mapped through per-game profiles.
 pub mod control;
+pub mod screen_probe; // Core 2.1.0: what covers the bottom left after a restart (the white box)
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -956,6 +957,18 @@ fn warp_launcher_state() -> warp_launchers::State { warp_launchers::state() }
 #[tauri::command]
 fn warp_launcher_step_aside() { warp_launchers::step_aside(); }
 
+/// Core 2.1.0: the white box after a restart. Lists (and logs) every other visible window over the bottom left of Core's
+/// window, front to back; the page logs its own side (src/eternal/shell/whiteBox.ts).
+#[tauri::command]
+async fn screen_probe(app: AppHandle, reason: String) -> Vec<screen_probe::Seen> {
+    use tauri::Manager;
+    let main = app.get_webview_window("main").and_then(|window| window.hwnd().ok()).map(|hwnd| hwnd.0 as isize).unwrap_or(0);
+    let reason: String = reason.chars().filter(|c| !c.is_control()).take(60).collect();
+    let seen = tauri::async_runtime::spawn_blocking(move || screen_probe::windows_over(main)).await.unwrap_or_default();
+    screen_probe::log(&reason, &seen);
+    seen
+}
+
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
         .invoke_handler(tauri::generate_handler![hltb_lookup, steam_controller_state, steam_controller_start_steam,
@@ -994,7 +1007,8 @@ pub fn init() -> TauriPlugin<Wry> {
             steam_install_begin, boxart_banners, catalog_art,
             pip_glide, pip_duck,
             ytm_page::ytm_speed_dial, ytm_page::ytm_podcasts, ytm_page::ytm_podcast_show, ytm_page::ytm_station,
-            warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open])
+            warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open,
+            screen_probe])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
