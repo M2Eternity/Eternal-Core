@@ -13,7 +13,7 @@
 
 use std::sync::atomic::{AtomicI64, AtomicIsize, Ordering};
 use std::sync::Mutex;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 /// Until when (Unix ms) Core's own restart or shutdown goes through without the reason.
 static ALLOWED_UNTIL: AtomicI64 = AtomicI64::new(0);
@@ -66,7 +66,8 @@ pub fn init(app: &AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("core-power-guard".into()).spawn(move || {
         for _ in 0..240 {
-            if let Some(window) = super::window_lookup::main_window(&app) {
+            // The window, not its webview: it holds several once Discord's page is added (the shared main-window bug).
+            if let Some(window) = app.get_window("main") {
                 #[cfg(windows)]
                 {
                 if let Ok(hwnd) = window.hwnd() {
@@ -122,12 +123,12 @@ mod platform {
     }
 
     pub fn install(raw: isize) -> bool {
-        let ok = unsafe { SetWindowSubclass(raw as HWND, Some(message), SUBCLASS, 0) } != 0;
+        let ok = unsafe { SetWindowSubclass(raw as HWND, Some(on_message), SUBCLASS, 0) } != 0;
         if !ok { crate::log::warn("[core] power: couldn't listen for Windows' shutdown"); }
         ok
     }
 
-    unsafe extern "system" fn message(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM, _: usize, _: usize) -> LRESULT {
+    unsafe extern "system" fn on_message(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM, _: usize, _: usize) -> LRESULT {
         match message {
             WM_QUERYENDSESSION => {
                 let forced = lparam & (ENDSESSION_CLOSEAPP | ENDSESSION_CRITICAL) != 0;
@@ -145,7 +146,7 @@ mod platform {
                 }
             }
             WM_NCDESTROY => {
-                RemoveWindowSubclass(hwnd, Some(message), SUBCLASS);
+                RemoveWindowSubclass(hwnd, Some(on_message), SUBCLASS);
                 WINDOW.store(0, Ordering::SeqCst);
             }
             _ => {}

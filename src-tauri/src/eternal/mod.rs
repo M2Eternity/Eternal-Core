@@ -99,7 +99,6 @@ pub mod screen_probe; // Core 2.1.0: what covers the bottom left after a restart
 pub mod exclusives; // Core 2.1.0: the store's Exclusives tab
 // Core 2.1.0: Quick Resume and enhanced sleep (suspend, resume, the refusal rules, room before a launch).
 pub mod resume;
-pub mod window_lookup;
 pub mod power_guard; // Core 2.2.0: a warning before a restart or shutdown with a suspended game
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
