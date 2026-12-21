@@ -101,7 +101,7 @@ export function PinnedRow({ row }: { row: ActivityRow }) {
   </>;
 }
 
-export function UpdateRow({ game }: { game: StoreUpdate }) {
+export function UpdateRow({ game, twoLine }: { game: StoreUpdate; twoLine?: boolean }) {
   const storeIcon = <SourceIcon source={game.source} />;
   const when = game.scheduledAt ? ` · ${t("Steam scheduled it for {date}", { date: new Intl.DateTimeFormat(language(),
     { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(game.scheduledAt * 1000) })}` : "";
@@ -111,16 +111,27 @@ export function UpdateRow({ game }: { game: StoreUpdate }) {
       ? <img className="activity-art-image" src={game.coverUrl} alt="" /> : storeIcon}
     </span>
     <span className="activity-row-information">
-      <span className="core-activity-kind">{t("Update ready")} · {SOURCE_NAME[game.source]}</span>
+      {!twoLine && <span className="core-activity-kind">{t("Update ready")} · {SOURCE_NAME[game.source]}</span>}
       <ActivityTitle title={game.title} />
-      {(when || hint) && <span className="activity-row-detail">{(when + hint).replace(/^ · /, "")}</span>}
+      {twoLine ? <span className="activity-row-detail">{t("Update ready")} · {SOURCE_NAME[game.source]}{when + hint}</span>
+        : (when || hint) && <span className="activity-row-detail">{(when + hint).replace(/^ · /, "")}</span>}
     </span>
     {game.actionable && <span className="core-activity-update" role="img" aria-label={t("Update")}><AsterIcon name="libraryRefresh" /></span>}
   </>;
 }
 
-export function NoticeRow({ notice, count, fresh }: { notice: Notice; count: number; fresh: boolean }) {
+export function NoticeRow({ notice, count, fresh, twoLine }: { notice: Notice; count: number; fresh: boolean; twoLine?: boolean }) {
   const detail = notice.media?.detail && notice.media.detail !== noticeText(notice) ? notice.media.detail : noticeCategoryText(notice);
+  // 2.1.0, the drop-down under the clock (T20Activities): the title over one line of detail, the time at the right; the
+  // row's own tint and crimson edge say it's new.
+  if (twoLine) return <>
+    <span className="activity-art core-activity-notice-art" aria-hidden="true"><NoticeIcon notice={notice} /></span>
+    <span className="activity-row-information">
+      <ActivityTitle title={noticeText(notice)} />
+      <span className="activity-row-detail">{detail}{count > 1 ? ` · ${t("{n} times", { n: count })}` : ""}</span>
+    </span>
+    <span className="core-activity-when">{agoText(notice.at)}</span>
+  </>;
   return <>
     <span className="activity-art core-activity-notice-art" aria-hidden="true"><NoticeIcon notice={notice} /></span>
     <span className="activity-row-information">
@@ -229,7 +240,7 @@ export function useActivityModel(active: boolean, close: () => void) {
 }
 
 /** The row's button content, whatever its kind. */
-export function EntryContent({ entry, seenUntil }: { entry: Entry; seenUntil: number }) {
-  return entry.kind === "activity" ? <PinnedRow row={entry.row} /> : entry.kind === "update" ? <UpdateRow game={entry.game} />
-    : <NoticeRow notice={entry.notice} count={entry.count} fresh={entry.notice.at > seenUntil} />;
+export function EntryContent({ entry, seenUntil, twoLine }: { entry: Entry; seenUntil: number; twoLine?: boolean }) {
+  return entry.kind === "activity" ? <PinnedRow row={entry.row} /> : entry.kind === "update" ? <UpdateRow game={entry.game} twoLine={twoLine} />
+    : <NoticeRow notice={entry.notice} count={entry.count} fresh={entry.notice.at > seenUntil} twoLine={twoLine} />;
 }
