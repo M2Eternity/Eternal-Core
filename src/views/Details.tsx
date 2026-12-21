@@ -1,5 +1,5 @@
 import { coreSteamRowPress } from "../eternal/devices/steamInstall"; // Core 2.1.0
-import { CoreAchievementsStat, TimeToBeatDetails, TimeToBeatStat, coreGameActions, timeToBeat, useHltb } from "../eternal/game/gamePage"; // Core: the game page (src/eternal/game)
+import { CoreAchievementsStat, TimeToBeatStat, coreGameActions, timeToBeat, useHltb } from "../eternal/game/gamePage"; // Core: the game page (src/eternal/game)
 import { useCompletedOn } from "../eternal/game/complete";
 import { coreIconRow, useFiveTiles } from "../eternal/game/GameTiles"; // Core 2.1.0: 1.4.0's icon row with Forge and Controller
 import { gamePageOwnsInput } from "../eternal/shell/overPage"; import { useCoreOverPage } from "../eternal/shell/overPageHook"; // Core 2.2.0
@@ -1008,7 +1008,6 @@ export function Details() {
             {info?.releaseDate && <span>{info.releaseDate}</span>}
           </motion.div>
         )}
-        {!install && <TimeToBeatDetails times={coreHltb} />}{/* Core: HowLongToBeat's breakdown, in Details */}
         {!!info?.features?.length && (
           <motion.div className="details-tags" {...enter(0.34)}>
             {info.features.map((f) => <span key={f}>{featureLabel(f)}</span>)}

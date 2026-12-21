@@ -28,6 +28,7 @@ import { warmLibraryCovers } from "./Library";
 import { useLayoutChanges } from "../layoutChanges";
 import { installLabel, lastPlayed, playedTime } from "../util";
 import { HltbStat, useEternalHome } from "../eternal/home";
+import { HomeSuspendedTag, resumeFromHome, useSuspendedAt, useSuspendedIds } from "../eternal/home/suspended"; // Core 2.2.0
 import { corePicksDown } from "../eternal/motion/canon"; // Core
 
 
@@ -72,6 +73,7 @@ function Hero({ game, running, zone, btn, armed, onPress }: { game: Game; runnin
   const info = mergeGameMetadata(useHeroGameInfo(game) ?? null, metadata);
   const reduced = useReducedMotion();
   const core = useEternalHome(); // Core: which hero info shows (Settings › Appearance › Home info)
+  const suspendedAt = useSuspendedAt(game.id); // Core 2.2.0: in Quick Resume, so not Running
   const eyebrow = useRef<HTMLDivElement>(null);
   const stats = useRef<HTMLDivElement>(null);
   useLayoutChanges(eyebrow, { reduced, crossfade: false, enterDelay: (n) => n * 90 });
@@ -84,7 +86,8 @@ function Hero({ game, running, zone, btn, armed, onPress }: { game: Game; runnin
         {game.tags?.includes("leaving") && <span className="hero-eyebrow-tag details-leaving">{t("Leaving soon")}</span>}
         {game.tags?.includes("new") && <span className="hero-eyebrow-tag">{t("New")}</span>}
         {core.homeGenres && info?.genres?.slice(0, 3).map((g) => <span key={g} className="hero-eyebrow-tag">{g}</span>)}
-        {running && <span className="live"><span className="live-dot" />{t("Running")}</span>}
+        {running && !suspendedAt && <span className="live"><span className="live-dot" />{t("Running")}</span>}
+        {suspendedAt && <HomeSuspendedTag at={suspendedAt} />}
       </motion.div>
       <motion.div className="hero-title" variants={item}>
         <Img srcs={game.art.logo} className="hero-logo" trim fallback={<GameName name={game.name} />} />
@@ -155,6 +158,7 @@ export function Home({ active }: { active: boolean }) {
   const loaded = useStore((s) => s.loaded);
   const square = useStore((s) => s.settings?.aster?.gameCoverShape === "square");
   const running = useStore((s) => s.running);
+  const suspendedIds = useSuspendedIds(); // Core 2.2.0: games in Quick Resume
   const pins = useStore(s => s.settings?.aster?.homePinnedGames);
   const pinAdded = useStore(s => s.settings?.aster?.homePinAddedAt);
   const sources = useStore(s => s.settings?.sources);
@@ -347,6 +351,7 @@ export function Home({ active }: { active: boolean }) {
           return corePicksDown() || "edge"; // Core: Holiday picks (src/eternal/motion/canon.tsx)
         case "a":
           if (!game) return openLibrary();
+          if (suspendedIds.has(game.id)) return resumeFromHome(game.id); // Core 2.2.0: A resumes a suspended game
           return openFromHero(game);
         default:
           return false;
@@ -366,7 +371,7 @@ export function Home({ active }: { active: boolean }) {
           ? closing
             ? [["home", "Control Center"]]
             : [["a", armed ? "Confirm" : "Close game"], ["home", "Control Center"]]
-        : [["a", "Open"], ["x", "Game options"], ["y", "Search"], ["home", "Control Center"]],
+        : [["a", suspendedIds.has(game.id) ? "Resume" : "Open"], ["x", "Game options"], ["y", "Search"], ["home", "Control Center"]],
     Layer.view,
     active,
   );
@@ -470,7 +475,8 @@ export function Home({ active }: { active: boolean }) {
               <Cover
                 game={g}
                 focused={focused && zone === "rail"}
-                running={running.some((r) => r.id === g.id)}
+                running={running.some((r) => r.id === g.id) && !suspendedIds.has(g.id)}
+                coreSuspended={suspendedIds.has(g.id)}
                 playingDot
                 className={focused ? "is-current" : ""}
                 aspect={!square && g.emulationPlatform ? consoleAspect(aspects, g.emulationPlatform) : undefined}

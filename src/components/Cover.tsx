@@ -14,6 +14,7 @@ import type { Game } from "../types";
 import { placeholderHue } from "../util";
 import { BAG_ICON, DOWNLOAD, SourceIcon } from "./Glyph";
 import { Img } from "./Img";
+import { CoverMoon } from "../eternal/home/suspended"; // Core 2.2.0
 import { artEdge, isScalableArt, thumbSrc } from "../artLoader";
 import { isUninstalledGog, knownGogPortrait, useGogCover } from "../gogCover";
 
@@ -110,6 +111,7 @@ export const Cover = memo(function Cover({
   aspect,
   alwaysSquare = false,
   searchResult,
+  coreSuspended = false,
 }: {
   game: Game;
   focused: boolean;
@@ -138,6 +140,8 @@ export const Cover = memo(function Cover({
   aspect?: number;
   /** Square whatever the cover shape chosen in Settings, for PC and emulated games alike (Andrea, E55: «Per te»). */
   alwaysSquare?: boolean;
+  /** Core 2.2.0: in Quick Resume, so a small moon instead of the live line (src/eternal/home/suspended.tsx). */
+  coreSuspended?: boolean;
   /** Only global search fills the entire square and distinguishes buying from downloading. */
   searchResult?: "buy" | "download" | "ready";
 }) {
@@ -197,6 +201,7 @@ export const Cover = memo(function Cover({
           : <Img srcs={art} className="cover-img" lazy={lazy} cacheLocalCover tilePreview edge={edge} showLoading
               fallback={<CoverPlaceholder game={game} />} />}
         {coreBox.banner}
+        {coreSuspended && <CoverMoon />}{/* Core 2.2.0 */}
         <div className="cover-gloss" />
         <span className="core-family-edge" aria-hidden="true" />{/* Core: Mastery edge (src/eternal/family) */}
         <div className="cover-shine" />
