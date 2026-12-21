@@ -16,6 +16,14 @@
 //! it wants a sign-in), picks the folder before Continue, counts Complete as done, retries once, and then puts the
 //! game at the front of Steam's queue and starts it. "Queued" is said only while Steam's own queue lists others
 //! ahead of it. A wizard that still stalls is the player's: Steam's window comes to the front ("Answer in Steam").
+//!
+//! Core 2.2.0 (2.1.0 tour, his rule: "Steam should be in silent mode.it should almost never come forward and all of its
+//! processes should work in the background"). Steam never comes forward unasked: a still-starting Steam reads "Starting
+//! Steam…", not signed out; Core first asks Steam to queue the game with no window at all (`QueueAppUpdate`), and only
+//! if Steam doesn't start it that way drives the wizard hidden, with no desktop or Start menu shortcut. Steam's windows
+//! for the game are hidden the moment they show (steam_silent.rs, a window event hook). When a step is really the
+//! player's (Steam's sign-in, a licence, a CD key) the row says "Steam needs you · A to open Steam", and Steam comes
+//! forward only on that press (`open_for_player`).
 
 use serde::Serialize;
 
@@ -40,21 +48,77 @@ const PAGE_GUARD: &str = "(location.origin + location.pathname) === 'https://ste
 /// Core 2.1.0: whether Steam is signed in and knows the game yet. Steam answers its UI connection a while before it
 /// has signed in and loaded the library; a wizard opened then never completes (2.0.0 tour: "queued in Steam" for ever).
 /// Each signal is null when this Steam doesn't have it, so an unknown shape never blocks the download.
+///
+/// Core 2.2.0 (2.1.0 tour): an empty `m_CurrentUser` is "still starting", never "signed out". Signed out only when Steam
+/// itself says so: its login state is the welcome or credentials screen (ELoginState 1-3), or it has no saved account.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn ready_expression(appid: u32) -> String {
     format!(
         "{PAGE_GUARD} && (async () => {{
-            const app = globalThis.App, store = globalThis.appStore;
-            let signed = null;
-            if (app && typeof app === 'object') {{
-                if (app.m_CurrentUser) signed = true;
-                else if (typeof app.BFinishedInitStageOne === 'function') signed = !!app.BFinishedInitStageOne() && !!app.m_CurrentUser;
-                else if ('m_CurrentUser' in app) signed = false;
+            const app = globalThis.App, store = globalThis.appStore, user = globalThis.SteamClient?.User;
+            let signed = null, login = null, saved = null;
+            if (app && typeof app === 'object' && app.m_CurrentUser) signed = true;
+            if (signed !== true && typeof user?.RegisterForLoginStateChange === 'function') {{
+                let handle;
+                try {{
+                    handle = user.RegisterForLoginStateChange((_, state) => {{ login = Number(state); }});
+                    const end = Date.now() + 1200;
+                    while (login === null && Date.now() < end) await new Promise((done) => setTimeout(done, 100));
+                }} catch {{}} finally {{ try {{ handle?.unregister?.(); }} catch {{}} }}
             }}
+            if (signed !== true && typeof user?.GetLoginUsers === 'function') {{
+                try {{ const users = await user.GetLoginUsers(); if (Array.isArray(users)) saved = users.length; }} catch {{}}
+            }}
+            if (signed !== true && login === 7) signed = true;
+            if (signed !== true && ([1, 2, 3].includes(login) || saved === 0)) signed = false;
             let known = null;
             if (typeof store?.GetAppOverviewByAppID === 'function') {{ try {{ known = !!store.GetAppOverviewByAppID({appid}); }} catch {{ known = null; }} }}
             const wizard = typeof globalThis.SteamClient?.Installs?.OpenInstallWizard === 'function';
-            return {{ signed, known, wizard }};
+            return {{ signed, known, wizard, login, saved }};
+        }})()"
+    )
+}
+
+/// Core 2.2.0 (2.1.0 tour: "is there no way for it to all work with steam in the background?"): first, one call that
+/// puts the game in Steam's download queue with no window at all (`Downloads.QueueAppUpdate`, which Steam's own
+/// Downloads page uses). Counted only if Steam lists the game in its queue within 3 s; otherwise Core goes on to the
+/// hidden wizard. Once listed it goes to the front of Steam's queue and starts unless another download is running.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn queue_first_expression(appid: u32) -> String {
+    format!(
+        "{PAGE_GUARD} && (async () => {{
+            const downloads = globalThis.SteamClient?.Downloads;
+            if (typeof downloads?.QueueAppUpdate !== 'function' || typeof downloads?.RegisterForDownloadItems !== 'function') return {{ state: 'unsupported' }};
+            let queue = null;
+            const items = downloads.RegisterForDownloadItems((_, lists) => {{
+                const device = (Array.isArray(lists) ? lists : []).find((list) => String(list?.remote_client_id) === '0');
+                queue = Array.isArray(device?.item_data) ? device.item_data : [];
+            }});
+            const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+            const until = async (test, ms) => {{
+                const end = Date.now() + ms;
+                while (Date.now() < end) {{ if (test()) return true; await pause(150); }}
+                return test();
+            }};
+            const mine = () => (queue ?? []).find((entry) => entry?.appid === {appid});
+            const running = (entry) => entry?.active === true && entry?.paused !== true;
+            try {{
+                await until(() => queue !== null, 2000);
+                const before = !!mine();
+                try {{ await downloads.QueueAppUpdate({appid}, '0'); }} catch (error) {{ return {{ state: 'declined', detail: String(error?.message || error || '') }}; }}
+                if (!(await until(() => !!mine(), 3000))) return {{ state: 'declined', before }};
+                try {{ if (typeof downloads.SetQueueIndex === 'function') await downloads.SetQueueIndex({appid}, 0, '0'); }} catch {{}}
+                if (!queue.some((entry) => entry?.appid !== {appid} && running(entry)) && typeof downloads.ResumeAppUpdate === 'function') {{
+                    try {{ await downloads.ResumeAppUpdate({appid}, '0'); }} catch {{}}
+                }}
+                await until(() => running(mine()), 3000);
+                const me = mine(), at = Number(me?.queue_index);
+                const ahead = !me || running(me) ? 0 : queue.filter((entry) => entry?.appid !== {appid} && (running(entry)
+                    || (entry?.active !== true && Number(entry?.queue_index) >= 0 && at >= 0 && Number(entry.queue_index) < at))).length;
+                return {{ state: 'started', listed: true, ahead, active: running(me), before }};
+            }} finally {{
+                try {{ items?.unregister?.(); }} catch {{}}
+            }}
         }})()"
     )
 }
@@ -114,8 +178,14 @@ fn install_expression(appid: u32) -> String {
                 if (typeof installs.GetInstallManagerInfo !== 'function') return;
                 try {{ const now = await installs.GetInstallManagerInfo(); if (now && typeof now === 'object') info = now; }} catch {{}}
             }};
+            // Core 2.2.0: no desktop or Start menu shortcut (his photo: both boxes ticked). Steam's own setter, whatever
+            // this Steam calls it (SetCreateShortcuts today); the names found are reported for the log.
+            const shortcutSetters = Object.keys(installs).filter((name) => /^set.*shortcut/i.test(name) && typeof installs[name] === 'function');
+            const noShortcuts = async () => {{ for (const name of shortcutSetters) {{ try {{ await installs[name](false, false); }} catch {{}} }} }};
+            const cancel = async () => {{ try {{ if (typeof installs.CancelInstall === 'function') await installs.CancelInstall(); }} catch {{}} }};
             try {{
                 await installs.OpenInstallWizard([{appid}]);
+                await noShortcuts();
                 let presses = 0, pressed = 0, complete = false, step = -1;
                 const hard = Date.now() + 45000;
                 let end = Date.now() + 20000;
@@ -123,8 +193,8 @@ fn install_expression(appid: u32) -> String {
                     if (mine()) break;
                     await refresh();
                     step = Number(info?.eInstallState);
-                    if ([3, 4, 6, 8, 11, 12, 13].includes(step)) return {{ state: 'needs_you', step }};
-                    if (step === 15) return {{ state: 'failed', step, detail: String(info?.errorDetail || '') }};
+                    if ([3, 4, 6, 8, 11, 12, 13].includes(step)) return {{ state: 'needs_you', step, shortcuts: shortcutSetters }};
+                    if (step === 15) {{ const detail = String(info?.errorDetail || ''); await cancel(); return {{ state: 'failed', step, detail }}; }}
                     if (step === 16) return {{ state: 'failed', step, detail: '' }};
                     if (step === 14) {{ complete = true; break; }}
                     if ([1, 2, 5, 9, 10].includes(step)) end = Math.max(end, Math.min(hard, Date.now() + 5000));
@@ -132,21 +202,22 @@ fn install_expression(appid: u32) -> String {
                         presses += 1; pressed = Date.now();
                         const folder = folderOf(info) >= 0 ? folderOf(info) : await defaultFolder();
                         if (typeof installs.SetInstallFolder === 'function') {{ try {{ await installs.SetInstallFolder(folder); }} catch {{}} }}
+                        await noShortcuts();
                         await installs.ContinueInstall();
                         end = Math.max(end, Math.min(hard, Date.now() + 8000));
                     }}
                     await pause(150);
                 }}
-                if (!mine() && !complete) return {{ state: 'slow', step, presses }};
+                if (!mine() && !complete) return {{ state: 'slow', step, presses, shortcuts: shortcutSetters }};
                 // Steam lists the download a moment after Complete.
                 await until(() => !!mine(), 6000);
-                if (!mine()) return {{ state: 'started', listed: false, ahead: 0, step }};
+                if (!mine()) return {{ state: 'started', listed: false, ahead: 0, step, shortcuts: shortcutSetters }};
                 try {{ if (typeof downloads.SetQueueIndex === 'function') await downloads.SetQueueIndex({appid}, 0, '0'); }} catch {{}}
                 if (!queue.some((entry) => entry?.appid !== {appid} && running(entry)) && typeof downloads.ResumeAppUpdate === 'function') {{
                     try {{ await downloads.ResumeAppUpdate({appid}, '0'); }} catch {{}}
                 }}
                 await until(() => running(mine()) || ahead() > 0, 4000);
-                return {{ state: 'started', listed: true, ahead: ahead(), active: running(mine()), step }};
+                return {{ state: 'started', listed: true, ahead: ahead(), active: running(mine()), step, shortcuts: shortcutSetters }};
             }} finally {{
                 try {{ wizard?.unregister?.(); items?.unregister?.(); }} catch {{}}
             }}
@@ -185,87 +256,22 @@ fn queue_expression(appid: u32) -> String {
     )
 }
 
-#[cfg(windows)]
-mod window {
-    //! Steam's Install window for this game, kept out of sight while Core presses on, and brought back
-    //! when a step is the player's. Only visible top-level windows of Steam's own processes are touched.
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex};
-    use std::time::{Duration, Instant};
-    use windows_sys::Win32::Foundation::{HWND, LPARAM};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
-        SetForegroundWindow, ShowWindowAsync, SW_HIDE, SW_SHOW};
+/// Core 2.2.0: what a download that waits on the player waits for, so A on "Steam needs you" opens the right thing.
+#[derive(Clone, Copy, PartialEq, Debug)]
+#[cfg_attr(not(windows), allow(dead_code))]
+enum Needs { SignIn, Wizard }
+static NEEDS: std::sync::Mutex<Vec<(u32, Needs)>> = std::sync::Mutex::new(Vec::new());
 
-    #[derive(Clone, Default)]
-    pub struct Hidden(Arc<Mutex<Vec<usize>>>, Arc<AtomicBool>);
-
-    struct Search { pids: Vec<u32>, name: String, found: Vec<HWND> }
-
-    unsafe extern "system" fn visit(hwnd: HWND, search: LPARAM) -> i32 {
-        let search = unsafe { &mut *(search as *mut Search) };
-        if unsafe { IsWindowVisible(hwnd) } == 0 { return 1; }
-        let mut pid = 0;
-        unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
-        if !search.pids.contains(&pid) { return 1; }
-        let mut text = [0u16; 256];
-        let length = unsafe { GetWindowTextW(hwnd, text.as_mut_ptr(), text.len() as i32) };
-        if length <= 0 { return 1; }
-        let title = String::from_utf16_lossy(&text[..length as usize]).to_lowercase();
-        // Steam's window reads «Install - <game>»; another language keeps the game's name in it.
-        if title.starts_with("install") || (!search.name.is_empty() && title.contains(&search.name) && title != "steam") {
-            search.found.push(hwnd);
-        }
-        1
+#[cfg_attr(not(windows), allow(dead_code))]
+fn set_needs(appid: u32, needs: Option<Needs>) {
+    if let Ok(mut list) = NEEDS.lock() {
+        list.retain(|(id, _)| *id != appid);
+        if let Some(needs) = needs { list.push((appid, needs)); }
     }
+}
 
-    fn steam_windows(name: &str) -> Vec<HWND> {
-        let mut pids = crate::eternal::procs::pids_named("steamwebhelper.exe");
-        pids.extend(crate::eternal::procs::pids_named("steam.exe"));
-        if pids.is_empty() { return Vec::new(); }
-        let mut search = Search { pids, name: name.to_lowercase(), found: Vec::new() };
-        unsafe { EnumWindows(Some(visit), &mut search as *mut Search as LPARAM) };
-        search.found
-    }
-
-    impl Hidden {
-        /// Hides the game's Install window whenever it shows, for up to `limit` or until stopped.
-        pub fn watch(name: String, limit: Duration) -> Self {
-            let hidden = Self::default();
-            let keep = hidden.clone();
-            std::thread::spawn(move || {
-                let end = Instant::now() + limit;
-                while Instant::now() < end && !keep.1.load(Ordering::Relaxed) {
-                    for hwnd in steam_windows(&name) {
-                        if unsafe { ShowWindowAsync(hwnd, SW_HIDE) } != 0 {
-                            let mut list = keep.0.lock().unwrap();
-                            if !list.contains(&(hwnd as usize)) {
-                                list.push(hwnd as usize);
-                                crate::log::info("steam install: Steam's Install window kept out of sight");
-                            }
-                        }
-                    }
-                    std::thread::sleep(Duration::from_millis(60));
-                }
-            });
-            hidden
-        }
-
-        pub fn stop(&self) { self.1.store(true, Ordering::Relaxed); }
-
-        /// The player's step: the window comes back, in front. Core 2.1.0: also a window Steam opened for the game that
-        /// Core never hid (it showed after the watch ended). Answers how many came forward.
-        pub fn show(&self, name: &str) -> usize {
-            self.stop();
-            std::thread::sleep(Duration::from_millis(80));
-            let mut windows: Vec<usize> = self.0.lock().unwrap().drain(..).collect();
-            for hwnd in steam_windows(name) { if !windows.contains(&(hwnd as usize)) { windows.push(hwnd as usize); } }
-            for &hwnd in &windows {
-                let hwnd = hwnd as HWND;
-                unsafe { ShowWindowAsync(hwnd, SW_SHOW); SetForegroundWindow(hwnd); }
-            }
-            windows.len()
-        }
-    }
+fn needs_of(appid: u32) -> Option<Needs> {
+    NEEDS.lock().ok().and_then(|list| list.iter().find(|(id, _)| *id == appid).map(|(_, needs)| *needs))
 }
 
 #[cfg(windows)]
@@ -289,8 +295,8 @@ fn manifest_preallocating(appid: u32) -> bool {
 }
 
 /// Core 2.0.0: one step of a Steam download Core started, for the Library's row and the game page
-/// (`core-steam-install`). 2.1.0: steam (Steam is starting), starting, disk, needs_you (Steam's window is in front for
-/// the player), queued (only when Steam's own queue has others ahead: `ahead`), running (Steam is on it: Core's words
+/// (`core-steam-install`). 2.1.0: steam (Steam is starting), starting, disk, needs_you (2.2.0: Steam waits on the
+/// player, hidden until A), queued (only when Steam's own queue has others ahead: `ahead`), running (Steam is on it: Core's words
 /// give way to its progress), started (Aster's follower has it), and the endings off, unreachable (Steam didn't
 /// answer), unsupported, failed and gave_up.
 #[derive(Serialize, Debug, Clone)]
@@ -364,23 +370,40 @@ async fn ask(expression: &str, limit: std::time::Duration) -> Option<serde_json:
 }
 
 /// Core 2.1.0: Steam's state of readiness. Some(true) ready, Some(false) waiting on the player (signed out), None not
-/// yet (or no answer).
+/// yet (or no answer). Core 2.2.0: Some(false) only when Steam itself says it is signed out (ready_expression).
 #[cfg(windows)]
 async fn ready(appid: u32) -> Option<bool> {
-    let answer = ask(&ready_expression(appid), std::time::Duration::from_secs(4)).await?;
+    let answer = ask(&ready_expression(appid), std::time::Duration::from_secs(5)).await?;
     if answer["wizard"].as_bool() != Some(true) { return None; }
     match (answer["signed"].as_bool(), answer["known"].as_bool()) {
-        (Some(false), _) => Some(false),
-        (_, Some(false)) => None,
-        _ => Some(true),
+        (Some(false), _) => {
+            crate::log::info(&format!("steam install steam:{appid}: Steam says it is signed out (login state {}, saved accounts {})",
+                answer["login"].as_i64().unwrap_or(-1), answer["saved"].as_i64().unwrap_or(-1)));
+            Some(false)
+        }
+        (Some(true), Some(true)) | (Some(true), None) => Some(true),
+        // A Steam without these signals (no current user, no login state) that knows the game: as 2.1.0 did, ready.
+        (None, Some(true)) if answer["login"].is_null() => Some(true),
+        _ => None,
     }
 }
 
-/// Core 2.1.0: brings Steam's own window to the front, for a step that is the player's (signing in, a dialog Core
-/// couldn't find). Steam's URL opens its window; nothing else is pressed.
-#[cfg(windows)]
-fn bring_steam_forward(target: &str) {
-    if let Err(error) = crate::launcher::open_external(target) { crate::log::warn(&format!("steam install: couldn't bring Steam forward: {error}")); }
+/// Core 2.2.0: A on "Steam needs you". Steam comes forward only now, for this press: the windows Core kept out of
+/// sight for this download, else Steam's own page for what it waits on (its sign-in, or the game's install).
+/// Answers "shown", "opened" or "failed".
+pub fn open_for_player(id: &str) -> &'static str {
+    let Some(appid) = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0) else { return "failed" };
+    let shown = super::steam_silent::bring_back(appid);
+    crate::log::info(&format!("steam install {id}: the player asked for Steam ({shown} window(s) brought back)"));
+    if shown > 0 { return "shown"; }
+    let target = match needs_of(appid) {
+        Some(Needs::SignIn) | None => "steam://open/main".to_owned(),
+        Some(Needs::Wizard) => format!("steam://install/{appid}"),
+    };
+    match crate::launcher::open_external(&target) {
+        Ok(()) => "opened",
+        Err(error) => { crate::log::warn(&format!("steam install {id}: couldn't open Steam: {error}")); "failed" }
+    }
 }
 
 #[cfg(windows)]
@@ -391,88 +414,122 @@ async fn install_with(app: &tauri::AppHandle, id: &str, name: &str, steps: bool)
         return Outcome { state: "failed", detail: Some("Not a Steam game".into()) };
     };
     if !super::steam_tools::state().remote_control { return Outcome::of("off"); }
+    set_needs(appid, None);
     // Already on its way (a press while Steam lists it, or Steam started it by itself): follow it.
     if manifest_started(appid) {
         return hand_over(app, id, appid, steps).await;
     }
-    // Steam closed: started in the background, as for updates ("Starting Steam…" only then).
-    if !crate::steam_update_client::available() { step("steam", None); }
+    // Core 2.2.0: from here on Steam's windows for this game (and its sign-in) are kept out of sight the moment they
+    // show (a window event, not a poll), until Core hands the download on or the player asks for Steam.
+    let watch = super::steam_silent::watch_install(appid, name);
+    // Steam closed: started in the background (-silent), as for updates ("Starting Steam…").
+    let was_closed = !crate::steam_update_client::available();
+    if was_closed { step("steam", None); }
     if crate::steam_update_client::owner_or_start().await.is_err() { return Outcome::of("unreachable"); }
 
-    // Signed in and ready, not just running: the wizard opened earlier never completes.
+    // Signed in and ready, not just running: the wizard opened earlier never completes. Starting is not signed out:
+    // the row says "Starting Steam…" until Steam is ready, and "Steam needs you" only when Steam says it's signed out.
     let mut asked_player = false;
+    let mut said_starting = was_closed;
     let started_wait = Instant::now();
     loop {
         match ready(appid).await {
             Some(true) => break,
             Some(false) => {
-                // Signed out: Steam's own sign-in is the player's. Its window comes forward, and Core waits for it.
                 if !asked_player {
                     asked_player = true;
-                    bring_steam_forward("steam://open/main");
+                    set_needs(appid, Some(Needs::SignIn));
                     step("needs_you", None);
-                    crate::log::info(&format!("steam install {id}: Steam isn't signed in yet; its window is in front"));
+                    crate::log::info(&format!("steam install {id}: Steam needs its sign-in; waiting (Steam stays hidden until A)"));
                 }
-                if started_wait.elapsed() > Duration::from_secs(5 * 60) { return Outcome::of("unreachable"); }
+                if started_wait.elapsed() > Duration::from_secs(10 * 60) { return Outcome::of("unreachable"); }
             }
-            None if !asked_player && started_wait.elapsed() > Duration::from_secs(45) => {
-                crate::log::info(&format!("steam install {id}: Steam didn't say it was ready in 45 s; asking anyway"));
-                break;
+            None => {
+                if !said_starting { said_starting = true; step("steam", None); }
+                if !asked_player && started_wait.elapsed() > Duration::from_secs(45) {
+                    crate::log::info(&format!("steam install {id}: Steam didn't say it was ready in 45 s; asking anyway"));
+                    break;
+                }
+                if started_wait.elapsed() > Duration::from_secs(if asked_player { 10 * 60 } else { 5 * 60 }) { return Outcome::of("unreachable"); }
             }
-            None if started_wait.elapsed() > Duration::from_secs(5 * 60) => return Outcome::of("unreachable"),
-            None => {}
         }
         tokio::time::sleep(Duration::from_millis(1500)).await;
     }
-    if asked_player { step("starting", None); }
+    set_needs(appid, None);
+    if asked_player || said_starting { step("starting", None); }
+
+    // First: one call that queues the download with no window at all. Kept only if Steam really starts it.
+    if let Some(quiet) = ask(&queue_first_expression(appid), Duration::from_secs(15)).await {
+        let state = quiet["state"].as_str().unwrap_or("unreachable");
+        crate::log::info(&format!("steam install {id}: queue with no window: {state}"));
+        if state == "started" {
+            let ahead = quiet["ahead"].as_u64().map(|n| n as u32).filter(|n| *n > 0);
+            if wait_for_record(appid, Duration::from_secs(20)).await {
+                drop(watch);
+                crate::log::info(&format!("steam install {id}: started with no Steam window"));
+                if ahead.is_some() { step("queued", ahead); }
+                return hand_over(app, id, appid, steps).await;
+            }
+            // Listed but Steam never made the game's record: taken back out, and on through the hidden wizard.
+            let back = super::steam_dlc::dequeue(appid).await;
+            crate::log::info(&format!("steam install {id}: queued but never started; taken back out ({back}), using the wizard"));
+        }
+    }
 
     // The wizard, out of sight; once more if Steam didn't answer or stalled.
     let mut answer = None;
-    // One watch for both tries, so a window hidden on the first comes back if the second needs the player.
-    let hidden = window::Hidden::watch(name.to_owned(), Duration::from_secs(130));
     for attempt in 1..=2 {
         answer = ask(&install_expression(appid), Duration::from_secs(60)).await;
         let state = answer.as_ref().and_then(|value| value["state"].as_str()).unwrap_or("unreachable");
-        crate::log::info(&format!("steam install {id}: wizard {state} (step {}, try {attempt})",
-            answer.as_ref().and_then(|value| value["step"].as_i64()).unwrap_or(-1)));
+        let shortcuts = answer.as_ref().and_then(|value| value["shortcuts"].as_array())
+            .map(|names| names.iter().filter_map(|name| name.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+        crate::log::info(&format!("steam install {id}: wizard {state} (step {}, try {attempt}; shortcut switches: {})",
+            answer.as_ref().and_then(|value| value["step"].as_i64()).unwrap_or(-1), if shortcuts.is_empty() { "none found" } else { &shortcuts }));
         if !matches!(state, "slow" | "unreachable") || manifest_started(appid) { break; }
         if attempt == 1 { tokio::time::sleep(Duration::from_secs(2)).await; }
     }
     let state = answer.as_ref().and_then(|value| value["state"].as_str()).unwrap_or("unreachable");
     let outcome = match state {
-        _ if manifest_started(appid) => { hidden.stop(); hand_over(app, id, appid, steps).await }
+        _ if manifest_started(appid) => { drop(watch); hand_over(app, id, appid, steps).await }
         "started" => {
-            hidden.stop();
+            drop(watch);
             let ahead = answer.as_ref().and_then(|value| value["ahead"].as_u64()).map(|n| n as u32).filter(|n| *n > 0);
             if ahead.is_some() { step("queued", ahead); }
             hand_over(app, id, appid, steps).await
         }
-        "needs_you" => {
-            // Steam's dialog is the player's to answer: it comes to the front, and Core follows once Steam lists it.
-            if hidden.show(name) == 0 { bring_steam_forward(&format!("steam://install/{appid}")); }
+        // A step that is the player's (a licence, a CD key), or a wizard that stalled twice: Steam stays hidden, the
+        // row says "Steam needs you · A to open Steam", and Core follows once Steam lists it. Never "queued".
+        "needs_you" | "slow" => {
+            // Steam's windows for it stay out of sight until the player presses A or Core stops following it.
+            std::mem::forget(watch);
+            set_needs(appid, Some(Needs::Wizard));
             step("needs_you", None);
             follow_when_listed(app.clone(), id.to_owned(), appid, Duration::from_secs(10 * 60), steps);
             Outcome::of("needs_you")
         }
         "failed" => {
-            hidden.show(name);
+            drop(watch);
             let detail = answer.as_ref().and_then(|value| value["detail"].as_str()).map(str::trim).filter(|text| !text.is_empty())
                 .map(|text| text.chars().take(200).collect());
             Outcome { state: "failed", detail }
         }
-        "unsupported" => { hidden.stop(); Outcome::of("unsupported") }
-        // Stalled twice in Steam's wizard: whatever it waits on is shown to the player, never called "queued".
-        "slow" => {
-            if hidden.show(name) == 0 { bring_steam_forward(&format!("steam://install/{appid}")); }
-            step("needs_you", None);
-            follow_when_listed(app.clone(), id.to_owned(), appid, Duration::from_secs(10 * 60), steps);
-            Outcome::of("needs_you")
-        }
+        "unsupported" => { drop(watch); Outcome::of("unsupported") }
         // No answer twice: Steam didn't answer (the row says so, with Retry).
-        _ => { hidden.stop(); Outcome::of("unreachable") }
+        _ => { drop(watch); Outcome::of("unreachable") }
     };
     crate::log::info(&format!("steam install {id}: {}", outcome.state));
     outcome
+}
+
+/// Core 2.2.0: whether Steam writes the game's record within `limit` (it has really taken the download).
+#[cfg(windows)]
+async fn wait_for_record(appid: u32, limit: std::time::Duration) -> bool {
+    let end = std::time::Instant::now() + limit;
+    while std::time::Instant::now() < end {
+        if manifest_started(appid) || manifest_preallocating(appid) || manifest_installed(appid) { return true; }
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    }
+    false
 }
 
 /// Core 2.1.0: Steam took the download. Waits for its record (Steam writes it as it creates the app), hands the row to
@@ -516,6 +573,8 @@ fn follow_when_listed(app: tauri::AppHandle, id: String, appid: u32, limit: std:
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
             if steps && !disk && manifest_preallocating(appid) { disk = true; say(&app, &id, "disk", None, None); }
             if manifest_started(appid) {
+                super::steam_silent::release(appid);
+                set_needs(appid, None);
                 match crate::steam_install::start(&app, &id, false) {
                     Ok(()) => {
                         if steps { say(&app, &id, "started", None, None); }
@@ -525,7 +584,7 @@ fn follow_when_listed(app: tauri::AppHandle, id: String, appid: u32, limit: std:
                 }
                 return;
             }
-            if manifest_installed(appid) { return; }
+            if manifest_installed(appid) { super::steam_silent::release(appid); set_needs(appid, None); return; }
             // Every 6 s, where Steam's queue has it: "queued" only when Steam itself lists others ahead.
             checks += 1;
             if steps && checks % 3 == 0 {
@@ -539,6 +598,8 @@ fn follow_when_listed(app: tauri::AppHandle, id: String, appid: u32, limit: std:
                 }
             }
         }
+        super::steam_silent::release(appid);
+        set_needs(appid, None);
         if steps { say(&app, &id, "gave_up", None, None); }
     });
 }
@@ -588,7 +649,7 @@ mod tests {
 
     #[test]
     fn the_wizard_is_asked_only_on_steams_own_page_and_never_answers_the_players_steps() {
-        for text in [install_expression(570), ready_expression(570), queue_expression(570)] {
+        for text in [install_expression(570), ready_expression(570), queue_expression(570), queue_first_expression(570)] {
             assert!(text.starts_with(PAGE_GUARD));
         }
         let text = install_expression(570);
@@ -598,6 +659,25 @@ mod tests {
         assert_eq!(text.matches("ContinueInstall()").count(), 1);
         assert!(text.contains("step === 7 && presses < 3"));
         assert!(text.contains("SetQueueIndex(570, 0, '0')"));
+        // 2.2.0: no desktop or Start menu shortcut, and a failed wizard is closed, never shown.
+        assert!(text.contains("installs[name](false, false)"));
+        assert!(text.contains("CancelInstall()"));
+    }
+
+    #[test]
+    fn a_starting_steam_is_not_signed_out() {
+        let text = ready_expression(570);
+        // Signed out only on Steam's own word: its login screen, or no saved account.
+        assert!(text.contains("[1, 2, 3].includes(login) || saved === 0"));
+        assert!(!text.contains("'m_CurrentUser' in app) signed = false"));
+    }
+
+    #[test]
+    fn the_quiet_queue_counts_only_when_steam_lists_the_game() {
+        let text = queue_first_expression(570);
+        assert!(text.contains("QueueAppUpdate(570, '0')"));
+        assert!(text.contains("state: 'declined'"));
+        assert!(!text.contains("OpenInstallWizard"));
     }
 
     #[test]

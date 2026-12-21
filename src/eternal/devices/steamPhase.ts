@@ -4,6 +4,8 @@
 // Core 2.1.0 (2.0.0 tour, "seamless"): Starting Steam… (only if it was closed), Starting download…, Answer in Steam
 // (Steam's window is in front), "Queued in Steam · 2nd in line" only while Steam's own queue lists others ahead,
 // and "Steam didn't answer · Retry". Once Steam is on it, Aster's follower gives the row Steam's own progress.
+// Core 2.2.0 (his rule: Steam stays in the background): Steam never comes forward by itself. "Starting Steam…" while it
+// starts (never "signed out"), and when a step is really his: "Steam needs you · A to open Steam", Steam only on A.
 import { language, locale, t } from "../../i18n";
 
 export type SteamPhase = { phase: "steam" | "starting" | "disk" | "queued" | "needs_you" | "no_answer"; ahead?: number };
@@ -33,7 +35,7 @@ export function steamPhaseMark(id: string): string | undefined {
   switch (step.phase) {
     case "steam": case "starting": case "disk": return t("Starting");
     case "queued": return step.ahead ? t("{place} in line", { place: placeInLine(step.ahead + 1) }) : t("Starting");
-    case "needs_you": return t("Answer in Steam");
+    case "needs_you": return t("Steam needs you");
     case "no_answer": return t("Retry");
   }
 }
@@ -48,15 +50,17 @@ export function steamPhaseLabel(id: string): string | undefined {
     case "disk": return t("Preparing disk space…");
     case "queued": return step.ahead
       ? t("Queued in Steam · {place} in line", { place: placeInLine(step.ahead + 1) }) : t("Starting download…");
-    case "needs_you": return t("Answer in Steam");
+    case "needs_you": return t("Steam needs you · A to open Steam");
     case "no_answer": return t("Steam didn't answer · Retry");
   }
 }
 
-/** Whether the row has a press of its own: Start now while queued, Retry after Steam didn't answer. */
-export function steamRowPress(id: string): "start" | "retry" | undefined {
+/** Whether the row has a press of its own: Start now while queued, Retry after Steam didn't answer, 2.2.0: Open Steam
+ *  when Steam needs him (the only press that brings Steam forward). */
+export function steamRowPress(id: string): "start" | "retry" | "open" | undefined {
   const step = phases.get(id);
   if (step?.phase === "queued" && step.ahead) return "start";
   if (step?.phase === "no_answer") return "retry";
+  if (step?.phase === "needs_you") return "open";
   return undefined;
 }

@@ -644,3 +644,9 @@ Added in 2.1.0 (Control Center: one page style, Player, Quick Resume, Now Playin
 - No change to `src/eternal/media/pipPlayer.ts` (build/2.1-media's): the Player card and its extended view keep the
   `data-core-pip-dock` attribute contract, on one slot at a time (the newest mounted, controlCenter/pipDock.ts), and
   2.1-media's `findDock()` looks for it in the Control Center's own window over a game.
+
+Added in 2.2.0 (downloads with Steam in the background), each marked `Core 2.2.0`:
+
+- `src-tauri/src/launcher.rs`: first line of the Windows `open_uri` and of `open_uri_for_request`:
+  `crate::eternal::steam_silent::opened(uri)?`. A steam:// link Core opens for a press lets Steam's windows show for a
+  while; when Steam isn't running it starts Steam with `-silent` and the link (all but steam://open/…) and returns early.

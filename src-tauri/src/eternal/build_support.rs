@@ -48,6 +48,7 @@ tauri_build::try_build(
                 "store_exclusives", "store_not_on_steam", "store_open_exclusive",
                 "resume_state", "resume_check", "resume_suspend", "resume_resume", "resume_release", "resume_force_close",
                 "pip_dock", "pip_big",
+                "steam_install_open",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
