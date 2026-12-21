@@ -158,9 +158,9 @@ export async function togglePip() {
       ? { kind: "html", url: element.currentSrc, at: element.currentTime, title: element.dataset.corePipTitle || document.title || t("Video") }
       : await playingMpv();
     if (!raw) { toast(t("Nothing's playing to tuck into a corner.")); return; }
-    // A series playing in Streaming (its mpv, or its web player, which sets no title of its own) can carry on next.
+    // A series playing in Streaming (its mpv, or its web player's own video) can carry on into the next episode.
     const next = pipUpNext();
-    const series = !!next && (raw.kind === "mpv" || !element?.dataset.corePipTitle);
+    const series = !!next && (raw.kind === "mpv" || !!element?.classList.contains("aster-native-video"));
     const source: PipSource = { ...raw, title: element?.dataset.corePipTitle || cleanVideoTitle(raw.title, series ? next?.show : undefined) };
     const origin: Origin = element ? { kind: "html", element } : { kind: "mpv" };
     if (element) element.pause();
@@ -462,7 +462,9 @@ function gaveUp(unmute: () => void) {
 /** Streaming's player shows the next episode's first picture: picture in picture takes it from there. */
 async function takeOver(url: string, show: string, code: string, title: string, unmute: () => void) {
   if (!active) { unmute(); return; }
-  const element = [...document.querySelectorAll("video")].find((video) => video.currentSrc === url || video.src === url) ?? null;
+  const videos = [...document.querySelectorAll("video")];
+  const element = videos.find((video) => video.currentSrc === url || video.src === url)
+    ?? videos.find((video) => video.classList.contains("aster-native-video") && !video.paused) ?? null;
   let at = 0;
   if (element) { at = element.currentTime; element.pause(); }
   else {

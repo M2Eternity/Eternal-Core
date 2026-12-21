@@ -358,7 +358,9 @@ fn keep_on_top(app: &AppHandle, hwnd: isize) {
             if let Some(above) = covering(hwnd, main) {
                 let now = std::time::Instant::now();
                 let entry = raised.entry(above).or_insert((0, now));
-                if now.duration_since(entry.1) > FIGHT_WINDOW { *entry = (0, now); }
+                // A window it gave in to is let be for a minute before the video tries again.
+                let window = if entry.0 >= FIGHT_LIMIT { std::time::Duration::from_secs(60) } else { FIGHT_WINDOW };
+                if now.duration_since(entry.1) > window { *entry = (0, now); }
                 entry.0 += 1;
                 if entry.0 == FIGHT_LIMIT { crate::log::info(&format!("pip: a window keeps raising itself over the video ({above:#x}); letting it be")); }
                 if entry.0 < FIGHT_LIMIT { raise(hwnd); }

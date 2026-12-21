@@ -32,6 +32,8 @@ async function tellShape(aspect: number | null, crop?: string) {
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+/** 2.1.0: mpv is one player per window; the next episode's player starts only once the last one has gone. */
+let mpvGone: Promise<unknown> = Promise.resolve();
 
 /** "1:05", "1:02:10". */
 function clock(seconds: number) {
@@ -78,8 +80,10 @@ export function PipWindow() {
     ended.current = false;
     void (async () => {
       const api = await import("tauri-plugin-libmpv-api");
+      await mpvGone;
       if (!alive) return;
       await api.init({ initialOptions: { "keep-open": "yes", hwdec: "auto-safe", "force-window": "yes", osc: "no", "input-default-bindings": "no" }, observedProperties: [] });
+      if (!alive) { mpvGone = mpvGone.then(() => api.destroy()).catch(() => {}); return; }
       mpv.current = api;
       await api.setProperty("start", source.at > 0 ? String(Math.floor(source.at)) : "none").catch(() => {});
       await api.command("loadfile", [source.url]);
@@ -142,7 +146,12 @@ export function PipWindow() {
       if (first && sameCrop(settled, first, .005)) return;
       await apply(settled, "bars, second look");
     })().catch((error) => console.warn("[core] pip mpv", error));
-    return () => { alive = false; const api = mpv.current; mpv.current = null; void api?.destroy().catch(() => {}); };
+    return () => {
+      alive = false;
+      const api = mpv.current;
+      mpv.current = null;
+      if (api) mpvGone = mpvGone.then(() => api.destroy()).catch(() => {});
+    };
   }, [source]);
 
   // A web video: its size once known, then looks a few seconds apart for black bars (where it may be read).
@@ -244,7 +253,7 @@ export function PipWindow() {
         } else if (payload.cmd === "stop") {
           const final = await read().catch(() => ({ ...status, ended: false }));
           if (player) player.pause();
-          if (api) { mpv.current = null; await api.destroy().catch(() => {}); }
+          if (api) { mpv.current = null; mpvGone = mpvGone.then(() => api.destroy()).catch(() => {}); await mpvGone; }
           await emitTo("main", "core-pip-final", final);
         }
       });
