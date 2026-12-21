@@ -25,12 +25,16 @@ type ResumeApi = {
   closeGame: (id: string, options: { fully: boolean }) => unknown;
   canSuspend: (id: string) => Verdict | Promise<Verdict>;
   setNeverSuspend: (id: string, on: boolean) => unknown;
+  /** Optional, where the engine keeps the choice itself (build/2.1-resume does). */
+  useNeverSuspend?: (id: string | null | undefined) => boolean;
 };
 
 const modules = import.meta.glob("../resume/api.ts");
 const loader = modules["../resume/api.ts"] as (() => Promise<Partial<ResumeApi>>) | undefined;
 
 const useApi = create<{ api: ResumeApi | null; tried: boolean }>(() => ({ api: null, tried: false }));
+/** Never suspend this game (a value button). Kept by the engine; mirrored here so the button shows it at once. */
+const useNever = create<{ ids: Record<string, boolean> }>(() => ({ ids: {} }));
 let loading: Promise<ResumeApi | null> | null = null;
 
 function loadApi(): Promise<ResumeApi | null> {
@@ -67,10 +71,21 @@ function Feeder({ hook }: { hook: () => SuspendedGame[] }) {
   return null;
 }
 
-/** Mount once where the suspended list is shown (the Quick Resume card, its extended view). */
-export function SuspendedFeed() {
+function NeverFeeder({ hook, id }: { hook: (id: string) => boolean; id: string }) {
+  const on = hook(id);
+  useEffect(() => { useNever.setState((state) => state.ids[id] === on ? state : { ids: { ...state.ids, [id]: on } }); }, [id, on]);
+  return null;
+}
+
+/** Mount where the suspended list is shown (the Quick Resume card, its extended view); `never` also follows that game's
+ *  Never suspend choice from the engine. */
+export function SuspendedFeed({ never }: { never?: string }) {
   const api = useResumeApi();
-  return api ? <Feeder hook={api.useSuspendedGames} /> : null;
+  if (!api) return null;
+  return <>
+    <Feeder hook={api.useSuspendedGames} />
+    {never && api.useNeverSuspend && <NeverFeeder key={never} hook={api.useNeverSuspend} id={never} />}
+  </>;
 }
 
 export const useSuspended = () => useSuspendedStore((state) => state.list);
@@ -83,10 +98,16 @@ export function useCanSuspend(id: string | null | undefined): Verdict | undefine
     setVerdict(undefined);
     if (!id) return;
     if (!api) { setVerdict({ ok: false, reason: loader ? undefined : t("Quick Resume isn't in this build") }); return; }
+    // The engine's verdict changes as it checks the game (anti-cheat, online, memory), so it's read again every 1.5 s.
     let live = true;
-    void Promise.resolve().then(() => api.canSuspend(id)).then((next) => { if (live) setVerdict(next ?? { ok: false }); },
-      () => { if (live) setVerdict({ ok: false }); });
-    return () => { live = false; };
+    const read = () => void Promise.resolve().then(() => api.canSuspend(id)).then((next) => {
+      if (!live) return;
+      const value = next ?? { ok: false };
+      setVerdict((before) => before && before.ok === value.ok && before.reason === value.reason ? before : value);
+    }, () => { if (live) setVerdict({ ok: false }); });
+    read();
+    const timer = window.setInterval(read, 1500);
+    return () => { live = false; window.clearInterval(timer); };
   }, [api, id]);
   return verdict;
 }
@@ -112,13 +133,12 @@ export async function closeOrSuspend(game: Game) {
   let verdict: Verdict = { ok: false };
   try { verdict = await Promise.resolve(api.canSuspend(game.id)); } catch { /* treated as no */ }
   if (verdict?.ok) {
-    try {
-      await Promise.resolve(api.suspendGame(game.id));
-      toast(t("{game} is suspended. Quick Resume will pick it up where you left off.", { game: game.name }), "good", "system", game.id);
-      return;
-    } catch (error) {
+    // The engine says so itself once the game is held ("… is suspended"), so no notice here.
+    try { await Promise.resolve(api.suspendGame(game.id)); return; } catch (error) {
+      const reason = error instanceof Error ? error.message.trim() : "";
       console.warn("[core] quick resume: suspend failed, closing", error);
-      toast(t("{game} wouldn't suspend, so it's closing fully.", { game: game.name }), "warn", "system", game.id);
+      toast(reason ? t("{game} can't be suspended ({reason}), so it's closing fully.", { game: game.name, reason })
+        : t("{game} wouldn't suspend, so it's closing fully.", { game: game.name }), "info", "system", game.id);
     }
   } else {
     const reason = verdict?.reason?.trim();
@@ -138,8 +158,9 @@ export async function suspendNow(game: Game) {
       : t("{game} can't be suspended.", { game: game.name }), "info", "system", game.id);
     return;
   }
-  await Promise.resolve(api.suspendGame(game.id));
-  toast(t("{game} is suspended. Quick Resume will pick it up where you left off.", { game: game.name }), "good", "system", game.id);
+  try { await Promise.resolve(api.suspendGame(game.id)); } catch (error) {
+    toast(error instanceof Error && error.message ? error.message : t("{game} can't be suspended.", { game: game.name }), "info", "system", game.id);
+  }
 }
 
 /** Close fully, suspended or running (Quick Resume's Close game fully). */
@@ -149,8 +170,6 @@ export async function closeFully(game: Game) {
   await closeRunning(game.id);
 }
 
-/** Never suspend this game (a value button). Kept by the engine; mirrored here so the button shows it at once. */
-const useNever = create<{ ids: Record<string, boolean> }>(() => ({ ids: {} }));
 export const useNeverSuspend = (id: string) => useNever((state) => !!state.ids[id]);
 export async function setNeverSuspend(id: string, on: boolean) {
   const api = await loadApi();

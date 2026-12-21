@@ -120,6 +120,7 @@ function QuickResumeBody({ list, index, entry, back, leave, priority, extended, 
   const share = counts.total ? counts.unlocked / counts.total : 0;
   return <XPanel title={t("Quick Resume")} meta={suspended.length ? t("{n} suspended", { n: suspended.length }) : t("Recently played")} extended={extended}
     priority={priority} hints={[["a", "Press"], ["r3", "Games"], ["x", "Achievements"], ["b", "Back"]]}>
+    <SuspendedFeed never={game.id} />
     <div className="core-xp-split core-qr-x">
       <div className="core-xp-col">
         <div className="core-hero" style={{ height: "12.5rem" }}>
