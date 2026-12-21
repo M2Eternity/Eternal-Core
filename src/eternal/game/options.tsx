@@ -24,7 +24,6 @@ import { useFiveTiles } from "./GameTiles";
 import { isSteamUtility } from "../utilities";
 import { toggleComplete, useCompletedOn } from "./complete";
 import { openCoreGamePage } from "./pages";
-import { openCustomizationFor } from "./customize";
 import { forgeOptionItems } from "../forge/tile";
 import { pickedRommArt, setPickedRommArt } from "./rommArt";
 import { size as sizeText } from "../../util";
@@ -145,9 +144,10 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
         void removeCustomGameFromAster(game.id).then(() => toast(t("Removed {name} from Core", { name: game.name })), (error) => toast(errorText(error), "warn"));
       } });
   }
-  // 2.1.0 (T20Game): "Artwork and theme" became Customization, a link to Settings › Customization for this game.
-  const customize: Item = { id: "core-customize", label: t("Customization"), icon: IMAGE, sub: t("Opens Settings › Customization"), external: true,
-    run: () => { close(); openCustomizationFor(game); } };
+  // 2.1.0 (T20Game): "Artwork and theme" became Customization. 2.2.0 (T21Customize): it opens the game's own
+  // Customization page (CustomizePage.tsx), not Settings; Settings › Customization stays as it was.
+  const customize: Item = { id: "core-customize", label: t("Customization"), icon: IMAGE, sub: t("Artwork, theme and launch curtain"), chevron: true,
+    run: () => openCoreGamePage("customize", game) };
   return { first, last, top, mods, end, sheet: true, customize };
 }
 

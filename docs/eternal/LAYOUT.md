@@ -97,3 +97,25 @@ pages. The Buy sheet is `src/eternal/storefront/BuySheet.tsx`. The Exclusives ta
 games, Epic, GOG, and EA app, Ubisoft and Battle.net through IsThereAnyDeal; the weekly "not on Steam" check kept in
 `%LOCALAPPDATA%\Core\Store\steam-check.json`) and `src/eternal/storefront/Exclusives.tsx` (PC Game Pass from Aster's
 catalogue; reminders for the next free game kept in the window's local storage).
+
+Since 2.2.0 the Exclusives tab sits right after Featured, and Featured has a "Not on Steam" shelf drawn from the same lists
+(`useNotOnSteam` in Exclusives.tsx). Without the IsThereAnyDeal key, EA app and Battle.net keep their heading with one calm
+line (the frontend only knows whether the key is set, `useCoreSecrets`); the Ubisoft section is gone (IsThereAnyDeal lists
+no Ubisoft deals). Rust keeps the lists apart with and without the key and logs each read's counts.
+
+## Stremio: Ways to watch plays by itself (2.2.0)
+
+`src/eternal/streams/autoplay.ts` (the countdown, with its pure rules in `autoplayRules.ts`) arms only when he asked to
+watch (StreamingTab's `selectEpisode(video, true)` or Play), never on coming back from the player; it plays through
+`useNextEpisode.ts`'s `playBest`, the next-episode chain, so a source that doesn't start hands over to the next best.
+Settings › Streaming › Play the best match by itself (`eternal.autoPlayBest`, on by default). `pipHome.ts` listens to
+picture in picture's public state event: View + Menu in Streaming lands on Home and keeps the paused player until the
+video comes back (Streaming again) or closes (the player closes).
+
+## Per-game Customization (2.2.0)
+
+`src/eternal/game/CustomizePage.tsx`, a Core game page (`kind: "customize"` in pages.tsx) opened from the game's Options:
+Artwork (cover, background, logo, through Aster's ArtPicker), Game theme (value buttons, Aster's Game theme page for the
+track) and Launch curtain (value buttons, Aster's curtain editor for background, sound and layout). The D-pad and value
+rules are in `customizeRules.ts`. Settings › Customization is unchanged.
+

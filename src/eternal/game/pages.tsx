@@ -1,12 +1,13 @@
 // Core 1.4.0: the pages Core opens from a game's Options (Game settings, DLC), mounted once in CoreViews.tsx.
-// B goes back to Options, as Aster's own pages there do.
+// B goes back to Options, as Aster's own pages there do. Core 2.2.0: Customization, the game's Artwork, Game theme and
+// Launch curtain on one page (CustomizePage.tsx); B there goes back to the game itself (board T21Customize).
 import { lazy, Suspense } from "react";
 import { AnimatePresence } from "motion/react";
 import { create } from "zustand";
 import { openGameMenu, useStore } from "../../store";
 import type { Game } from "../../types";
 
-type Page = { kind: "settings" | "dlc"; game: Game };
+type Page = { kind: "settings" | "dlc" | "customize"; game: Game };
 export const useCoreGamePage = create<{ page: Page | null }>(() => ({ page: null }));
 
 export function openCoreGamePage(kind: Page["kind"], game: Game) {
@@ -17,16 +18,18 @@ export function openCoreGamePage(kind: Page["kind"], game: Game) {
 function closeCoreGamePage() {
   const page = useCoreGamePage.getState().page;
   useCoreGamePage.setState({ page: null });
-  if (page) openGameMenu(page.game);
+  if (page && page.kind !== "customize") openGameMenu(page.game);
 }
 
 const GameSettingsPage = lazy(() => import("./GameSettingsPage").then((module) => ({ default: module.GameSettingsPage })));
 const DlcPage = lazy(() => import("./DlcPage").then((module) => ({ default: module.DlcPage })));
+const CustomizePage = lazy(() => import("./CustomizePage").then((module) => ({ default: module.CustomizePage })));
 
 export function CoreGamePages() {
   const page = useCoreGamePage((state) => state.page);
   return <Suspense fallback={null}><AnimatePresence>
     {page?.kind === "settings" && <GameSettingsPage key={"settings:" + page.game.id} game={page.game} onClose={closeCoreGamePage} />}
     {page?.kind === "dlc" && <DlcPage key={"dlc:" + page.game.id} game={page.game} onClose={closeCoreGamePage} />}
+    {page?.kind === "customize" && <CustomizePage key={"customize:" + page.game.id} game={page.game} onClose={closeCoreGamePage} />}
   </AnimatePresence></Suspense>;
 }

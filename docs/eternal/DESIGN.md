@@ -154,6 +154,12 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      bar; Start opens the quick performance settings, the old Performance widget's). The Player keeps today's card with the
      content as the focus: a bar between the times, the name under it, A pauses; a video's corner and size are plain values,
      never a drawing. Close game says what it does (Suspends / Closes fully).
+   - Store, Stremio and Customization, 2.2.0 (the 2.1.0 tour, signed off 21 Dec, T21Stremio/T21Customize): the Store's
+     Exclusives tab right after Featured and a "Not on Steam" shelf on Featured. Ways to watch fits one screen: the
+     picture is 46% of the screen's height with nothing over it, Play best match, its line and the other ways beside it,
+     no second "Ways to watch" title; Play best match fills a ring in the accent over four seconds ("Playing in 3") and
+     plays, any button stops it. A game's Options › Customization is one page with Artwork, Game theme and Launch curtain
+     side by side, every row showing its value and A moving it on; Settings › Customization stays as it was.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster
