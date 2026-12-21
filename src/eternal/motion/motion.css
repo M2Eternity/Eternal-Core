@@ -15,6 +15,10 @@
 .core-boot-orb, .core-sleep-orb, .core-saver-mark { --core-orb-size: 100%; }
 :is(.core-boot-orb, .core-sleep-orb, .core-saver-mark) :is(.co-aura, .co-breath) { fill-opacity: .42; }
 :is(.core-boot-orb, .core-sleep-orb, .core-saver-mark) :is(.co-beam-bloom, .co-beam-charge) { fill-opacity: .5; }
+/* 2.1.0 (checked for 4K): the ring's flash when the keyhole lands and the beam's white head were still drawn at full
+   strength, the brightest thing on a big HDR panel; toned like the glow above so the boot mark reads crisp, not blown out. */
+:is(.core-boot-orb, .core-sleep-orb, .core-saver-mark) .co-ring-glow { fill-opacity: .55; }
+:is(.core-boot-orb, .core-sleep-orb, .core-saver-mark) :is(.co-beam-head, .co-beam-shimmer) { fill-opacity: .75; }
 
 /* ---- Boot (boot.tsx) ---------------------------------------------------------------------------------------- */
 .core-boot {
@@ -162,8 +166,10 @@
 .core-warp-launch-ui { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .core-warp-launch-ui.is-placed .core-warp-line { left: var(--core-warp-x); top: calc(var(--core-warp-y) + 1.25rem); translate: -50% 0; }
 .core-warp-launch-ui.is-placed .core-warp-step { left: var(--core-warp-x); top: calc(var(--core-warp-y) + 2.65rem); translate: -50% 0; }
+/* 2.1.0 (T20Warp): the launcher prompt sits at the foot of the screen, clear of the logo, the video and a launcher shown
+   over Warp. */
 .core-warp-ask {
-  position: absolute; left: var(--core-warp-x, 50%); top: calc(var(--core-warp-y, 60%) + 4.6rem); translate: -50% 0;
+  position: fixed; left: 50%; bottom: 3.5rem; translate: -50% 0; z-index: 3;
   display: inline-flex; align-items: center; gap: .5rem; padding: .45rem .9rem; border-radius: 999px;
   background: rgb(244 244 241 / .08); color: rgb(244 244 241 / .82); font-size: .9375rem; font-weight: 600; white-space: nowrap;
   animation: core-warp-in .4s ease-out both;

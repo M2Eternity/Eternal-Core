@@ -41,6 +41,7 @@ import { coreMarksOn } from "../eternal/shell/marks"; // Core
 import { CoreCardHeading } from "../eternal/controlCenter/heading"; // Core
 import { searchFromCenter, useWidgetReorderHold, widgetBusy, widgetInside } from "../eternal/controlCenter/controls"; // Core 2.0.0: hold A reorders, Y searches
 import { ExtendedWidget, openWidgetFullPage, useWidgetStartHold } from "../eternal/controlCenter/extended"; // Core 2.0.0: Start extends, hold Start the full page
+import { beginWarpClose } from "../eternal/motion/warp"; // Core 2.1.0: Close game draws Warp's cover first
 import { turnWidgetPage, useWidgetHasPages } from "../eternal/controlCenter/pager"; // Core 2.0.0: the right stick turns one widget's pages
 
 interface Item {
@@ -544,6 +545,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
       leave(undefined, false);
       return;
     }
+    if (item.id === "close" && closeTarget) beginWarpClose(closeTarget.id); // Core 2.1.0: Warp's black cover before the panel closes
     leave(item.run, item.restore ?? true, item.showMain);
   };
   const restoreWidget = (order: WidgetId[], id: WidgetId | undefined) => {

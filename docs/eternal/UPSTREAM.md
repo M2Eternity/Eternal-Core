@@ -566,3 +566,13 @@ Added in 2.0.0 (Stremio: next episode and preferred source, src/eternal/streams)
   `closePlayer` and the torrent screen's B stop it; the player's key adds the stream address (a second source of the
   same episode mounts a fresh player); its `nextEpisode` plays the next episode instead of opening its sources; the
   add-on pills follow `sortByPreference(...)`.
+Added in 2.1.0 (Warp: launchers stay under it, the first picture, the close cover, the FPS pill), each marked `Core 2.1.0`:
+
+- `src-tauri/src/launch_curtain.rs`: `Layer::keep_above` returns whether it raised the curtain; in the cover branch,
+  `warp_launchers::covering_window(front)` (a covered launcher keeps the curtain up, a shown one stands above it, the
+  game in front sends it back under), a classifier arm for a covered launcher's topmost windows, and
+  `warp_launchers::lift_pip(&app)` after each raise (also where a launch window returns to the front); `client_busy`
+  counts `warp_launchers::busy()`; the reveal also waits for `first_frame::painted(...)` while the cover is up.
+- `src/components/QuickMenu.tsx`: `beginWarpClose(closeTarget.id)` in `activate` before `leave` for the Close item
+  (src/eternal/motion/warp.tsx), and its import.
+

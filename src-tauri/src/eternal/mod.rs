@@ -50,6 +50,7 @@ pub mod power;
 // Core 1.4.0: Warp's close (no quit prompts, launchers after a game) and the LG TV.
 pub mod warp;
 pub mod warp_launchers; // Core 2.0.0: Warp stays over known launchers
+pub mod first_frame; // Core 2.1.0: Warp hands over once the game has drawn
 pub mod settings_guard; // Core 2.0.0: refuse settings saves that would empty them
 pub mod lgtv;
 // Core 1.4.0: the Control Center (frame rate, the overlay over games, OptiScaler, Lossless Scaling's
@@ -952,9 +953,13 @@ fn lgtv_firewall_open() -> Result<(), String> { lgtv::open_firewall() }
 #[tauri::command]
 fn warp_launcher_state() -> warp_launchers::State { warp_launchers::state() }
 
-/// Core 2.0.0: A on Warp while it covers a launcher lets the launcher through.
+/// Core 2.0.0: A on Warp while it covers a launcher lets the launcher through. 2.1.0: shows it over Warp.
 #[tauri::command]
-fn warp_launcher_step_aside() { warp_launchers::step_aside(); }
+fn warp_launcher_step_aside() { warp_launchers::show(); }
+
+/// Core 2.1.0: B on Warp while a launcher stands over it puts it back under Warp.
+#[tauri::command]
+fn warp_launcher_hide() { warp_launchers::hide(); }
 
 pub fn init() -> TauriPlugin<Wry> {
     tauri::plugin::Builder::<Wry, ()>::new("eternal")
@@ -994,7 +999,8 @@ pub fn init() -> TauriPlugin<Wry> {
             steam_install_begin, boxart_banners, catalog_art,
             pip_glide, pip_duck,
             ytm_page::ytm_speed_dial, ytm_page::ytm_podcasts, ytm_page::ytm_podcast_show, ytm_page::ytm_station,
-            warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open])
+            warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open,
+            warp_launcher_hide])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
