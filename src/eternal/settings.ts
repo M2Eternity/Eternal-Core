@@ -142,6 +142,8 @@ export interface EternalSettings {
   streamSourceOrder?: string[];
   /** Core 2.0.0: near the end of an episode, a Next episode card counts down and the next one plays. */
   autoPlayNext?: boolean;
+  /** Core 2.1.0: Core Control's profile for each controller moves you around Core's menus too (src/eternal/control/uiRemap.ts). */
+  controlMenus?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -226,6 +228,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvProviders: [],
   streamSourceOrder: [],
   autoPlayNext: true,
+  controlMenus: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

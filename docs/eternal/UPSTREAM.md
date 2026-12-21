@@ -566,3 +566,11 @@ Added in 2.0.0 (Stremio: next episode and preferred source, src/eternal/streams)
   `closePlayer` and the torrent screen's B stop it; the player's key adds the stream address (a second source of the
   same episode mounts a fresh player); its `nextEpisode` plays the next episode instead of opening its sources; the
   add-on pills follow `sortByPreference(...)`.
+
+Added in 2.1.0 (Core Control, src/eternal/control), each marked `Core 2.1.0`:
+
+- `src-tauri/src/guide.rs`: the Core Control block in the controller loop also runs when only
+  `eternal::control::roster_wanted()` is true, and then calls `eternal::control::roster(now, &samples)` instead of `tick`
+  (the widget's slow list of pads; the engine runs only in a game session or the tester and remap page).
+- `src/input.ts`: `setCoreSticks` / `coreAxes` (Core Control's stick deadzones in the menus,
+  src/eternal/control/uiRemap.ts) beside `setCoreRemap`; `activeActions` reads a pad's axes through `coreAxes`.

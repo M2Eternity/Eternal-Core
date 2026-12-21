@@ -78,3 +78,12 @@ Rust in `src-tauri/src/eternal/control/` (session and commands in `mod.rs`, prof
 `inject.rs`); the frontend in `src/eternal/control/` (the Control Center widget, the remap page, the tester, the game
 page's Controller tile in `tile.tsx`). Profiles live in `%LOCALAPPDATA%\Core\Control\profiles\`; the per-game choice
 is `eternal.controlGames` in Core's settings. Setup installs HidHide and ViGEmBus (`Drivers` in Setup.cs).
+
+Since 2.1.0: the engine (`tick`) runs only during a Core Control game session or while the tester, the remap page or the
+widget's action mode reads live pads; the widget and Settings get a slow roster with no buttons (`roster`). Steam's Xbox
+configuration support is switched off for a session and put back after it (`steam.rs`, both only while Steam is closed);
+a session whose game process has gone for 30 s ends by itself. Each pad's default profile also moves you around Core's
+menus (`uiRemap.ts` and the pure `menuMap.ts`, through `setCoreRemap`/`setCoreSticks` in src/input.ts; Settings ›
+Controllers › Profiles work in Core's menus). The drawings are one file per controller in `src/eternal/control/pads/`;
+DualSense and Xbox Series are drawn to their real size from measurements (`geometry.ts`), and a traced outline drops in
+as `body` and "path" parts in the same 640 × 360 box.
