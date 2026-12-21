@@ -500,7 +500,8 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
     }
 
     // Which game is in front decides the profile (auto-switch on focus); only that game gets input.
-    let front = foreground.filter(|front| !panel_open && runtime.sessions.values().any(|session| session.renderer == Some(*front)));
+    // Core 2.1.0: picture in picture's big view takes the controller over the game too (pip.rs).
+    let front = foreground.filter(|front| !panel_open && !super::pip::big() && runtime.sessions.values().any(|session| session.renderer == Some(*front)));
     let focus: Option<String> = foreground.and_then(|front| runtime.sessions.iter().find(|(_, session)| session.renderer == Some(front)).map(|(id, _)| id.clone()))
         .or_else(|| runtime.sessions.iter().max_by_key(|(_, session)| session.requested_at).map(|(id, _)| id.clone()));
     if front != runtime.owner {

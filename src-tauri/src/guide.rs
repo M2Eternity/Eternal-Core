@@ -1249,8 +1249,10 @@ mod native {
                 crate::eternal::capture::pad(&app, pads.values().any(|pad| if pad.identity.playstation() { pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK) }
                     else { pressed(pad.handle, 15) }), pads.values().any(|pad| pad.identity.xbox() && pressed(pad.handle, 15)));
                 // Core 1.4.0: View + Menu (touchpad + Options on a PlayStation pad) brings picture in picture back (eternal/pip.rs).
+                // Core 2.1.0: and while its big view is up over a game, every pad's buttons drive it.
                 crate::eternal::pip::pad(&app, pads.values().any(|pad| pressed(pad.handle, SDL_GAMEPAD_BUTTON_START)
-                    && (pressed(pad.handle, 20) || !pad.identity.playstation() && pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK))));
+                    && (pressed(pad.handle, 20) || !pad.identity.playstation() && pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK))),
+                    || pads.values().fold(0u32, |all, pad| (0..15).fold(all, |all, button| all | u32::from(pressed(pad.handle, button)) << button)));
                 let youtube_has_input = !panel_open && crate::site_viewer::TvPad::owns_navigation(foreground);
                 // Gameplay suppresses WebView navigation, but not a deliberate hold on the launch screen.
                 curtain_back.update(|| {

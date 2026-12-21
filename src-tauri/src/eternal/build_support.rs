@@ -47,6 +47,7 @@ tauri_build::try_build(
                 "warp_launcher_hide",
                 "store_exclusives", "store_not_on_steam", "store_open_exclusive",
                 "resume_state", "resume_check", "resume_suspend", "resume_resume", "resume_release", "resume_force_close",
+                "pip_dock", "pip_big",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

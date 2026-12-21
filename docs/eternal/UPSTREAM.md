@@ -621,3 +621,12 @@ Added in 2.1.0 (Quick Resume and enhanced sleep, src-tauri/src/eternal/resume.rs
 - `src/store.ts`: `!isParked(r.id)` in `gamesRunning` (a suspended game is parked, not playing) and `updateHold()` at the
   top of `installUpdate` (the first press names the suspended games), both from src/eternal/resume/parked.ts, a leaf
   module with no imports.
+Added in 2.1.0 (picture in picture and recording, build/2.1-media), each marked `Core 2.1.0`:
+
+- `src-tauri/src/guide.rs`: the `pip::pad(...)` call in the controller loop takes a second argument, a closure that folds
+  every pad's SDL buttons into one bit set (read only while picture in picture's big view is up over a game).
+- `src-tauri/src/launch_curtain.rs`: `Layer::show` calls `crate::eternal::pip::reassert()` right after raising the
+  curtain, so the picture-in-picture window stays above Warp. (Later raises in `keep_above` are covered by build/2.1-warp's
+  `warp_launchers::lift_pip` and by pip.rs's own keep-on-top watch, every 150 ms.)
+- `src/controlCenterWindow.ts`: `controlCenterChild()`, the Control Center's own window while it is open over a game
+  (picture in picture docks onto its Player card, src/eternal/media/pipPlayer.ts).
