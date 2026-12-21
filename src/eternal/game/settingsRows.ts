@@ -16,8 +16,9 @@ const save = (change: Partial<GamePrefs>) => void setGamePrefs(change).catch((er
 
 export function gameLibraryRows(): Row[] {
   return [{
-    kind: "toggle", id: "core-skip-launchers", label: t("Skip launchers when possible"),
-    detail: t("Goes straight to the game wherever its launcher is only a menu, by the launcher's own switch or the game's own program. EA, Ubisoft, Rockstar, Battle.net and anti-cheat launchers stay."),
+    // 2.1.0 (2.0.0 tour): one switch for every game; the launchers that can't be skipped stay hidden under Warp.
+    kind: "toggle", id: "core-skip-launchers", label: t("Skip launchers before the game starts (when possible)"),
+    detail: t("Goes straight to the game wherever its launcher is only a menu. The ones a game needs (EA, Ubisoft, Rockstar, Battle.net, anti-cheat) still open, out of sight under Warp until the game appears."),
     value: gamePref("skipLaunchers"), set: (skipLaunchers) => save({ skipLaunchers }),
   }];
 }

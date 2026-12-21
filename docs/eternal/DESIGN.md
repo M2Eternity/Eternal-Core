@@ -98,6 +98,12 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
    - Warp, 2.0.0: known launchers stay under Warp until the game appears ("Launcher needs you" with A); the close
      cover is solid black from its first frame; the loading line sits under the logo's real box; boot and sleep marks
      stand about 46vh tall.
+   - Warp, 2.1.0 (2.0.0 tour, T20Warp): Warp stays in front of a launcher until the game has drawn its first picture
+     (never its blank window); the step reads "Starting <launcher>", then "Launcher needs you"; A shows the launcher
+     over Warp and B hides it (the prompt sits at the foot of the screen). With a video: logo, video, then the line and
+     its step; without one the line sits under the logo. Closing from the Control Center, the black cover comes up
+     before the panel closes. The FPS overlay shows only over a game Core launched, once it draws, and never carries
+     the approval note (that's the widget's).
    - Big moments at 4K, 2.0.0 (Vonn's TV photos): the boot, sleep and screensaver marks are sized in viewport units
      through the orb's own --core-orb-size (the screensaver orb's box 18vmin, as on T13Saver), so they take the same
      share of the screen at 1080p and 4K, with a softer glow so the mark reads crisp. Holiday picks has no button prompts
