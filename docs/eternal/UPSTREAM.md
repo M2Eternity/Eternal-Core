@@ -644,3 +644,12 @@ Added in 2.1.0 (Control Center: one page style, Player, Quick Resume, Now Playin
 - No change to `src/eternal/media/pipPlayer.ts` (build/2.1-media's): the Player card and its extended view keep the
   `data-core-pip-dock` attribute contract, on one slot at a time (the newest mounted, controlCenter/pipDock.ts), and
   2.1-media's `findDock()` looks for it in the Control Center's own window over a game.
+Added in 2.2.0 (picture in picture, sleep and the interface soundtrack, build/2.2-media), each marked `Core 2.2.0`:
+
+- `src/components/InterfaceMusic.tsx`: `useVideoInPip()` (src/eternal/music/queueHold.ts) joins `play` and the `holds`
+  log list as `pip-video`, so the interface soundtrack stays quiet while a video is in picture in picture.
+- `src/views/StreamingTab.tsx`: `record` in the `useNextEpisodePlayback(...)` host (an episode played in picture in
+  picture counts for Continue watching; picture in picture keeps its own copy of the series, src/eternal/media/pipSeries.ts).
+- `src/eternal/media/pipPlayer.ts` (ours): `setPipStage` takes a third kind, "sleep"; `pip_dock` / `pip_place` carry
+  `warp` (Warp's middle holds the video, so Rust's keep-on-top never gives in during a launch). Since 2.2.0 pip.rs's
+  keep-on-top follows Windows' own reports (SetWinEventHook) rather than looking every 150 ms.

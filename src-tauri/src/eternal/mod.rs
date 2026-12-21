@@ -99,6 +99,7 @@ pub mod screen_probe; // Core 2.1.0: what covers the bottom left after a restart
 pub mod exclusives; // Core 2.1.0: the store's Exclusives tab
 // Core 2.1.0: Quick Resume and enhanced sleep (suspend, resume, the refusal rules, room before a launch).
 pub mod resume;
+pub mod window_lookup;
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -935,7 +936,8 @@ async fn capture_recycle(app: AppHandle, path: String) -> Result<(), String> {
 /// Opens or moves the picture-in-picture window (an async command: it waits for the main thread). 2.0.0: `aspect`
 /// shapes it to the video's picture, `glide` (ms) moves an open window there smoothly.
 #[tauri::command]
-async fn pip_place(app: AppHandle, corner: pip::Corner, size: pip::Size, aspect: Option<f64>, glide: Option<u32>) -> Result<(), String> {
+async fn pip_place(app: AppHandle, corner: pip::Corner, size: pip::Size, aspect: Option<f64>, glide: Option<u32>, warp: Option<bool>) -> Result<(), String> {
+    if let Some(warp) = warp { pip::set_warp_stage(warp); } // 2.2.0: whether Warp's middle holds the video
     tauri::async_runtime::spawn_blocking(move || pip::place(&app, corner, size, aspect, glide.unwrap_or(0))).await.map_err(|error| error.to_string())?
 }
 
@@ -952,8 +954,9 @@ fn pip_close(app: AppHandle, front: bool) { pip::close(&app, front); }
 
 /// 2.1.0: onto the Player card's slot, given in its page's CSS pixels (`label`: "main" or the Control Center's window).
 #[tauri::command]
-fn pip_dock(app: AppHandle, label: String, rect: pip::CssRect, view: pip::CssSize, ms: u32) -> Result<(), String> {
+fn pip_dock(app: AppHandle, label: String, rect: pip::CssRect, view: pip::CssSize, ms: u32, warp: Option<bool>) -> Result<(), String> {
     if label != "main" && label != "control-center" { return Err("Not a Core window".into()); }
+    if let Some(warp) = warp { pip::set_warp_stage(warp); } // 2.2.0: a launch is on while Warp's middle holds the video
     pip::dock(&app, &label, rect, view, ms)
 }
 
@@ -998,8 +1001,7 @@ fn warp_launcher_hide() { warp_launchers::hide(); }
 /// window, front to back; the page logs its own side (src/eternal/shell/whiteBox.ts).
 #[tauri::command]
 async fn screen_probe(app: AppHandle, reason: String) -> Vec<screen_probe::Seen> {
-    use tauri::Manager;
-    let main = app.get_webview_window("main").and_then(|window| window.hwnd().ok()).map(|hwnd| hwnd.0 as isize).unwrap_or(0);
+    let main = window_lookup::main_window(&app).and_then(|window| window.hwnd().ok()).map(|hwnd| hwnd.0 as isize).unwrap_or(0);
     let reason: String = reason.chars().filter(|c| !c.is_control()).take(60).collect();
     let seen = tauri::async_runtime::spawn_blocking(move || screen_probe::windows_over(main)).await.unwrap_or_default();
     screen_probe::log(&reason, &seen);

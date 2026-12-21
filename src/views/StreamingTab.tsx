@@ -1310,6 +1310,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       setTorrentLoading(null);
       selectEpisode(video);
     },
+    // Core 2.2.0: an episode played in picture in picture counts for Continue watching too.
+    record: (video, position, duration) => { if (playing && current) record({ ...playing, id: playingId(current.meta, video), name: video.title || current.meta.name }, position, duration, true); },
   });
 
   useEffect(() => {
