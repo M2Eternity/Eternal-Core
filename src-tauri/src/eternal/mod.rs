@@ -994,6 +994,7 @@ pub fn init() -> TauriPlugin<Wry> {
             steam_install_begin, boxart_banners, catalog_art,
             pip_glide, pip_duck,
             ytm_page::ytm_speed_dial, ytm_page::ytm_podcasts, ytm_page::ytm_podcast_show, ytm_page::ytm_station,
+            ytm_page::ytm_home, ytm_page::ytm_song_info, ytm_page::ytm_lyrics, ytm_page::ytm_rate, ytm_page::ytm_save,
             warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing

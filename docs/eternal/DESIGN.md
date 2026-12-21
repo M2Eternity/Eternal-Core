@@ -104,6 +104,14 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      and closes with its opening rise played backwards. Music: a tile with no artwork is its title on a card tinted from
      the title, and a shelf (Speed dial too) shows only once it has something in it. Live TV: the guide steps out of
      sight while a channel plays; A on the banner brings it back.
+   - Music, 2.1.0 (2.0.0 tour, T20Music, signed off 21 Dec): YouTube Music's own layout for a TV. Tabs Home, Search,
+     Library, Podcasts (Search a full tab again). Home: YouTube Music's mood chips, Speed dial as square tiles with the name
+     on the art beside Quick picks, then Listen again, Mixed for you and its other shelves. Search: a big rounded bar, recent
+     searches with their art, history rows, Explore tiles, moods and genres. Library: YouTube Music's chips (Playlists,
+     Songs, Albums, Artists, Podcasts, Uploads) with the order and grid/list on the right showing their current value;
+     Uploads with Shuffle (white) and Play all (glass). Podcasts: three Continue listening cards, New episodes beside Your
+     shows. The player is a smoked-glass bar across the foot of the screen with a thin progress line, Start for the full
+     player. When YouTube Music can't be reached a part says so calmly; an empty part never shows.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster
