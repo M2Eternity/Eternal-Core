@@ -255,3 +255,12 @@ How to keep this list:
   in the cover branch and in `keep_above`; re-raise the picture-in-picture window after the curtain is raised.
 - **Where:** src-tauri/src/eternal/first_frame.rs, warp_launchers.rs, and three marked lines in launch_curtain.rs.
 
+
+## 20. View and Menu pressed together can still leak a lone View (the navigation menu opens)
+- **What:** in `src/input.ts` (`activeActions`) the View + Menu pair is tracked per pad index in `menuPairs`, and a pair is
+  dropped when its index leaves the frame's pad list. A frame reads SDL's pads or the WebView's, whose indexes differ, so
+  if the source changes while both are held (another window takes the front for a moment), the pair is rebuilt from what
+  is still held; letting go of Menu first then emits a lone View, which opens the navigation menu.
+- **Fix (Core 2.2.0):** a latch over every pad and source: once the two are seen together, no View or Menu single counts
+  until every pad has let go of both for 250 ms; a pair that starts while the latch holds is part of the chord.
+- **Where:** src/input.ts, `chordLatch` beside `menuPairs`.
