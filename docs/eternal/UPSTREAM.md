@@ -585,3 +585,11 @@ Added in 2.1.0 (shell slice: Orbit, Activities and notices under the clock, the 
 - `src/components/GameQuickMenu.tsx`: the first page can be one Settings › Customization asked for
   (`takeCoreMenuPage(game.id)` in the `page` state); Artwork, Game theme and Launch curtain go back to the menu (the
   `core-look` page is no longer reached; its title reads Customization).
+
+Added in 2.1.0 (Core Control, src/eternal/control), each marked `Core 2.1.0`:
+
+- `src-tauri/src/guide.rs`: the Core Control block in the controller loop also runs when only
+  `eternal::control::roster_wanted()` is true, and then calls `eternal::control::roster(now, &samples)` instead of `tick`
+  (the widget's slow list of pads; the engine runs only in a game session or the tester and remap page).
+- `src/input.ts`: `setCoreSticks` / `coreAxes` (Core Control's stick deadzones in the menus,
+  src/eternal/control/uiRemap.ts) beside `setCoreRemap`; `activeActions` reads a pad's axes through `coreAxes`.

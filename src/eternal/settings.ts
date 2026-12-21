@@ -145,6 +145,8 @@ export interface EternalSettings {
   /** Core 2.1.0 (Vonn's 2.0.0 tour, "as many pages should be in HDR as possible"): Windows HDR goes on once when Core
    *  starts and stays on; nothing in Core turns it off again but a game set to HDR Off (src/eternal/game/hdr.ts). */
   keepHdrOn?: boolean;
+  /** Core 2.1.0: Core Control's profile for each controller moves you around Core's menus too (src/eternal/control/uiRemap.ts). */
+  controlMenus?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -230,6 +232,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   streamSourceOrder: [],
   autoPlayNext: true,
   keepHdrOn: true,
+  controlMenus: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {
