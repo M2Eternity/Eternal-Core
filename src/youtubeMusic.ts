@@ -27,6 +27,8 @@ export const youtubeLibraryPaths: Record<"all" | YouTubeMusicItem["kind"], strin
 export type YouTubeMusicPlayer = MusicOptions & {
   title: string; artist: string; album?: string | null; cover?: string | null;
   playing: boolean; elapsed: number; duration: number; canShuffle: boolean; canRepeat: boolean;
+  /** Core 2.0.0: a short line for a few seconds after the player skipped a song that wouldn't play. */
+  notice?: string | null;
 };
 
 export const youtubeMusicStart = (): Promise<YouTubeMusicStatus> => {

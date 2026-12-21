@@ -39,7 +39,8 @@ import { CORE_EMULATOR_ICONS, useCoreEmulatorMenuItems } from "../eternal/emulat
 import { useCorePowerButton } from "../eternal/controlCenter/power"; // Core: press sleeps, hold powers off
 import { coreMarksOn } from "../eternal/shell/marks"; // Core
 import { CoreCardHeading } from "../eternal/controlCenter/heading"; // Core
-import { searchFromCenter, useWidgetReorderHold } from "../eternal/controlCenter/controls"; // Core 2.0.0: hold A reorders, Y searches
+import { searchFromCenter, useWidgetReorderHold, widgetBusy, widgetInside } from "../eternal/controlCenter/controls"; // Core 2.0.0: hold A reorders, Y searches
+import { ExtendedWidget, openWidgetFullPage, useWidgetStartHold } from "../eternal/controlCenter/extended"; // Core 2.0.0: Start extends, hold Start the full page
 import { turnWidgetPage, useWidgetHasPages } from "../eternal/controlCenter/pager"; // Core 2.0.0: the right stick turns one widget's pages
 
 interface Item {
@@ -291,6 +292,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   const [index, setIndex] = useState(0);
   const [widgetIndex, setWidgetIndex] = useState(0);
   const [widget, setWidget] = useState<WidgetId | null>(null);
+  // Core 2.0.0: Start's extended view (a larger card over the Control Center, grown out of the card it came from).
+  const [extended, setExtended] = useState<{ id: WidgetId; from: DOMRect | null; closing: boolean } | null>(null);
   const dashboard = useRef<HTMLDivElement>(null);
   const rememberedControls = useRef<Partial<Record<WidgetId, string>>>({});
   const returnHeadline = useRef<string | null>(null);
@@ -313,7 +316,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   // Wi-Fi and battery belong to the header. Only Quick Settings needs the audio device list.
   const headerVisible = centerPresent && widget !== "news";
   const showAudio = widget === "audio" || (!widget && widgets.includes("audio"))
-    || widget === "sound" || (!widget && widgets.includes("sound")); // Core: the Audio widget
+    || widget === "sound" || (!widget && widgets.includes("sound")) // Core: the Audio widget
+    || extended?.id === "audio" || extended?.id === "sound"; // Core 2.0.0: their extended view
   const device = useDeviceControls(headerVisible, showAudio, hostDocument);
   const { quick } = device;
   const [power, setPower] = useState<Power | null>(null);
@@ -599,20 +603,46 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   const openQuickPage = (page: QuickPage | null) => { setQuickPage(page); setWidget("audio"); };
   const closeWidget = () => { setStory(null); setQuickPage(null); setWidget(null); };
   const reorderHold = useWidgetReorderHold(() => { // Core 2.0.0: hold A on a card moves widgets
-    if (draftOrder || widget || at !== "widgets" || enabledWidgets.length < 2) return;
+    if (draftOrder || widget || extended || at !== "widgets" || enabledWidgets.length < 2) return;
     container.current?.focus({ preventScroll: true });
     setDraftOrder(fullOrder);
   });
-
+  // Core 2.0.0: Start on a widget opens its extended view, hold Start its full page (src/eternal/controlCenter/extended.tsx).
+  const closeExtended = () => setExtended((open) => open && !open.closing ? { ...open, closing: true } : open);
+  const startHold = useWidgetStartHold({
+    open: () => {
+      if (extended) { closeExtended(); return; }
+      if (!focusedWidget || widget || draftOrder) return;
+      const card = activePage()?.querySelectorAll<HTMLElement>("[data-widget]")[wi];
+      setEntered(null);
+      setInside(null);
+      setExtended({ id: focusedWidget, from: card?.getBoundingClientRect() ?? null, closing: false });
+    },
+    full: () => {
+      const id = extended?.id ?? focusedWidget;
+      if (!id || draftOrder) return;
+      setExtended(null);
+      if (id === "news") returnHeadline.current = currentHeadline(widgetControls(activePage()?.querySelectorAll<HTMLElement>("[data-widget]")[wi]))?.dataset.headlineKey ?? null;
+      if (!openWidgetFullPage(id, leave)) setWidget(id);
+    },
+  });
+  // The holds run above every widget, so a widget that answers A or Start on its own card can't take the press first.
   useInput((a, repeat, phase, origin, key) => {
+    if (a === "menu") {
+      if (!extended && (at !== "widgets" || !focusedWidget || draftOrder || widgetBusy(focusedWidget))) return false;
+      return startHold.take(repeat, phase, origin, key);
+    }
+    if (a !== "a" || extended) return false;
+    const card = activePage()?.querySelectorAll<HTMLElement>("[data-widget]")[wi];
+    const onCard = !!card && (hostDocument.activeElement === card || !card.contains(hostDocument.activeElement));
+    return reorderHold.take(at === "widgets" && !draftOrder && !enteredHere && !browsing && onCard && enabledWidgets.length > 1
+      && !widgetInside(focusedWidget), repeat, phase, origin, key);
+  }, CENTER_PRIORITY + 5, centerPresent && !guiding && !widget, (action) => reorderHold.holdRepeat(action) || (action === "menu" && startHold.holdRepeat(action)), undefined, true);
+
+  useInput((a, repeat, _phase, origin) => {
     if (a === "home") return leave();
     if (widget) return "silent";
-    if (a === "a") { // Core 2.0.0: hold A on a card (not inside it) starts moving widgets
-      const card = activePage()?.querySelectorAll<HTMLElement>("[data-widget]")[wi];
-      const onCard = !!card && (hostDocument.activeElement === card || !card.contains(hostDocument.activeElement));
-      const held = reorderHold.take(at === "widgets" && !draftOrder && !enteredHere && !browsing && onCard && enabledWidgets.length > 1, repeat, phase, origin, key);
-      if (held !== undefined) return held;
-    }
+    if (extended) return a === "b" && !repeat ? closeExtended() : "silent"; // Core 2.0.0: B closes the extended view
     if (a === "b" && !browsing && enteredHere) { // Core: B leaves the widget's buttons for its card
       setEntered(null);
       activePage()?.querySelectorAll<HTMLElement>("[data-widget]")[wi]?.focus({ preventScroll: true });
@@ -625,7 +655,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     }
     if (a === "lb" || a === "rb") return browsing ? "silent" : changePage(a === "lb" ? -1 : 1);
     if (at === "widgets") {
-      if (a === "y") { if (!draftOrder && !browsing) searchFromCenter(leave); return "silent"; } // Core 2.0.0: Y searches; hold A reorders
+      if (a === "y") { if (!draftOrder && !browsing && !repeat) searchFromCenter(leave, origin); return "silent"; } // Core 2.0.0: Y searches, hold Y Jarvis
       if (draftOrder && a === "a") {
         if (draftOrder.some((id, position) => id !== fullOrder[position])) {
           const before = useStore.getState().settings;
@@ -660,8 +690,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
           const target = controls[(controlIndex < 0 ? 0 : controlIndex) + (a === "left" ? -1 : 1)];
           return target ? target.focus({ preventScroll: true }) : "edge";
         }
-        if (a === "menu") return setWidget(focusedWidget);
-        return a === "up" || a === "down" ? "edge" : "silent";
+        return a === "up" || a === "down" ? "edge" : "silent"; // Core 2.0.0: Start is the hold layer's (extended view)
       }
       if (!draftOrder && a === "a" && pagedFocus) {
         const selected = card?.querySelector<HTMLButtonElement>(".cc-news-pages > button:focus");
@@ -709,7 +738,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
         currentControl.click();
         return;
       }
-      if (!draftOrder && (a === "a" || a === "menu")) {
+      if (!draftOrder && a === "a") { // Core 2.0.0: Start is the hold layer's (extended view / full page)
         if (focusedWidget === "news") returnHeadline.current = currentHeadline(controls)?.dataset.headlineKey ?? null;
         return setWidget(focusedWidget);
       }
@@ -728,7 +757,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     }
     if (a === "a") return activate(items[i]);
     return "silent";
-  }, CENTER_PRIORITY, centerPresent, reorderHold.holdRepeat); // Core 2.0.0: the held A comes back for the reorder hold
+  }, CENTER_PRIORITY, centerPresent);
+  useLayoutEffect(() => { if (widget || !centerPresent) setExtended(null); }, [widget, centerPresent]); // Core 2.0.0
 
   const pageHints: Hint[] = pages.length > 1 ? [[["lb", "rb"], "Widget pages", true]] : [];
   const widgetsHint: Hint[] = enabledWidgets.length > 1 ? [["a", "Hold to move widgets"]] : []; // Core 2.0.0: hold A
@@ -740,7 +770,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     ...(at === "widgets" && focusedWidget === "music" && !draftOrder && coreMarksOn() ? [[["lt", "rt"], "Music volume", true] as Hint] : [])]; // Core
   const editorHints: Hint[] = [...pageHints, ["dpad", "Move"], ["a", "Confirm"], ["b", "Cancel"]];
   const browseHints: Hint[] = [["a", focusedWidget === "news" ? "Read article" : "Achievements"], ["menu", "Expand"], ["b", "Back"]];
-  const hintItems: Hint[] = draftOrder ? editorHints : browsing ? browseHints : at === "widgets" && pagedFocus ? [
+  const extendedHints: Hint[] = [["menu", "Hold for full page"], ["b", "Close"]]; // Core 2.0.0
+  const hintItems: Hint[] = extended ? extendedHints : draftOrder ? editorHints : browsing ? browseHints : at === "widgets" && pagedFocus ? [
     // Andrea, 14 Dec: «Expand» shows as soon as the widget is in focus, not only once inside it.
     ...pageHints, ...widgetsHint, paging ? browseHints[0] : ["a", "Browse"], ["menu", "Expand"], ["b", "Close"],
   ] : at === "widgets" ? [
@@ -847,7 +878,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
                     <CoreCardHeading id={id} showAll={() => openQuickPage(null)} />{/* Core: Show all ›, the notices' count */}</header>}
                   <div className="cc-widget-controls" inert={!!draftOrder}>
                     <WidgetPreview recentId={recentId} selectRecent={setRecentId}
-                      openRecent={(id) => { setRecentId(id); setWidgetIndex(n); setZone("widgets"); setWidget("activity"); }} id={id} active={!draftOrder && at === "widgets" && n === wi && (id !== "discord" || (!widget && centerPresent))} leave={leave}
+                      openRecent={(id) => { setRecentId(id); setWidgetIndex(n); setZone("widgets"); setWidget("activity"); }} id={id} active={!draftOrder && !extended && at === "widgets" && n === wi && (id !== "discord" || (!widget && centerPresent))} leave={leave}
                       inside={paging && inside.id === id} shownHeadline={shownHeadline}
                       onPaged={(value) => setPaged((known) => !!known[id] === value ? known : { ...known, [id]: value })}
                       expand={() => setWidget(id)} openArticle={openStory} device={device} openQuickPage={openQuickPage} />
@@ -878,6 +909,11 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
       </CenterScene>
       </AnimatePresence>
       </motion.div>
+      {extended && !widget && <ExtendedWidget title={WIDGET_TITLES[extended.id]} from={extended.from} closing={extended.closing}
+        reduced={!!reducedMotion} onClosed={() => { setExtended(null); focusWidget(); }}>{/* Core 2.0.0: Start on a widget */}
+        <WidgetPageContent key={extended.id} id={extended.id} article={null} recentId={recentId} back={closeExtended} leave={leave}
+          device={device} quickPage={null} extended />
+      </ExtendedWidget>}
     </motion.div>
     {guiding && <FirstVisitGuide hostDocument={hostDocument} priority={CENTER_PRIORITY + 1}
       steps={steps} index={step}

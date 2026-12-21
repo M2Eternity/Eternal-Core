@@ -1,8 +1,8 @@
 // Press and hold for the shell's own buttons (Core 2.0.0, T15Controls): L3 (Orbit, hold Home), R3 (Activities, hold
 // its page) and Y (search, hold to talk to Jarvis). Unlike ../hold.tsx, which needs the screen to own the press, this
 // reads how long the pad button has been down straight from input.ts, so it works from a pass-through layer over any
-// screen. A key on the keyboard has no hold: it taps.
-import { useEffect, useRef } from "react";
+// screen. A key on the keyboard has no hold: it taps. (Hold A on the Control Center's widgets is controlCenter/controls.tsx's
+// useWidgetReorderHold, the one hold-A mechanism.)
 import { coreHeldMs, type Action, type Handler } from "../../input";
 
 type Origin = Parameters<Handler>[3];
@@ -33,21 +33,4 @@ export function pressOrHold(action: Action, origin: Origin, handlers: { tap: () 
     if (!fired && held >= ms) { fired = true; handlers.hold(); }
   }, 30);
   watching.set(action, timer);
-}
-
-/** For a screen that owns its button (the Control Center's widgets): calls `onHold` once while `action` has been held
- *  `ms`, and nothing on a tap. The screen's own press handling still decides what a tap does. */
-export function useActionHold(action: Action, onHold: () => void, active: boolean, ms = SHELL_HOLD_MS) {
-  const latest = useRef(onHold);
-  latest.current = onHold;
-  useEffect(() => {
-    if (!active) return;
-    let fired = false;
-    const timer = window.setInterval(() => {
-      const held = coreHeldMs(action);
-      if (held <= 0) { fired = false; return; }
-      if (!fired && held >= ms) { fired = true; latest.current(); }
-    }, 40);
-    return () => window.clearInterval(timer);
-  }, [action, active, ms]);
 }

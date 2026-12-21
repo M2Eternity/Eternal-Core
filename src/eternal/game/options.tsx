@@ -19,7 +19,6 @@ import { core } from "../coreApi";
 import { cancelRommGame, isRommServerGame, useRommInstall } from "../romm/rommLibrary";
 import { formatHours, useHltb } from "../hltb";
 import { useFiveTiles } from "./GameTiles";
-import { useTileModules } from "./tiles";
 import { isSteamUtility } from "../utilities";
 import { toggleComplete, useCompletedOn } from "./complete";
 import { openCoreGamePage } from "./pages";
@@ -37,7 +36,6 @@ const DLC = <path d="M9 4h4a1 1 0 0 1 1 1v1.5a1.5 1.5 0 0 0 3 0V5a1 1 0 0 1 1-1h
 const CHECK = <><circle cx="12" cy="12" r="9" /><path d="m8 12.5 3 3 5-6" /></>;
 const TRASH = <path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />;
 const IMAGE = <><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><circle cx="8.5" cy="9.5" r="1.7" /><path d="m21 16-5-5-8.5 8.5" /></>;
-const PIECE = <path d="M9 4h4a1 1 0 0 1 1 1v1.5a1.5 1.5 0 0 0 3 0V5a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v4h-1.5a1.5 1.5 0 0 0 0 3H20v4a1 1 0 0 1-1 1h-4v-1.5a1.5 1.5 0 0 0-3 0V17H8a1 1 0 0 1-1-1v-3.5H5.5a1.5 1.5 0 0 1 0-3H7V5a1 1 0 0 1 1-1z" />;
 const STOP = <path d="M6 6l12 12M18 6 6 18" />;
 const OPEN = <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />;
 
@@ -85,17 +83,18 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   const storeInstall = useStore((state) => state.installs[game.id]);
   const rommInstall = useRommInstall(game.id);
   const install = storeInstall ?? rommInstall;
-  const modules = useTileModules();
   const none = { first: [], last: [], top: [], mods: [], end: [], sheet: false };
   if (game.kind === "app" || game.site || isSteamUtility(game)) return none;
   const rom = isEmulatedGame(game);
   const steam = game.source === "steam" && inLibrary && (game.steamAppId ?? Number(game.sourceId)) > 0;
   const again = t("Press {button} again", { button: faceLabel("a") });
+  // Core 2.0.0: Forge's Mods profile (and Play patched/original), src/eternal/forge/tile.tsx; in the sheet, `mods`.
+  const forgeRows = inLibrary ? forgeOptionItems(game) : [];
   const first: Item[] = [
     ...(inLibrary ? [{ id: "core-game-settings", label: t("Game settings"), icon: SETTINGS, sub: t("Performance, launch options, controls"), chevron: true,
       run: () => openCoreGamePage("settings", game) }] : []),
     ...(steam ? [{ id: "core-dlc", label: t("DLC"), icon: DLC, sub: t("Add-ons you own, and the rest"), chevron: true, run: () => openCoreGamePage("dlc", game) }] : []),
-    ...(inLibrary ? forgeOptionItems(game) : []), // Core 2.0.0: Mods profile, Play patched/original (src/eternal/forge/tile.tsx)
+    ...(sheet ? [] : forgeRows), // Aster mode: Forge's rows with Core's first ones
   ];
   const last: Item[] = inLibrary ? [
     { id: "core-mark-complete", label: t("Mark as complete"), icon: CHECK, checked: !!completed, sub: t("Moves it to the Complete tab"), run: () => void toggleComplete(game) },
@@ -140,8 +139,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
     if (game.source === "steam") top.push({ id: "core-steam-downloads", icon: OPEN, label: t("Manage in Steam"), sub: t("Steam's own Downloads page"), chevron: true,
       run: () => { close(); void api.openSteamDownloads().catch((error) => toast(errorText(error), "warn")); } });
   }
-  const profile = modules.forge?.modsProfileOption?.(game) ?? null;
-  const mods: Item[] = profile ? [{ id: "core-mods-profile", label: profile.label, sub: profile.sub, icon: PIECE, chevron: true, run: profile.run }] : [];
+  const mods: Item[] = forgeRows;
   const storeGame = game.managedInstall || game.source === "xbox" || game.source === "steam" || STORE_UNINSTALL.includes(game.source);
   if (!rom && game.installed && storeGame && !running) {
     end.push({ id: "core-uninstall", icon: TRASH, busy,

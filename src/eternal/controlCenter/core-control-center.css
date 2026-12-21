@@ -437,3 +437,28 @@ html:not(.core-aster-mode) .cc-widget-music .core-music-source-label { display: 
 @keyframes core-reorder-hold { from { box-shadow: var(--ui-focus); } to { box-shadow: 0 0 0 3px #E0314A, 0 0 26px rgb(224 49 74 / .55); } }
 .cc-widget.core-reorder-holding { animation: core-reorder-hold .37s ease-out forwards; }
 @media (prefers-reduced-motion: reduce) { .cc-widget.core-reorder-holding { animation: none; box-shadow: 0 0 0 3px #E0314A; } }
+
+/* ---- Start on a widget: the extended view (Core 2.0.0; extended.tsx) ----
+   A larger card over the Control Center, grown out of the focused card. The Control Center stays behind it, dimmed. */
+.core-cc-extended { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; pointer-events: none; }
+.core-cc-extended-scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .55); pointer-events: auto; }
+.core-cc-extended-card {
+  --cc-widget-inset: max(calc(12 * var(--shell-px, 1px)), 1.25rem);
+  position: relative; display: flex; flex-direction: column; min-height: 0;
+  width: min(72rem, 88vw); height: min(46rem, 78vh); padding: max(16px, 1.6rem);
+  border: 1px solid var(--ui-line); border-radius: var(--ui-radius-lg); corner-shape: var(--ui-corner);
+  background-color: var(--ui-surface-2, #16181b); box-shadow: 0 2.4rem 6rem rgb(0 0 0 / .6);
+  overflow: hidden auto; overscroll-behavior: contain; transform-origin: 50% 50%; pointer-events: auto;
+  will-change: transform, opacity;
+}
+/* The widget's own page fills the card; a card-sized widget (Media, Core Control) just grows into the space. */
+.core-cc-extended-card > .cc-widget-page { min-height: 100%; }
+.core-cc-extended-card > .core-cc-extended-preview { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.core-cc-extended-card .core-widget-sheet { height: 100%; }
+
+/* ---- The Player: YouTube Music's short "skipped a song" line, fading out by itself (2.0.0) ---- */
+.core-music-notice {
+  display: block; margin-top: .2rem; color: var(--ink-3); font-size: max(10px, .86rem); font-weight: 560;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: core-music-notice 5.6s ease-out both;
+}
+@keyframes core-music-notice { 0% { opacity: 0; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }

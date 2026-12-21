@@ -2,7 +2,8 @@
 // Center with a large cutout of the controller in use, its player number, battery, profile, and a dot for each
 // connected controller.
 // A enters it. Inside: Left/Right (or LB/RB) move between controllers, Y moves to the next profile (a short toast),
-// hold Y lists every profile, Start opens full Core Control on that controller, X starts action mode, B leaves.
+// hold Y lists every profile, X starts action mode, B leaves. Start and hold A follow the Control Center's rule for every
+// widget (controlCenter/controls.tsx): Start the extended view, hold Start full Core Control, hold A on the card moves widgets.
 // Action mode: every press is caught and lights up on the cutout with what it does; holding it opens its remap list
 // right there, and a pick saves to the current profile at once. Home leaves, and so do 15 seconds without a press.
 // Nothing reaches the game meanwhile (the Control Center is in front). Sticks count only past 60% and triggers past
@@ -18,7 +19,7 @@ import { bindingLabel, choices, defaultBinding } from "./bindings";
 import { activeControls, isCoreOwned, nameOf, padFor } from "./controls";
 import { ControllerDrawing } from "./Drawing";
 import { useLivePads } from "./live";
-import { openControlPage } from "./open";
+import { setWidgetOwnsPad } from "../controlCenter/controls";
 import { RemapList, type ListItem } from "./RemapList";
 import "./control.css";
 
@@ -55,6 +56,12 @@ export function ControlWidgetPreview({ active, priority }: { active: boolean; pr
   const quiet = useRef(true);
 
   useEffect(() => { if (!active) { setInside(false); setAction(false); setList(null); } }, [active]);
+  // Tells the Control Center when the pad is the widget's own (no hold A to move widgets; in action mode or a list, no Start).
+  useEffect(() => {
+    if (!active) return;
+    setWidgetOwnsPad("control", { inside, busy: action || !!list });
+    return () => setWidgetOwnsPad("control", null);
+  }, [active, inside, action, list]);
   useEffect(() => {
     if (!pad) { setProfile(null); return; }
     let live = true;
@@ -117,11 +124,10 @@ export function ControlWidgetPreview({ active, priority }: { active: boolean; pr
       yTimer.current = setTimeout(() => { yTimer.current = null; void listProfiles(); }, HOLD_MS);
       return;
     }
-    if (act === "menu") { openControlPage({ pad: pad?.key ?? null, game: game ? { id: game, name: state?.gameName ?? "" } : null }); return; }
     if (act === "x") { if (!pad) return "edge"; setAction(true); lastPress.current = Date.now(); quiet.current = false; setShown(null); return; }
     return "silent";
   }, priority, active);
-  useHints(action ? [["home", "Leave action mode"]] : inside ? [["dpadx", "Controller"], ["y", "Next profile"], ["menu", "Full page"], ["x", "Action mode"], ["b", "Leave"]] : [],
+  useHints(action ? [["home", "Leave action mode"]] : inside ? [["dpadx", "Controller"], ["y", "Next profile"], ["menu", "Expand"], ["x", "Action mode"], ["b", "Leave"]] : [],
     priority, active && (inside || action) && !list);
 
   // ——— Action mode: read the pad itself ———

@@ -133,8 +133,10 @@ export function WidgetPage({ id, rows, back, active = true, children, title }: {
   );
 }
 
-export function WidgetPageContent({ id, back, leave, device, quickPage, article, recentId }: {
+export function WidgetPageContent({ id, back, leave, device, quickPage, article, recentId, extended }: {
   id: WidgetId;
+  /** Core 2.0.0: drawn in the extended view (Start) rather than as the Control Center's page. */
+  extended?: boolean;
   back: () => void;
   leave: (action: () => void, restore?: boolean) => void;
   device: QuickDevice;
@@ -142,7 +144,7 @@ export function WidgetPageContent({ id, back, leave, device, quickPage, article,
   article?: Headline | null;
   recentId?: string | null;
 }) {
-  if (isCoreWidget(id)) return <CoreWidgetPage id={id} back={back} leave={leave as LeaveCenter} device={device} priority={CENTER_PRIORITY + 1} />; // Core
+  if (isCoreWidget(id)) return <CoreWidgetPage id={id} back={back} leave={leave as LeaveCenter} device={device} priority={CENTER_PRIORITY + 1} extended={extended} />; // Core
   switch (id) {
     case "activity": return <CoreGameSessionPage back={back} leave={leave as LeaveCenter} priority={CENTER_PRIORITY + 1}
       fallback={<GameSessionPage selected={recentId} back={back} leave={leave} priority={CENTER_PRIORITY + 1} />} />; // Core: the Now playing card

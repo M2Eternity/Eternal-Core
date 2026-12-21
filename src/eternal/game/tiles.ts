@@ -3,20 +3,18 @@
 //   src/eternal/control/tile.tsx  exports ControllerTile({ game, focused }) and openControlFor(game)
 // Contract: the game page draws each tile's frame (the button, its size, the dark tile, Core's crimson ring and short
 // white line, see tiles.css); ForgeTile / ControllerTile draw what's inside it, using the same parts the other tiles
-// do: `.core-gtile-icon` (the 46 px icon square), `.core-gtile-label`, `.core-gtile-sub`. A forge module may also export
-// modsProfileOption(game) -> { label, sub?, run } | null, which becomes the Mods profile row in the game's Options.
+// do: `.core-gtile-icon` (the 46 px icon square), `.core-gtile-label`, `.core-gtile-sub`. The Mods profile row in the
+// game's Options is Forge's own forgeOptionItems(game) (options.tsx imports it directly).
 // Both files are loaded lazily through import.meta.glob, so this branch builds without them; while one is missing the
 // tile is a quiet "Coming in Mark II" placeholder.
 import { useEffect, useState, type ComponentType } from "react";
 import type { Game } from "../../types";
 
 export type TileProps = { game: Game; focused: boolean };
-export type OptionRow = { label: string; sub?: string; run: () => void };
 
 export type ForgeModule = {
   ForgeTile?: ComponentType<TileProps>;
   openForge?: (game: Game) => void;
-  modsProfileOption?: (game: Game) => OptionRow | null;
 };
 export type ControlModule = {
   ControllerTile?: ComponentType<TileProps>;

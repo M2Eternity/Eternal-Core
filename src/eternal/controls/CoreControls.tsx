@@ -3,8 +3,8 @@
 //   hold View (Select) Settings       Y search · hold Y talk to Jarvis
 //   L2/R2 the top or bottom of a long list (where the screen has no use of its own for them)
 //   Home twice: the game and the last Core screen (home.ts)
-// A, B, X, Menu, the sticks and L1/R1 stay with each screen (the Control Center's widgets are build 2.0-cc's, which can
-// use useActionHold from hold.ts for hold A). Mounted once by App.tsx; it takes only the buttons above and lets every
+// A, B, X, Menu, the sticks and L1/R1 stay with each screen (the Control Center's hold A, Start and hold Y are in
+// controlCenter/controls.tsx and extended.tsx). Mounted once by App.tsx; it takes only the buttons above and lets every
 // other press through. Aster mode keeps Aster's own R3 (its Activities panel handles it).
 import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";

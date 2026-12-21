@@ -49,9 +49,16 @@ function WidgetSheet({ id, back, priority, children }: { id: CoreWidgetId; back:
   </section>;
 }
 
-export function CoreWidgetPage({ id, back, leave, device, priority }: {
+export function CoreWidgetPage({ id, back, leave, device, priority, extended }: {
   id: CoreWidgetId; back: () => void; leave: Leave; device: QuickDevice; priority: number;
+  /** Core 2.0.0, Start's extended view: Media and Core Control grow their card instead of leaving for their page. */
+  extended?: boolean;
 }) {
+  if (extended && (id === "media" || id === "control")) return <div className="core-cc-extended-preview">
+    <div className="cc-widget-heading"><h2>{t(CORE_WIDGET_TITLES[id])}</h2></div>
+    {id === "media" ? <MediaPreview active leave={leave} priority={priority} />
+      : <ControlWidgetPreview active priority={priority} />}
+  </div>;
   switch (id) {
     case "performance": return <PerformancePage back={back} priority={priority} />;
     case "sound": return <SoundPage device={device} back={back} priority={priority} />;
@@ -64,13 +71,13 @@ export function CoreWidgetPage({ id, back, leave, device, priority }: {
   }
 }
 
-/** A (or Menu) on the Media card goes straight to the Media page. */
+/** The Media card's page is the Media page itself (hold Start). */
 function MediaOpener({ back, leave }: { back: () => void; leave: Leave }) {
   useEffect(() => { openMedia(leave); back(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 
-/** Core 2.0.0: Menu on the Core Control card opens full Core Control. */
+/** Core 2.0.0: the Core Control card's page is full Core Control (hold Start, or A on the card with one widget). */
 function ControlOpener({ back, leave }: { back: () => void; leave: Leave }) {
   useEffect(() => { leave(() => openControlPage(), false); back(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return null;

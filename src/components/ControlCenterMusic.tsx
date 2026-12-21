@@ -160,6 +160,8 @@ function useMusicSources(source: Source, present: boolean) {
     localQueue: local.queue, localIndex: local.index, localShuffle: local.shuffle,
     canShuffle: source === "local" ? local.queue.length > 1 : source !== "podcast" && !!options,
     canRepeat: source === "local" ? !!track : source !== "podcast" && !!options,
+    // Core 2.0.0: YouTube Music's short "skipped a song" line, for a few seconds (youtube_music.rs snapshot).
+    notice: source === "youtubeMusic" ? (youtube?.playback as { notice?: string | null } | null | undefined)?.notice ?? null : null,
     send,
   };
 }
@@ -426,6 +428,7 @@ function MusicWidgetPlayer({ active, priority, expand }: { active: boolean; prio
         <strong>{playback.title}</strong>
         {playback.artist && <span>{playback.artist}</span>}
         {playback.album && <span className="cc-music-album">{playback.album}</span>}
+        {playback.notice && <small className="core-music-notice" key={playback.notice} role="status">{t(playback.notice)}</small>}{/* Core 2.0.0 */}
       </div> : youtubeSignIn ? <button type="button" className="cc-music-choose core-music-signin" data-cc-widget-control="choose" onClick={expand}>
         {t("Sign in to YouTube Music")}{/* Core: opens the Music tab's sign-in */}
       </button> : <button type="button" className="cc-music-choose" data-cc-widget-control="choose" onClick={expand}>
