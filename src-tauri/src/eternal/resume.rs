@@ -519,10 +519,16 @@ fn freeze(app: &AppHandle, id: &str, in_ram: bool, front: bool, checked: bool) -
         save(&state);
     }
     // The frozen window never stays in front: Core comes forward, where the pad always works.
-    if front { crate::launcher::to_front(app); }
+    if front { core_to_front(app); }
     emit_phase(app, id, &title, "suspended", None, in_ram);
     emit_state(app);
     Ok(shown)
+}
+
+/// Core's window in front, on the main thread (as guide.rs's `guide_show_main` does it).
+fn core_to_front(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || crate::launcher::to_front(&handle));
 }
 
 /// Lets a suspended game go without bringing it forward, and waits (up to 10 s) until its window answers again.
