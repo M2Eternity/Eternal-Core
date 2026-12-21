@@ -80,7 +80,9 @@ function BuySheet({ active }: { active: boolean }) {
   const main = offers[0] ?? null;
   const reading = loading && !prices;
   const moreRows: MoreRow[] = [
-    ...offers.slice(1).map((offer): MoreRow => ({ kind: "offer", offer })),
+    // In the order they're drawn: the official shops, then Steam, then key sites.
+    ...offers.slice(1).filter((offer) => offer.source !== "steam").map((offer): MoreRow => ({ kind: "offer", offer })),
+    ...offers.slice(1).filter((offer) => offer.source === "steam").map((offer): MoreRow => ({ kind: "offer", offer })),
     { kind: "keys", offer: prices?.keys ?? null },
     ...(!itad ? [{ kind: "key" as const, key: { id: "itad-key" as const, name: t("Add IsThereAnyDeal key"), sub: t("Prices from every official store, in your currency. A free key from isthereanydeal.com.") } }] : []),
     ...(!gg ? [{ kind: "key" as const, key: { id: "ggdeals-key" as const, name: t("Add gg.deals key"), sub: t("Shows the lowest key-site price on Compare key sites. A free key from gg.deals.") } }] : []),
