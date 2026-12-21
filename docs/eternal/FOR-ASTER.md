@@ -229,3 +229,14 @@ How to keep this list:
   process birth when known) and remember the earlier one; when the tracked window closes, move back to a remembered
   window that is still up before returning to Aster.
 - **Commit:** Core 2.0.0 (build/2.0-store, src-tauri/src/eternal/edge_family.rs).
+
+
+## 18. Next episode never plays by itself, and A only opens its sources
+- **What:** in `src/views/StreamingTab.tsx` the player's `nextEpisode` closes the player and calls `selectEpisode`, so
+  "Next episode" (offered only once the file has ended, on A) lands on the next episode's source list; nothing counts
+  down and nothing plays without a second pick by hand.
+- **Fix:** near the end a Next episode card counts down (A now, B keep watching), the next episode's sources are read
+  ahead, and the source played is the same add-on and `behaviorHints.bingeGroup` first, then the same add-on's closest
+  quality, then the best of the rest; a source that errors or shows no picture in 15 s hands over to the next (four at
+  most). Unreleased episodes are never played next.
+- **Commit:** Core 2.0.0 (build/2.0-stremio, src/eternal/streams/useNextEpisode.ts, nextUp.ts, NextEpisodeCard.tsx).
