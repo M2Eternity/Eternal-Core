@@ -566,3 +566,11 @@ Added in 2.0.0 (Stremio: next episode and preferred source, src/eternal/streams)
   `closePlayer` and the torrent screen's B stop it; the player's key adds the stream address (a second source of the
   same episode mounts a fresh player); its `nextEpisode` plays the next episode instead of opening its sources; the
   add-on pills follow `sortByPreference(...)`.
+Added in 2.1.0 (store and Stremio), each marked `Core 2.1.0`:
+
+- `src/views/StreamingTab.tsx`: Continue watching (`viewing`) takes each Stremio item's `lastWatched` as its time and
+  sorts newest first; in Core's look the sources show as `<WaysHero>` (src/eternal/streams/WaysHero.tsx) in place of the
+  quality strip and rows (the rows stay for Aster mode), and LB/RB no longer step the quality there. `WatchHairline`
+  left the import.
+- `src/views/CinemaLoadingScreen.tsx` (new hotspot): after its hooks, a stream in Core's look draws `<CoreStarting>`
+  (src/eternal/streams/Starting.tsx) instead of Aster's opening layout; Aster mode keeps Aster's.
