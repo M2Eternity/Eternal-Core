@@ -92,6 +92,8 @@ function QuickResumeFace({ active, priority, leave }: { active: boolean; priorit
   const list = useSlotGames(true);
   const { index, entry } = useSlotCurrent(list);
   const [armed, setArmed] = useState(false);
+  // The art fades only when the page turns, never when the Control Center opens (no flash on mount).
+  const [firstId] = useState(() => entry?.game.id ?? null);
   useEffect(() => { if (!active) setArmed(false); }, [active]);
   useEffect(() => {
     setWidgetOwnsPad("activity", armed ? { inside: true, busy: false } : null);
@@ -119,7 +121,7 @@ function QuickResumeFace({ active, priority, leave }: { active: boolean; priorit
   const { game, suspended } = entry;
   return <>
     <span className="core-slot" aria-hidden="true">
-      <span key={game.id} className="core-slot-art is-fading">{art(game).length > 0 && <Img srcs={art(game)} />}</span>
+      <span key={game.id} className={`core-slot-art${game.id === firstId ? "" : " is-fading"}`}>{art(game).length > 0 && <Img srcs={art(game)} />}</span>
     </span>
     <div className="core-slot-copy">
       <div className="core-slot-name">{game.name}</div>
