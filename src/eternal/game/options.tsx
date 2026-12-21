@@ -1,3 +1,6 @@
+// Core 2.1.0 (2.0.0 tour, board T20Game): the page is back to 1.4.0's icon row (GameTiles.tsx); Options is a wide sheet
+// sitting exactly above the trailers row, the rows in three columns (options.css), Close game, Cancel and Manage in Steam
+// back on the page, and "Artwork and theme" is Customization, a link to Settings › Customization for the game (customize.ts).
 // Core 2.0.0 (1.4.0 tour, board T15Game): with the five tiles, Options is a sheet at the right of the page, one row
 // after another: the full time to beat at the top, then Game settings, Artwork and theme (one row for artwork, the
 // game theme and the launch curtain), DLC, the Mods profile (Forge), Aster's own rows, Mark as complete, and Uninstall

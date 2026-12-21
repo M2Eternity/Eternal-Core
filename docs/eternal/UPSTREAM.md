@@ -566,3 +566,16 @@ Added in 2.0.0 (Stremio: next episode and preferred source, src/eternal/streams)
   `closePlayer` and the torrent screen's B stop it; the player's key adds the stream address (a second source of the
   same episode mounts a fresh player); its `nextEpisode` plays the next episode instead of opening its sources; the
   add-on pills follow `sortByPreference(...)`.
+Added in 2.1.0 (shell slice: Orbit, Activities and notices under the clock, the game page, Customization), each marked `Core`:
+
+- `src/components/SectionNavigation.tsx`: Orbit's handler lets L3 and R3 through (`return false` first), so L3 again
+  closes Orbit and R3 opens Activities (src/eternal/controls/CoreControls.tsx).
+- `src/components/Toasts.tsx`: `<NoticeDrop />` inside Aster's banner surface (it goes wherever that surface goes, the
+  Control Center's window over a game included), and banners `coreTakesBanner` claims leave Aster's corners there too
+  (the `!!target ||` exception is gone).
+- `src/views/Details.tsx`: the 2.0.0 five-tile lines are back to 1.4.0's: `coreIconRow(game, actions)` after
+  `coreGameActions` (Forge and Controller as icons after Options; Uninstall, Remove and Mark as complete leave for the
+  sheet), Aster's own `actions.map(...)` draws the row, the stats row and `TimeToBeatDetails` as in 1.4.0.
+- `src/components/GameQuickMenu.tsx`: the first page can be one Settings › Customization asked for
+  (`takeCoreMenuPage(game.id)` in the `page` state); Artwork, Game theme and Launch curtain go back to the menu (the
+  `core-look` page is no longer reached; its title reads Customization).
