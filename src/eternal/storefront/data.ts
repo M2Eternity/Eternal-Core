@@ -169,8 +169,11 @@ export async function loadDlc(game: Game) {
 export function officialOffers(prices: GamePrices | undefined, steamFallback: Offer | null = null): Offer[] {
   const steam = prices?.steam ?? steamFallback;
   const list = [...(prices?.stores ?? []), ...(steam ? [steam] : [])];
+  // CheapShark's prices are US dollars: where Steam charges another currency they can't be compared, so they go last.
+  const local = steam ? currencySign(steam.price) : "$";
+  const key = (offer: Offer) => offer.source === "cheapshark" && local !== "$" ? Infinity : offer.amount ?? Infinity;
   // Steam first among equals: the price is the same and Steam needs no key.
-  return list.sort((a, b) => (a.amount ?? Infinity) - (b.amount ?? Infinity) || (a.source === "steam" ? -1 : b.source === "steam" ? 1 : 0));
+  return list.sort((a, b) => key(a) - key(b) || (a.amount ?? Infinity) - (b.amount ?? Infinity) || (a.source === "steam" ? -1 : b.source === "steam" ? 1 : 0));
 }
 
 /** The cheapest official offer, for "Buy · from $31.20". */

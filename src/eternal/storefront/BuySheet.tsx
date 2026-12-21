@@ -182,7 +182,8 @@ function BuySheet({ active }: { active: boolean }) {
         </div>;
       }
       const offer = entry.offer;
-      const sub = offer.source === "steam" ? t("The store page, in Steam") : t("Steam key · official");
+      const sub = offer.source === "steam" ? t("The store page, in Steam") : offer.source === "cheapshark" && steam && currencySign(steam.price) !== "$"
+        ? t("Steam key · official · US dollars") : t("Steam key · official");
       return <div key={offer.shop} className={`core-buy-row${focused ? " is-focused" : ""}`} role="button" onClick={pick}>
         <div className="core-buy-row-text"><div className="core-buy-row-name">{offer.shop}</div><div className="core-buy-row-sub">{sub}</div></div>
         <span className="core-buy-row-price">{offer.was && <span className="core-buy-was">{offer.was}</span>}{offer.price}</span>
