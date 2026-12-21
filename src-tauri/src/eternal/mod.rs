@@ -41,7 +41,6 @@ pub mod steam_install;
 pub mod vr;
 // Core 1.4.0, the Steam store: key shops and fees, gg.deals' page, a new game after a Buy.
 pub mod keyshops;
-pub mod ggdeals_page;
 pub mod library_watch;
 pub mod retro;
 pub mod shell_takeover;
@@ -97,6 +96,7 @@ pub mod forge;
 // Core 2.0.0 (Mark II): Core Control, virtual Xbox pads mapped through per-game profiles.
 pub mod control;
 pub mod screen_probe; // Core 2.1.0: what covers the bottom left after a restart (the white box)
+pub mod exclusives; // Core 2.1.0: the store's Exclusives tab
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -199,11 +199,22 @@ async fn steam_activate_product(app: AppHandle, key: Option<String>) -> Result<(
     buy::activate(&app, key)
 }
 
-/// Core 1.4.0: every shop on gg.deals' page for a game (official Steam-key shops, key sites with fees).
+/// Core 2.1.0: the store's Exclusives tab, each section with the games Steam doesn't sell (exclusives.rs).
 #[tauri::command]
-async fn store_shop_offers(app: AppHandle, appid: u32, country: Option<String>) -> Result<Option<ggdeals_page::PageOffers>, String> {
-    if appid == 0 { return Ok(None); }
-    ggdeals_page::offers_for(&app, appid, country.as_deref().unwrap_or("US")).await
+async fn store_exclusives(country: Option<String>) -> Vec<exclusives::Section> {
+    exclusives::sections(country.as_deref().unwrap_or("US")).await
+}
+
+/// Core 2.1.0: for each title (PC Game Pass's), whether Steam doesn't sell it (unsure counts as no).
+#[tauri::command]
+async fn store_not_on_steam(titles: Vec<String>) -> Vec<bool> {
+    exclusives::not_on_steam(titles.into_iter().map(|title| title.chars().take(160).collect()).collect()).await
+}
+
+/// Core 2.1.0: an Exclusives game's page on its own store, in Core's Edge app window.
+#[tauri::command]
+async fn store_open_exclusive(app: AppHandle, url: String, store: String) -> Result<(), String> {
+    exclusives::open(app, url, store).await
 }
 
 /// Core 1.4.0: whether Steam lists the game as owned now (after a Buy). None when Core can't tell.
@@ -1004,7 +1015,7 @@ pub fn init() -> TauriPlugin<Wry> {
             lossless_profile_save, steam_input_open, guide_videos, guide_chapters, guide_list, guide_read,
             steam_dlc_list, steam_dlc_switch, steam_download_cancel, steam_controller_layout, launch_skip_known, rom_to_recycle_bin,
             boxart_clean, boxart_region_set, emulator_save_state,
-            store_shop_offers, steam_owns, steam_follow_downloads,
+            steam_owns, steam_follow_downloads,
             podcast_search, podcast_feed,
             vibepollo_state, vibepollo_service, vibepollo_read, vibepollo_configure, vibepollo_add_apps, vibepollo_pair, vibepollo_restart,
             stream_mute_outputs,
@@ -1024,7 +1035,8 @@ pub fn init() -> TauriPlugin<Wry> {
             screen_probe,
             warp_launcher_hide,
             ytm_page::ytm_home, ytm_page::ytm_song_info, ytm_page::ytm_lyrics, ytm_page::ytm_rate, ytm_page::ytm_save,
-            warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open])
+            warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open,
+            store_exclusives, store_not_on_steam, store_open_exclusive])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

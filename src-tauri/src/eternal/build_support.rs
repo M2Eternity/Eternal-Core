@@ -25,7 +25,7 @@ tauri_build::try_build(
                 "lossless_profile_save", "steam_input_open", "guide_videos", "guide_chapters", "guide_list", "guide_read",
                 "steam_dlc_list", "steam_dlc_switch", "steam_download_cancel", "steam_controller_layout", "launch_skip_known", "rom_to_recycle_bin",
                 "boxart_clean", "boxart_region_set", "emulator_save_state",
-                "store_shop_offers", "steam_owns", "steam_follow_downloads",
+                "steam_owns", "steam_follow_downloads",
                 "podcast_search", "podcast_feed",
                 "vibepollo_state", "vibepollo_service", "vibepollo_read", "vibepollo_configure", "vibepollo_add_apps", "vibepollo_pair", "vibepollo_restart",
                 "stream_mute_outputs",
@@ -45,6 +45,7 @@ tauri_build::try_build(
                 "warp_launcher_state", "warp_launcher_step_aside", "lgtv_legacy", "lgtv_firewall", "lgtv_firewall_open",
                 "screen_probe",
                 "warp_launcher_hide",
+                "store_exclusives", "store_not_on_steam", "store_open_exclusive",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

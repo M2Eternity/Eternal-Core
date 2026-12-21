@@ -603,3 +603,11 @@ Added in 2.1.0 (Warp: launchers stay under it, the first picture, the close cove
 - `src/components/QuickMenu.tsx`: `beginWarpClose(closeTarget.id)` in `activate` before `leave` for the Close item
   (src/eternal/motion/warp.tsx), and its import.
 
+Added in 2.1.0 (store and Stremio), each marked `Core 2.1.0`:
+
+- `src/views/StreamingTab.tsx`: Continue watching (`viewing`) takes each Stremio item's `lastWatched` as its time and
+  sorts newest first; in Core's look the sources show as `<WaysHero>` (src/eternal/streams/WaysHero.tsx) in place of the
+  quality strip and rows (the rows stay for Aster mode), and LB/RB no longer step the quality there. `WatchHairline`
+  left the import.
+- `src/views/CinemaLoadingScreen.tsx` (new hotspot): after its hooks, a stream in Core's look draws `<CoreStarting>`
+  (src/eternal/streams/Starting.tsx) instead of Aster's opening layout; Aster mode keeps Aster's.
