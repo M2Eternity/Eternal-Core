@@ -152,9 +152,10 @@ export const TAKES_EVERY_BUTTON = ["src/eternal/control/Tester.tsx", "src/eterna
 /** What stands in for a button a pad lacks, as a hint shows it (pad kinds are src/eternal/control/pads/*.ts). On pads
  *  with no stick to click, View stands in for L3: tap Orbit, hold Home. */
 export const STAND_INS: Readonly<Record<string, Partial<Record<Action | "holdL3", string>>>> = {
-  n64: { x: "C down", y: "C up", l3: "−", holdL3: "hold −", rt: "hold ↓" },
+  // The 8BitDo 64 and GameCube pads' − is View (their drawings don't name it yet), and the GameCube's ZL is L1 (T22ControlMap).
+  n64: { x: "C down", y: "C up", l3: "−", holdL3: "hold −", rt: "hold ↓", view: "−" },
   wiimote: { x: "1", y: "2", lb: "− + ←", rb: "− + →", l3: "−", holdL3: "hold −", r3: "− + ↑" },
-  gamecube: { l3: "−", holdL3: "hold −" },
+  gamecube: { l3: "−", holdL3: "hold −", lb: "ZL", view: "−" },
 };
 /** Stand-ins every pad has, so they never feel pad-specific: View + ↑ is R3 (Activities; held, its page). */
 export const UNIVERSAL_STAND_INS: Readonly<Partial<Record<Action, string>>> = { r3: "view+up" };

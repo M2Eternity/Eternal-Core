@@ -39,6 +39,8 @@ import { useMotionSettings } from "../motion/settingsRows";
 import { controlShowAll, driversReady, useControl, watchControl } from "../control/api"; // Core 2.0.0: Core Control
 import { padFor } from "../control/controls";
 import { openControlPage } from "../control/open";
+import { ShortcutsPage } from "../controls/ShortcutsPage"; // Core 2.3.0
+import { shortcutTable } from "../controls/shortcuts";
 
 // ——— What Core knows about a controller ———
 
@@ -271,6 +273,11 @@ function controllerRows(setFlow: (flow: string) => void): DeviceRow[] {
   rows.push({ kind: "button", id: "core-pad-pair", label: t("Pair a controller"), detail: t("Opens Bluetooth pairing"),
     leading: <BluetoothMark />, run: () => setFlow("bluetooth") });
   rows.push(...coreControlRows());
+  // Core 2.3.0: View + a button (src/eternal/controls/ShortcutsPage.tsx).
+  rows.push({ kind: "group", label: t("Shortcuts") },
+    { kind: "button", id: "core-shortcuts", label: t("Shortcuts"), detail: t("{n} set · View plus a button", { n: Object.keys(shortcutTable()).length }),
+      description: t("View is only the shortcut key: hold it and press another button. Picture in picture, Jarvis, a screenshot, mute, the next track and more."),
+      run: () => setFlow("core:devices:shortcuts") });
   rows.push(
     { kind: "group", label: t("Buttons and feel") },
     buttonsRow(prefs),
@@ -356,6 +363,7 @@ export function CoreDeviceFlow({ flow, onClose }: { flow: string; onClose: () =>
   return <>
     <AnimatePresence>{flow === "core:devices:controller" && <ControllerPage key="controller" onClose={onClose} />}</AnimatePresence>
     <AnimatePresence>{flow === "core:devices:test" && <ButtonTestPage key="test" onClose={onClose} />}</AnimatePresence>
+    <AnimatePresence>{flow === "core:devices:shortcuts" && <ShortcutsPage key="shortcuts" onClose={onClose} />}</AnimatePresence>
   </>;
 }
 
