@@ -3,6 +3,7 @@
 // orb wears a snow cap, a countdown sits on Home ("Christmas in 5 days · New Year in 11") and Holiday picks from
 // the library wait one press down from the shelf. What it never changes: black stays black, crimson stays Core's
 // colour, nothing moves and focus looks the same; everything rests while a game or video is in front.
+import { coreContinueDown } from "../home/continueWatching";
 import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
 import { create } from "zustand";
 import { t } from "../../i18n";
@@ -156,7 +157,8 @@ export function CanonHome({ active }: { active: boolean }) {
       case "left": return index > 0 ? useCanon.setState({ picksIndex: index - 1 }) : "edge";
       case "right": return index < picks.length - 1 ? useCanon.setState({ picksIndex: index + 1 }) : "edge";
       case "up": case "b": if (!repeat) close(); return;
-      case "down": return "edge";
+      // Core 2.4.0: Down again opens Continue watching, under the picks.
+      case "down": if (!repeat && coreContinueDown()) { close(); return; } return "edge";
       case "a": if (!repeat && picks[index]) { close(); openGameDetails(picks[index].game); } return;
       // Core 2.3.0 (the 22 Dec control rules): X is the pick's game Options (was Start).
       case "x": if (!repeat && picks[index]) openGameMenu(picks[index].game); return; // meaning: options

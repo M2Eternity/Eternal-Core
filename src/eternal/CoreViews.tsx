@@ -16,6 +16,7 @@ import { PipBigInput } from "./media/PipBigInput"; // Core 2.1.0: picture in pic
 import { controlOwnsInput, forgeOwnsInput, type OverPageState } from "./shell/overPage"; // Core 2.2.0
 import { useCoreOverPage } from "./shell/overPageHook"; // Core 2.2.0
 import { PowerAsk } from "./resume/powerGuard"; // Core 2.2.0: a restart or power off with a game suspended
+import { useQuickResumePage } from "./resume/open"; // Core 2.4.0
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -24,6 +25,7 @@ const MediaPage = lazy(() => import("./media/MediaPage").then((module) => ({ def
 const ActivitiesPage = lazy(() => import("./activities/ActivitiesPage").then((module) => ({ default: module.ActivitiesPage }))); // 2.0.0: hold R3
 const AchievementsPage = lazy(() => import("./achievements/AchievementsPage").then((module) => ({ default: module.AchievementsPage })));
 const ControlPage = lazy(() => import("./control/ControlPage").then((module) => ({ default: module.ControlPage }))); // Core 2.0.0
+const QuickResumePage = lazy(() => import("./resume/QuickResumePage").then((module) => ({ default: module.QuickResumePage }))); // Core 2.4.0
 
 /** `Host` is App's own view wrapper (OnDemandView), so Core's tabs fade in and out like Aster's. */
 /** `covered`: something sits over every page (the Control Center, a game's menu, full-screen music, YouTube). Forge
@@ -33,6 +35,7 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
   const media = useMediaPage((state) => state.open); // Core 1.4.0
   const control = useControlPage((state) => state.open); // Core 2.0.0: Core Control
   const activities = useActivitiesPage((state) => state.open); // Core 2.0.0
+  const quickResume = useQuickResumePage((state) => state.open); // Core 2.4.0
   const over = useCoreOverPage(); // Core 2.2.0
   const details = useStore((state) => !!state.detailsId);
   const owner: OverPageState = { details, forge: over.forge, control: over.control, covered, otherPage: achievements || media || activities };
@@ -48,6 +51,7 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
       <AnimatePresence>{control && <ControlPage key="core-control" active={controlOwnsInput(owner)} />}</AnimatePresence>
       <AnimatePresence>{media && <MediaPage key="core-media" active={active && !achievements && !activities} />}</AnimatePresence>
       <AnimatePresence>{activities && <ActivitiesPage key="core-activities" active={active} />}</AnimatePresence>
+      <AnimatePresence>{quickResume && <QuickResumePage key="core-quick-resume" active={active && !activities} />}</AnimatePresence>
     </Suspense>
     <CaptureToast interactive onOpen={(path) => openMediaPage(path)} />
     <ForgeLayer active={forgeOwnsInput(owner)} />{/* 2.0.0: a game's Forge page (forge/) */}

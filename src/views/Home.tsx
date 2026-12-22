@@ -30,6 +30,8 @@ import { installLabel, lastPlayed, playedTime } from "../util";
 import { HltbStat, useEternalHome } from "../eternal/home";
 import { HomeSuspendedTag, useSuspendedAt, useSuspendedIds } from "../eternal/home/suspended"; // Core 2.2.0
 import { corePicksDown } from "../eternal/motion/canon"; // Core
+import { coreContinueDown } from "../eternal/home/continueWatching"; // Core 2.4.0
+import { CoreShelfLabel, useQuickResumeFirst } from "../eternal/home/shelfLabel"; // Core 2.4.0
 
 
 /** Card geometry in rem; mirrors .shelf .cover in CSS. */
@@ -168,8 +170,8 @@ export function Home({ active }: { active: boolean }) {
   const installing = useStore((s) => Object.keys(s.installs).join());
   // Games on their way open the shelf, as tiles that fill up. Once a scan finds one in the
   // library, that copy takes its place.
-  const list = useCoreRailDownloads(useMemo(() => shelf(games, running, new Set(installing.split(",")), catalog, pins, sources, pinAdded, storeGames),
-    [games, running, installing, catalog, pins, sources, pinAdded, storeGames])); // Core 2.0.0: RomM and My sources downloads join the rail
+  const list = useQuickResumeFirst(useCoreRailDownloads(useMemo(() => shelf(games, running, new Set(installing.split(",")), catalog, pins, sources, pinAdded, storeGames),
+    [games, running, installing, catalog, pins, sources, pinAdded, storeGames])), suspendedIds); // Core 2.0.0: RomM and My sources downloads join the rail; 2.4.0: Quick Resume first
   const rem = useRem();
   const reduceMotion = useReducedMotion();
   const aspects = useEmulationCoverAspects(!square && games.some((game) => !!game.emulationPlatform));
@@ -348,7 +350,7 @@ export function Home({ active }: { active: boolean }) {
           setBtn(0);
           return setZone("hub");
         case "down":
-          return corePicksDown() || "edge"; // Core: Holiday picks (src/eternal/motion/canon.tsx)
+          return corePicksDown() || coreContinueDown() || "edge"; // Core: Holiday picks (src/eternal/motion/canon.tsx), then Continue watching (2.4.0)
         case "a":
           if (!game) return openLibrary();
           // Core 2.3.0 (2.2.0 tour): a suspended game opens its page too (moon, "Suspended · 12 min ago", A Resume).
@@ -457,6 +459,7 @@ export function Home({ active }: { active: boolean }) {
         }
       }}>
         <motion.div className="shelf-glow" animate={{ x: 0 }} transition={spring.rail} />
+        <CoreShelfLabel suspended={!!game && suspendedIds.has(game.id)} hub={zone === "hub"} />
         {list.map((g, i) => {
           const focused = i === c;
           // Only the edge of the previous card shows, dimmed, so the shelf shows it goes on that way.

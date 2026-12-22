@@ -53,6 +53,7 @@ const HOME_INFO: [keyof EternalSettings, string][] = [
   ["homeUserScore", "User score"],
   ["homeGenres", "Genres"],
   ["homeStore", "Store icon and name"],
+  ["homeContinue", "Continue watching row"], // Core 2.4.0
 ];
 
 const DENSITIES = [["sparse", "Sparse"], ["medium", "Medium"], ["rich", "Rich"]] as const;
