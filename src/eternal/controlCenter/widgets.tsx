@@ -18,6 +18,7 @@ import { ToolsPage, ToolsPreview } from "./tools";
 import { MediaPreview, openMedia } from "./media";
 import { ControlWidgetPreview } from "../control/ControlWidget"; // Core 2.0.0
 import { ControlExtended } from "../control/Extended"; // Core 2.3.0
+import { AchievementsExtended } from "../achievements/AchievementsExtended"; // Core 2.3.0
 import { openControlPage } from "../control/open";
 import { useEffect } from "react";
 import { useCoreMarks } from "../shell/marks";
@@ -70,7 +71,8 @@ export function CoreWidgetPage({ id, back, leave, device, priority, extended }: 
     case "jarvis": return <JarvisPage back={back} leave={leave} priority={priority} />;
     case "tools": return <ToolsPage back={back} leave={leave} priority={priority} />;
     case "club": return <WidgetSheet id={id} back={back} priority={priority}><ClubWidget active expand={() => leave(() => openClubTab(), false, true)} /></WidgetSheet>;
-    case "achievements": return <WidgetSheet id={id} back={back} priority={priority}><AchievementsWidget active expand={() => leave(openAchievementsPage, false, true)} /></WidgetSheet>;
+    case "achievements": return extended ? <AchievementsExtended back={back} leave={leave} priority={priority} /> // 2.3.0: a real extended view
+      : <WidgetSheet id={id} back={back} priority={priority}><AchievementsWidget active expand={() => leave(openAchievementsPage, false, true)} /></WidgetSheet>;
     case "media": return <MediaOpener back={back} leave={leave} />;
     case "control": return <ControlOpener back={back} leave={leave} />;
   }

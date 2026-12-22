@@ -13,7 +13,8 @@ import type { Game } from "../../types";
 import { CoreStarfield } from "../Starfield";
 import { refreshAchievements, SOURCE_LABEL, useAchievementLists, whenText, useAchievementSummary, type AchievementSource, type GameProgress,
   type InProgress, type Unlock } from "./data";
-import { closeAchievementsPage } from "./open";
+import { closeAchievementsPage, takeAchievementsGame, useAchievementsPage } from "./open";
+import { useStore } from "../../store";
 import { STONES, TIERS, TierEmblem, TierRow, type Tier } from "./rarity";
 import "./achievements.css";
 
@@ -77,6 +78,14 @@ export function AchievementsPage({ active }: { active: boolean }) {
   const [opened, setOpened] = useState<Game | null>(null);
   const [focus, setFocus] = useState({ col: 0, row: 0, item: 0 });
   useEffect(() => { void refreshAchievements(); }, []);
+  // 2.3.0: the widget asked for one game's list (A on a row, then A again).
+  const asked = useAchievementsPage((state) => state.game);
+  useEffect(() => {
+    if (!asked) return;
+    const id = takeAchievementsGame();
+    const game = id ? useStore.getState().games.find((entry) => entry.id === id) : undefined;
+    if (game) setOpened(game);
+  }, [asked]);
 
   const sourceLine = (item: Unlock) => [item.game.name, t(SOURCE_LABEL[item.source]), whenText(item.unlockedAt)].filter(Boolean).join(" · ");
   const columns: { title: string; sections: { title?: string; rows: Row[] }[] }[] = useMemo(() => [
