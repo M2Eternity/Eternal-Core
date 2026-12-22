@@ -447,6 +447,24 @@ Added in 2.0.0 for Core Control (src/eternal/control, src-tauri/src/eternal/cont
   `ApplyUpdate`; `Drivers.ForgetCore` in `Removal.Run` before the package is removed; the `StepDrivers` text.
 - `src-tauri/Cargo.toml`: `vigem-client` (Windows).
 
+Added in 2.4.0 for the pages slice (build/2.4-pages), each a line or two marked `Core 2.4.0`:
+
+- `src/components/Activities.tsx`: `ActivityTitle` takes `still` (no scroll, `data-still`); Core's rows pass
+  `still={!focused}` so only the focused row's title scrolls. `src/components/activities.css`: one rule for
+  `.activity-title[data-still] > span`.
+- `src/views/Library.tsx`: Core's bar (`coreBar`) gives each console tab a square badge and a short name
+  (src/eternal/emulation/consoleShort.ts); a console row takes the shape of its first game's art and mixed shapes use
+  the justified row; each Cover's aspect comes from `tileAspect(...)`; `useCleanArtVersion()` re-renders when art lands.
+- `src/emulationCovers.ts`: `consoleAspect` no longer forces portrait; new `tileAspect(aspects, game)` forwards to
+  Core's `coreTileAspect` (src/eternal/game/boxArt.tsx).
+- `src/components/Cover.tsx`: `FittedCoverArt`'s onLoad notes an emulation picture's ratio (`coreNoteArtRatio`).
+- `src/views/Home.tsx`: `consoleAspect` calls became `tileAspect` (two lines and the import).
+- `src/views/MpvPlayback.tsx`: also observes mpv's `chapter-list` and passes `credits={creditsStart(...)}` to
+  `NextEpisodeCard`.
+- `src/views/StreamingTab.tsx`: X on a show or film tile, or on its page, opens Core's `TitleSheet`
+  (src/eternal/streams/TitleSheet.tsx); `torrentRequest`/`directRequest` take a `title`; `markWatched` and
+  `titleSheetHost` beside them; `useWaysToWatch(..., current?.meta.id)` for the show's preferred source.
+
 ## Known limits
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever
