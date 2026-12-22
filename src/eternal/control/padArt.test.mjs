@@ -41,7 +41,7 @@ test("every control a pad lights is in its drawing", () => {
   let checked = 0;
   for (const file of readdirSync(dir).filter((name) => name.endsWith(".ts") && !["types.ts", "shared.ts", "geometry.ts"].includes(name))) {
     const source = read(file);
-    const art = source.match(/art: \{ front: (\w+)(?:, back: (\w+))?, map: (\{.*?\}) (?:\}|, variants)/);
+    const art = source.match(/art: \{ front: (\w+)(?:, back: (\w+))?, map: (\{.*?\})(?: \}|, variants)/);
     if (!art) continue;
     checked += 1;
     const front = all.get(art[1]);
