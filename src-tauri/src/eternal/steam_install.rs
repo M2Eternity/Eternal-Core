@@ -26,6 +26,7 @@
 //! forward only on that press (`open_for_player`).
 
 use serde::Serialize;
+use super::steam_remote::{self as remote, LOG};
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -226,31 +227,90 @@ fn install_expression(appid: u32) -> String {
 }
 
 /// Core 2.1.0: where the download stands in Steam's own Downloads list: listed, running, paused, and how many are
-/// ahead of it. Reads only.
+/// ahead of it. Reads only. Core 2.3.0 (2.2.0 tour): also Steam's own reasons for holding it, which 2.2.0 never read:
+/// the item's pause and error (`update_error`, `update_result`) and the Downloads page's own pause.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn queue_expression(appid: u32) -> String {
     format!(
         "{PAGE_GUARD} && (async () => {{
             const downloads = globalThis.SteamClient?.Downloads;
             if (typeof downloads?.RegisterForDownloadItems !== 'function') return null;
-            let queue;
+            let queue, overview = null;
             const items = downloads.RegisterForDownloadItems((_, lists) => {{
                 const device = (Array.isArray(lists) ? lists : []).find((list) => String(list?.remote_client_id) === '0');
                 queue = Array.isArray(device?.item_data) ? device.item_data : [];
             }});
+            let summary;
+            try {{ if (typeof downloads.RegisterForDownloadOverview === 'function') summary = downloads.RegisterForDownloadOverview((value) => {{ overview = value; }}); }} catch {{}}
             try {{
                 const end = Date.now() + 2000;
                 while (!queue && Date.now() < end) await new Promise((done) => setTimeout(done, 100));
                 if (!queue) return null;
                 const running = (entry) => entry?.active === true && entry?.paused !== true;
                 const me = queue.find((entry) => entry?.appid === {appid});
-                if (!me) return {{ listed: false, active: false, paused: false, ahead: 0 }};
+                const overviewPaused = overview?.paused === true;
+                if (!me) return {{ listed: false, active: false, paused: false, ahead: 0, overviewPaused }};
                 const at = Number(me.queue_index);
                 const ahead = running(me) ? 0 : queue.filter((entry) => entry?.appid !== {appid} && (running(entry)
                     || (entry?.active !== true && Number(entry?.queue_index) >= 0 && at >= 0 && Number(entry.queue_index) < at))).length;
-                return {{ listed: true, active: running(me), paused: me.paused === true, ahead }};
+                return {{ listed: true, active: running(me), paused: me.paused === true, ahead, overviewPaused,
+                    error: String(me.update_error || ''), result: Number(me.update_result) || 0 }};
             }} finally {{
-                try {{ items?.unregister?.(); }} catch {{}}
+                try {{ items?.unregister?.(); summary?.unregister?.(); }} catch {{}}
+            }}
+        }})()"
+    )
+}
+
+/// Core 2.3.0 (2.2.0 tour: the leftover record): a game Steam already has a record for goes back into Steam's own queue
+/// and starts, with no window: listed and running, followed; listed, to the front and resumed; not listed, queued
+/// (`QueueAppUpdate`, right for a game with a record), to the front and resumed. Then up to 8 s for Steam to run it,
+/// and the queue's reading (queue_expression's fields) either way. `unpause` (no game running or suspended): Steam's
+/// Downloads page paused as a whole is resumed too.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn resume_expression(appid: u32, unpause: bool) -> String {
+    format!(
+        "{PAGE_GUARD} && (async () => {{
+            const downloads = globalThis.SteamClient?.Downloads;
+            if (typeof downloads?.RegisterForDownloadItems !== 'function' || typeof downloads?.ResumeAppUpdate !== 'function') return {{ state: 'unsupported' }};
+            let queue = null, overview = null;
+            const items = downloads.RegisterForDownloadItems((_, lists) => {{
+                const device = (Array.isArray(lists) ? lists : []).find((list) => String(list?.remote_client_id) === '0');
+                queue = Array.isArray(device?.item_data) ? device.item_data : [];
+            }});
+            let summary;
+            try {{ if (typeof downloads.RegisterForDownloadOverview === 'function') summary = downloads.RegisterForDownloadOverview((value) => {{ overview = value; }}); }} catch {{}}
+            const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+            const until = async (test, ms) => {{
+                const end = Date.now() + ms;
+                while (Date.now() < end) {{ if (test()) return true; await pause(150); }}
+                return test();
+            }};
+            const mine = () => (queue ?? []).find((entry) => entry?.appid === {appid});
+            const running = (entry) => entry?.active === true && entry?.paused !== true;
+            try {{
+                await until(() => queue !== null, 2000);
+                const before = mine() ? (running(mine()) ? 'running' : 'listed') : 'not listed';
+                if (!mine() && typeof downloads.QueueAppUpdate === 'function') {{
+                    try {{ await downloads.QueueAppUpdate({appid}, '0'); }} catch {{}}
+                    await until(() => !!mine(), 3000);
+                }}
+                if (mine() && !running(mine())) {{
+                    try {{ if (typeof downloads.SetQueueIndex === 'function') await downloads.SetQueueIndex({appid}, 0, '0'); }} catch {{}}
+                    try {{ await downloads.ResumeAppUpdate({appid}, '0'); }} catch {{}}
+                }}
+                // Steam's whole Downloads page paused, and no game in the way: the press of Download means go on.
+                if ({unpause} && overview?.paused === true && typeof downloads.SuspendDownloads === 'function') {{
+                    try {{ await downloads.SuspendDownloads(false); }} catch {{}}
+                }}
+                await until(() => running(mine()), 8000);
+                const me = mine(), at = Number(me?.queue_index);
+                const ahead = !me || running(me) ? 0 : queue.filter((entry) => entry?.appid !== {appid} && (running(entry)
+                    || (entry?.active !== true && Number(entry?.queue_index) >= 0 && at >= 0 && Number(entry.queue_index) < at))).length;
+                return {{ state: 'asked', before, listed: !!me, active: running(me), paused: me?.paused === true, ahead,
+                    overviewPaused: overview?.paused === true, error: String(me?.update_error || ''), result: Number(me?.update_result) || 0 }};
+            }} finally {{
+                try {{ items?.unregister?.(); summary?.unregister?.(); }} catch {{}}
             }}
         }})()"
     )
@@ -298,7 +358,9 @@ fn manifest_preallocating(appid: u32) -> bool {
 /// (`core-steam-install`). 2.1.0: steam (Steam is starting), starting, disk, needs_you (2.2.0: Steam waits on the
 /// player, hidden until A), queued (only when Steam's own queue has others ahead: `ahead`), running (Steam is on it: Core's words
 /// give way to its progress), started (Aster's follower has it), and the endings off, unreachable (Steam didn't
-/// answer), unsupported, failed and gave_up.
+/// answer), unsupported, failed and gave_up. Core 2.3.0: held (Steam holds it: `reason` game, paused, disk or error,
+/// with the game's name or Steam's words in `detail`), restarting (the last resort, said first), and sign_in (Core's
+/// Steam web sign-in is needed: the row offers Settings' own sign-in).
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Step {
@@ -308,15 +370,29 @@ pub struct Step {
     pub ahead: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
 }
 
 fn say(app: &tauri::AppHandle, id: &str, phase: &'static str, ahead: Option<u32>, detail: Option<String>) {
     use tauri::Emitter;
-    let _ = app.emit("core-steam-install", Step { id: id.to_owned(), phase, ahead, detail });
+    let _ = app.emit("core-steam-install", Step { id: id.to_owned(), phase, ahead, detail, reason: None });
+}
+
+/// Core 2.3.0: the row says why Steam holds the download ("Waiting for Elden Ring to close", "Disk full"), A to retry.
+fn say_held(app: &tauri::AppHandle, id: &str, hold: &super::steam_remote::Hold) {
+    use tauri::Emitter;
+    let _ = app.emit("core-steam-install", Step { id: id.to_owned(), phase: "held", ahead: None, detail: hold.detail(), reason: Some(hold.reason()) });
 }
 
 /// Core 2.1.0: one start per game at a time (a second press, or Retry while the first is still at work, does nothing).
 static STARTING: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+/// Core 2.3.0: a press while the start was under way: it says its step again.
+static POKED: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+#[cfg_attr(not(windows), allow(dead_code))]
+fn poked(appid: u32) -> bool {
+    POKED.lock().map(|mut list| { let was = list.contains(&appid); list.retain(|id| *id != appid); was }).unwrap_or(false)
+}
 /// Games whose place in Steam's queue Core is watching (one watcher each).
 #[cfg_attr(not(windows), allow(dead_code))]
 static WATCHED: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
@@ -336,17 +412,24 @@ impl Drop for Claim {
 
 /// Core 2.0.0 ("Waiting for Steam is unacceptable", 1.4.0 tour): starts the download in its own task and returns at
 /// once. The row stays in the Library and follows each step as Core's own words (`core-steam-install`).
+/// Core 2.3.0: no longer refused when "Let Core run Steam updates" is off: the remote route and the last resort don't
+/// need Steam's UI connection.
 pub fn begin(app: &tauri::AppHandle, id: &str, name: &str) -> &'static str {
     let Some(appid) = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0) else { return "failed" };
-    if !super::steam_tools::state().remote_control { return "off"; }
-    let Some(claim) = Claim::take(appid, &STARTING) else { return "accepted" };
+    let Some(claim) = Claim::take(appid, &STARTING) else {
+        // The start under way says its step again (the last resort waiting on a game), so the row isn't left on
+        // "Starting download…".
+        if let Ok(mut poked) = POKED.lock() { if !poked.contains(&appid) { poked.push(appid); } }
+        crate::log::info(&format!("{LOG} {id}: already starting; this press waits on that one"));
+        return "accepted";
+    };
     let (app, id, name) = (app.clone(), id.to_owned(), name.to_owned());
     tauri::async_runtime::spawn(async move {
         let _claim = claim;
         say(&app, &id, "starting", None, None);
         let outcome = install_with(&app, &id, &name, true).await;
-        // started, queued and needs_you report their own steps as they go; the rest end the row.
-        if !matches!(outcome.state, "started" | "queued" | "needs_you") {
+        // started, queued, needs_you and held report their own steps as they go; the rest end the row (sign_in keeps it).
+        if !matches!(outcome.state, "started" | "queued" | "needs_you" | "held") {
             say(&app, &id, outcome.state, None, outcome.detail.clone());
         }
     });
@@ -406,26 +489,101 @@ pub fn open_for_player(id: &str) -> &'static str {
     }
 }
 
+/// Core 2.3.0: the game's record in Steam's library, as Aster reads it.
+#[cfg(windows)]
+fn record(appid: u32) -> Option<crate::library::steam::Manifest> {
+    crate::library::steam::manifest_path(appid).as_deref().and_then(crate::library::steam::read_manifest)
+}
+
+#[cfg(windows)]
+fn record_text(appid: u32) -> Option<String> {
+    std::fs::read_to_string(crate::library::steam::manifest_path(appid)?).ok()
+}
+
+/// Core 2.3.0: the record in one line for the log ("no record", "StateFlags 1026, 0 of 0 bytes").
+#[cfg(windows)]
+fn describe_record(appid: u32) -> String {
+    let Some(text) = record_text(appid) else { return "no record".into() };
+    let fields = remote::record_fields(&text);
+    let get = |key: &str| fields.iter().find(|(name, _)| name == key).map(|(_, value)| value.as_str()).unwrap_or("?");
+    let gave_up = remote::steam_gave_up(&text).map(|result| format!(", Steam gave up with result {result}")).unwrap_or_default();
+    format!("record StateFlags {}, {} of {} bytes{gave_up}", get("stateflags"), get("bytesdownloaded"), get("bytestodownload"))
+}
+
+/// Core 2.3.0: why Steam's own Downloads page holds the game (queue_expression's or resume_expression's answer).
+#[cfg(windows)]
+fn client_hold(app: &tauri::AppHandle, appid: u32, answer: &serde_json::Value) -> Option<remote::Hold> {
+    let gave_up = record_text(appid).as_deref().and_then(remote::steam_gave_up);
+    let game = remote::games_in_the_way(app).filter(|_| answer["active"].as_bool() != Some(true));
+    remote::hold_client(answer, gave_up, game)
+}
+
+/// Core 2.3.0 (2.2.0 tour, "high priority"): three routes, each logged with why it stopped ([core:steam-dl]).
+/// 1. Steam's Remote Downloads (Scarlett's way): no window, no restart; needs Core's Steam web sign-in.
+/// 2. Steam's own client through its UI connection ("Let Core run Steam updates"); a game with a leftover record is put
+///    back in Steam's queue and started (2.2.0 only followed it, which is where his downloads stuck).
+/// 3. The last resort: a stub record and a quiet Steam restart, only with no game running or suspended, said first.
 #[cfg(windows)]
 async fn install_with(app: &tauri::AppHandle, id: &str, name: &str, steps: bool) -> Outcome {
-    use std::time::{Duration, Instant};
-    let step = |phase: &'static str, ahead: Option<u32>| if steps { say(app, id, phase, ahead, None) };
     let Some(appid) = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0) else {
         return Outcome { state: "failed", detail: Some("Not a Steam game".into()) };
     };
-    if !super::steam_tools::state().remote_control { return Outcome::of("off"); }
     set_needs(appid, None);
-    // Already on its way (a press while Steam lists it, or Steam started it by itself): follow it.
-    if manifest_started(appid) {
-        return hand_over(app, id, appid, steps).await;
+    let control = super::steam_tools::state().remote_control;
+    crate::log::info(&format!("{LOG} {id}: begin ({}; Steam {}; Let Core run Steam updates {})", describe_record(appid),
+        if super::steam_tools::steam_running() { "running" } else { "closed" }, if control { "on" } else { "off" }));
+    if remote::record_of(record(appid)) == remote::Record::Installed {
+        crate::log::info(&format!("{LOG} {id}: already installed; nothing to download"));
+        let _ = crate::steam_install::start(app, id, false);
+        return Outcome::of("started");
     }
+
+    // 1. Steam's Remote Downloads.
+    let speak = |phase: &'static str| if steps { say(app, id, phase, None, None) };
+    let remote_why = match remote::install(app, id, appid, &speak).await {
+        remote::Asked::Taken(instance) => {
+            crate::log::info(&format!("{LOG} {id}: route: remote install"));
+            if steps { watch_remote(app.clone(), id.to_owned(), appid, instance); }
+            return hand_over(app, id, appid, steps).await;
+        }
+        remote::Asked::Fallback(why, _) => why,
+        remote::Asked::Gave(_) => remote::Fallback::InstallFailed,
+    };
+    crate::log::info(&format!("{LOG} {id}: remote route unavailable ({}); next: {}", remote_why.word(),
+        if control { "Steam's own client" } else if remote_why.sign_in() { "Core's Steam sign-in" } else { "the last resort" }));
+
+    // 2. Steam's own client.
+    if control {
+        if let Some(outcome) = in_client(app, id, appid, name, steps).await {
+            crate::log::info(&format!("{LOG} {id}: route: Steam's own client: {}", outcome.state));
+            return outcome;
+        }
+    }
+
+    // 3. Never a Steam restart in place of a sign-in he can do in Settings.
+    if remote_why.sign_in() {
+        crate::log::info(&format!("{LOG} {id}: waits on Core's Steam sign-in ({}); the row offers Settings", remote_why.word()));
+        return Outcome::of("sign_in");
+    }
+    last_resort(app, id, appid, name, steps).await
+}
+
+/// Core 2.3.0: route 2. Some(outcome) when Steam's client took it (or a step is his, or Steam said no); None when this
+/// route can't start it, so the caller goes on to the last resort.
+#[cfg(windows)]
+async fn in_client(app: &tauri::AppHandle, id: &str, appid: u32, name: &str, steps: bool) -> Option<Outcome> {
+    use std::time::{Duration, Instant};
+    let step = |phase: &'static str, ahead: Option<u32>| if steps { say(app, id, phase, ahead, None) };
     // Core 2.2.0: from here on Steam's windows for this game (and its sign-in) are kept out of sight the moment they
     // show (a window event, not a poll), until Core hands the download on or the player asks for Steam.
     let watch = super::steam_silent::watch_install(appid, name);
     // Steam closed: started in the background (-silent), as for updates ("Starting Steam…").
     let was_closed = !crate::steam_update_client::available();
     if was_closed { step("steam", None); }
-    if crate::steam_update_client::owner_or_start().await.is_err() { return Outcome::of("unreachable"); }
+    if crate::steam_update_client::owner_or_start().await.is_err() {
+        crate::log::info(&format!("{LOG} {id}: Steam's UI connection didn't open"));
+        return None;
+    }
 
     // Signed in and ready, not just running: the wizard opened earlier never completes. Starting is not signed out:
     // the row says "Starting Steam…" until Steam is ready, and "Steam needs you" only when Steam says it's signed out.
@@ -442,7 +600,7 @@ async fn install_with(app: &tauri::AppHandle, id: &str, name: &str, steps: bool)
                     step("needs_you", None);
                     crate::log::info(&format!("steam install {id}: Steam needs its sign-in; waiting (Steam stays hidden until A)"));
                 }
-                if started_wait.elapsed() > Duration::from_secs(10 * 60) { return Outcome::of("unreachable"); }
+                if started_wait.elapsed() > Duration::from_secs(10 * 60) { return Some(Outcome::of("unreachable")); }
             }
             None => {
                 if !said_starting { said_starting = true; step("steam", None); }
@@ -450,13 +608,39 @@ async fn install_with(app: &tauri::AppHandle, id: &str, name: &str, steps: bool)
                     crate::log::info(&format!("steam install {id}: Steam didn't say it was ready in 45 s; asking anyway"));
                     break;
                 }
-                if started_wait.elapsed() > Duration::from_secs(if asked_player { 10 * 60 } else { 5 * 60 }) { return Outcome::of("unreachable"); }
+                if started_wait.elapsed() > Duration::from_secs(if asked_player { 10 * 60 } else { 5 * 60 }) { return None; }
             }
         }
         tokio::time::sleep(Duration::from_millis(1500)).await;
     }
     set_needs(appid, None);
     if asked_player || said_starting { step("starting", None); }
+
+    // Core 2.3.0: a leftover record (an earlier try, Steam's own Install window, a Cancel) goes back into Steam's queue and
+    // starts, with no window. 2.2.0 only followed it, and the row said "Starting download…" for ever.
+    if remote::record_of(record(appid)) == remote::Record::Leftover {
+        let unpause = remote::games_in_the_way(app).is_none();
+        let answer = ask(&resume_expression(appid, unpause), Duration::from_secs(20)).await;
+        let hold = answer.as_ref().and_then(|answer| client_hold(app, appid, answer));
+        let result = remote::resumed(answer.as_ref(), hold);
+        let fact = |key: &str| answer.as_ref().map(|value| value[key].to_string()).unwrap_or_else(|| "?".into());
+        crate::log::info(&format!("{LOG} {id}: leftover record put back in Steam's queue: {result:?} (was {}; listed {}, active {}, paused {}, page paused {}, error {}, result {})",
+            answer.as_ref().and_then(|value| value["before"].as_str()).unwrap_or("no answer"), fact("listed"), fact("active"), fact("paused"),
+            fact("overviewPaused"), fact("error"), fact("result")));
+        drop(watch);
+        let started = || remote::note_started(appid, remote::Started { route: "client", instance: None, fresh: true, stub: None });
+        return match result {
+            remote::Resumed::Running => { started(); Some(hand_over(app, id, appid, steps).await) }
+            remote::Resumed::Queued(ahead) => { started(); step("queued", Some(ahead)); Some(hand_over(app, id, appid, steps).await) }
+            remote::Resumed::Held(hold) => {
+                started();
+                let _ = hand_over(app, id, appid, steps).await;
+                if steps { say_held(app, id, &hold); }
+                Some(Outcome::of("held"))
+            }
+            remote::Resumed::Idle | remote::Resumed::Unsupported => None,
+        };
+    }
 
     // First: one call that queues the download with no window at all. Kept only if Steam really starts it.
     if let Some(quiet) = ask(&queue_first_expression(appid), Duration::from_secs(15)).await {
@@ -467,8 +651,9 @@ async fn install_with(app: &tauri::AppHandle, id: &str, name: &str, steps: bool)
             if wait_for_record(appid, Duration::from_secs(20)).await {
                 drop(watch);
                 crate::log::info(&format!("steam install {id}: started with no Steam window"));
+                remote::note_started(appid, remote::Started { route: "client", instance: None, fresh: true, stub: None });
                 if ahead.is_some() { step("queued", ahead); }
-                return hand_over(app, id, appid, steps).await;
+                return Some(hand_over(app, id, appid, steps).await);
             }
             // Listed but Steam never made the game's record: taken back out, and on through the hidden wizard.
             let back = super::steam_dlc::dequeue(appid).await;
@@ -489,10 +674,12 @@ async fn install_with(app: &tauri::AppHandle, id: &str, name: &str, steps: bool)
         if attempt == 1 { tokio::time::sleep(Duration::from_secs(2)).await; }
     }
     let state = answer.as_ref().and_then(|value| value["state"].as_str()).unwrap_or("unreachable");
+    let started = || remote::note_started(appid, remote::Started { route: "client", instance: None, fresh: true, stub: None });
     let outcome = match state {
-        _ if manifest_started(appid) => { drop(watch); hand_over(app, id, appid, steps).await }
+        _ if manifest_started(appid) => { drop(watch); started(); hand_over(app, id, appid, steps).await }
         "started" => {
             drop(watch);
+            started();
             let ahead = answer.as_ref().and_then(|value| value["ahead"].as_u64()).map(|n| n as u32).filter(|n| *n > 0);
             if ahead.is_some() { step("queued", ahead); }
             hand_over(app, id, appid, steps).await
@@ -513,13 +700,106 @@ async fn install_with(app: &tauri::AppHandle, id: &str, name: &str, steps: bool)
                 .map(|text| text.chars().take(200).collect());
             Outcome { state: "failed", detail }
         }
-        "unsupported" => { drop(watch); Outcome::of("unsupported") }
-        // No answer twice: Steam didn't answer (the row says so, with Retry).
-        _ => { drop(watch); Outcome::of("unreachable") }
+        // Steam's client can't do it this way (an unknown Steam, or no answer twice): the last resort is next.
+        other => {
+            drop(watch);
+            crate::log::info(&format!("{LOG} {id}: Steam's own client: {other}"));
+            return None;
+        }
     };
     crate::log::info(&format!("steam install {id}: {}", outcome.state));
-    outcome
+    Some(outcome)
 }
+
+/// Core 2.3.0: route 3, as Scarlett does it: a record saying "needs download" (StateFlags 1026) where Steam has none,
+/// then Steam restarted quietly (`-shutdown`, then `-silent`), since Steam reads new records only as it starts. His rule
+/// (22 Dec): only as the last resort, never with a game running or suspended: until then the row says which game it
+/// waits for. The row says "Restarting Steam quietly" before it happens.
+#[cfg(windows)]
+async fn last_resort(app: &tauri::AppHandle, id: &str, appid: u32, name: &str, steps: bool) -> Outcome {
+    use std::time::{Duration, Instant};
+    if crate::library::steam::steam_client().is_none() { return Outcome::of("unreachable"); }
+    let start = Instant::now();
+    let mut said: Option<String> = None;
+    while let Some(game) = remote::games_in_the_way(app) {
+        if said.as_deref() != Some(game.as_str()) || poked(appid) {
+            crate::log::info(&format!("{LOG} {id}: last resort waits: a game is running or suspended ({game}); Steam restarts only with nothing in the way"));
+            if steps { say_held(app, id, &remote::Hold::Game(game.clone())); }
+            said = Some(game);
+        }
+        if start.elapsed() > Duration::from_secs(6 * 60 * 60) { return Outcome::of("gave_up"); }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
+    if steps { say(app, id, "restarting", None, None); }
+    let had_record = crate::library::steam::manifest_path(appid).is_some();
+    let stub = if had_record { None } else {
+        match remote::write_stub(appid, name) {
+            Ok(path) => { crate::log::info(&format!("{LOG} {id}: wrote a stub record (StateFlags 1026) in {}", path.parent().map(|p| p.display().to_string()).unwrap_or_default())); Some(path) }
+            Err(error) => { crate::log::warn(&format!("{LOG} {id}: last resort: {error}")); return Outcome { state: "failed", detail: None }; }
+        }
+    };
+    let before = record_text(appid);
+    remote::note_started(appid, remote::Started { route: "restart", instance: None, fresh: true, stub });
+    crate::log::info(&format!("{LOG} {id}: route: last resort, restarting Steam quietly with {}", if had_record { "its existing record" } else { "the stub record" }));
+    match tauri::async_runtime::spawn_blocking(|| super::steam_tools::restart(|| {})).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => { crate::log::warn(&format!("{LOG} {id}: Steam restart: {error}")); return Outcome::of("unreachable"); }
+        Err(_) => return Outcome::of("unreachable"),
+    }
+    // Steam reads records as it starts: up to 3 minutes for it to take this one on.
+    let end = Instant::now() + Duration::from_secs(180);
+    while Instant::now() < end {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        if remote::steam_has_it(record_text(appid).as_deref(), before.as_deref(), appid, None) {
+            crate::log::info(&format!("{LOG} {id}: Steam took it on after the restart ({})", describe_record(appid)));
+            return hand_over(app, id, appid, steps).await;
+        }
+    }
+    if manifest_started(appid) && !record_text(appid).is_some_and(|text| remote::is_untouched_stub(&text, appid)) {
+        crate::log::info(&format!("{LOG} {id}: Steam kept the record after the restart; following it ({})", describe_record(appid)));
+        return hand_over(app, id, appid, steps).await;
+    }
+    crate::log::info(&format!("{LOG} {id}: Steam didn't take it on after the restart ({})", describe_record(appid)));
+    Outcome::of("gave_up")
+}
+
+/// Core 2.3.0: the remote route's watcher speaks to the row: why Steam holds it, its place in line, or Steam's progress.
+#[cfg(windows)]
+fn watch_remote(app: tauri::AppHandle, id: String, appid: u32, instance: u64) {
+    remote::watch(app, id, appid, instance, |app, id, hold, ahead| match hold {
+        Some(hold) => say_held(app, id, &hold),
+        None => say(app, id, if ahead.is_some() { "queued" } else { "running" }, ahead, None),
+    });
+}
+
+/// Core 2.3.0 (his sign-off): Cancel pauses and removes only a download Core started for a game that wasn't installed
+/// (Steam's Remote Downloads remove its partial files); anything installed or updating only leaves Steam's queue, as
+/// in 1.4.0. A stub record of Core's own that Steam never loaded goes too. "ok", "off", "refused", "unsupported" or
+/// "unreachable".
+#[cfg(windows)]
+pub async fn cancel(app: &tauri::AppHandle, id: &str) -> &'static str {
+    let Some(appid) = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0) else { return "unreachable" };
+    let started = remote::started(appid);
+    let installed = manifest_installed(appid);
+    let instance = started.as_ref().and_then(|started| started.instance);
+    let step = remote::cancel_step(started.as_ref().is_some_and(|started| started.fresh), instance.is_some(), installed);
+    let mut state = match (step, instance) {
+        (remote::Cancel::RemoveRemote, Some(instance)) => remote::remove(app, id, appid, instance).await,
+        _ => "dequeue",
+    };
+    if state != "ok" { state = super::steam_dlc::dequeue(appid).await; }
+    if let Some(stub) = started.and_then(|started| started.stub) {
+        if std::fs::read_to_string(&stub).is_ok_and(|text| remote::is_untouched_stub(&text, appid)) && std::fs::remove_file(&stub).is_ok() {
+            crate::log::info(&format!("{LOG} {id}: cancel: removed Core's stub record that Steam never loaded"));
+        }
+    }
+    if state == "ok" { remote::forget(appid); crate::steam_install::detach(id); }
+    crate::log::info(&format!("{LOG} {id}: cancel ({step:?}, installed {installed}): {state}"));
+    state
+}
+
+#[cfg(not(windows))]
+pub async fn cancel(_app: &tauri::AppHandle, _id: &str) -> &'static str { "unreachable" }
 
 /// Core 2.2.0: whether Steam writes the game's record within `limit` (it has really taken the download).
 #[cfg(windows)]
@@ -546,7 +826,8 @@ async fn hand_over(app: &tauri::AppHandle, id: &str, appid: u32, steps: bool) ->
     }
     if !manifest_started(appid) {
         // Listed but not written yet: followed as soon as it is.
-        follow_when_listed(app.clone(), id.to_owned(), appid, Duration::from_secs(30 * 60), steps);
+        crate::log::info(&format!("{LOG} {id}: no record from Steam yet; following once it writes one"));
+        follow_when_listed(app.clone(), id.to_owned(), appid, std::time::Duration::from_secs(30 * 60), steps);
         return Outcome::of("started");
     }
     match crate::steam_install::start(app, id, false) {
@@ -561,13 +842,13 @@ async fn hand_over(app: &tauri::AppHandle, id: &str, appid: u32, steps: bool) ->
 
 /// Follows a download once Steam lists it (after the player's own step, or a slow write). 2.0.0: with `steps`, says
 /// "disk" and "started" as they happen. 2.1.0: "gave_up" only when Steam never took it, and Steam's queue is read for
-/// the row's place in line meanwhile.
+/// the row's place in line meanwhile. 2.3.0: "running" only while Steam really runs it; otherwise why it holds it.
 #[cfg(windows)]
 fn follow_when_listed(app: tauri::AppHandle, id: String, appid: u32, limit: std::time::Duration, steps: bool) {
     tauri::async_runtime::spawn(async move {
         let end = std::time::Instant::now() + limit;
         let mut disk = false;
-        let mut said: Option<Option<u32>> = None;
+        let mut said: Option<String> = None;
         let mut checks = 0u32;
         while std::time::Instant::now() < end {
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
@@ -585,37 +866,55 @@ fn follow_when_listed(app: tauri::AppHandle, id: String, appid: u32, limit: std:
                 return;
             }
             if manifest_installed(appid) { super::steam_silent::release(appid); set_needs(appid, None); return; }
-            // Every 6 s, where Steam's queue has it: "queued" only when Steam itself lists others ahead.
+            // Every 6 s, where Steam's queue has it ("queued" only when Steam itself lists others ahead). The remote
+            // watcher speaks for a remote download.
             checks += 1;
-            if steps && checks % 3 == 0 {
-                // Once Steam lists it, the row leaves "Answer in Steam": queued with its place, or Steam's own progress.
+            if steps && checks % 3 == 0 && !remote::watching(appid) {
                 if let Some(place) = ask(&queue_expression(appid), std::time::Duration::from_secs(4)).await.filter(|place| place["listed"].as_bool() == Some(true)) {
-                    let ahead = place["ahead"].as_u64().map(|n| n as u32).filter(|n| *n > 0);
-                    if said != Some(ahead) {
-                        say(&app, &id, if ahead.is_some() { "queued" } else { "running" }, ahead, None);
-                        said = Some(ahead);
-                    }
+                    speak_place(&app, &id, appid, &place, &mut said);
                 }
             }
         }
         super::steam_silent::release(appid);
         set_needs(appid, None);
+        crate::log::info(&format!("{LOG} {id}: Steam never wrote a record for it; given up"));
         if steps { say(&app, &id, "gave_up", None, None); }
     });
 }
 
+/// Core 2.3.0: one reading of Steam's own queue on the row: why it holds the game, its place in line, or running.
+/// Says it only when it changed (`said`), and logs it.
+#[cfg(windows)]
+fn speak_place(app: &tauri::AppHandle, id: &str, appid: u32, place: &serde_json::Value, said: &mut Option<String>) {
+    let hold = client_hold(app, appid, place);
+    let ahead = place["ahead"].as_u64().map(|n| n as u32).filter(|n| *n > 0 && hold.is_none());
+    let now = format!("{hold:?}/{ahead:?}");
+    if said.as_deref() == Some(now.as_str()) { return; }
+    crate::log::info(&format!("{LOG} {id}: Steam's queue: active {}, paused {}, page paused {}, error {}, result {}, ahead {}{}",
+        place["active"], place["paused"], place["overviewPaused"], place["error"], place["result"], place["ahead"],
+        hold.as_ref().map(|hold| format!("; held: {}", hold.reason())).unwrap_or_default()));
+    match &hold {
+        Some(hold) => say_held(app, id, hold),
+        None => say(app, id, if ahead.is_some() { "queued" } else { "running" }, ahead, None),
+    }
+    *said = Some(now);
+}
+
 /// Core 2.1.0: while Aster's follower shows the download, Core reads Steam's own queue every few seconds so the row
 /// says "Queued in Steam · 2nd in line" only while Steam lists others ahead of it, and Steam's progress otherwise.
-/// Stops once the game is installed, or Steam no longer lists it.
+/// Stops once the game is installed, or Steam no longer lists it. Core 2.3.0: also why Steam holds it ("Waiting for
+/// Elden Ring to close", "Steam paused downloads", "Disk full", Steam's error), logged every minute while it waits.
+/// The remote watcher speaks for a remote download.
 #[cfg(windows)]
 fn watch_queue(app: tauri::AppHandle, id: String, appid: u32, steps: bool) {
-    if !steps { return; }
+    if !steps || remote::watching(appid) || !super::steam_tools::state().remote_control { return; }
     let Some(claim) = Claim::take(appid, &WATCHED) else { return };
     tauri::async_runtime::spawn(async move {
         let _claim = claim;
         let end = std::time::Instant::now() + std::time::Duration::from_secs(12 * 60 * 60);
-        let mut said: Option<Option<u32>> = None;
+        let mut said: Option<String> = None;
         let mut missing = 0;
+        let mut logged = std::time::Instant::now();
         while std::time::Instant::now() < end {
             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
             if manifest_installed(appid) { break; }
@@ -626,14 +925,15 @@ fn watch_queue(app: tauri::AppHandle, id: String, appid: u32, steps: bool) {
                 continue;
             }
             missing = 0;
-            let ahead = place["ahead"].as_u64().map(|n| n as u32).filter(|n| *n > 0);
-            // The first read always speaks, so a "queued" said before the hand-over is put right.
-            if said != Some(ahead) {
-                say(&app, &id, if ahead.is_some() { "queued" } else { "running" }, ahead, None);
-                said = Some(ahead);
+            if logged.elapsed() > std::time::Duration::from_secs(60) && place["active"].as_bool() != Some(true) {
+                logged = std::time::Instant::now();
+                said = None; // logged again while it waits
             }
+            // The first read always speaks, so a "queued" said before the hand-over is put right.
+            speak_place(&app, &id, appid, &place, &mut said);
         }
-        if matches!(said, Some(Some(_))) { say(&app, &id, "running", None, None); }
+        // Left on "queued" or a hold: the row goes back to Steam's own progress.
+        if said.as_deref().is_some_and(|said| said != "None/None") { say(&app, &id, "running", None, None); }
     });
 }
 
@@ -678,6 +978,24 @@ mod tests {
         assert!(text.contains("QueueAppUpdate(570, '0')"));
         assert!(text.contains("state: 'declined'"));
         assert!(!text.contains("OpenInstallWizard"));
+    }
+
+    #[test]
+    fn a_leftover_record_goes_back_into_steams_queue_with_no_window() {
+        // 2.2.0 handed a game with a record straight to "following" and never asked Steam (steam_install.rs:418-421).
+        let text = resume_expression(570, false);
+        assert!(text.starts_with(PAGE_GUARD));
+        assert!(text.contains("QueueAppUpdate(570, '0')"));
+        assert!(text.contains("SetQueueIndex(570, 0, '0')"));
+        assert!(text.contains("ResumeAppUpdate(570, '0')"));
+        assert!(!text.contains("OpenInstallWizard"));
+        // Steam's whole Downloads page is resumed only with no game in the way.
+        assert!(text.contains("if (false && overview?.paused === true"));
+        assert!(resume_expression(570, true).contains("if (true && overview?.paused === true"));
+        // Steam's own reasons come back for the row: the item's error and result, its pause, the page's pause.
+        for text in [resume_expression(570, false), queue_expression(570)] {
+            for field in ["update_error", "update_result", "overviewPaused", "paused: "] { assert!(text.contains(field), "{field}"); }
+        }
     }
 
     #[test]

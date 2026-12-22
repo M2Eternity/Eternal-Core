@@ -731,3 +731,9 @@ Added in 2.3.0 (the control rules, the shared map, shortcuts and Activities, bui
 - `src-tauri/src/guide_gesture.rs`: Home's hold is 600 ms (was 650).
 - `src-tauri/src/guide.rs`: one call to `crate::eternal::shortcuts::pad` after picture in picture's, while a game is in front.
 - `src/App.tsx`: comments only (CoreControls no longer opens Settings on hold View).
+Added in 2.3.0 (Steam downloads and DLC, build/2.3-dl), each marked `Core 2.3.0`:
+
+- `src-tauri/src/steam_install.rs`: `live_transfer` asks `crate::eternal::steam_remote::live(appid)` first (Steam's Remote
+  Downloads figures for a download Core started that way), then Steam's Downloads page as before (one line).
+- `src/util.ts`: `steamHoldLabel(p.id)` for a paused Steam row in `installLabel` (why Steam holds it), beside
+  `steamPhaseLabel` (src/eternal/devices/steamPhase.ts).

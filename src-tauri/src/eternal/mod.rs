@@ -104,6 +104,8 @@ pub mod steam_silent; // Core 2.2.0: Steam stays in the tray unless the player a
 pub mod bluetooth; // Core 2.2.0: the Bluetooth tile in Quick settings (Windows' own radio switch)
 pub mod power_guard; // Core 2.2.0: a warning before a restart or shutdown with a suspended game
 pub mod shortcuts; // Core 2.3.0: View + a button over a game (the controls map's shortcuts)
+pub mod steam_remote; // Core 2.3.0: Steam downloads through Steam's Remote Downloads (Scarlett's way)
+pub mod steam_web_read; // Core 2.3.0: two fixed Steam web pages read with Core's Steam sign-in
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -621,9 +623,9 @@ async fn guide_read(id: String) -> Result<guides::GuideText, String> { guides::r
 
 /// A game's DLC: every one Steam's store lists, with what the player owns and has on from Steam itself.
 #[tauri::command]
-async fn steam_dlc_list(appid: u32, country: Option<String>) -> Result<steam_dlc::DlcList, String> {
+async fn steam_dlc_list(app: AppHandle, appid: u32, country: Option<String>) -> Result<steam_dlc::DlcList, String> {
     if appid == 0 { return Err("Not a Steam game".into()); }
-    steam_dlc::list(appid, country.as_deref().unwrap_or("US")).await
+    steam_dlc::list(&app, appid, country.as_deref().unwrap_or("US")).await
 }
 
 /// Turns an owned DLC on or off through Steam ("ok", "dialog", "off", "unreachable").
@@ -635,12 +637,9 @@ async fn steam_dlc_switch(appid: u32, dlc: u32, enabled: bool) -> &'static str {
 
 /// Cancel on a downloading Steam game: out of Steam's queue, and Core stops following it.
 #[tauri::command]
-async fn steam_download_cancel(id: String) -> &'static str {
-    let Some(appid) = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0) else { return "unreachable" };
-    let state = steam_dlc::dequeue(appid).await;
-    if state == "ok" { crate::steam_install::detach(&id); }
-    crate::log::info(&format!("[core] steam cancel {id}: {state}"));
-    state
+async fn steam_download_cancel(app: AppHandle, id: String) -> &'static str {
+    // Core 2.3.0: only a download Core started for a game that wasn't installed is removed; the rest leave the queue.
+    steam_install::cancel(&app, &id).await
 }
 
 /// Game settings › Controller layout: Steam Input's layout screen for the game.
