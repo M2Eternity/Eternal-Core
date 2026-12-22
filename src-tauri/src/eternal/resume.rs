@@ -203,6 +203,50 @@ fn never_suspend(app: &AppHandle, id: &str) -> bool {
 
 fn folder() -> Option<PathBuf> { std::env::var_os("LOCALAPPDATA").map(|root| PathBuf::from(root).join("Core").join("QuickResume")) }
 
+// ---- Lost when Windows ended the session (Core 2.4.0) -------------------------------------------------------------
+// His 22 Dec log: Windows ended the session at 3:20 AM with Red Dead Redemption suspended. The game went first, Core's
+// watch dropped it from the list ("ended while suspended"), and then Core went too, so the notice never showed and the
+// next start found nothing to report. Now the titles are written down while the session ends, and the next start tells
+// him in Activities which game was lost.
+
+/// When (Unix ms) Windows last asked to end the session.
+static SESSION_ENDING_AT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+const LOST_AT_END: &str = "lost-at-session-end.json";
+
+/// Windows asked to end the session (power_guard.rs). `ending`: it's really ending now (WM_ENDSESSION), so the games
+/// still suspended are written down as lost.
+pub fn windows_ending_session(ending: bool) {
+    SESSION_ENDING_AT.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
+    if ending { note_lost_at_end(&suspended_titles()); }
+}
+
+fn session_ending() -> bool { now_ms() - SESSION_ENDING_AT.load(std::sync::atomic::Ordering::SeqCst) < 120_000 }
+
+fn note_lost_at_end(titles: &[String]) {
+    if titles.is_empty() { return; }
+    let Some(dir) = folder() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join(LOST_AT_END);
+    let mut all: Vec<String> = std::fs::read(&path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    for title in titles { if !all.contains(title) { all.push(title.clone()); } }
+    if let Ok(bytes) = serde_json::to_vec(&all) {
+        if std::fs::write(&path, bytes).is_ok() {
+            crate::log::info(&format!("[core] quick resume: the session is ending; noted as lost: {}", titles.join(", ")));
+        }
+    }
+}
+
+/// Read once at start, then the note is gone (a marker of Core's own, not his data).
+fn take_lost_at_end() -> Vec<String> {
+    let Some(path) = folder().map(|dir| dir.join(LOST_AT_END)) else { return Vec::new() };
+    let titles: Vec<String> = std::fs::read(&path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    if path.exists() { let _ = std::fs::remove_file(&path); }
+    if !titles.is_empty() {
+        crate::log::info(&format!("[core] quick resume: Windows ended the session with {} suspended; telling him in Activities", titles.join(", ")));
+    }
+    titles
+}
+
 fn read_file(path: &std::path::Path) -> Option<File> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
@@ -280,6 +324,10 @@ pub fn init(app: &AppHandle) {
             lost.push(entry.title.clone());
         }
     }
+    // Core 2.4.0: games Windows ended while it was ending the session (they went before Core could note them as lost).
+    for title in take_lost_at_end() {
+        if !lost.contains(&title) && !kept.iter().any(|entry| entry.title == title) { lost.push(title); }
+    }
     {
         let mut state = state();
         state.loaded = true;
@@ -330,6 +378,8 @@ fn prune_ended(app: &AppHandle) -> bool {
         crate::log::info(&format!("[core] quick resume: {} ended while suspended", entry.title));
         emit_phase(app, &entry.id, &entry.title, "ended", None, false);
     }
+    // Core 2.4.0: Windows is ending the session, so this window may not live to show the notice: the next start does.
+    if session_ending() { note_lost_at_end(&gone.iter().map(|entry| entry.title.clone()).collect::<Vec<_>>()); }
     let mut state = state();
     for entry in &gone {
         park_end(&mut state, &entry.id);

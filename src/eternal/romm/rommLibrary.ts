@@ -197,7 +197,14 @@ export function missingLine(missing: Missing) {
     return t("{emulator} doesn't open .{ext} files: pick one that does in Settings › Emulation", { emulator: name, ext: missing.extension });
   if (missing.kind === "folder")
     return t("{emulator} has no game folder yet: choose one in Settings › Emulation", { emulator: name });
-  return t("{console} games need {emulator}: set it up in Settings › Emulation", { console: missing.console, emulator: name });
+  // Core 2.4.0: no emulator for the console at all. "RetroArch isn't ready" read as if RetroArch were broken.
+  return t("No {console} emulator set up yet: pick one in Settings › Emulation", { console: shortConsole(missing.console) });
+}
+
+/** "Nintendo DS" → "DS", "Sony PlayStation 2" → "PlayStation 2" (the same rule as romm.rs short_console). */
+export function shortConsole(name: string): string {
+  const rest = name.replace(/^(Nintendo|Sony|Sega|Microsoft|SNK|NEC|Atari) /, "");
+  return rest || name;
 }
 
 const jobs = new Map<number, ReturnType<typeof trackActivityTransfer>>();

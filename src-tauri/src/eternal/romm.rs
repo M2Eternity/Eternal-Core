@@ -399,6 +399,22 @@ pub async fn games(address: &str, refresh: bool) -> Result<Vec<ServerGame>, Stri
     Ok(all)
 }
 
+/// Why a game can't install yet, in the log's words (Core 2.4.0).
+pub(crate) fn missing_reason(missing: &Missing) -> String {
+    let named = missing.name.clone().unwrap_or_else(|| missing.emulator.clone());
+    match missing.kind {
+        "format" => format!("{named} doesn't open this kind of file"),
+        "folder" => format!("{named} has no game folder Core reads"),
+        _ => format!("no {} emulator set up yet", short_console(&missing.console)),
+    }
+}
+
+/// "Nintendo DS" → "DS", "Sony PlayStation 2" → "PlayStation 2": the console as people say it.
+pub(crate) fn short_console(name: &str) -> &str {
+    ["Nintendo ", "Sony ", "Sega ", "Microsoft ", "SNK ", "NEC ", "Atari "].iter()
+        .find_map(|maker| name.strip_prefix(maker)).filter(|rest| !rest.is_empty()).unwrap_or(name)
+}
+
 pub fn installs() -> Vec<Install> { INSTALLS.lock().map(|list| list.clone()).unwrap_or_default() }
 
 fn set_install(id: u64, change: impl FnOnce(&mut Install)) {
@@ -438,8 +454,8 @@ pub async fn install(app: tauri::AppHandle, address: String, id: u64) -> Result<
     let target = match place(&settings_of(&app)?, &game.console, &game.file_name) {
         Ok(folder) => folder,
         Err(missing) => {
-            log(&format!("install {id}: not started, {} isn't ready (.{} {})",
-                if missing.emulator.is_empty() { "the emulator" } else { missing.emulator.as_str() }, missing.extension, missing.kind));
+            // Core 2.4.0: "retroarch isn't ready" read as if RetroArch were broken; it only meant no emulator is set up.
+            log(&format!("install {id}: not started, {} (.{})", missing_reason(&missing), missing.extension));
             return Ok(Some(missing));
         }
     };
@@ -548,6 +564,16 @@ pub fn clear_finished() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_console_with_no_emulator_says_so_not_that_retroarch_isnt_ready() {
+        let missing = super::Missing { kind: "emulator", emulator: "retroarch".into(), name: None, extension: "zip".into(), console: "Nintendo DS".into() };
+        assert_eq!(super::missing_reason(&missing), "no DS emulator set up yet");
+        assert_eq!(super::short_console("Sony PlayStation 2"), "PlayStation 2");
+        assert_eq!(super::short_console("Arcade"), "Arcade");
+        let format = super::Missing { kind: "format", emulator: "cemu".into(), name: Some("Cemu".into()), extension: "zip".into(), console: "Nintendo Wii U".into() };
+        assert_eq!(super::missing_reason(&format), "Cemu doesn't open this kind of file");
+    }
+
     #[test]
     fn rom_names_stay_in_their_folder() {
         assert!(super::safe_name("Super Metroid (USA).sfc").is_some());
