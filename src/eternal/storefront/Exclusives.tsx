@@ -4,8 +4,9 @@
 // Battle.net and GOG. A section with nothing in it isn't shown. A opens the game on its own store in Core's Edge
 // window (Game Pass games open their page here, which installs through the Xbox app). No key sites on this tab.
 // Core 2.2.0 (the 2.1.0 tour): the tab sits right after Featured, and Featured has a "Not on Steam" shelf drawn from
-// the same lists (useNotOnSteam below). Without the IsThereAnyDeal key, EA app and Battle.net keep their heading with
-// one calm line saying so (the key is only ever known as set or not set). The Ubisoft section is gone: IsThereAnyDeal
+// the same lists (useNotOnSteam below). EA app and Battle.net are read through IsThereAnyDeal, so they show only with a key
+// already stored (Core 2.3.0 no longer asks for one: its sign-ups are paused until 2027; the key is only ever known as set
+// or not set). The Ubisoft section is gone: IsThereAnyDeal
 // lists no Ubisoft deals, so it was always empty.
 // Rust side: src-tauri/src/eternal/exclusives.rs (the lists and the weekly Steam check).
 import { useEffect, useMemo, useState, type RefObject } from "react";
@@ -231,11 +232,8 @@ export function Exclusives({ active, scroller }: { active: boolean; scroller: Re
         continue;
       }
       const [title, sub] = SECTION_TEXT[id];
-      // Core 2.2.0: without the IsThereAnyDeal key these two can't be read; say so once, calmly, under their name.
-      if (NEEDS_KEY.has(id) && secrets.loaded && !itad) {
-        out.push({ id, title: t(title), sub: t(sub), tiles: [], note: t("Needs an IsThereAnyDeal key. Add one in Settings, or from any game's Buy.") });
-        continue;
-      }
+      // Core 2.3.0: without an IsThereAnyDeal key these two can't be read, and Core no longer asks for one: they stay out.
+      if (NEEDS_KEY.has(id) && secrets.loaded && !itad) continue;
       const section = sections?.find((entry) => entry.id === id);
       if (!section?.items.length) continue;
       out.push({ id, title: t(title), sub: t(sub), tiles: section.items.map((item) => ({ kind: "item", item })), free: id === "free" });
