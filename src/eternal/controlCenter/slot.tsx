@@ -179,6 +179,7 @@ function QuickResumeFace({ active, priority, leave }: { active: boolean; priorit
       </div>
     </div>
     <WidgetDots count={list.length} index={index} />
+    {options.open && <SuspendedFeed never={game.id} />}
     {options.open && <WidgetOptionsSheet title={game.name} meta={t("Quick Resume")} anchor={anchor} priority={priority + 5}
       rows={resumeRows(entry, never, leave, play)} onClose={options.close} />}
   </>;
@@ -281,6 +282,7 @@ function NowPlayingFace({ game, startedAt, detected, active, priority, leave }: 
     <span ref={anchor} hidden />
     {other ? <OtherGamePage entry={other} entered={entered} suspends={suspends} /> : <NowPlayingGame game={game} startedAt={startedAt} detected={detected} entered={entered} />}
     <WidgetDots count={pages.length} index={index} />
+    {options.open && other && <SuspendedFeed never={other.game.id} />}
     {options.open && <WidgetOptionsSheet title={other?.game.name ?? game.name} meta={t(other ? "Quick Resume" : "Now Playing")} anchor={anchor}
       priority={priority + 5} rows={rows} onClose={options.close} />}
   </>;
