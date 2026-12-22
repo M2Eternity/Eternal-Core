@@ -665,3 +665,8 @@ Added in 2.2.0 (picture in picture, sleep and the interface soundtrack, build/2.
 - `src/eternal/media/pipPlayer.ts` (ours): `setPipStage` takes a third kind, "sleep"; `pip_dock` / `pip_place` carry
   `warp` (Warp's middle holds the video, so Rust's keep-on-top never gives in during a launch). Since 2.2.0 pip.rs's
   keep-on-top follows Windows' own reports (SetWinEventHook) rather than looking every 150 ms.
+Added in 2.2.0 (downloads with Steam in the background), each marked `Core 2.2.0`:
+
+- `src-tauri/src/launcher.rs`: first line of the Windows `open_uri` and of `open_uri_for_request`:
+  `crate::eternal::steam_silent::opened(uri)?`. A steam:// link Core opens for a press lets Steam's windows show for a
+  while; when Steam isn't running it starts Steam with `-silent` and the link (all but steam://open/…) and returns early.

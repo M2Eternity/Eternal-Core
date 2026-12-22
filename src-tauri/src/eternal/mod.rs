@@ -100,6 +100,7 @@ pub mod exclusives; // Core 2.1.0: the store's Exclusives tab
 // Core 2.1.0: Quick Resume and enhanced sleep (suspend, resume, the refusal rules, room before a launch).
 pub mod resume;
 pub mod window_lookup;
+pub mod steam_silent; // Core 2.2.0: Steam stays in the tray unless the player asks for it
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -382,14 +383,14 @@ fn tools_installed(tools: Vec<String>) -> Vec<String> {
 
 /// The Retro Games Club's picks, from its free API (read every 15 minutes at most, kept on disk).
 #[tauri::command]
-async fn club_feed(force: Option<bool>) -> club::Feed {
-    club::feed(force.unwrap_or(false)).await
+async fn club_feed(app: AppHandle, force: Option<bool>) -> club::Feed {
+    club::feed_now(&app, force.unwrap_or(false)).await
 }
 
 /// The club's public pages (leaderboard, Hall of Fame, reviews, nominations, the member's own page), hourly at most.
 #[tauri::command]
-async fn club_site(name: Option<String>, force: Option<bool>) -> club::Site {
-    club::site(name, force.unwrap_or(false)).await
+async fn club_site(app: AppHandle, name: Option<String>, force: Option<bool>) -> club::Site {
+    club::site_now(&app, name, force.unwrap_or(false)).await
 }
 
 // Core 1.2.0, devices: the Wii Remote on a DolphinBar, Steam's switches, Lossless Scaling, the Radeon driver.
@@ -467,6 +468,10 @@ async fn animation_hold() -> Option<hold::InFront> {
 async fn steam_install_background(app: AppHandle, id: String, name: String) -> steam_install::Outcome {
     steam_install::install(&app, &id, &name.chars().take(120).collect::<String>()).await
 }
+
+/// Core 2.2.0: A on "Steam needs you": Steam comes forward for this press only ("shown", "opened", "failed").
+#[tauri::command]
+fn steam_install_open(id: String) -> &'static str { steam_install::open_for_player(&id) }
 
 /// Core 2.0.0: a Steam download started in its own task; answers at once (accepted, off or failed) and reports each
 /// step as `core-steam-install` (eternal/steam_install.rs).
@@ -1053,11 +1058,14 @@ pub fn init() -> TauriPlugin<Wry> {
             warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open,
             store_exclusives, store_not_on_steam, store_open_exclusive,
             resume::resume_state, resume::resume_check, resume::resume_suspend, resume::resume_resume, resume::resume_release, resume::resume_force_close,
-            pip_dock, pip_big])
+            pip_dock, pip_big,
+            steam_install_open])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
             resume::init(app); // Core 2.1.0: Quick Resume picks up games still suspended from before Core restarted
+            steam_silent::start(app); // Core 2.2.0: Steam's windows stay hidden unless the player asks for Steam
+            club::warm_up(app); // Core 2.2.0: the club's data is read a minute after Core starts
             Ok(())
         })
         .build()

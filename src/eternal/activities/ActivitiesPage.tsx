@@ -92,6 +92,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
   const steamPress = selected?.kind === "activity" ? steamRowAction(selected.row) : undefined;
   if (selected?.kind === "activity" && selected.row.resume) hints.push(["a", "Resume"]);
   else if (steamPress === "retry") hints.push(["a", "Retry"]);
+  else if (steamPress === "open") hints.push(["a", "Open Steam"]); // 2.2.0
   else if (selected?.kind === "notice" && coreNoticeAction(selected.notice)) hints.push(["a", coreNoticeAction(selected.notice)!]);
   else if (selected?.kind === "activity" || (selected?.kind === "update" && gameById(selected.game.id))
     || (selected?.kind === "notice" && model.opensNotice(selected.notice))) hints.push(["a", "Open"]);

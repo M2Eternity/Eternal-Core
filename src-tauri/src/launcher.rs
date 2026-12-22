@@ -3774,6 +3774,7 @@ fn open_uri_process(uri: &str, owner: isize, wait_for_dispatch: bool) -> Result<
 
 #[cfg(windows)]
 fn open_uri_for_request(uri: &str, owner: isize, wait_for_dispatch: bool, ticket: Option<PackageRequest>) -> Result<Option<(u32, u64)>, String> {
+    if crate::eternal::steam_silent::opened(uri)? { return Ok(None); } // Core 2.2.0: Steam starts silent; a press lets it show
     use windows_sys::Win32::Foundation::{CloseHandle, GetLastError};
     use windows_sys::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
     use windows_sys::Win32::System::Threading::GetProcessId;
@@ -4228,6 +4229,7 @@ fn shell_execute_show(verb: &str, uri: &str, owner: isize, show: i32, directory:
 
 #[cfg(windows)]
 fn open_uri(uri: &str) -> Result<(), String> {
+    if crate::eternal::steam_silent::opened(uri)? { return Ok(()); } // Core 2.2.0: Steam starts silent; a press lets it show
     if package_aumid(uri).is_some() { return open_uri_process(uri, 0, true).map(|_| ()); }
     shell_execute("open", uri, 0)
 }
