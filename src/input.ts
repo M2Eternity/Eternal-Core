@@ -715,6 +715,68 @@ export function useRightStick(handler: HorizontalMove, priority: number, active:
     return () => { horizontalTargets.delete(target); };
   }, [priority, active, mode]);
 }
+// Core 2.3.0 (controls map, src/eternal/controls/map.ts): a sideways flick of the right stick on a focused notice clears it,
+// and the right stick scrolls a page where nothing focused has pages (Settings with the focus on its categories). Both are
+// read from the same right stick as the pages above; while a flick target is in front the stick turns no pages there.
+type Flick = (side: -1 | 1) => void;
+const flickTargets = new Set<{ priority: number; ref: { current: Flick } }>();
+export function useRightStickFlick(handler: Flick, priority: number, active: boolean) {
+  const suspended = useSurfaceSuspended();
+  active = active && !suspended;
+  const ref = useRef(handler);
+  ref.current = handler;
+  useLayoutEffect(() => {
+    if (!active) return;
+    const target = { priority, ref };
+    flickTargets.add(target);
+    return () => { flickTargets.delete(target); };
+  }, [priority, active]);
+}
+type StickScroll = (value: number, seconds: number) => void;
+const scrollTargets = new Set<{ priority: number; ref: { current: StickScroll } }>();
+/** The right stick's up and down only, as a scroll speed (-1..1, eased) and the frame's seconds: for a page whose left stick
+ *  and D-pad move the focus (causes-shell §12). */
+export function useRightStickScroll(handler: StickScroll, priority: number, active: boolean) {
+  const suspended = useSurfaceSuspended();
+  active = active && !suspended;
+  const ref = useRef(handler);
+  ref.current = handler;
+  useLayoutEffect(() => {
+    if (!active) return;
+    const target = { priority, ref };
+    scrollTargets.add(target);
+    return () => { scrollTargets.delete(target); };
+  }, [priority, active]);
+}
+function frontTarget<T extends { priority: number }>(targets: Set<T>): T | undefined {
+  if (!targets.size || textEntryActive() || homeIntroPlaying()) return;
+  const top = topPriority();
+  let selected: T | undefined;
+  for (const target of targets) if (target.priority >= (selected?.priority ?? top)) selected = target;
+  return selected;
+}
+let flickRead: ((sample: { t: number; x: number; y: number }) => -1 | 0 | 1) | undefined;
+let lastStickScroll = -Infinity;
+/** Core 2.3.0: set by src/eternal/controls (map.ts's createFlickReader), so input.ts carries no rule of its own. */
+export function setCoreFlickReader(reader: () => (sample: { t: number; x: number; y: number }) => -1 | 0 | 1) { flickRead = reader(); }
+function coreStick(t: number, tilt: { x: number; y: number }, listening: boolean): boolean {
+  const flick = listening ? frontTarget(flickTargets) : undefined;
+  if (flick && flickRead) {
+    const side = flickRead({ t, x: tilt.x, y: tilt.y });
+    if (side) { markActivity(); flick.ref.current(side); }
+  }
+  const scroll = listening && !flick ? frontTarget(scrollTargets) : undefined;
+  if (scroll && Math.abs(tilt.y) > .2 && Math.abs(tilt.y) > Math.abs(tilt.x)) {
+    const seconds = Math.min(.04, Math.max(0, t - lastStickScroll) / 1000);
+    lastStickScroll = t;
+    lastInput = Date.now();
+    scroll.ref.current(Math.sign(tilt.y) * ((Math.min(1, Math.abs(tilt.y)) - .2) / .8) ** 1.4, seconds);
+    return true;
+  }
+  lastStickScroll = t;
+  return !!flick;
+}
+
 const repeatHorizontal = horizontalRepeater();
 function rightTarget(levelOnly = false) {
   if (textEntryActive() || homeIntroPlaying()) return;
@@ -939,9 +1001,10 @@ function pollFrame(t: number) {
   // Route one sample per frame. The fallback can adjust levels, never page a menu.
   const fallback = browserTilt && Math.hypot(rightStick.x, rightStick.y) <= .2 ? browserTilt : undefined;
   const tilt = fallback ?? rightStick;
-  const moved = repeatHorizontal(listening ? tilt.x : 0, tilt.y, t, () => rightTarget(!!fallback), wakeFromStick);
+  const taken = coreStick(t, tilt, listening); // Core 2.3.0: the notice flick and the page scroll
+  const moved = taken ? false : repeatHorizontal(listening ? tilt.x : 0, tilt.y, t, () => rightTarget(!!fallback), wakeFromStick);
   if (moved) lastInput = Date.now();
-  const canLean = !moved && listening && !analog && !position;
+  const canLean = !moved && !taken && listening && !analog && !position;
   const tipped = canLean && Math.hypot(tilt.x, tilt.y) > .2;
   if (tipped || stickLeaning) {
     // A selected cover can stay mounted under a menu, a game page or another tab.

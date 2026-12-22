@@ -21,7 +21,8 @@ import { useNotifications } from "../../notifications";
 import { sound } from "../../sound";
 import { gameById } from "../../store";
 import { useCoreActivitiesToggle } from "./CoreBrand";
-import { HoldRing, usePressHold, type HoldState } from "../hold";
+import { usePressHold } from "../hold";
+import { FooterHoldRing } from "../controls/ring";
 import { coreNoticeAction } from "../storefront/afterBuy";
 import { EntryContent, GROUP_LABEL, groupOf, importantNotice, markNoticesSeen, noticesSeenUntil, rowLabel, Section, updateNotice, useActivityModel,
   type Entry } from "../activities/model";
@@ -52,31 +53,7 @@ function useClockState(state: "unseen" | "important" | null) {
   useEffect(() => () => document.documentElement.removeAttribute("data-core-clock"), []);
 }
 
-/** The ring that fills round a footer hint's button while it's held, drawn into the footer's own hint. */
-export function FooterHoldRing({ action, state }: { action: "x" | "y"; state: HoldState }) {
-  const [target, setTarget] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    if (!state.holding) { setTarget(null); return; }
-    const hint = [...document.querySelectorAll<HTMLElement>(`.hintbar .hint[data-hint-action="${action}"]`)].at(-1);
-    const glyph = hint?.querySelector<HTMLElement>(".glyph") ?? hint?.firstElementChild as HTMLElement | null;
-    if (!hint || !glyph) return;
-    const host = document.createElement("span");
-    host.className = "core-hint-hold";
-    const place = () => {
-      const a = hint.getBoundingClientRect(), b = glyph.getBoundingClientRect();
-      const side = Math.max(b.width, b.height) * 1.5;
-      host.style.left = `${b.left - a.left + b.width / 2 - side / 2}px`;
-      host.style.top = `${b.top - a.top + b.height / 2 - side / 2}px`;
-      host.style.width = host.style.height = `${side}px`;
-    };
-    place();
-    hint.classList.add("core-hint-held");
-    hint.append(host);
-    setTarget(host);
-    return () => { host.remove(); hint.classList.remove("core-hint-held"); };
-  }, [action, state.holding]);
-  return target ? createPortal(<HoldRing state={state} />, target) : null;
-}
+export { FooterHoldRing }; // 2.3.0: moved to ../controls/ring.tsx, shared with useMeanings
 
 export function CoreActivities({ active: fallbackActive }: { active: boolean }) {
   // 2.0.0: Core's controls say when Activities can open (every screen outside a game); before they report, the top bar's own idea.
