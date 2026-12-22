@@ -1,9 +1,7 @@
 // Core's changes to Aster's Settings rows, applied in one place (views/Settings.tsx calls coreSettingsRows
 // on the rows of the open section). Adds OLED black, the starfield and Home info to Appearance and a YouTube Music sign-in to
 // Accounts, and hides Spotify everywhere (Vonn: YouTube Music is the music service).
-import { errorText, t } from "../i18n";
-import { api } from "../api";
-import { toast } from "../store";
+import { t } from "../i18n";
 import { useServiceLinks } from "../serviceLinks";
 import { eternalSettings, setEternal, type EternalSettings } from "./settings";
 import { useCoreSecrets } from "./coreApi";
@@ -257,18 +255,14 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");
     const ggdeals = useCoreSecrets.getState().set.includes("ggdeals-key"); // Core 1.3.0: key-site prices
-    // Core 1.4.0: two actions on each, as SteamGridDB has: type the key, or open the site in Core's browser to get one.
-    const keyChoices = (flow: string, site: string, url: string): CoreChoices => ({ selected: "", options: [
-      { id: "enter", label: t("Enter key") }, { id: "open", label: t("Open {site}", { site }) }],
-      choose: (value) => value === "open" ? void api.openUrl(url).catch((error) => toast(errorText(error), "warn")) : setFlow(flow) });
     // Core 2.3.0: IsThereAnyDeal's sign-ups are paused until 2027, so Core no longer asks for its key; CheapShark gives the
     // prices. A key already stored keeps working, and its row stays so it can be changed or removed.
-    out = [...out, ...([{ kind: "group", label: t("Prices") }, ...(itad ? [{ kind: "button" as const, id: "core-itad", label: "IsThereAnyDeal",
+    // Core 2.4.0 (2.3.0 tour, his Q4; his 21 Dec call, no contact with gg.deals): no gg.deals key is asked for either; Buy's
+    // Compare key sites opens gg.deals' page. A key already stored keeps its row, so it can be changed or removed.
+    if (itad || ggdeals) out = [...out, ...([{ kind: "group", label: t("Prices") }, ...(itad ? [{ kind: "button" as const, id: "core-itad", label: "IsThereAnyDeal",
       value: t("Connected"), run: () => setFlow("core:itad-key") }] : []),
-    { kind: "button", id: "core-ggdeals", label: "gg.deals",
-      detail: ggdeals ? undefined : t("The lowest key-site price, on Buy's Compare key sites. A free key from gg.deals' API page."),
-      value: ggdeals ? t("Connected") : undefined, run: () => setFlow("core:ggdeals-key"),
-      choices: keyChoices("core:ggdeals-key", "gg.deals", "https://gg.deals/api/") }] satisfies CoreRow[] as unknown as R[])];
+    ...(ggdeals ? [{ kind: "button" as const, id: "core-ggdeals", label: "gg.deals", value: t("Connected"), run: () => setFlow("core:ggdeals-key") }] : []),
+    ] satisfies CoreRow[] as unknown as R[])];
     const clubName = eternalSettings().clubName.trim();
     out = [...out, ...([{ kind: "group", label: t("Retro Games Club") }, { kind: "button", id: "core-club-name", label: t("Your club name"),
       detail: clubName ? undefined : t("As the club's leaderboard shows it, to mark your rank and crowns. No sign-in."),
