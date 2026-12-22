@@ -630,14 +630,15 @@ pub(crate) fn check_begin(app: &AppHandle) -> Option<Saved> {
         let mut state = lock();
         state.checking = true;
         let current = state.now["videoId"].as_str().filter(|id| good_video(id)).map(str::to_owned);
-        current.map(|id| {
+        let saved = current.map(|id| {
             let mut songs = vec![json!({ "id": id, "title": state.now["title"], "artist": state.now["artist"], "art": state.now["cover"], "upload": state.now["upload"] })];
             songs.extend(state.queue["next"].as_array().into_iter().flatten().filter_map(|entry| {
                 let id = entry["uri"].as_str().and_then(video_in)?;
                 Some(json!({ "id": id, "title": entry["title"], "artist": entry["artist"], "art": entry["art"], "upload": entry["upload"] }))
             }));
             Saved { songs, start: state.now["elapsed"].as_f64().unwrap_or(0.) }
-        })
+        });
+        saved
     };
     awake(app, true);
     run(app, "control", json!({ "action": "silent", "value": true }));
