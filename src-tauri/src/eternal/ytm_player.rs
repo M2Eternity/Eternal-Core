@@ -664,10 +664,9 @@ pub(crate) async fn check_next(app: &AppHandle) -> Result<u128, String> {
     let from = signal.borrow().playing.clone();
     let began = Instant::now();
     if !run(app, "control", json!({ "action": "next" })) { return Err("the page couldn't be asked".into()); }
-    match tokio::time::timeout(Duration::from_secs(12), signal.wait_for(|signal| signal.playing.is_some() && signal.playing != from)).await {
-        Ok(Ok(_)) => Ok(began.elapsed().as_millis()),
-        _ => Err("no other song played within 12 s".into()),
-    }
+    let played = tokio::time::timeout(Duration::from_secs(12), signal.wait_for(|signal| signal.playing.is_some() && signal.playing != from)).await
+        .is_ok_and(|answer| answer.is_ok());
+    if played { Ok(began.elapsed().as_millis()) } else { Err("no other song played within 12 s".into()) }
 }
 
 /// Lets the song playing run into the next from 4 s before its end; the gap between them (ms).
@@ -679,10 +678,11 @@ pub(crate) async fn check_gap(app: &AppHandle) -> Result<u64, String> {
     // A seek is not a press: the song running out into the next is measured as it would be in use.
     tokio::time::sleep(Duration::from_millis(3200)).await;
     run(app, "control", json!({ "action": "seek", "value": duration - 4. }));
-    match tokio::time::timeout(Duration::from_secs(15), signal.wait_for(|signal| signal.gaps > before)).await {
-        Ok(Ok(_)) => lock().gaps.back().copied().ok_or_else(|| "no gap was measured".into()),
-        _ => Err("the next song didn't follow within 15 s".into()),
-    }
+    let followed = tokio::time::timeout(Duration::from_secs(15), signal.wait_for(|signal| signal.gaps > before)).await
+        .is_ok_and(|answer| answer.is_ok());
+    if !followed { return Err("the next song didn't follow within 15 s".into()); }
+    let gap = lock().gaps.back().copied();
+    gap.ok_or_else(|| "no gap was measured".into())
 }
 
 /// How far the song moved in `seconds` while Core's page stays hidden, and whether the page said it was hidden.
