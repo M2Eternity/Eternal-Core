@@ -135,3 +135,18 @@ Core's own Restart and Power off ask first while a game is suspended (`src/etern
 `<PowerAsk />` in CoreViews). Restarts Core doesn't start: `src-tauri/src/eternal/power_guard.rs` subclasses the main
 window, answers WM_QUERYENDSESSION with no and a ShutdownBlockReasonCreate reason naming the game while one is
 suspended (kept in step from resume.rs's `emit_state`), and lets Core's own shutdown through (`power_guard_allow`).
+
+## Control rules, the shared map and shortcuts (2.3.0)
+
+His rules of 22 Dec (tour22/controls.md, boards T22ControlMap and T22Controls): one meaning per button everywhere.
+`src/eternal/controls/map.ts` is the one table (pure data: meanings, the two holds `HOLD_MS` 600 and `CONFIRM_MS` 1000, the
+flick, stand-ins for small pads, the shortcut actions and combinations, hint helpers); screens bind meanings with
+`useMeanings` (`controls/useMeanings.ts`, over `useInput`) and show `<MeaningRing />` (`controls/ring.tsx`) for a hold to
+confirm. The shell (`controls/CoreControls.tsx`): L3 Orbit / hold Home, R3 Activities / hold its page, Y Core's search with the
+screen's own results first (`searchFirst` in `controls/state.ts`) and hold Y Jarvis on every tab, page and Orbit. View is
+only the shortcut key: `controls/shortcuts.ts` turns input.ts's chords into Core's actions (and the stand-ins: View + ↑
+Activities, View as L3 on the 8BitDo GameCube and 64, the Wii Remote's minus, 1 and 2 in `devices/wiimote.ts`); over a
+game `src-tauri/src/eternal/shortcuts.rs` reads the same chords for the shortcuts set to work "In games". Settings ›
+Controllers › Shortcuts is `controls/ShortcutsPage.tsx` (stored as `eternal.shortcuts`, null = Core's defaults).
+`controls/OptionsSheet.tsx` is the X sheet from the right. Activities (drop and page) share `activities/controls.tsx`.
+Tests: `controls/*.test.mjs`; `bindings.test.mjs` is a ratchet over `rawInput.allow.json` (regenerate with UPDATE_ALLOW=1).
