@@ -18,7 +18,8 @@ import { useScrollFocus } from "../../hooks";
 import { errorText, locale, t } from "../../i18n";
 import { Layer, useInput } from "../../input";
 import { notify } from "../../notifications";
-import { openGameDetails, toast, useStore } from "../../store";
+import { openGameDetails, openGameMenu, toast, useStore } from "../../store";
+import { useMeanings } from "../controls/useMeanings";
 import type { Game } from "../../types";
 import { core, refreshCoreSecrets, useCoreSecrets } from "../coreApi";
 import { shownName } from "./data";
@@ -262,16 +263,22 @@ export function Exclusives({ active, scroller }: { active: boolean; scroller: Re
     if (tile.kind === "item" && tile.item.when === "next") return remind(tile.item);
     openExclusive(tile);
   };
-  const cyclePass = () => {
-    const at = PASS_LISTS.findIndex((list) => list.id === passList);
-    setPassList(PASS_LISTS[(at + 1) % PASS_LISTS.length].id);
+  // Core 2.3.0 (the 22 Dec control rules): Game Pass's lists are a second row of tabs, on L2/R2 (were X); X is the focused
+  // game's Options.
+  const stepPass = (side: number) => {
+    const at = PASS_LISTS.findIndex((list) => list.id === passList) + side;
+    if (at < 0 || at >= PASS_LISTS.length) return "edge" as const;
+    setPassList(PASS_LISTS[at].id);
     setCols((s) => ({ ...s, gamepass: 0 }));
   };
 
+  useMeanings("screen", {
+    select: () => (focused ? open(focused) : "edge"),
+    subTabs: current?.id === "gamepass" ? (side) => stepPass(side) : undefined,
+    options: () => (focused?.kind === "pass" ? openGameMenu(focused.game) : "edge"),
+  }, Layer.view, active);
   useInput((action) => {
     switch (action) {
-      case "a": return focused ? open(focused) : "edge";
-      case "x": return current?.id === "gamepass" ? cyclePass() : false;
       case "up": return at > 0 ? setRow(at - 1) : "edge";
       case "down": return at < stops.length - 1 ? setRow(at + 1) : "edge";
       case "left": return current && c > 0 ? setCols((s) => ({ ...s, [current.id]: c - 1 })) : "edge";
@@ -283,7 +290,8 @@ export function Exclusives({ active, scroller }: { active: boolean; scroller: Re
   const hints: Hint[] = [];
   if (focused?.kind === "pass") hints.push(["a", "Details"]);
   else if (focused?.kind === "item") hints.push(["a", focused.item.when === "next" ? (reminders.some((entry) => entry.id === focused.item.id) ? "Reminder on" : "Remind me") : focused.item.when === "now" ? "Claim on Epic" : `Buy on ${focused.item.store}`]);
-  if (current?.id === "gamepass") hints.push(["x", PASS_LISTS.find((list) => list.id === passList)!.label]);
+  if (current?.id === "gamepass") hints.push([["lt", "rt"], PASS_LISTS.find((list) => list.id === passList)!.label]);
+  if (focused?.kind === "pass") hints.push(["x", "Game options"]);
   hints.push(["y", "Search"], [["lb", "rb"], "Sections"]);
   useHints(hints, Layer.view, active);
 

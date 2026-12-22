@@ -14,6 +14,7 @@ import { SectionRibbon } from "../../components/SectionRibbon";
 import { ShelfRail } from "../../components/ShelfRail";
 import { useGridColumns, useScrollFocus } from "../../hooks";
 import { t } from "../../i18n";
+import { useMeanings } from "../controls/useMeanings";
 import { Layer, useInput, type Action } from "../../input";
 import { openGameDetails, openGameMenu, setFocus, setSelected, useStore } from "../../store";
 import type { Game, StorePage } from "../../types";
@@ -230,23 +231,21 @@ export function Storefront({ active }: { active: boolean }) {
     toMode(next.id);
   };
 
+  // Core 2.3.0 (the 22 Dec control rules): X is the focused game's Options, Start the page's menu (Sort and filter; on
+  // Featured it opens Deals with it), the other way round from 2.2.0.
+  useMeanings("screen", {
+    tabs: (side) => switchMode(side),
+    options: mode.id === "exclusives" ? undefined : () => (focusedGame ? openGameMenu(byId.get(focusedGame.id) ?? focusedGame) : "edge"),
+    more: mode.id === "exclusives" ? undefined : () => {
+      if (mode.id === "featured") { toMode("deals"); setPanel(true); return; }
+      if (mode.id === "categories" && !genre) return "edge";
+      setPanel(true);
+    },
+    back: mode.id === "categories" && genre ? () => setGenre(null) : undefined,
+  }, Layer.view, active && !panel);
   useInput((action) => {
-    switch (action) {
-      case "lb": return switchMode(-1);
-      case "rb": return switchMode(1);
-    }
     // The Exclusives tab moves and opens on its own (Exclusives.tsx).
     if (mode.id === "exclusives") return false;
-    switch (action) {
-      case "x":
-        if (mode.id === "featured") { toMode("deals"); setPanel(true); return; }
-        if (mode.id === "categories" && !genre) return false;
-        return setPanel(true);
-      case "b":
-        if (mode.id === "categories" && genre) return setGenre(null);
-        return false;
-      case "menu": return focusedGame ? openGameMenu(byId.get(focusedGame.id) ?? focusedGame) : "edge";
-    }
     if (mode.id === "featured") {
       if (action === "a") {
         if (focusedTile) return openExclusive(focusedTile);
@@ -282,7 +281,8 @@ export function Storefront({ active }: { active: boolean }) {
   else if (focusedGame) hints.push(["a", "Details"]);
   else if (mode.id === "categories" && !genre && genres.length) hints.push(["a", "Open"]);
   else if (shelf?.more) hints.push(["a", "See all"]);
-  if (!(mode.id === "categories" && !genre)) hints.push(["x", "Sort and filter"]);
+  if (focusedGame) hints.push(["x", "Game options"]);
+  if (!(mode.id === "categories" && !genre)) hints.push(["menu", "Sort and filter"]);
   hints.push(["y", "Search"], [["lb", "rb"], "Sections"]);
   if (mode.id === "categories" && genre) hints.push(["b", "Back"]);
   useHints(hints, Layer.view, active && !panel && mode.id !== "exclusives");
