@@ -25,6 +25,7 @@ import { coreNoticeAction } from "../storefront/afterBuy";
 import { EntryContent, filterOf, headingOf, headingText, markNoticesSeen, noticesSeenUntil, rowLabel, steamRowAction, updateNotice, useActivityModel, type Entry, type Filter } from "./model";
 import { closeActivitiesPage } from "./open";
 import { ClockHeader } from "./ClockHeader";
+import { saveTourReport, useTourReport } from "../system/tourReport"; // Core 2.5.0: Start › Save a tour report
 import "../shell/core-activities.css";
 import "./activities-page.css";
 
@@ -71,11 +72,23 @@ export function ActivitiesPage({ active }: { active: boolean }) {
   const { clearNotice, leaveClass } = useNoticeLeave(model, reduced);
   const swipe = useSwipe((entry, side) => { setFocused(entry.id); clearNotice(entry, side); });
   const sheetRows = activitySheetRows(model, selected, clearAllHere, model.clearable.filter(inFilter).length);
+  // Core 2.5.0 (his "Add all three"): Start is "more of this screen": Update all (when there is something to update) and
+  // Save a tour report, in one sheet from the right.
+  const [more, setMore] = useState(false);
+  useEffect(() => { if (!active) setMore(false); }, [active]);
+  const reportSaving = useTourReport((state) => state.saving);
+  const moreRows = [
+    ...(model.actionable.length ? [{ id: "update-all", label: t("Update all"), detail: t("{n} waiting", { n: model.actionable.length }),
+      run: () => { setMore(false); model.updateAll(); } }] : []),
+    { id: "tour-report", label: reportSaving ? t("Saving a tour report…") : t("Save a tour report"),
+      detail: t("Logs and checks in one file in Documents, accounts and keys taken out"),
+      run: () => { setMore(false); sound.success(); void saveTourReport(); } },
+  ];
 
   useInput((action, repeat) => {
-    if (model.confirmation || sheet) return false;
+    if (model.confirmation || sheet || more) return false;
     if (action === "x") { if (!repeat) { if (sheetRows.length) { sound.open(); setSheet(true); } else sound.edge(); } return "silent"; }
-    if (action === "menu") { if (!repeat) model.updateAll(); return "silent"; }
+    if (action === "menu") { if (!repeat) { sound.open(); setMore(true); } return "silent"; } // meaning: more
     switch (action) {
       case "b": if (!repeat) { sound.back(); close(); } return "silent";
       case "lb": return stepFilter(-1);
@@ -96,7 +109,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
       default: return "silent";
     }
   }, PRIORITY, active);
-  useRightStickFlick((side) => clearNotice(selected, side), PRIORITY, active && !model.confirmation && !sheet && selected?.kind === "notice");
+  useRightStickFlick((side) => clearNotice(selected, side), PRIORITY, active && !model.confirmation && !sheet && !more && selected?.kind === "notice");
 
   const hints: Hint[] = [];
   const steamPress = selected?.kind === "activity" ? steamRowAction(selected.row) : undefined;
@@ -112,9 +125,9 @@ export function ActivitiesPage({ active }: { active: boolean }) {
     || (selected?.kind === "notice" && model.opensNotice(selected.notice))) hints.push(["a", "Open"]);
   if (sheetRows.length) hints.push(hint("options"));
   if (selected?.kind === "notice" && !updateNotice(selected.notice)) hints.push(hint("clear"));
-  if (model.actionable.length) hints.push(["menu", "Update all"]);
+  hints.push(hint("more")); // 2.5.0: Update all and Save a tour report
   hints.push(["lb", "Filter"], hint("back"));
-  useHints(hints, PRIORITY, active && !model.confirmation && !sheet);
+  useHints(hints, PRIORITY, active && !model.confirmation && !sheet && !more);
 
   const pending = model.pending;
   return <motion.section className="core-activities-page" aria-label={t("Activities")} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -150,6 +163,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
     </div>
     <OptionsSheet open={active && sheet} title="Options" subject={selected ? rowLabel(selected) : undefined} rows={sheetRows}
       priority={PRIORITY + 1} onClose={() => setSheet(false)} />
+    <OptionsSheet open={active && more} title={t("More")} rows={moreRows} priority={PRIORITY + 1} onClose={() => setMore(false)} />
     {pending?.action?.kind === "cancel" && <ActionConfirmation key={pending.id} showCancel cancelLabel={t("No")}
       title={pending.action.confirmation?.title ?? t("Cancel this activity?")}
       description={pending.action.confirmation?.description ?? pending.title} confirmLabel={t("Yes")} priority={Layer.modal + 4}

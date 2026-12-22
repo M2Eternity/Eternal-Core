@@ -36,6 +36,7 @@ const MAY_USE_MAIN = new Set([
   "eternal/capture.rs",
   "eternal/pip.rs",
   "eternal/perf_overlay.rs",
+  "eternal/mic.rs", // Core 2.5.0: the mic-off badge over games (index.html?overlay=core-mic), Core's own page
 ]);
 
 test("nothing that clears browsing data can touch the main window's profile", () => {

@@ -197,6 +197,9 @@ export interface EternalSettings {
   /** Core 2.4.0: the Music tab's source (music/source.ts), moved out of the window's own storage, which a sign-out could
    *  clear (2.3.0 tour). null: not chosen yet (YouTube Music when it's signed in, else files). */
   musicSource?: "local" | "youtubeMusic" | null;
+  /** Core 2.5.0: Settings › Audio › "Use the controller's mic when plugged in" (a USB DualSense's mic becomes the default
+   *  recording device while it's in; system/mic.ts, src-tauri/src/eternal/mic.rs). */
+  controllerMic?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -303,6 +306,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   bootSound: false,
   pipCorners: null,
   musicSource: null,
+  controllerMic: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

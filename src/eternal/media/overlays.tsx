@@ -6,6 +6,7 @@ import { core } from "../coreApi";
 import { applyCaptureEvent, useCapture, type CaptureEvent } from "./capture";
 import { CaptureToast } from "./CaptureToast";
 import { PipWindow } from "./PipWindow";
+import { MicBadge } from "../system/micBadge"; // Core 2.5.0: the mic-off badge over games (mic.rs)
 
 function CaptureOverlay() {
   useEffect(() => {
@@ -29,5 +30,6 @@ function CaptureOverlay() {
 export function coreOverlay(name: string | null) {
   if (name === "core-capture") return <CaptureOverlay />;
   if (name === "core-pip") return <PipWindow />;
+  if (name === "core-mic") return <MicBadge />;
   return null;
 }

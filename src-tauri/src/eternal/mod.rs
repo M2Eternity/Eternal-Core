@@ -118,6 +118,8 @@ pub mod web_profiles; // Core 2.4.0: each sign-in and store window keeps its own
 pub mod settings_recovery; // Core 2.4.0: a start on blank settings asks to restore, never starts fresh by itself
 pub mod steam_check; // Core 2.4.0: the Downloads check, every step from this PC to Steam
 pub mod steam_echo; // Core 2.4.x: Steam's Desktop layout copy of a Steam Controller press is dropped in Core's menus
+pub mod mic; // Core 2.5.0: the controller's mic when plugged in, and the mic mute shortcut
+pub mod tour_report; // Core 2.5.0: Save a tour report (one scrubbed zip in Documents\Core tour reports)
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1133,7 +1135,8 @@ pub fn init() -> TauriPlugin<Wry> {
             steam_check::steam_download_check, steam_check::steam_download_try,
             music_library::music_library_saved, music_library::music_library_refresh, music_library::music_library_counts,
             ytm_page::ytm_collection, ytm_page::ytm_search,
-            ytm_prefetch::ytm_ready, music_check::music_self_check])
+            ytm_prefetch::ytm_ready, music_check::music_self_check,
+            mic::core_mic_mute_toggle, mic::core_mic_state, mic::core_mic_auto, tour_report::core_tour_report])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
@@ -1141,6 +1144,7 @@ pub fn init() -> TauriPlugin<Wry> {
             steam_silent::start(app); // Core 2.2.0: Steam's windows stay hidden unless the player asks for Steam
             club::warm_up(app); // Core 2.2.0: the club's data is read a minute after Core starts
             power_guard::init(app); // Core 2.2.0: Windows' own shutdown screen names a suspended game
+            mic::start(app); // Core 2.5.0: the controller's mic when plugged in, the mic mute and its badge over games
             Ok(())
         })
         .build()
