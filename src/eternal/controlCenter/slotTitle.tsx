@@ -32,3 +32,10 @@ export function SlotTitle({ fallback }: { fallback: string }) {
   if (!core || !kind) return <>{fallback}</>;
   return <span key={kind} className={`core-slot-title${turned.current ? " is-fading" : ""}`}>{t(SLOT_TITLES[kind])}</span>;
 }
+
+// Core 2.5.0 (his 2.4.0 tour: "no way to tell if it's focused"): Quick Resume keeps its own "entered" state (A on the card,
+// slot.tsx), so the Control Center never marked the card entered and nothing changed on screen. The face says so here and
+// the card takes `is-entered` (one hook in QuickMenu.tsx), so A visibly lifts it like the other widgets.
+const useSlotEnteredStore = create<{ entered: boolean }>(() => ({ entered: false }));
+export const setSlotEntered = (entered: boolean) => useSlotEnteredStore.setState({ entered });
+export const useSlotEntered = () => useSlotEnteredStore((state) => state.entered);

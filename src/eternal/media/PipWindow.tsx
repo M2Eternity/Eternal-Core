@@ -31,9 +31,9 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { t } from "../../i18n";
 import { playbackLanguageName } from "../../cinemaPlayback";
 import type { PipSource } from "./pipPlayer";
-import { matchTrack, nextAudio, nextSubtitle, trackState, type PipTrack } from "./pipTracks";
+import { firstSubtitleIn, matchTrack, nextAudio, nextSubtitle, subScaleFor, trackState, type PipTrack } from "./pipTracks";
 import { agreed, cropFromDetect, cropFromVideo, mpvCrop, NO_CROP, sameCrop, shapeOf, type Crop } from "./pipShape";
-import { creditsStart } from "../streams/nextUpRules"; // 2.4.0
+import { creditsStart, nextCardFill, nextCardLine } from "../streams/nextUpRules"; // 2.4.0; 2.5.0 the Next card's words
 import "./media.css";
 
 type Mpv = typeof import("tauri-plugin-libmpv-api");
@@ -60,7 +60,8 @@ function clock(seconds: number) {
 
 const CORNER_WORDS: Record<string, string> = { "top-left": "Top left", "top-right": "Top right", "bottom-left": "Bottom left", "bottom-right": "Bottom right" };
 
-type NextCard = { show: boolean; title: string; code: string; left: number; starting: boolean; failed?: boolean };
+/** 2.5.0: `total` is the countdown's length (5 s after a press of Next, 10 s at an episode's end); `pressed` a press began it. */
+type NextCard = { show: boolean; title: string; code: string; left: number; starting: boolean; failed?: boolean; total?: number; pressed?: boolean };
 type Command = { cmd: string; by?: number; level?: number; on?: boolean; accent?: string; button?: string; corner?: string; source?: PipSource;
   ms?: number; enabled?: string[] } & Partial<NextCard>;
 
@@ -129,6 +130,13 @@ export function PipWindow() {
     return () => stop?.();
   }, []);
 
+  // 2.5.0: the window grows into the big view and back; the subtitles' floor follows its height.
+  useEffect(() => {
+    const fit = () => void mpv.current?.setProperty("sub-scale", String(subScaleFor(window.innerHeight * (window.devicePixelRatio || 1), window.screen.height * (window.devicePixelRatio || 1)))).catch(() => {});
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+
   // mpv for Streaming's films; once it plays, its shape, then cropdetect for baked-in bars.
   useEffect(() => {
     if (source?.kind !== "mpv") return;
@@ -138,7 +146,9 @@ export function PipWindow() {
       const api = await import("tauri-plugin-libmpv-api");
       await mpvGone;
       if (!alive) return;
-      await api.init({ initialOptions: { "keep-open": "yes", hwdec: "auto-safe", "force-window": "yes", osc: "no", "input-default-bindings": "no" }, observedProperties: [] });
+      // 2.5.0 (his 2.4.0 tour): subtitles scale with the window, and never below a readable size (subScaleFor).
+      await api.init({ initialOptions: { "keep-open": "yes", hwdec: "auto-safe", "force-window": "yes", osc: "no", "input-default-bindings": "no",
+        "sub-scale-by-window": "yes", "sub-scale": String(subScaleFor(window.innerHeight * (window.devicePixelRatio || 1), window.screen.height * (window.devicePixelRatio || 1))) }, observedProperties: [] });
       if (!alive) { mpvGone = mpvGone.then(() => api.destroy()).catch(() => {}); return; }
       mpv.current = api;
       await api.setProperty("start", source.at > 0 ? String(Math.floor(source.at)) : "none").catch(() => {});
@@ -162,8 +172,11 @@ export function PipWindow() {
         if (audio) await api.setProperty("aid", String(audio.id)).catch(() => {});
         if (source.wish.sub === null) await api.setProperty("sid", "no").catch(() => {});
         else {
-          const sub = matchTrack(tracks, "sub", source.wish.sub, sameLanguage);
+          // 2.5.0: when Streaming's exact track isn't here, the first one in the same language (or his own) instead.
+          const exact = matchTrack(tracks, "sub", source.wish.sub, sameLanguage);
+          const sub = exact ?? (source.wish.sub !== undefined ? firstSubtitleIn(tracks, source.wish.sub?.lang || navigator.language.split("-")[0], sameLanguage) : undefined);
           if (sub) await api.setProperty("sid", String(sub.id)).catch(() => {});
+          if (sub && !exact) void import("../../api").then(({ api: app }) => app.log("info", `Core pip: subtitles in ${sub.lang ?? "his language"} picked (Streaming's own track wasn't carried)`)).catch(() => {});
         }
       }
 
@@ -349,7 +362,7 @@ export function PipWindow() {
         } else if (payload.cmd === "next") {
           if (payload.accent) setAccent(payload.accent);
           setNext(payload.show ? { show: true, title: payload.title ?? "", code: payload.code ?? "", left: payload.left ?? 0, starting: !!payload.starting,
-            failed: !!payload.failed } : null);
+            failed: !!payload.failed, total: payload.total, pressed: !!payload.pressed } : null);
         } else if (payload.cmd === "swap" && payload.source) {
           // 2.1.0: the next episode, in the same window.
           ended.current = false;
@@ -480,8 +493,10 @@ export function PipWindow() {
     {next?.show && <div className="core-pip-next" role="status" aria-live="polite">
       <span className="core-pip-next-label">{t("Next episode")}</span>
       <strong className="core-pip-next-title">{next.code ? <span>{next.code}</span> : null}{next.title}</strong>
-      <span className="core-pip-next-line">{next.failed ? t("Couldn't start the next episode.") : next.starting ? t("Finding a way to watch it…") : next.left > 10 ? t("Plays when this one ends") : t("Playing in {n} s", { n: next.left })}</span>
-      {!next.failed && <span className="core-pip-next-bar" aria-hidden="true"><span style={{ transform: `scaleX(${next.starting ? 1 : Math.max(0, (10 - next.left) / 10)})` }} /></span>}
+      {/* 2.5.0 (his 2.4.0 tour): "S22 · E6 · Playing in 5 s" while the sources load, then the episode starting; never
+          the old "finding" line (nextUpRules.ts). */}
+      <span className="core-pip-next-line">{nextCardLine(next, (key, vars) => t(key, vars))}</span>
+      {!next.failed && <span className="core-pip-next-bar" aria-hidden="true"><span style={{ transform: `scaleX(${nextCardFill(next)})` }} /></span>}
     </div>}
     {!big && status.duration > 0 && <div className={`core-pip-line${!status.playing || nudged ? " is-shown" : ""}`} aria-hidden="true">
       <b style={{ width: `${share * 100}%` }} />

@@ -54,3 +54,29 @@ export function nextUpPlan({ elapsed, duration, ended, credits }: { elapsed: num
   const fill = shown ? Math.max(0, Math.min(1, span > 0 ? (elapsed - showAt) / span : 1)) : 0;
   return { shown, left, play, early, fill: play ? 1 : fill };
 }
+
+// ---- 2.5.0 (his 2.4.0 tour, "Next episode shortcut should play a 5 second countdown and not say it is finding the next
+// episode while I pip") ----
+
+/** A press of Next (the Player card, the big view, or View + R2's Next track while picture in picture holds a show)
+ *  counts down this long; the sources are looked up meanwhile. A plays it now, B cancels. */
+export const PRESS_COUNTDOWN_SECONDS = 5;
+
+type Words = (key: string, vars?: Record<string, string | number>) => string;
+const plain: Words = (key, vars) => key.replace(/\{(\w+)\}/g, (_, name: string) => String(vars?.[name] ?? ""));
+
+/** The line on picture in picture's Next card. Never "Finding a way to watch it": while the sources load it counts down,
+ *  and once it's starting it names the episode. `words` is the page's translator (t). */
+export function nextCardLine(card: { code: string; left: number; total?: number; starting: boolean; failed?: boolean; pressed?: boolean }, words: Words = plain): string {
+  const where = card.code ? `${card.code} · ` : "";
+  if (card.failed) return words("Couldn't start the next episode.");
+  if (card.starting) return `${where}${words("Starting")}`;
+  if (!card.pressed && card.left > (card.total ?? COUNTDOWN_SECONDS)) return words("Plays when this one ends");
+  return `${where}${words("Playing in {n} s", { n: Math.max(0, Math.ceil(card.left)) })}`;
+}
+
+/** How full the Next card's bar is, 0 to 1. */
+export function nextCardFill(card: { left: number; total?: number; starting: boolean }): number {
+  const total = card.total ?? COUNTDOWN_SECONDS;
+  return card.starting ? 1 : Math.max(0, Math.min(1, (total - card.left) / total));
+}

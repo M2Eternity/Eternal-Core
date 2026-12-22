@@ -12,11 +12,13 @@ import { freeCorner, type Box } from "./cc24";
 
 export function FreePipCorner({ panel }: { panel: RefObject<HTMLElement | null> }) {
   const pip = usePipState();
-  const [box, setBox] = useState<Box | null>(null);
+  // 2.5.0 (own review of his 2.4.0 log: "no free corner" and "waits in the free corner" in the same second): undefined
+  // until the panel has been measured, so the first line is written once, from the measured box.
+  const [box, setBox] = useState<Box | null | undefined>(undefined);
   const on = pip.active && !pip.big && !!box;
   const dock = usePipDockSlot(on);
   useLayoutEffect(() => {
-    if (!pip.active) { setBox(null); return; }
+    if (!pip.active) { setBox(undefined); return; }
     const measure = () => {
       const el = panel.current;
       const view = el?.ownerDocument.defaultView;
@@ -28,7 +30,7 @@ export function FreePipCorner({ panel }: { panel: RefObject<HTMLElement | null> 
       const next = freeCorner({ width: view.innerWidth, height: view.innerHeight },
         { left: rect.left + shift.x, top: rect.top + shift.y, right: rect.right + shift.x, bottom: rect.bottom + shift.y },
         pip.aspect ?? 16 / 9, pip.corner);
-      setBox((before) => before && next && Math.abs(before.left - next.left) < 1 && Math.abs(before.top - next.top) < 1
+      setBox((before) => before !== undefined && before && next && Math.abs(before.left - next.left) < 1 && Math.abs(before.top - next.top) < 1
         && Math.abs(before.width - next.width) < 1 ? before : next);
     };
     measure();
@@ -37,10 +39,10 @@ export function FreePipCorner({ panel }: { panel: RefObject<HTMLElement | null> 
     return () => view?.removeEventListener("resize", measure);
   }, [pip.active, pip.aspect, pip.corner]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
-    if (!pip.active) return;
+    if (!pip.active || box === undefined) return;
     api.log("info", box ? `[core:pip] extended view open: the video waits in the free corner (${Math.round(box.width)} px wide)`
       : "[core:pip] extended view open: no free corner with room, the video stays where it is");
-  }, [pip.active, !!box]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pip.active, box === undefined ? undefined : !!box]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!on || !box) return null;
   const style: CSSProperties = { position: "fixed", left: box.left, top: box.top, width: box.width, height: box.height, pointerEvents: "none" };
   return <div className="core-pip-free" aria-hidden="true" style={style} {...(dock ? { "data-core-pip-dock": "" } : {})} />;

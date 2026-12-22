@@ -34,14 +34,14 @@ import {
 import { ICONS, agoText, tierFill } from "./xpanel";
 import { WidgetDots } from "./dots";
 import { WidgetOptionsSheet, useWidgetOptions, type SheetRow } from "./options";
-import { chooseOverlayLevel, useOverlayChoice, LEVEL_NAMES } from "../perf/state";
-import { nextOverlayChoice } from "./perfTiles";
+import { chooseOverlayLevel, lastOverlayLevel, useOverlayChoice, LEVEL_NAMES } from "../perf/state";
 import { nowPlayingPages } from "./cc23";
-import { slotTitleKind, usePublishSlotTitle } from "./slotTitle";
-import type { OverlayChoice } from "../perf/overlayRules";
+import { setSlotEntered, slotTitleKind, usePublishSlotTitle } from "./slotTitle";
+import { overlayToggle, type OverlayChoice } from "../perf/overlayRules";
 import "./widgets21.css";
 import "./widgets22.css";
 import "./widgets23.css";
+import "./widgets25.css";
 
 type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
 export type SlotEntry = { game: Game; suspended: SuspendedGame | null };
@@ -110,14 +110,17 @@ export function SlotCard({ active, priority, leave, onPaged }: { active: boolean
 
 /** A on the card enters it (the card then owns the D-pad and A), A again does the card's one thing, B steps back out.
  *  Leaving the card or turning its page steps back out too. */
-function useEntered(active: boolean, page: string | null) {
+function useEntered(active: boolean, page: string | null, name?: string) {
   const [entered, setEntered] = useState(false);
   useEffect(() => { if (!active) setEntered(false); }, [active]);
   useEffect(() => { setEntered(false); }, [page]);
   useEffect(() => {
     setWidgetOwnsPad("activity", entered ? { inside: true, busy: false } : null);
-    return () => setWidgetOwnsPad("activity", null);
-  }, [entered]);
+    // 2.5.0 (his 2.4.0 tour): the card itself shows it (is-entered, a visible lift), and the log says so.
+    setSlotEntered(entered);
+    if (entered) api.log("info", `[core:slot] slot entered: ${name ?? "?"}`);
+    return () => { setWidgetOwnsPad("activity", null); setSlotEntered(false); };
+  }, [entered]); // eslint-disable-line react-hooks/exhaustive-deps
   return [entered, setEntered] as const;
 }
 
@@ -139,7 +142,7 @@ export function resumeRows(entry: SlotEntry, never: boolean, leave: Leave, play:
 function QuickResumeFace({ active, priority, leave }: { active: boolean; priority: number; leave: Leave }) {
   const list = useSlotGames(true);
   const { index, entry } = useSlotCurrent(list);
-  const [entered, setEntered] = useEntered(active, entry?.game.id ?? null);
+  const [entered, setEntered] = useEntered(active, entry?.game.id ?? null, entry?.game.name);
   const anchor = useRef<HTMLSpanElement>(null);
   const options = useWidgetOptions("activity", active && !!entry, priority + 2);
   const never = useNeverSuspend(entry?.game.id ?? "");
@@ -170,7 +173,9 @@ function QuickResumeFace({ active, priority, leave }: { active: boolean; priorit
   const { game, suspended } = entry;
   return <>
     <span ref={anchor} hidden />
-    <span className="core-slot" aria-hidden="true">
+    {/* 2.5.0 (his 2.4.0 tour, "square box in round widget"): the art is clipped to the card's own shape (widgets25.css),
+        and while the card is focused its ring is drawn inside the art too, so it shows over bright pictures. */}
+    <span className={`core-slot is-25${active ? " is-focused" : ""}${entered ? " is-entered" : ""}`} aria-hidden="true">
       <span key={game.id} className={`core-slot-art${game.id === firstId ? "" : " is-fading"}`}>{art(game).length > 0 && <Img srcs={art(game)} />}</span>
     </span>
     <div className="core-slot-copy is-23">
@@ -223,7 +228,7 @@ export function nowPlayingRows(game: Game, verdict: { ok: boolean; reason?: stri
     { id: "suspend", title: t("Suspend"), icon: ICONS.moon, disabled: !verdict?.ok, sub: verdict === undefined ? "…" : verdict.ok ? t("Back in seconds") : verdict.reason ?? t("Not for this game"),
       press: () => leave(() => void suspendNow(game), false, true) },
     { id: "overlay", title: t("FPS overlay"), icon: ICONS.gauge, value: t(overlay === "off" ? "Off" : LEVEL_NAMES[overlay]), sub: t("More in Start's view"),
-      press: () => chooseOverlayLevel(nextOverlayChoice(overlay)) },
+      press: () => chooseOverlayLevel(overlayToggle(overlay, lastOverlayLevel())) }, // 2.5.0: Off and the last level, no flashing
     { id: "back", title: t("Back to the game"), icon: ICONS.play, sub: game.name, press: back },
   ];
 }
@@ -238,7 +243,7 @@ function NowPlayingFace({ game, startedAt, detected, active, priority, leave }: 
   const index = Math.max(0, pages.indexOf(pageId));
   const page = pages[index] ?? game.id;
   const other = page === game.id ? null : slot.find((entry) => entry.game.id === page) ?? null;
-  const [entered, setEntered] = useEntered(active, page);
+  const [entered, setEntered] = useEntered(active, page, other?.game.name ?? game.name);
   const anchor = useRef<HTMLSpanElement>(null);
   const options = useWidgetOptions("activity", active, priority + 2);
   const verdict = useCanSuspend(game.id);

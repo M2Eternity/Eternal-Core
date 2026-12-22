@@ -87,10 +87,12 @@ const flat = (sections: SheetSection[]) => sections.flatMap((section) => section
  * The sheet. Mount it while open (`open`), or always with `open` false so it can slide out. `priority` defaults to the
  * modal layer, so it sits over the page that opened it.
  */
-export function OptionsSheet({ open, title, context, sections, onClose, note, priority = Layer.modal, initialId, host, onClosed }: {
+export function OptionsSheet({ open, title, context, sections, onClose, note, priority = Layer.modal, initialId, host, onClosed, lead }: {
   open: boolean;
   title?: string;
   context?: string;
+  /** 2.5.0: what the sheet is about, drawn between its heading and its rows (an episode's picture, title and summary). */
+  lead?: ReactNode;
   sections: SheetSection[];
   onClose: () => void;
   note?: ReactNode;
@@ -108,13 +110,13 @@ export function OptionsSheet({ open, title, context, sections, onClose, note, pr
     <motion.section className="core-sheet" role="dialog" aria-label={title ?? t("Options")}
       initial={reduced ? false : { x: "3.5rem", opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={reduced ? { opacity: 0 } : { x: "3.5rem", opacity: 0 }}
       transition={{ duration: reduced ? 0 : .26, ease }}>
-      <SheetBody title={title} context={context} sections={sections} onClose={onClose} note={note} priority={priority} initialId={initialId} />
+      <SheetBody title={title} context={context} sections={sections} onClose={onClose} note={note} priority={priority} initialId={initialId} lead={lead} />
     </motion.section>
   </motion.div>}</AnimatePresence>, (host ?? document).body);
 }
 
-function SheetBody({ title, context, sections, onClose, note, priority, initialId }: {
-  title?: string; context?: string; sections: SheetSection[]; onClose: () => void; note?: ReactNode; priority: number; initialId?: string;
+function SheetBody({ title, context, sections, onClose, note, priority, initialId, lead }: {
+  title?: string; context?: string; sections: SheetSection[]; onClose: () => void; note?: ReactNode; priority: number; initialId?: string; lead?: ReactNode;
 }) {
   const rows = flat(sections);
   const startAt = Math.max(0, rows.findIndex((row) => row.id === initialId && !row.disabled));
@@ -172,6 +174,7 @@ function SheetBody({ title, context, sections, onClose, note, priority, initialI
       <h2>{title ?? t("Options")}</h2>
       {context && <span className="core-sheet-context">{context}</span>}
     </header>
+    {lead}
     <div className="core-sheet-list" ref={list}>
       {sections.map((section, s) => <div className="core-sheet-section" key={section.title ?? `s${s}`}>
         {section.title && <div className="core-sheet-section-title">{section.title}</div>}

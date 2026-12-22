@@ -391,3 +391,31 @@ uploads and YouTube Music episodes, with YouTube Music's own queue as Up next.
   …; using the backup player for ordinary songs`, `an ad is playing…`, `YouTube Music paused: the account is playing on
   another device`, `the page's timers were held back…`, `the page paused by itself…`, `page: …` (the page's own words).
 - No music file reads YouTube Music's cookies or hands them to anything: `src/eternal/music/noCookies.test.mjs`.
+
+## Control Center, FPS overlay, picture in picture and Stremio (2.5.0)
+
+- **FPS overlay** (src-tauri/src/eternal/perf_overlay.rs): shown and hidden with Win32 alike (`SetWindowPos … SWP_SHOWWINDOW`,
+  `ShowWindow(SW_HIDE)`); tao's own `hide()` was a no-op because tao never learned the window was shown. Off always wins (its
+  hide ignores the show token) and closes the window. Over a game only: anything else in front hides it within the loop's
+  second. The top spots sit 7rem (at 1080 lines) lower, under Core's clock bar. Log lines `[core:overlay] shown over <exe>`
+  and `[core:overlay] overlay hidden: visible=<what Windows says after the hide> (<why>)`, on change only. The Now Playing
+  tile toggles Off and the last level (`overlayToggle`), L2/R2 step the level (`overlayStep`, overlayRules.ts).
+- **Control Center** (src/eternal/controlCenter/, widgets25.css): no Lossless Scaling button; dead quick-setting tiles are
+  `hidden` (`shownTiles`); the frame-rate line is scaled round its middle (`frameRateLine`, cc25.ts); Now Playing's extended
+  view fits at 1280 × 720 and its left column scrolls to the focus; Quick Resume's art is clipped with a clip-path to the
+  card's shape, its ring is drawn inside the art too, and A lifts the card (`setSlotEntered`, `[core:slot] slot entered:`).
+- **Player's Up next** (player.tsx, pipPlayer.ts `upNextState`, pipSeries.ts `upcoming`/`chooseNext`, pipEpisodes.ts
+  `episodesFrom`/`reachable`): five episodes or songs; the first row says when it plays (`upNextRows`, `playsIn`); A on a row
+  counts down to that episode. Log `Core pip: up next list n=5`.
+- **Next in picture in picture** (pipPlayer.ts `startPressCountdown`, `cancelPressCountdown`, `pipTakesNextTrack`;
+  nextUpRules.ts `PRESS_COUNTDOWN_SECONDS`, `nextCardLine`): a press counts down 5 s ("S22 · E6 · Playing in 5 s") while the
+  sources load, Next again plays it, B cancels. Logs `Core pip: next by press, 5 s countdown (<where>)` and `Core pip: sources
+  ready in N ms`.
+- **Subtitles into picture in picture** (pipTracks.ts `carriableSubtitle`/`carrySubtitles`/`firstSubtitleIn`/`subScaleFor`):
+  https, or plain http only on this PC (the local streaming server); the first track in the wished language when the exact
+  one is missing; the text scales with the window with a floor. Log `Core pip: subtitles carried n of m (dropped: …)`.
+- **Big view and the Control Center** (pipPlayer.ts): an overlay change in the big view's first 600 ms is ignored
+  (`Core pip: big view kept (overlay change ignored)`). pipHome.ts opens Home and the Control Center in one update, on the
+  Player card (focusRequest.ts).
+- **Stremio** (TitleSheet.tsx, title-sheet25.css): the episode's Options sheet leads with its picture, title and summary
+  (OptionsSheet's `lead`), then every row with its value, Pick a version looking up the episode's ways when opened.

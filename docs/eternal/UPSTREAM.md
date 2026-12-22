@@ -214,7 +214,8 @@ Added in 1.2.0 for devices (controllers, Steam, Lossless Scaling), each a line o
 - `src/padProfiles.ts`: `setCoreNintendoLabels` in `padButtonLabel`. `src/padLight.ts`: `setCorePadLight` in `push`.
 - `src/store.ts`: `steamHandoff(error)` in three catch blocks (Steam's Downloads page; also in FOR-ASTER.md).
 - `src/components/GameQuickMenu.tsx`: `useLosslessProperty` and `...coreLossless` in Properties.
-- `src/components/QuickMenu.tsx`: `"core-lossless"` in `ICONS`, `useLosslessQuickItem` and `...coreLossless` in the items.
+- `src/components/QuickMenu.tsx`: `"core-lossless"` in `ICONS`, `useLosslessQuickItem` and `...coreLossless` in the items
+  (all three gone again in 2.5.0: the Lossless Scaling button left the bottom row).
 - `src/components/ControlCenterSession.tsx`: `<ScalingBadge>` beside the running game's name.
 
 Added in 1.2.0 (Stremio and RomM), each marked `Core:`:
@@ -964,3 +965,12 @@ Added in 2.4.x (Steam Controller double press, fix/2.4-doublepress), each marked
 - `src/input.ts`: `CoreSteamKeys.drop` now answers `"act" | "drop" | "wait"`, gets the action and an `act` callback, and is
   asked for repeats too; the rest of `onKey` moved into `actOnKey(e, action, typing)` so a held-back key can act later;
   `keyUp` from the keyup listener.
+
+Added in 2.5.0 (Control Center, FPS overlay, picture in picture and Stremio, build/2.5-cc), each marked `Core 2.5.0`:
+
+- `src/components/QuickMenu.tsx`: the Lossless Scaling quick item is gone (import, `ICONS` entry, the hook and its spread);
+  `useSlotEntered()` (src/eternal/controlCenter/slotTitle.tsx) adds `is-entered` to the activity card while Quick Resume
+  or Now Playing is entered with A; one `useLayoutEffect` takes `takeWidgetFocus()` (src/eternal/controlCenter/
+  focusRequest.ts) as the Control Center opens and lands on that widget through `restoreWidget` (PiP from Stremio asks
+  for the Player card).
+- `src/views/StreamingTab.tsx`: the sources' `AsterSearching` has no caption in Core's look (`core ? undefined : ...`).
