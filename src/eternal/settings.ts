@@ -153,6 +153,10 @@ export interface EternalSettings {
   neverSuspend?: string[];
   /** Core 2.2.0: Ways to watch counts four seconds down on its Best match, then plays it (streams/autoplay.ts). */
   autoPlayBest?: boolean;
+  /** Core 2.2.0: which Home Assistant assistant answers when Y is held ("found": the one named Jarvis; "default": none
+   *  is, so the house's preferred one; "chosen": picked in Settings › Home Assistant), and the assistants Home Assistant
+   *  listed last, for that row's choices. Ids and names only. */
+  haJarvis?: { id: string; name: string; how: "found" | "default" | "chosen"; choices: { id: string; name: string }[] } | null;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -242,6 +246,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   quickResume: true,
   neverSuspend: [],
   autoPlayBest: true,
+  haJarvis: null,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

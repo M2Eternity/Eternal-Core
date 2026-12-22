@@ -66,6 +66,7 @@ tauri_build::try_build(
                 "pip_dock", "pip_big",
                 "steam_install_open",
                 "bluetooth_state", "bluetooth_set",
+                "ha_ask", "ha_assistants", "power_guard_allow",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

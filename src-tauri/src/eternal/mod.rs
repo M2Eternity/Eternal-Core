@@ -102,6 +102,7 @@ pub mod resume;
 pub mod window_lookup;
 pub mod steam_silent; // Core 2.2.0: Steam stays in the tray unless the player asks for it
 pub mod bluetooth; // Core 2.2.0: the Bluetooth tile in Quick settings (Windows' own radio switch)
+pub mod power_guard; // Core 2.2.0: a warning before a restart or shutdown with a suspended game
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -883,6 +884,20 @@ fn ha_status() -> home_assistant::Status { home_assistant::status() }
 #[tauri::command]
 async fn ha_streaming() -> Option<bool> { tauri::async_runtime::spawn_blocking(home_assistant::streaming).await.ok().flatten() }
 
+/// Core 2.2.0: hold Y asks Jarvis at home (Home Assistant's conversation API, naming the Jarvis agent).
+#[tauri::command]
+async fn ha_ask(address: String, words: String, context: Option<String>, agent: Option<String>, conversation: Option<String>) -> Result<home_assistant::Reply, String> {
+    home_assistant::ask(&address, &words, context.as_deref(), agent.as_deref(), conversation.as_deref()).await
+}
+
+/// Core 2.2.0: the assistants Home Assistant has, to find Jarvis.
+#[tauri::command]
+async fn ha_assistants(address: String) -> Result<home_assistant::Assistants, String> { home_assistant::assistants(&address).await }
+
+/// Core 2.2.0: Core is about to restart or shut the PC down itself, after asking: its own shutdown isn't held back.
+#[tauri::command]
+fn power_guard_allow(app: AppHandle) { power_guard::allow(&app); }
+
 // Core 1.4.0, media: the capture button, the Media page, picture in picture, voice in Search.
 
 /// The capture button on or off, where captures go (None: Videos › Captures) and the running game's name.
@@ -1061,13 +1076,15 @@ pub fn init() -> TauriPlugin<Wry> {
             resume::resume_state, resume::resume_check, resume::resume_suspend, resume::resume_resume, resume::resume_release, resume::resume_force_close,
             pip_dock, pip_big,
             steam_install_open,
-            bluetooth::bluetooth_state, bluetooth::bluetooth_set])
+            bluetooth::bluetooth_state, bluetooth::bluetooth_set,
+            ha_ask, ha_assistants, power_guard_allow])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
             resume::init(app); // Core 2.1.0: Quick Resume picks up games still suspended from before Core restarted
             steam_silent::start(app); // Core 2.2.0: Steam's windows stay hidden unless the player asks for Steam
             club::warm_up(app); // Core 2.2.0: the club's data is read a minute after Core starts
+            power_guard::init(app); // Core 2.2.0: Windows' own shutdown screen names a suspended game
             Ok(())
         })
         .build()

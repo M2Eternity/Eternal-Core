@@ -1,6 +1,9 @@
 // Hold Y to talk to Jarvis, from any screen outside a game (Core 2.0.0, T15Controls): a small panel drops under the top
 // bar while Windows' speech recognition listens (the 1.4.0 voice code in ../search/voice.ts), letting go asks him, and
 // his answer stays a few seconds. A opens what he points at (a game, or Search with the words), B closes.
+// Core 2.2.0: the words go to Jarvis at home (Home Assistant, ../jarvis/home.ts) with a short line about the screen;
+// while he thinks the panel says so, and when home can't answer in time the TV's own reply stands in. Locks, doors, the
+// garage and the alarm are never sent: Jarvis says those go through the phone.
 import { AnimatePresence, motion } from "motion/react";
 import { create } from "zustand";
 import { useEffect } from "react";
@@ -10,14 +13,16 @@ import { coreHeldMs, Layer, useInput } from "../../input";
 import { openGameDetails, useStore } from "../../store";
 import type { Game } from "../../types";
 import { JarvisCore } from "../jarvis/marks";
+import { askJarvis, homeAnswers } from "../jarvis/home";
+import { securityAsk } from "../jarvis/homeRules";
 import { jarvisAnswer } from "../search/jarvis";
 import { localGames } from "../search/sources";
 import { cancelListening, startListening, stopListening, useVoice } from "../search/voice";
 import { useReducedMotionSetting } from "../shell/marks";
 import "./voice-panel.css";
 
-type Phase = "idle" | "listening" | "answer";
-type Talk = { phase: Phase; words: string; answer: string; game?: Game };
+type Phase = "idle" | "listening" | "thinking" | "answer";
+type Talk = { phase: Phase; words: string; answer: string; game?: Game; guard?: boolean };
 const useTalk = create<Talk>(() => ({ phase: "idle", words: "", answer: "" }));
 
 const ANSWER_MS = 9000;
@@ -30,14 +35,44 @@ function hideLater(ms: number) {
   hideTimer = window.setTimeout(() => useTalk.setState({ phase: "idle" }), ms);
 }
 
-function answer(words: string) {
+/** How long an answer stays: longer ones from home stay longer (9 to 20 seconds). */
+const shownFor = (text: string) => Math.min(20_000, Math.max(ANSWER_MS, 4000 + text.length * 55));
+
+const THINKING = ["One moment, sir.", "Asking the house.", "Thinking it over.", "Let me check, sir."];
+let thinkingAt = 0;
+let asked = 0;
+
+/** The TV's own reply (1.4.0): what Core knows, or the game the words name. */
+function localReply(words: string): { text: string; game?: Game } {
   const found = localGames(words);
   const games = found.games.flatMap((item) => "game" in item ? [item.game] : []);
   const reply = jarvisAnswer(words, games, games.length + found.apps.length);
   const game = reply?.game ?? games[0];
   const text = reply?.text ?? (game ? t("{name}, I believe. A to open it.", { name: game.name }) : t("Nothing in Core by that name. A searches everywhere."));
-  useTalk.setState({ phase: "answer", words, answer: text, game });
-  hideLater(ANSWER_MS);
+  return { text, game };
+}
+
+function answer(words: string) {
+  const run = ++asked;
+  const local = localReply(words);
+  const guard = securityAsk(words);
+  if (!guard && !homeAnswers()) {
+    useTalk.setState({ phase: "answer", words, answer: local.text, game: local.game, guard: false });
+    hideLater(ANSWER_MS);
+    return;
+  }
+  window.clearTimeout(hideTimer);
+  if (!guard) {
+    thinkingAt = (thinkingAt + 1) % THINKING.length;
+    useTalk.setState({ phase: "thinking", words, answer: t(THINKING[thinkingAt]), game: undefined, guard: false });
+  }
+  void askJarvis(words, () => local.text).then((reply) => {
+    if (run !== asked || useTalk.getState().phase === "idle") return; // closed or asked again meanwhile
+    const fromTv = reply.from === "tv";
+    useTalk.setState({ phase: "answer", words, answer: fromTv ? local.text : reply.from === "guard" ? t(reply.text) : reply.text, game: reply.from === "guard" ? undefined : local.game,
+      guard: reply.from === "guard" });
+    hideLater(reply.from === "home" ? shownFor(reply.text) : ANSWER_MS);
+  });
 }
 
 /** Starts listening; letting go of Y asks. */
@@ -67,6 +102,7 @@ export function startTalking() {
 }
 
 function close() {
+  asked++;
   window.clearTimeout(hideTimer);
   window.clearInterval(releaseWatch);
   cancelListening();
@@ -82,6 +118,7 @@ export function VoicePanel() {
   useInput((action, repeat) => {
     if (repeat) return "silent";
     if (action === "b" || (action === "y" && talk.phase === "answer")) { close(); return; }
+    if (action === "a" && talk.phase === "answer" && talk.guard) { close(); return; }
     if (action === "a" && talk.phase === "answer") {
       const { game, words: said } = talk;
       close();
@@ -90,18 +127,20 @@ export function VoicePanel() {
       if (!game && said) window.setTimeout(() => window.dispatchEvent(new CustomEvent("core-search-words", { detail: said })), 60);
       return;
     }
-    return talk.phase === "listening" ? "silent" : false;
+    return talk.phase === "listening" || talk.phase === "thinking" ? "silent" : false;
   }, Layer.overlay + 6, shown);
-  useHints(talk.phase === "answer" ? [["a", talk.game ? "Open" : "Search"], ["b", "Close"]] : [["b", "Cancel"]], Layer.overlay + 6, shown);
+  useHints(talk.phase === "answer" ? talk.guard ? [["b", "Close"]] : [["a", talk.game ? "Open" : "Search"], ["b", "Close"]] : [["b", "Cancel"]],
+    Layer.overlay + 6, shown);
   return <AnimatePresence>{shown && <motion.div key="core-voice" className="core-voice core-surface-glass" role="status" aria-live="polite"
     initial={reduced ? { opacity: 0 } : { opacity: 0, y: "-1rem" }} animate={{ opacity: 1, y: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: "-.75rem" }}
     transition={{ duration: reduced ? .12 : .22, ease: [0.2, 0.8, 0.2, 1] }}>
-    <JarvisCore size="3.25rem" expression={talk.phase === "listening" ? "listening" : "speaking"} />
+    <JarvisCore size="3.25rem" expression={talk.phase === "listening" ? "listening" : talk.phase === "thinking" ? "thinking" : "speaking"} />
     <div className="core-voice-text">
       <span className="core-voice-cap">{talk.phase === "listening" ? t("Listening") : "Jarvis"}</span>
       {talk.phase === "listening"
         ? <span className={`core-voice-line${words ? "" : " is-waiting"}`}>{words || t("Go ahead, sir. Let go of Y when you're done.")}</span>
-        : <><span className="core-voice-said">{talk.words && `“${talk.words}”`}</span><span className="core-voice-line">{talk.answer}</span></>}
+        : <><span className="core-voice-said">{talk.words && `“${talk.words}”`}</span>
+          <span className={`core-voice-line${talk.phase === "thinking" ? " is-waiting" : ""}${talk.answer.length > 140 ? " is-long" : ""}`}>{talk.answer}</span></>}
     </div>
   </motion.div>}</AnimatePresence>;
 }

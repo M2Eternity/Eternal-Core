@@ -15,6 +15,7 @@ import { useActivitiesPage } from "./activities/open";
 import { PipBigInput } from "./media/PipBigInput"; // Core 2.1.0: picture in picture's big view over Core
 import { controlOwnsInput, forgeOwnsInput, type OverPageState } from "./shell/overPage"; // Core 2.2.0
 import { useCoreOverPage } from "./shell/overPageHook"; // Core 2.2.0
+import { PowerAsk } from "./resume/powerGuard"; // Core 2.2.0: a restart or power off with a game suspended
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -51,5 +52,6 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <CaptureToast interactive onOpen={(path) => openMediaPage(path)} />
     <ForgeLayer active={forgeOwnsInput(owner)} />{/* 2.0.0: a game's Forge page (forge/) */}
     <PipBigInput />{/* 2.1.0: the big view's buttons while Core is in front (media/) */}
+    <PowerAsk />{/* 2.2.0: asks before a restart or power off while a game is suspended (resume/) */}
   </>;
 }

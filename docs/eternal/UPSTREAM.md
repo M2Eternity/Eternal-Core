@@ -709,3 +709,10 @@ Added in 2.2.0 (Control Center, build/2.2-cc), each marked `Core 2.2.0`:
 - `src-tauri/Cargo.toml`: the `windows` crate's `Devices_Radios` feature (the Bluetooth tile, src-tauri/src/eternal/bluetooth.rs).
 - No new line in `src/components/QuickSettingsControls.tsx`: the Bluetooth tile comes in through Core's existing hooks there
   (`coreAudioControls`, `coreAudioPins`, `coreAudioKind`/`CoreAudioTile` in src/eternal/controlCenter/audioMenu.tsx).
+Added in 2.2.0 (Jarvis at home, and a warning before a restart with a suspended game, build/2.2-jarvis), each marked `Core 2.2.0`:
+
+- `src/shellPower.ts`: `requestShellPowerAction(action, coreWarned = false)`: a restart or power off first goes through
+  `coreConfirmPower` (src/eternal/resume/powerGuard.tsx, loaded with a dynamic import), which asks while a game is
+  suspended and tells Rust the shutdown is Core's own; `coreWarned` skips the question when it was already asked.
+- `src/components/ShellPowerConfirmation.tsx` (new hotspot): `usePowerWarning(action)` gives the dialog Core's words
+  (the suspended game named, "Restart anyway" / "Go back") while a game is suspended, and passes `coreWarned` on.
