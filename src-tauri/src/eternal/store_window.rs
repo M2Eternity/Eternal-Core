@@ -82,7 +82,7 @@ fn open_inner(app: &AppHandle, url: Url) -> Result<(), String> {
     if crate::login_window::browser_args(app).is_none() { log("the main window's browser arguments weren't found; WebView2 may refuse the shared profile"); }
     if crate::eternal::window_lookup::main_window(app).is_none() { log("no main window to own the store window"); }
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-        .data_directory(crate::paths::get().main_webview().to_path_buf());
+        .data_directory(crate::eternal::web_profiles::profile(crate::eternal::web_profiles::STEAM));
     let window = crate::login_window::configure(app, builder)
         .title("Steam Store · Core")
         .on_navigation(|next| {
