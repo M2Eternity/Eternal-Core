@@ -276,7 +276,7 @@ How to keep this list:
   (`RUNNER~1`) fail four path tests (emulator_bios, emulators, linked_folders). Core's build-check embeds the manifest
   for its test build and points TEMP at the runner's long temp folder.
 - **Commit:** Core 2.2.0 (build/2.2-ci).
-## 20. View and Menu pressed together can still leak a lone View (the navigation menu opens)
+## 22. View and Menu pressed together can still leak a lone View (the navigation menu opens)
 - **What:** in `src/input.ts` (`activeActions`) the View + Menu pair is tracked per pad index in `menuPairs`, and a pair is
   dropped when its index leaves the frame's pad list. A frame reads SDL's pads or the WebView's, whose indexes differ, so
   if the source changes while both are held (another window takes the front for a moment), the pair is rebuilt from what
@@ -284,7 +284,7 @@ How to keep this list:
 - **Fix (Core 2.2.0):** a latch over every pad and source: once the two are seen together, no View or Menu single counts
   until every pad has let go of both for 250 ms; a pair that starts while the latch holds is part of the chord.
 - **Where:** src/input.ts, `chordLatch` beside `menuPairs`.
-## 22. Xbox Share does nothing on a cable or Microsoft's adapter
+## 23. Xbox Share does nothing on a cable or Microsoft's adapter
 - **What:** `src-tauri/src/guide.rs` reads Share as SDL's MISC1. With SDL's default backends an Xbox Series pad on USB or
   the Xbox Wireless Adapter is read through Windows.Gaming.Input, whose SDL mapping has no `misc1`, so Share never goes
   down; only Bluetooth (HIDAPI) reports it.
@@ -293,13 +293,13 @@ How to keep this list:
   lacks it. A GameInput pad's path has no `XInput#n`, so its XInput slot (power off, battery) is taken from the first
   connected slot no other pad holds.
 - **Where:** src-tauri/src/guide.rs (hints), src-tauri/setup/Setup.cs (Drivers).
-## 23. A Mayflash DolphinBar shows four controllers and only one remote is ever read
+## 24. A Mayflash DolphinBar shows four controllers and only one remote is ever read
 - **What:** in mode 4 the bar always exposes four HID devices (057E:0306), one per slot, remote or not, and
   `src-tauri/src/devices.rs` lists each as a connected controller.
 - **Fix (Core 2.4.0):** Wii Remotes are left out of that list and come from a reader that asks each slot for a status
   report (an empty slot never answers), lists one row per remote that answers, and drops a silent one within 5 s.
 - **Where:** src-tauri/src/devices.rs, src-tauri/src/eternal/wiimote.rs (Core's own reader).
-## 24. SDL 3.2.26 can't see the 2026 Steam Controller
+## 25. SDL 3.2.26 can't see the 2026 Steam Controller
 - **What:** the bundled SDL3.dll is 3.2.26; SDL's driver for the 2026 Steam Controller (`SDL_hidapi_steam_triton.c`)
   arrived in 3.4.0 and its Bluetooth and newer reports in 3.4.10.
 - **Fix (Core 2.4.0):** ship libsdl-org's 3.4.16 release build (ABI-compatible; `SDL_GamepadType` only gains GAMECUBE at
@@ -307,7 +307,7 @@ How to keep this list:
   kept apart from the capture button; Steam's stand-in pad (28DE:11FF) beside it is the same hands twice.
 - **Where:** src-tauri/resources/SDL3.dll, src-tauri/src/guide.rs, src-tauri/src/setup_pad.rs (the DLL's hash).
 
-## 22. Signing out of Steam wipes the main window's whole browser profile
+## 26. Signing out of Steam wipes the main window's whole browser profile
 - **What:** `steam_account_flow.rs` `steam_sign_out` opens a hidden window on `paths::main_webview()` and calls
   `clear_all_browsing_data()`. WebView2 clears the whole profile (every site), so Aster's own page storage goes too:
   `aster.setupDone` (first-run Setup opens after the next restart), notification history and preferences, theme and
@@ -319,14 +319,14 @@ How to keep this list:
 - **Where:** steam_account_flow.rs, steam_account_web.rs, accounts.rs, epic_signin.rs, amazon_signin.rs,
   artwork_account.rs, external_stores.rs (GOG); Core's src-tauri/src/eternal/web_profiles.rs.
 
-## 22. Every row in Activities scrolls its long title at once
+## 27. Every row in Activities scrolls its long title at once
 - **What:** `ActivityTitle` (src/components/Activities.tsx) starts its marquee on every row whose title overflows, so a
   list of long download or notice titles moves everywhere at once and is hard to read.
 - **Fix (Core 2.4.0):** a `still` prop that renders the title without the animation (`data-still`, one CSS rule); only
   the focused row passes `still={false}`.
 - **Where:** src/components/Activities.tsx, src/components/activities.css.
 
-## 23. Emulation art scanned from a game folder is forced into the console's tile shape
+## 28. Emulation art scanned from a game folder is forced into the console's tile shape
 - **What:** `consoleAspect` (src/emulationCovers.ts) gives every game of a console the same tall shape, so a wide or
   square picture (GBA, DS, many scans) is letterboxed with blurred bars.
 - **Fix (Core 2.4.0):** the tile follows the picture: the cover notes its natural ratio on load, and a tile whose
@@ -334,7 +334,7 @@ How to keep this list:
   shapes mix.
 - **Where:** src/emulationCovers.ts, src/components/Cover.tsx (`FittedCoverArt` onLoad), src/views/Library.tsx.
 
-## 22. The Control Center's weather card shows the hours in 24-hour time beside a 12-hour clock
+## 29. The Control Center's weather card shows the hours in 24-hour time beside a 12-hour clock
 - **What:** the weather card's hourly strip prints Open-Meteo's raw ISO hour, `time.slice(11, 16)` ("04:00"), in
   `src/components/ControlCenterWidgets.tsx` (`WeatherPreview`), ignoring Settings' clock format, which the big weather
   page (`WeatherWidget.tsx`) does follow.
@@ -343,7 +343,7 @@ How to keep this list:
   Open-Meteo already writes the place's own wall clock.
 - **Where:** src/eternal/controlCenter/cc24.ts (`weatherHour`), one call in `WeatherPreview`.
 
-## 22. YouTube Music's Library lists stop at 25 items
+## 30. YouTube Music's Library lists stop at 25 items
 - **What:** `src-tauri/src/youtube_music_catalog.js` reads only the page's first response (the rendered shelves);
   YouTube Music sends a Library list 25 rows at a time and the next 25 only on a continuation, which the script follows
   for Home alone. Songs, albums, uploads and playlists show 25 at most; saved artists come from those first pages too.

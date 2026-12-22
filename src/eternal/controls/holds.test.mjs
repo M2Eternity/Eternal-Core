@@ -206,5 +206,5 @@ test("the Steam Controller's quick access button is Activities, never a screensh
   const input = read("../../input.ts");
   assert.match(input, /coreQuickAccess\(pad\)[^\n]*out\.add\("r3"\)/);
   const guide = read("../../../src-tauri/src/guide.rs");
-  assert.match(guide, /!super::valve_pad\(&pad\.identity\) && pressed\(pad\.handle, 15\)/);
+  assert.match(guide, /!super::valve_pad\(&pad\.identity\) && (!pad\.identity\.steam_controller\(\) && )?pressed\(pad\.handle, 15\)/);
 });

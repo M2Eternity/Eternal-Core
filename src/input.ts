@@ -484,7 +484,9 @@ type NavigationGamepad = Pick<Gamepad, "index" | "connected" | "mapping"> & {
 };
 /** Index 17 is the touchpad press (SDL button 20); 16, Home, is read natively. Core 1.4.0: index 18 is MISC1 (SDL
  *  button 15), the Share and Capture buttons; Rust acts on it for SDL's pads (src-tauri/src/eternal/capture.rs). */
-const SDL_BUTTONS = [0, 1, 2, 3, 9, 10, -1, -1, 4, 6, 7, 8, 11, 12, 13, 14, -1, 20, 15, 16, 17, 18, 19] as const;
+/** Core 2.4.0: index 23 is a Steam Controller's "..." (quick access) button, which Rust reports as bit 26
+ *  (src-tauri/src/eternal/pads.rs QUICK_ACCESS_BIT) instead of MISC1. */
+const SDL_BUTTONS = [0, 1, 2, 3, 9, 10, -1, -1, 4, 6, 7, 8, 11, 12, 13, 14, -1, 20, 15, 16, 17, 18, 19, 26] as const;
 /** Core 2.3.0: indices 19 to 22 are SDL's four paddles (16 to 19), the back buttons, for shortcuts only. */
 const SPARES: readonly [number, SpareButton][] = [[19, "r4"], [20, "l4"], [21, "r5"], [22, "l5"]];
 const sparesHeld = new Map<number, Set<SpareButton>>();
@@ -731,7 +733,9 @@ function recordPadInput(pad: Gamepad, analog: boolean) {
 /** Core 2.4.0: the "..." (quick access) button of a Valve pad (the Steam Controller), SDL's MISC1 (index 18 here). */
 const VALVE_VENDOR = 0x28de;
 function coreQuickAccess(pad: NavigationGamepad) {
-  if (pad.index >= 0 || !pad.buttons[18]?.pressed) return false;
+  if (pad.index >= 0) return false;
+  if (pad.buttons[23]?.pressed) return true; // the Steam Controller's own bit (pads.rs)
+  if (!pad.buttons[18]?.pressed) return false;
   return nativeState?.pads.find((item) => item.id === -pad.index - 1)?.vendorId === VALVE_VENDOR;
 }
 
@@ -1331,7 +1335,9 @@ function replayBack() {
 let lastPadPress = -Infinity;
 // Core 2.2.0: Steam's Desktop layout types keys and moves the mouse for a Steam Controller; while one is connected
 // those count as the controller, with its prompts (src/eternal/devices/steamKeys.ts).
-type CoreSteamKeys = { seen: (e: KeyboardEvent) => void; key: (e: KeyboardEvent, typing: boolean) => boolean; pointer: () => boolean };
+// Core 2.4.0: drop() drops a Desktop-layout key that only repeats a press Core already read from the pad itself (SDL).
+type CoreSteamKeys = { seen: (e: KeyboardEvent) => void; key: (e: KeyboardEvent, typing: boolean) => boolean; pointer: () => boolean;
+  drop?: (e: KeyboardEvent, typing: boolean) => boolean };
 let coreSteamKeys: CoreSteamKeys | null = null;
 export function setCoreSteamKeys(hooks: CoreSteamKeys | null) { coreSteamKeys = hooks; }
 const STEAM_DESKTOP_CLAIM: PadClaim = { key: "core:steam-desktop", profile: { family: "xbox", model: "core-steam-controller", home: "generic" } };
@@ -1380,6 +1386,7 @@ function onKey(e: KeyboardEvent) {
   if (e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey && e.key === "Tab")) return;
   const action = KEYS[e.key] ?? KEYS[e.key.toLowerCase()];
   if (!action) return;
+  if (!e.repeat && coreSteamKeys?.drop?.(e, typing)) { e.preventDefault(); return; } // Core 2.4.0: no double press
   e.preventDefault();
   // The mouse stays the active device: hints and focus rings must not jump to the keyboard.
   // Nor does a pad that sends keys of its own (Steam Input's desktop layout, Windows
