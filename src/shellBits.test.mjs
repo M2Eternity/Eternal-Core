@@ -48,6 +48,7 @@ test("Activities shows five rows, then the count of the rest, with no scroll bar
   const drop = readFileSync(new URL("./eternal/shell/CoreActivities.tsx", import.meta.url), "utf8");
   assert.match(drop, /const VISIBLE_ROWS = 5;/);
   assert.doesNotMatch(drop, /SetupScroll/);
-  const place = readFileSync(new URL("./eternal/shell/NoticeDrop.tsx", import.meta.url), "utf8");
-  assert.match(place, /30 \* rem/);
+  // 2.4.0 (T23Activities): the drop is 37.5 rem (600 px at 1080p), the clock as its header.
+  const place = readFileSync(new URL("./eternal/shell/dropRules.ts", import.meta.url), "utf8");
+  assert.match(place, /37\.5 \* rem/);
 });

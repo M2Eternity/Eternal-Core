@@ -228,6 +228,21 @@ export function CanonCountdownRow() {
   </div>;
 }
 
+/** 2.4.0 (T23Activities): the countdowns as one line under the time in Activities' clock header
+ *  ("Christmas in 3 days · New Year in 9"). */
+export function CanonCountdownLine() {
+  const look = useLookOn();
+  const countdowns = useCanon((state) => state.countdowns);
+  const marks = useCoreMarks();
+  const [first, second] = countdowns;
+  if (!marks || !first) return null;
+  return <div className="core-clockhead-canon" role="status">
+    <span className="core-clockhead-canon-icon" aria-hidden="true">{look === "christmas" ? <SnowflakeIcon /> : <span className="core-canon-cdrow-dot" />}</span>
+    <span className="core-clockhead-canon-main">{countdownText(first)}</span>
+    {second && <span className="core-clockhead-canon-next">· {countdownShort(second)}</span>}
+  </div>;
+}
+
 function HomePicks({ picks, open, index, reduced }: { picks: { game: Game; reason: string }[]; open: boolean; index: number; reduced: boolean }) {
   // 2.0.0 (Vonn's notes): no button prompts in the row, and closing plays the opening rise in reverse rather than cutting.
   const [shown, setShown] = useState(open);
