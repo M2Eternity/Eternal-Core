@@ -381,11 +381,10 @@ const AUDIO_MAX: usize = 8 * 1024 * 1024;
 
 /// Home's voice for `agent`: looked up over the WebSocket at most every ten minutes.
 async fn voice_for(address: &str, agent: &str) -> Result<Option<Voice>, String> {
-    if let Ok(cached) = VOICE.lock() {
-        if let Some((for_agent, voice, at)) = cached.as_ref() {
-            if for_agent == agent && at.elapsed() < VOICE_KEEP { return Ok(voice.clone()); }
-        }
-    }
+    // The lock is let go before any await (the command's future must be Send).
+    let cached: Option<Option<Voice>> = VOICE.lock().ok().and_then(|cached| cached.as_ref()
+        .filter(|(for_agent, _, at)| for_agent == agent && at.elapsed() < VOICE_KEEP).map(|(_, voice, _)| voice.clone()));
+    if let Some(voice) = cached { return Ok(voice); }
     let found = assistants(address).await?;
     let voice = pick_voice(&found.pipelines, found.preferred.as_deref(), Some(agent));
     match &voice {
