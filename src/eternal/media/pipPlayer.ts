@@ -300,11 +300,11 @@ export async function togglePip() {
   } finally { busy = false; }
 }
 
-/** 2.1.0 (T20Pip): grow to about 85% of the screen with its controls, or shrink back where it belongs. */
 /** 2.5.0: when the big view last opened; an overlay change this soon after is ignored. */
 let bigAt = -Infinity;
 const BIG_KEEP_MS = 600;
 
+/** 2.1.0 (T20Pip): grow to about 85% of the screen with its controls, or shrink back where it belongs. */
 export async function setBig(on: boolean) {
   if (!active || big === on) return;
   big = on;
