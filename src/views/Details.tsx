@@ -3,6 +3,7 @@ import { CoreAchievementsStat, TimeToBeatStat, coreGameActions, timeToBeat, useH
 import { useCompletedOn } from "../eternal/game/complete";
 import { coreIconRow, useFiveTiles } from "../eternal/game/GameTiles"; // Core 2.1.0: 1.4.0's icon row with Forge and Controller
 import { coreSuspendedActions, SuspendedPageTag, useCoreSuspendedPage } from "../eternal/game/suspendedPage"; import { closeHints, closeWithQuickResume, useHoldToCloseFully } from "../eternal/resume/closeFully"; // Core 2.3.0
+import { LeftOffRow, openCardOptions, openShotOptions, useLeftOffCards, useLeftOffSheetOpen } from "../eternal/game/leftOff"; // Core 2.4.0: where you left off, DLC and Forge as a row
 import { gamePageOwnsInput } from "../eternal/shell/overPage"; import { useCoreOverPage } from "../eternal/shell/overPageHook"; // Core 2.2.0
 import { coreStoreActions, StorePriceCard, useStorePage } from "../eternal/storefront/details";
 import { isEmulatedGame } from "./libraryView";
@@ -440,7 +441,7 @@ export function Details() {
   const trailerPreference = useStore((s) => detailsId ? s.settings?.aster?.preferredGameTrailers?.[detailsId] : undefined);
   const mediaScope = JSON.stringify([detailsId, game?.catalogEditionId, associationRevision, locale()]);
   const mediaProgress = original as MediaProgress | undefined;
-  const [zone, setZone] = useState<"actions" | "reading" | "shots">("actions");
+  const [zone, setZone] = useState<"actions" | "core" | "reading" | "shots">("actions"); // Core 2.4.0: "core", the row under the buttons
   const [ai, setAi] = useState(0);
   const [actionId, setActionId] = useState<string>();
   const [actionLayout, refreshActionLayout] = useState(0);
@@ -624,6 +625,13 @@ export function Details() {
   const byId = actionId ? actions.findIndex((action) => action.id === actionId) : -1;
   const actionIndex = byId >= 0 ? byId : actionId ? 0 : Math.min(ai, Math.max(0, actions.length - 1));
   const focusAction = (n: number) => { setAi(n); setActionId(actions[n]?.id); };
+  // Core 2.4.0: the row under the buttons (src/eternal/game/leftOff.tsx), its focus, and X's Options for it.
+  const coreRowRef = useRef<HTMLDivElement>(null);
+  const coreCards = useLeftOffCards(game ?? null, coreFive && !!game && !isCatalog(game) && !isStoreItem(game), () => { if (game) openGameMenu(game); });
+  const [coreAt, setCoreAt] = useState(0);
+  const coreIndex = Math.min(coreAt, Math.max(0, coreCards.length - 1));
+  const coreSheetOpen = useLeftOffSheetOpen();
+  useEffect(() => { if (zone === "core" && !coreCards.length) setZone("actions"); }, [zone, coreCards.length]);
   useEffect(() => { if (actionId && byId < 0) { setArmed(false); setActionId(undefined); setAi(0); } }, [actionId, byId]);
   const focusedAction = zone === "actions" ? actionIndex : null;
   useLayoutEffect(() => {
@@ -692,6 +700,17 @@ export function Details() {
   function movePage(direction: -1 | 1) {
     const box = page.current;
     if (!box) return "edge";
+    // Core 2.4.0: the row under the buttons sits between them and the rest of the page.
+    if (coreCards.length && direction > 0 && zone === "actions") {
+      setZone("core");
+      coreRowRef.current?.scrollIntoView({ block: "nearest", behavior: navigationScrollBehavior(!!reducedMotion) });
+      return;
+    }
+    if (zone === "core" && direction < 0) {
+      setZone("actions");
+      box.scrollTo({ top: 0, behavior: navigationScrollBehavior(!!reducedMotion) });
+      return;
+    }
     const height = box.clientHeight;
     const at = box.scrollTop;
     const end = Math.max(0, box.scrollHeight - height);
@@ -720,9 +739,10 @@ export function Details() {
     };
     const actionsVisible = inView(actionList.current);
     const shotsVisible = inView(shots.current);
+    const upTo = coreCards.length && zone !== "core" ? "core" : "actions"; // Core 2.4.0: up from below lands on the row first
     const next = direction > 0
       ? shotsVisible ? "shots" : actionsVisible && zone === "actions" ? "actions" : "reading"
-      : actionsVisible ? "actions" : shotsVisible && zone === "shots" ? "shots" : "reading";
+      : actionsVisible ? upTo : shotsVisible && zone === "shots" ? "shots" : "reading";
     if (Math.abs(at - target) < 1 && next === zone) return "edge";
     setZone(next);
     const destination = direction < 0 && next === "actions" ? 0 : target;
@@ -793,9 +813,11 @@ export function Details() {
           return close();
         case "left":
           if (zone === "actions") return actionIndex > 0 ? focusAction(actionIndex - 1) : "edge";
+          if (zone === "core") return coreIndex > 0 ? setCoreAt(coreIndex - 1) : "edge"; // Core 2.4.0
           return zone === "shots" && si > 0 ? setShotId(mediaKey(media[si - 1])) : "edge";
         case "right":
           if (zone === "actions") return actionIndex < actions.length - 1 ? focusAction(actionIndex + 1) : "edge";
+          if (zone === "core") return coreIndex < coreCards.length - 1 ? setCoreAt(coreIndex + 1) : "edge"; // Core 2.4.0
           return zone === "shots" && si < media.length - 1 ? setShotId(mediaKey(media[si + 1])) : "edge";
         case "down":
           return movePage(1);
@@ -804,13 +826,21 @@ export function Details() {
         case "a":
           if (zone === "shots") return view(si);
           if (zone === "reading") return "silent";
+          if (zone === "core") return void coreCards[coreIndex]?.run(); // Core 2.4.0
           actions[actionIndex]?.run();
           return actions[actionIndex]?.id === "play" ? "silent" : undefined;
         case "menu":
           return game ? openGameMenu(game) : "edge";
         case "y":
+          if (coreFive) return false; // Core 2.4.0: Y is search everywhere; the trailer choice is in the trailers row's X
           return trailerCandidate ? chooseTrailer(trailerCandidate) : "edge";
         case "x":
+          // Core 2.4.0: X is Options for what's focused, on every row: a card's own, the trailers row's, else the game's.
+          if (coreFive && zone === "core") return openCardOptions(coreCards[coreIndex]);
+          if (coreFive && zone === "shots" && game) {
+            const candidate = trailerCandidate;
+            return openShotOptions(() => void view(si), candidate ? () => chooseTrailer(candidate) : null, () => openGameMenu(game));
+          }
           if (coreFive && game) return openGameMenu(game); // Core 2.3.0: X is Options on the game page too (meaning: options)
           return "silent";
         case "lt":
@@ -821,7 +851,7 @@ export function Details() {
       }
     },
     Layer.page,
-    coreButtons,
+    coreButtons && !coreSheetOpen,
   );
   useHints(
     viewing && viewerIdle ? [] : viewing?.kind === "video"
@@ -829,7 +859,10 @@ export function Details() {
       : viewing
       ? [["dpad", "Browse"], ["b", "Back"]]
       : zone === "shots"
-        ? trailerCandidate ? [["a", "View"], ["y", "Set as primary trailer"], ["b", "Back"]] : [["a", "View"], ["b", "Back"]]
+        ? coreFive ? [["a", "View"], ["x", "Options"], ["b", "Back"]] // Core 2.4.0
+        : trailerCandidate ? [["a", "View"], ["y", "Set as primary trailer"], ["b", "Back"]] : [["a", "View"], ["b", "Back"]]
+        : zone === "core"
+          ? [["a", "Open"], ["x", "Options"], ["b", "Back"]] // Core 2.4.0
         : zone === "reading"
           ? [["b", "Back"]]
         : coreCloseFocused
@@ -1006,6 +1039,7 @@ export function Details() {
           ))}
         </motion.div>
 
+        <LeftOffRow cards={coreCards} focused={zone === "core" ? coreIndex : null} rowRef={coreRowRef} onPick={(index) => { setZone("core"); setCoreAt(index); }} />{/* Core 2.4.0 */}
         {isCatalog(game) && game.tags?.includes("external") ? (
           <p className="details-note is-info">{t("This game installs through its publisher's launcher. The Xbox app can start the install.")}</p>
         ) : (

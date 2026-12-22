@@ -20,9 +20,9 @@ export function freshenCaptures() {
 
 
 /** The game's last screenshot as a picture address sized for `width` px, and when it was taken. */
-export function useLastScreenshot(gameId: string | null | undefined, width = 960): { src: string; at: number } | null {
+export function useLastScreenshot(gameId: string | null | undefined, width = 960): { src: string; at: number; path: string } | null {
   const list = useCaptureList((state) => state.list);
   useEffect(() => { if (gameId) freshenCaptures(); }, [gameId]);
   const shot = useMemo(() => lastScreenshotOf(list, gameId), [list, gameId]);
-  return useMemo(() => shot ? { src: thumbSrc(shot.path, width), at: shot.at } : null, [shot, width]);
+  return useMemo(() => shot ? { src: thumbSrc(shot.path, width), at: shot.at, path: shot.path } : null, [shot, width]);
 }
