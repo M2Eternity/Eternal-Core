@@ -502,7 +502,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
             const coreConsole = coreBar && !!entry.console;
             const coreIcon = coreBar && entry.id === "emulation:all" ? libraryIcons.installed : icon;
             return {
-              id: entry.id, label: coreConsole ? t(consoleShortName(entry.console!, entry.label)) : t(entry.label), count: showCounts ? entry.games.length : undefined,
+              id: entry.id, label: coreConsole ? consoleShortName(entry.console!, t(entry.label)) : t(entry.label), count: showCounts ? entry.games.length : undefined,
               logoOnly: coreConsole ? false : hasExtendedConsoleLogo(entry.console),
               icon: coreIcon ? <ShortcutGlyph className="source-icon" icon={coreIcon} />
                 : entry.pass ? <GamePassMark /> : entry.console ? <EmulationConsoleMark consoleId={entry.console} variant={!coreConsole && hasExtendedConsoleLogo(entry.console) ? "extended" : "badge"} decorative />
