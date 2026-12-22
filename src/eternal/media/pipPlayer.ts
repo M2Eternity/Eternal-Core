@@ -50,6 +50,8 @@ import { setPipChordHandler } from "./inputHooks";
 import { eternalSettings } from "../settings";
 import { PipSeriesCopy, PIP_START_GRACE_MS, type PipEpisodeSource } from "./pipSeries";
 import type { PipCorner, PipSize, PipState } from "./pip";
+import { BIG_IDLE_MS, BIG_ROW, bigMayFade, bigRowEnabled, pressActsWhileFaded, settleBigFocus, stepBigFocus, type BigButton, type BigRowState } from "./pipBigRow";
+import { CONFIRM_MS } from "../controls/map";
 import "./media.css"; // 2.0.0: the Player card's slot (.core-pip-dock) lives in the main window
 
 export type { PipCorner, PipSize } from "./pip";
@@ -61,7 +63,9 @@ export type PipSource =
   | { kind: "mpv"; url: string; at: number; title: string; subtitles?: PipSubtitle[]; wish?: PipWish };
 type Report = { position: number; duration: number; playing: boolean; ended?: boolean; volume?: number;
   /** 2.2.0: the address the window plays now, and the values of its subtitle and audio buttons. */
-  url?: string; tracks?: { subtitles?: string | null; audio?: string }; wish?: PipWish };
+  url?: string; tracks?: { subtitles?: string | null; audio?: string }; wish?: PipWish;
+  /** 2.3.0: how many audio tracks it has (the big view's Audio button needs two). */
+  audioCount?: number };
 /** A place on the screen in physical pixels, as Rust's pip_glide takes it. */
 export type PipRect = { x: number; y: number; width: number; height: number };
 /** A box on a page, in its CSS pixels. */
@@ -246,6 +250,9 @@ export async function setBig(on: boolean) {
   big = on;
   const ms = reducedMotion() ? 0 : 280;
   void emitToPip("core-pip-command", { cmd: "big", on, accent: accent(), corner: place.corner }).catch(() => {});
+  // 2.3.0: the row's focus starts on Pause; the controls fade after 10 s.
+  bigHolding = false; bWoke = false;
+  if (on) { bigFocus = "play"; sendFocus(); wakeBig(); } else { window.clearTimeout(idleTimer); bigFaded = false; }
   try {
     if (on) await core("pip_big", { on: true, aspect: active.aspect, ms });
     else { await core("pip_big", { on: false }); await settle(ms); }
@@ -538,6 +545,8 @@ function resetNext() {
 function showNext(failed = false) {
   const up = currentUp();
   const shown = failed || nextCard.phase !== "idle" && !!up;
+  // 2.3.0: in the big view the card brings the controls back and puts the focus on Next, so A plays it.
+  if (big && shown && nextCard.phase === "count" && bigFocus !== "next") { bigFocus = settleBigFocus("next", rowState()); wakeBig(); }
   void emitToPip("core-pip-command", { cmd: "next", show: shown, title: up?.title ?? "", code: up?.code ?? "",
     left: Math.max(0, Math.ceil(nextCard.left)), starting: nextCard.phase === "starting", failed, accent: accent() }).catch(() => {});
 }
@@ -729,24 +738,108 @@ function command(cmd: string, level?: number) {
   }
 }
 
-/** 2.1.0: one button in the big view (PipBigInput.tsx hears it when Core is in front, Rust's pip.rs over a game). */
-export function pipBigButton(button: string) {
-  if (!active || !big) return;
-  const flash = (name: string) => void emitToPip("core-pip-command", { cmd: "flash", button: name }).catch(() => {});
+// ---- The big view's row (2.3.0, T22PiP) -----------------------------------------------------------------------------
+
+let bigFocus: BigButton = "play";
+let bigFaded = false;
+let bigHolding = false;
+/** A press of B that only brought the faded controls back: its letting go doesn't shrink the video. */
+let bWoke = false;
+let idleTimer = 0;
+let sentRow = "";
+
+function rowState(): BigRowState {
+  return { subtitles: active?.report.tracks?.subtitles, audio: active?.report.tracks?.audio, audioTracks: active?.report.audioCount,
+    hasNext: !!active?.series && !!currentUp(), canFull: active?.origin.kind !== "own" };
+}
+
+/** Tells the window which button has the focus and which can be pressed (drawn greyed out otherwise). */
+function sendFocus() {
+  const state = rowState();
+  bigFocus = settleBigFocus(bigFocus, state);
+  const enabled = BIG_ROW.filter((button) => bigRowEnabled(button, state));
+  sentRow = `${bigFocus}|${enabled.join(",")}`;
+  void emitToPip("core-pip-command", { cmd: "focus", button: bigFocus, enabled }).catch(() => {});
+}
+
+/** The controls are back, and fade again after 10 s without a press (never while paused, counting down or holding B). */
+function wakeBig() {
+  window.clearTimeout(idleTimer);
+  if (bigFaded) { bigFaded = false; void emitToPip("core-pip-command", { cmd: "idle", on: false }).catch(() => {}); }
+  if (!big) return;
+  idleTimer = window.setTimeout(function fade() {
+    if (!big || !active) return;
+    if (!bigMayFade({ playing: active.report.playing, nextShowing: nextCard.phase !== "idle", holding: bigHolding })) {
+      idleTimer = window.setTimeout(fade, 1000);
+      return;
+    }
+    bigFaded = true;
+    void emitToPip("core-pip-command", { cmd: "idle", on: true }).catch(() => {});
+  }, BIG_IDLE_MS);
+}
+
+/** Each report in the big view: the row follows the tracks and the next episode; pausing brings the controls back. */
+function bigReport() {
+  if (!big || !active) return;
+  const state = rowState();
+  const enabled = BIG_ROW.filter((button) => bigRowEnabled(button, state));
+  if (`${settleBigFocus(bigFocus, state)}|${enabled.join(",")}` !== sentRow) sendFocus();
+  if (bigFaded && !active.report.playing) wakeBig();
+}
+
+const flash = (name: string) => void emitToPip("core-pip-command", { cmd: "flash", button: name }).catch(() => {});
+
+/** A on the focused button. */
+function pressBig(button: BigButton) {
+  flash(button);
   switch (button) {
-    case "a":
-      if (nextCard.phase === "count") { void playNextInPip(); return; }
-      flash("play");
-      return command("play-pause");
-    case "b": return void setBig(false);
-    case "hold-b": return void closePip();
-    case "x":
+    case "back": return command("back-10");
+    case "play": return command("play-pause");
+    case "forward": return command("forward-10");
+    case "subtitles": return command("subtitles");
+    case "audio": return command("audio");
+    case "next": if (active?.series && currentUp()) void playNextInPip(); return;
+    case "corner":
       void move({ corner: CORNERS[(CORNERS.indexOf(place.corner) + 1) % CORNERS.length] });
       return void emitToPip("core-pip-command", { cmd: "corner", corner: place.corner }).catch(() => {});
-    case "left": flash("back"); return command("back-10");
-    case "right": flash("forward"); return command("forward-10");
+    case "full": return void backToFullScreen();
+    case "close": return void closePip();
+  }
+}
+
+function ring(on: boolean) {
+  bigHolding = on;
+  void emitToPip("core-pip-command", { cmd: "ring", on, ms: CONFIRM_MS }).catch(() => {});
+}
+
+/** 2.1.0: one button in the big view (PipBigInput.tsx hears it when Core is in front, Rust's pip.rs over a game).
+ *  2.3.0 (T22PiP): left and right move the focus along the row and A presses it; LB/RB (and LT/RT) skip 10 s; up and down
+ *  set the volume; B shrinks it to its corner and holding B for a second, with a ring, closes it. After 10 s the
+ *  controls fade; the first press only brings them back. */
+export function pipBigButton(button: string) {
+  if (!active || !big) return;
+  if (bigFaded && !pressActsWhileFaded(button)) { wakeBig(); return; }
+  if (button === "b-down" && bigFaded) bWoke = true;
+  wakeBig();
+  switch (button) {
+    case "a": return pressBig(bigFocus);
+    case "left": case "right": {
+      const next = stepBigFocus(bigFocus, button === "left" ? -1 : 1, rowState());
+      if (next !== bigFocus) { bigFocus = next; sendFocus(); }
+      return;
+    }
+    case "lb": case "lt": flash("back"); return command("back-10");
+    case "rb": case "rt": flash("forward"); return command("forward-10");
     case "up": flash("volume"); return volume((active.report.volume ?? 100) + 10);
     case "down": flash("volume"); return volume((active.report.volume ?? 100) - 10);
+    case "x": return pressBig("corner"); // meaning: options (the full-screen video exception keeps 2.1.0's corner)
+    case "b-down": return ring(true); // meaning: closeThis (the ring fills while B is held)
+    case "b-cancel": return ring(false);
+    case "b":
+      ring(false);
+      if (bWoke) { bWoke = false; return; }
+      return void setBig(false);
+    case "hold-b": ring(false); bWoke = false; return void closePip(); // meaning: closeThis
   }
 }
 
@@ -785,6 +878,7 @@ export function watchPip() {
     void listen<Report>("core-pip-report", ({ payload }) => {
       if (!active) return;
       active.report = { ...payload, volume: payload.volume ?? active.report.volume };
+      bigReport(); // 2.3.0: the row follows the tracks and the next episode
       // 2.2.0: a next episode picture in picture started itself shows its first picture.
       if (pictureWait && payload.url === pictureWait.url && payload.duration > 0 && payload.position > .3) pictureWait.done(true);
       publish();
