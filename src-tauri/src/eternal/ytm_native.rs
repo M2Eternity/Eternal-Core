@@ -34,6 +34,9 @@ const PIECE: u64 = 10 * 1024 * 1024;
 const MEMORY_LIMIT: u64 = 96 * 1024 * 1024;
 const IDLE_CLOSE: Duration = Duration::from_secs(120);
 const FAIL: &str = "youtube-music-content";
+/// Core 2.4.0: the song's address was refused before its first byte (the player fetches fresh addresses and tries
+/// the song once more before skipping it; 2.3.0 tour, "download stopped at byte 0").
+pub(crate) const ADDRESS_REFUSED: &str = "youtube-music-address";
 
 static METER: LazyLock<Mutex<PlaybackMeter>> = LazyLock::new(Default::default);
 static TAP: LazyLock<Mutex<VecDeque<f32>>> = LazyLock::new(Default::default);
@@ -235,6 +238,7 @@ async fn download(url: String, headers: Vec<(String, String)>, bytes: Arc<Bytes>
         let end = position + PIECE - 1;
         let mut tries = 0;
         let piece_start = position;
+        let mut answered = String::from("no answer");
         loop {
             if bytes.cancelled.load(Ordering::Acquire) { return finish(true); }
             let mut request = HTTP.get(&url).header("Range", format!("bytes={position}-{end}"));
@@ -243,6 +247,7 @@ async fn download(url: String, headers: Vec<(String, String)>, bytes: Arc<Bytes>
             let mut ok = false;
             if let Ok(Ok(mut response)) = answer {
                 let status = response.status().as_u16();
+                answered = format!("HTTP {status}");
                 if status == 206 || (status == 200 && position == 0) {
                     if bytes.total.load(Ordering::Acquire) == 0 {
                         let total = response.headers().get("content-range").and_then(|value| value.to_str().ok())
@@ -275,7 +280,7 @@ async fn download(url: String, headers: Vec<(String, String)>, bytes: Arc<Bytes>
             if ok && position > piece_start { break; }
             tries += 1;
             if tries >= 3 {
-                crate::log::warn(&format!("[core] YouTube Music: download stopped at byte {position} after 3 tries"));
+                crate::log::warn(&format!("[core] YouTube Music: download stopped at byte {position} after 3 tries ({answered})"));
                 return finish(true);
             }
             tokio::time::sleep(Duration::from_millis(400 * tries)).await;
@@ -283,6 +288,44 @@ async fn download(url: String, headers: Vec<(String, String)>, bytes: Arc<Bytes>
         let total = bytes.total.load(Ordering::Acquire);
         if total == u64::MAX && position < end + 1 { bytes.total.store(position, Ordering::Release); return finish(false); }
     }
+}
+
+/// Core 2.4.0: starts downloading a song that plays soon (the very next one), so Next can start it at once.
+pub(crate) fn warm(media: &crate::youtube_audio::YouTubeAudio) {
+    if crate::youtube_audio::youtube_media_url(&media.url).is_some() { let _ = bytes_for(media); }
+}
+
+/// Core 2.4.0, Settings › Health › Music: decodes `seconds` of a song from its address with nothing played aloud
+/// (Core's own output is left alone). Answers the time to the first sound and how many seconds were decoded.
+pub(crate) fn decode_silently(app: &tauri::AppHandle, media: &crate::youtube_audio::YouTubeAudio, seconds: f64) -> Result<(Duration, f64), &'static str> {
+    let began = Instant::now();
+    let ffmpeg = crate::cinema_transcode::ffmpeg(app).ok_or(FAIL)?;
+    let url = crate::youtube_audio::youtube_media_url(&media.url).ok_or(FAIL)?;
+    let mut command = Command::new(ffmpeg);
+    command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+        .stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::null())
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm",
+            "-protocol_whitelist", "https,tls,tcp", "-rw_timeout", "12000000"]);
+    if let Some((_, agent)) = headers(media).into_iter().find(|(name, _)| name.eq_ignore_ascii_case("user-agent")) {
+        command.arg("-user_agent").arg(agent);
+    }
+    command.arg("-i").arg(url.as_str()).arg("-t").arg(format!("{seconds:.1}"))
+        .args(["-map", "0:a:0", "-vn", "-sn", "-dn", "-ar", "44100", "-ac", "2", "-f", "f32le", "pipe:1"]);
+    let mut child = command.spawn().map_err(|_| FAIL)?;
+    let mut stdout = child.stdout.take().ok_or(FAIL)?;
+    let _decoder = Decoder(Arc::new(Mutex::new(child)));
+    let mut first = None;
+    let mut samples = 0usize;
+    loop {
+        match pcm_block(&mut stdout) {
+            Ok(block) if block.is_empty() => break,
+            Ok(block) => { first.get_or_insert_with(|| began.elapsed()); samples += block.len(); }
+            Err(_) => break,
+        }
+        if began.elapsed() > Duration::from_secs(30) { break; }
+    }
+    let decoded = samples as f64 / 2. / f64::from(RATE);
+    first.map(|first| (first, decoded)).ok_or(ADDRESS_REFUSED)
 }
 
 /// Waits until the length is known (or the download failed): Some(total).
@@ -402,7 +445,7 @@ impl Audio {
         let bytes = bytes_for(&media);
         let total = wait_total(&bytes, Duration::from_secs(12)).ok_or_else(|| {
             crate::log::warn("[core] YouTube Music: the song's address didn't answer");
-            FAIL
+            ADDRESS_REFUSED
         })?;
         let from_memory = total <= MEMORY_LIMIT || total == u64::MAX;
         let mut command = Command::new(ffmpeg);

@@ -187,6 +187,7 @@ fn note_uploads(answer: &Value) {
         if item["upload"].as_bool() == Some(true) { if let Some(id) = item["id"].as_str() { ids.push(id.to_owned()); } }
     };
     look(&answer["items"]);
+    look(&answer["tracks"]);
     for shelf in answer["shelves"].as_array().into_iter().flatten() { look(&shelf["items"]); }
     if !ids.is_empty() { crate::eternal::ytm_prefetch::remember_uploads(ids); }
 }
@@ -288,6 +289,32 @@ pub(crate) async fn ytm_station(app: AppHandle, video_id: Option<String>, playli
     })).collect::<Vec<_>>() }))
 }
 
+/// Core 2.4.0: an album's, artist's or playlist's page (header, every track, an artist's shelves): MPRE…, UC…,
+/// VL…/PL…/OLAK5uy…, and your uploads' own album and artist pages.
+#[tauri::command]
+pub(crate) async fn ytm_collection(app: AppHandle, browse_id: String) -> Result<Value, String> {
+    if !good_browse(&browse_id) { return Err("youtube-music-content".into()); }
+    let answer = logged(&app, "collection", json!({ "browseId": browse_id }), Duration::from_secs(45)).await?;
+    note_uploads(&answer);
+    Ok(answer)
+}
+
+/// Core 2.4.0: Music › Search through the signed-in page (top result, songs, albums, artists, playlists, podcasts).
+#[tauri::command]
+pub(crate) async fn ytm_search(app: AppHandle, query: String) -> Result<Value, String> {
+    let query: String = query.trim().chars().filter(|c| !c.is_control()).take(160).collect();
+    if query.is_empty() { return Ok(json!({ "top": null, "items": [] })); }
+    let answer = logged(&app, "search", json!({ "query": query }), Duration::from_secs(25)).await?;
+    note_uploads(&answer);
+    Ok(answer)
+}
+
+fn good_browse(id: &str) -> bool {
+    (2..=200).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        && ["MPRE", "UC", "VL", "PL", "OLAK5uy", "RDCLAK", "FEmusic_library_privately_owned_release_detail", "FEmusic_library_privately_owned_artist_detail"]
+            .iter().any(|start| id.starts_with(start))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -296,6 +323,11 @@ mod tests {
         assert!(explore_page("FEmusic_new_releases") && explore_page("FEmusic_charts") && explore_page("FEmusic_moods_and_genres"));
         assert!(explore_page("FEmusic_moods_and_genres_category"));
         assert!(!explore_page("FEmusic_history") && !explore_page("FEmusic_library_privately_owned_tracks") && !explore_page(""));
+    }
+    #[test]
+    fn collection_pages_are_albums_artists_and_playlists_only() {
+        for id in ["MPREb_abc", "UCabc123", "VLPLabc", "PLabc", "OLAK5uy_abc", "FEmusic_library_privately_owned_release_detailVLabc"] { assert!(good_browse(id), "{id}"); }
+        for id in ["FEmusic_history", "FEmusic_liked_videos", "", "MPRE x", "UC\"); alert(1)"] { assert!(!good_browse(id), "{id}"); }
     }
     #[test]
     fn params_are_youtube_musics_own_tokens_only() {
