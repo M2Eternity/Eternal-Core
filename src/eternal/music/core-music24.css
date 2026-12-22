@@ -61,7 +61,7 @@
 .cm-lib24-head h2 { margin: 0; font-size: 2.75rem; font-weight: 700; letter-spacing: -.01em; color: #f4f4f1; }
 .cm-lib24-head p { margin: .375rem 0 0; font-size: 1.1875rem; font-weight: 600; color: rgb(244 244 241 / .65); }
 .cm-lib24-head .cm-actions { margin-left: auto; margin-top: 1rem; }
-.cm-lib24-body { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 1.75rem; gap: 1rem; }
+.cm-lib24-body { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 1.75rem; grid-template-rows: minmax(0, 1fr); gap: 1rem; }
 .cm-vlist { position: relative; min-height: 0; height: 100%; overflow: hidden auto; scrollbar-width: none; padding: 0 .5rem; margin: 0 -.5rem; }
 .cm-vlist::-webkit-scrollbar { display: none; }
 .cm-vlist-inner { position: relative; }
