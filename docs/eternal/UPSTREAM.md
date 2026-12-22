@@ -644,3 +644,15 @@ Added in 2.1.0 (Control Center: one page style, Player, Quick Resume, Now Playin
 - No change to `src/eternal/media/pipPlayer.ts` (build/2.1-media's): the Player card and its extended view keep the
   `data-core-pip-dock` attribute contract, on one slot at a time (the newest mounted, controlCenter/pipDock.ts), and
   2.1-media's `findDock()` looks for it in the Control Center's own window over a game.
+
+Added in 2.2.0 (Core's tests in every build check), each marked `Core`:
+
+- `src/i18n.ts`: `coreStrings` (src/locales/core.ts) in the `t()` and `tIn()` lookup chains, just before the main
+  catalogs: translations of the strings Core put into Aster's own files.
+- `src/translations.test.mjs`: invariant keys for the credited projects' names (upstream's own test fails on them) and
+  for Core's product names; the key check splits into Aster's keys (all five catalogs, as upstream) and keys used only
+  in `src/eternal/` (a todo test that counts them: Core's own screens are English-only until they're translated).
+- `src/inputFocus.test.mjs`: the input loop runs with Core's hooks (`coreHomePress`…`coreButton`) and real pad profiles.
+- `src/spotifyLibraryReading.test.mjs`: the Music widget's read-ahead rule as the code has it now (upstream's test fails).
+- `package.json`: `npm test` (node's test runner over `src/**/*.test.mjs` and `.test.ts`); build-check.yml runs it and
+  `cargo test`. A merge from upstream that adds a test file needs nothing more: the glob picks it up.

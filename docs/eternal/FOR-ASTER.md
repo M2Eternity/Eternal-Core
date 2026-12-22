@@ -255,3 +255,24 @@ How to keep this list:
   in the cover branch and in `keep_above`; re-raise the picture-in-picture window after the curtain is raised.
 - **Where:** src-tauri/src/eternal/first_frame.rs, warp_launchers.rs, and three marked lines in launch_curtain.rs.
 
+
+
+## 20. Two front-end tests fail on Aster's own main
+- **What:** `node --test "src/**/*.test.mjs"` on upstream `main` fails two tests. `src/spotifyLibraryReading.test.mjs`
+  still expects `if (!page.message) pages.current.set(levelKey, page);` in ControlCenterMusicLibrary.tsx, which now
+  also skips empty lists (`&& page.items.length`). `src/translations.test.mjs` reports 57 missing keys, nearly all the
+  credited projects' names in AsterCredits.tsx: the audit follows `translated ? t(name) : name` and counts every name.
+- **Fix:** match the current rule in the Music test; list the credited names in `invariantKeys` (one shared reason).
+- **Commit:** Core 2.2.0 (build/2.2-ci).
+
+
+## 21. Azahar's pad test expects a format the INI writer doesn't use for new keys
+- **What:** `azahar_video.rs` test `the_pad_takes_the_keyboard_buttons_but_never_a_players_own_mapping` looks for
+  `profiles\1\circle_pad="axis_x:…"`, but a key that isn't in the file yet is added by `emulator_ini.rs` as
+  `key = value` (spaces round `=`), so the test fails while the config is right (Qt's INI reader trims both).
+- **Fix:** read the value back with `optional_windows_value` and compare it.
+- **Also:** on GitHub's Windows runners `cargo test` stops at once with STATUS_ENTRYPOINT_NOT_FOUND (the test exe
+  has no Common Controls manifest; Tauri links it into the app's exe only), and fixtures under the runner's 8.3 TEMP
+  (`RUNNER~1`) fail four path tests (emulator_bios, emulators, linked_folders). Core's build-check embeds the manifest
+  for its test build and points TEMP at the runner's long temp folder.
+- **Commit:** Core 2.2.0 (build/2.2-ci).
