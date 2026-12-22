@@ -40,6 +40,7 @@ import { articleImage, defaultNewsFeeds, NEWS_CATEGORIES, preloadHeadlines, show
 import { NewsBoard } from "./NewsBoard";
 import { NoticeIcon, NotificationHistory } from "./NotificationHistory";
 import { NewsReader } from "./NewsReader";
+import { CoreQuickPage } from "../eternal/controlCenter/quickExtended"; // Core 2.3.0
 import { QuickSettingsPreview, QuickSettingsWidget, type QuickDevice, type QuickPage } from "./QuickSettingsControls";
 import { carouselMotion, decodePicture, pictureIsReady, pictureSources, useCarousel } from "./ControlCenterCarousel";
 import "./control-center-previews.css";
@@ -154,7 +155,8 @@ export function WidgetPageContent({ id, back, leave, device, quickPage, article,
     case "news": return <NewsWidget back={back} initialArticle={article} />;
     case "music": return <CorePlayerPage extended={extended} back={back} leave={leave as LeaveCenter} device={device} priority={CENTER_PRIORITY + 1}>{/* Core 2.1.0: Start = the Player, extended */}
       <ControlCenterMusic back={back} leave={leave} active priority={CENTER_PRIORITY + 1} /></CorePlayerPage>;
-    case "audio": return <QuickSettingsWidget back={back} device={device} initialPage={quickPage} priority={CENTER_PRIORITY + 1} />;
+    case "audio": return <CoreQuickPage extended={extended} back={back} device={device} priority={CENTER_PRIORITY + 1}>{/* Core 2.3.0: Start = every tile */}
+      <QuickSettingsWidget back={back} device={device} initialPage={quickPage} priority={CENTER_PRIORITY + 1} /></CoreQuickPage>;
     case "apps": return <AppsWidget back={back} leave={leave} />;
   }
 }

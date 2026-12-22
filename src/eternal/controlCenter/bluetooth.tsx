@@ -1,3 +1,6 @@
+// Core 2.3.0 (board T22QuickSettings): the tile says what's connected ("2 connected", their names under it); A opens the
+// Bluetooth panel (bluetoothPanel.tsx), X on the tile turns Bluetooth on or off (still asking first when a controller
+// would drop).
 // Core 2.2.0 (his 2.1.0 tour): the Bluetooth tile in Quick settings, beside Sound. "Bluetooth · On" / "Off"; A flips
 // Windows' own radio switch (src-tauri/src/eternal/bluetooth.rs, Windows.Devices.Radios, the Action Center's button).
 // When a controller is connected over Bluetooth, turning it off asks once first (a second press within a few seconds goes
@@ -5,13 +8,15 @@
 //
 // The tile joins Quick settings through audioMenu.tsx (coreAudioControls and coreAudioPins), the same door Sound and
 // Microphone use, so QuickSettingsControls.tsx (Aster's) needs no new line.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { create } from "zustand";
 import { api, isTauri, type ConnectedController } from "../../api";
 import { patchAster } from "../../aster";
 import { errorText, t } from "../../i18n";
 import { notify } from "../../notifications";
 import { useStore } from "../../store";
+import { Layer, useInput } from "../../input";
+import { connectedNames, useBluetoothDevices } from "./bluetoothPanel";
 import { core } from "../coreApi";
 import { placeBeside } from "./cc22";
 import "./widgets22.css";
@@ -122,6 +127,14 @@ export function BluetoothTile({ focused, dashboard, onFocus, activate }: {
   focused?: boolean; dashboard?: boolean; onFocus?: () => void; activate: () => void;
 }) {
   const { radio, switching, pads, armedUntil } = useBluetooth();
+  const button = useRef<HTMLButtonElement>(null);
+  const paired = useBluetoothDevices(!!radio?.on);
+  // meaning: options (X on the tile turns it on or off; the Control Center's Quick settings answer at Layer.update + 11).
+  useInput((action, repeat) => {
+    if (action !== "x" || !button.current || button.current.ownerDocument.activeElement !== button.current) return false;
+    if (!repeat) void toggleBluetooth();
+    return "silent";
+  }, Layer.update + 12, !!dashboard && !!radio?.present);
   useEffect(() => {
     void read();
     const timer = window.setInterval(() => void read(), 5000);
@@ -130,20 +143,22 @@ export function BluetoothTile({ focused, dashboard, onFocus, activate }: {
   useEffect(() => { if (dashboard && radio?.present) placeOnce(); }, [dashboard, radio?.present]);
   if (radio && !radio.present) return null;
   const on = switching ?? !!radio?.on;
-  const value = !radio ? "–" : t(on ? "On" : "Off");
+  const connected = paired.filter((device) => device.connected);
+  const value = !radio ? "–" : !on ? t("Off") : connected.length ? t("{n} connected", { n: connected.length }) : t("On");
   const armed = armedUntil > Date.now();
   const line = !radio ? t("Reading…")
     : switching != null ? t(switching ? "Turning on…" : "Turning off…")
     : armed ? t("Press again: {who} drops", { who: pads.length === 1 ? padName(pads[0]) : t("your controllers") })
     : radio.disabled ? t("Off in Windows itself")
-    : !radio.on ? t("Nothing can connect")
+    : !radio.on ? t("X turns it on")
+    : connected.length ? connectedNames(paired)
     : pads.length === 1 ? padName(pads[0])
     : pads.length > 1 ? t("{n} controllers on it", { n: pads.length })
-    : t("No controller on it");
+    : t("Nothing connected");
   return <div className="cc-quick-tile core-audio-tile core-bt-tile">
-    <button type="button" className={`cc-quick-control${focused ? " is-focused" : ""}${armed ? " is-asking" : ""}`}
+    <button ref={button} type="button" className={`cc-quick-control${focused ? " is-focused" : ""}${armed ? " is-asking" : ""}`}
       data-cc-widget-control={dashboard ? `quick:${CORE_BLUETOOTH_PIN}` : undefined} data-quick-option={CORE_BLUETOOTH_PIN}
-      role="switch" aria-checked={on} aria-label={`${t("Bluetooth")} ${value}. ${line}`}
+      aria-haspopup="dialog" aria-label={`${t("Bluetooth")} ${value}. ${line}`}
       onFocus={onFocus} onClick={activate}>
       {ICON}
       <strong>{t("Bluetooth")}</strong>
