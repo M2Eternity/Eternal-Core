@@ -1302,7 +1302,9 @@ mod tests {
         assert_eq!(boxes("J"), ["jp.jpg", "world.jpg", "na.jpg", "plain.jpg", "eu.jpg"]);
         assert_eq!(boxes("Japan, USA"), boxes("USA"));
         assert_eq!(boxes("Japan, Europe"), boxes("Europe"));
-        assert_eq!(boxes("USA, Europe"), ["na.jpg", "world.jpg", "plain.jpg", "jp.jpg", "eu.jpg"]);
+        // Core 2.4.0: rating-free boxes first, so a US dump takes the Japanese box (small CERO mark) before Europe's.
+        assert_eq!(boxes("USA, Europe"), ["na.jpg", "world.jpg", "jp.jpg", "plain.jpg", "eu.jpg"]);
+        assert_eq!(boxes("World"), ["world.jpg", "na.jpg", "jp.jpg", "eu.jpg", "plain.jpg"]);
         // A region the catalog has no boxes by leaves the catalog's order.
         assert_eq!(boxes("Korea"), ["na.jpg", "plain.jpg", "jp.jpg", "eu.jpg", "world.jpg"]);
     }
