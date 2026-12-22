@@ -352,7 +352,7 @@ export function ControlPage({ active }: { active: boolean }) {
       {pad ? <>
         <div className="core-ctl-readout"><span className="core-ctl-pill is-small"><i className="core-ctl-dot-live" />{t("Read from the pad")} · {summary}</span></div>
         <div className="core-ctl-stage">
-          <ControllerDrawing pad={def} view={view} lit={lit} focused={zone === "strip" || zone === "panel" ? control : null} width={640} />
+          <ControllerDrawing pad={def} view={view} lit={lit} focused={zone === "strip" || zone === "panel" ? control : null} width={640} height={380} />
           {callout && <div className="core-ctl-callout"><div className="core-ctl-sec is-red">{nameOf(def, control)}</div><div>{callout}</div></div>}
         </div>
         <div className="core-ctl-strip">

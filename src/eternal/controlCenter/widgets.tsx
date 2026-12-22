@@ -17,6 +17,7 @@ import { PerformancePage, PerformancePreview } from "./performance";
 import { ToolsPage, ToolsPreview } from "./tools";
 import { MediaPreview, openMedia } from "./media";
 import { ControlWidgetPreview } from "../control/ControlWidget"; // Core 2.0.0
+import { ControlExtended } from "../control/Extended"; // Core 2.3.0
 import { openControlPage } from "../control/open";
 import { useEffect } from "react";
 import { useCoreMarks } from "../shell/marks";
@@ -37,7 +38,7 @@ export function CoreWidgetPreview({ id, active, priority, expand, leave, device 
     case "club": return <ClubWidget active={active} expand={() => leave(() => openClubTab(), false, true)} />;
     case "achievements": return <AchievementsWidget active={active} expand={() => leave(openAchievementsPage, false, true)} />;
     case "media": return <MediaPreview active={active} leave={leave} priority={priority} />;
-    case "control": return <ControlWidgetPreview active={active} priority={priority} />;
+    case "control": return <ControlWidgetPreview active={active} priority={priority} leave={leave} />;
   }
 }
 
@@ -57,10 +58,11 @@ export function CoreWidgetPage({ id, back, leave, device, priority, extended }: 
   /** Core 2.0.0, Start's extended view: Media and Core Control grow their card instead of leaving for their page. */
   extended?: boolean;
 }) {
-  if (extended && (id === "media" || id === "control")) return <div className="core-cc-extended-preview">
+  // 2.3.0 (T22CoreControl): Core Control's extended view is its own view, not the card made bigger.
+  if (extended && id === "control") return <ControlExtended back={back} priority={priority} leave={leave} />;
+  if (extended && id === "media") return <div className="core-cc-extended-preview">
     <div className="cc-widget-heading"><h2>{t(CORE_WIDGET_TITLES[id])}</h2></div>
-    {id === "media" ? <MediaPreview active leave={leave} priority={priority} />
-      : <ControlWidgetPreview active priority={priority} />}
+    <MediaPreview active leave={leave} priority={priority} />
   </div>;
   switch (id) {
     case "performance": return <PerformancePage back={back} priority={priority} />;
