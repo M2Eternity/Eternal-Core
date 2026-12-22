@@ -44,6 +44,11 @@ static CLEANUP: AtomicBool = AtomicBool::new(false);
 static PROFILES: AtomicU64 = AtomicU64::new(0);
 static RUNTIME: LazyLock<Mutex<Runtime>> = LazyLock::new(|| Mutex::new(Runtime::default()));
 static LIVE: Mutex<Live> = Mutex::new(Live { pads: Vec::new(), lease: None, updated: None, roster: None });
+/// Core 2.5.0 (his 2.4.0 tour log: one Home press arrived twice, 17 ms apart): the SDL ids of Core Control's own virtual pads,
+/// for guide.rs, which leaves them out of Home and of Core's own buttons (they mirror the real pad while a game runs).
+static OWN: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+/// Core 2.5.0: Core Control's own virtual pads, as SDL ids (empty when none are plugged in).
+pub fn own_pads() -> Vec<u32> { OWN.lock().map(|own| own.clone()).unwrap_or_default() }
 
 /// Most players Core Control gives virtual pads to.
 const PLAYERS: usize = 4;
@@ -267,6 +272,7 @@ fn pad_list(runtime: &mut Runtime, now: Instant, samples: &[PadSample]) -> Vec<L
     }
     runtime.seen = present.clone();
     runtime.ours.retain(|id| present.contains(id));
+    if let Ok(mut own) = OWN.lock() { *own = runtime.ours.iter().copied().collect(); own.sort_unstable(); } // Core 2.5.0: guide.rs
     let owned: Vec<PadSample> = samples.iter().filter(|pad| !runtime.ours.contains(&pad.id)).cloned().collect();
     let names = keys(&owned);
     let mut order: Vec<(usize, &PadSample, String)> = owned.iter().zip(names).enumerate()

@@ -964,3 +964,20 @@ Added in 2.4.x (Steam Controller double press, fix/2.4-doublepress), each marked
 - `src/input.ts`: `CoreSteamKeys.drop` now answers `"act" | "drop" | "wait"`, gets the action and an `act` callback, and is
   asked for repeats too; the rest of `onKey` moved into `actOnKey(e, action, typing)` so a held-back key can act later;
   `keyUp` from the keyup listener.
+
+Added in 2.5.0 (controls: L3 and R3 from every screen, Steam Controller margins, the picture in picture chord), each
+marked `Core`:
+
+- `src/input.ts`: `setCoreShellButtons` (L3 and R3 go to src/eternal/controls/shellButtons.ts in `dispatch`, after Home
+  and the wake, before every screen); `coreLiftNext`/`coreLiftCancel` and `Entry.lift` (Orbit or the Activities drop
+  opened over a higher screen is routed above it: `rankOf` in `topPriority`, `orderedEntries` and `onHoldOwnerLost`;
+  `liftOnRegister`/`liftOnUnregister` in `useInput`'s effect); `coreTypingNow`; the triggers' margin in
+  `setNativeNavigation` (`coreTrigger`, count at 0.5, let go below a third); `START_CHORD_GRACE_MS` 40 → 150 ms and one log
+  line per View+Menu chord (`coreChordLog`).
+- `src/App.tsx`: `coreBooting`, `orbitAvailable` (Orbit opens over the news reader, a call, the Control Center and the
+  window manager too; `openNavigation`, `selectSection` and TopBar's `navigationOpen` read it instead of
+  `navigationAvailable`), `coreShellAvailable` no longer off over the Control Center, the window manager, a call or a
+  first-visit guide; `<CoreControls />` gets `booting`, `fullScreenVideo`, `dashboard` and `orbitAvailable`.
+- `src-tauri/src/guide.rs`: `own_pads` (Core Control's own virtual pads, `eternal::control::own_pads()`) left out of Home,
+  the page's navigation pads and the over-game shortcuts; `shortcuts::trigger_bits` takes the pad's SDL id (its margin).
+- `src-tauri/src/eternal/control/mod.rs` (Core's own): `OWN` / `own_pads()`, filled in `pad_list` from `runtime.ours`.

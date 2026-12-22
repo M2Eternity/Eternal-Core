@@ -351,3 +351,10 @@ How to keep this list:
   (`nextContinuationData`, and `continuationItemRenderer.continuationEndpoint.continuationCommand.token` in an
   `appendContinuationItemsAction`), asking again with the token in the address when the body form answers nothing.
 - **Where:** Core's src-tauri/src/eternal/ytm_page.js `libraryPage` and music_library.rs; Aster's scraper is unchanged.
+
+## 31. An analog trigger resting near half way counts as several presses
+- **What:** `setNativeNavigation` in `src/input.ts` turns SDL's trigger axis into a button with `pressed: value > 0.5` and
+  nothing else, so a finger resting near the middle crosses the line again and again; each crossing is a new LT/RT press
+  (a held trigger in a list, or a chord, repeats). Seen on a Steam Controller in Core's 2.4.0 tour.
+- **Fix (Core 2.5.0):** a margin per pad and trigger: it counts once it reaches 0.5 and is let go only below a third.
+- **Where:** src/input.ts (`coreTrigger`, called from `setNativeNavigation`).

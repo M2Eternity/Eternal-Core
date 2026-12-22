@@ -14,8 +14,8 @@ import { toast, useStore } from "../../store";
 import { core } from "../coreApi";
 import { kindOf } from "../control/menuMap";
 import { eternalSettings, setEternal } from "../settings";
-import { CONFIRM_MS, comboKey, defaultShortcuts, HOLD_MS, NO_STICK_CLICK, SHORTCUT_ACTIONS, TAP_LIMIT_MS, type ChordButton,
-  type ChordGesture, type ShortcutId } from "./map";
+import { CONFIRM_MS, comboKey, createRepeatGuard, defaultShortcuts, HOLD_MS, missingDefaults, NO_STICK_CLICK, SHORTCUT_ACTIONS,
+  SHORTCUT_DEFAULT_ROUNDS, SHORTCUT_REPEAT_MS, TAP_LIMIT_MS, type ChordButton, type ChordGesture, type ShortcutId } from "./map";
 
 // ---- The shell's own actions ---------------------------------------------------------------------------------------------
 
@@ -62,9 +62,14 @@ export function saveShortcutTable(table: ShortcutTable | null) { return setEtern
 
 const log = (line: string) => { void import("../../api").then(({ api }) => api.log("info", `[core:shortcuts] ${line}`)).catch(() => {}); };
 
+/** Core 2.5.0 (his 2.4.0 tour: View + R2 skipped three songs): one run per shortcut per quarter second, from either reader. */
+const repeatGuard = createRepeatGuard();
+
 /** Runs one of Core's shortcut actions. `where`: "game" when Rust read it over a game. */
 export async function runShortcut(id: ShortcutId, where: "core" | "game" = "core") {
-  log(`${id} (${where})`);
+  const at = performance.now();
+  if (!repeatGuard(id, at)) { log(`${id} (${where}) again within ${SHORTCUT_REPEAT_MS} ms: not run twice`); return; }
+  log(`${id} (${where}) at ${Math.round(at)} ms`);
   try {
     switch (id) {
       case "pip": { const { corePipChord } = await import("../media/inputHooks"); corePipChord(); return; }
@@ -82,6 +87,16 @@ export async function runShortcut(id: ShortcutId, where: "core" | "game" = "core
         return;
       }
       case "mute": if (isTauri) await core("shortcut_mute"); return;
+      case "micMute": {
+        // Core 2.5.0 (his "Add all three", 22 Dec): mutes the default recording device, which Discord and Xbox both use. The
+        // command is the system slice's (src-tauri/src/eternal/mic.rs); if this build lacks it, say so in the log, nothing else.
+        if (!isTauri) return;
+        try { await core("core_mic_mute_toggle"); }
+        catch (error) { log(`micMute: Core's mic command didn't answer (${error instanceof Error ? error.message : String(error)}); nothing changed`); }
+        return;
+      }
+      // Play or pause (2.5.0 default View + R1, his yes to the 2.4.0 review's Question 4) goes through the music source's own
+      // toggle, the same path as the music engine's player controls.
       case "previousTrack": case "nextTrack": case "playPause": {
         const [{ playerControl }, { useMusic }, { usePodcastPlayer }] = await Promise.all([import("../music/source"), import("../../music"),
           import("../music/podcastPlayer")]);
@@ -182,6 +197,28 @@ function record(phase: CoreChordPhase, buttons: ChordButton[]) {
   useShortcutRecorder.setState({ listening: false, held: [], result: { combo: keyOf(recordMost, gesture) } });
 }
 
+// ---- New defaults for a saved table (2.5.0) ------------------------------------------------------------------------------
+
+/** Core 2.5.0: his table may already be saved (Settings › Controllers › Shortcuts), so Core's defaults added since (play or
+ *  pause, mute your mic) join it once, where their combination is free, after settings have loaded. Taken off later, they
+ *  stay off: shortcutDefaults remembers the round. */
+function addNewDefaults() {
+  const latest = SHORTCUT_DEFAULT_ROUNDS.length - 1;
+  const tryOnce = () => {
+    if (!useStore.getState().settings) return false;
+    const { shortcuts: saved, shortcutDefaults: done } = eternalSettings();
+    if ((done ?? 0) >= latest) return true;
+    if (!saved) { void setEternal({ shortcutDefaults: latest }); return true; } // Core's defaults already include them
+    const added = missingDefaults(saved, done ?? 0);
+    const names = Object.entries(added).map(([combo, entry]) => `${entry.action} ${combo}`);
+    void setEternal({ shortcuts: { ...saved, ...added }, shortcutDefaults: latest });
+    log(names.length ? `added Core's new defaults to his table: ${names.join(", ")}` : "Core's new defaults: their buttons are already his, none added");
+    return true;
+  };
+  if (tryOnce()) return;
+  const stop = useStore.subscribe(() => { if (tryOnce()) stop(); });
+}
+
 // ---- Wiring -------------------------------------------------------------------------------------------------------------
 
 let wired = false;
@@ -196,6 +233,7 @@ export function watchShortcuts() {
     return true;
   });
   window.addEventListener("blur", clearPending);
+  addNewDefaults();
   if (!isTauri) return;
   void import("@tauri-apps/api/event").then(({ listen }) => listen<{ action: string }>("core-shortcut", ({ payload }) => {
     if (KNOWN.has(payload.action)) void runShortcut(payload.action as ShortcutId, "game");

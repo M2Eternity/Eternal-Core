@@ -14,6 +14,10 @@ const SAME_PRESS_MS = 120;
 
 let first: { at: number; fromGame: boolean } | undefined;
 
+/** Core 2.5.0: also how L3 and R3 leave the Control Center (shellButtons.ts): over a game, `showMain` brings Core's window
+ *  forward instead of the game. */
+export function closeControlCenter(showMain: boolean) { closePanel(showMain); }
+
 function closePanel(showMain: boolean) {
   if (requestControlCenterWindowClose(false, undefined, showMain)) return;
   if (useStore.getState().overlay === "menu") useStore.setState({ overlay: null });

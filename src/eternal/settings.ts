@@ -197,6 +197,9 @@ export interface EternalSettings {
   /** Core 2.4.0: the Music tab's source (music/source.ts), moved out of the window's own storage, which a sign-out could
    *  clear (2.3.0 tour). null: not chosen yet (YouTube Music when it's signed in, else files). */
   musicSource?: "local" | "youtubeMusic" | null;
+  /** Core 2.5.0: how many rounds of new shortcut defaults (controls/map.ts SHORTCUT_DEFAULT_ROUNDS) his saved table has had
+   *  added, so one he takes off stays off. */
+  shortcutDefaults?: number;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -303,6 +306,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   bootSound: false,
   pipCorners: null,
   musicSource: null,
+  shortcutDefaults: 0,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

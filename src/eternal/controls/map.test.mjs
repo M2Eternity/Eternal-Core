@@ -88,8 +88,48 @@ test("shortcut defaults are chords, unique, never a single button, Home or a sta
   assert.equal(map.comboProblem("r4"), undefined);
   assert.equal(map.comboKey({ buttons: ["x", "view"], gesture: "hold" }), "view+x@hold");
   assert.deepEqual(map.parseCombo("view+down@confirm"), { buttons: ["view", "down"], gesture: "confirm" });
-  // Picture in picture stays on in games; the rest start off there.
-  for (const action of map.SHORTCUT_ACTIONS) assert.equal(action.inGames, action.id === "pip", action.id);
+  // Picture in picture and (2.5.0) Mute your mic stay on in games; the rest start off there.
+  for (const action of map.SHORTCUT_ACTIONS) assert.equal(action.inGames, action.id === "pip" || action.id === "micMute", action.id);
+});
+
+test("2.5.0 defaults: play or pause on View + R1, mic mute on View + L1 (over games too), no clash", () => {
+  const defaults = map.defaultShortcuts();
+  assert.deepEqual(defaults["view+rb"], { action: "playPause", inGames: false });
+  assert.deepEqual(defaults["view+lb"], { action: "micMute", inGames: true });
+  assert.equal(map.SHORTCUT_ACTIONS.find((action) => action.id === "playPause").label, "Play or pause");
+  assert.equal(map.SHORTCUT_ACTIONS.find((action) => action.id === "micMute").label, "Mute your mic");
+  // Q4's set stays: previous/next on the triggers, Screenshot on A, picture in picture on Start.
+  assert.equal(defaults["view+lt"].action, "previousTrack");
+  assert.equal(defaults["view+rt"].action, "nextTrack");
+  assert.equal(defaults["view+a"].action, "screenshot");
+  assert.equal(defaults["view+menu"].action, "pip");
+  // No default sits on a stand-in (View + left/right are L1/R1 on small pads; View + up is R3).
+  for (const combo of Object.keys(defaults)) assert.ok(!map.STAND_IN_CHORDS.includes(combo.split("@")[0]), combo);
+});
+
+test("a saved table gets the new defaults once, only where their combination and action are free", () => {
+  const saved = { "view+x": { action: "lastGame", inGames: false }, "view+lb": { action: "jarvis", inGames: false } };
+  assert.deepEqual(map.missingDefaults(saved, 0), { "view+rb": { action: "playPause", inGames: false } });
+  assert.deepEqual(map.missingDefaults({ "view+y": { action: "micMute", inGames: true } }, 0), { "view+rb": { action: "playPause", inGames: false } });
+  assert.deepEqual(map.missingDefaults(saved, map.SHORTCUT_DEFAULT_ROUNDS.length - 1), {});
+});
+
+test("the repeat guard lets the same shortcut run once per quarter second", () => {
+  const guard = map.createRepeatGuard();
+  assert.equal(map.SHORTCUT_REPEAT_MS, 250);
+  assert.ok(guard("nextTrack", 0));
+  assert.ok(!guard("nextTrack", 120));
+  assert.ok(!guard("nextTrack", 249));
+  assert.ok(guard("previousTrack", 130));
+  assert.ok(guard("nextTrack", 300));
+});
+
+test("L3 and R3 are kept only by his four exceptions, typing first", () => {
+  assert.deepEqual(map.SHELL_BUTTON_KEEPERS.map((keeper) => keeper.scope).sort(), ["boot", "fullScreenVideo", "tester", "textEntry"]);
+  assert.equal(map.shellButtonKeeper({}), undefined);
+  assert.equal(map.shellButtonKeeper({ tester: true, textEntry: true }), "textEntry");
+  assert.equal(map.shellButtonKeeper({ boot: true }), "boot");
+  assert.equal(map.KEEPER_WORDS.textEntry, "typing");
 });
 
 test("hints come from the map", () => {

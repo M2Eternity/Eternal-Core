@@ -920,6 +920,7 @@ mod native {
             };
             let mut navigation_pads = Vec::<NavigationPad>::new();
             let mut last_navigation_pads = Vec::<NavigationPad>::new();
+            let mut last_own_pads = Vec::<u32>::new(); // Core 2.5.0: Core Control's own virtual pads, last frame
             let mut steam_echo = crate::eternal::steam_echo::Tracker::default(); // Core 2.4.x: Steam's copy of a press
             let mut curtain_back = crate::launch_curtain::hold::BackSample::default();
             loop {
@@ -1274,12 +1275,20 @@ mod native {
                     }
                     panel_input.sample(now, panel_open, buttons, GetForegroundWindow());
                 }
+                // Core 2.5.0 (his 2.4.0 tour log: one Home press arrived twice, 17 ms apart): Core Control's own virtual pads
+                // mirror the real pad while a game runs. They're never a source of Core's own buttons: not Home, not the page's
+                // navigation, not a shortcut. Core Control still reads every pad itself (above).
+                let own_pads = crate::eternal::control::own_pads();
+                if own_pads != last_own_pads {
+                    if !own_pads.is_empty() { crate::log::info(&format!("[core:pads] Core Control's own virtual pads (SDL ids {own_pads:?}) left out of Home and Core's buttons")); }
+                    last_own_pads = own_pads.clone();
+                }
                 let mut guide_down = false;
                 let mut guide_previously_down = false;
-                for pad in pads.values_mut() {
+                for (id, pad) in pads.iter_mut() {
                     // Andrea, 11 Dec (E84): only Home opens the panel. Start + Back belongs to the games (RetroArch's
                     // own menu among them).
-                    let down = pressed(pad.handle, SDL_GAMEPAD_BUTTON_GUIDE);
+                    let down = !own_pads.contains(id) && pressed(pad.handle, SDL_GAMEPAD_BUTTON_GUIDE);
                     guide_down |= down;
                     guide_previously_down |= pad.guide_down;
                     pad.guide_down = down;
@@ -1306,10 +1315,12 @@ mod native {
                     || pads.values().fold(0u32, |all, pad| (0..15).fold(all, |all, button| all | u32::from(pressed(pad.handle, button)) << button)));
                 // Core 2.3.0: View + a button over a game runs the shortcuts set to work "In games" (eternal/shortcuts.rs); with Core's
                 // panel open the page reads them itself.
-                if gameplay && !panel_open { crate::eternal::shortcuts::pad(&app, pads.values().map(|pad| (
+                // Core 2.5.0: the triggers count at half way and let go below a third (his 2.4.0 tour: View + R2 skipped three
+                // songs), and Core Control's own virtual pads are left out. Mute your mic (View + L1, on in games) is one of them.
+                if gameplay && !panel_open { crate::eternal::shortcuts::pad(&app, pads.iter().filter(|(id, _)| !own_pads.contains(id)).map(|(&id, pad)| (
                     if pad.identity.playstation() { pressed(pad.handle, 20) } else { pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK) },
                     [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19].iter().fold(0u32, |all, &button| all | u32::from(pressed(pad.handle, button)) << button)
-                        | crate::eternal::shortcuts::trigger_bits(axis(pad.handle, 4), axis(pad.handle, 5))))); }
+                        | crate::eternal::shortcuts::trigger_bits(id, axis(pad.handle, 4), axis(pad.handle, 5))))); }
                 let youtube_has_input = !panel_open && crate::site_viewer::TvPad::owns_navigation(foreground);
                 // Gameplay suppresses WebView navigation, but not a deliberate hold on the launch screen.
                 curtain_back.update(|| {
@@ -1324,6 +1335,7 @@ mod native {
                 crate::eternal::steam_echo::sample(&mut steam_echo, &steam_pads);
                 navigation_pads.clear();
                 let activity = if gameplay || call_options { None } else { active_press(pad_state.active_id, pads.iter_mut().filter_map(|(&id, pad)| {
+                    if own_pads.contains(&id) { return None; } // Core 2.5.0: Core Control's own virtual pads aren't Core's input
                     let mut buttons = 0u32;
                     for button in 0..SDL_GAMEPAD_BUTTON_COUNT {
                         buttons |= u32::from(pressed(pad.handle, button)) << button;

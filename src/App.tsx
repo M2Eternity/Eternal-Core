@@ -1371,8 +1371,13 @@ export function App() {
   const controlCenterShortcut = loaded && !setup && !welcomeVisible && !introPlaying && !updateShown && overlay !== "menu" &&
     !shellGuide && !controlCenterGuidePending && !emulationLoading && !textEntry;
   // Core 2.0.0: the shell's own buttons (L3, R3, hold View, hold Y, L2/R2) work on every screen outside a game (src/eternal/controls).
-  const coreShellAvailable = loaded && !setup && !launching && !updateShown && !welcomeVisible && !introPlaying && !incomingCall && !emulationLoading
-    && !textEntry && !shellGuide && overlay !== "menu" && !dashboard;
+  // Core 2.5.0 (his rule, 22 Dec: "Orbit and activities should be openable from ALL pages"): also over the Control Center, the
+  // window manager, a first-visit guide and a call. L3 and R3 reach the shell before any screen (eternal/controls/shellButtons.ts);
+  // only his exceptions keep them: typing, full-screen video, the button tester, and boot, setup and the launch animation.
+  const coreBooting = !loaded || !!setup || !!launching || updateShown || welcomeVisible || introPlaying || emulationLoading;
+  const coreShellAvailable = !coreBooting && !textEntry;
+  /** Core 2.5.0: Orbit can open from any screen the shell can (Aster's cinema player keeps the pad: full-screen video). */
+  const orbitAvailable = coreShellAvailable && !cinemaPlayerOpen;
   const guideInputAvailable = loaded && !setup && !welcomeVisible && !introPlaying && !updateShown && !shellGuide && !emulationLoading && !textEntryBlocksHome();
   const mainSurface = useRef<HTMLDivElement>(null);
   const bootSurfaceReady = welcomePhase === "finished" && !startupError && !updateShown && !launching && !ambient &&
@@ -1385,7 +1390,7 @@ export function App() {
   }, [guideInputAvailable]);
 
   const openNavigation = () => {
-    if (!navigationAvailable || navigationOpen || navigationClosing) return;
+    if (!orbitAvailable || navigationOpen || navigationClosing) return; // Core 2.5.0: Orbit from every screen (was navigationAvailable)
     navigationOnScreen.current = true;
     sound.navigationOpen();
     setNavigationOpen(true);
@@ -1396,7 +1401,7 @@ export function App() {
     setNavigationOpen(false);
   };
   const selectSection = (section: typeof view) => {
-    if (!navigationAvailable || navigationClosing || selectedSection.current !== null) return;
+    if (!orbitAvailable || navigationClosing || selectedSection.current !== null) return; // Core 2.5.0: Orbit opens from every screen
     selectedSection.current = section;
     closeNavigation();
     if (section === view && viewActive && !dashboard) return;
@@ -1508,7 +1513,7 @@ export function App() {
       <Background mode={bgMode} ambient={ambient} hideArtwork={!ambient && bgMode === "dim" &&
         (view === "library" || view === "emulation" || view === "gamepass" || view === "steam" || view === "xboxstore" || view === "club" || !!custom)} />{/* Core: the Club on OLED black with the stars (1.4.0) */}
       <TopBar weather={weather} navigationAvailable={navigationAvailable && !shellGuide} controlCenterShortcut={controlCenterShortcut}
-        navigationOpen={navigationAvailable && navigationOpen} navigationClosing={navigationClosing} selection={selectedSection.current} openNavigation={openNavigation}
+        navigationOpen={orbitAvailable && navigationOpen} navigationClosing={navigationClosing} selection={selectedSection.current} openNavigation={openNavigation}
         closeNavigation={closeNavigation} selectSection={selectSection} navigationExit={navigationExit} />
       <RetainedTab selected={view === "home"}>
         <HomeTab active={viewActive && view === "home"} />
@@ -1552,7 +1557,8 @@ export function App() {
       </OnDemandView>
       <OnDemandView keepAlive selected={view === "discord"}>{(selected) => <DiscordTab active={viewActive && selected} />}</OnDemandView>
       <CoreViews view={view} active={viewActive} covered={coreOverCovered} Host={OnDemandView} />
-      <CoreControls available={coreShellAvailable} view={view} shellShortcuts={shellShortcuts} navigationOpen={navigationOpen}
+      <CoreControls available={coreShellAvailable} booting={coreBooting} fullScreenVideo={cinemaPlayerOpen} dashboard={dashboard}
+        orbitAvailable={orbitAvailable} view={view} shellShortcuts={shellShortcuts} navigationOpen={navigationOpen}
         navigationClosing={navigationClosing} openNavigation={openNavigation} closeNavigation={closeNavigation} goTo={coreGoTo} />{/* Core 2.0.0: one controller scheme */}{/* Core: Core's own tabs and pages (src/eternal/CoreViews.tsx) */}
       <AnimatePresence>{!setup && detailsId && <Page key="details-page" />}</AnimatePresence>
       </div>
