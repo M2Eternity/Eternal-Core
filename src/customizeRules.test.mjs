@@ -50,3 +50,41 @@ test("without a track the Game theme column is one tile to a line", () => {
   assert.deepEqual(layout.map((column) => column.perLine), [1, 1, 2]);
   assert.equal(gridMove(layout, 3, "right"), 4);
 });
+
+// Core 2.4.0: Apply to the whole series, Back to default, undo.
+import { artUndoable, defaultEntry, differsFromDefault, seriesCopy, seriesMates, withEntries } from "./eternal/game/customizeRules.ts";
+
+test("the series is the shared collection with the most games, never the game itself, never an umbrella", () => {
+  const collections = new Map([
+    ["a", ["Halo", "LEGO"]], ["b", ["Halo"]], ["c", ["halo"]], ["d", ["LEGO"]], ["e", ["LEGO"]], ["f", ["LEGO"]], ["g", undefined],
+  ]);
+  assert.deepEqual(seriesMates("a", collections), { name: "Halo", ids: ["b", "c"] });
+  assert.equal(seriesMates("g", collections), null);
+  assert.equal(seriesMates("d", collections), null);
+});
+
+test("the series gets the theme and the curtain's choices, never a downloaded file or the game's own art", () => {
+  const copy = seriesCopy({ theme: { src: "https://youtu.be/x", volume: 60 }, curtain: { finishDelay: 3000, background: "C:/a.png", logoX: 4, showLogo: false } });
+  assert.deepEqual(copy, { theme: { src: "https://youtu.be/x", volume: 60 }, curtain: { finishDelay: 3000, showLogo: false } });
+  assert.deepEqual(seriesCopy({ theme: { src: "C:/themes/a.opus", downloaded: true } }), {});
+  assert.deepEqual(seriesCopy(undefined), {});
+});
+
+test("back to default keeps the chosen track with its values reset, and drops the curtain", () => {
+  assert.deepEqual(defaultEntry({ theme: { src: "x", title: "T", volume: 80, start: 10, enabled: false }, curtain: { hidden: true } }), { theme: { src: "x", title: "T" } });
+  assert.deepEqual(defaultEntry(undefined), {});
+  assert.equal(differsFromDefault({ theme: { src: "x", volume: 50 } }, {}), false);
+  assert.equal(differsFromDefault({ theme: { src: "x", volume: 80 } }, {}), true);
+  assert.equal(differsFromDefault(undefined, { hero: "https://a/b.png" }), true);
+  assert.equal(differsFromDefault({ curtain: { finishDelay: undefined } }, {}), false);
+});
+
+test("only a web picture or the store's art can come back after an undo", () => {
+  assert.equal(artUndoable(null), true);
+  assert.equal(artUndoable("https://cdn/x.png"), true);
+  assert.equal(artUndoable("C:/Users/v/AppData/Local/Aster/art/x.png"), false);
+});
+
+test("an undo writes the old entries back and removes the ones that had none", () => {
+  assert.deepEqual(withEntries({ a: 1, b: 2 }, { a: undefined, c: 3 }), { b: 2, c: 3 });
+});
