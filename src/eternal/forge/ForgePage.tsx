@@ -8,6 +8,10 @@
 // ROM; a plugin's on/off), Start opens Forge's menu (Profiles, the Nexus Mods key, from your phone, check for updates,
 // copy saves now), Y searches (Browse: the mod sites), and in Load order hold A picks a mod or plugin up, the D-pad
 // moves it, A puts it down and B puts it back.
+// Core 2.4.0 (2.3.0 tour, "Pages you left blank": Forge): Forge's tabs are the shared tab bar (Orbit's glide, an icon each,
+// the name only on the tab you're on; shell/libraryBar.tsx), Browse's tiles carry the mod's picture at 16:9 (through Core's
+// picture cache, a calm initial when there's none or it fails), and a clash opens as two mods side by side: which files
+// each wins, with Swap on the focused file and "win them all" in X's Options.
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActionConfirmation } from "../../components/ActionConfirmation";
@@ -33,6 +37,11 @@ import { FomodWizard } from "./FomodWizard";
 import { appendListings, gridMove, listMove, nearEnd, shownTab, swapped } from "./nav";
 import { PhoneCode } from "./PhoneCode";
 import { agoText, FORGE_ICON } from "./tile";
+import { Img } from "../../components/Img";
+import { thumbSrc } from "../../artLoader";
+import { useCoreTabBar } from "../shell/libraryBar";
+import { useCoreMarks } from "../shell/marks";
+import { clashPair, sortClashes } from "./clashRules";
 import "./forge.css";
 
 const PRIORITY = Layer.page + 2;
@@ -46,6 +55,14 @@ const BACK = <><path d="M9 14 4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /><
 const PHONE = <><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></>;
 
 const TABS: Record<ForgeTab, string> = { installed: "Installed", browse: "Browse", order: "Load order", updates: "Updates", saves: "Saves" };
+/** 2.4.0: an icon for each tab, for the shared tab bar (names show only on the tab you're on). */
+const TAB_ICONS: Record<ForgeTab, ReactNode> = {
+  installed: <><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z" /><path d="M4 7.5 12 12l8-4.5M12 12v9" /></>,
+  browse: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
+  order: <path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" />,
+  updates: <><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></>,
+  saves: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
+};
 const SOURCES: [string | null, string][] = [[null, "All"], ["nexus", "Nexus Mods"], ["thunderstore", "Thunderstore"], ["gamebanana", "GameBanana"]];
 
 const say = (notes: string[]) => { if (notes.includes("waiting")) toast(t("The game is running, so this goes in when it closes."), "info"); };
@@ -201,7 +218,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   const focusedRow = tab === "installed" ? installedRows[at] : undefined;
   const focusedMod = focusedRow?.kind === "mod" ? focusedRow.mod : undefined;
   const clashesOf = (entry?: ModView) => entry ? (view?.clashes ?? []).filter((clash) => clash.mods.includes(entry.id)) : [];
-  const modClashes = clashesOf(focusedMod);
+  const modClashes = sortClashes(clashesOf(focusedMod), focusedMod?.id ?? ""); // 2.4.0: grouped by the other mod
   const nameOf = (id: string) => mods.find((entry) => entry.id === id)?.name ?? id;
 
   const swapWinner = () => {
@@ -210,6 +227,15 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     if (!clash) return;
     const other = clash.winner === focusedMod.id ? clash.mods.find((id) => id !== focusedMod.id) : focusedMod.id;
     if (other) void act(forge.swap(ref, clash.rel, other), t("{name} wins that file now.", { name: nameOf(other) }));
+  };
+  /** 2.4.0: one mod wins every file it shares with the other one of the focused clash. */
+  const winAll = (winner: string, rels: string[]) => {
+    if (!ref || !rels.length) return;
+    void (async () => {
+      for (const rel of rels) await forge.swap(ref, rel, winner).catch(fail);
+      toast(t("{name} wins all {n} now.", { name: nameOf(winner), n: rels.length }), "good");
+      await reload();
+    })();
   };
   const toggleMod = (entry: ModView) => { if (ref) void act(forge.setEnabled(ref, entry.id, !entry.on)); };
   const movePicked = (direction: -1 | 1) => {
@@ -409,8 +435,16 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   };
   const itemRows: SheetRow[] = [];
   if (tab === "installed" && side !== null && focusedMod) {
-    itemRows.push({ id: "swap", label: t("Swap winner"), sub: t("The other mod wins this file"), icon: SHEET_ICONS.refresh, run: swapWinner },
-      { id: "leave", label: t("Back to the mods"), icon: SHEET_ICONS.list, run: () => setSide(null) });
+    itemRows.push({ id: "swap", label: t("Swap winner"), sub: t("The other mod wins this file"), icon: SHEET_ICONS.refresh, run: swapWinner });
+    const pair = clashPair(modClashes, side, focusedMod.id);
+    if (pair) {
+      const lose = (id: string) => pair.files.filter((clash) => clash.winner !== id).map((clash) => clash.rel);
+      if (lose(focusedMod.id).length) itemRows.push({ id: "mine", label: t("{name} wins them all", { name: focusedMod.name }), sub: t("{n} files it shares with {other}", { n: pair.files.length, other: nameOf(pair.other) }),
+        icon: SHEET_ICONS.check, run: () => winAll(focusedMod.id, lose(focusedMod.id)) });
+      if (lose(pair.other).length) itemRows.push({ id: "theirs", label: t("{name} wins them all", { name: nameOf(pair.other) }), icon: SHEET_ICONS.check,
+        run: () => winAll(pair.other, lose(pair.other)) });
+    }
+    itemRows.push({ id: "leave", label: t("Back to the mods"), icon: SHEET_ICONS.list, run: () => setSide(null) });
   } else if (tab === "installed") {
     if (focusedMod) {
       itemRows.push({ id: "toggle", label: focusedMod.on ? t("Turn off") : t("Turn on"), icon: SHEET_ICONS.power, value: focusedMod.on ? t("On") : t("Off"),
@@ -469,12 +503,24 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     ...(ref ? [{ id: "copy", label: t("Copy saves now"), icon: SHEET_ICONS.folder, run: copySaves }] : []),
   ];
 
+  const marks = useCoreMarks();
+  const barTrack = useRef<HTMLDivElement>(null);
+  const bar = useCoreTabBar(barTrack, tab, marks);
   const header = <>
     <CoreStarfield />
     <header className="core-forge-head">
       <span className="core-forge-title">{game.name}</span>
-      <nav className="core-forge-tabs">{tabs.map((id) => <span key={id} className={`core-pill core-forge-tab${tab === id ? " is-active" : ""}`}>
-        {t(TABS[id])}{id === "updates" && updatable.length > 0 && <span className="core-forge-dot is-inline" />}</span>)}</nav>
+      {marks ? <nav className="filter-rail core-forge-bar" data-core-bar="" aria-label={t("Forge")}>
+        <div className="filter-track" role="tablist" ref={barTrack}>{bar.pill}
+          {tabs.map((id) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`filter${tab === id ? " is-active" : ""}`} tabIndex={-1}
+            onClick={() => setTab(id)}>
+            <Svg size={2}>{TAB_ICONS[id]}</Svg><span className="core-bar-name"><span>{t(TABS[id])}</span></span>
+            {id === "updates" && updatable.length > 0 && <span className="core-forge-dot is-tab" />}
+          </button>)}
+        </div>
+      </nav>
+      : <nav className="core-forge-tabs">{tabs.map((id) => <span key={id} className={`core-pill core-forge-tab${tab === id ? " is-active" : ""}`}>
+        {t(TABS[id])}{id === "updates" && updatable.length > 0 && <span className="core-forge-dot is-inline" />}</span>)}</nav>}
       <span className="core-forge-pills">
         {rom && view && <span className="core-forge-pill">{(game.emulationPlatform ?? "").toUpperCase() || t("ROM")}</span>}
         {view && view.profiles.length > 0 && <span className="core-forge-pill"><Svg>{PAD}</Svg>{t("Profile: {name}", { name: view.active })}</span>}
@@ -552,14 +598,28 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
           {focusedMod.previous && <><dt>{t("Kept")}</dt><dd>{t("Version {v} until a clean session", { v: focusedMod.previous })}</dd></>}
         </dl>
         {focusedMod.warning && <p className="core-forge-note is-warn">{focusedMod.warning}</p>}
+        {side !== null && (() => {
+          // 2.4.0: the clash under the focus as two mods side by side.
+          const pair = clashPair(modClashes, side, focusedMod.id);
+          if (!pair) return null;
+          return <div className="core-forge-vs" role="group" aria-label={t("{a} and {b}", { a: focusedMod.name, b: nameOf(pair.other) })}>
+            <div className="core-forge-vs-mod"><strong className="core-forge-ell">{focusedMod.name}</strong>
+              <span>{pair.mineWins === 1 ? t("wins 1 file") : t("wins {n} files", { n: pair.mineWins })}</span></div>
+            <span className="core-forge-vs-mid">{t("vs")}</span>
+            <div className="core-forge-vs-mod is-right"><strong className="core-forge-ell">{nameOf(pair.other)}</strong>
+              <span>{pair.otherWins === 1 ? t("wins 1 file") : t("wins {n} files", { n: pair.otherWins })}</span></div>
+          </div>;
+        })()}
         {modClashes.length > 0 && <>
           <div className="core-forge-sec">{t("Clashes")}</div>
           <div className="core-forge-clashes" ref={clashRef}>{modClashes.map((clash, index) => <div key={clash.rel}
             className={`core-forge-row is-small${side === index ? " is-focused" : ""}`}>
+            <span className={`core-forge-vs-tick${clash.winner === focusedMod.id ? " is-on" : ""}`} aria-hidden="true" />
             <span className="core-forge-ell" style={{ flex: 1 }}>{clash.rel.replace(/\//g, "\\")}</span>
+            <span className={`core-forge-vs-tick${clash.winner !== focusedMod.id ? " is-on" : ""}`} aria-hidden="true" />
             <span className={`core-forge-badge ${clash.winner === focusedMod.id ? "is-good" : "is-grey"}`}>{t("{name} wins", { name: nameOf(clash.winner) })}</span>
           </div>)}</div>
-          <p className="core-forge-note">{t("Forge knows every file each mod places, so it can show who wins a clash. A swaps the winner for the focused file.")}</p>
+          <p className="core-forge-note">{side !== null ? t("A swaps the winner of the focused file. X: one of them wins them all.") : t("Forge knows every file each mod places, so it can show who wins a clash. Right to open them; A swaps the winner of a file.")}</p>
         </>}
       </> : <p className="core-forge-note">{view?.mods.length ? t("Pick a mod to see what it places.") : t("Mods you add show here, with every file they place.")}</p>}
     </aside>
@@ -584,7 +644,9 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
       {listings.map((listing, index) => {
         const cardIndex = index + (keyCard ? 2 : 1);
         return <div key={`${listing.source}:${listing.id}`} className={`core-forge-card-tile${cardIndex === at ? " is-focused" : ""}`}>
-          {listing.image ? <img src={listing.image} alt="" loading="lazy" /> : <div className="core-forge-art is-wide">{listing.name.slice(0, 2).toUpperCase()}</div>}
+          <span className="core-forge-pic">{listing.image
+            ? <Img srcs={[thumbSrc(listing.image, 480)]} lazy fallback={<span className="core-forge-pic-none">{listing.name.slice(0, 2).toUpperCase()}</span>} />
+            : <span className="core-forge-pic-none">{listing.name.slice(0, 2).toUpperCase()}</span>}</span>
           <strong className="core-forge-ell">{listing.name}</strong>
           <small className="core-forge-ell">{[sourceName(listing.source), listing.category, listing.author].filter(Boolean).join(" · ")}</small>
           <small>{t("{n} downloads", { n: listing.downloads.toLocaleString() })}</small>
