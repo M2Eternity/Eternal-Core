@@ -1,0 +1,180 @@
+//! Core 2.4.0: which controller is this? The one list (code-cleanup H3) lives in src/eternal/pads/kinds.json, read here
+//! and by the front end (src/eternal/pads/identify.ts), so Settings › Controllers, Core Control, the controller list and
+//! the Steam Controller's own code all name a pad the same way. Also here: Steam's stand-in pad next to a real Steam
+//! Controller (counted once), the Steam Controller's "…" button as a gamepad button of its own, and the `[core:pads]`
+//! line written whenever a controller connects or disconnects.
+
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+const TABLE_JSON: &str = include_str!("../../../src/eternal/pads/kinds.json");
+
+#[derive(Deserialize)]
+struct KindInfo { label: String, family: String }
+
+#[derive(Deserialize)]
+struct Rule {
+    kind: String,
+    #[serde(default)]
+    family: Option<String>,
+    #[serde(default)]
+    vendor: Option<String>,
+    #[serde(default)]
+    products: Option<Vec<String>>,
+    #[serde(default)]
+    words: Vec<String>,
+    #[serde(default)]
+    within: Vec<Rule>,
+}
+
+#[derive(Deserialize)]
+struct Table { kinds: HashMap<String, KindInfo>, rules: Vec<Rule> }
+
+static TABLE: LazyLock<Table> = LazyLock::new(|| serde_json::from_str(TABLE_JSON).unwrap_or_else(|error| {
+    crate::log::warn(&format!("[core:pads] the controller list couldn't be read: {error}"));
+    Table { kinds: HashMap::new(), rules: Vec::new() }
+}));
+
+/// What Core knows about a pad: its kind (Core Control keeps profiles per kind), its button family and a plain name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Identity { pub kind: &'static str, pub family: &'static str, pub label: &'static str }
+
+/// Every kind and family the table can name, so `Identity` can hand out `&'static str`s.
+const KINDS: [&str; 11] = ["dualsense", "xbox", "steam", "steam2026", "pro3", "arcade", "n64", "gamecube", "wiimote", "steam-virtual", "generic"];
+const FAMILIES: [&str; 4] = ["playstation", "xbox", "nintendo", "steam"];
+
+fn rule_matches(rule: &Rule, vendor: &str, product: &str, name: &str) -> bool {
+    let by_id = rule.vendor.as_deref() == Some(vendor)
+        && rule.products.as_ref().is_none_or(|products| products.iter().any(|p| p == product));
+    by_id || rule.words.iter().any(|word| name.contains(word.as_str()))
+}
+
+fn described(kind: &str, family: Option<&str>) -> Identity {
+    let table = &*TABLE;
+    let kind = KINDS.iter().copied().find(|k| *k == kind).unwrap_or("generic");
+    let info = table.kinds.get(kind);
+    let family = family.or(info.map(|i| i.family.as_str())).unwrap_or("xbox");
+    let family = FAMILIES.iter().copied().find(|f| *f == family).unwrap_or("xbox");
+    let label = match info.map(|i| i.label.as_str()) {
+        Some("DualSense") => "DualSense", Some("Xbox Series") => "Xbox Series", Some("Steam Controller") => "Steam Controller",
+        Some("8BitDo Pro 3") => "8BitDo Pro 3", Some("Leverless arcade") => "Leverless arcade", Some("8BitDo N64") => "8BitDo N64",
+        Some("8BitDo GameCube") => "8BitDo GameCube", Some("Wii Remote") => "Wii Remote", Some("Steam's stand-in pad") => "Steam's stand-in pad",
+        _ => "Controller",
+    };
+    Identity { kind, family, label }
+}
+
+/// The kind, family and plain name of a pad, from its USB ids and the name it reports.
+pub fn identify(vendor: u16, product: u16, name: &str) -> Identity {
+    let (vendor, product, name) = (format!("{vendor:04x}"), format!("{product:04x}"), name.to_ascii_lowercase());
+    for rule in &TABLE.rules {
+        if !rule_matches(rule, &vendor, &product, &name) { continue; }
+        let inner = rule.within.iter().find(|sub| rule_matches(sub, &vendor, &product, &name));
+        let chosen = inner.unwrap_or(rule);
+        return described(&chosen.kind, inner.and_then(|i| i.family.as_deref()).or(rule.family.as_deref()));
+    }
+    described("generic", None)
+}
+
+/// A Steam Controller of either generation (not Steam's stand-in pad).
+pub fn is_steam_controller(vendor: u16, product: u16) -> bool { matches!(identify(vendor, product, "").kind, "steam" | "steam2026") }
+
+/// Steam Input's stand-in pad (28de:11ff, or its name over XInput).
+pub fn is_steam_stand_in(vendor: u16, product: u16, name: &str) -> bool { identify(vendor, product, name).kind == "steam-virtual" }
+
+/// Steam makes a stand-in Xbox pad for a Steam Controller while a Steam game or Big Picture runs. When Core already
+/// reads the real controller, the stand-in is the same hands a second time: these are the ones to leave closed.
+/// `pads` is (id, vendor, product, name) for every pad SDL lists.
+pub fn stand_ins_to_skip(pads: &[(u32, u16, u16, &str)]) -> Vec<u32> {
+    if !pads.iter().any(|&(_, vendor, product, _)| is_steam_controller(vendor, product)) { return Vec::new(); }
+    pads.iter().filter(|&&(_, vendor, product, name)| is_steam_stand_in(vendor, product, name)).map(|&(id, ..)| id).collect()
+}
+
+/// The bit Core reports the Steam Controller's "…" (quick access) button on, beside SDL's 26 gamepad buttons (0..25).
+/// SDL calls it MISC1, the button the capture code reads on other pads; on a Steam Controller it is moved here so it
+/// never takes a screenshot, and the front end can bind it like any other button.
+pub const QUICK_ACCESS_BIT: u32 = 26;
+const MISC1: u32 = 15;
+
+/// A pad's SDL buttons as Core reports them: on a Steam Controller, MISC1 moves to `QUICK_ACCESS_BIT`.
+pub fn report_buttons(steam_controller: bool, buttons: u32) -> u32 {
+    if !steam_controller { return buttons; }
+    let quick = buttons & (1 << MISC1) != 0;
+    (buttons & !(1 << MISC1)) | (u32::from(quick) << QUICK_ACCESS_BIT)
+}
+
+/// SDL's driver from a pad's GUID (byte 14): what the `[core:pads]` line says it came through.
+pub fn driver_name(signature: u8) -> &'static str {
+    match signature {
+        b'h' => "hidapi", b'x' => "xinput", b'w' => "wgi", b'g' => "gameinput", b'r' => "rawinput", b'v' => "virtual", 0 => "dinput",
+        _ => "other",
+    }
+}
+
+/// The `[core:pads]` line for a pad that connected or disconnected: its name, ids, kind, family and SDL's driver.
+pub fn change_line(connected: bool, name: &str, vendor: u16, product: u16, driver: &str) -> String {
+    let who = identify(vendor, product, name);
+    let name = if name.trim().is_empty() { who.label } else { name.trim() };
+    format!("[core:pads] {} {name} {vendor:04x}:{product:04x} kind={} family={} via={driver}",
+        if connected { "connected" } else { "disconnected" }, who.kind, who.family)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Deserialize)]
+    struct Case { vendor: String, product: String, name: String, kind: String, family: String }
+
+    #[test]
+    fn every_case_in_the_shared_list() {
+        #[derive(Deserialize)]
+        struct Cases { cases: Vec<Case> }
+        let cases: Cases = serde_json::from_str(TABLE_JSON).expect("kinds.json reads");
+        assert!(cases.cases.len() >= 10);
+        for case in cases.cases {
+            let (v, p) = (u16::from_str_radix(&case.vendor, 16).unwrap(), u16::from_str_radix(&case.product, 16).unwrap());
+            let who = identify(v, p, &case.name);
+            assert_eq!((who.kind, who.family), (case.kind.as_str(), case.family.as_str()), "{} {}:{}", case.name, case.vendor, case.product);
+        }
+    }
+
+    #[test]
+    fn steam_controller_2026_ids() {
+        for product in [0x1302, 0x1303, 0x1304, 0x1305] {
+            assert_eq!(identify(0x28de, product, "").kind, "steam2026");
+            assert!(is_steam_controller(0x28de, product));
+        }
+        assert!(!is_steam_controller(0x28de, 0x11ff));
+        assert!(!is_steam_controller(0x045e, 0x1304));
+        assert_eq!(identify(0x28de, 0x1304, "Steam Controller").label, "Steam Controller");
+    }
+
+    #[test]
+    fn steam_stand_in_is_counted_once() {
+        // The real 2026 controller (on its puck) and Steam's stand-in, named as XInput names it.
+        let pads = [(3, 0x28de, 0x1304, "Steam Controller"), (4, 0x28de, 0x11ff, "Steam Virtual Gamepad"), (5, 0x054c, 0x0ce6, "DualSense")];
+        assert_eq!(stand_ins_to_skip(&pads), vec![4]);
+        // Without a real Steam Controller the stand-in is left alone (it may be the only pad a game has).
+        assert!(stand_ins_to_skip(&[(4, 0x28de, 0x11ff, ""), (5, 0x054c, 0x0ce6, "")]).is_empty());
+        assert!(stand_ins_to_skip(&[(1, 0x28de, 0x1302, ""), (2, 0, 0, "Steam Virtual Gamepad")]) == vec![2]);
+    }
+
+    #[test]
+    fn quick_access_leaves_misc1() {
+        let misc1 = 1 << 15;
+        assert_eq!(report_buttons(true, misc1 | 1), (1 << QUICK_ACCESS_BIT) | 1);
+        assert_eq!(report_buttons(false, misc1 | 1), misc1 | 1);
+        assert_eq!(report_buttons(true, 1), 1);
+        assert!(QUICK_ACCESS_BIT >= 26 && QUICK_ACCESS_BIT < 32);
+    }
+
+    #[test]
+    fn the_line_names_the_pad() {
+        let line = change_line(true, "Steam Controller", 0x28de, 0x1304, "hidapi");
+        assert_eq!(line, "[core:pads] connected Steam Controller 28de:1304 kind=steam2026 family=steam via=hidapi");
+        assert!(change_line(false, "", 0x045e, 0x0b13, "gameinput").starts_with("[core:pads] disconnected Xbox Series 045e:0b13 kind=xbox"));
+        assert_eq!(driver_name(b'g'), "gameinput");
+    }
+}

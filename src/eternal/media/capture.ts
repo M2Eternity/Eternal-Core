@@ -9,7 +9,9 @@
 // came out blank says so (Rust puts the file in the Recycle Bin).
 import { create } from "zustand";
 import { isTauri } from "../../api";
-import { t } from "../../i18n";
+import { errorText, t } from "../../i18n";
+import { notify, removeNotification } from "../../notifications";
+import { addNoticeRows } from "../activities/noticeRows";
 import { gamesRunning, toast, useStore } from "../../store";
 import { core } from "../coreApi";
 import { eternalSettings, setEternal } from "../settings";
@@ -107,11 +109,25 @@ export function watchCapture() {
   }).catch(() => {});
   void import("@tauri-apps/api/event").then(({ listen }) => listen<CaptureEvent>("core-capture", ({ payload }) => {
     applyCaptureEvent(payload);
-    // Game Bar heard the Xbox pad's Share too: say once, calmly, where its capture can be turned off.
+    // Game Bar heard the Xbox pad's Share too. Core 2.4.0: offered once, as a notice in Activities whose X sheet turns Game
+    // Bar's captures off (Settings › Controllers › Capture can turn them back on).
     if (payload.gameBarToo && !gameBarOffered && !eternalSettings().captureGameBarAsked) {
       gameBarOffered = true;
       void setEternal({ captureGameBarAsked: true });
-      window.setTimeout(() => toast(t("Game Bar heard that too. Settings › Controllers › Capture can turn its captures off."), "info"), TOAST_MS + 400);
+      window.setTimeout(() => notify(t("Game Bar heard that too, so there are two captures. X turns its captures off."), "info", "system", false,
+        { eventId: GAME_BAR_OFFER, detail: t("Game Bar's captures") }), TOAST_MS + 400);
     }
   }, { target: "main" })).catch(() => {});
 }
+
+// Core 2.4.0: the Game Bar notice's X option (src/eternal/activities/noticeRows.ts).
+const GAME_BAR_OFFER = "core-capture-gamebar-offer";
+addNoticeRows((notice) => notice.media?.eventId !== GAME_BAR_OFFER ? [] : [{
+  id: "gamebar-off", label: t("Turn off Game Bar's captures"), detail: t("One press, one capture. Settings › Controllers can undo it."),
+  run: () => void core("capture_game_bar_set", { on: false }).then(() => {
+    console.info("[core:pads] Game Bar's captures turned off from the Activities notice");
+    removeNotification(notice.id);
+    toast(t("Game Bar's captures are off. The capture button is Core's now."));
+    return import("./settingsRows").then(({ refreshCaptureStatus }) => refreshCaptureStatus());
+  }).catch((error) => toast(errorText(error), "warn")),
+}]);

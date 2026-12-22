@@ -1630,7 +1630,21 @@ namespace Aster.Setup {
     private sealed class Installer {
       internal string Name, Url, Sha256, File;
       internal Func<bool> Present;
+      /// <summary>Core 2.4.0: the part of a NuGet package (a zip) that is the installer to run, an MSI.</summary>
+      internal string PackagePart;
     }
+
+    // Core 2.4.0: Microsoft's GameInput, which Core's controller reader (SDL 3.4) uses for Xbox pads so their Share button
+    // reaches Core. Current Windows 11 has it; older builds get Microsoft's own redistributable from its NuGet package
+    // (Microsoft.GameInput, the MSI inside it, signed by Microsoft). Keep in step with "gameinput" in external-binaries.json.
+    private static readonly Installer GameInput = new Installer {
+      Name = "GameInput 4.1.327",
+      Url = "https://api.nuget.org/v3-flatcontainer/microsoft.gameinput/4.1.327/microsoft.gameinput.4.1.327.nupkg",
+      Sha256 = "356bce505e679284497f78b72c675ae69b766562651fc6b35e05dcc454eccc95",
+      File = "microsoft.gameinput.4.1.327.nupkg",
+      PackagePart = "/redist/GameInputRedist.msi",
+      Present = delegate { return ServiceExists("GameInputSvc"); }
+    };
 
     private static readonly Installer HidHide = new Installer {
       Name = "HidHide 1.5.230",
@@ -1669,22 +1683,42 @@ namespace Aster.Setup {
       uint result = 0;
       var wanted = new System.Collections.Generic.List<Installer> { HidHide };
       if (!(PreferVibeshine && VibeshinePresent())) wanted.Add(ViGEmBus);
+      wanted.Add(GameInput); // Core 2.4.0
       foreach (var driver in wanted) {
         if (driver.Present()) continue;
         if (step != null) step("StepDrivers");
         try {
           string file = Download(driver);
           if (file == null) continue;
-          var start = new ProcessStartInfo(file, "/exenoui /qn /norestart") { UseShellExecute = false, CreateNoWindow = true };
+          string package = null;
+          if (driver.PackagePart != null) { package = file; file = Unpack(package, driver.PackagePart); if (file == null) continue; }
+          var start = driver.PackagePart != null
+            ? new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"), "/i \"" + file + "\" /qn /norestart") { UseShellExecute = false, CreateNoWindow = true }
+            : new ProcessStartInfo(file, "/exenoui /qn /norestart") { UseShellExecute = false, CreateNoWindow = true };
           using (var process = Process.Start(start)) {
             if (!process.WaitForExit(10 * 60 * 1000)) continue;
             // 3010 and 1641: installed, and Windows wants a restart to finish.
             if (process.ExitCode == 3010 || process.ExitCode == 1641) result = 3010;
           }
           try { System.IO.File.Delete(file); } catch (Exception) { }
+          if (package != null) try { System.IO.File.Delete(package); } catch (Exception) { }
         } catch (Exception) { }
       }
       return result;
+    }
+
+    // Core 2.4.0: the MSI out of a downloaded (and already checked) NuGet package, which is an Open Packaging zip.
+    private static string Unpack(string package, string part) {
+      try {
+        using (var zip = System.IO.Packaging.Package.Open(package, FileMode.Open, FileAccess.Read)) {
+          var uri = System.IO.Packaging.PackUriHelper.CreatePartUri(new Uri(part, UriKind.Relative));
+          if (!zip.PartExists(uri)) return null;
+          string target = Path.Combine(Path.GetDirectoryName(package), Path.GetFileName(part));
+          using (var source = zip.GetPart(uri).GetStream(FileMode.Open, FileAccess.Read))
+          using (var output = System.IO.File.Create(target)) source.CopyTo(output);
+          return target;
+        }
+      } catch (Exception) { return null; }
     }
 
     // The maker's signed installer, only if its bytes match the pinned SHA-256.

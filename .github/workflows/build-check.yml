@@ -82,6 +82,24 @@ jobs:
           actual=$(sha256sum "$FFMPEG" | cut -d' ' -f1)
           [ "$actual" = "${{ steps.ffmpeg.outputs.oid }}" ] || { echo "::error::ffmpeg SHA-256 mismatch"; exit 1; }
 
+      # Core 2.4.0: SDL3.dll (the controller reader) is libsdl-org's own release build, pinned in external-binaries.json
+      # ("sdl3"). The committed DLL must be byte for byte the one in that release's zip, so the check downloads the zip,
+      # checks its size and SHA-256, and compares. A failure here means the DLL or the pin moved without the other.
+      - name: Verify SDL3.dll against libsdl-org's release
+        shell: bash
+        run: |
+          set -euo pipefail
+          pin() { python -c "import json,sys; print(json.load(open('src-tauri/external-binaries.json'))['sdl3'][sys.argv[1]])" "$1"; }
+          url=$(pin url); sha=$(pin sha256); size=$(pin size); payload=$(pin payload_sha256); version=$(pin version)
+          mkdir -p .cache/sdl3 && cd .cache/sdl3
+          curl -fsSL --retry 3 -o sdl3.zip "$url"
+          [ "$(stat -c %s sdl3.zip)" = "$size" ] || { echo "::error::SDL $version zip size differs from the pin"; exit 1; }
+          [ "$(sha256sum sdl3.zip | cut -d' ' -f1)" = "$sha" ] || { echo "::error::SDL $version zip SHA-256 differs from the pin"; exit 1; }
+          python -c "import zipfile; zipfile.ZipFile('sdl3.zip').extract('SDL3.dll')"
+          [ "$(sha256sum SDL3.dll | cut -d' ' -f1)" = "$payload" ] || { echo "::error::SDL3.dll in the release differs from the pin"; exit 1; }
+          cmp SDL3.dll ../../src-tauri/resources/SDL3.dll || { echo "::error::src-tauri/resources/SDL3.dll is not SDL $version's release DLL"; exit 1; }
+          echo "SDL3.dll is libsdl-org's SDL $version release build"
+
       - name: Leave the patched Cemu out
         # tauri.conf.json bundles ../../work/package-resources/CemuReady-2.6: upstream's patched Cemu,
         # built on its maintainer's PC and not published. Without it Aster uses stock Cemu

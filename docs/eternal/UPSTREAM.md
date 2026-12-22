@@ -800,3 +800,18 @@ Added in 2.3.0 (pages and their controls, build/2.3-pages), each marked `Core 2.
 - `src/components/NewsReader.tsx`: in Core X opens `NewsOptions`, L2/R2 go to the article's top and end.
 - `src/views/Setup.tsx`: in Core a `SkipButton` on screen replaces the Skip hint (Y still skips).
 - `src-tauri/src/eternal/warp.rs` (Core's own) calls `app_close::grace`; no Aster Rust file changed.
+Added in 2.4.0 (controllers, build/2.4-pads), each marked `Core 2.4.0`:
+
+- `src-tauri/resources/SDL3.dll` and `SDL3-LICENSE.txt`: libsdl-org's SDL 3.4.16 release build (was upstream's 3.2.26),
+  pinned in `src-tauri/external-binaries.json` (`sdl3`) and checked against the release zip by build-check.yml. Upstream
+  merges that touch the DLL must keep ours. `src-tauri/src/setup_pad.rs`: the DLL's SHA-256 it checks.
+- `src-tauri/src/guide.rs`: `SDL_JOYSTICK_HIDAPI_STEAM` and `SDL_JOYSTICK_GAMEINPUT` hints and an SDL version line; Steam's
+  stand-in pad left closed beside a real Steam Controller; a `[core:pads]` line on every open and close (`LivePad.gone_line`);
+  a GameInput pad's XInput slot; a Steam Controller's MISC1 sent as bit 26 and kept out of `capture::pad`.
+- `src-tauri/src/guide_pad_state.rs`: a real Steam Controller's model `core-steam-controller`, `steam_controller()`, and
+  `xbox()` false for it; the 2015 controller's test expectation follows.
+- `src-tauri/src/devices.rs`: Wii Remotes left out of the list (Core's reader lists one row per remote); the Valve
+  controller listed when SDL has it open too; its name in the plain HID list.
+- `src-tauri/src/pad_battery.rs`: two comments.
+- `tsconfig.json`: `allowImportingTsExtensions` (a node-testable module can import another by its `.ts` name).
+- `src-tauri/setup/Setup.cs`: `Drivers` also adds Microsoft's GameInput (pinned NuGet package, its MSI) when Windows lacks it.
