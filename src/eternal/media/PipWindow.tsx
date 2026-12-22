@@ -14,9 +14,18 @@
 //   tried again with a copy back to the processor for those few seconds; a second look some 40 s in can only cut less.
 //   Every result goes to Core's log.
 // - The next episode of a series: a small card in the corner counts down and the video swaps to the next one in place.
+//
+// 2.2.0 (the 2.1.0 tour):
+// - Subtitles and audio tracks switch ("sub-next", "audio-next"); each report says what is set now, for the Player's
+//   buttons. Add-on subtitles Streaming had added come along and are added here, and Streaming's choice is kept.
+// - Sleep (T21Sleep): "sleep" fades the picture to black and the sound away, then pauses; "wake" lifts the black and
+//   leaves it paused.
+// - The Next card can say the next episode couldn't start.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { t } from "../../i18n";
+import { playbackLanguageName } from "../../cinemaPlayback";
 import type { PipSource } from "./pipPlayer";
+import { matchTrack, nextAudio, nextSubtitle, trackState, type PipTrack } from "./pipTracks";
 import { agreed, cropFromDetect, cropFromVideo, mpvCrop, NO_CROP, sameCrop, shapeOf, type Crop } from "./pipShape";
 import "./media.css";
 
@@ -44,9 +53,23 @@ function clock(seconds: number) {
 
 const CORNER_WORDS: Record<string, string> = { "top-left": "Top left", "top-right": "Top right", "bottom-left": "Bottom left", "bottom-right": "Bottom right" };
 
-type NextCard = { show: boolean; title: string; code: string; left: number; starting: boolean };
-type Command = { cmd: string; by?: number; level?: number; on?: boolean; accent?: string; button?: string; corner?: string; source?: PipSource }
-  & Partial<NextCard>;
+type NextCard = { show: boolean; title: string; code: string; left: number; starting: boolean; failed?: boolean };
+type Command = { cmd: string; by?: number; level?: number; on?: boolean; accent?: string; button?: string; corner?: string; source?: PipSource;
+  ms?: number } & Partial<NextCard>;
+
+const nameOf = (lang: string) => { try { return playbackLanguageName(lang); } catch { return lang; } };
+const sameLanguage = (a: string, b: string) => a.toLowerCase() === b.toLowerCase() || nameOf(a).toLowerCase() === nameOf(b).toLowerCase();
+
+/** 2.2.0: a web video's own tracks, as pipTracks.ts reads them. */
+function htmlTrackList(player: HTMLVideoElement): PipTrack[] {
+  const subs: PipTrack[] = [...player.textTracks].map((track, index) => ({ id: index, type: "sub", lang: track.language || undefined,
+    title: track.label || undefined, selected: track.mode === "showing" })).filter((_, index) => /^(subtitles|captions)$/.test(player.textTracks[index].kind));
+  // Chromium lists audio tracks only behind a flag; when it doesn't, the button stays greyed out.
+  const list = (player as HTMLVideoElement & { audioTracks?: ArrayLike<{ id: string; language: string; label: string; enabled: boolean }> }).audioTracks;
+  const audio: PipTrack[] = list ? Array.from(list).map((track, index) => ({ id: index, type: "audio", lang: track.language || undefined,
+    title: track.label || undefined, selected: track.enabled })) : [];
+  return [...subs, ...audio];
+}
 
 export function PipWindow() {
   const [source, setSource] = useState<PipSource | null>(null);
@@ -61,6 +84,8 @@ export function PipWindow() {
   const mpv = useRef<Mpv | null>(null);
   const ended = useRef(false);
   const timers = useRef<{ lit?: number; corner?: number }>({});
+  /** 2.2.0: the sleep's black over the picture (sleep.tsx), and its fade time. */
+  const [dark, setDark] = useState<{ on: boolean; ms: number }>({ on: false, ms: 0 });
 
   // Ask Core for the video once listening.
   useEffect(() => {
@@ -95,6 +120,21 @@ export function PipWindow() {
       for (let tries = 0; alive && tries < 40 && !(dw && dh); tries++) { await sleep(250); dw = await number("dwidth"); dh = await number("dheight"); }
       if (!alive || !dw || !dh) return;
       await tellShape(shapeOf(dw, dh));
+      // 2.2.0: the add-on subtitles Streaming had, and the subtitle and audio track chosen there.
+      for (const sub of source.subtitles ?? []) {
+        await api.command("sub-add", [sub.url, "auto", sub.title || sub.lang || "", sub.lang || ""]).catch(() => {});
+      }
+      if (source.wish && live()) {
+        const list = await api.getProperty<unknown>("track-list", "node").catch(() => null);
+        const tracks = Array.isArray(list) ? list as PipTrack[] : [];
+        const audio = matchTrack(tracks, "audio", source.wish.audio, sameLanguage);
+        if (audio) await api.setProperty("aid", String(audio.id)).catch(() => {});
+        if (source.wish.sub === null) await api.setProperty("sid", "no").catch(() => {});
+        else {
+          const sub = matchTrack(tracks, "sub", source.wish.sub, sameLanguage);
+          if (sub) await api.setProperty("sid", String(sub.id)).catch(() => {});
+        }
+      }
 
       // Bars baked into the film: cropdetect over a few seconds of picture, then the filter goes again. The filter reads
       // the decoded picture, which the graphics card keeps to itself unless it copies it back, so a look that finds
@@ -183,16 +223,34 @@ export function PipWindow() {
     })().catch(() => {});
   };
 
-  const read = async (): Promise<{ position: number; duration: number; playing: boolean; ended: boolean; volume: number }> => {
+  /** 2.2.0: the tracks now (mpv's track-list, or the web video's own). */
+  const tracksNow = async (): Promise<PipTrack[]> => {
+    const player = video.current;
+    if (player) return htmlTrackList(player);
+    const api = mpv.current;
+    if (!api) return [];
+    const list = await api.getProperty<unknown>("track-list", "node").catch(() => null);
+    return Array.isArray(list) ? list as PipTrack[] : [];
+  };
+  const wishOf = (tracks: PipTrack[]) => {
+    const sub = tracks.find((track) => track.type === "sub" && track.selected);
+    const audio = tracks.find((track) => track.type === "audio" && track.selected);
+    return { sub: sub ? { lang: sub.lang, title: sub.title } : tracks.some((track) => track.type === "sub") ? null : undefined,
+      audio: audio ? { lang: audio.lang, title: audio.title } : undefined };
+  };
+  const read = async (): Promise<{ position: number; duration: number; playing: boolean; ended: boolean; volume: number; url?: string;
+    tracks?: { subtitles?: string | null; audio?: string }; wish?: ReturnType<typeof wishOf> }> => {
+    const tracks = await tracksNow().catch((): PipTrack[] => []);
+    const extra = { url: source?.url, tracks: trackState(tracks, nameOf), wish: wishOf(tracks) };
     const player = video.current;
     if (player) return { position: player.currentTime, duration: player.duration || 0, playing: !player.paused, ended: player.ended,
-      volume: Math.round(player.volume * 100) };
+      volume: Math.round(player.volume * 100), ...extra };
     const api = mpv.current;
-    if (!api) return { ...status, ended: ended.current };
+    if (!api) return { ...status, ended: ended.current, ...extra };
     const text = async (name: string) => { try { return await api.getProperty<string | null>(name, "string"); } catch { return null; } };
     const [position, duration, pause, eof, volume] = await Promise.all([text("time-pos"), text("duration"), text("pause"), text("eof-reached"), text("volume")]);
     return { position: Number(position) || status.position, duration: Number(duration) || status.duration, playing: pause !== "yes", ended: eof === "yes",
-      volume: volume == null ? status.volume : Math.round(Number(volume) || 0) };
+      volume: volume == null ? status.volume : Math.round(Number(volume) || 0), ...extra };
   };
 
   // Every half second, where it got to (a quarter second in the big view, for its seek bar).
@@ -242,14 +300,50 @@ export function PipWindow() {
           timers.current.corner = window.setTimeout(() => { setCornerNote(null); setLit(null); }, 1600);
         } else if (payload.cmd === "next") {
           if (payload.accent) setAccent(payload.accent);
-          setNext(payload.show ? { show: true, title: payload.title ?? "", code: payload.code ?? "", left: payload.left ?? 0, starting: !!payload.starting } : null);
+          setNext(payload.show ? { show: true, title: payload.title ?? "", code: payload.code ?? "", left: payload.left ?? 0, starting: !!payload.starting,
+            failed: !!payload.failed } : null);
         } else if (payload.cmd === "swap" && payload.source) {
           // 2.1.0: the next episode, in the same window.
           ended.current = false;
           looked.current = false;
           setCrop(NO_CROP);
           setNext(null);
+          // 2.2.0: no report of the last episode's place counts for the new one.
+          setStatus((now) => ({ ...now, position: payload.source?.at ?? 0, duration: 0, playing: true }));
           setSource(payload.source);
+        } else if (payload.cmd === "sub-next" || payload.cmd === "audio-next") {
+          // 2.2.0: the Player's Subtitles and Audio buttons.
+          const tracks = await tracksNow().catch((): PipTrack[] => []);
+          const to = payload.cmd === "sub-next" ? nextSubtitle(tracks) : nextAudio(tracks);
+          if (to === undefined) return;
+          if (api) await api.setProperty(payload.cmd === "sub-next" ? "sid" : "aid", String(to)).catch(() => {});
+          else if (player && payload.cmd === "sub-next") {
+            [...player.textTracks].forEach((track, index) => { track.mode = index === to ? "showing" : "disabled"; });
+          } else if (player) {
+            const list = (player as HTMLVideoElement & { audioTracks?: ArrayLike<{ enabled: boolean }> }).audioTracks;
+            if (list) Array.from(list).forEach((track, index) => { track.enabled = index === to; });
+          }
+          const now = await read().catch(() => null);
+          if (now) await emitTo("main", "core-pip-report", now);
+        } else if (payload.cmd === "sleep") {
+          // 2.2.0 (T21Sleep): the picture fades to black and the sound away, then it pauses.
+          const ms = Math.max(0, Math.min(4000, payload.ms ?? 0));
+          setDark({ on: true, ms });
+          const steps = ms ? 12 : 0;
+          const from = player ? player.volume : Number(await api?.getProperty<string | null>("volume", "string").catch(() => null)) || 100;
+          for (let step = 1; step <= steps; step++) {
+            await sleep(ms / steps);
+            const level = from * (1 - step / steps);
+            if (player) player.volume = level;
+            else if (api) await api.setProperty("volume", Math.round(level)).catch(() => {});
+          }
+          if (player) { player.pause(); player.volume = from; }
+          if (api) { await api.setProperty("pause", true).catch(() => {}); await api.setProperty("volume", Math.round(from)).catch(() => {}); }
+          setStatus((now) => ({ ...now, playing: false }));
+          const now = await read().catch(() => null);
+          if (now) await emitTo("main", "core-pip-report", now);
+        } else if (payload.cmd === "wake") {
+          setDark({ on: false, ms: 0 });
         } else if (payload.cmd === "stop") {
           const final = await read().catch(() => ({ ...status, ended: false }));
           if (player) player.pause();
@@ -278,7 +372,10 @@ export function PipWindow() {
         void tellShape(shapeOf(element.videoWidth, element.videoHeight));
       }}
       onPlaying={(event) => lookForBars(event.currentTarget)}
-      onEnded={() => { ended.current = true; }} />}
+      onEnded={() => { ended.current = true; }}>
+      {(source.subtitles ?? []).map((sub, index) => <track key={sub.url} kind="subtitles" src={sub.url} srcLang={sub.lang} label={sub.title || sub.lang}
+        default={!!source.wish?.sub && index === (source.subtitles ?? []).findIndex((item) => item.lang === source.wish?.sub?.lang)} />)}
+    </video>}
     {big && <div className="core-pip-big" role="group" aria-label={t("Video controls")}>
       <div className="core-pip-big-hint">{t("View + Menu or B: back to its corner")}</div>
       <div className="core-pip-big-shade" aria-hidden="true" />
@@ -320,8 +417,9 @@ export function PipWindow() {
     {next?.show && <div className="core-pip-next" role="status" aria-live="polite">
       <span className="core-pip-next-label">{t("Next episode")}</span>
       <strong className="core-pip-next-title">{next.code ? <span>{next.code}</span> : null}{next.title}</strong>
-      <span className="core-pip-next-line">{next.starting ? t("Finding a way to watch it…") : t("Playing in {n} s", { n: next.left })}</span>
-      <span className="core-pip-next-bar" aria-hidden="true"><span style={{ transform: `scaleX(${next.starting ? 1 : (10 - next.left) / 10})` }} /></span>
+      <span className="core-pip-next-line">{next.failed ? t("Couldn't start the next episode.") : next.starting ? t("Finding a way to watch it…") : t("Playing in {n} s", { n: next.left })}</span>
+      {!next.failed && <span className="core-pip-next-bar" aria-hidden="true"><span style={{ transform: `scaleX(${next.starting ? 1 : (10 - next.left) / 10})` }} /></span>}
     </div>}
+    <div className="core-pip-dark" aria-hidden="true" style={{ opacity: dark.on ? 1 : 0, transition: `opacity ${dark.on ? dark.ms : 0}ms ease` }} />
   </div>;
 }

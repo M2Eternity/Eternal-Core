@@ -656,3 +656,12 @@ Added in 2.2.0 (Core's tests in every build check), each marked `Core`:
 - `src/spotifyLibraryReading.test.mjs`: the Music widget's read-ahead rule as the code has it now (upstream's test fails).
 - `package.json`: `npm test` (node's test runner over `src/**/*.test.mjs` and `.test.ts`); build-check.yml runs it and
   `cargo test`. A merge from upstream that adds a test file needs nothing more: the glob picks it up.
+Added in 2.2.0 (picture in picture, sleep and the interface soundtrack, build/2.2-media), each marked `Core 2.2.0`:
+
+- `src/components/InterfaceMusic.tsx`: `useVideoInPip()` (src/eternal/music/queueHold.ts) joins `play` and the `holds`
+  log list as `pip-video`, so the interface soundtrack stays quiet while a video is in picture in picture.
+- `src/views/StreamingTab.tsx`: `record` in the `useNextEpisodePlayback(...)` host (an episode played in picture in
+  picture counts for Continue watching; picture in picture keeps its own copy of the series, src/eternal/media/pipSeries.ts).
+- `src/eternal/media/pipPlayer.ts` (ours): `setPipStage` takes a third kind, "sleep"; `pip_dock` / `pip_place` carry
+  `warp` (Warp's middle holds the video, so Rust's keep-on-top never gives in during a launch). Since 2.2.0 pip.rs's
+  keep-on-top follows Windows' own reports (SetWinEventHook) rather than looking every 150 ms.

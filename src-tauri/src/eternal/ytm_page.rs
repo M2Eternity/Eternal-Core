@@ -38,7 +38,7 @@ fn on_service(window: &WebviewWindow) -> bool {
 
 /// The page, made when first needed and kept while Core runs. Waits up to 25 s for YouTube Music to start in it.
 fn page(app: &AppHandle) -> Option<WebviewWindow> {
-    app.get_webview_window("main")?;
+    crate::eternal::window_lookup::main_window(app)?;
     let _one = BUILDING.lock().ok()?;
     let window = match app.get_webview_window(LABEL) {
         Some(window) => {

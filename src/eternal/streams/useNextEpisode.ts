@@ -17,7 +17,8 @@ import { getStreams, getSubtitles, type Manifest, type Meta, type Stream, type S
 import { useEternal } from "../settings";
 import type { UpNext } from "./NextEpisodeCard";
 import { bingeGroupOf, episodeCode, isReleased, nextCandidates, START_GRACE_MS, TORRENT_GRACE_MS } from "./nextUp";
-import { nextEpisodeGaveUp, nextEpisodeStarted, publishPipUpNext } from "./pipNext";
+import { nextEpisodeGaveUp, nextEpisodeStarted, publishPipUpNext, type PipSeries } from "./pipNext";
+import { episodeOrder } from "../media/pipEpisodes";
 import { useSourceRanker } from "./sourcePrefs";
 
 type Addon = { url: string; manifest: Manifest };
@@ -41,6 +42,8 @@ export type NextHost = {
   pick: (stream: Stream, next: NextPick) => void;
   /** Nothing started: open that episode's own Ways to watch. */
   giveUp: (video: Video) => void;
+  /** 2.2.0: where an episode played in picture in picture got to, for Continue watching. */
+  record?: (video: Video, position: number, duration: number) => void;
 };
 
 type Fetched = { streams: Stream[]; subtitles: Subtitle[] };
@@ -192,7 +195,16 @@ export function useNextEpisodePlayback(host: NextHost) {
   useEffect(() => {
     if (!upNext || !next) { publishPipUpNext(undefined); return; }
     publishPipUpNext({ show, title: upNext.title, code: upNext.code, auto: upNext.auto,
-      prepare: () => api$.prepare(next), play: () => api$.playNext(next) });
+      prepare: () => api$.prepare(next), play: () => api$.playNext(next),
+      // 2.2.0: picture in picture's own copy, so the next episode needs no Streaming player.
+      series: (): PipSeries | undefined => {
+        const h = hostRef.current;
+        if (!h.meta || h.meta.type !== "series") return undefined;
+        const list = episodeOrder(h.meta.videos);
+        const at = list.findIndex((video) => video.id === next.id);
+        return { addons: [...h.addons], meta: h.meta, playing: at > 0 ? list[at - 1] : undefined, next, lastPick: lastPick.current,
+          playable: h.playable, rank: rankerRef.current, locale: language(), record: h.record };
+      } });
   }, [upNext?.title, upNext?.code, upNext?.auto, next, show, api$]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => publishPipUpNext(undefined), []);
   return { ...api$, upNext, canPlayNext: !!upNext };
