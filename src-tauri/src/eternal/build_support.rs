@@ -68,6 +68,7 @@ tauri_build::try_build(
                 "bluetooth_state", "bluetooth_set",
                 "ha_ask", "ha_assistants", "power_guard_allow",
                 "shortcuts_in_games", "shortcut_mute",
+                "steam_app_types",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

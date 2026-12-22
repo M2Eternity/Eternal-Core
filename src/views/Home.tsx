@@ -28,7 +28,7 @@ import { warmLibraryCovers } from "./Library";
 import { useLayoutChanges } from "../layoutChanges";
 import { installLabel, lastPlayed, playedTime } from "../util";
 import { HltbStat, useEternalHome } from "../eternal/home";
-import { HomeSuspendedTag, resumeFromHome, useSuspendedAt, useSuspendedIds } from "../eternal/home/suspended"; // Core 2.2.0
+import { HomeSuspendedTag, useSuspendedAt, useSuspendedIds } from "../eternal/home/suspended"; // Core 2.2.0
 import { corePicksDown } from "../eternal/motion/canon"; // Core
 
 
@@ -351,7 +351,7 @@ export function Home({ active }: { active: boolean }) {
           return corePicksDown() || "edge"; // Core: Holiday picks (src/eternal/motion/canon.tsx)
         case "a":
           if (!game) return openLibrary();
-          if (suspendedIds.has(game.id)) return resumeFromHome(game.id); // Core 2.2.0: A resumes a suspended game
+          // Core 2.3.0 (2.2.0 tour): a suspended game opens its page too (moon, "Suspended · 12 min ago", A Resume).
           return openFromHero(game);
         default:
           return false;
@@ -371,7 +371,7 @@ export function Home({ active }: { active: boolean }) {
           ? closing
             ? [["home", "Control Center"]]
             : [["a", armed ? "Confirm" : "Close game"], ["home", "Control Center"]]
-        : [["a", suspendedIds.has(game.id) ? "Resume" : "Open"], ["x", "Game options"], ["y", "Search"], ["home", "Control Center"]],
+        : [["a", "Open"], ["x", "Game options"], ["y", "Search"], ["home", "Control Center"]],
     Layer.view,
     active,
   );

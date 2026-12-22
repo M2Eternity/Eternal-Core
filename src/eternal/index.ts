@@ -100,3 +100,7 @@ watchResume();
 // Core 2.2.0: a Steam Controller in Steam's Desktop layout (keys and mouse) counts as the controller (devices/steamKeys.ts).
 import { watchSteamKeys } from "./devices/steamKeys";
 watchSteamKeys();
+// Core 2.3.0: Steam's own type for each Steam app (Tool, Application, …), so tools stay out of Quick Resume (steamTypes.ts).
+import { watchSteamTypes } from "./steamTypes";
+watchSteamTypes((listener) => useStore.subscribe((state, previous) => { if (state.games !== previous.games) listener(state.games); }),
+  useStore.getState().games, () => useStore.setState((state) => ({ games: [...state.games] })));

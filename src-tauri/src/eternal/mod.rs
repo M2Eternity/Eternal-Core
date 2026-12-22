@@ -106,6 +106,7 @@ pub mod power_guard; // Core 2.2.0: a warning before a restart or shutdown with 
 pub mod shortcuts; // Core 2.3.0: View + a button over a game (the controls map's shortcuts)
 pub mod steam_remote; // Core 2.3.0: Steam downloads through Steam's Remote Downloads (Scarlett's way)
 pub mod steam_web_read; // Core 2.3.0: two fixed Steam web pages read with Core's Steam sign-in
+pub mod steam_types; // Core 2.3.0: Steam's own type per app (Game, Tool, Application) so tools stay out of Quick Resume
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1086,7 +1087,8 @@ pub fn init() -> TauriPlugin<Wry> {
             steam_install_open,
             bluetooth::bluetooth_state, bluetooth::bluetooth_set,
             ha_ask, ha_assistants, power_guard_allow,
-            shortcuts_in_games, shortcut_mute])
+            shortcuts_in_games, shortcut_mute,
+            steam_types::steam_app_types])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
