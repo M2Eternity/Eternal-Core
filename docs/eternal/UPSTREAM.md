@@ -716,3 +716,9 @@ Added in 2.2.0 (Jarvis at home, and a warning before a restart with a suspended 
   suspended and tells Rust the shutdown is Core's own; `coreWarned` skips the question when it was already asked.
 - `src/components/ShellPowerConfirmation.tsx` (new hotspot): `usePowerWarning(action)` gives the dialog Core's words
   (the suspended game named, "Restart anyway" / "Go back") while a game is suspended, and passes `coreWarned` on.
+Added in 2.3.0 (Steam downloads and DLC, build/2.3-dl), each marked `Core 2.3.0`:
+
+- `src-tauri/src/steam_install.rs`: `live_transfer` asks `crate::eternal::steam_remote::live(appid)` first (Steam's Remote
+  Downloads figures for a download Core started that way), then Steam's Downloads page as before (one line).
+- `src/util.ts`: `steamHoldLabel(p.id)` for a paused Steam row in `installLabel` (why Steam holds it), beside
+  `steamPhaseLabel` (src/eternal/devices/steamPhase.ts).

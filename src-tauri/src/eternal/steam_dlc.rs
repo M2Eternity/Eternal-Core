@@ -200,50 +200,150 @@ fn is_pass(name: &str) -> bool {
     name.split(|c: char| !c.is_alphanumeric()).any(|word| word == "pass")
 }
 
+/// Core 2.3.0: one DLC the player owns, and where Core learned it: Steam's own list (its switch works there), the
+/// game's install record (its content is installed), or the store's list of what the account owns.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Mine { pub id: u32, pub name: String, pub enabled: bool, pub steam: bool }
+
+/// Core 2.3.0: the edition an owned package carries, from its name ("… Ultimate Edition"), best first. None: standard.
+pub(crate) fn edition_word(name: &str) -> Option<&'static str> {
+    let name = name.to_lowercase();
+    ["ultimate", "definitive", "complete", "gold", "deluxe", "premium", "collector"].into_iter().find(|word| name.contains(word))
+}
+
+/// Core 2.3.0: an edition that carries the season pass and the costumes (the top ones). A Deluxe edition's content
+/// varies too much to guess.
+fn top_edition(word: &str) -> bool { matches!(word, "ultimate" | "definitive" | "complete" | "gold") }
+
+/// Core 2.3.0: a store row that is a costume, outfit or skin pack (what a top edition usually carries).
+fn is_cosmetic(name: &str) -> bool {
+    let name = name.to_lowercase();
+    ["costume", "outfit", "skin"].iter().any(|word| name.contains(word))
+}
+
+/// Core 2.3.0: whether an upgrade row still means something for the edition owned: "Deluxe – Ultimate Edition
+/// Upgrade" stays for a Deluxe owner, "Standard – Ultimate Edition Upgrade" goes, and every upgrade to the edition
+/// owned goes.
+fn upgrade_applies(name: &str, owned: &str) -> bool {
+    let lower = name.to_lowercase();
+    let parts: Vec<&str> = lower.split(['–', '—', '-']).map(str::trim).filter(|part| !part.is_empty()).collect();
+    let target = parts.iter().rev().find(|part| part.contains("upgrade")).copied().unwrap_or(lower.as_str());
+    if edition_word(target) == Some(owned) || target.contains(owned) { return false; }
+    let source = parts.iter().take_while(|part| !part.contains("upgrade")).last().copied();
+    match source {
+        Some(source) if source.contains("standard") || source.contains("base") => false,
+        Some(source) => edition_word(source).is_none_or(|word| word == owned),
+        None => true,
+    }
+}
+
 /// Core 2.2.0: the rows as the page shows them. Owned DLC is kept even when the store has no name for it; content
 /// Steam lists as owned that the store doesn't sell (an edition's own ids) marks the edition: then the store's pass
 /// reads "Included with your edition" and upgrade rows go. An upgrade the player owns goes too.
-fn rows(store_ids: &[u32], owned: &[(u32, String, bool)], items: &[(u32, String, Option<String>)]) -> Vec<Dlc> {
-    let mut ids: Vec<u32> = owned.iter().map(|(id, ..)| *id).collect();
+/// Core 2.3.0 (2.2.0 tour: still "Not owned" for his Ultimate Edition): `edition` is the edition package the account
+/// owns, when Core knows it (the store's list of owned packages). A top edition marks the store's pass and costume rows
+/// as included; upgrades to it, or from another edition, go.
+fn rows(store_ids: &[u32], owned: &[Mine], items: &[(u32, String, Option<String>)], edition: Option<&str>) -> Vec<Dlc> {
+    let mut ids: Vec<u32> = owned.iter().map(|mine| mine.id).collect();
     for id in store_ids { if !ids.contains(id) { ids.push(*id); } }
-    let edition = owned.iter().any(|(id, ..)| !store_ids.contains(id));
-    let owns_upgrade = owned.iter().any(|(id, name, _)| {
-        is_upgrade(name) || items.iter().any(|(item, item_name, _)| item == id && is_upgrade(item_name))
+    let hidden_ids = owned.iter().any(|mine| !store_ids.contains(&mine.id));
+    let owns_upgrade = owned.iter().any(|mine| {
+        is_upgrade(&mine.name) || items.iter().any(|(item, item_name, _)| *item == mine.id && is_upgrade(item_name))
     });
+    let carries = |name: &str| (hidden_ids && is_pass(name)) || edition.is_some_and(|word| top_edition(word) && (is_pass(name) || is_cosmetic(name)));
     let mut dlc: Vec<Dlc> = ids.iter().filter_map(|id| {
         let from_store = items.iter().find(|(item, ..)| item == id);
-        let mine = owned.iter().find(|(item, ..)| item == id);
+        let mine = owned.iter().find(|mine| mine.id == *id);
         let name = from_store.map(|(_, name, _)| name.clone()).filter(|name| !name.is_empty())
-            .or_else(|| mine.map(|(_, name, _)| name.trim().to_owned()).filter(|name| !name.is_empty())).unwrap_or_default();
+            .or_else(|| mine.map(|mine| mine.name.trim().to_owned()).filter(|name| !name.is_empty())).unwrap_or_default();
         // A row with no name is kept only when it's the player's own (the page names it "Included content").
         if name.is_empty() && mine.is_none() { return None; }
-        if is_upgrade(&name) && (mine.is_some() || edition || owns_upgrade) { return None; }
-        let included = (mine.is_some() && !store_ids.contains(id)) || (mine.is_none() && edition && is_pass(&name));
+        if is_upgrade(&name) && (mine.is_some() || hidden_ids || owns_upgrade || edition.is_some_and(|word| !upgrade_applies(&name, word))) { return None; }
+        let included = (mine.is_some() && !store_ids.contains(id)) || (mine.is_none() && carries(&name));
         Some(Dlc { appid: *id, name, price: from_store.and_then(|(_, _, price)| price.clone()), art: art(*id),
-            owned: mine.is_some() || included, enabled: mine.is_some_and(|(_, _, on)| *on), included, switchable: mine.is_some() })
+            owned: mine.is_some() || included, enabled: mine.is_some_and(|mine| mine.enabled), included,
+            switchable: mine.is_some_and(|mine| mine.steam) })
     }).collect();
     // Owned first, then the store's order (cheapest first is the Buy sheet's job).
     dlc.sort_by_key(|dlc| !dlc.owned);
     dlc
 }
 
+/// Core 2.3.0: the DLC whose content the game's install record lists (`InstalledDepots` entries carry `dlcappid`).
+pub(crate) fn installed_dlc(record: &str) -> Vec<u32> {
+    let document = crate::vdf::parse(record.trim_start_matches('\u{feff}'));
+    let mut out: Vec<u32> = document.path(&["AppState", "InstalledDepots"]).map(|depots| depots.entries()).unwrap_or_default().iter()
+        .filter_map(|(_, depot)| depot.str("dlcappid")?.parse::<u32>().ok()).filter(|id| *id > 0).collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// Core 2.3.0: the packages the store sells for the game (appdetails' purchase options): id and Steam's words for it.
+pub(crate) fn store_packages_of(answer: &Value, appid: u32) -> Vec<(u32, String)> {
+    let mut out: Vec<(u32, String)> = Vec::new();
+    for group in answer.pointer(&format!("/{appid}/data/package_groups")).and_then(Value::as_array).into_iter().flatten() {
+        for sub in group["subs"].as_array().into_iter().flatten() {
+            let Some(id) = sub["packageid"].as_u64().or_else(|| sub["packageid"].as_str().and_then(|n| n.parse().ok())).and_then(|n| u32::try_from(n).ok()) else { continue };
+            if !out.iter().any(|(known, _)| *known == id) { out.push((id, sub["option_text"].as_str().unwrap_or_default().to_owned())); }
+        }
+    }
+    out
+}
+
+/// Core 2.3.0: the store's list of what the account owns (dynamicstore/userdata): app ids and package ids. None when
+/// it came back empty (signed out) or unreadable.
+pub(crate) fn owned_ids(body: &str) -> Option<(Vec<u32>, Vec<u32>)> {
+    let value: Value = serde_json::from_str(body).ok()?;
+    let ids = |key: &str| value[key].as_array().into_iter().flatten().filter_map(Value::as_u64).filter_map(|id| u32::try_from(id).ok()).collect::<Vec<_>>();
+    let (apps, packages) = (ids("rgOwnedApps"), ids("rgOwnedPackages"));
+    (!apps.is_empty() || !packages.is_empty()).then_some((apps, packages))
+}
+
+/// Core 2.3.0: the best edition among the game's packages the account owns, with the package.
+pub(crate) fn owned_edition(packages: &[(u32, String)], owned: &[u32]) -> Option<(u32, &'static str)> {
+    const ORDER: [&str; 7] = ["ultimate", "definitive", "complete", "gold", "deluxe", "premium", "collector"];
+    packages.iter().filter(|(id, _)| owned.contains(id)).filter_map(|(id, name)| Some((*id, edition_word(name)?)))
+        .min_by_key(|(_, word)| ORDER.iter().position(|known| known == word).unwrap_or(ORDER.len()))
+}
+
+/// Core 2.3.0: the packages the store sells for the game, read on the DLC page only.
+async fn store_packages(appid: u32, country: &str) -> Vec<(u32, String)> {
+    let Some(answer) = crate::art::get_json(crate::art::client().get("https://store.steampowered.com/api/appdetails")
+        .query(&[("appids", appid.to_string()), ("cc", country.to_owned()), ("l", "english".into())])).await else { return Vec::new() };
+    store_packages_of(&answer, appid)
+}
+
+/// Core 2.3.0: what the account owns, read with Core's Steam sign-in (only when signed in there).
+#[cfg(windows)]
+async fn account_owns(app: &tauri::AppHandle) -> Option<(Vec<u32>, Vec<u32>)> {
+    super::steam_remote::account(app)?;
+    owned_ids(&super::steam_web_read::read(app, super::steam_web_read::Page::OwnedIds).await.ok()?)
+}
+
+#[cfg(not(windows))]
+async fn account_owns(_app: &tauri::AppHandle) -> Option<(Vec<u32>, Vec<u32>)> { None }
+
 /// Every DLC of the game: owned ones first (with Steam's switch), then the rest with their price.
-pub async fn list(appid: u32, country: &str) -> Result<DlcList, String> {
+/// Core 2.3.0: ownership from three places (Steam's own list, the game's install record, the store's list of what the
+/// account owns) and the edition package owned, all in the log line, so his Ultimate Edition reads as owned even when
+/// Steam's own list is empty.
+pub async fn list(app: &tauri::AppHandle, appid: u32, country: &str) -> Result<DlcList, String> {
     let country: String = country.chars().filter(char::is_ascii_alphabetic).take(2).collect::<String>().to_uppercase();
     let country = if country.len() == 2 { country } else { "US".into() };
     let store_ids = store_dlc_ids(appid).await.unwrap_or_default();
-    let (steam, can_switch, owned): (&'static str, bool, Vec<(u32, String, bool)>) = match ask_steam(&details_expression(appid), Duration::from_secs(14)).await {
+    let (steam, can_switch, mut owned): (&'static str, bool, Vec<Mine>) = match ask_steam(&details_expression(appid), Duration::from_secs(14)).await {
         Err(state) => (state, false, Vec::new()),
         Ok(Some(answer)) if answer["state"] == "ok" => {
-            let owned: Vec<(u32, String, bool)> = answer["dlc"].as_array().into_iter().flatten().filter_map(|entry| {
+            let owned: Vec<Mine> = answer["dlc"].as_array().into_iter().flatten().filter_map(|entry| {
                 let id = entry["appid"].as_u64().and_then(|id| u32::try_from(id).ok()).filter(|id| *id > 0)?;
-                Some((id, entry["name"].as_str().unwrap_or_default().to_owned(), entry["enabled"].as_bool() == Some(true)))
+                Some(Mine { id, name: entry["name"].as_str().unwrap_or_default().to_owned(), enabled: entry["enabled"].as_bool() == Some(true), steam: true })
             }).collect();
             let words = |key: &str| answer[key].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(",");
             // What Steam answered, so the DLC page can be checked against a real copy (ids and field names only).
             crate::log::info(&format!("[core] dlc list {appid}: steam ok after {} answer(s); {} owned [{}], store lists {} [{}]; fields [{}]; calls [{}]",
                 answer["answers"].as_u64().unwrap_or(0), owned.len(),
-                owned.iter().map(|(id, _, on)| format!("{id}{}", if *on { "" } else { " off" })).collect::<Vec<_>>().join(", "),
+                owned.iter().map(|mine| format!("{}{}", mine.id, if mine.enabled { "" } else { " off" })).collect::<Vec<_>>().join(", "),
                 store_ids.len(), store_ids.iter().map(u32::to_string).collect::<Vec<_>>().join(", "), words("fields"), words("calls")));
             ("ok", answer["canSwitch"].as_bool() == Some(true), owned)
         }
@@ -253,13 +353,36 @@ pub async fn list(appid: u32, country: &str) -> Result<DlcList, String> {
         }
     };
     if steam != "ok" { crate::log::info(&format!("[core] dlc list {appid}: steam {steam}; store lists {}", store_ids.len())); }
-    let mut ids: Vec<u32> = owned.iter().map(|(id, ..)| *id).collect();
+    // Core 2.3.0: the game's own install record, and the store's list of what the account owns.
+    let record = crate::library::steam::manifest_path(appid).and_then(|path| std::fs::read_to_string(path).ok());
+    let depots = record.as_deref().map(installed_dlc).unwrap_or_default();
+    let (owned_apps, owned_packages) = account_owns(app).await.unwrap_or_default();
+    let packages = if owned_packages.is_empty() { Vec::new() } else { store_packages(appid, &country).await };
+    let edition = owned_edition(&packages, &owned_packages);
+    for id in &depots {
+        match owned.iter_mut().find(|mine| mine.id == *id) {
+            Some(mine) if !mine.steam => mine.enabled = true,
+            Some(_) => {}
+            None => owned.push(Mine { id: *id, name: String::new(), enabled: true, steam: false }),
+        }
+    }
+    for id in store_ids.iter().filter(|id| owned_apps.contains(id)) {
+        if !owned.iter().any(|mine| mine.id == *id) { owned.push(Mine { id: *id, name: String::new(), enabled: depots.contains(id), steam: false }); }
+    }
+    let list = |ids: &mut dyn Iterator<Item = u32>| ids.map(|id| id.to_string()).collect::<Vec<_>>().join(", ");
+    crate::log::info(&format!("[core:steam-dl] dlc list {appid}: install record lists [{}]; account list {} (store's DLC owned: [{}]); edition packages [{}]; edition owned: {}",
+        list(&mut depots.iter().copied()),
+        if owned_apps.is_empty() && owned_packages.is_empty() { "unread" } else { "read" },
+        list(&mut store_ids.iter().copied().filter(|id| owned_apps.contains(id))),
+        packages.iter().map(|(id, name)| format!("{id} {}{}", edition_word(name).unwrap_or("standard"), if owned_packages.contains(id) { " owned" } else { "" })).collect::<Vec<_>>().join(", "),
+        edition.map(|(id, word)| format!("{word} ({id})")).unwrap_or_else(|| "none found".into())));
+    let mut ids: Vec<u32> = owned.iter().map(|mine| mine.id).collect();
     for id in &store_ids { if !ids.contains(id) { ids.push(*id); } }
     if ids.is_empty() {
         return Ok(DlcList { steam, can_switch, dlc: Vec::new() });
     }
     let items = store_items(&ids, &country).await;
-    Ok(DlcList { steam, can_switch, dlc: rows(&store_ids, &owned, &items) })
+    Ok(DlcList { steam, can_switch, dlc: rows(&store_ids, &owned, &items, edition.map(|(_, word)| word)) })
 }
 
 /// Turns an owned DLC on or off in Steam. "ok", "dialog" (Steam's small Properties dialog opened at DLC
@@ -318,8 +441,8 @@ mod tests {
         let items = [item(4848500, "Year 1 Characters and Stage Pass", Some("$29.99")), item(5185300, "Phoenix Cyclops", Some("$5.99")),
             item(5587340, "Costume Pack", Some("$4.99")), item(5030920, "Standard – Ultimate Edition Upgrade", Some("$39.99")),
             item(5030930, "Deluxe – Ultimate Edition Upgrade", Some("$19.99"))];
-        let owned = [(9000001, String::new(), true), (9000002, "Chromatic Colours".to_owned(), true)];
-        let rows = rows(&store, &owned, &items);
+        let owned = [mine(9000001, "", true), mine(9000002, "Chromatic Colours", true)];
+        let rows = rows(&store, &owned, &items, None);
         // Owned content stays, even without a name.
         assert!(rows.iter().any(|row| row.appid == 9000001 && row.owned && row.included && row.switchable));
         // The pass comes with the edition: owned, included, no switch.
@@ -336,11 +459,82 @@ mod tests {
     fn a_standard_owner_still_sees_the_upgrade() {
         let store = [4848500, 5030920];
         let items = [item(4848500, "Year 1 Characters and Stage Pass", Some("$29.99")), item(5030920, "Standard – Ultimate Edition Upgrade", Some("$39.99"))];
-        let rows = rows(&store, &[], &items);
+        let rows = rows(&store, &[], &items, None);
         assert_eq!(rows.len(), 2);
         assert!(rows.iter().all(|row| !row.owned && !row.included));
         // An owned upgrade goes.
-        let rows = super::rows(&store, &[(5030920, "Standard – Ultimate Edition Upgrade".to_owned(), true)], &items);
+        let rows = super::rows(&store, &[mine(5030920, "Standard – Ultimate Edition Upgrade", true)], &items, None);
         assert!(!rows.iter().any(|row| row.appid == 5030920));
+    }
+
+    fn mine(id: u32, name: &str, enabled: bool) -> Mine { Mine { id, name: name.to_owned(), enabled, steam: true } }
+
+    fn tokon() -> ([u32; 5], [(u32, String, Option<String>); 5]) {
+        ([4848500, 5185300, 5587340, 5030920, 5030930],
+         [item(4848500, "Year 1 Characters and Stage Pass", Some("$29.99")), item(5185300, "Phoenix Cyclops", Some("$5.99")),
+          item(5587340, "Costume Pack", Some("$4.99")), item(5030920, "Standard – Ultimate Edition Upgrade", Some("$39.99")),
+          item(5030930, "Deluxe – Ultimate Edition Upgrade", Some("$19.99"))])
+    }
+
+    #[test]
+    fn an_ultimate_edition_reads_as_owned_with_steams_own_list_empty() {
+        // 2.2.0 tour: Steam's list empty, every row "Not owned". Now the edition package the account owns decides.
+        let (store, items) = tokon();
+        let rows = rows(&store, &[], &items, Some("ultimate"));
+        let row = |id: u32| rows.iter().find(|row| row.appid == id);
+        let pass = row(4848500).unwrap();
+        assert!(pass.owned && pass.included && !pass.switchable);
+        let costume = row(5587340).unwrap();
+        assert!(costume.owned && costume.included);
+        // A character sold on its own is still for sale; both upgrades go.
+        assert!(!row(5185300).unwrap().owned);
+        assert!(row(5030920).is_none() && row(5030930).is_none());
+    }
+
+    #[test]
+    fn a_deluxe_owner_keeps_only_the_upgrade_from_deluxe() {
+        let (store, items) = tokon();
+        let rows = rows(&store, &[], &items, Some("deluxe"));
+        assert!(rows.iter().any(|row| row.appid == 5030930 && !row.owned));
+        assert!(!rows.iter().any(|row| row.appid == 5030920));
+        // A Deluxe edition's content varies: its pass isn't guessed as included.
+        assert!(rows.iter().any(|row| row.appid == 4848500 && !row.owned));
+    }
+
+    #[test]
+    fn owned_dlc_from_the_record_and_the_account_list() {
+        let (store, items) = tokon();
+        // Installed with the game (the record) and owned on the account (the store's list): owned, Steam's switch unknown.
+        let owned = [Mine { id: 5185300, name: String::new(), enabled: true, steam: false }];
+        let rows = rows(&store, &owned, &items, None);
+        let cyclops = rows.iter().find(|row| row.appid == 5185300).unwrap();
+        assert!(cyclops.owned && cyclops.enabled && !cyclops.included && !cyclops.switchable);
+        assert_eq!(cyclops.name, "Phoenix Cyclops");
+    }
+
+    #[test]
+    fn reads_the_install_records_dlc() {
+        let record = "\"AppState\"\n{\n\t\"appid\"\t\t\"3787240\"\n\t\"InstalledDepots\"\n\t{\n\t\t\"3787241\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"1\"\n\t\t}\n\t\t\"5587341\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"2\"\n\t\t\t\"dlcappid\"\t\t\"5587340\"\n\t\t}\n\t}\n}\n";
+        assert_eq!(installed_dlc(record), vec![5587340]);
+        assert_eq!(installed_dlc("nothing"), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn finds_the_edition_package_the_account_owns() {
+        let answer = serde_json::json!({ "3787240": { "data": { "package_groups": [{ "subs": [
+            { "packageid": 1537300, "option_text": "Marvel Tōkon - $59.99" },
+            { "packageid": 1537305, "option_text": "Marvel Tōkon Deluxe Edition - $79.99" },
+            { "packageid": 1537310, "option_text": "Marvel Tōkon Ultimate Edition - $99.99" }] }] } } });
+        let packages = store_packages_of(&answer, 3787240);
+        assert_eq!(packages.len(), 3);
+        assert_eq!(owned_edition(&packages, &[1537310, 1537305]), Some((1537310, "ultimate")));
+        assert_eq!(owned_edition(&packages, &[1537305]), Some((1537305, "deluxe")));
+        assert_eq!(owned_edition(&packages, &[1537300]), None);
+        assert_eq!(owned_ids("{\"rgOwnedApps\":[3787240,5587340],\"rgOwnedPackages\":[1537310]}"), Some((vec![3787240, 5587340], vec![1537310])));
+        // Signed out: the store answers empty lists, which say nothing.
+        assert_eq!(owned_ids("{\"rgOwnedApps\":[],\"rgOwnedPackages\":[]}"), None);
+        assert!(!upgrade_applies("Standard – Ultimate Edition Upgrade", "deluxe"));
+        assert!(upgrade_applies("Deluxe – Ultimate Edition Upgrade", "deluxe"));
+        assert!(!upgrade_applies("Deluxe – Ultimate Edition Upgrade", "ultimate"));
     }
 }
