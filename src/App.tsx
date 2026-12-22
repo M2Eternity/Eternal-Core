@@ -82,7 +82,7 @@ import { Settings } from "./views/Settings";
 import { Setup } from "./views/Setup";
 import { Steam } from "./views/Steam";
 import { CoreViews } from "./eternal/CoreViews"; // Core: Core's own tabs and pages
-import { CoreControls } from "./eternal/controls/CoreControls"; // Core 2.0.0: L3, R3, hold View, hold Y, L2/R2, Home twice
+import { CoreControls } from "./eternal/controls/CoreControls"; // Core 2.0.0: L3, R3, Y, hold Y, L2/R2, Home twice; 2.3.0: shortcuts
 import { coreSaverChosen } from "./eternal/motion/saver"; // Core
 import { coreMarksOn } from "./eternal/shell/marks"; // Core 2.2.0: View tap
 
@@ -1413,7 +1413,7 @@ export function App() {
     });
     if (section === "settings") openAsterSettings();
   };
-  // Core 2.0.0: hold L3 goes Home and hold View opens Settings from any screen, Orbit open or not (src/eternal/controls).
+  // Core 2.0.0: hold L3 goes Home from any screen, Orbit open or not; Settings for a shortcut (src/eternal/controls; 2.3.0: no hold View).
   const coreGoTo = (section: "home" | "settings") => {
     if (navigationOpen) return selectSection(section);
     if (!navigationAvailable || navigationClosing) return;
@@ -1453,7 +1453,7 @@ export function App() {
     if (action !== "view" || navigationOpen) return false;
     // Not over a text keyboard: the navigation took the pad and the keyboard stayed behind on the next screen.
     if (document.querySelector(".aster-inline-keyboard, .aster-text-prompt")) return "silent";
-    if (!repeat && !coreMarksOn()) openNavigation(); // Core 2.2.0: a View tap does nothing in Core (L3 is Orbit, hold View Settings)
+    if (!repeat && !coreMarksOn()) openNavigation(); // Core 2.2.0: a View tap does nothing in Core (L3 is Orbit; 2.3.0: View is the shortcut key)
     return "silent";
   }, Layer.update - 2, navigationAvailable && !shellGuide, undefined, undefined, true);
 

@@ -12,7 +12,7 @@ import { observeSectionLabels } from "./sectionLabelFade";
 import "./section-navigation.css";
 import { orbitStep } from "../eternal/shell/orbit";
 import { orbitZone } from "../eternal/tabs"; // Core: Orbit's three zones (1.4.0)
-import { useCoreMarks } from "../eternal/shell/marks";
+import { coreMarksOn, useCoreMarks } from "../eternal/shell/marks";
 import { GLIDE_MS, glidePill, glideScroll } from "../eternal/shell/orbitGlide"; // Core 2.2.0: Library's 300 ms glide
 
 type Sections = ReturnType<typeof tabsFor>;
@@ -249,7 +249,7 @@ export function SectionNavigation({ slot, tabs, current, onSelect, onClose, cont
   useInput((action, repeat) => {
     if (action === "l3" || action === "r3") return false; // Core: L3 again closes Orbit, R3 opens Activities (CoreControls)
     if (!present) return "silent";
-    if (action === "b" || action === "view") {
+    if (action === "b" || action === "view" && !coreMarksOn()) { // Core 2.3.0: View closes nothing in Core (B does)
       if (!repeat) onClose();
       return "silent";
     }
@@ -266,7 +266,7 @@ export function SectionNavigation({ slot, tabs, current, onSelect, onClose, cont
     }
     return "silent";
   }, priority);
-  useHints([["view", "Close"], ["a", "Select"]], priority);
+  useHints([[coreMarksOn() ? "b" : "view", "Close"], ["a", "Select"]], priority); // Core 2.3.0: B closes Orbit
 
   return <dialog className="section-navigation-dialog" ref={dialog} aria-label={t("Navigation menu")}
     onCancel={(event) => { event.preventDefault(); if (present) onClose(); }}>
