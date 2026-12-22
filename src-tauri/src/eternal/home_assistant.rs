@@ -200,10 +200,21 @@ pub const SECURITY: &str = "security";
 #[serde(rename_all = "camelCase")]
 pub struct Agent { pub id: String, pub name: String }
 
-/// One Assist pipeline and its conversation agent.
+/// One Assist pipeline and its conversation agent. `voice` (2.3.0) stays in Rust: what home speaks with.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct Pipeline { pub id: String, pub name: String, pub agent: Option<String> }
+pub struct Pipeline {
+    pub id: String,
+    pub name: String,
+    pub agent: Option<String>,
+    #[serde(skip)]
+    pub voice: Option<Voice>,
+}
+
+/// The text-to-speech an Assist pipeline speaks with: its engine (an entity like `tts.home_assistant_cloud`, or an
+/// older platform name like `cloud`), language and voice, as Home Assistant's pipeline settings hold them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Voice { pub engine: String, pub language: Option<String>, pub voice: Option<String> }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
@@ -230,6 +241,9 @@ fn read_agents(result: &Value) -> Vec<Agent> {
 fn read_pipelines(result: &Value) -> (Vec<Pipeline>, Option<String>) {
     let list: Vec<Pipeline> = result.get("pipelines").and_then(Value::as_array).map(|list| list.iter().filter_map(|pipeline| Some(Pipeline {
         id: short(pipeline.get("id"), 120)?, name: short(pipeline.get("name"), 80)?, agent: short(pipeline.get("conversation_engine"), 120),
+        voice: short(pipeline.get("tts_engine"), 120).filter(|engine| agent_ok(engine)).map(|engine| Voice {
+            engine, language: short(pipeline.get("tts_language"), 40), voice: short(pipeline.get("tts_voice"), 120),
+        }),
     })).take(40).collect()).unwrap_or_default();
     (list, short(result.get("preferred_pipeline"), 120))
 }
@@ -290,7 +304,8 @@ fn read_reply(body: &Value) -> Option<(String, Option<String>, bool)> {
 }
 
 /// Asks Jarvis at home: `words` as heard, `context` the short line about the screen (left out for Home Assistant's own
-/// assistant), `agent` the assistant to name. Short time limits: the frontend falls back to the TV's own answer.
+/// assistant), `agent` the assistant to name. Since 2.3.0 home gets 30 s (an AI agent with tool calls often needs more
+/// than 8); the frontend then falls back to the TV's own answer and says so.
 pub async fn ask(address: &str, words: &str, context: Option<&str>, agent: Option<&str>, conversation: Option<&str>) -> Result<Reply, String> {
     let words: String = words.chars().filter(|c| !c.is_control()).take(500).collect();
     let words = words.trim();
@@ -304,17 +319,131 @@ pub async fn ask(address: &str, words: &str, context: Option<&str>, agent: Optio
     body.insert("text".into(), text.into());
     if let Some(agent) = agent.filter(|id| agent_ok(id)) { body.insert("agent_id".into(), agent.into()); }
     if let Some(id) = conversation.filter(|id| agent_ok(id)) { body.insert("conversation_id".into(), id.into()); }
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(9)).connect_timeout(std::time::Duration::from_secs(3))
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(31)).connect_timeout(std::time::Duration::from_secs(4))
         .user_agent("Core (Jarvis)").build().unwrap_or_default();
     let started = std::time::Instant::now();
     let response = client.post(url).bearer_auth(token()?).json(&Value::Object(body)).send().await
-        .map_err(|_| "Home Assistant didn't answer".to_owned())?;
-    if !response.status().is_success() { return Err(refused(response.status())); }
+        .map_err(|error| {
+            let why = if error.is_timeout() { "no answer in 30 s" } else if error.is_connect() { "couldn't connect" } else { "the request failed" };
+            crate::log::warn(&format!("[core:jarvis] home didn't answer: {why} after {} ms", started.elapsed().as_millis()));
+            "Home Assistant didn't answer".to_owned()
+        })?;
+    if !response.status().is_success() {
+        crate::log::warn(&format!("[core:jarvis] home answered HTTP {}", response.status().as_u16()));
+        return Err(refused(response.status()));
+    }
     let answer: Value = response.json().await.map_err(|_| "Home Assistant's answer didn't read".to_owned())?;
     let (speech, conversation_id, failed) = read_reply(&answer).ok_or("Home Assistant's answer didn't read")?;
     let ms = started.elapsed().as_millis() as u64;
-    crate::log::info(&format!("[core] jarvis: home answered in {ms} ms{}", if failed { " (an error)" } else { "" }));
+    crate::log::info(&format!("[core:jarvis] home answered in {ms} ms{}", if failed { " (an error)" } else { "" }));
     Ok(Reply { speech, conversation_id, failed, ms })
+}
+
+// ——— Jarvis's voice (Core 2.3.0, the owner's answer 22 Dec: "your home's voice, through Home Assistant") ———
+//
+// Home's answer is spoken by Home Assistant's own text-to-speech, with the engine, language and voice of the Assist
+// pipeline that answers (the house's Jarvis voice), and played by Core. Without a voice at home Core shows the text
+// only; Windows' own voice is never used. The words, the audio's address (it holds a cache key) and the token are
+// never logged.
+
+/// What home said, as audio: its type ("audio/mpeg") and the bytes in base64, for the frontend to play.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Spoken { pub mime: String, pub audio: String, pub ms: u64 }
+
+/// Which pipeline's voice speaks for `agent`: a pipeline whose conversation agent it is (one named Jarvis first),
+/// else a pipeline named Jarvis, else the house's preferred one. Only pipelines with a text-to-speech engine count.
+pub fn pick_voice(pipelines: &[Pipeline], preferred: Option<&str>, agent: Option<&str>) -> Option<Voice> {
+    let named_jarvis = |pipeline: &Pipeline| fold(&pipeline.name).contains(" jarvis ");
+    let voiced: Vec<&Pipeline> = pipelines.iter().filter(|pipeline| pipeline.voice.is_some()).collect();
+    let agent = agent.filter(|id| !id.is_empty());
+    let mine: Vec<&Pipeline> = voiced.iter().copied().filter(|pipeline| agent.is_some() && pipeline.agent.as_deref() == agent).collect();
+    let chosen: Option<&Pipeline> = mine.iter().copied().find(|pipeline| named_jarvis(*pipeline))
+        .or_else(|| mine.first().copied())
+        .or_else(|| voiced.iter().copied().find(|pipeline| named_jarvis(*pipeline)))
+        .or_else(|| voiced.iter().copied().find(|pipeline| Some(pipeline.id.as_str()) == preferred));
+    chosen.and_then(|pipeline| pipeline.voice.clone())
+}
+
+/// The audio's path on Home Assistant from `tts_get_url`'s answer: only Home Assistant's own `/api/tts_proxy/`, so the
+/// request (with the token) never goes anywhere but the address the player typed.
+fn audio_path(answer: &Value) -> Option<String> {
+    let from_path = answer.get("path").and_then(Value::as_str).map(str::to_owned);
+    let from_url = answer.get("url").and_then(Value::as_str).and_then(|url| reqwest::Url::parse(url).ok()).map(|url| url.path().to_owned());
+    [from_path, from_url].into_iter().flatten()
+        .find(|path| path.starts_with("/api/tts_proxy/") && !path.contains("..") && path.len() <= 300
+            && path.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '.')))
+}
+
+static VOICE: Mutex<Option<(String, Option<Voice>, std::time::Instant)>> = Mutex::new(None);
+const VOICE_KEEP: std::time::Duration = std::time::Duration::from_secs(600);
+const AUDIO_MAX: usize = 8 * 1024 * 1024;
+
+/// Home's voice for `agent`: looked up over the WebSocket at most every ten minutes.
+async fn voice_for(address: &str, agent: &str) -> Result<Option<Voice>, String> {
+    if let Ok(cached) = VOICE.lock() {
+        if let Some((for_agent, voice, at)) = cached.as_ref() {
+            if for_agent == agent && at.elapsed() < VOICE_KEEP { return Ok(voice.clone()); }
+        }
+    }
+    let found = assistants(address).await?;
+    let voice = pick_voice(&found.pipelines, found.preferred.as_deref(), Some(agent));
+    match &voice {
+        Some(voice) => crate::log::info(&format!("[core:jarvis] home's voice: {} ({}{})", voice.engine,
+            voice.language.as_deref().unwrap_or("its own language"), if voice.voice.is_some() { ", a chosen voice" } else { "" })),
+        None => crate::log::info("[core:jarvis] home has no voice: no Assist pipeline has text-to-speech, so Jarvis answers in text"),
+    }
+    if let Ok(mut cached) = VOICE.lock() { *cached = Some((agent.to_owned(), voice.clone(), std::time::Instant::now())); }
+    Ok(voice)
+}
+
+/// Home says `text` out loud in its own voice: `tts_get_url` with the pipeline's engine, language and voice, then the
+/// audio from Home Assistant's `/api/tts_proxy/`. None when home has no voice (the frontend then shows text only).
+pub async fn speak(address: &str, text: &str, agent: Option<&str>) -> Result<Option<Spoken>, String> {
+    use base64::Engine as _;
+    let text: String = text.chars().filter(|c| !c.is_control() || *c == '\n').take(1200).collect();
+    let text = text.trim();
+    if text.is_empty() { return Ok(None); }
+    let url = base(address)?;
+    let agent = agent.filter(|id| agent_ok(id)).unwrap_or("");
+    let started = std::time::Instant::now();
+    let Some(voice) = voice_for(address, agent).await? else { return Ok(None) };
+    let mut body = serde_json::Map::new();
+    body.insert("engine_id".into(), voice.engine.clone().into());
+    body.insert("message".into(), text.into());
+    body.insert("cache".into(), true.into());
+    if let Some(language) = &voice.language { body.insert("language".into(), language.clone().into()); }
+    if let Some(name) = &voice.voice { body.insert("options".into(), json!({ "voice": name })); }
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).connect_timeout(std::time::Duration::from_secs(4))
+        .user_agent("Core (Jarvis)").build().unwrap_or_default();
+    crate::log::info(&format!("[core:jarvis] asking home to speak {} characters with {}", text.chars().count(), voice.engine));
+    let response = client.post(url.join("api/tts_get_url").map_err(|_| "That address doesn't look right")?).bearer_auth(token()?)
+        .json(&Value::Object(body)).send().await.map_err(|_| "Home's voice didn't answer".to_owned())?;
+    if !response.status().is_success() {
+        crate::log::warn(&format!("[core:jarvis] home's voice answered HTTP {}", response.status().as_u16()));
+        if let Ok(mut cached) = VOICE.lock() { *cached = None; } // its settings may have changed: look again next time
+        return Err(refused(response.status()));
+    }
+    let answer: Value = response.json().await.map_err(|_| "Home's voice didn't read".to_owned())?;
+    let path = audio_path(&answer).ok_or_else(|| {
+        crate::log::warn("[core:jarvis] home's voice gave no audio Core can fetch");
+        "Home's voice gave no audio".to_owned()
+    })?;
+    let audio = client.get(url.join(path.trim_start_matches('/')).map_err(|_| "That address doesn't look right")?).bearer_auth(token()?)
+        .send().await.map_err(|_| "Home's voice didn't answer".to_owned())?;
+    if !audio.status().is_success() {
+        crate::log::warn(&format!("[core:jarvis] home's audio answered HTTP {}", audio.status().as_u16()));
+        return Err(refused(audio.status()));
+    }
+    let mime = audio.headers().get(reqwest::header::CONTENT_TYPE).and_then(|value| value.to_str().ok())
+        .map(|value| value.split(';').next().unwrap_or("").trim().to_owned())
+        .filter(|value| value.starts_with("audio/") && value.len() <= 40)
+        .unwrap_or_else(|| if path.ends_with(".wav") { "audio/wav".into() } else if path.ends_with(".ogg") { "audio/ogg".into() } else { "audio/mpeg".into() });
+    let bytes = audio.bytes().await.map_err(|_| "Home's voice didn't read".to_owned())?;
+    if bytes.is_empty() || bytes.len() > AUDIO_MAX { return Err("Home's voice didn't read".into()); }
+    let ms = started.elapsed().as_millis() as u64;
+    crate::log::info(&format!("[core:jarvis] home's voice ready in {ms} ms ({} KB, {mime})", bytes.len() / 1024));
+    Ok(Some(Spoken { mime, audio: base64::engine::general_purpose::STANDARD.encode(&bytes), ms }))
 }
 
 /// The conversation agents and Assist pipelines Home Assistant has, over its WebSocket API (it has no REST list).
@@ -411,7 +540,8 @@ mod socket {
         }
         let _ = socket.close(None).await;
         if waiting == 2 { return Err("Home Assistant didn't list its assistants".into()); }
-        crate::log::info(&format!("[core] jarvis: home has {} assistants, {} pipelines", found.agents.len(), found.pipelines.len()));
+        crate::log::info(&format!("[core:jarvis] home has {} assistants, {} pipelines ({} with a voice)", found.agents.len(), found.pipelines.len(),
+            found.pipelines.iter().filter(|pipeline| pipeline.voice.is_some()).count()));
         Ok(found)
     }
 
@@ -501,6 +631,53 @@ mod tests {
         let error = read_reply(&json!({"response": {"speech": {"plain": {"speech": "Sorry"}}, "response_type": "error"}}));
         assert_eq!(error.map(|(_, _, failed)| failed), Some(true));
         assert!(agent_ok("conversation.latveria") && agent_ok("01JABCDEF") && !agent_ok("a b") && !agent_ok(""));
+    }
+
+    fn pipe(id: &str, name: &str, agent: &str, engine: Option<&str>) -> Pipeline {
+        Pipeline { id: id.into(), name: name.into(), agent: Some(agent.into()),
+            voice: engine.map(|engine| Voice { engine: engine.into(), language: Some("en-GB".into()), voice: None }) }
+    }
+
+    #[test]
+    fn home_speaks_with_the_answering_pipelines_voice() {
+        let list = vec![
+            pipe("p1", "Home Assistant", "conversation.home_assistant", Some("tts.piper")),
+            pipe("p2", "Living room", "conversation.latveria", Some("tts.cloud")),
+            pipe("p3", "Jarvis", "conversation.latveria", Some("tts.elevenlabs")),
+            pipe("p4", "Quiet", "conversation.other", None),
+        ];
+        // The agent's own pipelines, the one named Jarvis first.
+        assert_eq!(pick_voice(&list, Some("p1"), Some("conversation.latveria")).map(|v| v.engine), Some("tts.elevenlabs".into()));
+        // An agent with no voiced pipeline: a pipeline named Jarvis, then the preferred one.
+        assert_eq!(pick_voice(&list, Some("p1"), Some("conversation.other")).map(|v| v.engine), Some("tts.elevenlabs".into()));
+        let no_jarvis = vec![pipe("p1", "Home Assistant", "conversation.home_assistant", Some("tts.piper")), pipe("p4", "Quiet", "conversation.other", None)];
+        assert_eq!(pick_voice(&no_jarvis, Some("p1"), Some("conversation.other")).map(|v| v.engine), Some("tts.piper".into()));
+        // No voice anywhere: text only.
+        assert_eq!(pick_voice(&[pipe("p4", "Quiet", "conversation.other", None)], Some("p4"), Some("conversation.other")), None);
+        assert_eq!(pick_voice(&[], None, None), None);
+    }
+
+    #[test]
+    fn pipelines_carry_their_voice() {
+        let (pipelines, _) = read_pipelines(&json!({"pipelines": [
+            {"id": "01h", "name": "Jarvis", "conversation_engine": "conversation.latveria", "tts_engine": "tts.home_assistant_cloud", "tts_language": "en-GB", "tts_voice": "RyanNeural"},
+            {"id": "02h", "name": "Text", "conversation_engine": "conversation.latveria", "tts_engine": null},
+            {"id": "03h", "name": "Odd", "conversation_engine": "conversation.latveria", "tts_engine": "not an id"}]}));
+        assert_eq!(pipelines[0].voice, Some(Voice { engine: "tts.home_assistant_cloud".into(), language: Some("en-GB".into()), voice: Some("RyanNeural".into()) }));
+        assert_eq!(pipelines[1].voice, None);
+        assert_eq!(pipelines[2].voice, None);
+        // The voice stays in Rust.
+        assert!(!serde_json::to_string(&pipelines[0]).unwrap().contains("tts"));
+    }
+
+    #[test]
+    fn audio_comes_only_from_home_assistants_own_proxy() {
+        assert_eq!(audio_path(&json!({"url": "http://ha.local:8123/api/tts_proxy/abc_en_-_cloud.mp3", "path": "/api/tts_proxy/abc_en_-_cloud.mp3"})).as_deref(),
+            Some("/api/tts_proxy/abc_en_-_cloud.mp3"));
+        assert_eq!(audio_path(&json!({"url": "https://other.example/api/tts_proxy/x.mp3"})).as_deref(), Some("/api/tts_proxy/x.mp3"));
+        assert_eq!(audio_path(&json!({"url": "https://other.example/steal?x=1"})), None);
+        assert_eq!(audio_path(&json!({"path": "/api/tts_proxy/../states"})), None);
+        assert_eq!(audio_path(&json!({})), None);
     }
 
     #[test]

@@ -142,6 +142,10 @@ function jarvisRows(): SystemRow[] {
         { id: "auto", label: saved?.how === "chosen" ? t("Find Jarvis by name") : t("Look again") },
         ...choices.map((choice) => ({ id: choice.id, label: choice.name })),
       ] } },
+    // Core 2.3.0: his answers out loud, in home's own voice (the owner's answer, 22 Dec). Never Windows' voice.
+    { kind: "toggle", id: "core-ha-jarvis-voice", label: t("Jarvis speaks"),
+      detail: t("Home's answers are said out loud in your home's own voice, from Home Assistant's text-to-speech. Without a voice set up there, they stay as text."),
+      value: eternalSettings().jarvisVoice, set: (value) => void setEternal({ jarvisVoice: value }) },
   ];
 }
 

@@ -157,6 +157,10 @@ export interface EternalSettings {
    *  is, so the house's preferred one; "chosen": picked in Settings › Home Assistant), and the assistants Home Assistant
    *  listed last, for that row's choices. Ids and names only. */
   haJarvis?: { id: string; name: string; how: "found" | "default" | "chosen"; choices: { id: string; name: string }[] } | null;
+  /** Core 2.3.0: Jarvis says his answers out loud in home's own voice (Home Assistant's text-to-speech, jarvis/voice.ts). */
+  jarvisVoice?: boolean;
+  /** Core 2.3.0: music fades out while Warp launches a game (motion/warpMusic.tsx); Y keeps it for one launch. */
+  warpFadeMusic?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -247,6 +251,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   neverSuspend: [],
   autoPlayBest: true,
   haJarvis: null,
+  jarvisVoice: true,
+  warpFadeMusic: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

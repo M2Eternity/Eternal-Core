@@ -1,11 +1,14 @@
 // Core 2.2.0, Jarvis at home (owner's call 21 Dec: "Yes, one brain at home"). Core has no model of its own: holding Y
 // sends the words to Jarvis on Home Assistant (Latveria) through the 1.4.0 bridge's address and token, naming the Jarvis
 // agent, with one short line about what's on screen (the page, the game playing or suspended, what the Player plays).
-// When home isn't set up, can't be reached or is slow, the TV's own reply (search/jarvis.ts) stands in without a word.
+// When home isn't set up, can't be reached or is slow, the TV's own reply (search/jarvis.ts) stands in; since 2.3.0 the
+// panel says so plainly (homeRules.ts `fallbackLine`), home gets 30 s instead of 8, and every step is logged
+// ([core:jarvis], never the words, the answer or the token). Home's answers are spoken in home's voice (voice.ts).
 // Words about locks, doors, the garage or the alarm are never sent: those are confirmed on the phone, never by voice.
 // The rules are in homeRules.ts (tested); Rust (home_assistant.rs) refuses the same words and logs neither the words
 // nor the answers.
-import { isTauri } from "../../api";
+import { api, isTauri } from "../../api";
+import { create } from "zustand";
 import { useMusic } from "../../music";
 import { gameById, gamesRunning, useStore } from "../../store";
 import { core } from "../coreApi";
@@ -13,10 +16,13 @@ import { PIP_STATE_EVENT, sendPipCommand, type PipState } from "../media/pip";
 import { suspendedGames } from "../resume/api";
 import { eternalSettings, setEternal, type EternalSettings } from "../settings";
 import { haConfigured } from "../system/homeAssistant";
-import { askWithFallback, assistantChoices, contextLine, isBuiltInAgent, pickJarvis, securityAsk, securityLine, type Answer, type HaAssistants } from "./homeRules";
+import { askWithFallback, assistantChoices, contextLine, HOME_WAIT_MS, isBuiltInAgent, pickJarvis, securityAsk, securityLine, type Answer, type HaAssistants, type HomeReply } from "./homeRules";
 
-/** How long home gets before the TV answers instead. */
-const ANSWER_WAIT_MS = 8000;
+const log = (message: string, level: "info" | "warn" = "info") => { try { api.log(level, `[core:jarvis] ${message}`); } catch { /* no log outside the app */ } };
+
+/** Jarvis's last exchange, for the Jarvis widget and tab (Core 2.3.0): what was asked, what he said, and from where. */
+export type JarvisExchange = { asked: string; answer: string; from: Answer["from"]; why?: Answer["why"]; at: number };
+export const useJarvisLast = create<{ last: JarvisExchange | null }>(() => ({ last: null }));
 /** A follow-up within this time continues the same conversation at home. */
 const FOLLOW_UP_MS = 5 * 60_000;
 
@@ -122,23 +128,42 @@ export async function askJarvis(words: string, local: () => string): Promise<Ans
   }
   if (!isTauri || !haConfigured()) return askWithFallback(null, local, 0);
   sendPipCommand("report"); // picture in picture says what it shows, for the screen line
-  const ask = async () => {
+  const started = Date.now();
+  const ask = async (): Promise<HomeReply> => {
     const id = await agent();
     const recent = conversation && Date.now() - conversation.at < FOLLOW_UP_MS ? conversation.id : null;
-    const reply = await core<Reply>("ha_ask", {
-      address: eternalSettings().haUrl, words, agent: id || null, conversation: recent,
-      // Home Assistant's own assistant matches sentences, so it gets the words alone.
-      context: isBuiltInAgent(id) ? null : screen() || null,
-    });
+    const context = isBuiltInAgent(id) ? null : screen() || null;
+    log(`asking home (assistant ${id || "Home Assistant's own"}${recent ? ", same conversation" : ""}${context ? ", with the screen line" : ""})`);
+    let reply: Reply;
+    try {
+      reply = await core<Reply>("ha_ask", {
+        address: eternalSettings().haUrl, words, agent: id || null, conversation: recent,
+        // Home Assistant's own assistant matches sentences, so it gets the words alone.
+        context,
+      });
+    } catch (error) {
+      log(`home couldn't be asked: ${String(error).slice(0, 120)}`, "warn");
+      return { fail: "down" };
+    }
     if (reply.conversationId) conversation = { id: reply.conversationId, at: Date.now() };
     if (reply.failed) {
+      log(`home's assistant answered with an error after ${reply.ms} ms`, "warn");
       // The assistant may have gone (renamed, removed): look again for next time.
       void discoverJarvis(true);
-      return null;
+      return { fail: "error" };
     }
     return reply.speech;
   };
-  return askWithFallback(ask, local, ANSWER_WAIT_MS);
+  const answer = await askWithFallback(ask, local, HOME_WAIT_MS);
+  const ms = Date.now() - started;
+  if (answer.from === "home") log(`home answered (${ms} ms in all)`);
+  else log(`Core answered on its own: ${answer.why === "slow" ? `no answer from home in ${HOME_WAIT_MS / 1000} s` : answer.why} (${ms} ms)`, "warn");
+  return answer;
+}
+
+/** Keeps the last exchange for the Jarvis widget (called by the hold-Y panel once the answer shows). */
+export function rememberExchange(asked: string, answer: Answer) {
+  useJarvisLast.setState({ last: { asked, answer: answer.text, from: answer.from, why: answer.why, at: Date.now() } });
 }
 
 /** Whether a hold of Y goes to Jarvis at home (to show "One moment" while he thinks). */

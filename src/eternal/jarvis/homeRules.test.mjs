@@ -1,7 +1,7 @@
 // Run with: node --experimental-strip-types --test src/eternal/jarvis/homeRules.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { askWithFallback, assistantChoices, contextLine, isBuiltInAgent, pickJarvis, securityAsk, securityLine, SECURITY_LINES } from "./homeRules.ts";
+import { askWithFallback, assistantChoices, contextLine, fallbackLine, FALLBACK_LINES, freshLine, HOME_WAIT_MS, isBuiltInAgent, pickJarvis, securityAsk, securityLine, SECURITY_LINES } from "./homeRules.ts";
 
 const agents = (...list) => list.map(([id, name]) => ({ id, name }));
 
@@ -79,15 +79,38 @@ test("home's answer is shown when it comes in time", async () => {
   assert.deepEqual(answer, { text: "Elden Ring is 60 hours, sir.", from: "home" });
 });
 
-test("the TV answers when home isn't set up, fails, is empty or is late", async () => {
-  assert.deepEqual(await askWithFallback(null, () => "local", 500), { text: "local", from: "tv" });
-  assert.deepEqual(await askWithFallback(async () => { throw new Error("down"); }, () => "local", 500), { text: "local", from: "tv" });
-  assert.deepEqual(await askWithFallback(async () => "   ", () => "local", 500), { text: "local", from: "tv" });
-  assert.deepEqual(await askWithFallback(async () => null, () => "local", 500), { text: "local", from: "tv" });
+test("the TV answers when home isn't set up, fails, is empty or is late, and says why", async () => {
+  assert.deepEqual(await askWithFallback(null, () => "local", 500), { text: "local", from: "tv", why: "off" });
+  assert.deepEqual(await askWithFallback(async () => { throw new Error("down"); }, () => "local", 500), { text: "local", from: "tv", why: "down" });
+  assert.deepEqual(await askWithFallback(async () => "   ", () => "local", 500), { text: "local", from: "tv", why: "empty" });
+  assert.deepEqual(await askWithFallback(async () => null, () => "local", 500), { text: "local", from: "tv", why: "empty" });
+  assert.deepEqual(await askWithFallback(async () => ({ fail: "error" }), () => "local", 500), { text: "local", from: "tv", why: "error" });
   const started = Date.now();
   const late = await askWithFallback(() => new Promise((done) => setTimeout(() => done("too late"), 2000)), () => "local", 60);
-  assert.deepEqual(late, { text: "local", from: "tv" });
+  assert.deepEqual(late, { text: "local", from: "tv", why: "slow" });
   assert.ok(Date.now() - started < 1000);
+});
+
+test("home gets 30 seconds, not 8", () => {
+  assert.equal(HOME_WAIT_MS, 30_000);
+});
+
+test("an answer from Core says so plainly; home's own and guard lines don't", () => {
+  assert.equal(fallbackLine({ text: "x", from: "home" }), null);
+  assert.equal(fallbackLine({ text: "x", from: "guard" }), null);
+  assert.equal(fallbackLine({ text: "x", from: "tv", why: "off" }), null);
+  for (const why of ["slow", "error", "down", "empty"]) {
+    const line = fallbackLine({ text: "x", from: "tv", why });
+    assert.ok(FALLBACK_LINES[why].includes(line), why);
+    assert.match(line, /Core's own/);
+    assert.doesNotMatch(line, /—/); // no em dashes in UI text
+    assert.notEqual(fallbackLine({ text: "x", from: "tv", why }, line, Math.random), line);
+  }
+});
+
+test("a fresh line is never the last one", () => {
+  for (let i = 0; i < 10; i++) assert.notEqual(freshLine(["a", "b", "c"], "b"), "b");
+  assert.equal(freshLine(["only"], "only"), "only");
 });
 
 test("the screen context is short and plain", () => {

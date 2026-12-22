@@ -894,6 +894,12 @@ async fn ha_ask(address: String, words: String, context: Option<String>, agent: 
 #[tauri::command]
 async fn ha_assistants(address: String) -> Result<home_assistant::Assistants, String> { home_assistant::assistants(&address).await }
 
+/// Core 2.3.0: Jarvis says home's answer in home's own voice (Home Assistant's text-to-speech); None when home has none.
+#[tauri::command]
+async fn ha_speak(address: String, text: String, agent: Option<String>) -> Result<Option<home_assistant::Spoken>, String> {
+    home_assistant::speak(&address, &text, agent.as_deref()).await
+}
+
 /// Core 2.2.0: Core is about to restart or shut the PC down itself, after asking: its own shutdown isn't held back.
 #[tauri::command]
 fn power_guard_allow(app: AppHandle) { power_guard::allow(&app); }
@@ -1077,7 +1083,8 @@ pub fn init() -> TauriPlugin<Wry> {
             pip_dock, pip_big,
             steam_install_open,
             bluetooth::bluetooth_state, bluetooth::bluetooth_set,
-            ha_ask, ha_assistants, power_guard_allow])
+            ha_ask, ha_assistants, power_guard_allow,
+            ha_speak])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

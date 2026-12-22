@@ -201,12 +201,15 @@ function turned(pool: Game[], seen: string[], picks: TonightPick[]) {
 /** Surprise me's states (signed off): at rest, shuffling through a few covers, landed with Play and Pick again. */
 type Surprise = { stage: "rest" } | { stage: "shuffling"; reel: Game[]; step: number } | { stage: "landed"; game: Game; button: 0 | 1 };
 
-/** Where the bubble hangs from: Jarvis's core in the bar (the tab's own icon beside the Core mark). */
-function bubbleSource(): Element | null {
-  return document.querySelector(".topbar .active-section:not([data-hidden]) .section-icon > *")
-    ?? document.querySelector(".topbar .active-section:not([data-hidden]) .section-icon")
-    ?? document.querySelector(".topbar .aster-brand .accented-aster-logo-head")
-    ?? document.querySelector(".topbar .aster-brand");
+/** Where the bubble hangs from: Jarvis's core in the bar (the tab's own icon beside the Core mark).
+ *  Core 2.3.0 (2.2.0 tour: "text box coming from core logo not Jarvis logo"): never the Core logo. While Orbit is
+ *  open or closing the bar's icon is hidden, so the bubble waits for it; `late` (Orbit left open) takes Jarvis's
+ *  own tab in Orbit instead. */
+function bubbleSource(late = false): Element | null {
+  const bar = document.querySelector(".topbar .active-section:not([data-hidden]) .section-icon > *")
+    ?? document.querySelector(".topbar .active-section:not([data-hidden]) .section-icon");
+  if (bar || !late) return bar;
+  return Array.from(document.querySelectorAll(".core-jarvis-icon")).find((icon) => icon.getBoundingClientRect().width > 0) ?? null;
 }
 
 /** "What do I play now?": a handful of games from the library, each proposed for its own reason. */
@@ -291,8 +294,8 @@ export function JarvisTab({ active }: { active: boolean }) {
   const [anchor, setAnchor] = useState<BubbleAnchor>();
   useLayoutEffect(() => {
     if (!active) { setAnchor(undefined); return; }
-    const read = () => {
-      const source = bubbleSource();
+    const read = (late = false) => {
+      const source = bubbleSource(late);
       const box = stage.current?.getBoundingClientRect();
       const mark = source?.getBoundingClientRect();
       if (!box || !mark?.width) return undefined;
@@ -304,13 +307,13 @@ export function JarvisTab({ active }: { active: boolean }) {
     const started = performance.now();
     let frame = 0, still = 0, before = "";
     const watch = () => {
-      const place = read();
+      const waited = performance.now() - started;
+      const place = read(waited > 3000);
       const key = place ? `${place.x},${place.y},${place.min}` : "";
       still = key && key === before ? still + 1 : 0;
       before = key;
-      const waited = performance.now() - started;
       if (place && still >= 3 && waited >= BUBBLE_WAIT) return setAnchor(place);
-      if (waited < 3000) frame = requestAnimationFrame(watch);
+      if (waited < 8000) frame = requestAnimationFrame(watch);
     };
     frame = requestAnimationFrame(watch);
     const resized = () => { const place = read(); if (place) setAnchor((current) => current && place); };
