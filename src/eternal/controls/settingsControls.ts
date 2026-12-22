@@ -20,5 +20,5 @@ export function useCoreSettingsScroll(active: boolean) {
     if (!panel) return;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     panel.scrollTop += value * SPEED_REM * rem * seconds;
-  }, Layer.view, active && coreMarksOn());
+  }, Layer.shortcuts, active && coreMarksOn()); // App's shortcuts layer (19) sits over every tab; a page over Settings (20+) wins
 }
