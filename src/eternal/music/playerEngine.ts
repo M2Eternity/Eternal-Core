@@ -42,6 +42,14 @@ export function applyYtmEvent(event: YtmEvent, at = Date.now()) {
     queue: event.queue === undefined ? state.queue : event.queue, at, heard: true }));
 }
 
+/** Calls `run` with what the player says now and on every event after (Aster's Music widget page). Ends with the
+ *  function it answers. */
+export function followYtmPlayer(run: (now: YtmNow | null) => void) {
+  listen();
+  run(useYtmPlayer.getState().now);
+  return useYtmPlayer.subscribe((state, previous) => { if (state.now !== previous.now) run(state.now); });
+}
+
 let listening = false;
 function listen() {
   if (listening || !isTauri) return;

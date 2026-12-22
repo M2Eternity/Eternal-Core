@@ -15,7 +15,7 @@ import { youtubeMusicPlayer } from "../../youtubeMusic";
 import { moveMusicFocus } from "../../views/musicProviderFocus";
 import { loadMusicCatalog } from "./catalog";
 import { MusicHome } from "./Home";
-import { MusicLibrary, type LibraryFilter } from "./Library";
+import { MusicLibrary, type LibraryFilter } from "./LibraryScreen";
 import { MusicPodcasts, toggleEpisodePlayed } from "./Podcasts";
 import { MusicSearch } from "./Search";
 import { PlayerBar } from "./PlayerBar";
