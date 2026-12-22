@@ -142,19 +142,19 @@ pub(crate) fn trigger_bits(left: i16, right: i16) -> u32 {
 }
 
 /// Mute all sound: Windows' own mute key.
+#[cfg(windows)]
 pub fn mute() -> Result<(), String> {
-    #[cfg(windows)]
-    unsafe {
-        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_VOLUME_MUTE};
-        let key = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_VOLUME_MUTE, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
-        let inputs = [key(0), key(KEYEVENTF_KEYUP)];
-        if SendInput(2, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32) != 2 { return Err("Windows didn't take the mute key".into()); }
-        crate::log::info("[core:shortcuts] mute key sent");
-        Ok(())
-    }
-    #[cfg(not(windows))]
-    Err("Mute needs Windows".into())
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_VOLUME_MUTE};
+    let key = |flags: u32| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_VOLUME_MUTE, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+    let inputs = [key(0), key(KEYEVENTF_KEYUP)];
+    let sent = unsafe { SendInput(2, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
+    if sent != 2 { return Err("Windows didn't take the mute key".into()); }
+    crate::log::info("[core:shortcuts] mute key sent");
+    Ok(())
 }
+
+#[cfg(not(windows))]
+pub fn mute() -> Result<(), String> { Err("Mute needs Windows".into()) }
 
 #[cfg(test)]
 mod tests {
