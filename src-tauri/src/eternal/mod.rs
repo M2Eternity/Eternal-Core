@@ -102,6 +102,8 @@ pub mod resume;
 pub mod window_lookup;
 pub mod steam_silent; // Core 2.2.0: Steam stays in the tray unless the player asks for it
 pub mod bluetooth; // Core 2.2.0: the Bluetooth tile in Quick settings (Windows' own radio switch)
+pub mod bluetooth_devices; // Core 2.3.0: the Bluetooth panel (paired devices, battery, connect and disconnect)
+pub mod quick_tiles; // Core 2.3.0: Quick settings' Game Mode, Auto HDR, variable refresh and network tiles
 pub mod power_guard; // Core 2.2.0: a warning before a restart or shutdown with a suspended game
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
@@ -1077,7 +1079,9 @@ pub fn init() -> TauriPlugin<Wry> {
             pip_dock, pip_big,
             steam_install_open,
             bluetooth::bluetooth_state, bluetooth::bluetooth_set,
-            ha_ask, ha_assistants, power_guard_allow])
+            ha_ask, ha_assistants, power_guard_allow,
+            bluetooth_devices::bluetooth_devices, bluetooth_devices::bluetooth_audio_connect,
+            quick_tiles::quick_extras, quick_tiles::quick_extra_set, quick_tiles::quick_network])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
