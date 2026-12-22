@@ -800,3 +800,15 @@ Added in 2.3.0 (pages and their controls, build/2.3-pages), each marked `Core 2.
 - `src/components/NewsReader.tsx`: in Core X opens `NewsOptions`, L2/R2 go to the article's top and end.
 - `src/views/Setup.tsx`: in Core a `SkipButton` on screen replaces the Skip hint (Y still skips).
 - `src-tauri/src/eternal/warp.rs` (Core's own) calls `app_close::grace`; no Aster Rust file changed.
+Added in 2.4.0 (the pages left blank, build/2.4-blank), each marked `Core 2.4.0`:
+
+- `src/views/Home.tsx`: `useQuickResumeFirst(...)` puts suspended games at its head,
+  `<CoreShelfLabel>` sits after the shelf's glow (Quick Resume / Recently played, src/eternal/home/shelfLabel.tsx), and
+  Down at the shelf tries `coreContinueDown()` after Holiday picks (src/eternal/home/continueWatching.tsx). Two imports.
+- `src/views/Details.tsx` (zone "core"): `useLeftOffCards` and `<LeftOffRow>` under the buttons (src/eternal/game/leftOff.tsx);
+  movePage steps into the row and back; left/right/A on it; X is the focused row's Options (`openCardOptions`,
+  `openShotOptions`), else the game's; in Core Y no longer sets the trailer (Y is search), the trailers row's X does.
+- `src/views/Settings.tsx`: `shownCategories` goes through `coreCategoryOrder` (named groups), the nav draws
+  `<CoreCategoryHeading>` and `<CoreCategoryLine>`, the title holds `<CoreSettingsSearch>`, and a plain row with no value
+  ends in `coreRowEnd(...)` (src/eternal/settingsPolish.tsx). One import, `Fragment` from react.
+- `src/components/AsterIntro.tsx`: `introDuration` adds `coreBootExtra()` (the boot may wait for the HDR switch).
