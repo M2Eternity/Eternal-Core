@@ -716,3 +716,10 @@ Added in 2.2.0 (Jarvis at home, and a warning before a restart with a suspended 
   suspended and tells Rust the shutdown is Core's own; `coreWarned` skips the question when it was already asked.
 - `src/components/ShellPowerConfirmation.tsx` (new hotspot): `usePowerWarning(action)` gives the dialog Core's words
   (the suspended game named, "Restart anyway" / "Go back") while a game is suspended, and passes `coreWarned` on.
+Added in 2.3.0 (Music, build/2.3-music), each marked `Core 2.3.0`:
+
+- `src-tauri/src/youtube_music.rs`: `youtube_music_open` takes `start` (an episode carries on where you stopped; sets
+  `player.seek` after `reserve`); `tick` pauses an upload and shows `ytm_native::ELSEWHERE_LINE` when YouTube Music says
+  the account plays on another device (`Audio::take_elsewhere`), and gives a song playing in the page 9 s instead of
+  2.8 s before calling it stalled; `load_order` doesn't skip on `ytm_native::ELSEWHERE`, it shows the same line.
+- `src/youtubeMusic.ts`: `youtubeMusicOpen` takes `start`.

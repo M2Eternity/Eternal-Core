@@ -173,8 +173,10 @@ export function CoreMusic({ active, setHomeWaiting, selectedFolderId }: {
   const onEpisode = focused.startsWith("ep:");
   const removable = tab === "search" && (focused.startsWith("recent:") || focused.startsWith("pick:"));
   const hints: Hint[] = [
-    ["a", onBar ? "Select" : tab === "search" && !focused.startsWith("r:") && !focused.startsWith("pick:") ? "Open" : "Play"],
-    ...(tab === "search" ? [["x", "Voice"] as Hint] : pins.has(focused) ? [["x", "Pin to Speed dial"] as Hint] : onEpisode ? [["x", "Played"] as Hint] : []),
+    ["a", onBar ? "Select" : focused.startsWith("watch:") ? "Watch"
+      : (tab === "search" && !focused.startsWith("r:") && !focused.startsWith("pick:")) || focused.startsWith("r:mood:") ? "Open" : "Play"],
+    // 2.3.0: Search's X no longer asks by voice (it never listened); X does what it does on the other tabs.
+    ...(pins.has(focused) ? [["x", "Pin to Speed dial"] as Hint] : onEpisode ? [["x", "Played"] as Hint] : []),
     ...(tab === "search" ? [["y", "Keyboard"] as Hint] : [["y", "Search"] as Hint]),
     ...(removable ? [["menu", "Remove"] as Hint] : now ? [["menu", "Full player"] as Hint] : []),
     [["lb", "rb"], "Tabs"],

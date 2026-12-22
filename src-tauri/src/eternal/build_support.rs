@@ -57,7 +57,7 @@ tauri_build::try_build(
                 "steam_install_begin", "boxart_banners", "catalog_art", "catalog_details",
                 "pip_glide", "pip_duck",
                 "ytm_speed_dial", "ytm_podcasts", "ytm_podcast_show", "ytm_station",
-                "ytm_home", "ytm_song_info", "ytm_lyrics", "ytm_rate", "ytm_save",
+                "ytm_home", "ytm_song_info", "ytm_lyrics", "ytm_rate", "ytm_save", "ytm_explore",
                 "warp_launcher_state", "warp_launcher_step_aside", "lgtv_legacy", "lgtv_firewall", "lgtv_firewall_open",
                 "screen_probe",
                 "warp_launcher_hide",
