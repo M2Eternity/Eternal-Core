@@ -447,6 +447,24 @@ Added in 2.0.0 for Core Control (src/eternal/control, src-tauri/src/eternal/cont
   `ApplyUpdate`; `Drivers.ForgetCore` in `Removal.Run` before the package is removed; the `StepDrivers` text.
 - `src-tauri/Cargo.toml`: `vigem-client` (Windows).
 
+Added in 2.4.0 for the settings reset (src-tauri/src/eternal/web_profiles.rs, settings_recovery.rs; src/eternal/setup/,
+src/eternal/system/), each marked `Core 2.4.0`:
+
+- Every sign-in and store window names its own profile, `crate::eternal::web_profiles::profile(...)`, in place of
+  `paths::get().main_webview()`: `steam_account_web.rs`, `accounts.rs` (Xbox), `epic_signin.rs` (both windows),
+  `amazon_signin.rs`, `artwork_account.rs`, `external_stores.rs` (GOG). A source test fails if one goes back to the
+  main profile (src/eternal/system/webProfiles.test.mjs).
+- `src-tauri/src/steam_account_flow.rs`: `steam_sign_out` calls `web_profiles::clear_after_sign_out` instead of clearing
+  the main profile (also listed in FOR-ASTER.md).
+- `src-tauri/src/external_stores.rs`: `external_store_disconnect` calls `web_profiles::after_store_sign_out` after a sign-out.
+- `src-tauri/src/lib.rs`: `save_settings` refuses while `eternal::settings_recovery::held()`; the Xbox branch of
+  `disconnect_account` clears Xbox's own profile.
+- `src-tauri/src/store.rs`: `keep_user_copies` skips a copy that `settings_recovery::file_worse_than` the one it replaces.
+- `src/store.ts`: `setupDone()` asks `decideSetup` (the settings file first), `closeSetup()` writes the mark through
+  `writeSetupMark`, and the start waits on `settingsHeld()` before opening Setup.
+- `src-tauri/src/emulation_metadata.rs`: `region_order` puts Japan (and Asia) after World and before Europe for USA,
+  and Japan before Europe for World (box art without big rating marks first).
+
 ## Known limits
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever

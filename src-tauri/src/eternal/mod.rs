@@ -827,6 +827,7 @@ fn sources_clear_finished() { sources::clear_finished(); }
 pub fn before_load(dir: &std::path::Path, version: &str) {
     rollback::on_start(version);
     backup::before_load(dir, version);
+    web_profiles::note_steam_moved(dir); // Core 2.4.0: one more Steam sign-in, said once
 }
 
 #[tauri::command]

@@ -88,6 +88,23 @@ pub async fn after_store_sign_out(app: &AppHandle, provider: &str) {
     }
 }
 
+/// Once, at the first start with Steam's own profile (before_load): if he was signed in to Steam in Core, that session
+/// stayed in the main profile, so Steam's pages ask for one more sign-in. Activities says so, once.
+pub fn note_steam_moved(data: &std::path::Path) {
+    let steam = profile(STEAM);
+    if steam.exists() { return; }
+    let signed_in = std::fs::read(data.join("user.json")).ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|user| user.pointer("/accounts/steamSignedIn").and_then(serde_json::Value::as_bool))
+        .unwrap_or(false);
+    // Made now, so the note comes once even if he never opens Steam's pages.
+    if std::fs::create_dir_all(&steam).is_err() { return; }
+    if signed_in {
+        crate::log::info("[core:account] Steam's sign-in has its own storage now; asking for one more sign-in");
+        super::backup::note("Steam's sign-in has storage of its own now, so signing out never touches Core's again. Sign in to Steam once more in Settings › Accounts.".into());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
