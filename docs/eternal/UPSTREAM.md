@@ -690,3 +690,11 @@ Added in 2.2.0 (shell, build/2.2-shell), each marked `Core 2.2.0`:
 - `src/components/Cover.tsx`: `coreSuspended` prop draws `<CoverMoon />`.
 - `src/components/TopBar.tsx`: `<CoreClockProgress />` at the end of `ShellHeaderStatus` (the download bar under the
   time and date, also on the Control Center's clock).
+Added in 2.2.0 (Control Center, build/2.2-cc), each marked `Core 2.2.0`:
+
+- `src/components/ControlCenterSession.tsx`: `chooseActiveSession` skips a suspended game (`isParked`, from
+  src/eternal/resume/parked.ts, a leaf with no imports), so the game slot, its title and Now Playing turn back into Quick
+  Resume after a suspend (one import, one line).
+- `src-tauri/Cargo.toml`: the `windows` crate's `Devices_Radios` feature (the Bluetooth tile, src-tauri/src/eternal/bluetooth.rs).
+- No new line in `src/components/QuickSettingsControls.tsx`: the Bluetooth tile comes in through Core's existing hooks there
+  (`coreAudioControls`, `coreAudioPins`, `coreAudioKind`/`CoreAudioTile` in src/eternal/controlCenter/audioMenu.tsx).

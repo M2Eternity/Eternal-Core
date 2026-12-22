@@ -65,6 +65,7 @@ tauri_build::try_build(
                 "resume_state", "resume_check", "resume_suspend", "resume_resume", "resume_release", "resume_force_close",
                 "pip_dock", "pip_big",
                 "steam_install_open",
+                "bluetooth_state", "bluetooth_set",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

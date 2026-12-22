@@ -21,7 +21,9 @@ import { setWidgetOwnsPad } from "./controls";
 import { useWidgetPager } from "./pager";
 import { playOrResume, SuspendedFeed, useSuspended, type SuspendedGame } from "./resumeBridge";
 import { ICONS, agoText, tierFill } from "./xpanel";
+import { NowPlayingDots, OverlayPage } from "./overlayPage";
 import "./widgets21.css";
+import "./widgets22.css";
 
 type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
 export type SlotEntry = { game: Game; suspended: SuspendedGame | null };
@@ -163,11 +165,30 @@ export function useAchievementCount(game: Game) {
   return { unlocked, total, list, refresh: achievements.refresh };
 }
 
-function NowPlayingFace({ game, startedAt, detected, active, priority }: { game: Game; startedAt: number; detected: boolean; active: boolean; priority: number }) {
+/** Now Playing's two pages (2.2.0, T21Overlay): the game, and the overlay's levels; the right stick turns them. */
+function NowPlayingFace(props: { game: Game; startedAt: number; detected: boolean; active: boolean; priority: number }) {
+  const [page, setPage] = useState<0 | 1>(0);
+  useWidgetPager("activity", props.active, (direction) => {
+    const next = page + direction;
+    if (next < 0 || next > 1) return false;
+    setPage(next as 0 | 1);
+    return true;
+  });
+  if (page === 1) return <>
+    <span className="core-slot is-dim" aria-hidden="true">
+      <span className="core-slot-art">{art(props.game).length > 0 && <Img srcs={art(props.game)} />}</span>
+    </span>
+    <OverlayPage active={props.active} priority={props.priority} />
+    <NowPlayingDots page={1} className="is-page2" />
+  </>;
+  return <NowPlayingGame {...props} />;
+}
+
+function NowPlayingGame({ game, startedAt, detected, active, priority }: { game: Game; startedAt: number; detected: boolean; active: boolean; priority: number }) {
   const seconds = useSessionSeconds(startedAt);
   const { unlocked, total } = useAchievementCount(game);
   const share = total ? unlocked / total : 0;
-  useHints([["a", "Open"], ["menu", "Quick settings"]], priority + 2, active);
+  useHints([["a", "Open"], ["r3", "Overlay", true], ["menu", "Quick settings"]], priority + 2, active);
   return <>
     <span className="core-slot" aria-hidden="true">
       <span className="core-slot-art">{art(game).length > 0 && <Img srcs={art(game)} />}</span>
@@ -184,6 +205,7 @@ function NowPlayingFace({ game, startedAt, detected, active, priority }: { game:
         <span className="core-slot-ach">{t("{n} / {total} achievements", { n: unlocked, total })}</span>
         <span className="core-slot-ach-bar"><span className="core-bar is-thick"><i style={{ width: `${Math.round(share * 100)}%`, background: tierFill(share) }} /></span></span>
       </> : <span className="core-slot-ach" style={{ opacity: .72 }}>{t("No achievements to count")}</span>}
+      <NowPlayingDots page={0} className="is-page1" />
     </div>
   </>;
 }
