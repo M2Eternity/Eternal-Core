@@ -175,10 +175,10 @@ export function VoicePanel() {
     return talk.phase === "listening" || talk.phase === "thinking" ? "silent" : false;
   }, Layer.overlay + 6, shown);
   const answered = talk.phase === "answer";
-  const fromHome = talk.from === "home" || talk.from === "guard";
+  const fromHome = talk.from === "home"; // a guard line (locks, the garage, the alarm) is Core's own
   const pill = talk.phase === "listening" ? null : talk.from === "none" ? null
     : fromHome ? <span className="core-voice-pill is-home"><i aria-hidden="true" />{talk.phase === "thinking" ? t("Asking home") : t("Home is answering")}</span>
-    : talk.from === "tv" ? <span className="core-voice-pill"><i aria-hidden="true" />{t("Answering here")}</span> : null;
+    : talk.from === "tv" || talk.from === "guard" ? <span className="core-voice-pill"><i aria-hidden="true" />{t("Answering here")}</span> : null;
   const expression = talk.phase === "listening" ? "listening" : talk.phase === "thinking" ? "thinking" : speaking || !answered ? "speaking" : "rest";
   const action = !answered ? null : talk.guard || talk.from === "none" ? null : talk.game ? t("Open {name}", { name: talk.game.name }) : t("Search");
   return <AnimatePresence>{shown && <motion.div key="core-voice" className="core-voice core-surface-glass" role="status" aria-live="polite"
