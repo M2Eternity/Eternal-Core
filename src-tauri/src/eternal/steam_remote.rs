@@ -1008,7 +1008,7 @@ mod real {
     /// Games running or suspended, for the last resort: Core's suspended ones, Core's running games, Steam's own
     /// running game. The first one found, with Core's id for it when Core knows it (so the row can close it, on his
     /// press), and its name.
-    pub(crate) fn game_in_the_way(app: &AppHandle) -> Option<(Option<String>, String)> {
+    pub(crate) fn game_blocking_restart(app: &AppHandle) -> Option<(Option<String>, String)> {
         let suspended = super::super::resume::snapshot(false).suspended;
         if let Some(game) = suspended.first() { return Some((Some(game.id.clone()), game.title.clone())); }
         let steam = steam_running_game();
@@ -1022,7 +1022,7 @@ mod real {
         Some((None, name_of(app, steam).unwrap_or_else(|| "a game".into())))
     }
 
-    pub(crate) fn games_in_the_way(app: &AppHandle) -> Option<String> { game_in_the_way(app).map(|(_, name)| name) }
+    pub(crate) fn games_in_the_way(app: &AppHandle) -> Option<String> { game_blocking_restart(app).map(|(_, name)| name) }
 
     fn record_text(appid: u32) -> Option<String> {
         std::fs::read_to_string(crate::library::steam::manifest_path(appid)?).ok()

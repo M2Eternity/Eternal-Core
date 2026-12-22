@@ -188,7 +188,7 @@ fn install_expression(appid: u32) -> String {
             const shortcutSetters = Object.keys(installs).filter((name) => /^set.*shortcut/i.test(name) && typeof installs[name] === 'function');
             const noShortcuts = async () => {{ for (const name of shortcutSetters) {{ try {{ await installs[name](false, false); }} catch {{}} }} }};
             const cancel = async () => {{ try {{ if (typeof installs.CancelInstall === 'function') await installs.CancelInstall(); }} catch {{}} }};
-            // Core 2.4.0 (his log: "wizard started" 6 s after it opened, three times, with nothing in Steam's list): the
+            // Core 2.4.0 (his log: wizard started 6 s after it opened, three times, with nothing in Steam list): the
             // install manager's state before the wizard opens. A Complete (14) left from an earlier install isn't this one.
             let before = -1;
             try {{ if (typeof installs.GetInstallManagerInfo === 'function') before = Number((await installs.GetInstallManagerInfo())?.eInstallState); }} catch {{}}
@@ -761,7 +761,7 @@ pub(super) async fn last_resort(app: &tauri::AppHandle, id: &str, appid: u32, na
     if crate::library::steam::steam_client().is_none() { return Outcome::stopped("no_steam", None); }
     let start = Instant::now();
     let mut said: Option<String> = None;
-    while let Some((game_id, game)) = remote::game_in_the_way(app) {
+    while let Some((game_id, game)) = remote::game_blocking_restart(app) {
         if remote::cancelled(appid) { return cancelled_here(id); }
         if said.as_deref() != Some(game.as_str()) || poked(appid) {
             crate::log::info(&format!("{LOG} {id}: quiet restart waits: {game} is running or suspended; Steam restarts only with nothing in the way"));

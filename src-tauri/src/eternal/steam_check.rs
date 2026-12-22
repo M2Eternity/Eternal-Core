@@ -205,7 +205,7 @@ mod run {
         }
 
         // 9. What would block a quiet restart.
-        let blocker = remote::game_in_the_way(app);
+        let blocker = remote::game_blocking_restart(app);
         push(match &blocker {
             None => Line::new("restart", Some(true), "Quiet restart", "Nothing is in the way"),
             Some((_, game)) => Line::new("restart", Some(false), "Quiet restart", format!("{game} is running or suspended. Steam restarts only with nothing in the way")),
