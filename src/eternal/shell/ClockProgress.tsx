@@ -7,15 +7,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useActivityRows } from "../../activityRows";
 import { t } from "../../i18n";
-import { timeLeft } from "../../util";
 import { useCoreMarks } from "./marks";
 import { placeUnderClock, useDropState } from "./NoticeDrop";
 import { clockBar, type ClockBar } from "./clockProgressRules";
 
 const FADE_AFTER_MS = 2000;
-const DOWN = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-  <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
-</svg>;
 
 export function CoreClockProgress() {
   const marks = useCoreMarks();
@@ -38,13 +34,12 @@ export function CoreClockProgress() {
   // The drop under the clock moves to make room for the bar's line of words, and back.
   const shown = !!bar;
   useLayoutEffect(() => { if (marks && activitiesOpen) placeUnderClock(); }, [labelled, shown, marks, activitiesOpen]);
-  if (!bar) return null;
+  // 2.3.0 (T22Activities): with Activities open the bar runs along the drop's top edge instead (CoreActivities.tsx).
+  if (!bar || activitiesOpen) return null;
   const percent = Math.round(bar.fraction * 100);
   const name = bar.count > 1 ? t("{n} downloads", { n: bar.count }) : bar.title;
-  const detail = [`${percent}%`, bar.paused ? t("Paused") : bar.secondsLeft ? timeLeft(bar.secondsLeft) : null].filter(Boolean).join(" · ");
   return <span className="core-clock-progress" data-paused={bar.paused || undefined} data-ending={!live || undefined}
     data-label={activitiesOpen || undefined} role="progressbar" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
     <b style={{ width: `${bar.fraction * 100}%` }} />
-    {activitiesOpen && <span className="core-clock-progress-label">{DOWN}<span className="core-clock-progress-name">{name}</span><span className="core-clock-progress-detail">{detail}</span></span>}
   </span>;
 }

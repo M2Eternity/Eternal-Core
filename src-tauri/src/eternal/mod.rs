@@ -104,6 +104,7 @@ pub mod steam_silent; // Core 2.2.0: Steam stays in the tray unless the player a
 pub mod bluetooth; // Core 2.2.0: the Bluetooth tile in Quick settings (Windows' own radio switch)
 pub mod power_guard; // Core 2.2.0: a warning before a restart or shutdown with a suspended game
 pub mod app_close; // Core 2.3.0: Apps page, hold A on Close forces an app closed
+pub mod shortcuts; // Core 2.3.0: View + a button over a game (the controls map's shortcuts)
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -899,6 +900,14 @@ async fn ha_assistants(address: String) -> Result<home_assistant::Assistants, St
 #[tauri::command]
 fn power_guard_allow(app: AppHandle) { power_guard::allow(&app); }
 
+/// Core 2.3.0: the shortcut table from Settings › Controllers › Shortcuts; Rust keeps the ones that work over games.
+#[tauri::command]
+fn shortcuts_in_games(list: Vec<shortcuts::Entry>) { shortcuts::set_table(&list); }
+
+/// Core 2.3.0: the Mute all sound shortcut.
+#[tauri::command]
+async fn shortcut_mute() -> Result<(), String> { tauri::async_runtime::spawn_blocking(shortcuts::mute).await.map_err(|e| e.to_string())? }
+
 // Core 1.4.0, media: the capture button, the Media page, picture in picture, voice in Search.
 
 /// The capture button on or off, where captures go (None: Videos › Captures) and the running game's name.
@@ -1079,7 +1088,8 @@ pub fn init() -> TauriPlugin<Wry> {
             steam_install_open,
             bluetooth::bluetooth_state, bluetooth::bluetooth_set,
             ha_ask, ha_assistants, power_guard_allow,
-            app_close::app_force_close])
+            app_close::app_force_close,
+            shortcuts_in_games, shortcut_mute])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

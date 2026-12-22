@@ -11,7 +11,7 @@ import { toast, useStore } from "../store";
 import type { Hint, PanelRow } from "../ui";
 import { SettingsPopup } from "./SettingsPopup";
 import { holdToMove } from "../eternal/ui/holdToMove"; // Core 2.3.0: hold A moves, X opens Options
-import { OptionsSheet, SHEET_ICONS } from "../eternal/ui/OptionsSheet";
+import { EditorSheet } from "../eternal/ui/editorSheets";
 import { coreMarksOn } from "../eternal/shell/marks";
 
 export function CinemaSectionManager({ onClose }: { onClose: () => void }) {
@@ -93,11 +93,8 @@ export function CinemaSectionManager({ onClose }: { onClose: () => void }) {
     };
   }) : [{ id: "none", label: t("Open Stremio once to see its sections here"), readOnly: true }];
   const hints: Hint[] = draft ? [["dpad", "Move"]] : coreMarksOn() ? [["a", "Show or hide · hold: move"], ["x", "Options"]] : all.length > 1 ? [["x", "Reorder sections"]] : [];
-  return <>{coreSheet && current && <OptionsSheet open context={current.label} priority={Layer.modal + 6} onClose={() => setCoreSheet(false)}
-    sections={[{ rows: [
-      ...(all.length > 1 ? [{ id: "move", label: t("Move"), sub: t("Or hold A on it"), icon: SHEET_ICONS.move, run: startMove }] : []),
-      { id: "show", label: t("Show or hide"), icon: SHEET_ICONS.eye, run: () => { toggle(current.id); return "stay" as const; } },
-    ] }]} />}<SettingsPopup active={!coreSheet} label={t("Manage sections")} heading={t("Manage sections")} rows={rows} extraHints={hints}
+  return <>{coreSheet && current && <EditorSheet name={current.label} canMove={all.length > 1} onMove={startMove}
+    onToggle={() => toggle(current.id)} shown={!hidden.includes(current.id)} onClose={() => setCoreSheet(false)} />}<SettingsPopup active={!coreSheet} label={t("Manage sections")} heading={t("Manage sections")} rows={rows} extraHints={hints}
     listKey="overview" initialId={moving ?? focus ?? undefined}
     onFocusRow={draft ? undefined : setFocus} onClose={onClose} /></>;
 }

@@ -167,10 +167,23 @@ let onHome = () => {};
  *  and Core has acted on it. `presented`: the native side already opened the panel over a game. */
 let coreHomePress: ((presented: boolean) => boolean) | undefined;
 export function setCoreHomePress(handler: (presented: boolean) => boolean) { coreHomePress = handler; }
-/** Core 2.0.0: holding View (Select) opens Settings (src/eternal/controls). */
-let coreViewHold: (() => void) | undefined;
-export function setCoreViewHold(handler: () => void) { coreViewHold = handler; }
-const CORE_VIEW_HOLD_MS = 650;
+/** Core 2.3.0 (controls map, his 22 Dec: "Hold select for settings can go away too"): View (Select) is only the shortcut
+ *  key. Alone it does nothing, except on a pad with no stick to click, where it stands in for L3 (tap Orbit, hold Home):
+ *  `coreViewAlone` answers true for such a pad ("tap": send L3 instead of View; "hold": Home, done by the handler).
+ *  View + another button is a shortcut: `coreChord` is told of every button that joins or leaves a held View (the
+ *  buttons are never routed to a screen), and once more with phase "end" when View is let go. src/eternal/controls/shortcuts.ts. */
+type CorePadRef = { native?: NativePad; id?: string };
+let coreViewAlone: ((pad: CorePadRef, phase: "tap" | "hold") => boolean) | undefined;
+export function setCoreViewAlone(handler: (pad: CorePadRef, phase: "tap" | "hold") => boolean) { coreViewAlone = handler; }
+export type CoreChordPhase = "press" | "release" | "end";
+/** Back buttons some pads have (Steam Controller L4/L5/R4/R5, 8BitDo's P1/P2 read as the same paddles), read from SDL. */
+export type SpareButton = "l4" | "l5" | "r4" | "r5";
+export type ChordInput = Action | SpareButton;
+/** `withView`: the buttons are held with View (a chord); false: a spare button pressed on its own. */
+type CoreChord = (pad: CorePadRef, phase: CoreChordPhase, button: ChordInput | undefined, held: readonly ChordInput[], withView: boolean) => void;
+let coreChord: CoreChord | undefined;
+export function setCoreChord(handler: CoreChord) { coreChord = handler; }
+const CORE_VIEW_ALONE_HOLD_MS = 600; // the map's HOLD_MS (src/eternal/controls/map.ts)
 
 export function setHomeHandler(handler: () => void) {
   onHome = handler;
@@ -451,7 +464,10 @@ type NavigationGamepad = Pick<Gamepad, "index" | "connected" | "mapping"> & {
 };
 /** Index 17 is the touchpad press (SDL button 20); 16, Home, is read natively. Core 1.4.0: index 18 is MISC1 (SDL
  *  button 15), the Share and Capture buttons; Rust acts on it for SDL's pads (src-tauri/src/eternal/capture.rs). */
-const SDL_BUTTONS = [0, 1, 2, 3, 9, 10, -1, -1, 4, 6, 7, 8, 11, 12, 13, 14, -1, 20, 15] as const;
+const SDL_BUTTONS = [0, 1, 2, 3, 9, 10, -1, -1, 4, 6, 7, 8, 11, 12, 13, 14, -1, 20, 15, 16, 17, 18, 19] as const;
+/** Core 2.3.0: indices 19 to 22 are SDL's four paddles (16 to 19), the back buttons, for shortcuts only. */
+const SPARES: readonly [number, SpareButton][] = [[19, "r4"], [20, "l4"], [21, "r5"], [22, "l5"]];
+const sparesHeld = new Map<number, Set<SpareButton>>();
 let nativeNavigation: NavigationGamepad[] = [];
 let nativePanelTicket: number | undefined;
 let inputPanelTicket: number | undefined;
@@ -631,7 +647,13 @@ function fallbackGuide(dashboard: boolean) {
     else dispatch("home", false, "browserPad");
   }, 48);
 }
-const menuPairs = new Map<number, { single: Action; chord: boolean; since?: number; held?: boolean }>();
+const menuPairs = new Map<number, { single: Action; chord: boolean; since?: number; held?: boolean; with?: Set<ChordInput> }>();
+/** Core 2.3.0: buttons that were part of a View chord stay away from the screens until they're let go, View or not. */
+const chordHeld = new Map<number, Set<ChordInput>>();
+function corePadRef(pad: NavigationGamepad): CorePadRef {
+  const native = pad.index < 0 ? nativeState?.pads.find((item) => item.id === -pad.index - 1) : undefined;
+  return { native, id: (pad as Partial<Gamepad>).id };
+}
 /** Core 2.2.0: once View and Menu fire picture in picture on any pad, no View or Menu tap counts again, from any pad or
  *  source, until every pad has let go of both for CHORD_SETTLE_MS. The per-pad pairs above are dropped when a pad's
  *  index or source changes mid-chord (picture in picture moves the foreground), which leaked a lone View. */
@@ -852,17 +874,33 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
       // Andrea, 14 Dec: View and Menu together are no longer Home; the two pressed together do nothing.
       // Core 1.4.0: the two together are picture in picture (src/eternal/media/pipPlayer.ts).
       if (viewDown && menuDown && !pair.chord) { pair.chord = true; chordLatch = { releasedAt: null }; corePipChord(); }
-      // Core 2.0.0: View held alone opens Settings, once; letting go then does nothing more.
-      if (viewDown && !menuDown && !pair.chord && !pair.held && pair.single === "view" && coreViewHold
-        && performance.now() - (pair.since ?? performance.now()) >= CORE_VIEW_HOLD_MS) { pair.held = true; markActivity(); setDevice("pad"); coreViewHold(); }
+      // Core 2.3.0: View held alone on a pad with no stick click is its hold L3 (Home), once; letting go then does nothing.
+      if (viewDown && !menuDown && !pair.chord && !pair.held && pair.single === "view" && coreViewAlone
+        && performance.now() - (pair.since ?? performance.now()) >= CORE_VIEW_ALONE_HOLD_MS && coreViewAlone(corePadRef(pad), "hold")) {
+        pair.held = true; markActivity(); setDevice("pad");
+      }
     } else if (pair) {
       if (!pair.chord && !pair.held && !chordLatch) {
-        // Only a unique native View release identifies its SDL instance. Browser slots are unrelated.
-        if (pair.single === "view") viewPadId = !out.has("view") && pad.index < -1 ? -pad.index - 1 : undefined;
-        out.add(pair.single);
+        // Core 2.3.0: View alone is nothing, or L3 on a pad with no stick click.
+        if (pair.single === "view" && coreViewAlone?.(corePadRef(pad), "tap")) out.add("l3");
+        else {
+          // Only a unique native View release identifies its SDL instance. Browser slots are unrelated.
+          if (pair.single === "view") viewPadId = !out.has("view") && pad.index < -1 ? -pad.index - 1 : undefined;
+          out.add(pair.single);
+        }
+      }
+      if (pair.with?.size) {
+        chordHeld.set(pad.index, new Set([...(chordHeld.get(pad.index) ?? []), ...pair.with]));
+        coreChord?.(corePadRef(pad), "end", undefined, [...pair.with], true);
+        pair.with = undefined;
       }
       menuPairs.delete(pad.index);
     }
+    // Core 2.3.0: while View is held (pressed first), every other button joins its chord instead of reaching a screen.
+    const chording = !!pair && viewDown && pair.single === "view" && !menuDown && menuPairs.has(pad.index);
+    const joined = chording ? new Set<ChordInput>() : undefined;
+    coreSpares(pad, joined);
+    const kept = chordHeld.get(pad.index);
     if (!nativeNavigation.length && playstation) captureDown ||= !!pad.buttons[8]?.pressed; // Core 1.4.0 (2.0.0: per pad)
     guidePadStillConnected ||= browserGuide?.lastPressed.has(pad.index) ?? false;
     for (const [i, action] of BUTTONS) {
@@ -870,9 +908,16 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
       if (i === 16 && pad.mapping !== "standard") continue;
       if (i === 16 && "__TAURI_INTERNALS__" in window) continue;
       const b = pad.buttons[i];
-      if (b && (b.pressed || b.value > 0.5)) { const mapped = coreButton(pad, i, action); if (mapped) out.add(mapped); } // Core: remapping
+      if (b && (b.pressed || b.value > 0.5)) {
+        const mapped = coreButton(pad, i, action); // Core: remapping
+        if (!mapped) continue;
+        // Core 2.3.0: part of a View chord (a button already held before View went down stays the screen's)
+        if (joined && !(held.has(mapped) && !pair?.with?.has(mapped))) { joined.add(mapped); continue; }
+        if (kept?.has(mapped)) continue; // still held from a chord
+        out.add(mapped);
+      }
     }
-    const [x = 0, y = 0, rightX = 0, rightY = 0] = coreAxes(pad); // Core 2.1.0: Core Control's deadzones
+    let [x = 0, y = 0, rightX = 0, rightY = 0] = coreAxes(pad); // Core 2.1.0: Core Control's deadzones
     moving ||= Math.hypot(x, y) > ANALOG_DEAD_ZONE || (pad.mapping === "standard" && Math.hypot(rightX, rightY) > .2);
     if (pad.mapping === "standard" && Math.hypot(rightX, rightY) > Math.hypot(rightStick.x, rightStick.y)) rightStick = { x: rightX, y: rightY };
     // The D-pad was read from the button table above. A two-axis editor gets
@@ -883,6 +928,19 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
         position.y = y;
       }
       continue;
+    }
+    if (joined) { // Core 2.3.0: the left stick's directions join a View chord too (View + down, held: Sleep)
+      if (x < -STICK) joined.add("left");
+      if (x > STICK) joined.add("right");
+      if (y < -STICK) joined.add("up");
+      if (y > STICK) joined.add("down");
+    }
+    if (joined || pair?.with?.size) { coreChordFrame(pad, pair!, joined); continue; }
+    if (kept) for (const action of [...kept]) if (!heldOn(pad, action, x, y)) kept.delete(action);
+    if (kept && !kept.size) chordHeld.delete(pad.index);
+    if (kept?.size) {
+      if (kept.has("left") || kept.has("right")) x = 0;
+      if (kept.has("up") || kept.has("down")) y = 0;
     }
     if (x < -STICK) out.add("left");
     if (x > STICK) out.add("right");
@@ -895,6 +953,7 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
     }
   }
   for (const index of menuPairs.keys()) if (!connected.has(index)) menuPairs.delete(index);
+  for (const index of chordHeld.keys()) if (!connected.has(index)) chordHeld.delete(index);
   if (chordLatch) { // Core 2.2.0: the latch lets go once every pad has released View and Menu for a moment
     const now = performance.now();
     if (menuHeldAnywhere) chordLatch.releasedAt = null;
@@ -924,6 +983,44 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
     browserGuide = undefined;
   }
   return { actions: out, vertical, viewPadId };
+}
+
+/** Core 2.3.0: a View chord's buttons, compared with last frame's: each one that joins or leaves is reported. */
+function coreChordFrame(pad: NavigationGamepad, pair: { chord: boolean; with?: Set<ChordInput> }, joined: Set<ChordInput> | undefined) {
+  const before = pair.with ?? new Set<ChordInput>();
+  const now = joined ?? new Set<ChordInput>();
+  const ref = corePadRef(pad);
+  for (const action of now) {
+    if (before.has(action)) continue;
+    pair.chord = true;
+    markActivity();
+    setDevice("pad");
+    coreChord?.(ref, "press", action, [...now], true);
+  }
+  for (const action of before) if (!now.has(action)) coreChord?.(ref, "release", action, [...now], true);
+  pair.with = now;
+}
+/** Core 2.3.0: a back button pressed on its own (no View): reported as a one-button shortcut, never routed to a screen. */
+function coreSpares(pad: NavigationGamepad, joined: Set<ChordInput> | undefined) {
+  if (pad.index >= 0) return; // only SDL's pads report paddles
+  const down = new Set<SpareButton>();
+  for (const [i, spare] of SPARES) if (pad.buttons[i]?.pressed) down.add(spare);
+  const before = sparesHeld.get(pad.index) ?? new Set<SpareButton>();
+  if (joined) { for (const spare of down) joined.add(spare); sparesHeld.set(pad.index, down); return; }
+  const ref = corePadRef(pad);
+  for (const spare of down) if (!before.has(spare)) { markActivity(); setDevice("pad"); coreChord?.(ref, "press", spare, [...down], false); }
+  for (const spare of before) if (!down.has(spare)) coreChord?.(ref, down.size ? "release" : "end", spare, [...down], false);
+  if (down.size) sparesHeld.set(pad.index, down); else sparesHeld.delete(pad.index);
+}
+/** Core 2.3.0: whether a button kept from a chord is still down on this pad (a button, or the left stick's direction). */
+function heldOn(pad: NavigationGamepad, action: ChordInput, x: number, y: number) {
+  const spare = SPARES.find(([, name]) => name === action);
+  if (spare) return !!pad.buttons[spare[0]]?.pressed;
+  if (action === "left" && x < -STICK || action === "right" && x > STICK || action === "up" && y < -STICK || action === "down" && y > STICK) return true;
+  return BUTTONS.some(([i, base]) => {
+    const b = pad.buttons[i];
+    return !!b && (b.pressed || b.value > 0.5) && coreButton(pad, i, base) === action;
+  });
 }
 
 // A handler that throws must not end the loop: the pad would stay dead until Aster restarts.
@@ -970,7 +1067,7 @@ function scheduleInputFrame() {
 
 function pollFrame(t: number) {
   const listening = acceptsPadInput();
-  if (!listening) { pausePad(); browserGuide = undefined; menuPairs.clear(); }
+  if (!listening) { pausePad(); browserGuide = undefined; menuPairs.clear(); chordHeld.clear(); sparesHeld.clear(); }
   const input = listening && entries.some(e => e.verticalStick.current || e.positionStick?.current) ? leadEntry() : undefined;
   const analog = input?.verticalStick.current ? input : undefined;
   const position = input?.positionStick?.current ? { x: 0, y: 0 } : undefined;

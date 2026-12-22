@@ -68,6 +68,7 @@ tauri_build::try_build(
                 "bluetooth_state", "bluetooth_set",
                 "ha_ask", "ha_assistants", "power_guard_allow",
                 "app_force_close",
+                "shortcuts_in_games", "shortcut_mute",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

@@ -16,7 +16,7 @@ import { TabIconPicker } from "./TabIconPicker";
 import { TextPrompt } from "./TextPrompt";
 import "./tab-manager.css";
 import { holdToMove } from "../eternal/ui/holdToMove"; // Core 2.3.0: hold A moves, X opens Options
-import { OptionsSheet, SHEET_ICONS } from "../eternal/ui/OptionsSheet";
+import { EditorSheet } from "../eternal/ui/editorSheets";
 import { coreMarksOn } from "../eternal/shell/marks";
 
 const RULES: [TabRuleKind, string, boolean?][] = [
@@ -192,12 +192,9 @@ export function TabManager({ onClose }: { onClose: () => void }) {
   const listRows = page === "rule" ? ruleRows! : page === "tab" ? rows : overviewRows;
 
   return <>
-    {coreSheet && current && <OptionsSheet open context={tabName(current)} priority={Layer.modal + 6} onClose={() => setCoreSheet(false)}
-      sections={[{ rows: [
-        ...(available.length > 1 ? [{ id: "move", label: t("Move"), sub: t("Or hold A on it"), icon: SHEET_ICONS.move, run: startMove }] : []),
-        { id: "icon", label: t("Change icon"), icon: SHEET_ICONS.image, run: () => setIconTarget(current.id) },
-        ...(current.id.startsWith("custom:") ? [{ id: "edit", label: t("Edit"), icon: SHEET_ICONS.sliders, chevron: true, run: () => setSelected(current.id) }] : []),
-      ] }]} />}
+    {coreSheet && current && <EditorSheet name={tabName(current)} canMove={available.length > 1} onMove={startMove} onClose={() => setCoreSheet(false)}
+      extra={[{ id: "icon", label: "Change icon", icon: "image", run: () => setIconTarget(current.id) },
+        ...(current.id.startsWith("custom:") ? [{ id: "edit", label: "Edit", icon: "sliders" as const, chevron: true, run: () => setSelected(current.id) }] : [])]} />}
     <SettingsPopup label={t("Manage tabs")} active={live && !coreSheet}
       heading={page === "rule" ? t("Add rule") : page === "tab" && item ? tabName(item) : t("Manage tabs")}
       listKey={page === "overview" ? "overview" : page === "tab" ? "tab:" + selected : "rule"}

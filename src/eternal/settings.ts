@@ -159,6 +159,9 @@ export interface EternalSettings {
   haJarvis?: { id: string; name: string; how: "found" | "default" | "chosen"; choices: { id: string; name: string }[] } | null;
   /** Core 2.3.0: apps pinned in Apps' Pinned section (ids), in the order they were pinned. */
   appPins?: string[];
+  /** Core 2.3.0: Settings › Controllers › Shortcuts. Combination (map.ts's comboKey, "view+x", "view+down@confirm", "r4") →
+   *  what it does (a ShortcutId) and whether it works over games. null: Core's seven defaults (src/eternal/controls/shortcuts.ts). */
+  shortcuts?: Record<string, { action: string; inGames: boolean }> | null;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -250,6 +253,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   autoPlayBest: true,
   haJarvis: null,
   appPins: [],
+  shortcuts: null,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

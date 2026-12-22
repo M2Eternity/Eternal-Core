@@ -21,13 +21,13 @@ import { JarvisCore } from "../jarvis/marks";
 import { recentlyPlayed, recentSearches, rememberSearch } from "../search";
 import { useReducedMotionSetting } from "../shell/marks";
 import { jarvisAnswer, type JarvisAnswer } from "./jarvis";
+import { takeSearchFirst } from "../controls/state"; // 2.3.0 (controls)
 import { GROUPS, localGames, music, settings, storeGames, watch, type Found, type GroupId } from "./sources";
 import { cancelListening, startListening, stopListening, useVoice } from "./voice";
 import "./core-search.css";
-import { HOLD_MS } from "../controls/map";
 
 type Zone = "keys" | "bar" | "chips" | "results";
-// Core 2.3.0: hold Y to talk takes the control rules' one hold length (HOLD_MS, was 380 ms).
+const HOLD_MS = 600; // Core 2.3.0: the controls map's one hold length (map.ts HOLD_MS)
 
 /** The answers that arrive later (the stores, Cinemeta, your music), kept with the words they answer. */
 function useLater(query: string, open: boolean, load: (query: string) => Promise<Found[]>, wait: number) {
@@ -108,7 +108,7 @@ export function CoreSearch() {
   useLayoutEffect(() => {
     if (!open) { cancelListening(); return; }
     if (useStore.getState().resumeSearch) { useStore.setState({ resumeSearch: false }); return; }
-    setQuery(""); setZone("keys"); setGroup("all"); setFocusKey(null); setPicked(null);
+    setQuery(""); setZone("keys"); setGroup(takeSearchFirst()); setFocusKey(null); setPicked(null); // 2.3.0: the screen's own results first
     // Y held from the screen behind: talk.
     holdFrom.current = performance.now();
   }, [open]);
