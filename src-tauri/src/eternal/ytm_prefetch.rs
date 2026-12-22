@@ -23,8 +23,15 @@
 //! page couldn't be asked, a "private" or "unavailable" from yt-dlp may be an upload, so the page tries it). The
 //! 2.0.0 list, which may hold uploads wrongly refused, is left behind: 2.1.0 keeps a new one.
 //!
-//! As soon as a song starts, the next one is looked up in the background ([`ahead`]); with shuffle on, the pick of
-//! the next song is made then too ([`shuffle_choice`]).
+//! Core 2.4.0 (2.3.0 review, "playing music", from Legacy's behaviour):
+//! - Ready on highlight ([`ytm_ready`]): the Music screens ask a moment after a song is highlighted; one lookup at a
+//!   time, and a new highlight cancels the last.
+//! - Four ahead ([`ahead`]): as soon as a song starts, the next four (with shuffle on, the four Core will really play,
+//!   chosen then: [`plan_ahead`]) are looked up one after another on their own worker, which never holds up a press;
+//!   the very next one also starts downloading. Uploads are included: the page they play in is made ready.
+//! - Fresh addresses ([`forget_addresses`]): after the PC slept or Core's player was idle across a restart, and when a
+//!   song's address is refused at its first byte (aster-2.log, 2.3.0 tour: "download stopped at byte 0"), every kept
+//!   address is dropped and the page's own addresses are passed over for a while, so the next lookup is new.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
@@ -50,8 +57,12 @@ struct State {
     current: Option<String>,
     /// Lookups under way, by id; the receiver turns true when the lookup ends.
     busy: HashMap<String, tokio::sync::watch::Receiver<bool>>,
-    /// The id shuffle should play next, chosen when the current song started.
-    shuffle_pick: Option<String>,
+    /// The next songs in the order Core will play them (with shuffle, chosen when the current song started).
+    plan: Vec<String>,
+    /// Bumped by each [`ahead`]: an older worker stops.
+    ahead_generation: u64,
+    /// The page's own addresses are passed over until then (they were refused at the first byte).
+    page_distrusted: Option<Instant>,
     /// Songs YouTube refused: id → (until, reason, permanent).
     refused: HashMap<String, (u64, String, bool)>,
     refused_loaded: bool,
@@ -230,11 +241,12 @@ async fn from_page(app: &tauri::AppHandle, id: &str) -> Result<PageAnswer, Strin
 async fn look_up(app: &tauri::AppHandle, id: &str) -> Result<Source, String> {
     // Whether the signed-in page answered for this song: only then may a refusal be kept for days.
     let mut answered = false;
+    let distrusted = STATE.lock().ok().and_then(|state| state.page_distrusted).is_some_and(|until| until > Instant::now());
     let mut reason = match from_page(app, id).await {
         Ok(PageAnswer::Audio(audio, life)) => {
             answered = true;
-            if probe(&audio).await { keep(id, &audio, life); return Ok(Source::Stream(audio)); }
-            "the player answer's address was refused".to_owned()
+            if !distrusted && probe(&audio).await { keep(id, &audio, life); return Ok(Source::Stream(audio)); }
+            if distrusted { "the page's addresses were refused a moment ago".to_owned() } else { "the player answer's address was refused".to_owned() }
         }
         Ok(PageAnswer::NoAddress { reason, upload }) => {
             if upload { return Ok(Source::Page); }
@@ -288,43 +300,134 @@ pub(crate) async fn source(app: tauri::AppHandle, id: String) -> Result<Source, 
         if let Some(reason) = unplayable(&id) { return Err(reason); }
     }
     let (finished, done) = tokio::sync::watch::channel(false);
-    if let Ok(mut state) = STATE.lock() { state.busy.insert(id.clone(), done); }
-    let result = look_up(&app, &id).await;
-    if let Ok(mut state) = STATE.lock() { state.busy.remove(&id); }
-    let _ = finished.send(true);
-    result
+    if let Ok(mut state) = STATE.lock() { state.busy.insert(id.clone(), done.clone()); }
+    // 2.4.0: a lookup dropped halfway (a newer highlight cancels the last) still clears its mark.
+    let _busy = Busy { id: id.clone(), mine: done, finished: Some(finished) };
+    look_up(&app, &id).await
 }
 
-/// A song just started: look up the one after it. `upcoming` is the queue after the current song, as video ids, in
-/// order. With `shuffle`, one of them is picked now and remembered for [`shuffle_choice`].
+/// Clears a lookup's busy mark however it ends (finished, failed or dropped).
+struct Busy { id: String, mine: tokio::sync::watch::Receiver<bool>, finished: Option<tokio::sync::watch::Sender<bool>> }
+impl Drop for Busy {
+    fn drop(&mut self) {
+        if let Ok(mut state) = STATE.lock() {
+            if state.busy.get(&self.id).is_some_and(|other| other.same_channel(&self.mine)) { state.busy.remove(&self.id); }
+        }
+        if let Some(finished) = self.finished.take() { let _ = finished.send(true); }
+    }
+}
+
+/// How many songs ahead are made ready (Legacy's AHEAD).
+pub(crate) const AHEAD: usize = 4;
+
+/// The next songs Core will play, in order: the first four of `upcoming`, or with `shuffle` the picks already made
+/// that are still queued, topped up with new random picks (`pick(n)` gives a number below n).
+pub(crate) fn plan_ahead(upcoming: &[String], shuffle: bool, previous: &[String], mut pick: impl FnMut(usize) -> usize) -> Vec<String> {
+    if !shuffle { return upcoming.iter().take(AHEAD).cloned().collect(); }
+    let mut plan: Vec<String> = previous.iter().filter(|id| upcoming.contains(id)).take(AHEAD).cloned().collect();
+    let mut rest: Vec<&String> = upcoming.iter().filter(|id| !plan.contains(id)).collect();
+    while plan.len() < AHEAD && !rest.is_empty() {
+        let index = pick(rest.len()) % rest.len();
+        plan.push(rest.remove(index).clone());
+    }
+    plan
+}
+
+fn random(n: usize) -> usize {
+    use std::hash::{BuildHasher, Hasher};
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u128(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos());
+    (hasher.finish() as usize) % n.max(1)
+}
+
+/// Whether `id` would start at once: its address is kept, or it's an upload (it plays in the page).
+pub(crate) fn ready_for(id: &str) -> bool { cached(id).is_some() || is_upload(id) }
+
+/// A song just started: make the next four ready, one after another, on their own worker. `upcoming` is the queue
+/// after the current song, as video ids, in order; with `shuffle`, the four are the ones Core will really play.
 pub(crate) fn ahead(app: &tauri::AppHandle, upcoming: Vec<String>, shuffle: bool) {
-    if upcoming.is_empty() { return; }
-    let next = if shuffle {
-        upcoming[SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().subsec_nanos() as usize % upcoming.len()].clone()
-    } else { upcoming[0].clone() };
-    if let Ok(mut state) = STATE.lock() { state.shuffle_pick = shuffle.then(|| next.clone()); }
-    if cached(&next).is_some() || unplayable(&next).is_some() || is_upload(&next) { return; }
+    let (plan, generation) = {
+        let Ok(mut state) = STATE.lock() else { return };
+        state.plan = plan_ahead(&upcoming, shuffle, &state.plan, random);
+        state.ahead_generation += 1;
+        (state.plan.clone(), state.ahead_generation)
+    };
+    if plan.is_empty() { return; }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        // A moment's grace, so the song that just started gets the network first.
-        tokio::time::sleep(Duration::from_secs(3)).await;
-        if STATE.lock().is_ok_and(|state| state.busy.contains_key(&next)) { return; }
-        if source(app, next).await.is_err() {
-            crate::log::info("[core] YouTube Music: couldn't prepare the next song; it is skipped or tried again on its turn");
+        let current = |gen: u64| STATE.lock().is_ok_and(|state| state.ahead_generation == gen);
+        let (mut readied, mut first) = (0, true);
+        for id in plan {
+            if !current(generation) { return; } // a newer song started: its own worker takes over
+            if unplayable(&id).is_some() { first = false; continue; }
+            if is_upload(&id) {
+                // An upload plays in Core's page: having the page up and its client ready is what readies it.
+                if crate::eternal::ytm_page::call(&app, "ready", json!({}), Duration::from_secs(30)).await.is_ok() { readied += 1; }
+                first = false;
+                continue;
+            }
+            let busy = STATE.lock().is_ok_and(|state| state.busy.contains_key(&id));
+            if busy { first = false; continue; }
+            match source(app.clone(), id.clone()).await {
+                Ok(Source::Stream(media)) => {
+                    readied += 1;
+                    // The very next song's first bytes come in now, so Next starts it at once.
+                    if first { crate::eternal::ytm_native::warm(&media); }
+                }
+                Ok(Source::Page) => readied += 1,
+                Err(_) => crate::log::info(&format!("[core:music] couldn't make {id} ready ahead; it is skipped or tried again on its turn")),
+            }
+            first = false;
         }
+        if readied > 0 { crate::log::info(&format!("[core:music] {readied} of the next {} ready", AHEAD.min(upcoming.len()))); }
     });
 }
 
-/// With shuffle on: where in `upcoming` the song picked by [`ahead`] is, if it is still there.
+/// With shuffle on: where in `upcoming` the next planned song is (used up: the plan moves on).
 pub(crate) fn shuffle_choice(upcoming: &[String]) -> Option<usize> {
-    let pick = STATE.lock().ok()?.shuffle_pick.take()?;
+    let mut state = STATE.lock().ok()?;
+    if state.plan.is_empty() { return None; }
+    let pick = state.plan.remove(0);
     upcoming.iter().position(|id| id == &pick)
 }
 
 /// The same pick, without using it up (the player lines up the next song before its turn).
 pub(crate) fn shuffle_peek(upcoming: &[String]) -> Option<usize> {
-    let pick = STATE.lock().ok()?.shuffle_pick.clone()?;
+    let pick = STATE.lock().ok()?.plan.first().cloned()?;
     upcoming.iter().position(|id| id == &pick)
+}
+
+/// Drops every kept address (`why` goes to the log): after the PC slept, or when one was refused at its first byte
+/// (they were fetched under the same conditions). `distrust_page`: the page's own addresses are passed over for
+/// fifteen minutes too, so yt-dlp's clients are asked first.
+pub(crate) fn forget_addresses(why: &str, distrust_page: bool) {
+    let Ok(mut state) = STATE.lock() else { return };
+    let count = state.ready.len();
+    state.ready.clear();
+    if distrust_page { state.page_distrusted = Some(Instant::now() + Duration::from_secs(15 * 60)); }
+    crate::log::info(&format!("[core:music] fresh song addresses from now on ({why}; {count} dropped{})",
+        if distrust_page { ", the page's own passed over for 15 min" } else { "" }));
+}
+
+/// Core 2.4.0: ready on highlight. The Music screens ask a moment after a song is highlighted; one lookup at a time,
+/// and a newer highlight cancels the one under way. Answers whether the song is ready.
+static HIGHLIGHT: Mutex<Option<tokio::sync::watch::Sender<bool>>> = Mutex::new(None);
+
+#[tauri::command]
+pub(crate) async fn ytm_ready(app: tauri::AppHandle, id: String) -> Result<bool, String> {
+    if id.len() != 11 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') { return Err("youtube-music-content".into()); }
+    let (cancel, mut cancelled) = tokio::sync::watch::channel(false);
+    if let Some(older) = HIGHLIGHT.lock().ok().and_then(|mut slot| slot.replace(cancel)) { let _ = older.send(true); }
+    if unplayable(&id).is_some() { return Ok(false); }
+    if cached(&id).is_some() { return Ok(true); }
+    if is_upload(&id) {
+        return Ok(crate::eternal::ytm_page::call(&app, "ready", json!({}), Duration::from_secs(30)).await.is_ok());
+    }
+    tokio::select! {
+        biased;
+        _ = cancelled.wait_for(|value| *value) => Ok(false),
+        result = source(app, id) => Ok(result.is_ok()),
+    }
 }
 
 #[cfg(test)]
@@ -343,5 +446,49 @@ mod tests {
         assert!(state.refused["bbbbbbbbbbb"].0 <= now_secs() + 20);
         assert!(!state.refused["ccccccccccc"].2);
         assert!(!state.refused["ddddddddddd"].2);
+    }
+
+    fn ids(list: &[&str]) -> Vec<String> { list.iter().map(|id| id.to_string()).collect() }
+
+    #[test]
+    fn four_ahead_in_order_or_the_four_shuffle_will_really_play() {
+        let upcoming = ids(&["a", "b", "c", "d", "e", "f", "g"]);
+        assert_eq!(plan_ahead(&upcoming, false, &[], |_| 0), ids(&["a", "b", "c", "d"]));
+        assert_eq!(plan_ahead(&upcoming[..2], false, &[], |_| 0), ids(&["a", "b"]));
+        // Shuffle: picks already made and still queued stay first, in their order; new picks fill up to four.
+        let plan = plan_ahead(&upcoming, true, &ids(&["e", "zz", "b"]), |n| n - 1);
+        assert_eq!(plan, ids(&["e", "b", "g", "f"]));
+        assert_eq!(plan_ahead(&[], true, &[], |_| 0), Vec::<String>::new());
+    }
+
+    #[test]
+    fn shuffle_plays_the_song_it_made_ready() {
+        STATE.lock().unwrap().plan = ids(&["c", "a"]);
+        let upcoming = ids(&["a", "b", "c"]);
+        assert_eq!(shuffle_peek(&upcoming), Some(2));
+        assert_eq!(shuffle_choice(&upcoming), Some(2));
+        assert_eq!(shuffle_peek(&upcoming), Some(0));
+        STATE.lock().unwrap().plan.clear();
+    }
+
+    #[test]
+    fn a_cancelled_lookup_clears_its_busy_mark() {
+        let (finished, done) = tokio::sync::watch::channel(false);
+        STATE.lock().unwrap().busy.insert("eeeeeeeeeee".into(), done.clone());
+        drop(Busy { id: "eeeeeeeeeee".into(), mine: done, finished: Some(finished) });
+        assert!(!STATE.lock().unwrap().busy.contains_key("eeeeeeeeeee"));
+        // Someone else's mark under the same id is left alone.
+        let (_other_tx, other) = tokio::sync::watch::channel(false);
+        let (finished, mine) = tokio::sync::watch::channel(false);
+        STATE.lock().unwrap().busy.insert("fffffffffff".into(), other);
+        drop(Busy { id: "fffffffffff".into(), mine, finished: Some(finished) });
+        assert!(STATE.lock().unwrap().busy.contains_key("fffffffffff"));
+        STATE.lock().unwrap().busy.remove("fffffffffff");
+    }
+
+    #[test]
+    fn forgetting_addresses_drops_them_all() {
+        forget_addresses("test", false);
+        assert!(STATE.lock().unwrap().ready.is_empty());
     }
 }
