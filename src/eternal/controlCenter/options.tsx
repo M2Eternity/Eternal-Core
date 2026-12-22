@@ -12,8 +12,7 @@
 // - While it's open the widget owns the pad (controls.tsx), so hold A doesn't pick the card up and Start doesn't expand it.
 // It is drawn in the Control Center's own window, over everything there, and fades with Reduce Motion.
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { useInput, useRightStick } from "../../input";
-import { usePressHold } from "../hold";
+import { useRightStick } from "../../input";
 import { setWidgetOwnsPad } from "./controls";
 import { useMeanings } from "../controls/useMeanings";
 import { OptionsSheet, type SheetRow as UiSheetRow, type SheetSection } from "../ui/OptionsSheet";
@@ -21,7 +20,6 @@ import "./widgets23.css";
 
 /** The hold to confirm (A held for a second with a ring: meaning forGood), from the controls map. */
 export { CONFIRM_MS } from "../controls/map";
-import { CONFIRM_MS } from "../controls/map";
 
 export type SheetRow = {
   id: string;
