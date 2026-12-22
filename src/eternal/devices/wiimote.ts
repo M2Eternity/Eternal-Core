@@ -55,7 +55,12 @@ function press(action: Action, pressed: boolean) {
   if (action === "y") {
     if (pressed) {
       const entry = { since: performance.now(), fired: false, timer: 0 };
-      entry.timer = window.setTimeout(() => { if (two === entry) { entry.fired = true; runShell("jarvis"); } }, HOLD_MS);
+      entry.timer = window.setTimeout(() => {
+        if (two !== entry) return;
+        entry.fired = true;
+        // Jarvis listens while 2 stays down (the remote's presses never reach input.ts's held buttons).
+        void import("../controls/VoicePanel").then(({ startTalking }) => startTalking(() => useWiimote.getState().pressed.includes("y")));
+      }, HOLD_MS);
       two = entry;
       return;
     }

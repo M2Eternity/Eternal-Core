@@ -68,7 +68,13 @@ export async function runShortcut(id: ShortcutId, where: "core" | "game" = "core
   try {
     switch (id) {
       case "pip": { const { corePipChord } = await import("../media/inputHooks"); corePipChord(); return; }
-      case "jarvis": runShell("jarvis"); return;
+      case "jarvis": {
+        // Listening lasts while Y stays down in the chord; over a game (Rust told us) for a few seconds.
+        const { startTalking } = await import("./VoicePanel");
+        const since = performance.now();
+        startTalking(where === "game" ? () => performance.now() - since < GAME_TALK_MS : () => chordNow.has("y"));
+        return;
+      }
       case "lastGame": await switchToLastGame(); return;
       case "screenshot": case "record": {
         if (!isTauri) return;
@@ -117,6 +123,10 @@ export const useShortcutRecorder = create<{ listening: boolean; held: ChordButto
 }));
 
 type Pending = { buttons: ChordButton[]; started: number; timers: number[]; fired: boolean; tap?: () => void };
+/** The buttons held in the chord right now (View + Y keeps Jarvis listening while Y stays down). */
+const chordNow = new Set<ChordButton>();
+/** Over a game Core can't tell when Y is let go: Jarvis listens this long. */
+const GAME_TALK_MS = 6000;
 let pending: Pending | undefined;
 const clearPending = () => { pending?.timers.forEach((timer) => window.clearTimeout(timer)); pending = undefined; };
 
@@ -125,6 +135,8 @@ function keyOf(buttons: readonly ChordButton[], gesture: ChordGesture) { return 
 /** One button joined or left the chord. Exported for tests and the Wii Remote's reader. */
 export function chordEvent(phase: CoreChordPhase, button: ChordInput | undefined, held: readonly ChordInput[], withView: boolean) {
   const buttons = [...(withView ? ["view"] : []), ...held] as ChordButton[];
+  chordNow.clear();
+  if (phase !== "end") buttons.forEach((button) => chordNow.add(button));
   const recorder = useShortcutRecorder.getState();
   if (recorder.listening) { record(phase, buttons); return; }
   if (phase !== "press") {
