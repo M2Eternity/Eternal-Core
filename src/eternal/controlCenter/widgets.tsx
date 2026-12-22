@@ -33,7 +33,7 @@ export function CoreWidgetPreview({ id, active, priority, expand, leave, device 
   switch (id) {
     case "performance": return <PerformancePreview active={active} priority={priority} expand={expand} />;
     case "sound": return <SoundPreview device={device} active={active} priority={priority} expand={expand} />;
-    case "jarvis": return <JarvisPreview leave={leave} />;
+    case "jarvis": return <JarvisPreview leave={leave} active={active} priority={priority} />;
     case "tools": return <ToolsPreview leave={leave} />;
     case "club": return <ClubWidget active={active} expand={() => leave(() => openClubTab(), false, true)} />;
     case "achievements": return <AchievementsWidget active={active} expand={() => leave(openAchievementsPage, false, true)} />;

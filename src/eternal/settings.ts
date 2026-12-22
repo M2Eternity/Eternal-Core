@@ -157,6 +157,10 @@ export interface EternalSettings {
    *  is, so the house's preferred one; "chosen": picked in Settings › Home Assistant), and the assistants Home Assistant
    *  listed last, for that row's choices. Ids and names only. */
   haJarvis?: { id: string; name: string; how: "found" | "default" | "chosen"; choices: { id: string; name: string }[] } | null;
+  /** Core 2.3.0: the Discord widget's pins in his order (controlCenter/discordPins.tsx): a friend or group chat (the
+   *  conversation's id), a server, a text or voice channel (with its server); each with the account it was pinned on.
+   *  Ids and names only. */
+  discordPins?: { kind: "friend" | "group" | "server" | "text" | "voice"; id: string; guild?: string; name: string; server?: string; avatar?: string; account?: string }[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -247,6 +251,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   neverSuspend: [],
   autoPlayBest: true,
   haJarvis: null,
+  discordPins: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

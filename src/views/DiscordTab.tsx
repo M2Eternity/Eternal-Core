@@ -18,6 +18,7 @@ import { useHints, type Hint } from "../components/Hints";
 import { SetupScroll } from "../components/SetupScroll";
 import { TextPrompt } from "../components/TextPrompt";
 import { AsterLoader } from "../components/AsterLoader";
+import { CoreDiscordPinOptions, takeCoreDiscordPlace } from "../eternal/controlCenter/discordPins"; // Core 2.3.0: pin to Control Center
 import { SetupAction } from "../components/SetupAction";
 import { Bone, useLoadingSweep } from "../components/SpotifyArtwork";
 import { DiscordAvatar as Avatar, DiscordIcon as Icon, DiscordMark, activityOf, presenceOf, type DiscordIconName as IconName } from "../components/DiscordParts";
@@ -431,7 +432,11 @@ export function DiscordTab({ active, embedded }: { active: boolean; embedded?: {
     const id = takeDiscordConversation();
     const person = takeDiscordPerson();
     const opened = takeDiscordSection();
-    if (id) openDm(id, true);
+    const place = takeCoreDiscordPlace(); // Core 2.3.0: a pinned server or channel from the Control Center
+    if (place) { setOpening(undefined); setSection("servers"); setGuildId(place.guild); setEventsOf(null);
+      if (place.channel) setChannelBy((all) => ({ ...all, [place.guild]: place.channel! }));
+      plan.current = { col: place.channel ? "chat" : "channels", key: place.channel ? "compose" : undefined }; rerender((n) => n + 1); }
+    else if (id) openDm(id, true);
     else if (person) { void message({ id: person, name: "", messageable: true }); }
     else if (opened) { setOpening(undefined); setSection(opened); plan.current = { col: "first" }; }
     else plan.current ??= { col: focusInfo.col ?? "first" };
@@ -1204,6 +1209,8 @@ export function DiscordTab({ active, embedded }: { active: boolean; embedded?: {
           {voicePanel("nav", 0)}</>}
     </div>
     <div ref={popupHost} className="dc-popups" />
+    <CoreDiscordPinOptions root={root} priority={priority} active={active && !writing && !menu && !visibleAuthor && !viewing}
+      places={() => ({ account: state?.accountId, dms, guilds, guild: guilds.find((entry) => entry.id === guildId), channels: listHere })} />{/* Core 2.3.0 */}
     <AnimatePresence>{visibleAuthor && <DiscordAuthorProfile key={visibleAuthor.message} target={visibleAuthor} priority={priority}
       close={closeAuthor} openDm={id => { setAuthor(null); openDm(id, true); }} />}</AnimatePresence>
     <AnimatePresence>{active && viewing && <MessagePicture host={viewing.host} src={pictures[viewing.index]}
