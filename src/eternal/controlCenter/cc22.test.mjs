@@ -41,7 +41,7 @@ test("eleven quick settings and Skip launchers make four full rows; the approval
 // The Control Center's game slot picks the newest running game that is really being played: a suspended one goes back
 // to Quick Resume (his 2.1.0 tour). Runs Aster's chooseActiveSession as written, with its helpers stood in.
 test("Now Playing skips a suspended game", () => {
-  const file = readFileSync(new URL("../../components/ControlCenterSession.tsx", import.meta.url), "utf8");
+  const file = readFileSync(new URL("../../components/ControlCenterSession.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n"); // Windows checkouts have CRLF
   const start = file.indexOf("export function chooseActiveSession");
   const end = file.indexOf("\n}\n", start) + 3;
   const script = stripTypeScriptTypes(`function chooseActiveSession${file.slice(start + "export function chooseActiveSession".length, end).replace(/ActiveSession \| null/, "unknown")}`);

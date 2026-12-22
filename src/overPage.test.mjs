@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { controllerOwner, controlOwnsInput, forgeOwnsInput, gamePageOwnsInput } from "./eternal/shell/overPage.ts";
 
-const source = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const source = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n"); // Windows checkouts have CRLF
 const layers = Object.fromEntries([...source("./input.ts").match(/export const Layer = \{([^}]*)\}/)[1]
   .matchAll(/(\w+): (\d+)/g)].map(([, name, value]) => [name, Number(value)]));
 
