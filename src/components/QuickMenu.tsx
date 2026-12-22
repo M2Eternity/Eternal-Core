@@ -37,7 +37,7 @@ import { meaningOf } from "../eternal/controls/map"; // Core 2.3.0: the controls
 
 import { LOSSLESS_ICON, useLosslessQuickItem } from "../eternal/lossless/lossless"; // Core: Lossless Scaling
 import { CORE_EMULATOR_ICONS, useCoreEmulatorMenuItems } from "../eternal/emulation/emulators"; // Core 1.4.0: emulator rows
-import { useCorePowerButton } from "../eternal/controlCenter/power"; // Core: press sleeps, hold powers off
+import { useCorePowerButton, useCoreRestartButton } from "../eternal/controlCenter/power"; // Core: press sleeps, hold powers off
 import { coreMarksOn } from "../eternal/shell/marks"; // Core
 import { CoreCardHeading } from "../eternal/controlCenter/heading"; // Core
 import { searchFromCenter, useWidgetReorderHold, widgetBusy, widgetInside } from "../eternal/controlCenter/controls"; // Core 2.0.0: hold A reorders, Y searches
@@ -426,6 +426,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
       ? zone : "actions";
   const pagedWidget = (id: WidgetId | undefined) => id === "news" || id === "activity"; // Core
   const corePower = useCorePowerButton(!widget && at === "actions" && items[i]?.id === "shutdown" && centerPresent, CENTER_PRIORITY + 1, (run) => leave(run)); // Core
+  const coreRestart = useCoreRestartButton(!widget && at === "actions" && items[i]?.id === "restart" && centerPresent, CENTER_PRIORITY + 1, (run) => leave(run)); // Core 2.4.0: hold 1 s
   const coreCloseOn = !!coreClose && !closeYoutube && !widget && at === "actions" && items[i]?.id === "close" && centerPresent; // Core 2.3.0
   const coreCloseHold = useHoldToCloseFully({ game: coreClose ? closeTarget : null, active: coreCloseOn, priority: CENTER_PRIORITY + 1,
     onTap: () => { const item = items[i]; if (item) activate(item); }, where: "the Control Center",
@@ -549,6 +550,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
 
   const activate = (item: (typeof items)[number]) => {
     if (item.id === "shutdown" && corePower.on) { corePower.click(); return; } // Core: a press sleeps, holding A powers off
+    if (item.id === "restart" && coreRestart.on) { coreRestart.click(); return; } // Core 2.4.0: Restart is a 1 s hold
     if (item.confirm && armed !== item.id) { setArmed(item.id); return; }
     if (closeYoutube && item.id === "close") {
       item.run();
@@ -801,6 +803,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
       : (focusedWidget === "weather" || focusedWidget === "notifications") && !coreMarksOn() ? widgetControlHints.slice(1) // Core 2.3.0: A expands them
       : [["a", "Expand"], ["b", "Close"]] as Hint[]),
   ] : items[i]?.id === "shutdown" && corePower.on ? [...pageHints, ["a", "Sleep"], ["a", "Hold to power off"], ["b", "Close"]] // Core
+    : items[i]?.id === "restart" && coreRestart.on ? [...pageHints, ["a", "Hold to restart"], ["b", "Close"]] // Core 2.4.0
     : coreCloseOn ? [...pageHints, ...closeHints(armed ? "Confirm" : "Close game"), ["b", "Close"]] // Core 2.3.0
     : [...pageHints, ["a", armed ? "Confirm" : "Select"], ["b", "Close"]];
   const hintReserve: Hint[][] = [
@@ -915,14 +918,15 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
           <div className="cc-control-band">
             {!widget && <div className="cc-row">
               {items.map((item, n) => <button type="button" key={item.id} data-guide-target={"cc-" + item.id}
-                className={`cc-item ${!widget && at === "actions" && n === i ? "is-focused" : ""} ${item.danger ? "danger" : ""} ${armed === item.id ? "is-armed" : ""}${item.id === "shutdown" && corePower.holding ? " core-power-holding" : ""}`}
-                aria-label={item.id === "shutdown" && corePower.on ? corePower.tooltip : item.label}
-                {...(item.id === "shutdown" && corePower.on ? corePower.pointer : {})}
+                className={`cc-item ${!widget && at === "actions" && n === i ? "is-focused" : ""} ${item.danger ? "danger" : ""} ${armed === item.id ? "is-armed" : ""}${item.id === "shutdown" && corePower.holding || item.id === "restart" && coreRestart.on && coreRestart.holding ? " core-power-holding" : ""}`}
+                aria-label={item.id === "shutdown" && corePower.on ? corePower.tooltip : item.id === "restart" && coreRestart.on ? coreRestart.tooltip : item.label}
+                {...(item.id === "shutdown" && corePower.on ? corePower.pointer : item.id === "restart" && coreRestart.on ? coreRestart.pointer : {})}
                 onFocus={() => { setIndex(n); setZone("actions"); }}
                 onClick={() => { setWidget(null); setZone("actions"); setIndex(n); activate(item); }}>
                 <span className="cc-icon">{item.mode ? <ModeIcon mode={item.mode} /> : <Icon id={item.icon ?? item.id} />}</span>
-                <span className="cc-action-tooltip" aria-hidden="true">{item.id === "shutdown" && corePower.on ? corePower.tooltip : armed === item.id ? t("Press A again") : item.label}</span>
+                <span className="cc-action-tooltip" aria-hidden="true">{item.id === "shutdown" && corePower.on ? corePower.tooltip : item.id === "restart" && coreRestart.on ? coreRestart.tooltip : armed === item.id ? t("Press A again") : item.label}</span>
                 {item.id === "shutdown" && corePower.on && corePower.ring}
+                {item.id === "restart" && coreRestart.on && coreRestart.ring}
                 {item.id === "close" && coreCloseOn && coreCloseHold.ring()}
               </button>)}
             </div>}

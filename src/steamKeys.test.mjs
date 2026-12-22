@@ -39,5 +39,5 @@ test("a View tap opens Orbit only in Aster mode, and the picture in picture chor
   assert.match(app, /if \(!repeat && !coreMarksOn\(\)\) openNavigation\(\);/);
   const input = readFileSync(new URL("./input.ts", import.meta.url), "utf8");
   assert.match(input, /chord: !!chordLatch/);
-  assert.match(input, /if \(!pair\.chord && !pair\.held && !chordLatch\)/);
+  assert.match(input, /if \(!pair\.chord && !pair\.held && !pair\.sent && !chordLatch\)/);
 });

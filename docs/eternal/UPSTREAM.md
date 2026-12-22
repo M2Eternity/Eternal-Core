@@ -800,3 +800,11 @@ Added in 2.3.0 (pages and their controls, build/2.3-pages), each marked `Core 2.
 - `src/components/NewsReader.tsx`: in Core X opens `NewsOptions`, L2/R2 go to the article's top and end.
 - `src/views/Setup.tsx`: in Core a `SkipButton` on screen replaces the Skip hint (Y still skips).
 - `src-tauri/src/eternal/warp.rs` (Core's own) calls `app_close::grace`; no Aster Rust file changed.
+
+## Controls, 2.4.0
+- `src/input.ts`: `corePadState` (a button's real state for holds), `onHoldOwnerLost` and the `dispatching` layer in `dispatch`,
+  Start sent on press (`START_CHORD_GRACE_MS`, `pair.sent`), the Steam Controller's "..." as R3 (`coreQuickAccess`), the
+  right stick's tilt handed to scroll targets unchanged (`STICK_SCROLL_REST`), `coreHeldMs` no longer -1 for a press whose
+  repeats stopped.
+- `src-tauri/src/guide.rs`: `valve_pad`; MISC1 on a Valve pad is never capture.
+- `src/components/QuickMenu.tsx`: `useCoreRestartButton` (Restart is a 1 s hold in Core) beside `useCorePowerButton`.

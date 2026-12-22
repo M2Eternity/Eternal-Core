@@ -162,8 +162,6 @@
   },
   "holds": {
     "src/components/AccentedAsterLogo.tsx#SMILE_HOLD_MS": 900,
-    "src/eternal/controlCenter/controls.tsx#REORDER_HOLD_MS": 650,
-    "src/eternal/controlCenter/power.tsx#POWER_OFF_MS": 1500,
     "src/eternal/discordGuard.ts#HOLD_MS": 60,
     "src/eternal/music/queueHold.ts#HOLD_MS": 6000
   }

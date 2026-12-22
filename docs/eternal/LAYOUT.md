@@ -168,6 +168,14 @@ game `src-tauri/src/eternal/shortcuts.rs` reads the same chords for the shortcut
 Controllers › Shortcuts is `controls/ShortcutsPage.tsx` (stored as `eternal.shortcuts`, null = Core's defaults).
 `controls/OptionsSheet.tsx` is the X sheet from the right. Activities (drop and page) share `activities/controls.tsx`.
 Tests: `controls/*.test.mjs`; `bindings.test.mjs` is a ratchet over `rawInput.allow.json` (regenerate with UPDATE_ALLOW=1).
+Holds, 2.4.0 (the one hold rule, board T23Holds): `controls/holdEngine.ts` (pure, fake-clock tested in `controls/holds.test.mjs`)
+decides every hold from the button's real state (input.ts `corePadState`), never from repeats: done at the length (0.6 s or 1 s),
+a tap if let go before the map's TAP_LIMIT_MS, otherwise nothing; the ring shows from 0.28 s. Its two faces: `eternal/hold.tsx`
+`usePressHold` (a screen that owns the press, with `HoldRing`; owner lost = `onHoldOwnerLost` in input.ts) and
+`controls/hold.ts` `pressOrHold` (pass-through shell holds and useMeanings). Each hold logs one `[core:hold]` line. Every Close
+button uses `resume/closeFully.tsx` `useHoldToCloseFully` (ring round the icon). Start is sent on press (input.ts), so hold
+Start works. The right stick scrolls pages through `controls/useStickScroll.ts` (curve in `controls/stickScrollCurve.ts`).
+The Steam Controller's "..." (SDL MISC1 on a Valve pad) is R3 (Activities) and never capture (guide.rs `valve_pad`).
 ## Shell, 2.3.0
 
 - Steam's own app type: `src-tauri/src/eternal/steam_types.rs` (`steam_app_types`, reads `appcache\appinfo.vdf` v27 to v29,

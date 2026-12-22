@@ -36,7 +36,7 @@ test("Options slides in from the right in 300 ms on Core's curve, out in 200 ms,
 
 test("hold A for one second on every Close closes fully; a tap keeps the Close's own press", () => {
   const helper = read("./eternal/resume/closeFully.tsx");
-  assert.match(helper, /export const CLOSE_FULLY_MS = 1000;/);
+  assert.match(helper, /export const CLOSE_FULLY_MS = CONFIRM_MS;/); // 2.4.0: the map's 1 s hold to confirm
   assert.match(helper, /closeGame\(id, \{ fully: true \}\)/);
   for (const file of ["./views/Details.tsx", "./components/QuickMenu.tsx", "./eternal/controlCenter/slotPanels.tsx"]) {
     assert.match(read(file), /useHoldToCloseFully\(/, file);

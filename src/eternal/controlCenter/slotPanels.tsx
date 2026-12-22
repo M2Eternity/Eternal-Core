@@ -17,11 +17,10 @@ import { setUpFps, useFps, useFpsStatus } from "../perf/state";
 import { guideProgress, type CommunityGuide } from "../guides/guides";
 import { GuideReader, GuideView } from "./nowPlaying";
 import { useNowPlayingTiles, useOverlaySheetRows } from "./perfTiles";
-import { HoldRing } from "../hold";
 import { api } from "../../api";
 import { useOverlayChoice } from "../perf/state";
 import { WidgetDots } from "./dots";
-import { WidgetOptionsSheet, useHoldForGood } from "./options";
+import { WidgetOptionsSheet } from "./options";
 import { OverlayLivePreview } from "./overlayPage";
 import {
   closeFully, closeOrSuspend, playOrResume, setNeverSuspend, suspendNow, SuspendedFeed, useCanSuspend, useNeverSuspend, useSuspended,
@@ -164,9 +163,8 @@ function QuickResumeBody({ list, index, entry, back, leave, priority, extended, 
           <XRow id="guide" icon={ICONS.book} title={t("Guide")} sub={guideLine(game)} focused={focus === "guide"} onPress={() => press("guide")} />
           <XRow id="never" icon={ICONS.lock} title={t("Never suspend")} sub={t("Always close it fully")} right={<ValuePill>{t(never ? "On" : "Off")}</ValuePill>}
             focused={focus === "never"} onPress={() => press("never")} />
-          <XRow id="close" icon={ICONS.close} title={t("Close game fully")} danger disabled={!entry.suspended}
+          <XRow id="close" icon={<>{ICONS.close}{focus === "close" && closeHold.ring()}</>} title={t("Close game fully")} danger disabled={!entry.suspended}
             sub={entry.suspended ? t("Ends it, frees {size}", { size: sizeText(entry.suspended.memoryBytes) }) : t("It isn't running")}
-            right={focus === "close" ? closeHold.ring() : undefined}
             focused={focus === "close"} onPress={() => press("close")} />
         </div>
       </div>
@@ -280,7 +278,8 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
   useMeanings("extended", { options: () => { setSheet(tiles.find((tile) => tile.id === focus)?.options ? "overlay" : "game"); return "silent"; } },
     priority + 1, !sheet);
   // Hold A on Close game (1 s, the ring) closes it fully (his 22 Dec answer); a tap suspends it when it can.
-  const closeHold = useHoldForGood({ active: !sheet && focus === "close", priority: priority + 1, tap: closeNow, forGood: closeFull });
+  const closeHold = useHoldToCloseFully({ game, active: !sheet && focus === "close", priority: priority + 1, onTap: closeNow, forGood: closeFull,
+    where: "Now Playing" });
   const focusedTile = tiles.find((tile) => tile.id === focus);
   const left_ = counts.total - counts.unlocked;
   const suspendLine = held ? t("It's suspended · back in seconds")
@@ -317,8 +316,8 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
           <XRow id="guide" icon={ICONS.book} title={t("Guide")} sub={guideLine(game)} focused={focus === "guide"} onPress={() => press("guide")} />
           <XRow id="suspend" icon={held ? ICONS.play : ICONS.moon} title={t(held ? "Resume" : "Suspend")} disabled={!held && !verdict?.ok}
             sub={suspendLine} focused={focus === "suspend"} onPress={() => press("suspend")} />
-          <XRow id="close" icon={ICONS.close} title={t("Close game")} danger sub={held ? t("Ends it fully") : verdict?.ok ? t("Suspends · hold A to close fully") : t("Closes it fully")}
-            right={closeHold.holding ? <span className="core-wopt-ring" style={{ position: "relative", right: 0, top: 0, translate: "none" }}><HoldRing state={closeHold} /></span> : undefined}
+          <XRow id="close" icon={<>{ICONS.close}{focus === "close" && closeHold.ring()}</>} title={t("Close game")} danger
+            sub={held ? t("Ends it fully") : verdict?.ok ? t("Suspends · hold A to close fully") : t("Closes it fully")}
             focused={focus === "close"} onPress={() => press("close")} />
         </div>
       </div>

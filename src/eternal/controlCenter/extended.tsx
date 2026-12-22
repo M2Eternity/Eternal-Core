@@ -15,14 +15,15 @@ import { openActivitiesPage } from "../activities/open";
 import { openClubTab } from "../club/open";
 import { openControlPage } from "../control/open";
 import { usePressHold } from "../hold";
+import { HOLD_MS } from "../controls/map";
 import { openMedia } from "./media";
 import { openDiscordTab } from "../../discord"; // Core 2.3.0
 
 type Leave = (action?: () => void, restore?: boolean, showMain?: boolean) => void;
 type AnyWidget = WidgetId | string;
 
-/** Held this long, Start opens the full page instead. */
-export const START_HOLD_MS = 600;
+/** Held this long, Start opens the full page instead: the controls map's HOLD_MS. */
+export const START_HOLD_MS = HOLD_MS;
 /** Core's ease-out (the Control Center's own curve) and the extended view's length. */
 const EASE = "cubic-bezier(.2,.8,.25,1)";
 const GROW_MS = 280;
@@ -33,7 +34,7 @@ const FADE_MS = 140;
  * on in its padRepeat so the held button's repeats and its release come back.
  */
 export function useWidgetStartHold({ open, full }: { open: () => void; full: () => void }) {
-  const hold = usePressHold({ action: "menu", ms: START_HOLD_MS, onTap: open, onDone: full });
+  const hold = usePressHold({ action: "menu", ms: START_HOLD_MS, onTap: open, onDone: full, where: "Start on a widget" });
   return {
     holding: hold.holding,
     take: hold.handle,
