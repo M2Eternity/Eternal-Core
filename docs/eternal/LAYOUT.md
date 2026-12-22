@@ -162,3 +162,16 @@ Tests: `controls/*.test.mjs`; `bindings.test.mjs` is a ratchet over `rawInput.al
   `coreSheetMotion` in `game/options.tsx`.
 - The Library's and Emulation's tab bar: `src/eternal/shell/libraryBar.tsx` / `.css` (Orbit's glide, `useBarLead`,
   `CoreLibraryCount`), pure rules in `libraryBarRules.ts`.
+## Music: uploads, Explore and podcasts (2.3.0)
+
+Uploads play in Core's hidden YouTube Music page (`src-tauri/src/eternal/ytm_page.rs` and `ytm_page.js`, driven by
+`ytm_native.rs` `Audio::open_page`). Each step is logged under `[core:music]` (the way the page started the song, its first
+state, why Core gave up, a song lost later); the song always starts through YouTube Music's own queue (`yt-navigate` with a
+`watchEndpoint`), then the song's own page after 4 s; the page is told it is on show while an upload plays
+(`ytm_page::awake`, WebView2's visibility switch; its window stays hidden and off-screen) and rests after; Aster's catalog
+window is paused first (`quiet_catalog`); only the upload that owns the page may stop it (`PAGE_OWNER` token, also checked
+in the page). "Playing on another device" is its own answer (`ELSEWHERE`), shown calmly instead of skipping.
+Explore (`ytm_explore`: New releases, Charts, Moods and genres, a mood's page) opens inside Music › Search
+(`ExplorePage` in Search.tsx, shelves drawn with Home's `FeedShelf`). YouTube Music episodes carry on where you stopped and
+Core keeps its own place in them (`src/eternal/music/ytmEpisode.ts`, pure rule in `resume.ts`); a video podcast's episode
+has Watch beside it, which opens Core's YouTube page.

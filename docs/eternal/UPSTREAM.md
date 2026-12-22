@@ -754,3 +754,10 @@ Added in 2.3.0 (shell, build/2.3-shell), each marked `Core 2.3.0`:
   `data-core-close-hold`, the ring and `closeHints` on the button; X opens Options.
 - `src/components/GameQuickMenu.tsx`: the popover's motion is `coreSheetMotion(...)` (from the right) when it's Core's sheet.
 - `src/components/QuickMenu.tsx`: `useHoldToCloseFully` on the bottom row's Close game, its ring and hints.
+Added in 2.3.0 (Music, build/2.3-music), each marked `Core 2.3.0`:
+
+- `src-tauri/src/youtube_music.rs`: `youtube_music_open` takes `start` (an episode carries on where you stopped; sets
+  `player.seek` after `reserve`); `tick` pauses an upload and shows `ytm_native::ELSEWHERE_LINE` when YouTube Music says
+  the account plays on another device (`Audio::take_elsewhere`), and gives a song playing in the page 9 s instead of
+  2.8 s before calling it stalled; `load_order` doesn't skip on `ytm_native::ELSEWHERE`, it shows the same line.
+- `src/youtubeMusic.ts`: `youtubeMusicOpen` takes `start`.
