@@ -611,6 +611,17 @@ Added in 2.1.0 (store and Stremio), each marked `Core 2.1.0`:
   left the import.
 - `src/views/CinemaLoadingScreen.tsx` (new hotspot): after its hooks, a stream in Core's look draws `<CoreStarting>`
   (src/eternal/streams/Starting.tsx) instead of Aster's opening layout; Aster mode keeps Aster's.
+
+Added in 2.2.0 (store, Stremio and the per-game Customization page, build/2.2-store), each marked `Core 2.2.0`:
+
+- `src/views/StreamingTab.tsx`: `selectEpisode(video, watch)` arms Ways to watch's countdown (`autoArm`) when he asked
+  to watch (an episode's row, Play, Next episode), `pickStream` and leaving the tab disarm it; `useBestMatchAutoplay(...)`
+  after `visibleStreams` (src/eternal/streams/autoplay.ts) and `countdown` passed to `<WaysHero>`; the "Ways to watch"
+  heading only in Aster mode; the next-episode host's `pick` skips a missing `video` (a movie's Best match) and gains
+  `stayOnSources`; `closeOnLeave` keeps the player while `usePipLandsHome(...)` (src/eternal/streams/pipHome.ts) says
+  picture in picture holds it (View + Menu in Streaming lands on Home).
+- `src/components/ArtPicker.tsx`: an optional `initialKind` prop, the tab it opens on when there's no draft (the per-game
+  Customization page's Background and Logo rows).
 Added in 2.1.0 (Quick Resume and enhanced sleep, src-tauri/src/eternal/resume.rs, src/eternal/resume/), each marked `Core 2.1.0`:
 
 - `src-tauri/src/launcher.rs`: `launch` calls `crate::eternal::resume::before_launch(...)` before the launch arguments

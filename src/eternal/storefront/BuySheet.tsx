@@ -204,6 +204,8 @@ function BuySheet({ active }: { active: boolean }) {
         <div className="core-buy-group"><span>{t("Key sites")}</span><span>{t("compared on gg.deals")}</span></div>
         {moreRows.filter((entry) => entry.kind === "keys").map((entry) => row(entry, indexOf(entry)))}
         {also && <div className="core-buy-also">{also}</div>}
+        {/* Core 2.2.0: other platforms' prices come only from IsThereAnyDeal; without its key, say so once. */}
+        {!also && !itad && <div className="core-buy-also is-quiet">{t("Prices on GOG, Epic and the other stores need an IsThereAnyDeal key.")}</div>}
         {keyRows.length > 0 && <div className="core-buy-group is-quiet"><span>{t("Price keys")}</span></div>}
         {keyRows.map((entry) => row(entry, indexOf(entry)))}
       </div>

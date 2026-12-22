@@ -6,6 +6,8 @@ import { useNextEpisodePlayback, type NextPick } from "../eternal/streams/useNex
 import { sortByPreference, useSourceRanker } from "../eternal/streams/sourcePrefs";
 import { StreamFullDetails, WaysToWatchRow } from "../eternal/streams/WaysToWatch";
 import { WaysHero } from "../eternal/streams/WaysHero";
+import { useBestMatchAutoplay } from "../eternal/streams/autoplay"; // Core 2.2.0: Play best match plays by itself
+import { usePipLandsHome } from "../eternal/streams/pipHome"; // Core 2.2.0: View + Menu in Streaming lands on Home
 import { CoreLiveTv } from "../eternal/livetv/LiveTv";
 import { useCoreMarks } from "../eternal/shell/marks"; // Core 1.4.0: the Streaming tab's new look (src/eternal/watch)
 import { DISCOVER_FILTERS, GENRE_TINT, WATCH_GENRES, bytesText, clockTime, discoverHeading, onWatchlist, readRecentSearches, rememberRecentSearch, storageLine, timeLeft, useDiscoverPreset, useOpenTitleRequests, whereYouStopped, type DiscoverFilter, type LibraryFilter } from "../eternal/watch/watch";
@@ -1025,8 +1027,11 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   };
   // Core 1.4.0: a Watch result from Core's search opens that title's page here (src/eternal/watch/watch.ts).
   useOpenTitleRequests(active && addonsReady, (meta) => openItem({ meta }));
-  /** A: an episode's own page of playback sources. The list's scroll is kept for B. */
-  const selectEpisode = (video: Video) => {
+  /** A: an episode's own page of playback sources. The list's scroll is kept for B. Core 2.2.0: `watch` when he
+   *  asked to watch it, which lets its Best match count down and play by itself (streams/autoplay.ts). */
+  const [autoArm, setAutoArm] = useState<string | null>(null);
+  const selectEpisode = (video: Video, watch = false) => {
+    setAutoArm(watch && current ? playingId(current.meta, video) : null);
     if (route === "detail" && current) detailScroll.current[`detail:${cinemaId(current)}`] = viewport.current?.scrollTop ?? 0;
     setSeason(seasonOf(video));
     setEpisode(video);
@@ -1085,6 +1090,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   // Core 2.0.0: `next` plays a source of another episode than the one on screen (the next episode, src/eternal/streams).
   const pickStream = (stream: Stream, next?: NextPick) => {
     if (!current) return;
+    setAutoArm(null); // Core 2.2.0: never again on coming back from the player
     const shown = next?.video ?? episode;
     if (!next) nextUp.picked(stream);
     const id = playingId(current.meta, shown);
@@ -1170,9 +1176,12 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   closeOnLeave.current = () => {
     setExtrasPopup(undefined);
     setPersonPopup(undefined);
-    if (route === "player") closePlayer();
+    setAutoArm(null);
+    // Core 2.2.0: picture in picture holds the paused player (its torrent, the next episode) until it closes.
+    if (route === "player" && !pipHolds.current) closePlayer();
     if (torrentLoading) { closeTransient(); setTorrentLoading(null); }
   };
+  const pipHolds = usePipLandsHome(route === "player" && !!playing, () => closeOnLeave.current?.());
   useEffect(() => { if (!tabShown) closeOnLeave.current?.(); }, [tabShown]);
 
   function playTorrent(stream: Stream, next?: NextPick) {
@@ -1300,8 +1309,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     },
     pick: (stream, next) => {
       closeTransient();
-      setSeason(seasonOf(next.video));
-      setEpisode(next.video);
+      if (next.video) { setSeason(seasonOf(next.video)); setEpisode(next.video); } // Core 2.2.0: a movie's Best match has none
       pickStream(stream, next);
     },
     giveUp: (video) => {
@@ -1312,6 +1320,12 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     },
     // Core 2.2.0: an episode played in picture in picture counts for Continue watching too.
     record: (video, position, duration) => { if (playing && current) record({ ...playing, id: playingId(current.meta, video), name: video.title || current.meta.name }, position, duration, true); },
+    stayOnSources: (back) => { // Core 2.2.0: none of the page's own ways started by itself
+      setPlaying(null);
+      closeTransient();
+      setTorrentLoading(null);
+      go(back);
+    },
   });
 
   useEffect(() => {
@@ -1821,6 +1835,16 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const sourceNames = sortByPreference([...new Set(streams.map((stream) => stream.provider).filter((name): name is string => !!name))], sourceRank);
   const activeProvider = sourceNames.includes(provider) ? provider : "";
   const visibleStreams = activeProvider ? streams.filter((stream) => stream.provider === activeProvider) : streams;
+  // Core 2.2.0 (T21Stremio): once he asked to watch, the Best match counts down four seconds and plays, falling back to
+  // the next best way as the next episode does (streams/autoplay.ts). Core's look only; never back from the player.
+  const bestStream = ways.best >= 0 ? visibleStreams[ways.best] : undefined;
+  const onWays = route === "sources" || route === "detail" && !isSeries;
+  const countdown = useBestMatchAutoplay(core && active && tabShown && onWays && !!sourceId && autoArm === sourceId ? autoArm : null,
+    !!bestStream && opensInPlayer(bestStream), !sourcesLoading, () => {
+      const best = ways.best >= 0 ? visibleStreams[ways.best] : undefined;
+      if (!best || !opensInPlayer(best)) return;
+      nextUp.playBest(visibleStreams, best, route === "sources" ? episode ?? undefined : undefined, route === "sources" ? "sources" : "detail", subtitles);
+    });
   const detailMeta = route === "detail" || route === "sources" ? current?.meta : undefined;
   // The add-on's credits stay in their slots as faces and extra names arrive.
   const extras = useTitleExtras(route === "detail" ? current?.meta.id : undefined, active, current?.meta.type === "movie");
@@ -1968,9 +1992,10 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const resumeEntry = current ? viewing.find((entry) => cinemaId(entry) === cinemaId(current)) : undefined;
   const playTitle = () => {
     if (!current) return;
-    if (isSeries) { if (episode) selectEpisode(episode); return; }
+    if (isSeries) { if (episode) selectEpisode(episode, true); return; }
     const stream = ways.best >= 0 ? visibleStreams[ways.best] : undefined;
     if (stream && isPlayable(stream)) return pickStream(stream);
+    if (sourcesLoading && sourceId) setAutoArm(sourceId); // Core 2.2.0: plays by itself once a way turns up
     toast(t(sourcesLoading ? "Still finding a way to watch it." : "No way to watch this one yet."), "info", "stremio");
   };
   const resumeLine = core && resumeEntry && (isSeries
@@ -1978,14 +2003,14 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     : [timeLeft(resumeEntry.position, resumeEntry.duration), t("resumes at {time}", { time: clockTime(resumeEntry.position) })].filter(Boolean).join(" · "));
   const WaysRow = core ? CoreWayRow : WaysToWatchRow; // Core 1.4.0: the whole row plays, the icon at its right downloads
   const sourceSection = (route === "detail" && !isSeries || route === "sources") && sourceId && <section className="cinema-source-results" aria-label={t("Ways to watch")}>
-    <h2>{t("Ways to watch")}</h2>
+    {!core && <h2>{t("Ways to watch")}</h2>}{/* Core 2.2.0: Play best match already says it */}
     <AnimatePresence>{sourcesLoading && <AsterSearching key="sources" className="cinema-searching" caption={c("Checking playback sources…")} />}</AnimatePresence>
     {sourcesError && <div className="cinema-source-error">
       <p role="alert">{c("Could not load playback sources")}</p>
       <div className="cinema-tools">{button("retry-sources", c("Retry"), () => setSourceResult(undefined))}</div>
     </div>}
     {/* Core 2.1.0: led by the picture, Play best match, the other ways in plain words (src/eternal/streams/WaysHero.tsx). */}
-    {streams.length > 0 && core && current && <WaysHero focused={focused} onFocus={remember} bestIndex={ways.best}
+    {streams.length > 0 && core && current && <WaysHero focused={focused} onFocus={remember} bestIndex={ways.best} countdown={countdown}
       picture={(pixels) => [route === "sources" && selectedEpisode ? safeMediaUrl(selectedEpisode.thumbnail) : undefined, stremioArtwork(current.meta.background, "background", pixels)]}
       ways={ways.order.map((index) => ({ index, focusId: "stream:" + (sourceId ?? "") + ":" + activeProvider + ":" + index + ":watch", info: ways.infos[index],
         playable: isPlayable(visibleStreams[index]), play: () => pickStream(visibleStreams[index]) }))} />}
@@ -2056,7 +2081,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
           if (progress) record(playing, progress.position, progress.duration, true);
           setPlaying(null);
           closeTransient();
-          selectEpisode(nextEpisode);
+          selectEpisode(nextEpisode, true);
         } : undefined} /> :
       <section ref={cinemaPage} className="aster-tab-page cinema-page" data-cinema-section={section} data-cinema-route={route || section} data-dir={direction}
         data-cinema-empty={!route && (libraryEmpty || downloadsEmpty) || undefined} data-core-watch={core || undefined}>
@@ -2249,7 +2274,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
                 const resumable = !!progress || resumeTime(video.id) > 0;
                 const overview = episodeOverview(video);
                 return <button key={id} type="button" className={actionClass(active && focused === id, "aster-row cinema-episode-row")}
-                  onClick={() => selectEpisode(video)} {...attrs(id)}>
+                  onClick={() => selectEpisode(video, true)} {...attrs(id)}>
                   <EpisodeThumbnail video={video} meta={current.meta} />
                   <span className="cinema-episode-copy">
                     <strong>{video.title || episodeLabel(video)}</strong>
