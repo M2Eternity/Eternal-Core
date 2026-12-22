@@ -103,6 +103,7 @@ pub mod window_lookup;
 pub mod steam_silent; // Core 2.2.0: Steam stays in the tray unless the player asks for it
 pub mod bluetooth; // Core 2.2.0: the Bluetooth tile in Quick settings (Windows' own radio switch)
 pub mod power_guard; // Core 2.2.0: a warning before a restart or shutdown with a suspended game
+pub mod app_close; // Core 2.3.0: Apps page, hold A on Close forces an app closed
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1077,7 +1078,8 @@ pub fn init() -> TauriPlugin<Wry> {
             pip_dock, pip_big,
             steam_install_open,
             bluetooth::bluetooth_state, bluetooth::bluetooth_set,
-            ha_ask, ha_assistants, power_guard_allow])
+            ha_ask, ha_assistants, power_guard_allow,
+            app_close::app_force_close])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

@@ -157,6 +157,8 @@ export interface EternalSettings {
    *  is, so the house's preferred one; "chosen": picked in Settings › Home Assistant), and the assistants Home Assistant
    *  listed last, for that row's choices. Ids and names only. */
   haJarvis?: { id: string; name: string; how: "found" | "default" | "chosen"; choices: { id: string; name: string }[] } | null;
+  /** Core 2.3.0: apps pinned in Apps' Pinned section (ids), in the order they were pinned. */
+  appPins?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -247,6 +249,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   neverSuspend: [],
   autoPlayBest: true,
   haJarvis: null,
+  appPins: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {
