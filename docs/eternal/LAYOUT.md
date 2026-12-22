@@ -135,3 +135,16 @@ Core's own Restart and Power off ask first while a game is suspended (`src/etern
 `<PowerAsk />` in CoreViews). Restarts Core doesn't start: `src-tauri/src/eternal/power_guard.rs` subclasses the main
 window, answers WM_QUERYENDSESSION with no and a ShutdownBlockReasonCreate reason naming the game while one is
 suspended (kept in step from resume.rs's `emit_state`), and lets Core's own shutdown through (`power_guard_allow`).
+
+## Shell, 2.3.0
+
+- Steam's own app type: `src-tauri/src/eternal/steam_types.rs` (`steam_app_types`, reads `appcache\appinfo.vdf` v27 to v29,
+  only the entries asked for) and `src/eternal/steamTypes.ts` (read as the library changes, main window only). `isTool`
+  (utilities.ts) counts Steam's Tool, Application, Config and the other non-game types (`steamTypeRules.ts`), so Quick
+  Resume, the Home rail and Now Playing leave them out.
+- Hold A to close fully: `src/eternal/resume/closeFully.tsx`, one helper for every Close button (`closeGameFully`,
+  `closeWithQuickResume`, `useHoldToCloseFully`, `CloseHoldRing`, `closeHints`); 1 s, a ring, a tap keeps the button's own press.
+- A suspended game's page: `src/eternal/game/suspendedPage.tsx`. Options from the right: `sheetBox.ts` and
+  `coreSheetMotion` in `game/options.tsx`.
+- The Library's and Emulation's tab bar: `src/eternal/shell/libraryBar.tsx` / `.css` (Orbit's glide, `useBarLead`,
+  `CoreLibraryCount`), pure rules in `libraryBarRules.ts`.

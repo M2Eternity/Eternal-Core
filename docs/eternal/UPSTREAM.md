@@ -716,3 +716,20 @@ Added in 2.2.0 (Jarvis at home, and a warning before a restart with a suspended 
   suspended and tells Rust the shutdown is Core's own; `coreWarned` skips the question when it was already asked.
 - `src/components/ShellPowerConfirmation.tsx` (new hotspot): `usePowerWarning(action)` gives the dialog Core's words
   (the suspended game named, "Restart anyway" / "Go back") while a game is suspended, and passes `coreWarned` on.
+
+Added in 2.3.0 (shell, build/2.3-shell), each marked `Core 2.3.0`:
+
+- `src/components/FilterRibbon.tsx` (new hotspot): an optional `coreBar` prop; with it (and `placement="topbar"`)
+  `useCoreTabBar` (src/eternal/shell/libraryBar.tsx) draws one gliding pill, `reveal()` and the FLIP effect step aside,
+  the name sits in a `.core-bar-name` grid wrapper and the count isn't drawn. Without the prop nothing changes.
+- `src/views/Library.tsx`: `coreBar` and `useBarLead` (L1/R1 move the bar at once, the grid once the pill lands), the
+  ribbon's `value={barValue}`, `barLead.cancel()` in `onSelect`, and `<CoreLibraryCount>` under the bar when counts are on.
+- `src/views/Home.tsx`: A on a suspended game opens its page like any other (2.2.0's `resumeFromHome` is gone); hint "Open".
+- `src/components/Cover.tsx`: `coreSuspended` now adds `core-is-suspended` (a red line, eternal/theme.css) instead of
+  drawing a moon.
+- `src/views/Details.tsx`: `useCoreSuspendedPage` + `<SuspendedPageTag>` in the eyebrow and `coreSuspendedActions`
+  (Resume through Quick Resume) from src/eternal/game/suspendedPage.tsx; Close game's second press goes through
+  `closeWithQuickResume` and `useHoldToCloseFully` (src/eternal/resume/closeFully.tsx) closes fully on a held A, with
+  `data-core-close-hold`, the ring and `closeHints` on the button; X opens Options.
+- `src/components/GameQuickMenu.tsx`: the popover's motion is `coreSheetMotion(...)` (from the right) when it's Core's sheet.
+- `src/components/QuickMenu.tsx`: `useHoldToCloseFully` on the bottom row's Close game, its ring and hints.

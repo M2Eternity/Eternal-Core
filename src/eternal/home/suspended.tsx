@@ -2,9 +2,11 @@
 // isn't running, its process is only kept asleep. Home's card says so with a moon and "Suspended · 12 min ago" in the
 // moon's rose (the accent mixed toward white, as Quick Resume draws it), the rail's cover wears a small moon instead
 // of the green live line, and A resumes it. Running stays for a game that is actually running.
+// 2.3.0 (2.2.0 tour): the rail's moon became a red line (Cover.tsx, theme.css), and A on Home opens the game's page,
+// which shows the same tag and A Resume (game/suspendedPage.tsx).
 import { useEffect, useMemo, useState } from "react";
 import { t } from "../../i18n";
-import { agoText, resumeGame, useSuspendedGames } from "../resume/api";
+import { agoText, useSuspendedGames } from "../resume/api";
 import "./suspended.css";
 
 const MOON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -38,14 +40,4 @@ function useMinute(on: boolean) {
 export function HomeSuspendedTag({ at }: { at: number }) {
   useMinute(true);
   return <span className="core-home-suspended"><span className="core-home-suspended-moon">{MOON}</span>{t("Suspended · {when}", { when: agoText(at) })}</span>;
-}
-
-/** The rail's cover: a small moon at its top left, the same mark as Quick Resume. */
-export function CoverMoon() {
-  return <span className="core-cover-moon" role="img" aria-label={t("Suspended")}>{MOON}</span>;
-}
-
-/** A on Home for a suspended game: back into it (Warp's Resuming screen, then the game). */
-export function resumeFromHome(id: string) {
-  void resumeGame(id);
 }

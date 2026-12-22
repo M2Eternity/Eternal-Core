@@ -14,7 +14,6 @@ import type { Game } from "../types";
 import { placeholderHue } from "../util";
 import { BAG_ICON, DOWNLOAD, SourceIcon } from "./Glyph";
 import { Img } from "./Img";
-import { CoverMoon } from "../eternal/home/suspended"; // Core 2.2.0
 import { artEdge, isScalableArt, thumbSrc } from "../artLoader";
 import { isUninstalledGog, knownGogPortrait, useGogCover } from "../gogCover";
 
@@ -140,7 +139,7 @@ export const Cover = memo(function Cover({
   aspect?: number;
   /** Square whatever the cover shape chosen in Settings, for PC and emulated games alike (Andrea, E55: «Per te»). */
   alwaysSquare?: boolean;
-  /** Core 2.2.0: in Quick Resume, so a small moon instead of the live line (src/eternal/home/suspended.tsx). */
+  /** Core 2.2.0: in Quick Resume. 2.3.0: its line under the art in red, as a running game's is green (eternal/theme.css). */
   coreSuspended?: boolean;
   /** Only global search fills the entire square and distinguishes buying from downloading. */
   searchResult?: "buy" | "download" | "ready";
@@ -173,6 +172,7 @@ export const Cover = memo(function Cover({
   const playing = running && isGame(game) && !isTool(game); // Core: tools never show as playing
   const coreMarks = useCoreMarks();
   const coreRunLine = coreMarks && playingDot && playing; // Core: Home draws the running game's line in green, no dot
+  const coreSuspendLine = coreMarks && playingDot && coreSuspended && isGame(game) && !isTool(game); // Core 2.3.0: a red line in Quick Resume
   // Core 2.0.0 (T15Library): just the download icon on a tile that isn't installed, its size beside it on focus, and
   // a ring with the percent while it downloads; nothing under the tile.
   const coreInstall = coreMarks && !search && !storeArtwork && !game.installed && installMark && !install;
@@ -184,7 +184,7 @@ export const Cover = memo(function Cover({
     {t(status === "new" ? "New" : "Leaving")}
   </span>;
   return (
-    <div className={`cover ${square ? "game-cover-square" : ""} ${isGame(game) ? "game-cover" : ""} ${focused ? "is-focused" : ""} ${game.installed || storeArtwork ? "" : "is-uninstalled"}${coreRunLine ? " core-is-running" : ""}${coreInstall ? " core-install" : ""} ${className}`} onClick={onClick && (() => onClick(game))} data-id={game.id}
+    <div className={`cover ${square ? "game-cover-square" : ""} ${isGame(game) ? "game-cover" : ""} ${focused ? "is-focused" : ""} ${game.installed || storeArtwork ? "" : "is-uninstalled"}${coreRunLine ? " core-is-running" : ""}${coreSuspendLine ? " core-is-suspended" : ""}${coreInstall ? " core-install" : ""} ${className}`} onClick={onClick && (() => onClick(game))} data-id={game.id}
       data-ui-click={onClick ? "" : undefined} data-ui-context={onOptions ? "" : undefined}
       data-core-family={useCoreFamily(game, storeArtwork, isGame(game))} /* Core: platform focus edge (src/eternal/family) */
       data-core-boxart={coreBox.mode}
@@ -201,7 +201,6 @@ export const Cover = memo(function Cover({
           : <Img srcs={art} className="cover-img" lazy={lazy} cacheLocalCover tilePreview edge={edge} showLoading
               fallback={<CoverPlaceholder game={game} />} />}
         {coreBox.banner}
-        {coreSuspended && <CoverMoon />}{/* Core 2.2.0 */}
         <div className="cover-gloss" />
         <span className="core-family-edge" aria-hidden="true" />{/* Core: Mastery edge (src/eternal/family) */}
         <div className="cover-shine" />

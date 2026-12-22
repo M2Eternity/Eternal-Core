@@ -168,6 +168,11 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      no second "Ways to watch" title; Play best match fills a ring in the accent over four seconds ("Playing in 3") and
      plays, any button stops it. A game's Options › Customization is one page with Artwork, Game theme and Launch curtain
      side by side, every row showing its value and A moving it on; Settings › Customization stays as it was.
+   - Shell, 2.3.0 (the 2.2.0 tour, signed off 22 Dec; T22Library, T22GameView): the Library's and Emulation's tabs move as
+     Orbit's (one gliding glass pill with the crimson bar, only the tab you're on shows its name, counts by the grid's
+     heading); a game in Quick Resume wears a red line on Home's rail as a running game wears green; a suspended game's
+     A opens its page (moon, "Suspended · 12 min ago", Resume); Options slides in from the right, beside the text and above
+     the trailers, rows in two columns; Orbit's icons sit centred again (no gap after a folded name).
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

@@ -1,3 +1,5 @@
+// Core 2.3.0 (2.2.0 tour, board T22GameView): the sheet slides in from the right, between the text column and the trailers'
+// right edge, rows in two columns under the full time to beat (sheetBox.ts, options.css, GameQuickMenu.tsx's motion).
 // Core 2.1.0 (2.0.0 tour, board T20Game): the page is back to 1.4.0's icon row (GameTiles.tsx); Options is a wide sheet
 // sitting exactly above the trailers row, the rows in three columns (options.css), Close game, Cancel and Manage in Steam
 // back on the page, and "Artwork and theme" is Customization, a link to Settings › Customization for the game (customize.ts).
@@ -28,6 +30,7 @@ import { openCoreGamePage } from "./pages";
 import { forgeOptionItems } from "../forge/tile";
 import { pickedRommArt, setPickedRommArt } from "./rommArt";
 import { size as sizeText } from "../../util";
+import { sheetBox } from "./sheetBox";
 import "./options.css";
 
 type Item = { id: string; label?: string; icon?: ReactNode; checked?: boolean; busy?: boolean; note?: string; run: () => void;
@@ -201,25 +204,42 @@ export function CoreOptionChevron({ item }: { item: object }) {
 
 const mark = (hours: number, scale: number) => <span className="core-beat-mark" style={{ left: `${(hours / scale) * 100}%` }} />;
 
-/** The full time to beat, at the top of the sheet (board T15Game): the three lengths, and where your hours sit. */
-/** 2.1.0 (T20Game): the sheet sits exactly above the page's trailers and art row: the row's left edge, the same inset on
- *  the right (the page's content column), its foot 16 px above the row's first tile. With no row, the column's edges
- *  above the hints. Measured from the game page behind (views/Details.tsx), written on the sheet's overlay. */
-function useSheetOverTrailers(anchor: React.RefObject<HTMLElement | null>) {
+/** 2.3.0 (2.2.0 tour, board T22GameView: "Options should pop up on right hand side with nice animation and appear above
+ *  the trailers and to the right of all of the text"): the sheet's left edge is 2 rem right of the page's text column
+ *  (the widest of the eyebrow, title, figures, buttons and description), its right edge the trailers row's right edge,
+ *  its foot 16 px above that row (2.1.0's rule). With no row, the page's right padding and the foot above the hints.
+ *  Measured from the game page behind (views/Details.tsx), written on the sheet's overlay as --core-sheet-*. */
+/** The sheet's motion (2.3.0, board T22GameView): in from the right in 300 ms on Core's ease-out (Orbit's curve), out to the
+ *  right in 200 ms. Reduced motion: it simply appears and goes. Spread on GameQuickMenu.tsx's popover. */
+export function coreSheetMotion(reduced: boolean) {
+  return {
+    initial: reduced ? false as const : { x: "100%", opacity: 0 },
+    animate: { x: 0, y: 0, opacity: 1, transition: { duration: reduced ? 0 : .3, ease: [.16, 1, .3, 1] as const } },
+    exit: { x: reduced ? 0 : "100%", opacity: 0, transition: { duration: reduced ? 0 : .2, ease: "easeIn" as const } },
+  };
+}
+
+function useSheetBesideText(anchor: React.RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const overlay = anchor.current?.closest<HTMLElement>(".game-menu-overlay[data-core-sheet]");
     if (!overlay) return;
     const place = () => {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const shot = document.querySelector<HTMLElement>(".details-page .shots .shot")?.getBoundingClientRect();
-      if (!shot || shot.width <= 0 || shot.top >= window.innerHeight) {
+      const shots = [...document.querySelectorAll<HTMLElement>(".details-page .shots .shot")].map((shot) => shot.getBoundingClientRect())
+        .filter((box) => box.width > 0 && box.top < window.innerHeight);
+      const row = shots.length ? { left: Math.max(0, shots[0].left), right: Math.min(window.innerWidth, Math.max(...shots.map((box) => box.right))), top: shots[0].top } : null;
+      const body = document.querySelector<HTMLElement>(".details-page .details-body");
+      const parts = body ? [...body.querySelectorAll<HTMLElement>(":scope > :is(.details-eyebrow, .details-title, .hero-stats, .details-desc, .details-credits, .details-tags, .details-note), :scope > .details-actions > *")] : [];
+      const text = Math.max(0, ...parts.map((part) => part.getBoundingClientRect()).filter((box) => box.width > 0 && box.top < window.innerHeight).map((box) => box.right));
+      if (!text && !row) {
         ["--core-sheet-left", "--core-sheet-right", "--core-sheet-bottom"].forEach((name) => overlay.style.removeProperty(name));
         return;
       }
-      const left = Math.max(0, shot.left);
-      overlay.style.setProperty("--core-sheet-left", `${left}px`);
-      overlay.style.setProperty("--core-sheet-right", `${left}px`);
-      overlay.style.setProperty("--core-sheet-bottom", `${Math.max(rem, window.innerHeight - shot.top + rem)}px`);
+      const box = sheetBox(text, row, { width: window.innerWidth, height: window.innerHeight }, rem);
+      overlay.style.setProperty("--core-sheet-left", `${box.left}px`);
+      overlay.style.setProperty("--core-sheet-right", `${box.right}px`);
+      if (box.bottom != null) overlay.style.setProperty("--core-sheet-bottom", `${box.bottom}px`);
+      else overlay.style.removeProperty("--core-sheet-bottom");
     };
     place();
     const watch = new ResizeObserver(place);
@@ -232,10 +252,11 @@ function useSheetOverTrailers(anchor: React.RefObject<HTMLElement | null>) {
 
 export function CoreOptionsHead({ game }: { game: Game }) {
   const anchor = useRef<HTMLSpanElement>(null);
-  useSheetOverTrailers(anchor);
+  useSheetBesideText(anchor);
   return <><span ref={anchor} hidden /><CoreOptionsBeat game={game} /></>;
 }
 
+/** The full time to beat, at the top of the sheet (board T15Game): the three lengths, and where your hours sit. */
 function CoreOptionsBeat({ game }: { game: Game }) {
   const times = useHltb(game);
   // 2.2.0: no story lengths for a multiplayer-only game; its multiplayer hours where HowLongToBeat has them (beatRules.ts).
