@@ -135,3 +135,23 @@ Core's own Restart and Power off ask first while a game is suspended (`src/etern
 `<PowerAsk />` in CoreViews). Restarts Core doesn't start: `src-tauri/src/eternal/power_guard.rs` subclasses the main
 window, answers WM_QUERYENDSESSION with no and a ShutdownBlockReasonCreate reason naming the game while one is
 suspended (kept in step from resume.rs's `emit_state`), and lets Core's own shutdown through (`power_guard_allow`).
+
+## Control Center widgets (2.3.0, build/2.3-cc2)
+
+- Core Control's drawings are traced from his own controllers (`src/eternal/control/pads/art/*.ts`, one file each, made
+  from the traced SVGs; inputs are groups with `data-part`). Each pad file maps its buttons onto the art
+  (`art: { front, back?, map, variants? }`, checked by `control/padArt.test.mjs`); `Drawing.tsx` lights the pressed or
+  focused part and draws labels beside changed buttons. The extended view is `control/Extended.tsx` (big drawing, every
+  connected pad with its battery, profiles in one row, player order, value buttons); the widget's shared state is
+  `control/widgetModel.ts`. The 2015 Steam Controller's drawing is gone (that pad draws as a generic one).
+- Quick settings: the new tiles are `controlCenter/quickExtras.tsx` (power plan, sound output, Game Mode, Auto HDR,
+  variable refresh, network, controller batteries; Rust `quick_tiles.rs`: registry values and a ping to the router), the
+  Bluetooth panel `controlCenter/bluetoothPanel.tsx` (Rust `bluetooth_devices.rs`: paired devices from Windows with
+  battery and connection, headphones connected and disconnected through the Bluetooth audio driver; pairing, PINs and
+  forgetting stay Aster's commands), and Start's every-tile view `controlCenter/quickExtended.tsx`.
+- Discord pins: `controlCenter/discordPins.tsx`, kept in `eternal.discordPins` (ids and names, with the account they were
+  pinned on). Reads only what the Discord tab already reads (`discord_api` channels and messages); no token is read.
+- Jarvis: `controlCenter/jarvis.tsx` (the last exchange from the hold-Y panel's `useJarvisLast` when the build has it, the
+  widget's own in-game picks otherwise; never locks, the garage or the alarm).
+- Achievements: `achievements/AchievementsWidget.tsx` (three pages, the game you're in first) and
+  `achievements/AchievementsExtended.tsx` (Start); `open.ts` can open the page on one game's list.
