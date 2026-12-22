@@ -33,6 +33,7 @@ import { nothingLeftLine, shuffleReel, surprisePick, surprisePool } from "./surp
 import { Die, nextDieValue } from "./Die"; // 2.2.0: a real cube that tumbles (T21Jarvis)
 import "../../views/tonight.css";
 import "./jarvis.css";
+import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
 
 const TITLES: Record<TonightReason, () => string> = {
   resume: () => t("You are playing it"),
@@ -410,6 +411,15 @@ export function JarvisTab({ active }: { active: boolean }) {
   const open = useCallback((item: Game) => { setWanted(item.id); playJarvisMoment("pleased"); openGameDetails(item); }, []);
   const options = useCallback((item: Game) => { setWanted(item.id); openGameMenu(item); }, []);
   const play = (item: Game) => { playJarvisMoment("pleased"); openGameDetails(item); void launchFromDetails(item); };
+  const [sheet, setSheet] = useState(false);
+  const otherIdeas = () => {
+    moved.current = true;
+    listen();
+    setWanted(null);
+    // Fewer than a full row left: the round starts again, so the row is never down to a game or two.
+    setSeen(turned(pool, seen, picks));
+    setTurn((value) => value + 1);
+  };
 
   useInput((action) => {
     if (!pick && !onSurprise) return false;
@@ -435,27 +445,27 @@ export function JarvisTab({ active }: { active: boolean }) {
         if (surprise.stage === "landed") return surprise.button === 0 ? play(surprise.game) : shuffle(surprise.game.id);
         return "silent";
       }
-      if (action === "menu") return landed ? openGameMenu(landed) : "edge";
     } else if (pick) {
       if (action === "a") return open(pick.game);
-      if (action === "menu") return options(pick.game);
     }
-    if (action === "x") {
-      moved.current = true;
-      listen();
-      setWanted(null);
-      // Fewer than a full row left: the round starts again, so the row is never down to a game or two.
-      setSeen(turned(pool, seen, picks));
-      return setTurn((value) => value + 1);
-    }
+    // Core 2.3.0 (the 22 Dec control rules): X opens Options (Other ideas first, then the game's options; were X and
+    // Start), and Start, the page's own menu, deals other ideas at once.
+    if (action === "x") return setSheet(true); // meaning: options
+    if (action === "menu") return otherIdeas(); // meaning: more
     return false;
-  }, Layer.view, active);
+  }, Layer.view, active && !sheet);
   const hints: Hint[] = onSurprise
     ? surprise.stage === "landed"
-      ? [["a", surprise.button === 0 ? "Play" : "Roll again"], ["x", "Other ideas"], ["menu", "Options"]]
-      : surprise.stage === "rest" ? [["a", "Roll"], ["x", "Other ideas"]] : [["x", "Other ideas"]]
-    : pick ? [["a", "Open"], ["x", "Other ideas"], ["menu", "Options"]] : [];
-  useHints(hints, Layer.view, active);
+      ? [["a", surprise.button === 0 ? "Play" : "Roll again"], ["x", "Options"], ["menu", "Other ideas"]]
+      : surprise.stage === "rest" ? [["a", "Roll"], ["x", "Options"], ["menu", "Other ideas"]] : [["x", "Options"], ["menu", "Other ideas"]]
+    : pick ? [["a", "Open"], ["x", "Options"], ["menu", "Other ideas"]] : [];
+  useHints(hints, Layer.view, active && !sheet);
+  const sheetGame = onSurprise ? landed : pick?.game;
+  const sheetRows: SheetRow[] = [
+    { id: "ideas", label: t("Other ideas"), sub: t("A new row of picks"), icon: SHEET_ICONS.refresh, run: () => { otherIdeas(); } },
+    ...(sheetGame ? [{ id: "game", label: t("Game options"), sub: sheetGame.name, icon: SHEET_ICONS.sliders, chevron: true, run: () => options(sheetGame) }] : []),
+  ];
+  const sheetView = <OptionsSheet open={sheet && active} title={t("Options")} context={sheetGame?.name} sections={[{ rows: sheetRows }]} onClose={() => setSheet(false)} />;
 
   if (!picks.length && !canSurprise) return <main className="tonight tonight-empty" aria-label={t("Jarvis")}>
     <JarvisCore size="5.2rem" />
@@ -473,6 +483,7 @@ export function JarvisTab({ active }: { active: boolean }) {
   const reelGame = landed;
   const heroKey = onSurprise ? `${SURPRISE}:${landed?.id ?? "waiting"}` : game?.id ?? "none";
   return <main ref={stage} className="tonight core-jarvis-tab" aria-label={t("Jarvis")} data-dir={dir}>
+    {sheetView}
     <AnimatePresence mode="wait">
       {active && anchor && voice && <TonightBubble key={voice} voice={voice} anchor={anchor} reduced={reduced} />}
     </AnimatePresence>
