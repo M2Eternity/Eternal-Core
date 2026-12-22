@@ -6,6 +6,7 @@ import { api, isTauri, type ConnectedController } from "../../api";
 import { useControllerBatteries, type ControllerBatteryItem } from "../../controllerBatteryState";
 import { t } from "../../i18n";
 import { eternalSettings, setEternal } from "../settings";
+import { asStringRecord, readChoice, useChoice, writeChoice } from "../system/pageChoices"; // Core 2.4.0
 import { chooseProfile, controlProfile, controlProfiles, type LivePad, type Profile } from "./api";
 import { bindingLabel, defaultBinding } from "./bindings";
 import { isCoreOwned, nameOf, type Pad } from "./controls";
@@ -113,19 +114,14 @@ export function makeFirstPlayer(pads: readonly LivePad[], key: string) {
 }
 
 // Which traced body a Wii Remote is drawn with (his red one with the Nunchuk, or the LEGO one): Windows can't tell the
-// two apart, so the choice is his, per pad, kept on this PC.
-const VARIANT_KEY = "core.control.padArt";
-function readVariants(): Record<string, string> {
-  try { return JSON.parse(localStorage.getItem(VARIANT_KEY) ?? "{}") ?? {}; } catch { return {}; }
-}
+// two apart, so the choice is his, per pad. Core 2.4.0: kept in the settings file (system/pageChoices.ts).
 export function usePadVariant(key: string | undefined): [string | null, (variant: string | null) => void] {
-  const [all, setAll] = useState(readVariants);
+  const all = useChoice("padArt", asStringRecord) ?? {};
   const set = (variant: string | null) => {
     if (!key) return;
-    const next = { ...readVariants() };
+    const next = { ...(readChoice("padArt", asStringRecord) ?? {}) };
     if (variant) next[key] = variant; else delete next[key];
-    try { localStorage.setItem(VARIANT_KEY, JSON.stringify(next)); } catch { /* private storage off: this session only */ }
-    setAll(next);
+    writeChoice("padArt", next);
   };
   return [key ? all[key] ?? null : null, set];
 }

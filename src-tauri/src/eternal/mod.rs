@@ -111,6 +111,8 @@ pub mod steam_remote; // Core 2.3.0: Steam downloads through Steam's Remote Down
 pub mod steam_web_read; // Core 2.3.0: two fixed Steam web pages read with Core's Steam sign-in
 pub mod steam_types; // Core 2.3.0: Steam's own type per app (Game, Tool, Application) so tools stay out of Quick Resume
 pub mod pads; // Core 2.4.0: which controller is this (one list, src/eternal/pads/kinds.json), Steam stand-in dedupe, [core:pads] lines
+pub mod web_profiles; // Core 2.4.0: each sign-in and store window keeps its own browser storage
+pub mod settings_recovery; // Core 2.4.0: a start on blank settings asks to restore, never starts fresh by itself
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -826,6 +828,7 @@ fn sources_clear_finished() { sources::clear_finished(); }
 pub fn before_load(dir: &std::path::Path, version: &str) {
     rollback::on_start(version);
     backup::before_load(dir, version);
+    web_profiles::note_steam_moved(dir); // Core 2.4.0: one more Steam sign-in, said once
 }
 
 #[tauri::command]
@@ -855,6 +858,22 @@ async fn backup_restore_saves(app: AppHandle, folder: String, id: String, item: 
 /// What happened while nobody watched (settings restored at start, an update rolled back), once.
 #[tauri::command]
 fn backup_notes() -> Vec<String> { backup::take_notes() }
+
+/// Core 2.4.0: whether Core started on blank settings next to a good copy, and the copies it could put back.
+#[tauri::command]
+fn core_settings_recovery() -> settings_recovery::Recovery { settings_recovery::recovery() }
+
+/// Core 2.4.0: puts the chosen copy back (the frontend reloads its page after).
+#[tauri::command]
+async fn core_settings_restore(app: AppHandle, id: String) -> Result<(), String> {
+    use tauri::Manager;
+    tauri::async_runtime::spawn_blocking(move || settings_recovery::restore(&app.state::<crate::store::AppState>(), &id))
+        .await.map_err(|_| "Couldn't put the settings back".to_owned())?
+}
+
+/// Core 2.4.0: he chose to start fresh; settings saves go on.
+#[tauri::command]
+fn core_settings_start_fresh() { settings_recovery::start_fresh() }
 
 /// The frontend's word that this version's screen came up and stayed (rollback.rs).
 #[tauri::command]
@@ -1103,7 +1122,8 @@ pub fn init() -> TauriPlugin<Wry> {
             bluetooth_devices::bluetooth_devices, bluetooth_devices::bluetooth_audio_connect,
             quick_tiles::quick_extras, quick_tiles::quick_extra_set, quick_tiles::quick_network,
             app_close::app_force_close,
-            shortcuts_in_games, shortcut_mute])
+            shortcuts_in_games, shortcut_mute,
+            core_settings_recovery, core_settings_restore, core_settings_start_fresh])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

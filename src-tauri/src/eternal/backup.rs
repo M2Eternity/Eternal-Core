@@ -11,7 +11,7 @@
 //! hand), and Core restores them on its own when its settings file is missing or can't be read at start.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
@@ -102,7 +102,7 @@ fn destination(folder: &str) -> (PathBuf, &'static str) {
     (local_root(), "pc")
 }
 
-fn is_secret_key(key: &str) -> bool {
+pub(crate) fn is_secret_key(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     lower.ends_with("key") || lower.ends_with("keys")
         || ["apikey", "token", "secret", "password", "cookie", "credential", "session"].iter().any(|word| lower.contains(word))
@@ -244,8 +244,34 @@ fn preferences_on_disk(dir: &Path) -> (String, u32) {
      eternal.get("backupKeep").and_then(Value::as_u64).unwrap_or(10) as u32)
 }
 
+/// Every restore point that holds settings, in both places (the chosen folder and this PC), newest first, with the path
+/// of its settings.json (settings_recovery.rs reads them when Core starts on blank settings).
+pub(crate) fn settings_points(dir: &Path) -> Vec<(Point, PathBuf)> {
+    let (folder, _) = preferences_on_disk(dir);
+    let (root, _) = destination(&folder);
+    let local = local_root();
+    let mut points: Vec<(Point, PathBuf)> = points_in(&root, "folder").into_iter().map(|point| { let path = root.join(&point.id).join(SETTINGS); (point, path) })
+        .chain(if root != local { points_in(&local, "pc") } else { Vec::new() }.into_iter().map(|point| { let path = local.join(&point.id).join(SETTINGS); (point, path) }))
+        .filter(|(point, path)| point.settings && path.is_file()).collect();
+    points.sort_by(|a, b| b.0.at.cmp(&a.0.at));
+    points
+}
+
+/// Core 2.4.0: a copy that looks reset is never kept over a good one (the newest latest-settings or restore point).
+fn looks_reset_next_to_kept(dir: &Path, settings: &Value) -> bool {
+    let read = |path: &Path| -> Option<Value> { serde_json::from_slice(&std::fs::read(path).ok()?).ok() };
+    let latest = read(&local_root().join(LATEST));
+    let point = settings_points(dir).into_iter().next().and_then(|(_, path)| read(&path));
+    [latest, point].iter().flatten().any(|kept| super::settings_recovery::worse_than(settings, kept))
+}
+
 fn settings_point(dir: &Path, kind: &str, version: &str, other: Option<&str>) -> Option<Point> {
     let settings = read_settings_file(dir).ok().flatten()?;
+    // Core 2.4.0: no point while Core is asking whether to put settings back, and never one of settings that look reset.
+    if super::settings_recovery::held() || looks_reset_next_to_kept(dir, &settings) {
+        crate::log::warn(&format!("[core] backup: not keeping settings ({kind}, {version}): they look reset next to the last good copy"));
+        return None;
+    }
     // Settings › System › Backup › "Core settings, with each release" (on unless turned off).
     if settings.pointer("/aster/eternal/backupSettings").and_then(Value::as_bool) == Some(false) { return None; }
     let (folder, keep) = preferences_on_disk(dir);
@@ -278,52 +304,24 @@ pub fn before_load(dir: &Path, version: &str) {
     let local = local_root();
     let _ = std::fs::create_dir_all(&local);
     let latest = local.join(LATEST);
-    let user = dir.join("user.json");
-    let state = read_settings_file(dir);
-    match &state {
-        Ok(Some(settings)) => {
-            let kept: Option<Value> = std::fs::read(&latest).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
-            if let Some(kept) = kept.filter(|kept| super::settings_guard::json_looks_reset(kept, settings)) {
-                // Core 2.0.0: valid but emptied (the 1.4.0 reset). Set the file aside and put the last good copy back;
-                // the reset copy never replaces the good one.
-                let aside = user.with_extension(format!("reset-{}.json", now()));
-                if std::fs::copy(&user, &aside).is_ok() {
-                    let mut data: Map<String, Value> = std::fs::read(&user).ok()
-                        .and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
-                    data.insert("settings".into(), keep_secrets(kept, settings));
-                    if write_json(&user, &Value::Object(data)) {
-                        crate::log::warn("[core] backup: settings looked emptied; restored Core's last good copy");
-                        add_note("Your settings looked emptied, so I put back the last good copy I kept.".into());
-                    }
-                }
-            } else {
-                let fresh = std::fs::metadata(&latest).and_then(|meta| meta.modified()).ok()
-                    .and_then(|time| time.elapsed().ok()).is_some_and(|age| age.as_secs() < 6 * 3600);
-                if !fresh {
-                    // Three rolling copies, newest first.
-                    let older = local.join("latest-settings.2.json");
-                    let old = local.join("latest-settings.1.json");
-                    let _ = std::fs::rename(&old, &older);
-                    let _ = std::fs::copy(&latest, &old);
-                    write_json(&latest, &portable(settings));
-                }
-            }
-        }
-        Ok(None) | Err(_) => {
-            let kept: Option<Value> = std::fs::read(&latest).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
-            if let Some(settings) = kept {
-                if state.is_err() {
-                    // Kept aside exactly as Aster does with a file it can't read: nothing is lost.
-                    let aside = user.with_extension(format!("corrupt-{}.json", now()));
-                    let _ = std::fs::rename(&user, aside);
-                }
-                let mut data = Map::new();
-                data.insert("settings".into(), settings);
-                if write_json(&user, &Value::Object(data)) {
-                    crate::log::warn("[core] backup: settings were missing; restored from Core's last copy");
-                    add_note("Your settings went missing, so I put back the last copy I kept. Keys and sign-ins may need typing again.".into());
-                }
-            }
+    // Core 2.4.0: a missing, unreadable, blank or emptied file is dealt with first (settings_recovery.rs): a good copy
+    // goes back on its own, or Core holds saves and asks. The 2.0.0 restore-from-latest is part of that now.
+    super::settings_recovery::on_start(dir);
+    if let (Ok(Some(settings)), false) = (read_settings_file(dir), super::settings_recovery::held()) {
+        let kept: Option<Value> = std::fs::read(&latest).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        let fresh = std::fs::metadata(&latest).and_then(|meta| meta.modified()).ok()
+            .and_then(|time| time.elapsed().ok()).is_some_and(|age| age.as_secs() < 6 * 3600);
+        // Never rotate a copy that looks reset in over the good one.
+        let worse = kept.as_ref().is_some_and(|kept| super::settings_recovery::worse_than(&portable(&settings), kept));
+        if worse {
+            crate::log::warn("[core] backup: not keeping these settings as the latest copy: they look reset next to it");
+        } else if !fresh {
+            // Three rolling copies, newest first.
+            let older = local.join("latest-settings.2.json");
+            let old = local.join("latest-settings.1.json");
+            let _ = std::fs::rename(&old, &older);
+            let _ = std::fs::copy(&latest, &old);
+            write_json(&latest, &portable(&settings));
         }
     }
     let marker = local.join(LAST_VERSION);
@@ -489,7 +487,15 @@ pub async fn create(app: AppHandle, request: Request) -> Result<Point, String> {
     let (dir, mut point) = new_point(&root, &kind, &version).map_err(|_| "Couldn't make the restore point".to_owned())?;
     if request.settings {
         let settings = app.state::<crate::store::AppState>().user.lock().unwrap().settings.clone();
-        if let Ok(value) = serde_json::to_value(&settings) { point.settings = write_json(&dir.join(SETTINGS), &portable(&value)); }
+        if let Ok(value) = serde_json::to_value(&settings) {
+            // Core 2.4.0: settings that look reset never go into a point (they'd push good points out).
+            let data = app.state::<crate::store::AppState>().dir().to_path_buf();
+            if super::settings_recovery::held() || looks_reset_next_to_kept(&data, &value) {
+                crate::log::warn(&format!("[core] backup: {kind} point made without settings: they look reset next to the last good copy"));
+            } else {
+                point.settings = write_json(&dir.join(SETTINGS), &portable(&value));
+            }
+        }
     }
     if request.saves {
         let saves = dir.join("saves");
@@ -606,17 +612,4 @@ mod tests {
         assert!(valid_folder(r"D:\a\..\b").is_none());
         assert!(valid_folder("").is_none());
     }
-}
-
-/// Core 2.0.0: the kept copy has no keys (portable); keep the key fields the current file still has.
-fn keep_secrets(mut kept: Value, current: &Value) -> Value {
-    if let (Some(kept), Some(current)) = (kept.as_object_mut(), current.as_object()) {
-        for (name, value) in current {
-            let lower = name.to_ascii_lowercase();
-            if (lower.contains("key") || lower.contains("token") || lower.contains("password")) && !kept.contains_key(name) {
-                kept.insert(name.clone(), value.clone());
-            }
-        }
-    }
-    kept
 }

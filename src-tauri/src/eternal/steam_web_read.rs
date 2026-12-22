@@ -51,7 +51,7 @@ pub(crate) async fn read(app: &tauri::AppHandle, page: Page) -> Result<String, &
     use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
     use tokio::sync::{mpsc, Mutex};
 
-    // One hidden reader at a time; it shares the player's browser profile with Aster's own readers.
+    // One hidden reader at a time; it shares Steam's own browser profile with Aster's Steam readers (2.4.0).
     static ONE: Mutex<()> = Mutex::const_new(());
     let _one = ONE.lock().await;
     const LABEL: &str = "core-steam-read";
@@ -75,7 +75,7 @@ pub(crate) async fn read(app: &tauri::AppHandle, page: Page) -> Result<String, &
     let renewing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let renewing_page = renewing.clone();
     let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(target.clone()))
-        .data_directory(crate::paths::get().main_webview().to_path_buf());
+        .data_directory(crate::eternal::web_profiles::profile(crate::eternal::web_profiles::STEAM));
     if let Some(args) = app.config().app.windows.first().and_then(|w| w.additional_browser_args.as_ref()) {
         builder = builder.additional_browser_args(args);
     }

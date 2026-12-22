@@ -16,6 +16,7 @@ import { PipBigInput } from "./media/PipBigInput"; // Core 2.1.0: picture in pic
 import { controlOwnsInput, forgeOwnsInput, type OverPageState } from "./shell/overPage"; // Core 2.2.0
 import { useCoreOverPage } from "./shell/overPageHook"; // Core 2.2.0
 import { PowerAsk } from "./resume/powerGuard"; // Core 2.2.0: a restart or power off with a game suspended
+import { RestoreSheet } from "./system/RestoreSheet"; // Core 2.4.0: blank settings next to a good copy ask to restore
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -53,5 +54,6 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <ForgeLayer active={forgeOwnsInput(owner)} />{/* 2.0.0: a game's Forge page (forge/) */}
     <PipBigInput />{/* 2.1.0: the big view's buttons while Core is in front (media/) */}
     <PowerAsk />{/* 2.2.0: asks before a restart or power off while a game is suspended (resume/) */}
+    <RestoreSheet />{/* 2.4.0: "Your settings were reset" instead of first-run Setup (system/) */}
   </>;
 }

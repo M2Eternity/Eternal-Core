@@ -251,3 +251,17 @@ has Watch beside it, which opens Core's YouTube page.
   Live TV, Music and its full player (`music/StageOptions.tsx`), Streaming, Discord, News (`news/NewsOptions.tsx`),
   Achievements, every Move editor, Setup (`setup/SkipButton.tsx`). Each moved its odd X/Y/Start/L2/R2 jobs into X's Options
   or Start's menu; the ratchet's allow list shrank to match.
+
+## Settings that survive (2.4.0)
+
+- Browser profiles: Core's own page and its overlay windows (notices, PiP, keyboard, capture, FPS) share the main WebView2
+  profile; every sign-in and store window has its own (`src-tauri/src/eternal/web_profiles.rs`: Steam with its reads and
+  the store window, Epic, Amazon, GOG, Xbox, the artwork accounts, Nexus Mods). A sign-out clears only its own and logs
+  `[core:account] signed out of <service>; cleared its own storage only`.
+- Choices go in the settings file, not page storage: Setup's finished mark (`eternal.setupDone`, `src/eternal/setup/setupMark.ts`),
+  and small choices through `src/eternal/system/pageChoices.ts` (pad pictures, Activities' seen marks, recent searches),
+  which keeps the old page-storage key as a cache and copies an old value in once.
+- A start on blank settings (`src-tauri/src/eternal/settings_recovery.rs`, from `backup::before_load`): a missing or
+  unreadable file takes the first good older copy (user.json.prev, Data\user-copies, latest-settings, restore points);
+  a blank or emptied file next to a good copy holds every settings save and asks "Restore from <time>?"
+  (`src/eternal/system/RestoreSheet.tsx`). Copies and restore points never take settings that look reset.

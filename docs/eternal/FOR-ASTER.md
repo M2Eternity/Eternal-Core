@@ -306,3 +306,15 @@ How to keep this list:
   the end, the button count stays 26) with `SDL_JOYSTICK_HIDAPI_STEAM=1`. Its "…" button arrives as MISC1, so it must be
   kept apart from the capture button; Steam's stand-in pad (28DE:11FF) beside it is the same hands twice.
 - **Where:** src-tauri/resources/SDL3.dll, src-tauri/src/guide.rs, src-tauri/src/setup_pad.rs (the DLL's hash).
+
+## 22. Signing out of Steam wipes the main window's whole browser profile
+- **What:** `steam_account_flow.rs` `steam_sign_out` opens a hidden window on `paths::main_webview()` and calls
+  `clear_all_browsing_data()`. WebView2 clears the whole profile (every site), so Aster's own page storage goes too:
+  `aster.setupDone` (first-run Setup opens after the next restart), notification history and preferences, theme and
+  every other localStorage choice. Epic, Amazon, GOG, Microsoft (Xbox) and the artwork accounts also run in the main
+  profile, so their cookies go with it, and a later clear for any of them would hit Aster's page the same way.
+- **Fix (Core 2.4.0):** each sign-in gets a profile of its own (`paths::webview("<service>")`; Steam's reads and the
+  store window share Steam's), and signing out clears only that one. Setup's "done" mark is also kept in the settings
+  file, so a lost page storage can't reopen Setup on a configured install.
+- **Where:** steam_account_flow.rs, steam_account_web.rs, accounts.rs, epic_signin.rs, amazon_signin.rs,
+  artwork_account.rs, external_stores.rs (GOG); Core's src-tauri/src/eternal/web_profiles.rs.

@@ -170,6 +170,19 @@ export interface EternalSettings {
    *  conversation's id), a server, a text or voice channel (with its server); each with the account it was pinned on.
    *  Ids and names only. */
   discordPins?: { kind: "friend" | "group" | "server" | "text" | "voice"; id: string; guild?: string; name: string; server?: string; avatar?: string; account?: string }[];
+  // Core 2.4.0: choices that lived only in the main window's page storage, which a Steam sign-out used to wipe
+  // (system/pageChoices.ts; the old page-storage value is copied in once).
+  /** First-run Setup is finished (store.ts setupDone(), setup/setupMark.ts). */
+  setupDone?: boolean;
+  /** Core Control: which traced body each pad is drawn with, by controller key (his red Wii Remote or the LEGO one). */
+  padArt?: Record<string, string>;
+  /** Activities: when each store update was first seen (update id → ms), and the time up to which notices are seen. */
+  activityUpdatesSeen?: Record<string, number>;
+  activityNoticesSeen?: number;
+  /** Search: the last few searches that led somewhere. */
+  recentSearches?: string[];
+  /** Core 2.4.0: the version (RomM file id) a RomM game's tile shows, by game (romm/versions.ts groupKey), where he chose one. */
+  rommVersions?: Record<string, number>;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -265,6 +278,12 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   jarvisVoice: true,
   warpFadeMusic: true,
   discordPins: [],
+  setupDone: false,
+  padArt: {},
+  activityUpdatesSeen: {},
+  activityNoticesSeen: 0,
+  recentSearches: [],
+  rommVersions: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {

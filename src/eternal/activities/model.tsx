@@ -21,6 +21,7 @@ import { steamPhase, steamRowPress } from "../devices/steamPhase";
 import { agoText, collapseNotices, coreKeptNotice } from "../shell/notices";
 import { runCoreNotice } from "../storefront/afterBuy";
 import { openHealthPage } from "../system/health";
+import { asNumber, asNumberRecord, readChoice, writeChoice } from "../system/pageChoices"; // Core 2.4.0
 
 export const NOTICE_LIMIT = 40;
 /** Notices that stand for an update (Core's own, the Steam client, the Radeon driver): holding X keeps them. */
@@ -38,13 +39,13 @@ export type Group = "now" | "today" | "earlier";
 export type Filter = "all" | "downloads" | "updates" | "notices";
 
 // When each update was first seen: the list orders updates and notices by time, and Aster keeps none for updates.
-const SEEN_KEY = "core.activityUpdatesSeen";
-const SEEN_NOTICES_KEY = "core.activityNoticesSeen";
+// Core 2.4.0: both marks live in the settings file (system/pageChoices.ts), so a wiped page storage doesn't make
+// everything look new.
 function readSeen(): Record<string, number> {
-  try { return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") ?? {}; } catch { return {}; }
+  return readChoice("activityUpdatesSeen", asNumberRecord) ?? {};
 }
-let updatesSeen = readSeen();
 function updateSeenAt(updates: StoreUpdate[]) {
+  const updatesSeen = readSeen();
   const now = Date.now();
   let changed = false;
   const next: Record<string, number> = {};
@@ -53,17 +54,18 @@ function updateSeenAt(updates: StoreUpdate[]) {
     if (!updatesSeen[update.id]) changed = true;
   }
   if (changed || Object.keys(updatesSeen).length !== updates.length) {
-    updatesSeen = next;
-    try { localStorage.setItem(SEEN_KEY, JSON.stringify(next)); } catch { /* the session keeps them */ }
+    writeChoice("activityUpdatesSeen", next);
+    return next;
   }
   return updatesSeen;
 }
 /** Notices up to this time have been seen (the first time, everything already there counts). */
 export function noticesSeenUntil() {
-  return Number(localStorage.getItem(SEEN_NOTICES_KEY)) || (useNotifications.getState().history[0]?.at ?? 0);
+  return readChoice("activityNoticesSeen", asNumber) || (useNotifications.getState().history[0]?.at ?? 0);
 }
 export function markNoticesSeen(at: number) {
-  try { localStorage.setItem(SEEN_NOTICES_KEY, String(at)); } catch { /* the session keeps it */ }
+  if (readChoice("activityNoticesSeen", asNumber) === at) return;
+  writeChoice("activityNoticesSeen", at);
 }
 
 /** Important enough for the clock to pulse: a failed install or download, and Core's own update. */
