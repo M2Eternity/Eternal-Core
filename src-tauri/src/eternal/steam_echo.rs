@@ -134,7 +134,8 @@ pub fn signature(buttons: u32, axes: [i16; 6]) -> u64 {
     let mut signature = u64::from(buttons);
     for (index, value) in axes.iter().enumerate() {
         let value = i32::from(*value);
-        let level = step(value.abs()) | if value < 0 && index < 4 { 8 } else { 0 };
+        let size = step(value.abs());
+        let level = if size > 0 && value < 0 && index < 4 { size | 8 } else { size }; // a side only once it's a step
         signature |= level << (32 + 4 * index);
     }
     signature
@@ -493,6 +494,7 @@ mod tests {
         let first = tracker.sample(&[(7, 0, rest, "hidapi")]);
         assert_eq!(first, Change { activity: false, open: true, opened_or_closed: true }, "connecting is no press");
         assert!(!tracker.sample(&[(7, 0, [600, -400, 0, 300, 100, 0], "hidapi")]).activity, "a resting stick's noise");
+        assert!(!tracker.sample(&[(7, 0, [-600, 400, 0, -300, 100, 0], "hidapi")]).activity, "noise either side of centre");
         assert!(tracker.sample(&[(7, 1, rest, "hidapi")]).activity, "A pressed");
         assert!(tracker.sample(&[(7, 0, rest, "hidapi")]).activity, "A let go");
         assert!(tracker.sample(&[(7, 0, [0, 20_000, 0, 0, 0, 0], "hidapi")]).activity, "the stick pushed down");

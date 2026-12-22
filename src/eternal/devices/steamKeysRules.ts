@@ -147,7 +147,11 @@ export function pointerFromSteamController(state: SteamKeysState, now: number): 
  *  resting stick's noise is no pad change. The same steps as the Rust side (steam_echo.rs `signature`). */
 export function padSignature(buttons: number, axes: readonly number[]): string {
   const step = (magnitude: number) => magnitude < 6500 ? 0 : 1 + Math.min(4, Math.floor((magnitude - 6500) / 5000));
-  return `${buttons >>> 0}:${axes.slice(0, 6).map((value, index) => `${index < 4 && value < 0 ? "-" : ""}${step(Math.abs(value))}`).join(",")}`;
+  const level = (value: number, index: number) => {
+    const size = step(Math.abs(value));
+    return size > 0 && value < 0 && index < 4 ? -size : size; // a side only once it's a step
+  };
+  return `${buttons >>> 0}:${axes.slice(0, 6).map(level).join(",")}`;
 }
 
 /** Core 2.4.x: the page's line, once, when Core's reader first has a Steam Controller: where the menus take it from.

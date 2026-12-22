@@ -101,6 +101,7 @@ test("a mouse click from a trigger or a trackpad that comes with a press is Stea
 
 test("pad changes are presses and stick or trigger steps, not a resting stick's noise", () => {
   assert.equal(padSignature(0, [120, -90, 40, 0, 0, 0]), padSignature(0, [600, -400, 0, 300, 100, 0]));
+  assert.equal(padSignature(0, [-90, 60, -30, 0, 0, 0]), padSignature(0, [90, -60, 30, 0, 0, 0]), "noise either side of centre");
   assert.notEqual(padSignature(1, [0, 0, 0, 0, 0, 0]), padSignature(0, [0, 0, 0, 0, 0, 0]));
   assert.notEqual(padSignature(0, [0, 20000, 0, 0, 0, 0]), padSignature(0, [0, 0, 0, 0, 0, 0]));
   assert.notEqual(padSignature(0, [-20000, 0, 0, 0, 0, 0]), padSignature(0, [20000, 0, 0, 0, 0, 0]));
