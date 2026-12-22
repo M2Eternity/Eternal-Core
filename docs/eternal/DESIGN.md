@@ -181,6 +181,16 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      screen, Close; the focused one in the accent with the short white line), its controls fade after 10 s leaving only the
      picture, and holding B fills a ring on Close. Picture in picture over Home leaves Home whole. In Warp a playing song's
      card takes the video's place (880 × 300 smoked glass, cover left), fading out as the game starts unless Y keeps it.
+   - Music, 2.4.0 (2.3.0 tour, signed off 22 Dec, T23MusicHome/T23MusicLibrary/T23MusicPlayer): Home is rows only, no mood
+     chips (moods stay in Search › Explore): Speed dial first (214 px tiles), Quick picks as song cards three tall paged
+     sideways, Listen again and the rest. Focus moves by rows, each remembering its place, and the focused row sits a third
+     of the way down; the right stick scrolls. The Library is a sections column (Uploads first, each with its count) beside
+     the chosen section's whole list (66 px numbered song lines, A to Z with a letter strip, Shuffle and Play all over the
+     whole list). Search's ring is the round bar. Album, artist and playlist pages (no board: Aster's collection page in
+     Core's colours, the cover blurred behind, a big title, Play, Shuffle and Pin, the tracks, an artist's shelves). The
+     full player on Start: a 500 px cover, the song, the progress line and seven round buttons on the left; Up next (and
+     Lyrics when the song has them) in a gunmetal panel on the right. X is one sheet everywhere; Start with nothing playing
+     is the Music menu (Play from phone, Refresh library).
    - Control Center, 2.3.0 (2.2.0 tour, signed off 22 Dec, T22Controls/T22QuickResume/T22Player; widgets23.css): one rule
      for every widget. On a card the left stick and the D-pad only move between widgets, the right stick turns its pages,
      A enters (a card with nothing to press opens its extended view), X opens its options in one sheet from the right

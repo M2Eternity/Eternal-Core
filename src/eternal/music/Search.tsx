@@ -23,7 +23,12 @@ import { useScreenSheetRows } from "./screenOptions";
 import { useServiceLinks } from "../../serviceLinks";
 import { useStore } from "../../store";
 import { youtubeMusicBrowse } from "../../youtubeMusic";
-import { fromYouTube, playEntry, refOf, searchLocal, type MusicEntry } from "./catalog";
+import { playEntry, refOf, searchLocal, type MusicEntry } from "./catalog";
+import type { MusicItem } from "./item";
+import { refOfItem } from "./itemSheet";
+import { fromYouTube as fromYouTubeItem } from "./itemsFrom";
+import { player } from "./player";
+import { searchPage } from "./ytmCollections";
 import { FeedShelf } from "./Home";
 import { ArrowUpLeftIcon, CategoryIcon, ChartIcon, ClockIcon, DiscIcon, PodcastIcon, SearchIcon, SmileIcon } from "./icons";
 import { searchPodcasts } from "./podcastPlayer";
@@ -47,7 +52,9 @@ export function moodIcon(title: string): string | null {
   return null;
 }
 
-type Results = { query: string; local: MusicEntry[]; youtube: MusicEntry[]; podcasts: PodcastShow[]; loading: boolean; playlistsFirst: boolean };
+/** `youtube`: YouTube Music's answer, read through Core's signed-in page (library.ts searchPage; 2.4.0), with Aster's reader
+ *  as the second way in when the page doesn't answer. */
+type Results = { query: string; local: MusicEntry[]; top: MusicItem | null; youtube: MusicItem[]; podcasts: PodcastShow[]; loading: boolean; playlistsFirst: boolean };
 
 export function MusicSearch({ active, openShow, exit, podcasts }: { active: boolean; openShow: (show: PodcastShow) => void; exit: () => void; podcasts: () => void }) {
   const searches = useMusicMemory((state) => state.searches);
@@ -81,12 +88,16 @@ export function MusicSearch({ active, openShow, exit, podcasts }: { active: bool
     setDraft(label);
     setPages([]);
     const id = ++request.current;
-    setResults({ query: label, local: searchLocal(text), youtube: [], podcasts: [], loading: true, playlistsFirst });
-    void Promise.allSettled([youtubeMusicBrowse("home", text), playlistsFirst ? Promise.resolve([]) : searchPodcasts(text)]).then(([yt, pods]) => {
+    setResults({ query: label, local: searchLocal(text), top: null, youtube: [], podcasts: [], loading: true, playlistsFirst });
+    const youtube = searchPage(text).then((page) => page ?? Promise.reject(new Error("no answer")))
+      .then((page) => ({ top: page.top, items: [...page.artists, ...page.songs, ...page.albums, ...page.playlists, ...page.episodes] }),
+        () => youtubeMusicBrowse("home", text).then((items) => ({ top: null, items: items.map((item) => fromYouTubeItem(item)) })));
+    void Promise.allSettled([youtube, playlistsFirst ? Promise.resolve([]) : searchPodcasts(text)]).then(([yt, pods]) => {
       if (id !== request.current) return;
       setResults((before) => before && {
         ...before, loading: false,
-        youtube: yt.status === "fulfilled" ? yt.value.map((item) => fromYouTube(item)) : [],
+        top: yt.status === "fulfilled" ? yt.value.top : null,
+        youtube: yt.status === "fulfilled" ? yt.value.items : [],
         podcasts: pods.status === "fulfilled" ? pods.value.slice(0, 8) : [],
       });
     });
@@ -123,12 +134,17 @@ export function MusicSearch({ active, openShow, exit, podcasts }: { active: bool
     void playEntry(entry, list);
   };
 
-  const groups = results && [
-    { id: "pc", title: "On this PC", entries: results.local },
-    ...(results.playlistsFirst ? [["playlist", "Playlists"], ["album", "Albums"], ["artist", "Artists"], ["song", "Songs"]] as const
-      : [["artist", "Artists"], ["song", "Songs"], ["album", "Albums"], ["playlist", "Playlists"]] as const)
-      .map(([kind, title]) => ({ id: kind, title, entries: results.youtube.filter((entry) => entry.kind === kind) })),
-  ].filter((group) => group.entries.length);
+  /** A on a YouTube Music result: a song plays with the other songs after it, a collection opens, a mix plays. */
+  const press = (item: MusicItem, list: MusicItem[]) => {
+    rememberSearchPick(refOfItem(item));
+    if (hasPage(item)) { openMusicPage(item); return; }
+    if (item.kind === "song" || item.kind === "episode") { const songs = list.filter((other) => other.kind === item.kind); void player.playQueue(songs, Math.max(0, songs.indexOf(item))); return; }
+    void playEntry(refOfItem(item));
+  };
+  const kinds = results?.playlistsFirst ? [["playlist", "Playlists"], ["album", "Albums"], ["artist", "Artists"], ["song", "Songs"], ["episode", "Episodes"]] as const
+    : [["artist", "Artists"], ["song", "Songs"], ["album", "Albums"], ["playlist", "Playlists"], ["episode", "Episodes"]] as const;
+  const groups = results && kinds.map(([kind, title]) => ({ id: kind, title,
+    items: results.youtube.filter((item) => item.kind === kind || (kind === "playlist" && item.kind === "station")) })).filter((group) => group.items.length);
 
   return <div className="cm-search">
     <Row id="search:bar" className={`cm-input${focused === "search:field" ? " is-focused" : ""}`}><div className="cm-input-in" role="search">
@@ -179,23 +195,28 @@ export function MusicSearch({ active, openShow, exit, podcasts }: { active: bool
 
     {results && <div className="cm-results" aria-live="polite">
       <p className="cm-lede">{results.loading ? t("Looking…") : t("Results for “{query}”", { query: results.query })}</p>
-      {groups?.map((group) => group.id === "song" || group.id === "pc"
+      {results.top && <Section id="search:r:top" layout={{ kind: "line" }} title={t("Top result")} className="cm-top-result">
+        <SongRow id={`r:top:${results.top.key}`} title={results.top.title} subtitle={results.top.artist ?? undefined} art={results.top.art} duration={results.top.duration}
+          item={results.top} onPress={() => press(results.top!, [results.top!, ...results.youtube])} />
+      </Section>}
+      {results.local.length > 0 && <Section id="search:r:pc" layout={{ kind: "cols", n: 1 }} title={t("On this PC")}><div className="cm-list">
+        {results.local.slice(0, 10).map((entry) => <SongRow key={entry.key} id={`r:${entry.key}`} title={entry.title} subtitle={entry.subtitle} art={entry.art} source="pc"
+          duration={entry.duration} onPress={() => open(entry, results.local.filter((other) => other.kind === "song"))} pin={refOf(entry)} item={fromEntry(entry)} />)}
+      </div></Section>}
+      {groups?.map((group) => group.id === "song" || group.id === "episode"
         ? <Section key={group.id} id={`search:r:${group.id}`} layout={{ kind: "cols", n: 1 }} title={t(group.title)}><div className="cm-list">
-            {group.entries.slice(0, group.id === "pc" ? 10 : 8).map((entry) => entry.kind === "song"
-              ? <SongRow key={entry.key} id={`r:${entry.key}`} title={entry.title} subtitle={entry.subtitle} art={entry.art} source={group.id === "pc" ? "pc" : undefined}
-                  duration={entry.duration} onPress={() => open(entry, group.entries)} pin={refOf(entry)} item={fromEntry(entry)} />
-              : <SongRow key={entry.key} id={`r:${entry.key}`} title={entry.title} subtitle={entry.subtitle} art={entry.art} source="pc"
-                  onPress={() => open(entry)} pin={refOf(entry)} item={fromEntry(entry)} />)}
+            {group.items.slice(0, 8).map((item) => <SongRow key={item.key} id={`r:${item.key}`} title={item.title} subtitle={item.artist ?? undefined} art={item.art}
+              duration={item.duration} item={item} onPress={() => press(item, group.items)} />)}
           </div></Section>
         : <Section key={group.id} id={`search:r:${group.id}`} layout={{ kind: "line" }} title={t(group.title)}><div className="cm-rail cinema-rail">
-            {group.entries.slice(0, 12).map((entry) => <Tile key={entry.key} id={`r:${entry.key}`} title={entry.title} subtitle={entry.subtitle}
-              art={entry.art} round={entry.kind === "artist"} onPress={() => open(entry)} pin={refOf(entry)} item={fromEntry(entry)} />)}
+            {group.items.slice(0, 12).map((item) => <Tile key={item.key} id={`r:${item.key}`} title={item.title} subtitle={item.artist ?? undefined}
+              art={item.art} round={item.kind === "artist"} item={item} onPress={() => press(item, group.items)} />)}
           </div></Section>)}
       {results.podcasts.length > 0 && <Section id="search:r:podcasts" layout={{ kind: "line" }} title={t("Podcasts")}><div className="cm-rail cinema-rail">
         {results.podcasts.map((show) => <Tile key={show.feed} id={`pod:${show.feed}`} title={show.title} subtitle={show.author ?? undefined}
           art={show.art} onPress={() => openShow(show)} />)}
       </div></Section>}
-      {!results.loading && !groups?.length && !results.podcasts.length && <Empty title={t("Nothing by that name")}>{t("Try fewer words, or another spelling.")}</Empty>}
+      {!results.loading && !groups?.length && !results.top && !results.local.length && !results.podcasts.length && <Empty title={t("Nothing by that name")}>{t("Try fewer words, or another spelling.")}</Empty>}
     </div>}
 
     {keyboard && <InlineKeyboard search field={field} value={draft} onChange={setDraft}

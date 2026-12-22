@@ -245,3 +245,14 @@ has Watch beside it, which opens Core's YouTube page.
   Live TV, Music and its full player (`music/StageOptions.tsx`), Streaming, Discord, News (`news/NewsOptions.tsx`),
   Achievements, every Move editor, Setup (`setup/SkipButton.tsx`). Each moved its odd X/Y/Start/L2/R2 jobs into X's Options
   or Start's menu; the ratchet's allow list shrank to match.
+
+## Music screens (2.4.0)
+
+`src/eternal/music/`: `CoreMusic.tsx` holds the tabs, the page stack (`nav.ts`: album, artist and playlist pages and the full
+player, `openMusicPage` / `openMusicPlayer` for the rest of Core) and the one X sheet (`itemSheet.ts` for the focused item,
+`screenOptions.ts` for the screen's own rows). Focus is by rows on every screen: `focus/rows.ts` (pure, tested by
+`focus/focus.test.mjs`) and `focus/useRowFocus.ts` (reads `data-cm-row` / `data-cm-layout` from the page). Screens:
+`Home.tsx`, `Library.tsx` (its own list, drawn a screenful at a time, with `libraryStep`), `Search.tsx`, `Podcasts.tsx`,
+`Pages.tsx`, `FullPlayer.tsx`, `PlayerBar.tsx`; they play through `player.ts` and read `library.ts` (the engine's), and
+`itemsFrom.ts` turns the older item shapes into MusicItems. `ui.tsx`'s `Row` loads a row's art once it's within a screen
+and a half of the view.
