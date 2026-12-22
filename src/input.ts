@@ -253,7 +253,10 @@ export function dispatch(action: Action, repeat = false, origin: InputOrigin = "
   routed = heard;
   try {
     for (const e of orderedEntries()) {
-      const r = e.ref.current(action, repeat, phase, origin, key, viewPadId);
+      const outer = dispatching;
+      dispatching = e; // Core 2.4.0: onHoldOwnerLost knows the layer that took the press
+      let r: Result;
+      try { r = e.ref.current(action, repeat, phase, origin, key, viewPadId); } finally { dispatching = outer; }
       if (r === false) continue;
       if (r === "edge") { sound.edge(); sendHaptic("edge"); }
       else {
@@ -291,6 +294,23 @@ export function coreFastNavigation(on: boolean) {
 export function onInputOwnerLost(cancel: () => void) {
   const owner = leadEntry();
   return onLayersChange(() => { if (leadEntry() !== owner) cancel(); });
+}
+
+/** Core 2.4.0: the layer whose handler is running now (set while dispatch calls it). */
+let dispatching: Entry | undefined;
+/** Core 2.4.0 (the one hold rule, src/eternal/controls/holdEngine.ts): call while handling a press. `cancel` runs when the
+ *  layer that took the press goes away, or a new layer opens above it (a dialog over the screen). A layer of the same rank
+ *  registering again, or a pass-through layer beside it, doesn't count: in 2.3.0 such a layer (the Control Center's
+ *  Bluetooth tile) made the screen holding A look like it had lost the press. */
+export function onHoldOwnerLost(cancel: () => void) {
+  const owner = dispatching ?? leadEntry();
+  if (!owner) return () => {};
+  const before = new Set(entries);
+  return onLayersChange(() => {
+    if (!entries.includes(owner)) { cancel(); return; }
+    if (owner.passThrough) return;
+    if (entries.some((entry) => !before.has(entry) && !entry.passThrough && entry.priority > owner.priority)) cancel();
+  });
 }
 
 // ---- Which device -------------------------------------------------------
@@ -538,11 +558,37 @@ const held = new Map<Action, { since: number; last: number; owner?: Entry; block
 /** Core 1.4.0: a pad button still held right now (Search's hold Y to talk, src/eternal/search/CoreSearch.tsx). */
 export const coreActionHeld = (action: Action) => !!held.get(action) && !held.get(action)?.pointerInterrupted;
 /** Core 2.0.0: how long a pad button has been held now, in ms; 0 when it is up, -1 when the mouse took over mid-hold
- *  (src/eternal/controls/hold.ts reads it for press-and-hold on any screen). */
+ *  (the picture in picture big view's hold B, Jarvis's push to talk). Core 2.4.0: a press whose repeats stopped (another
+ *  layer ranked first) is still held: only the button's own state counts (the one hold rule, eternal/controls/holdEngine.ts). */
 export function coreHeldMs(action: Action) {
   const press = held.get(action);
   if (!press) return 0;
-  return press.pointerInterrupted || press.blocked ? -1 : Math.max(1, performance.now() - press.since);
+  return press.pointerInterrupted ? -1 : Math.max(1, performance.now() - press.since);
+}
+/** Core 2.4.0 (the one hold rule): whether a pad button is really down now, read from the controllers' own last report (SDL's
+ *  when Core reads them natively, else the WebView's), whatever screen is in front and whether repeats reach it. "unknown":
+ *  no controller can be read at all; "pointer": the mouse took over mid-hold. Remapping and the Nintendo A/B swap count. */
+export function corePadState(action: Action): "down" | "up" | "unknown" | "pointer" {
+  if (held.get(action)?.pointerInterrupted) return "pointer";
+  const pads: (NavigationGamepad | null)[] = nativeNavigation.length ? nativeNavigation
+    : [...(inputWindow.navigator.getGamepads?.() ?? [])].filter((pad) => !!pad?.connected);
+  if (!pads.length) return "unknown";
+  return pads.some((pad) => !!pad && corePadHas(pad, action)) ? "down" : "up";
+}
+function corePadHas(pad: NavigationGamepad, action: Action) {
+  const swap = coreNintendoSwap && padOwnership.owner?.profile.family === "nintendo" && (action === "a" || action === "b");
+  const wanted: Action = swap ? (action === "a" ? "b" : "a") : action;
+  if (wanted === "menu") return !!pad.buttons[9]?.pressed;
+  if (wanted === "view") return !!pad.buttons[8]?.pressed || !!pad.buttons[17]?.pressed;
+  if (DIRECTIONS.has(wanted)) {
+    const [x = 0, y = 0] = coreAxes(pad);
+    if (wanted === "left" && x < -STICK || wanted === "right" && x > STICK || wanted === "up" && y < -STICK || wanted === "down" && y > STICK) return true;
+  }
+  if (wanted === "r3" && coreQuickAccess(pad)) return true;
+  return BUTTONS.some(([i, base]) => {
+    const b = pad.buttons[i];
+    return !!b && (b.pressed || b.value > 0.5) && coreButton(pad, i, base) === wanted;
+  });
 }
 /** A held press still belongs to its screen: a pass-through layer (the shell's own buttons) only has to still be there. */
 const ownsHeld = (owner: Entry) => owner.passThrough ? entries.includes(owner) : leadEntry() === owner;
@@ -647,7 +693,9 @@ function fallbackGuide(dashboard: boolean) {
     else dispatch("home", false, "browserPad");
   }, 48);
 }
-const menuPairs = new Map<number, { single: Action; chord: boolean; since?: number; held?: boolean; with?: Set<ChordInput> }>();
+const menuPairs = new Map<number, { single: Action; chord: boolean; since?: number; held?: boolean; sent?: boolean; with?: Set<ChordInput> }>();
+/** Core 2.4.0: how long Start waits for View before it counts as Start alone (sent on press). */
+const START_CHORD_GRACE_MS = 40;
 /** Core 2.3.0: buttons that were part of a View chord stay away from the screens until they're let go, View or not. */
 const chordHeld = new Map<number, Set<ChordInput>>();
 function corePadRef(pad: NavigationGamepad): CorePadRef {
@@ -678,6 +726,13 @@ function recordPadInput(pad: Gamepad, analog: boolean) {
   }
   if (previous?.id !== pad.id) return (buttons | axes) !== 0;
   return ((buttons & ~previous.buttons) | (axes & ~previous.axes)) !== 0;
+}
+
+/** Core 2.4.0: the "..." (quick access) button of a Valve pad (the Steam Controller), SDL's MISC1 (index 18 here). */
+const VALVE_VENDOR = 0x28de;
+function coreQuickAccess(pad: NavigationGamepad) {
+  if (pad.index >= 0 || !pad.buttons[18]?.pressed) return false;
+  return nativeState?.pads.find((item) => item.id === -pad.index - 1)?.vendorId === VALVE_VENDOR;
 }
 
 /** Core 2.0.0: the family of one pad as read now (an SDL pad by its own identity, a WebView pad by its id), falling back
@@ -755,9 +810,12 @@ export function useRightStickFlick(handler: Flick, priority: number, active: boo
   }, [priority, active]);
 }
 type StickScroll = (value: number, seconds: number) => void;
+/** Core 2.4.0: below this the right stick doesn't scroll a page (the helper's own dead zone, STICK_SCROLL_DEAD_ZONE). */
+const STICK_SCROLL_REST = .15;
 const scrollTargets = new Set<{ priority: number; ref: { current: StickScroll } }>();
-/** The right stick's up and down only, as a scroll speed (-1..1, eased) and the frame's seconds: for a page whose left stick
- *  and D-pad move the focus (causes-shell §12). */
+/** The right stick's up and down only, as its tilt (-1..1, + is down; Core 2.4.0: not eased, see
+ *  src/eternal/controls/useStickScroll.ts) and the frame's seconds: for a page whose left stick and D-pad move the focus
+ *  (causes-shell §12). */
 export function useRightStickScroll(handler: StickScroll, priority: number, active: boolean) {
   const suspended = useSurfaceSuspended();
   active = active && !suspended;
@@ -788,11 +846,13 @@ function coreStick(t: number, tilt: { x: number; y: number }, listening: boolean
     if (side) { markActivity(); flick.ref.current(side); }
   }
   const scroll = listening && !flick ? frontTarget(scrollTargets) : undefined;
-  if (scroll && Math.abs(tilt.y) > .2 && Math.abs(tilt.y) > Math.abs(tilt.x)) {
-    const seconds = Math.min(.04, Math.max(0, t - lastStickScroll) / 1000);
+  // Core 2.4.0: the tilt itself goes to the screen; the shared scroll helper (src/eternal/controls/useStickScroll.ts) owns
+  // the dead zone and the speed curve.
+  if (scroll && Math.abs(tilt.y) > STICK_SCROLL_REST && Math.abs(tilt.y) > Math.abs(tilt.x)) {
+    const seconds = Math.min(.05, Math.max(0, t - lastStickScroll) / 1000);
     lastStickScroll = t;
     lastInput = Date.now();
-    scroll.ref.current(Math.sign(tilt.y) * ((Math.min(1, Math.abs(tilt.y)) - .2) / .8) ** 1.4, seconds);
+    scroll.ref.current(Math.max(-1, Math.min(1, tilt.y)), seconds);
     return true;
   }
   lastStickScroll = t;
@@ -874,13 +934,21 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
       // Andrea, 14 Dec: View and Menu together are no longer Home; the two pressed together do nothing.
       // Core 1.4.0: the two together are picture in picture (src/eternal/media/pipPlayer.ts).
       if (viewDown && menuDown && !pair.chord) { pair.chord = true; chordLatch = { releasedAt: null }; corePipChord(); }
+      // Core 2.4.0 (2.3.0 tour: hold Start never reached a widget's full page): View is the only shortcut key now, so Start
+      // pressed on its own is sent on press and stays down while held, like any button (after a moment's wait, so View
+      // and Start pressed together are still picture in picture). Sent once, it isn't sent again when let go.
+      if (menuDown && !viewDown && pair.single === "menu" && !pair.chord && !chordLatch
+        && (pair.sent || performance.now() - (pair.since ?? performance.now()) >= START_CHORD_GRACE_MS)) {
+        pair.sent = true;
+        out.add("menu");
+      }
       // Core 2.3.0: View held alone on a pad with no stick click is its hold L3 (Home), once; letting go then does nothing.
       if (viewDown && !menuDown && !pair.chord && !pair.held && pair.single === "view" && coreViewAlone
         && performance.now() - (pair.since ?? performance.now()) >= CORE_VIEW_ALONE_HOLD_MS && coreViewAlone(corePadRef(pad), "hold")) {
         pair.held = true; markActivity(); setDevice("pad");
       }
     } else if (pair) {
-      if (!pair.chord && !pair.held && !chordLatch) {
+      if (!pair.chord && !pair.held && !pair.sent && !chordLatch) {
         // Core 2.3.0: View alone is nothing, or L3 on a pad with no stick click.
         if (pair.single === "view" && coreViewAlone?.(corePadRef(pad), "tap")) out.add("l3");
         else {
@@ -917,6 +985,10 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
         out.add(mapped);
       }
     }
+    // Core 2.4.0 (his answer, 2.3.0 tour Q6): the Steam Controller's "..." (quick access) button opens Activities, like
+    // Steam's own Quick Access (held: the Activities page). SDL 3.4 reports it as MISC1, which is capture on other pads;
+    // on a Valve pad it never takes a screenshot (src-tauri/src/guide.rs).
+    if (!joined && coreQuickAccess(pad) && !kept?.has("r3")) out.add("r3");
     let [x = 0, y = 0, rightX = 0, rightY = 0] = coreAxes(pad); // Core 2.1.0: Core Control's deadzones
     moving ||= Math.hypot(x, y) > ANALOG_DEAD_ZONE || (pad.mapping === "standard" && Math.hypot(rightX, rightY) > .2);
     if (pad.mapping === "standard" && Math.hypot(rightX, rightY) > Math.hypot(rightStick.x, rightStick.y)) rightStick = { x: rightX, y: rightY };

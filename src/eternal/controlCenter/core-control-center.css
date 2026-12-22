@@ -438,3 +438,7 @@ html:not(.core-aster-mode) .cc-widget-music .core-music-source-label { display: 
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: core-music-notice 5.6s ease-out both;
 }
 @keyframes core-music-notice { 0% { opacity: 0; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+/* Core 2.4.0 (T23Holds): a tap on Restart shows the ring's empty track for a moment: hold A to restart. */
+.cc-footer .cc-item .core-power-ring.is-nudge { animation: core-ring-nudge 1.4s ease-out forwards; }
+@keyframes core-ring-nudge { 0% { opacity: 0; } 15% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cc-footer .cc-item .core-power-ring.is-nudge { animation: none; } }
