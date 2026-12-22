@@ -163,6 +163,8 @@ mod libretro {
         let mut score = 0;
         if tags.contains(region_tag) { score += 100; } else if tags.contains("world") { score += 60; }
         else if region_tag == "usa" && tags.contains("canada") { score += 40; }
+        // Core 2.4.0 (his yes to Q5): next, a Japanese box (CERO's small corner mark) before Europe's big rating square.
+        else if matches!(region_tag, "usa" | "world") && tags.contains("japan") { score += 30; }
         if !tags.contains("(rev") && !tags.contains("(v1.") { score += 10; }
         if !tags.contains("disc 2") && !tags.contains("disc 3") { score += 5; }
         Some(score)
@@ -493,9 +495,22 @@ mod tests {
     }
 
     #[test]
+    fn catalog_scans_put_small_rating_marks_before_big_ones() {
+        let usa = crate::emulation_metadata::region_order("usa").unwrap();
+        let at = |name: &str| usa.iter().position(|region| *region == name).unwrap_or(usa.len());
+        assert!(at("North America") < at("World") && at("World") < at("Japan") && at("Japan") < at("Germany"));
+        let world = crate::emulation_metadata::region_order("world").unwrap();
+        assert!(world.iter().position(|r| *r == "Japan") < world.iter().position(|r| *r == "Europe"));
+    }
+
+    #[test]
     fn libretro_names_match_by_title_and_region() {
         let want = libretro::plain("The Legend of Zelda: A Link to the Past");
         assert_eq!(want, libretro::plain("Legend of Zelda, The - A Link to the Past"));
+        // Core 2.4.0: without a US or World box, the Japanese one before Europe's (rating marks small before big).
+        let japan = libretro::score("Legend of Zelda, The - A Link to the Past (Japan)", &want, "usa");
+        let europe = libretro::score("Legend of Zelda, The - A Link to the Past (Germany)", &want, "usa");
+        assert!(japan > europe);
         let usa = libretro::score("Legend of Zelda, The - A Link to the Past (USA)", &want, "usa");
         let eur = libretro::score("Legend of Zelda, The - A Link to the Past (Europe)", &want, "usa");
         assert!(usa > eur);

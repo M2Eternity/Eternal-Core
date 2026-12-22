@@ -20,7 +20,7 @@ import type { Game } from "../../types";
 import { useFaceLabels } from "../../components/Glyph";
 import { isEmulatedGame } from "../../views/libraryView";
 import { core } from "../coreApi";
-import { isRommServerGame } from "../romm/rommLibrary";
+import { isRommServerGame, rommVersionChoice } from "../romm/rommLibrary";
 import { formatHours, useHltb } from "../hltb";
 import { multiplayerHours, storyLengths } from "./beatRules"; // 2.2.0
 import { useFiveTiles } from "./GameTiles";
@@ -55,6 +55,15 @@ async function uninstallRom(game: Game) {
   await core<number>("rom_to_recycle_bin", { paths });
   await removeCustomGameFromAster(game.id);
   toast(t(GONE[goneLine++ % GONE.length], { name: game.name }), "good");
+}
+
+const VERSIONS = <><rect x="4" y="7" width="13" height="13" rx="2" /><path d="M8 4h10a2 2 0 0 1 2 2v10" /></>;
+/** Core 2.4.0: Version on a RomM server game with more than one file (regions, revisions): the current one, A steps on. */
+function rommVersionItems(game: Game): Item[] {
+  const choice = rommVersionChoice(game);
+  if (!choice) return [];
+  return [{ id: "core-romm-version", label: t("Version"), icon: VERSIONS,
+    sub: t("{version} · {count} versions on your server", { version: choice.label, count: choice.count }), run: choice.next }];
 }
 
 /** Twice to confirm, as every Uninstall: the label says so, and the second press runs it. */
@@ -97,6 +106,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
       run: () => openCoreGamePage("settings", game) }] : []),
     ...(steam ? [{ id: "core-dlc", label: t("DLC"), icon: DLC, sub: t("Add-ons you own, and the rest"), chevron: true, run: () => openCoreGamePage("dlc", game) }] : []),
     ...(sheet ? [] : forgeRows), // Aster mode: Forge's rows with Core's first ones
+    ...rommVersionItems(game), // Core 2.4.0: a RomM game's other regions and revisions (one tile per game)
   ];
   const last: Item[] = inLibrary ? [
     { id: "core-mark-complete", label: t("Mark as complete"), icon: CHECK, checked: !!completed, sub: t("Moves it to the Complete tab"), run: () => void toggleComplete(game) },

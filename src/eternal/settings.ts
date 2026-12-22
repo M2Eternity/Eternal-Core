@@ -181,6 +181,8 @@ export interface EternalSettings {
   activityNoticesSeen?: number;
   /** Search: the last few searches that led somewhere. */
   recentSearches?: string[];
+  /** Core 2.4.0: the version (RomM file id) a RomM game's tile shows, by game (romm/versions.ts groupKey), where he chose one. */
+  rommVersions?: Record<string, number>;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -281,6 +283,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   activityUpdatesSeen: {},
   activityNoticesSeen: 0,
   recentSearches: [],
+  rommVersions: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {
