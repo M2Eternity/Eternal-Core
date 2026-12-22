@@ -5,14 +5,20 @@
 // 2.1.0 (T20Media): the REC chip is smoked glass at the top right with its timer and "Press to stop"; a press turns it
 // into "Saving" at once, then into the saved clip with its picture and length, in the same place. Screenshots and
 // anything that went wrong keep the toast at the bottom left.
-import { useEffect, useState } from "react";
+// 2.5.0 (2.4.0 tour, "screenshot/video indication is poor"): at a screenshot's press the overlay window (left out of every
+// capture) flashes a white edge round the screen for 120 ms, and the window in front plays a shutter. The saved card then
+// hangs under the clock like every notice (the Activities box's width and right edge), with a large picture; the REC pill
+// and its timer hang under the clock instead of on top of it. Over a game the overlay draws the same at the top right.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Glyph } from "../../components/Glyph";
 import { thumbSrc } from "../../artLoader";
 import { t } from "../../i18n";
 import { Layer, useInput } from "../../input";
 import { useReducedMotionSetting } from "../shell/marks";
+import { placeUnderClock } from "../shell/NoticeDrop";
 import { clipTime, useCapture } from "./capture";
+import { shutterSound } from "./shutter";
 import "./media.css";
 
 function Elapsed({ since }: { since: number }) {
@@ -21,12 +27,33 @@ function Elapsed({ since }: { since: number }) {
   return <>{clipTime((now - since) / 1000)}</>;
 }
 
+/** 2.5.0: the shutter. The overlay draws the white edge (it's the one window a screenshot leaves out); the window in front
+ *  plays the sound. Reduced motion: the edge shows and goes without fading. */
+function Shutter({ overlay, reduced }: { overlay: boolean; reduced: boolean }) {
+  const shutter = useCapture((state) => state.shutter);
+  const overGame = useCapture((state) => state.shutterOverGame);
+  const first = useRef(shutter);
+  const [flash, setFlash] = useState(0);
+  useEffect(() => {
+    if (shutter === first.current) return;
+    if (overlay === overGame) shutterSound();
+    if (!overlay) return;
+    setFlash(shutter);
+    const timer = window.setTimeout(() => setFlash(0), reduced ? 120 : 260);
+    return () => window.clearTimeout(timer);
+  }, [shutter]); // eslint-disable-line react-hooks/exhaustive-deps
+  return flash ? <div key={flash} className={`core-shutter${reduced ? " is-still" : ""}`} aria-hidden="true" /> : null;
+}
+
 /** `interactive`: the main window, where Y opens Media; the overlay above a game takes no input. */
 export function CaptureToast({ interactive, onOpen }: { interactive: boolean; onOpen?: (path?: string | null) => void }) {
   const toast = useCapture((state) => state.toast);
   const since = useCapture((state) => state.recordingSince);
   const saving = useCapture((state) => state.saving);
   const reduced = useReducedMotionSetting();
+  // 2.5.0: the saved card and the REC pill hang from the clock (placeUnderClock writes where).
+  const hanging = !!toast || !!since || saving !== null;
+  useLayoutEffect(() => { if (hanging) placeUnderClock(); }, [hanging, toast?.id]);
   const saved = toast && toast.kind !== "failed";
   useInput((action) => {
     if (action !== "y" || !saved) return false;
@@ -39,15 +66,16 @@ export function CaptureToast({ interactive, onOpen }: { interactive: boolean; on
     : t("Capture didn't work");
   const detail = !toast ? "" : toast.kind === "failed" ? toast.message ?? "" : [t("Media"), toast.game].filter(Boolean).join(" · ");
   const fade = reduced ? { initial: false, animate: { opacity: 1 }, exit: { opacity: 0, transition: { duration: 0 } } }
-    : { initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0 }, transition: { duration: .22 } };
+    : { initial: { opacity: 0, y: -12 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -8 }, transition: { duration: .22 } };
   const clip = toast?.kind === "clip" ? toast : null;
   const chip = since ? "rec" : saving !== null ? "saving" : clip ? `clip-${clip.id}` : null;
   return <div className="core-capture-layer" aria-live="polite">
+    <Shutter overlay={!interactive} reduced={!!reduced} />
     <AnimatePresence mode="wait">
       {chip && <motion.div key={chip === "rec" || chip === "saving" ? "rec" : chip} className={`core-rec${clip && !since && saving === null ? " is-saved" : ""}`} {...fade}>
         {since ? <span className="core-rec-chip">
           <i className="core-rec-dot" aria-hidden="true" />
-          <span className="core-rec-time">{t("REC")} <Elapsed since={since} /></span>
+          <span className="core-rec-time"><Elapsed since={since} /></span>
           <span className="core-rec-hint"><CaptureGlyph />{t("Press to stop")}</span>
         </span> : saving !== null ? <span className="core-rec-chip">
           <i className="core-rec-dot is-still" aria-hidden="true" />
@@ -68,7 +96,7 @@ export function CaptureToast({ interactive, onOpen }: { interactive: boolean; on
     </AnimatePresence>
     <AnimatePresence>
       {toast && toast.kind !== "clip" && <motion.div key={toast.id} className={`core-capture-toast${toast.kind === "failed" ? " is-failed" : ""}`} role="status" {...fade}>
-        {toast.kind === "shot" && toast.path ? <img className="core-capture-thumb" src={thumbSrc(toast.path, 256)} alt="" />
+        {toast.kind === "shot" && toast.path ? <img className="core-capture-thumb" src={thumbSrc(toast.path, 512)} alt="" />
           : <span className="core-capture-thumb is-empty" aria-hidden="true" />}
         <span className="core-capture-text">
           <span className="core-capture-title">{title}</span>

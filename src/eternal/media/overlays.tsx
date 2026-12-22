@@ -14,7 +14,8 @@ function CaptureOverlay() {
     void import("@tauri-apps/api/event").then(async ({ listen }) => {
       stop = await listen<CaptureEvent>("core-capture", ({ payload }) => {
         // Over a game only: back in Core, the main window shows its own.
-        if (payload.kind === "recording" || payload.kind === "saving" || payload.overGame) applyCaptureEvent(payload);
+        // 2.5.0: a screenshot's cue shows here wherever the picture is taken: this window is left out of captures.
+        if (payload.kind === "shutter" || payload.kind === "recording" || payload.kind === "saving" || payload.overGame) applyCaptureEvent(payload);
         else if (payload.kind === "clip" || payload.kind === "failed") useCapture.setState({ recordingSince: null, saving: null });
       }, { target: "core-capture" });
       // An event may have gone before this page listened.

@@ -245,3 +245,32 @@ html.core-pip-window, html.core-pip-window body, html.core-pip-window #root { ba
 .core-pip-line.is-shown { opacity: 1; transition-duration: .2s; }
 .core-pip-line b { display: block; height: 100%; background: var(--core-pip-accent, #E0314A); }
 @media (prefers-reduced-motion: reduce) { .core-pip-line { transition: none; } }
+
+/* 2.5.0 (Vonn's 2.4.0 tour, "screenshot/video indication is poor"): the press flashes a white edge round the screen at once
+   (only in the overlay window, which captures leave out), and what follows hangs under the clock like every notice: the
+   saved card at the Activities box's width and right edge with a large picture, the REC pill with its red dot and timer.
+   Over a game there's no clock: the same spot at the top right. */
+.core-shutter {
+  position: fixed; inset: 0; pointer-events: none; z-index: 1;
+  box-shadow: inset 0 0 0 .5rem #fff, inset 0 0 3.5rem 1.25rem rgb(255 255 255 / .6);
+  animation: core-shutter .26s ease-out both;
+}
+.core-shutter.is-still { animation: none; opacity: .85; }
+@keyframes core-shutter { 0% { opacity: 0; } 12% { opacity: 1; } 46% { opacity: 1; } 100% { opacity: 0; } }
+.core-capture-toast {
+  position: fixed; left: auto; bottom: auto; top: var(--core-drop-top, 7rem); right: var(--core-drop-right, 4.5rem);
+  width: var(--core-drop-width, 29.375rem); height: auto; box-sizing: border-box; padding: .75rem 1rem .75rem .75rem; gap: 1rem;
+  border-radius: 1.25rem; background: rgb(35 40 46 / .97); -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: 0 1.25rem 3.125rem rgb(0 0 0 / .5), inset 0 0 0 1px rgb(244 244 241 / .1);
+}
+.core-capture-toast .core-capture-thumb { width: 12rem; height: 6.75rem; border-radius: .75rem; }
+.core-capture-toast .core-capture-text { flex: 1; max-width: none; }
+.core-capture-toast .core-capture-open { margin-left: 0; align-self: flex-end; }
+.core-rec { position: fixed; top: var(--core-drop-top, 7rem); right: var(--core-drop-right, 4.5rem); }
+.core-rec-chip { height: 2.75rem; padding: 0 1.125rem; gap: .75rem; border-radius: 999px; background: rgb(35 40 46 / .96); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.core-rec-chip .core-rec-dot { width: .875rem; height: .875rem; box-shadow: 0 0 0 4px rgb(224 49 74 / .25); }
+.core-rec-time { font-size: 1.1875rem; }
+.core-rec-chip .core-rec-hint { font-size: .875rem; padding-left: .75rem; }
+.core-rec-saved { width: var(--core-drop-width, 29.375rem); background: rgb(35 40 46 / .97); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.core-rec-saved-thumb { width: 12rem; height: 6.75rem; }
+@media (prefers-reduced-motion: reduce) { .core-shutter { animation: none; opacity: .85; } }

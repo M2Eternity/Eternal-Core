@@ -7,6 +7,9 @@
 // 2.1.0 (T20Media): the REC chip shows at once with its timer; a press stops the clip and the chip says it's saving
 // straight away, then turns into the saved clip with its picture ("Clip saved · 1:24"), in the same corner. A clip that
 // came out blank says so (Rust puts the file in the Recycle Bin).
+// 2.5.0 (2.4.0 tour, "screenshot/video indication is poor"): a screenshot cues at once (Rust's "shutter": a white flash
+// round the screen's edge and a shutter sound, in the overlay window that captures leave out), then the saved card hangs
+// under the clock like every notice, with a large picture; the REC pill and its timer hang under the clock, not on it.
 import { create } from "zustand";
 import { isTauri } from "../../api";
 import { errorText, t } from "../../i18n";
@@ -17,7 +20,7 @@ import { core } from "../coreApi";
 import { eternalSettings, setEternal } from "../settings";
 
 export type CaptureEvent = {
-  kind: "shot" | "recording" | "saving" | "clip" | "failed";
+  kind: "shot" | "recording" | "saving" | "clip" | "failed" | "shutter";
   path?: string | null;
   game?: string | null;
   seconds?: number | null;
@@ -36,14 +39,25 @@ type CaptureState = {
   saving: number | null;
   /** Bumped when a capture is saved, for the Media page and widget to read again. */
   saved: number;
+  /** 2.5.0: bumped at a screenshot's press: the overlay window flashes the screen's edge; the window in front plays the
+   *  shutter (the overlay over a game, Core's page otherwise). */
+  shutter: number;
+  shutterOverGame: boolean;
 };
 
-export const useCapture = create<CaptureState>(() => ({ toast: null, recordingSince: null, saving: null, saved: 0 }));
+export const useCapture = create<CaptureState>(() => ({ toast: null, recordingSince: null, saving: null, saved: 0, shutter: 0, shutterOverGame: false }));
 let serial = 0;
 const TOAST_MS = 4200;
 
 /** Applies one event from Rust to the state (main window and the overlay share this). */
 export function applyCaptureEvent(event: CaptureEvent) {
+  if (event.kind === "shutter") {
+    // A cue that arrives late (the page was still loading) would flash after the fact: only a fresh one shows.
+    if (!event.startedAt || Date.now() - event.startedAt < 1500) {
+      useCapture.setState((state) => ({ shutter: state.shutter + 1, shutterOverGame: event.overGame }));
+    }
+    return;
+  }
   if (event.kind === "recording") {
     useCapture.setState({ recordingSince: event.startedAt ?? Date.now(), saving: null });
     return;
