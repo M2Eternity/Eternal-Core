@@ -354,6 +354,7 @@ export function ControlPage({ active }: { active: boolean }) {
     {tester ? <ControlTester padKey={pad?.key} onLeave={() => setTester(false)} /> : <>
       <div className="core-ctl-top">
         <h1>{t("Core Control")}</h1>
+        {pads.length > 1 && <PadStrip pads={pads} shown={pad?.key} focused={zone === "pads"} onPick={(key) => { setPadKey(key); setFocus(0); }} />}
         {pads.length <= 1 && <span className="core-ctl-pill">{pad ? `${pad.player ? `P${pad.player} · ` : ""}${padTitle(def, pad)}` : t("No controller")}</span>}
         {game && <>
           <span className="core-ctl-m">{t("Changes apply to")}</span>
@@ -365,7 +366,6 @@ export function ControlPage({ active }: { active: boolean }) {
           ? <span className="core-ctl-pill">{state.hidden ? t("Real pad hidden while {game} runs", { game: state.gameName ?? t("the game") }) : t("Real pad hidden only while a game runs")}</span>
           : <span className="core-ctl-pill is-amber">{t("Drivers not installed: run Core setup again")}</span>)}
       </div>
-      {pads.length > 1 && <PadStrip pads={pads} shown={pad?.key} focused={zone === "pads"} onPick={(key) => { setPadKey(key); setFocus(0); }} />}
       <div className="core-ctl-chips">
         {chips.map((item, n) => <span key={item.id} className={`core-ctl-chip${item.id === activeChip ? " is-on" : ""}${zone === "profiles" && chip === n ? " is-focused" : ""}`}>{item.label}</span>)}
         {/* 2.1.0: the default profiles move you around Core's menus too (Settings › Controllers). */}
@@ -380,7 +380,7 @@ export function ControlPage({ active }: { active: boolean }) {
         <div className="core-ctl-strip">
           {strip.map(([id, label], n) => <span key={id} className={`core-ctl-chip${n === focus ? " is-on" : ""}${zone === "strip" && n === focus ? " is-focused" : ""}${isCoreOwned(id) ? " is-core" : ""}`}>{label}</span>)}
         </div>
-        <div className={`core-ctl-band${stickTune ? " has-curve" : ""}`}>
+        <div className={`core-ctl-band${stickTune ? " has-curve" : ""}${hasMotion ? " has-later" : ""}`}>
           {stickTune ? <><svg viewBox="0 0 160 120" className="core-ctl-curve" aria-hidden="true">
               <rect width="160" height="120" rx="10" fill="rgb(244 244 241 / .04)" />
               <rect width={160 * stickTune.inner / 100} height="120" fill="rgb(224 49 74 / .18)" />
