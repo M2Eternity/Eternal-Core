@@ -198,7 +198,7 @@ export function CoreApps({ active }: { active: boolean }) {
   const pinned = !!app && pins.includes(app.id);
   const appRows: SheetRow[] = !app ? [] : [
     { id: "open", label: isRunning ? t("Resume") : t("Open"), sub: isRunning ? t("Running") : lastOpened(app), icon: SHEET_ICONS.play, run: () => launch(app) },
-    ...(isRunning ? [{ id: "close", label: closing ? t("Closing…") : t("Close"), sub: t("A closes it · hold A forces it"), icon: SHEET_ICONS.close,
+    ...(isRunning ? [{ id: "close", label: closing ? t("Closing…") : t("Close app"), sub: t("A closes it · hold A forces it"), icon: SHEET_ICONS.close,
       disabled: closing, run: () => void closeRunning(app.id), forGood: () => forceClose(app), forGoodLabel: t("force it closed") }] : []),
     { id: "pin", label: t("Pin"), sub: t("In Pinned, at the front of Apps"), icon: SHEET_ICONS.pin, value: pinned ? t("On") : t("Off"),
       run: () => { void setEternal({ appPins: togglePin(pins, app.id) }); return "stay" as const; } },
