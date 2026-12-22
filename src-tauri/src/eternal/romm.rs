@@ -424,6 +424,7 @@ fn server_game(root: &Path, platform: u64, console: &str, rom: &Value) -> Option
     let name = ["name", "fs_name_no_tags"].iter().filter_map(|key| rom.get(*key).and_then(Value::as_str))
         .map(str::trim).find(|name| !name.is_empty()).map(str::to_string).unwrap_or_else(|| file_name.clone());
     let name = clean_title(&name);
+    let (regions, revision) = (regions_of(rom, &file_name), revision_of(rom, &file_name));
     Some(ServerGame {
         id, platform_id: platform, console: console.to_string(), name, file_name, size,
         covers: cover_urls(rom),
@@ -432,8 +433,8 @@ fn server_game(root: &Path, platform: u64, console: &str, rom: &Value) -> Option
         summary: rom.get("summary").and_then(Value::as_str).map(|text| text.chars().take(1200).collect()),
         downloaded: present.is_some() && (size.is_none() || present == size),
         match_id: match_id(rom),
-        regions: regions_of(rom, &file_name),
-        revision: revision_of(rom, &file_name),
+        regions,
+        revision,
     })
 }
 
