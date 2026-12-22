@@ -670,3 +670,23 @@ Added in 2.2.0 (downloads with Steam in the background), each marked `Core 2.2.0
 - `src-tauri/src/launcher.rs`: first line of the Windows `open_uri` and of `open_uri_for_request`:
   `crate::eternal::steam_silent::opened(uri)?`. A steam:// link Core opens for a press lets Steam's windows show for a
   while; when Steam isn't running it starts Steam with `-silent` and the link (all but steam://open/…) and returns early.
+Added in 2.2.0 (shell, build/2.2-shell), each marked `Core 2.2.0`:
+
+- `src/App.tsx`: `coreOverCovered` (the Control Center, a game's menu, full-screen music or YouTube over everything) passed
+  to `<CoreViews covered=...>`, so Forge and Core Control own the controller over a game's page too
+  (src/eternal/shell/overPage.ts); a View tap opens Orbit only in Aster mode (`!coreMarksOn()`), L3 being Orbit in Core.
+- `src/views/Details.tsx`: the page's `useInput` and `useHints` run on `coreButtons` (`gamePageOwnsInput`), paused while
+  Forge or Core Control is open over it; the `TimeToBeatDetails` line under the description is gone (Options only).
+- `src/input.ts`: `chordLatch` beside `menuPairs` (once View + Menu fire picture in picture, no View or Menu tap counts
+  from any pad or source until all have let go for 250 ms); `setCoreSteamKeys` with `coreSteamPadPress` in `onKey` and a
+  `steamPad` check in `installMouseIdle`'s pointer handler (a Steam Controller's desktop-layout keys and trackpad keep
+  its prompts, src/eternal/devices/steamKeys.ts).
+- `src/components/Hints.tsx`: no "Navigation menu" View hint in Core (`!coreMarks`).
+- `src/components/SectionNavigation.tsx`: `coreMarks` moved up; the row's scroll goes through `glideScroll` and one
+  `.core-orbit-glide` pill glides between tabs (src/eternal/shell/orbitGlide.ts), Core only.
+- `src/views/Home.tsx`: `useSuspendedAt` in `Hero` (moon + "Suspended · 12 min ago" instead of Running),
+  `useSuspendedIds` for the rail (`running` false and `coreSuspended` for a suspended game), A resumes it and the hint
+  reads Resume (src/eternal/home/suspended.tsx).
+- `src/components/Cover.tsx`: `coreSuspended` prop draws `<CoverMoon />`.
+- `src/components/TopBar.tsx`: `<CoreClockProgress />` at the end of `ShellHeaderStatus` (the download bar under the
+  time and date, also on the Control Center's clock).

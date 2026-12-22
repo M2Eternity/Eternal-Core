@@ -1,7 +1,9 @@
 /* Core's shell styles that aren't the orb's (core-orb.css) or the Activities panel's (core-activities.css). */
 
 /* Orbit: Settings › General › Show tab names off leaves the focused tab as an icon, without its name. */
-:root.core-tab-names-off .section-navigation > .tab > .btn-label { display: none; }
+/* 2.2.0: folded away rather than removed, so the name folds on the Library's curve instead of vanishing (orbit.css). */
+:root.core-tab-names-off .section-navigation > .tab > .btn-label { grid-template-columns: minmax(0, 0fr); opacity: 0; }
+:root.core-tab-names-off .section-navigation > .tab > .btn-label > span { margin-inline: 0; }
 
 /* Aster mode (Settings › General): Aster's own look comes back. Its point of light is yellow again, and
    Core's short white line under the focused item steps aside (theme.css draws it from this variable). */

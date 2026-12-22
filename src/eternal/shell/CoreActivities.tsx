@@ -14,7 +14,6 @@ import { activityOriginVersion, subscribeActivityOrigins, takeActivityOrigin } f
 import { FlyingActivity, type Flight } from "../../components/Activities";
 import { ActionConfirmation } from "../../components/ActionConfirmation";
 import { useHints, type Hint } from "../../components/Hints";
-import { SetupScroll } from "../../components/SetupScroll";
 import { useScrollFocus } from "../../hooks";
 import { t } from "../../i18n";
 import { Layer, useInput } from "../../input";
@@ -39,6 +38,8 @@ const ease = [0.2, 0.8, 0.2, 1] as const;
 const CLEAR_ALL_MS = 1200;
 /** How long the footer says what a hold did ("All cleared", "Updating all"). */
 const DONE_WORDS_MS = 1400;
+/** 2.2.0 (T21Activities): five rows show; the rest is "3 more", and hold R3 opens all of it. */
+const VISIBLE_ROWS = 5;
 const QUIET_LINES = ["All quiet, sir. Nothing running, nothing new.", "Nothing to report. Enjoy it while it lasts.", "Not a thing going on. I'll say when there is."];
 
 /** The time turns crimson for unseen notices and pulses for important ones (theme of the top bar's clock). */
@@ -100,6 +101,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   const lastPresses = useRef(presses);
   const lastR3 = useRef(r3);
   const waitingToOpen = useRef(0);
+  const windowStart = useRef(0); // 2.2.0: the first of the five rows showing
   const id = useId();
 
   const close = () => {
@@ -126,7 +128,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   useEffect(() => { useDropState.setState({ activitiesOpen: shown }); }, [shown]);
   useEffect(() => () => useDropState.setState({ activitiesOpen: false }), []);
 
-  const open = () => { sound.activitiesOpen(); setFocused(undefined); previousIndex.current = 0; setOpened(true); };
+  const open = () => { sound.activitiesOpen(); setFocused(undefined); previousIndex.current = 0; windowStart.current = 0; setOpened(true); };
   const toggle = () => {
     if (opened) close();
     else if (active) open();
@@ -245,6 +247,15 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   hints.push(["b", "Close"]);
   useHints(hints, priority, shown && !confirmation);
 
+  // 2.2.0: the five rows showing follow the focus, as a list scrolls; no scroll bar.
+  let start = windowStart.current;
+  if (selectedIndex >= 0 && selectedIndex < start) start = selectedIndex;
+  if (selectedIndex >= start + VISIBLE_ROWS) start = selectedIndex - VISIBLE_ROWS + 1;
+  start = Math.max(0, Math.min(start, entries.length - VISIBLE_ROWS));
+  windowStart.current = start;
+  const showing = entries.slice(start, start + VISIBLE_ROWS);
+  const more = entries.length - start - showing.length;
+
   const host = document.querySelector(".app");
   return <>
     <AnimatePresence>{shown && <motion.div className="section-navigation-scrim activity-scrim core-drop-scrim" aria-hidden="true"
@@ -256,10 +267,10 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
       <motion.div className="core-drop-body" initial={reduced ? false : { opacity: 0, y: "-.875rem" }} animate={{ opacity: 1, y: 0 }}
         transition={{ duration: reduced ? 0 : .26, delay: reduced ? 0 : .08, ease }}>
         <CanonCountdownRow />
-        {entries.length ? <SetupScroll viewportRef={list} label={label} className="activity-list" frameClassName="is-panel-list">
-          {entries.map((entry, index) => {
+        {entries.length ? <div ref={list} role="list" aria-label={label} className="activity-list core-activity-list">
+          {showing.map((entry, index) => {
             const group = groupOf(entry);
-            const heading = index === 0 || groupOf(entries[index - 1]) !== group;
+            const heading = index === 0 || groupOf(showing[index - 1]) !== group;
             const fresh = entry.kind === "notice" && entry.notice.at > seenUntil;
             return <div key={entry.id} className="activity-row-frame">
               {heading && <Section aside={group === "now" && model.pinned.length ? t("Stay until they finish") : undefined}>{t(GROUP_LABEL[group])}</Section>}
@@ -271,7 +282,11 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
               </button>
             </div>;
           })}
-        </SetupScroll> : <p className="core-drop-quiet">{t(quiet)}</p>}
+          {more > 0 && <div className="core-activity-more">
+            <span>{t("{n} more", { n: more })}</span>
+            <span className="core-activity-more-hold"><span className="core-activity-more-key">{t("Hold R3")}</span>{t("All of it")}</span>
+          </div>}
+        </div> : <p className="core-drop-quiet">{t(quiet)}</p>}
       </motion.div>
     </motion.section>}</AnimatePresence>
     {shown && <FooterHoldRing action="x" state={hold} />}

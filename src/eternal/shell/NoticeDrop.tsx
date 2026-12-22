@@ -32,8 +32,8 @@ export function clockBlock(doc: Document = document): DOMRect | null {
 }
 
 /** Measures the clock and writes where anything under it goes, on the given document's root: `--core-drop-left`,
- *  `--core-drop-width` (the clock's own edges; never narrower than 20 rem, then it grows to the left from the clock's
- *  right edge), `--core-drop-top` (.75 rem under the clock), `--core-drop-center`, `--core-drop-bottom` (above the hints)
+ *  `--core-drop-width` (the clock's own edges; never narrower than 30 rem since 2.2.0, then it grows to the left from the
+ *  clock's right edge), `--core-drop-top` (.75 rem under the clock, or under its download bar), `--core-drop-center`, `--core-drop-bottom` (above the hints)
  *  and `--core-clock-bottom`. */
 export function placeUnderClock(doc: Document = document) {
   const view = doc.defaultView ?? window;
@@ -43,9 +43,16 @@ export function placeUnderClock(doc: Document = document) {
   const hints = [...doc.querySelectorAll<HTMLElement>(".hintbar")].map((line) => line.getBoundingClientRect())
     .filter((rect) => rect.height > 0 && rect.top > view.innerHeight / 2).sort((a, b) => a.top - b.top)[0];
   const right = clock ? clock.right : view.innerWidth - 4.5 * rem;
-  const width = Math.min(view.innerWidth - 16, Math.max(clock?.width ?? 0, 20 * rem));
+  // 2.2.0 (T21Activities): at least 30 rem (480 px at 1080p), its right edge on the clock's.
+  const width = Math.min(view.innerWidth - 16, Math.max(clock?.width ?? 0, 30 * rem));
   const left = Math.max(8, right - width);
-  const top = clock ? clock.bottom + .75 * rem : 7 * rem;
+  // 2.2.0: the download bar under the time (ClockProgress.tsx), and its line of words while Activities is open, sit
+  // between the clock and anything that drops from it.
+  const under = [...doc.querySelectorAll<HTMLElement>(".core-clock-progress, .core-clock-progress-label")]
+    .map((node) => node.getBoundingClientRect())
+    .filter((rect) => rect.height > 0 && (!clock || rect.right <= clock.right + 2 * rem && rect.top >= clock.top))
+    .reduce((bottom, rect) => Math.max(bottom, rect.bottom), clock?.bottom ?? 0);
+  const top = clock ? under + .75 * rem : 7 * rem;
   const center = clock ? clock.left + clock.width / 2 : left + width / 2;
   const bottom = hints ? view.innerHeight - hints.top + 1 * rem : 6.25 * rem;
   root.style.setProperty("--core-drop-left", `${left}px`);

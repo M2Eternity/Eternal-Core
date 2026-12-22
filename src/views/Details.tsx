@@ -1,7 +1,8 @@
 import { coreSteamRowPress } from "../eternal/devices/steamInstall"; // Core 2.1.0
-import { CoreAchievementsStat, TimeToBeatDetails, TimeToBeatStat, coreGameActions, timeToBeat, useHltb } from "../eternal/game/gamePage"; // Core: the game page (src/eternal/game)
+import { CoreAchievementsStat, TimeToBeatStat, coreGameActions, timeToBeat, useHltb } from "../eternal/game/gamePage"; // Core: the game page (src/eternal/game)
 import { useCompletedOn } from "../eternal/game/complete";
 import { coreIconRow, useFiveTiles } from "../eternal/game/GameTiles"; // Core 2.1.0: 1.4.0's icon row with Forge and Controller
+import { gamePageOwnsInput } from "../eternal/shell/overPage"; import { useCoreOverPage } from "../eternal/shell/overPageHook"; // Core 2.2.0
 import { coreStoreActions, StorePriceCard, useStorePage } from "../eternal/storefront/details";
 import { isEmulatedGame } from "./libraryView";
 import { rommPageActions, useRommInstall } from "../eternal/romm/rommLibrary";
@@ -420,6 +421,7 @@ export function Details() {
   const libraryGame = detailsId ? games.find((entry) => entry.id === detailsId) : undefined;
   const game = libraryGame ?? (detailsId ? gameById(detailsId) : null);
   const open = !!game && present;
+  const coreButtons = gamePageOwnsInput(open, useCoreOverPage()); // Core 2.2.0: paused while Forge or Core Control is open over the page
   const gogPortrait = useGogCover(game, { enabled: open && showCover && !squareCover, edge: artEdge.large() });
   const [, safeToRemove] = usePresence();
   const removeNow = useRef(safeToRemove);
@@ -809,7 +811,7 @@ export function Details() {
       }
     },
     Layer.page,
-    open,
+    coreButtons,
   );
   useHints(
     viewing && viewerIdle ? [] : viewing?.kind === "video"
@@ -826,7 +828,7 @@ export function Details() {
           ? [["a", "Select"], ["b", "Back"]]
           : [["a", "Select"], ["menu", "Game options"], ["b", "Back"]],
     Layer.page,
-    open,
+    coreButtons,
   );
 
   // Before the first paint: the Home's elements are taken over where they stand.
@@ -1006,7 +1008,6 @@ export function Details() {
             {info?.releaseDate && <span>{info.releaseDate}</span>}
           </motion.div>
         )}
-        {!install && <TimeToBeatDetails times={coreHltb} />}{/* Core: HowLongToBeat's breakdown, in Details */}
         {!!info?.features?.length && (
           <motion.div className="details-tags" {...enter(0.34)}>
             {info.features.map((f) => <span key={f}>{featureLabel(f)}</span>)}

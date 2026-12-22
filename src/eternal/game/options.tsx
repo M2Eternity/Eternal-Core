@@ -20,6 +20,7 @@ import { isEmulatedGame } from "../../views/libraryView";
 import { core } from "../coreApi";
 import { isRommServerGame } from "../romm/rommLibrary";
 import { formatHours, useHltb } from "../hltb";
+import { multiplayerHours, storyLengths } from "./beatRules"; // 2.2.0
 import { useFiveTiles } from "./GameTiles";
 import { isSteamUtility } from "../utilities";
 import { toggleComplete, useCompletedOn } from "./complete";
@@ -237,10 +238,19 @@ export function CoreOptionsHead({ game }: { game: Game }) {
 
 function CoreOptionsBeat({ game }: { game: Game }) {
   const times = useHltb(game);
-  if (!times || !(times.main > 0 || times.extras > 0 || times.completionist > 0)) return null;
-  const lengths: [string, number][] = [["Main", times.main], ["Main + extras", times.extras], ["Completionist", times.completionist]];
-  const shown = lengths.filter(([, value]) => value > 0);
+  // 2.2.0: no story lengths for a multiplayer-only game; its multiplayer hours where HowLongToBeat has them (beatRules.ts).
+  const shown = storyLengths(times);
   const played = (game.playtimeMinutes || 0) / 60;
+  const multiplayer = multiplayerHours(times);
+  if (!shown.length && multiplayer > 0) return (
+    <section className="core-options-beat" aria-label={t("Time to beat")}>
+      <div className="core-options-beat-head"><span>{t("Time played")}</span><span>{t("from HowLongToBeat")}</span></div>
+      <div className="core-options-beat-lengths"><div><span className="v">{formatHours(multiplayer)}</span><span className="k">{t("Multiplayer")}</span></div></div>
+      <p>{played > 0 ? t("You've played {played}. Multiplayer has no finish line; that's what players usually put in.", { played: formatHours(played) })
+        : t("Multiplayer has no finish line; that's what players usually put in.")}</p>
+    </section>
+  );
+  if (!shown.length) return null;
   const scale = Math.max(played, ...shown.map(([, value]) => value)) || 1;
   const next = shown.find(([, value]) => played < value);
   const passed = [...shown].reverse().find(([, value]) => played >= value);

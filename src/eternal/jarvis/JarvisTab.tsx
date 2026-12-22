@@ -29,8 +29,8 @@ import { situationOf } from "./api";
 import { JarvisCore } from "./marks";
 import { gameFacts, jarvisSpeak } from "./speak";
 import { playJarvisMoment, publishJarvisLine, setJarvisExpression, useJarvisState } from "./state";
-import { shuffleReel, surprisePick, surprisePool } from "./surprise";
-import { Die, DIE_TUMBLE } from "./Die"; // 2.1.0: one die, the d6 (T20Jarvis)
+import { nothingLeftLine, shuffleReel, surprisePick, surprisePool } from "./surprise";
+import { Die, nextDieValue } from "./Die"; // 2.2.0: a real cube that tumbles (T21Jarvis)
 import "../../views/tonight.css";
 import "./jarvis.css";
 
@@ -251,6 +251,8 @@ export function JarvisTab({ active }: { active: boolean }) {
   // Core: Surprise me ends the row while there is an installed game to draw.
   const canSurprise = useMemo(() => surprisePool(games).length > 0, [games]);
   const [surprise, setSurprise] = useState<Surprise>({ stage: "rest" });
+  const [dieValue, setDieValue] = useState(5); // 2.2.0: the face toward you
+  const [rolls, setRolls] = useState(0);
   const [wanted, setWanted] = useState<string | null>(null);
   const [dir, setDir] = useState<"l" | "r">("r");
   const onSurprise = canSurprise && (wanted === SURPRISE || !picks.length);
@@ -338,7 +340,9 @@ export function JarvisTab({ active }: { active: boolean }) {
   // Surprise me: a few covers go by, slowing down, then it lands on the pick and Jarvis says so.
   const shuffle = useCallback((not?: string) => {
     const chosen = surprisePick(games, not);
-    if (!chosen) return;
+    if (!chosen) { setComment(nothingLeftLine()); return; } // 2.2.0: says so when nothing is left to pick
+    setDieValue((showing) => nextDieValue(showing)); // 2.2.0: every roll lands on another face
+    setRolls((n) => n + 1);
     if (reduced) return land(chosen);
     setSurprise({ stage: "shuffling", reel: shuffleReel(games, chosen, REEL_STEPS.length), step: 0 });
   }, [games, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -498,7 +502,7 @@ export function JarvisTab({ active }: { active: boolean }) {
               <div className="hero-actions core-surprise-actions">
                 <button type="button" className={`btn btn-play core-surprise-roll${active && surprise.stage === "rest" ? " is-focused" : ""}`}
                   onClick={() => { setWanted(SURPRISE); if (surprise.stage === "rest") shuffle(); }}>
-                  <Die size="1.5rem" />{t("Roll")}
+                  <Die size="1.5rem" still value={dieValue} />{t("Roll")}
                 </button>
               </div>
             </>}
@@ -526,16 +530,15 @@ export function JarvisTab({ active }: { active: boolean }) {
               ? <span className="core-surprise-landed">
                   <Cover key={reelGame.id} game={reelGame} focused={active && onSurprise && surprise.stage !== "landed"} artEdge={edge} alwaysSquare
                     onClick={() => { setWanted(SURPRISE); if (surprise.stage === "landed") play(surprise.game); }} />
-                  <Die className="core-surprise-corner" faces={DIE_TUMBLE[3]} />
+                  <Die className="core-surprise-corner" still value={dieValue} />
                 </span>
               : <div className={`cover library-card game-cover-square core-surprise-card${active && onSurprise ? " is-focused" : ""}`} data-ui-click=""
                   onClick={() => { moved.current = true; setWanted(SURPRISE); if (surprise.stage === "rest") shuffle(); }}>
                   <div className="cover-frame">
                     <div className="library-card-inner">
-                      {/* 2.1.0: the die alone; it hops and tumbles while it rolls, then the game it lands on takes the slot. */}
-                      {surprise.stage === "shuffling"
-                        ? <Die key={surprise.step} className="is-rolling" faces={DIE_TUMBLE[surprise.step % DIE_TUMBLE.length]} />
-                        : <Die className="is-resting" />}
+                      {/* The die alone; it hops and tumbles while it rolls, then the game it lands on takes the slot. */}
+                      {/* 2.2.0: one continuous tumble per roll, landing on a new face */}
+                      {surprise.stage === "shuffling" ? <Die key={`roll-${rolls}`} rolling value={dieValue} /> : <Die value={dieValue} />}
                     </div>
                   </div>
                 </div>}
