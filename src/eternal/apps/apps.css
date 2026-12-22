@@ -69,3 +69,28 @@
 /* 2.4.0 (2.3.0 tour, T23Search's Apps frames): the sections moved onto the shared bar in the top bar and the place line went,
    so the hero starts right under the bar (120 px at 1080p). */
 .core-apps-hero { margin-top: 7.5rem; }
+
+/* 2.5.0 (2.4.0 tour: "still don't love it, feels cluttered", board T24Apps, signed off): the stars and no backdrop; the
+   bar, one centred grid of 200 px tiles with two rows in view (a long section slides a row at a time), and one line under
+   it: the focused app's name, then Running in green or when it was last opened. The actions are in the hints only. */
+.core-apps.is-grid { --core-apps-tile: 12.5rem; --core-apps-gap: 1.75rem; padding: 0; }
+.core-apps-window { position: absolute; left: 0; right: 0; top: 18rem; height: calc(2 * var(--core-apps-tile) + var(--core-apps-gap) + 1.5rem);
+  padding: .75rem 0; box-sizing: border-box; overflow: hidden; }
+.core-apps-grid { display: grid; grid-template-columns: repeat(6, var(--core-apps-tile)); grid-auto-rows: var(--core-apps-tile);
+  gap: var(--core-apps-gap); justify-content: center; transition: translate .28s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .core-apps-grid { transition: none; } }
+:root[data-animations-off] .core-apps-grid { transition: none; }
+.core-apps.is-grid .core-apps-tile { width: var(--core-apps-tile); height: var(--core-apps-tile); border-radius: 1.3rem; }
+.core-apps.is-grid .core-apps-line { bottom: 1.25rem; }
+.core-apps-found { all: unset; position: relative; align-self: center; justify-self: start; display: inline-flex; align-items: center; gap: .375rem;
+  height: 3rem; padding: 0 1rem 0 1.25rem; border-radius: 999px; background: rgb(244 244 241 / .08); box-shadow: inset 0 0 0 1px rgb(244 244 241 / .12);
+  color: rgb(244 244 241 / .8); font-size: 1.3125rem; font-weight: 650; white-space: nowrap; cursor: pointer; }
+.core-apps-found svg { width: 1.375rem; height: 1.375rem; }
+.core-apps-found.is-focused { color: #f4f4f1; background: rgb(244 244 241 / .12); box-shadow: var(--ui-focus-ring, 0 0 0 3px #E0314A), 0 0 1.375rem var(--ui-accent-glow, rgb(224 49 74 / .35)); }
+.core-apps-line.is-chip { bottom: .375rem; }
+.core-apps-focus { position: absolute; left: 0; right: 0; top: 49rem; display: flex; justify-content: center; align-items: center; gap: 1.125rem;
+  white-space: nowrap; }
+.core-apps-focus > b { font-size: 1.875rem; font-weight: 700; max-width: 60rem; overflow: hidden; text-overflow: ellipsis; }
+.core-apps-focus .core-apps-running { font-size: 1.5rem; font-weight: 650; }
+.core-apps-focus .core-apps-quiet { font-size: 1.375rem; font-weight: 600; }
+.core-apps.is-grid .core-apps-search { position: absolute; left: 0; right: 0; top: 14.75rem; margin: 0; text-align: center; }

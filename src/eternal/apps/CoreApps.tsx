@@ -6,28 +6,30 @@
 // Options from the right (Resume, Close: A closes, hold A forces it, Pin, Artwork and launch options, Remove from Core
 // last and red: it uninstalls nothing). Y searches the apps, hold Y is Jarvis. Start is the page's menu (Add an app).
 // Tools takes the Steam tools that 2.3.0 leaves out of Quick Resume. Aster mode keeps Aster's page (views/Apps.tsx).
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+// Core 2.5.0 (2.4.0 tour: "Apps: still don't love it, feels cluttered", board T24Apps, signed off): black with the stars and
+// no backdrop; the bar, one centred grid of two rows of 200 px tiles, and one line under it (the name, then Running or
+// when it was last opened). Actions live in the hints only. "Found on this PC" moved into Start › Add an app, with one
+// "N apps found" chip at the end of Recent's grid that opens it.
+import { AnimatePresence } from "motion/react";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { api } from "../../api";
 import { AddApp } from "../../components/AddGame";
 import { AppRemovalConfirmation } from "../../components/ActionConfirmation";
-import { AppsBackdrop } from "../../components/AppsBackdrop";
-import { Glyph } from "../../components/Glyph";
 import { useHints, type Hint } from "../../components/Hints";
 import { Img } from "../../components/Img";
 import { TextPrompt } from "../../components/TextPrompt";
 import { errorText, t } from "../../i18n";
 import { Layer, useInput } from "../../input";
-import { spring, useRem } from "../../motion";
 import { closeRunning, launch, removeAppFromAster, setFocus, setSelected, toast, useStore } from "../../store";
 import type { AppChoice, Game } from "../../types";
 import { core } from "../coreApi";
+import { hint } from "../controls/map";
 import { useMeanings } from "../controls/useMeanings";
 import { agoText } from "../resume/api";
 import { setEternal, useEternal } from "../settings";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
 import { isSteamUtility, isTool } from "../utilities";
-import { APP_SECTIONS, appsIn, sectionOf, shownSections, togglePin, type AppSection } from "./appsRules";
+import { APP_SECTIONS, appsIn, firstRowShown, gridStep, GRID_COLS, sectionOf, shownSections, togglePin, type AppSection } from "./appsRules";
 import { SectionRibbon } from "../../components/SectionRibbon";
 import "./apps.css";
 
@@ -46,12 +48,10 @@ const SECTION_ICONS: Record<AppSection, ReactNode> = {
   store: icon("M4 8h16l-1 12H5zM9 8V6a3 3 0 0 1 6 0v2"),
 };
 const PLUS = icon("M12 5v14M5 12h14");
+const CHEVRON = icon("m9 6 6 6-6 6");
 
-type Tile = { kind: "app"; app: Game } | { kind: "add" } | { kind: "found"; choice: AppChoice };
+type Tile = { kind: "app"; app: Game } | { kind: "add" } | { kind: "found" };
 type AppFacts = Game & { tool: boolean };
-
-const TILE_REM = 10.5;
-const GAP_REM = 1.5;
 
 /** Apps Core found on this PC that fit a section, for "Found on this PC" (Aster's own list, which leaves out added ones). */
 function useFound(active: boolean) {
@@ -74,8 +74,6 @@ export function CoreApps({ active }: { active: boolean }) {
   const running = useStore((state) => state.running);
   const closingIds = useStore((state) => state.closing);
   const pins = useEternal("appPins");
-  const reduced = useReducedMotion();
-  const rem = useRem();
 
   const [query, setQuery] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
@@ -83,9 +81,7 @@ export function CoreApps({ active }: { active: boolean }) {
   const [removing, setRemoving] = useState<Game | null>(null);
   const [sheet, setSheet] = useState<"app" | "page" | null>(null);
   const [sectionIndex, setSectionIndex] = useState(0);
-  const [row, setRow] = useState<"apps" | "found">("apps");
   const [places, setPlaces] = useState<Partial<Record<AppSection, string | null>>>({});
-  const [foundAt, setFoundAt] = useState(0);
   const [found, reloadFound] = useFound(active);
 
   // Apps, and the Steam tools in the library (Lossless Scaling, Wallpaper Engine…), which live under Tools.
@@ -100,14 +96,17 @@ export function CoreApps({ active }: { active: boolean }) {
   const lists = useMemo(() => Object.fromEntries(APP_SECTIONS.map((section) => [section, appsIn(section, all, pins)])) as Record<AppSection, AppFacts[]>, [all, pins]);
   const sections = shownSections(Object.fromEntries(APP_SECTIONS.map((section) => [section, lists[section].length])));
   const section = sections[Math.min(sectionIndex, sections.length - 1)];
-  const tiles: Tile[] = useMemo(() => [...lists[section].map((app) => ({ kind: "app" as const, app })), ...(section === "recent" && query === null ? [{ kind: "add" as const }] : [])],
-    [lists, section, query]);
+  // 2.5.0: the section's apps, then, in Recent, one "N apps found" chip (Start › Add an app); "add" only when it's empty.
   const showFound = section === "recent" && query === null && found.length > 0;
-  const onFound = row === "found" && showFound;
+  const tiles: Tile[] = useMemo(() => {
+    const apps = lists[section].map((app) => ({ kind: "app" as const, app }));
+    if (showFound) return [...apps, { kind: "found" as const }];
+    return apps.length || query !== null ? apps : [{ kind: "add" as const }];
+  }, [lists, section, query, showFound]);
 
   const placeId = places[section];
   const at = Math.max(0, placeId === null ? tiles.length - 1 : tiles.findIndex((tile) => tile.kind === "app" && tile.app.id === placeId));
-  const tile: Tile | undefined = onFound ? { kind: "found", choice: found[Math.min(foundAt, found.length - 1)] } : tiles[at];
+  const tile: Tile | undefined = tiles[at];
   const app = tile?.kind === "app" ? tile.app : undefined;
   const isRunning = !!app && running.some((entry) => entry.id === app.id);
   const closing = !!app && closingIds.includes(app.id);
@@ -120,42 +119,26 @@ export function CoreApps({ active }: { active: boolean }) {
   useEffect(() => api.on("app-focus-returned", (id) => {
     if (typeof id !== "string") return;
     const index = sections.indexOf("recent");
-    if (index >= 0 && lists.recent.some((entry) => entry.id === id)) { setSectionIndex(index); setRow("apps"); setPlaces((p) => ({ ...p, recent: id })); }
+    if (index >= 0 && lists.recent.some((entry) => entry.id === id)) { setSectionIndex(index); setPlaces((p) => ({ ...p, recent: id })); }
   }), [sections, lists]);
 
   const placeAt = (index: number) => {
     const next = tiles[index];
     setPlaces((before) => ({ ...before, [section]: next?.kind === "app" ? next.app.id : null }));
   };
-  const step = (by: -1 | 1) => {
-    if (onFound) {
-      const next = foundAt + by;
-      if (next < 0 || next >= found.length) return "edge" as const;
-      return setFoundAt(next);
-    }
-    const next = at + by;
-    if (next < 0 || next >= tiles.length) return "edge" as const;
-    return placeAt(next);
+  const move = (way: "up" | "down" | "left" | "right") => {
+    const next = gridStep(at, tiles.length, GRID_COLS, way);
+    return next === "edge" ? "edge" as const : placeAt(next);
   };
   const switchSection = (side: number) => {
     const next = sections.indexOf(section) + side;
     if (next < 0 || next >= sections.length) return "edge" as const;
     setSectionIndex(next);
-    setRow("apps");
   };
 
-  const addFound = async (choice: AppChoice) => {
-    try {
-      useStore.setState({ games: await api.addApp(choice.target) });
-      toast(t("Added {name} to Apps", { name: choice.name }), "good");
-      setRow("apps");
-      reloadFound();
-    } catch (error) { toast(errorText(error), "warn"); }
-  };
   const open = () => {
     if (!tile) return;
-    if (tile.kind === "add") return setAdding(true);
-    if (tile.kind === "found") return void addFound(tile.choice);
+    if (tile.kind === "add" || tile.kind === "found") return setAdding(true);
     launch(tile.app);
     return "silent" as const;
   };
@@ -166,7 +149,7 @@ export function CoreApps({ active }: { active: boolean }) {
   const busy = adding || searching || !!removing || !!sheet;
   useMeanings("screen", {
     select: () => open(),
-    options: () => (app ? setSheet("app") : tile?.kind === "add" || tile?.kind === "found" ? setSheet("page") : "edge"),
+    options: () => (app ? setSheet("app") : tile ? setSheet("page") : "edge"),
     search: () => setSearching(true),
     tabs: (side) => switchSection(side),
     more: () => setSheet("page"),
@@ -174,18 +157,15 @@ export function CoreApps({ active }: { active: boolean }) {
   }, Layer.view, active && !busy);
   useInput((action) => {
     switch (action) {
-      case "left": return step(-1);
-      case "right": return step(1);
-      case "down": return showFound && row === "apps" ? setRow("found") : "edge";
-      case "up": return row === "found" ? setRow("apps") : false;
+      case "left": case "right": case "up": case "down": return move(action);
       default: return false;
     }
   }, Layer.view, active && !busy);
 
   const hints: Hint[] = [
-    ["a", !tile ? "Select" : tile.kind === "add" ? "Add app" : tile.kind === "found" ? "Add" : isRunning ? "Resume" : "Open"],
+    ["a", !tile ? "Select" : tile.kind === "add" || tile.kind === "found" ? "Add an app" : isRunning ? "Resume" : "Open"],
     ["x", "Options"],
-    ["y", "Search"],
+    hint("more", "Add an app"),
   ];
   if (sections.length > 1) hints.push([["lb", "rb"], "Sections"]);
   if (query !== null) hints.push(["b", "Show all apps"]);
@@ -209,53 +189,37 @@ export function CoreApps({ active }: { active: boolean }) {
     ...(query !== null ? [{ id: "all", label: t("Show all apps"), sub: t("Clears the search"), icon: SHEET_ICONS.list, run: () => setQuery(null) }] : []),
   ];
 
-  const shelf = (list: Tile[], focused: number, rowOn: boolean, tileRem = TILE_REM) => list.map((entry, index) => {
-    const step_px = (tileRem + GAP_REM) * rem;
-    const offset = index - focused;
-    const hidden = offset < -1 || offset * step_px > 125 * rem;
-    const isFocused = rowOn && index === focused;
-    const key = entry.kind === "app" ? entry.app.id : entry.kind === "found" ? `found:${entry.choice.target}` : "add";
-    return <motion.div key={key} className="core-apps-slot" initial={false}
-      animate={{ x: offset * step_px, opacity: hidden ? 0 : offset === -1 ? .4 : 1 }}
-      transition={reduced ? { duration: 0 } : spring.rail}>
-      <AppTileView tile={entry} focused={isFocused} running={entry.kind === "app" && running.some((r) => r.id === entry.app.id)}
-        onClick={() => {
-          if (entry.kind === "found") { setRow("found"); setFoundAt(index); if (isFocused) void addFound(entry.choice); return; }
-          setRow("apps"); placeAt(index); if (isFocused) open();
-        }} />
-    </motion.div>;
-  });
+  // 2.5.0: one centred grid, two rows in view (a long section slides a row at a time), and one line under it.
+  const firstRow = firstRowShown(at, tiles.length);
+  const line = tile?.kind === "app" ? tile.app.name : tile?.kind === "found" ? t("{n} apps found", { n: found.length }) : t("Add an app");
+  const lineSub = tile?.kind === "app" ? (isRunning ? null : lastOpened(tile.app))
+    : tile?.kind === "found" ? t("On this PC, not in Apps yet") : t("Programs, Microsoft Store apps and websites");
 
-  const heroName = tile?.kind === "app" ? tile.app.name : tile?.kind === "found" ? tile.choice.name : t("Add an app");
-
-  return <main className={`apps-scene core-apps${app?.art.hero.length ? " has-art" : ""}`}>
-    {!app?.art.hero.length && <AppsBackdrop app={app} />}
+  return <main className="apps-scene core-apps is-grid">
     {/* 2.4.0 (2.3.0 tour): the sections sit on the shared bar in the top bar, as Orbit's, the Library's and Emulation's
         (libraryBar.tsx): icons, the one you're on with its name on the gliding glass pill. */}
     {sections.length > 1 && <SectionRibbon active={active && !busy} preserveSpace={false} showAll coreBar label={t("Sections")} value={section}
       items={sections.map((entry) => ({ id: entry, label: t(SECTION_NAMES[entry]), icon: SECTION_ICONS[entry] }))}
-      onSelect={(id) => { setSectionIndex(sections.indexOf(id)); setRow("apps"); }} />}
-    <section className="core-apps-hero" key={`hero:${tile?.kind === "app" ? tile.app.id : tile?.kind ?? "none"}`}>
-      <h1 className="core-apps-name" aria-label={heroName}>
-        {app?.art.logo.length ? <Img srcs={app.art.logo} trim className="core-apps-logo" fallback={app.name} /> : heroName}
-      </h1>
-      <div className="core-apps-meta">
-        {tile?.kind === "app" && isRunning && <span className="core-apps-running"><i aria-hidden="true" />{closing ? t("Closing") : t("Running")}</span>}
-        <span className="core-apps-quiet">{tile?.kind === "app" ? lastOpened(tile.app)
-          : tile?.kind === "found" ? t("Not added yet. A adds it to Apps.") : t("Programs, Microsoft Store apps and websites")}</span>
-      </div>
-      {tile && <div className="core-apps-actions">
-        <span className="core-apps-action is-main"><Glyph b="a" />{tile.kind === "add" ? t("Add app") : tile.kind === "found" ? t("Add") : isRunning ? t("Resume") : t("Open")}</span>
-        {tile.kind === "app" && <span className="core-apps-action"><Glyph b="x" />{t("Options")}</span>}
-      </div>}
-    </section>
+      onSelect={(id) => setSectionIndex(sections.indexOf(id))} />}
     {query !== null && <p className="core-apps-search" role="status">{t(lists[section].length ? "Results for «{query}»" : "No apps match «{query}»", { query })}</p>}
-    <div className="core-apps-heading"><b>{t(SECTION_NAMES[section])}</b></div>
-    <div className={`core-apps-shelf${onFound ? " is-resting" : ""}`}>{shelf(tiles, at, !onFound)}</div>
-    {showFound && <>
-      <div className="core-apps-heading is-found"><b>{t("Found on this PC")}</b></div>
-      <div className={`core-apps-shelf is-found${onFound ? "" : " is-resting"}`}>{shelf(found.map((choice) => ({ kind: "found" as const, choice })), Math.min(foundAt, found.length - 1), onFound, 7.5)}</div>
-    </>}
+    <div className="core-apps-window" aria-label={t(SECTION_NAMES[section])}>
+      <div className="core-apps-grid" style={{ translate: `0 calc(${-firstRow} * (var(--core-apps-tile) + var(--core-apps-gap)))` }}>
+        {tiles.map((entry, index) => {
+          const focused = index === at;
+          const key = entry.kind === "app" ? entry.app.id : entry.kind;
+          if (entry.kind === "found") return <button key={key} type="button" className={`core-apps-found${focused ? " is-focused" : ""}`}
+            onClick={() => { placeAt(index); if (focused) setAdding(true); }}>{t("{n} apps found", { n: found.length })}{CHEVRON}
+            {focused && <span className="core-apps-line is-chip" aria-hidden="true" />}</button>;
+          return <AppTileView key={key} tile={entry} focused={focused} running={entry.kind === "app" && running.some((r) => r.id === entry.app.id)}
+            onClick={() => { placeAt(index); if (focused) open(); }} />;
+        })}
+      </div>
+    </div>
+    <div className="core-apps-focus" aria-live="polite">
+      <b>{line}</b>
+      {tile?.kind === "app" && isRunning ? <span className="core-apps-running"><i aria-hidden="true" />{closing ? t("Closing") : t("Running")}</span>
+        : lineSub && <span className="core-apps-quiet">{lineSub}</span>}
+    </div>
     {searching && <TextPrompt title={t("Search apps")} hint={t("Apps")} initial={query ?? ""} maxLength={60}
       onDone={(value) => { setSearching(false); if (value !== null) { setQuery(value.trim() || null); setPlaces({}); } }} />}
     {adding && <AddApp onClose={() => { setAdding(false); reloadFound(); }} />}
@@ -279,15 +243,15 @@ function AppTileView({ tile, focused, running, onClick }: { tile: Tile; focused:
     <span className="core-apps-tile-plus">{PLUS}</span>
     {focused && <span className="core-apps-line" aria-hidden="true" />}
   </button>;
-  const name = tile.kind === "app" ? tile.app.name : tile.choice.name;
-  const color = tile.kind === "app" ? tile.app.color : tile.choice.color;
-  const art = tile.kind === "app" ? (tile.app.art.squareCover?.length ? tile.app.art.squareCover : tile.app.art.icon) : tile.choice.icon ? [tile.choice.icon] : [];
-  const cover = tile.kind === "app" && !!tile.app.art.squareCover?.length;
+  if (tile.kind !== "app") return null;
+  const name = tile.app.name;
+  const color = tile.app.color;
+  const art = tile.app.art.squareCover?.length ? tile.app.art.squareCover : tile.app.art.icon;
+  const cover = !!tile.app.art.squareCover?.length;
   return <button type="button" className={`core-apps-tile${focused ? " is-focused" : ""}`} onClick={onClick} aria-label={name} title={name} tabIndex={focused ? 0 : -1}
     style={{ "--tile": color ?? undefined } as CSSProperties}>
     {art.length ? <Img srcs={[...art]} className={cover ? "core-apps-tile-cover" : "core-apps-tile-icon"} trim={!cover} lazy
       fallback={<span className="core-apps-tile-letter">{name}</span>} /> : <span className="core-apps-tile-letter">{name}</span>}
-    {tile.kind === "found" && <span className="core-apps-tile-badge" aria-hidden="true">{PLUS}</span>}
     {running && <span className="core-apps-tile-run" aria-hidden="true" />}
     {focused && <span className="core-apps-line" aria-hidden="true" />}
   </button>;
