@@ -252,7 +252,7 @@ has Watch beside it, which opens Core's YouTube page.
 player, `openMusicPage` / `openMusicPlayer` for the rest of Core) and the one X sheet (`itemSheet.ts` for the focused item,
 `screenOptions.ts` for the screen's own rows). Focus is by rows on every screen: `focus/rows.ts` (pure, tested by
 `focus/focus.test.mjs`) and `focus/useRowFocus.ts` (reads `data-cm-row` / `data-cm-layout` from the page). Screens:
-`Home.tsx`, `Library.tsx` (its own list, drawn a screenful at a time, with `libraryStep`), `Search.tsx`, `Podcasts.tsx`,
+`Home.tsx`, `LibraryScreen.tsx` (its own list, drawn a screenful at a time, with `libraryStep`), `Search.tsx`, `Podcasts.tsx`,
 `Pages.tsx`, `FullPlayer.tsx`, `PlayerBar.tsx`; they play through `player.ts` and read `library.ts` (the engine's), and
 `itemsFrom.ts` turns the older item shapes into MusicItems. `ui.tsx`'s `Row` loads a row's art once it's within a screen
 and a half of the view.

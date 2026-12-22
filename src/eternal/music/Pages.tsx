@@ -15,7 +15,7 @@ import { PlayIcon, ShuffleIcon } from "./icons";
 import type { MusicItem } from "./item";
 import { pinRow, playCollection, refOfItem } from "./itemSheet";
 import { hasPage } from "./itemsFrom";
-import { Bars } from "./Library";
+import { Bars } from "./LibraryScreen";
 import { useAlbum, useArtist, usePlaylist } from "./library";
 import { fileTracksOf, useFileLists } from "./libraryStore";
 import { openMusicPage } from "./nav";

@@ -23,7 +23,7 @@ import { FullPlayer } from "./FullPlayer";
 import { MusicHome, playFromPhone } from "./Home";
 import type { MusicItem } from "./item";
 import { itemRows } from "./itemSheet";
-import { MusicLibrary, type LibraryFilter } from "./Library";
+import { MusicLibrary, type LibraryFilter } from "./LibraryScreen";
 import { prefetch, refreshLibrary } from "./library";
 import { musicBack, openMusicPlayer, useMusicNav } from "./nav";
 import { CollectionPage } from "./Pages";
