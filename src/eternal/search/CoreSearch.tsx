@@ -22,6 +22,7 @@ import { recentlyPlayed, recentSearches, rememberSearch } from "../search";
 import { useReducedMotionSetting } from "../shell/marks";
 import { jarvisAnswer, type JarvisAnswer } from "./jarvis";
 import { takeSearchFirst } from "../controls/state"; // 2.3.0 (controls)
+import { searchPlaceholder } from "./placeholder"; // 2.4.0
 import { GROUPS, localGames, music, settings, storeGames, watch, type Found, type GroupId } from "./sources";
 import { cancelListening, startListening, stopListening, useVoice } from "./voice";
 import "./core-search.css";
@@ -99,6 +100,7 @@ export function CoreSearch() {
   const [group, setGroup] = useState<GroupId | "all">("all");
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [chipAt, setChipAt] = useState(0);
+  const [placeholder, setPlaceholder] = useState("Search");
   const input = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
   const voice = useVoice();
@@ -108,7 +110,7 @@ export function CoreSearch() {
   useLayoutEffect(() => {
     if (!open) { cancelListening(); return; }
     if (useStore.getState().resumeSearch) { useStore.setState({ resumeSearch: false }); return; }
-    setQuery(""); setZone("keys"); setGroup(takeSearchFirst()); setFocusKey(null); setPicked(null); // 2.3.0: the screen's own results first
+    setQuery(""); setZone("keys"); setGroup(takeSearchFirst()); setPlaceholder(searchPlaceholder(useStore.getState().view)); setFocusKey(null); setPicked(null); // 2.3.0: the screen's own results first
     // Y held from the screen behind: talk.
     holdFrom.current = performance.now();
   }, [open]);
@@ -331,7 +333,7 @@ export function CoreSearch() {
       </section>)}
     </div>
     {lists.sources.length > 0 && <section className="core-s-sources">
-      <Head group="From your sources" count={lists.sources.length} note={t("Files on the places you added")} all={lists.sources.length > 3} />
+      <Head group="Sources" count={lists.sources.length} note={t("Files on the places you added")} all={lists.sources.length > 3} />
       <div className="core-sr-grid">{listFor("sources", 3).map((item) => <Row key={item.key} found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
     </section>}
   </>;
@@ -359,7 +361,7 @@ export function CoreSearch() {
     initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}>
     <div className="core-s-bar">
       <AsterSearchField className={`core-s-field${zone === "bar" && barAt === 0 ? " is-focused" : ""}`} ref={input} value={voice.listening ? voice.words : query} maxLength={60}
-        focused={zone === "keys" || (zone === "bar" && barAt === 0)} aria-label={t("Search")} placeholder={t("Games, apps, store, music, shows, settings, Jarvis")}
+        focused={zone === "keys" || (zone === "bar" && barAt === 0)} aria-label={t("Search")} placeholder={t(placeholder)}
         onChange={(event) => { setQuery(event.target.value); setZone("keys"); }} onFocus={() => setZone("keys")} submit={goToResults} submitLabel={t("Search")} />
       <button type="button" className={`core-s-mic${voice.listening ? " is-live" : ""}${zone === "bar" && barAt === 1 ? " is-focused" : ""}`}
         aria-label={t("Talk")} onClick={() => voice.listening ? stopListening() : listen()}>

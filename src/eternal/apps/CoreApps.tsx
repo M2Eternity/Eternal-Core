@@ -33,10 +33,6 @@ import "./apps.css";
 const SECTION_NAMES: Record<AppSection, string> = {
   recent: "Recent", pinned: "Pinned", media: "Media", music: "Music", chat: "Chat", browsers: "Browsers", tools: "Tools", store: "Store apps",
 };
-const SECTION_SUBS: Record<AppSection, string> = {
-  recent: "by last used", pinned: "in the order you pinned them", media: "video and streaming", music: "music and podcasts",
-  chat: "friends and calls", browsers: "the web", tools: "tools and utilities", store: "from the Microsoft Store",
-};
 const icon = (d: ReactNode) => <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{typeof d === "string" ? <path d={d} /> : d}</svg>;
 const SECTION_ICONS: Record<AppSection, ReactNode> = {
   recent: icon(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>),
@@ -230,8 +226,6 @@ export function CoreApps({ active }: { active: boolean }) {
   });
 
   const heroName = tile?.kind === "app" ? tile.app.name : tile?.kind === "found" ? tile.choice.name : t("Add an app");
-  const position = tile?.kind === "found" ? t("Found on this PC") : tiles.length && tile?.kind === "app"
-    ? t("{section} · {n} of {total}", { section: t(SECTION_NAMES[section]), n: at + 1, total: lists[section].length }) : t(SECTION_NAMES[section]);
 
   return <main className={`apps-scene core-apps${app?.art.hero.length ? " has-art" : ""}`}>
     {!app?.art.hero.length && <AppsBackdrop app={app} />}
@@ -250,7 +244,6 @@ export function CoreApps({ active }: { active: boolean }) {
       {sections.length > 1 && <span className="core-apps-key"><Glyph b="rb" /></span>}
     </nav>
     <section className="core-apps-hero" key={`hero:${tile?.kind === "app" ? tile.app.id : tile?.kind ?? "none"}`}>
-      <div className="core-apps-place">{position}</div>
       <h1 className="core-apps-name" aria-label={heroName}>
         {app?.art.logo.length ? <Img srcs={app.art.logo} trim className="core-apps-logo" fallback={app.name} /> : heroName}
       </h1>
@@ -265,10 +258,10 @@ export function CoreApps({ active }: { active: boolean }) {
       </div>}
     </section>
     {query !== null && <p className="core-apps-search" role="status">{t(lists[section].length ? "Results for «{query}»" : "No apps match «{query}»", { query })}</p>}
-    <div className="core-apps-heading"><b>{t(SECTION_NAMES[section])}</b><span>{t(SECTION_SUBS[section])}</span></div>
+    <div className="core-apps-heading"><b>{t(SECTION_NAMES[section])}</b></div>
     <div className={`core-apps-shelf${onFound ? " is-resting" : ""}`}>{shelf(tiles, at, !onFound)}</div>
     {showFound && <>
-      <div className="core-apps-heading is-found"><b>{t("Found on this PC")}</b><span>{t("A adds it")}</span></div>
+      <div className="core-apps-heading is-found"><b>{t("Found on this PC")}</b></div>
       <div className={`core-apps-shelf is-found${onFound ? "" : " is-resting"}`}>{shelf(found.map((choice) => ({ kind: "found" as const, choice })), Math.min(foundAt, found.length - 1), onFound, 7.5)}</div>
     </>}
     {searching && <TextPrompt title={t("Search apps")} hint={t("Apps")} initial={query ?? ""} maxLength={60}

@@ -223,8 +223,8 @@ export function CoreSourceResults({ query, open, active, onUp, onKeys }: {
   }, Layer.overlay + 1, active && !picked);
   useHints([["a", "Download"], ["b", "Close"]], Layer.overlay + 1, active && !picked);
   if (!hits.length) return null;
-  return <section className="core-source-results" aria-label={t("From your sources")}>
-    <div className="core-source-results-head"><span>{t("From your sources")}</span>
+  return <section className="core-source-results" aria-label={t("Sources")}>
+    <div className="core-source-results-head"><span>{t("Sources")}</span>
       <small>{hits.length === 1 ? t("1 file") : t("{n} files", { n: hits.length })}</small></div>
     <div className="core-source-results-list" ref={list} role="listbox">
       {hits.map((hit, n) => <button type="button" key={hit.source + hit.path} role="option" aria-selected={active && n === i}

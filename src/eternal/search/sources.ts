@@ -22,7 +22,7 @@ export const GROUPS: { id: GroupId | "all"; label: string }[] = [
   { id: "all", label: "All" }, { id: "games", label: "Games" }, { id: "apps", label: "Apps" }, { id: "store", label: "Store" },
   { id: "music", label: "Music" }, { id: "watch", label: "Watch" }, { id: "settings", label: "Settings" },
   // Files on the places he added in Settings › Emulation › My sources; the chip shows only when he has some.
-  { id: "sources", label: "From your sources" }, { id: "jarvis", label: "Jarvis" },
+  { id: "sources", label: "Sources" }, { id: "jarvis", label: "Jarvis" },
 ];
 
 export type Found =
