@@ -23,6 +23,8 @@ export class PipSeriesCopy {
   constructor(private series: PipSeries) {}
 
   get show() { return this.series.meta.name; }
+  /** 2.4.0: the show's Stremio id, for its own Autoplay choice. */
+  get showId() { return this.series.meta.id; }
   get next(): Video | undefined { return this.series.next; }
   get playing(): Video | undefined { return this.series.playing; }
 

@@ -47,12 +47,12 @@ import { setVideoAudible } from "../music/queueHold";
 import { reducedMotion } from "../motion/common";
 import { pipUpNext, waitForNextInPip } from "../streams/pipNext";
 import { setPipChordHandler } from "./inputHooks";
-import { eternalSettings } from "../settings";
 import { PipSeriesCopy, PIP_START_GRACE_MS, type PipEpisodeSource } from "./pipSeries";
 import type { PipCorner, PipSize, PipState } from "./pip";
 import { BIG_IDLE_MS, BIG_ROW, bigMayFade, bigRowEnabled, pressActsWhileFaded, settleBigFocus, stepBigFocus, type BigButton, type BigRowState } from "./pipBigRow";
 import { CONFIRM_MS } from "../controls/map";
 import { COUNTDOWN_SECONDS, nextUpPlan } from "../streams/nextUpRules"; // 2.4.0
+import { autoplayFor } from "../streams/showPrefs"; // 2.4.0
 import "./media.css"; // 2.0.0: the Player card's slot (.core-pip-dock) lives in the main window
 
 export type { PipCorner, PipSize } from "./pip";
@@ -528,7 +528,7 @@ function currentUp(): Up | undefined {
   const own = active.own;
   if (own) {
     const mine = own.upNext();
-    return mine ? { show: own.show, ...mine, auto: eternalSettings().autoPlayNext, prepare: () => own.prepare() } : undefined;
+    return mine ? { show: own.show, ...mine, auto: autoplayFor(own.showId), prepare: () => own.prepare() } : undefined; // 2.4.0: the show's own Autoplay
   }
   const up = pipUpNext();
   return up ? { show: up.show, title: up.title, code: up.code, auto: up.auto, prepare: up.prepare } : undefined;

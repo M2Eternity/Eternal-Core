@@ -170,6 +170,9 @@ export interface EternalSettings {
    *  conversation's id), a server, a text or voice channel (with its server); each with the account it was pinned on.
    *  Ids and names only. */
   discordPins?: { kind: "friend" | "group" | "server" | "text" | "voice"; id: string; guild?: string; name: string; server?: string; avatar?: string; account?: string }[];
+  /** Core 2.4.0: a show's or film's own choices from X's Options in Streaming (streams/showPrefs.ts), by its Stremio id:
+   *  autoplay of the next episode (unset: Settings' own), and a preferred add-on by name (unset: Preferred source's order). */
+  streamShows?: Record<string, { autoplay?: boolean; source?: string }>;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -265,6 +268,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   jarvisVoice: true,
   warpFadeMusic: true,
   discordPins: [],
+  streamShows: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {
