@@ -17,6 +17,7 @@ import { controlOwnsInput, forgeOwnsInput, type OverPageState } from "./shell/ov
 import { useCoreOverPage } from "./shell/overPageHook"; // Core 2.2.0
 import { PowerAsk } from "./resume/powerGuard"; // Core 2.2.0: a restart or power off with a game suspended
 import { RestoreSheet } from "./system/RestoreSheet"; // Core 2.4.0: blank settings next to a good copy ask to restore
+import { DownloadsCheckLayer } from "./downloads/layer"; // Core 2.4.0: the Downloads check
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -55,5 +56,6 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <PipBigInput />{/* 2.1.0: the big view's buttons while Core is in front (media/) */}
     <PowerAsk />{/* 2.2.0: asks before a restart or power off while a game is suspended (resume/) */}
     <RestoreSheet />{/* 2.4.0: "Your settings were reset" instead of first-run Setup (system/) */}
+    <DownloadsCheckLayer />{/* 2.4.0: Settings › Gaming Mode › Steam, or X › Check why on a Steam row (downloads/) */}
   </>;
 }

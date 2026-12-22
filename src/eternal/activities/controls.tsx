@@ -9,6 +9,7 @@ import { isSwipe } from "../controls/map";
 import type { SheetRow } from "../controls/OptionsSheet";
 import { noticeRows } from "./noticeRows";
 import { pressSteamRow, steamRowAction, updateNotice, type Entry, type useActivityModel } from "./model";
+import { coreSteamCheckWhy } from "../devices/steamInstall";
 
 type Model = ReturnType<typeof useActivityModel>;
 /** How long a cleared notice slides out before it goes. */
@@ -23,6 +24,11 @@ export function activitySheetRows(model: Model, selected: Entry | undefined, cle
   if (selected?.kind === "update" && selected.game.actionable) rows.push({ id: "update", label: t("Update"), detail: selected.game.title, run: () => model.updateEntry(selected) });
   if (selected?.kind === "activity" && steamRowAction(selected.row) === "start") {
     rows.push({ id: "start", label: t("Start now"), detail: selected.row.title, run: () => { sound.success(); pressSteamRow(selected.row); } });
+  }
+  // 2.4.0 (plan item 1): every step from this PC to Steam for a Steam download.
+  if (selected?.kind === "activity" && selected.row.kind === "install" && selected.row.gameId?.startsWith("steam:")) {
+    const row = selected.row;
+    rows.push({ id: "check", label: t("Check why"), detail: row.title, run: () => coreSteamCheckWhy({ id: row.gameId!, name: row.title }) });
   }
   if (selected && model.canCancel(selected)) {
     rows.push({ id: "cancel", label: t("Cancel"), detail: selected.kind === "activity" ? selected.row.title : undefined, danger: true, run: () => model.clearEntry(selected) });

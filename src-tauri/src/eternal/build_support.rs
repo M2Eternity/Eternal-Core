@@ -73,6 +73,7 @@ tauri_build::try_build(
                 "ha_speak",
                 "bluetooth_devices", "bluetooth_audio_connect", "quick_extras", "quick_extra_set", "quick_network",
                 "core_settings_recovery", "core_settings_restore", "core_settings_start_fresh",
+                "steam_download_check", "steam_download_try",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

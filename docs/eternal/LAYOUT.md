@@ -265,3 +265,27 @@ has Watch beside it, which opens Core's YouTube page.
   unreadable file takes the first good older copy (user.json.prev, Data\user-copies, latest-settings, restore points);
   a blank or emptied file next to a good copy holds every settings save and asks "Restore from <time>?"
   (`src/eternal/system/RestoreSheet.tsx`). Copies and restore points never take settings that look reset.
+## Steam downloads in 2.4.0: the Downloads check and honest rows (build/2.4-dl)
+
+- **Routes, in order** (`src-tauri/src/eternal/steam_install.rs` `install_with`): Steam's Remote Downloads
+  (`steam_remote.rs`), then one 60-second try in Steam's app (`in_client`, silent, only with "Let Core run Steam updates"),
+  then the quiet restart (`last_resort`), only with no game running or suspended; while one is, the row says `blocked` and
+  A closes that game on his press (`resume/api.ts closeGame`). "Started" only when Steam lists the game; "needs you" only
+  for Steam's own sign-in or a wizard step that is his. Cancel (`cancel`) marks the game (`steam_remote::mark_cancelled`):
+  every route, wait and follower checks the mark and stops; it answers `never`, `removed`, `kept` or `unknown`.
+- **Passes** (`steam_remote.rs` `try_passes`, read in `steam_web_read.rs`): Scarlett's order: the pass Steam last took, the
+  sign-in cookie's token (WebView2's cookie store, off the main thread), the games page, the store's config, the chat page.
+  A pass whose date can't be read is still sent; Steam's 401/403 is "refused", never "ran out". Passes live in memory
+  only; a refused one is remembered as a hash for ten minutes. The account is the Steam app's on this PC (`desktop_account`:
+  `ActiveProcess\ActiveUser`, else `loginusers.vdf`); Core's own sign-in must be the same (`whose`).
+  `steam_web_read.rs`'s `profile()` is the one place that names the sign-in's browser storage: keep it in step with the
+  Steam sign-in's own storage.
+- **The check** (`src-tauri/src/eternal/steam_check.rs`, commands `steam_download_check` and `steam_download_try`;
+  front end `src/eternal/downloads/`: `check.ts` state, `DownloadsCheck.tsx` the page, `layer.tsx` mounted in
+  CoreViews.tsx, `rules.ts` the row's pure rules). Settings › Gaming Mode › Steam › Check downloads, X › Check why on a
+  Steam row in Activities, and A on a row that hasn't changed for 20 s. Every line is logged as `[core:downloads] check:`.
+  "Steam is downloading it" comes only from Steam's own figures (`steam_remote::steam_is_downloading`).
+- **Rows** (`src/eternal/devices/steamPhase.ts`, `steamInstall.ts`): one line per step (`asking`, `accepted`, `app`, `taken`,
+  `blocked`, `stopped`…). With Remote Downloads, Steam's own figures reach the row before Steam writes the game's record.
+- **Log**: every step under `[core:downloads]` in `%LOCALAPPDATA%\Aster\Logs\aster.log`; never a pass, cookie or address
+  with its query.
