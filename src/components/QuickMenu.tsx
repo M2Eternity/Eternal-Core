@@ -33,6 +33,7 @@ import type { Headline } from "./controlCenterNews";
 import { QuickSettingsPrimer, type QuickPage } from "./QuickSettingsControls";
 import { CORE_WIDGETS, widgetSpan } from "../eternal/controlCenter/ids"; // Core: Core's own widgets
 import { PinnedPerformance, usePerformanceHints } from "../eternal/controlCenter/performance"; // Core
+import { meaningOf } from "../eternal/controls/map"; // Core 2.3.0: the controls map
 
 import { LOSSLESS_ICON, useLosslessQuickItem } from "../eternal/lossless/lossless"; // Core: Lossless Scaling
 import { CORE_EMULATOR_ICONS, useCoreEmulatorMenuItems } from "../eternal/emulation/emulators"; // Core 1.4.0: emulator rows
@@ -652,7 +653,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     if (a === "home") return leave();
     if (widget) return "silent";
     if (extended) { // Core 2.0.0: B closes the extended view; 2.3.0: Y searches and hold Y talks to Jarvis there too
-      if (a === "y") { if (!repeat) searchFromCenter(leave, origin); return "silent"; }
+      if (meaningOf(a, "tap", "extended") === "search") { if (!repeat) searchFromCenter(leave, origin); return "silent"; }
       return a === "b" && !repeat ? closeExtended() : "silent";
     }
     if (a === "b" && !browsing && enteredHere) { // Core: B leaves the widget's buttons for its card

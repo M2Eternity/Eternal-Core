@@ -3,7 +3,8 @@
 // set, the guide and the achievements list inside the same panel.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n";
-import { useInput, useRightStick } from "../../input";
+import { useRightStick } from "../../input";
+import { useMeanings } from "../controls/useMeanings";
 import { Img } from "../../components/Img";
 import { Glyph } from "../../components/Glyph";
 import { AchievementList } from "../../components/AchievementList";
@@ -16,11 +17,11 @@ import { setUpFps, useFps, useFpsStatus } from "../perf/state";
 import { guideProgress, type CommunityGuide } from "../guides/guides";
 import { GuideReader, GuideView } from "./nowPlaying";
 import { useNowPlayingTiles, useOverlaySheetRows } from "./perfTiles";
-import { HoldRing, usePressHold } from "../hold";
+import { HoldRing } from "../hold";
 import { api } from "../../api";
 import { useOverlayChoice } from "../perf/state";
 import { WidgetDots } from "./dots";
-import { CONFIRM_MS, WidgetOptionsSheet } from "./options";
+import { WidgetOptionsSheet, useHoldForGood } from "./options";
 import { OverlayLivePreview } from "./overlayPage";
 import {
   closeFully, closeOrSuspend, playOrResume, setNeverSuspend, suspendNow, SuspendedFeed, useCanSuspend, useNeverSuspend, useSuspended,
@@ -125,9 +126,9 @@ function QuickResumeBody({ list, index, entry, back, leave, priority, extended, 
   const { focus } = useFocusGrid({ grid, priority, active: !sheet, start: "resume", press, other: (action, repeat) => {
     if (action === "b") { if (!repeat) back(); return; }
     if (action === "home") return false;
-    if (action === "x") { if (!repeat) setSheet(true); return; } // meaning: options
     return "grid";
   } });
+  useMeanings("extended", { options: () => { setSheet(true); return "silent"; } }, priority + 1, !sheet); // X: options
   const side = useKeepInView(focus);
   const memory = held.reduce((sum, item) => sum + (item.suspended?.memoryBytes ?? 0), 0);
   const share = counts.total ? counts.unlocked / counts.total : 0;
@@ -260,7 +261,6 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
   const { focus } = useFocusGrid({ grid, priority, active: !sheet, start: tileIds[0], press, other: (action, repeat, at) => {
     if (action === "b") { if (!repeat) back(); return; }
     if (action === "home") return false;
-    if (action === "x") { if (!repeat) setSheet(tiles.find((tile) => tile.id === at)?.options ? "overlay" : "game"); return; } // meaning: options
     if (action === "lt" || action === "rt") {
       const tile = tiles.find((item) => item.id === at);
       if (!tile?.step || tile.disabled) return "edge";
@@ -270,10 +270,11 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
     return "grid";
   } });
   const right = useKeepInView(focus);
+  // X: options (the FPS overlay tile's own, or this game's).
+  useMeanings("extended", { options: () => { setSheet(tiles.find((tile) => tile.id === focus)?.options ? "overlay" : "game"); return "silent"; } },
+    priority + 1, !sheet);
   // Hold A on Close game (1 s, the ring) closes it fully (his 22 Dec answer); a tap suspends it when it can.
-  const closeHold = usePressHold({ action: "a", ms: CONFIRM_MS, onTap: closeNow, onDone: closeFull });
-  useInput((action, repeat, phase, origin, key) => action === "a" && focus === "close" ? closeHold.handle(repeat, phase, origin, key) : false,
-    priority + 1, !sheet, closeHold.holdRepeat); // meaning: forGood
+  const closeHold = useHoldForGood({ active: !sheet && focus === "close", priority: priority + 1, tap: closeNow, forGood: closeFull });
   const focusedTile = tiles.find((tile) => tile.id === focus);
   const left_ = counts.total - counts.unlocked;
   const suspendLine = held ? t("It's suspended · back in seconds")

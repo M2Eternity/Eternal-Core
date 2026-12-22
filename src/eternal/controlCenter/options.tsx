@@ -4,6 +4,9 @@
 //
 // - The sheet is a list: the D-pad and the left stick only move the focus, A presses the row in focus (a value row steps
 //   to its next value and stays open, an action row runs and closes the sheet), B closes it, L2/R2 jump to the list's ends.
+//   Buttons go through the controls map (src/eternal/controls/map.ts). The controls' own OptionsSheet draws in the main
+//   window with Remove last; this one draws in the Control Center's window, takes value rows and keeps Close fully first
+//   (his answer), so the widgets use it.
 // - A row with a stronger form (Close game → close fully) also answers hold A for one second with a filling ring (his
 //   22 Dec answer: "hold A on any Close button closes fully").
 // - While it's open the widget owns the pad (controls.tsx), so hold A doesn't pick the card up and Start doesn't expand it.
@@ -16,11 +19,13 @@ import { useHints, type Hint } from "../../components/Hints";
 import { HoldRing, usePressHold } from "../hold";
 import { useReducedMotionSetting } from "../shell/marks";
 import { setWidgetOwnsPad } from "./controls";
+import { meaningOf, sideOf } from "../controls/map";
+import { useMeanings } from "../controls/useMeanings";
 import "./widgets23.css";
 
-/** The two hold lengths of the control rules (controls.md §2b); the shared map (src/eternal/controls/map.ts) owns them
- *  once it lands. meaning: forGood is A held for CONFIRM_MS with a ring. */
-export const CONFIRM_MS = 1000;
+/** The hold to confirm (A held for a second with a ring: meaning forGood), from the controls map. */
+export { CONFIRM_MS } from "../controls/map";
+import { CONFIRM_MS } from "../controls/map";
 
 export type SheetRow = {
   id: string;
@@ -49,13 +54,19 @@ export function useWidgetOptions(id: string, active: boolean, priority: number) 
     setWidgetOwnsPad(`${id}:options`, { inside: true, busy: true });
     return () => setWidgetOwnsPad(`${id}:options`, null);
   }, [id, open]);
-  // meaning: options (X), on the card and inside it.
-  useInput((action, repeat) => {
-    if (action !== "x") return false;
-    if (!repeat) setOpen(true);
-    return "silent";
-  }, priority, active && !open);
+  // X: options, on the card and inside it (the controls map's meaning).
+  useMeanings("widgetCard", { options: () => { setOpen(true); return "silent"; } }, priority, active && !open);
   return { open, show: () => setOpen(true), close: () => setOpen(false) };
+}
+
+/** Hold A (1 s, the ring) for a row's stronger form while `active` (the row has the focus): a tap is the row's own press.
+ *  The Control Center's Close game rows use it; build/2.3-shell's useHoldToCloseFully (src/eternal/resume/closeFully.tsx)
+ *  is the same rule for every Close button in Core, and can take its place once both are merged. */
+export function useHoldForGood({ active, priority, tap, forGood }: { active: boolean; priority: number; tap: () => void; forGood: () => void }) {
+  const hold = usePressHold({ action: "a", ms: CONFIRM_MS, onTap: tap, onDone: forGood });
+  useInput((action, repeat, phase, origin, key) => action === "a" ? hold.handle(repeat, phase, origin, key) : false,
+    priority, active, hold.holdRepeat); // meaning: forGood
+  return hold;
 }
 
 export function WidgetOptionsSheet({ title, meta, note, rows, start, onClose, priority, anchor }: {
@@ -106,12 +117,13 @@ export function WidgetOptionsSheet({ title, meta, note, rows, start, onClose, pr
       run(row);
       return "silent";
     }
-    if (repeat && (action === "b" || action === "x")) return "silent";
-    if (action === "b" || action === "x") { close(); return "silent"; }
+    if (action === "b") { if (!repeat) close(); return "silent"; }
     if (action === "up" || action === "down") return step(action === "up" ? -1 : 1) ? undefined : "edge";
-    if (action === "lt" || action === "rt") { end(action === "rt"); return; } // meaning: listEnds
-    // Y (search, hold Y Jarvis) and L1/R1 go on to the Control Center; everything else stays here.
-    if (action === "y" || action === "lb" || action === "rb" || action === "l3" || action === "r3") return false;
+    // The rest by the controls map's meaning in a sheet: L2/R2 the list's ends; Y (search, hold Y Jarvis), L1/R1 and the
+    // shell's buttons go on to the Control Center; anything else (Start, X) does nothing on an open sheet.
+    const meaning = meaningOf(action, "tap", "sheet");
+    if (meaning === "listEnds") { end(sideOf(meaning, action) > 0); return; }
+    if (meaning === "search" || meaning === "tabs" || action === "l3" || action === "r3") return false;
     return "silent";
   }, priority, !!host, hold.holdRepeat);
   // The right stick scrolls nothing here and turns no widget page underneath.

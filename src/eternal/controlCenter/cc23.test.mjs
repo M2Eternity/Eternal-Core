@@ -47,9 +47,11 @@ test("the overlay's levels never change as the focus passes them", () => {
 });
 
 test("hold A on Close game closes fully, with the one-second ring", () => {
+  assert.match(read("../controls/map.ts"), /export const CONFIRM_MS = 1000;/);
   const options = read("./options.tsx");
-  assert.match(options, /export const CONFIRM_MS = 1000;/);
+  assert.match(options, /export \{ CONFIRM_MS \} from "\.\.\/controls\/map";/);
+  assert.match(options, /usePressHold\(\{ action: "a", ms: CONFIRM_MS,/);
   assert.match(read("./slot.tsx"), /forGood: \{ label: "Hold: close fully"/);
-  assert.match(read("./slotPanels.tsx"), /usePressHold\(\{ action: "a", ms: CONFIRM_MS, onTap: closeNow, onDone: closeFull \}\)/);
+  assert.match(read("./slotPanels.tsx"), /useHoldForGood\(\{ active: !sheet && focus === "close", priority: priority \+ 1, tap: closeNow, forGood: closeFull \}\)/);
   assert.match(read("./player.tsx"), /usePressHold\(\{ action: "b", ms: CONFIRM_MS,/);
 });
