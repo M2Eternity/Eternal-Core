@@ -206,6 +206,15 @@ pub fn guide_pad_model() -> Option<&'static str> {
     }
 }
 
+/// Core 2.4.0: a pad Valve makes (the Steam Controller, or Steam Input's stand-in pad): its MISC1 is the "..." (quick access)
+/// button, not a capture button.
+#[cfg(windows)]
+fn valve_pad(identity: &guide_pad_state::PadIdentity) -> bool {
+    identity.hardware().is_some_and(|(vendor, _)| vendor == VALVE_VENDOR)
+}
+#[cfg(windows)]
+const VALVE_VENDOR: u16 = 0x28de;
+
 fn sony_hid_model(vendor: u32, product: u32, page: u16, usage: u16) -> u8 {
     if vendor != 0x054c || page != 1 || !matches!(usage, 4 | 5) { return 0; }
     match product {
@@ -1245,9 +1254,10 @@ mod native {
                 let points = volume_hold.sample(now, trigger);
                 if points != 0 { crate::volume_watch::nudge(points); }
                 // Core 1.4.0: the capture button, over games too (eternal/capture.rs). Create on a PlayStation pad (its
-                // MISC1 is the mic mute), Share or Capture (MISC1) on the others.
+                // MISC1 is the mic mute), Share or Capture (MISC1) on the others. Core 2.4.0: never on a Valve pad, whose
+                // MISC1 is the Steam Controller's "..." (quick access) button: Core reads that as Activities (src/input.ts).
                 crate::eternal::capture::pad(&app, pads.values().any(|pad| if pad.identity.playstation() { pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK) }
-                    else { pressed(pad.handle, 15) }), pads.values().any(|pad| pad.identity.xbox() && pressed(pad.handle, 15)));
+                    else { !super::valve_pad(&pad.identity) && pressed(pad.handle, 15) }), pads.values().any(|pad| pad.identity.xbox() && pressed(pad.handle, 15)));
                 // Core 1.4.0: View + Menu (touchpad + Options on a PlayStation pad) brings picture in picture back (eternal/pip.rs).
                 // Core 2.1.0: and while its big view is up over a game, every pad's buttons drive it.
                 crate::eternal::pip::pad(&app, pads.values().any(|pad| pressed(pad.handle, SDL_GAMEPAD_BUTTON_START)

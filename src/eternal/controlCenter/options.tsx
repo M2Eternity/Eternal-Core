@@ -59,15 +59,8 @@ export function useWidgetOptions(id: string, active: boolean, priority: number) 
   return { open, show: () => setOpen(true), close: () => setOpen(false) };
 }
 
-/** Hold A (1 s, the ring) for a row's stronger form while `active` (the row has the focus): a tap is the row's own press.
- *  The Control Center's Close game rows use it; build/2.3-shell's useHoldToCloseFully (src/eternal/resume/closeFully.tsx)
- *  is the same rule for every Close button in Core, and can take its place once both are merged. */
-export function useHoldForGood({ active, priority, tap, forGood }: { active: boolean; priority: number; tap: () => void; forGood: () => void }) {
-  const hold = usePressHold({ action: "a", ms: CONFIRM_MS, onTap: tap, onDone: forGood });
-  useInput((action, repeat, phase, origin, key) => action === "a" ? hold.handle(repeat, phase, origin, key) : false,
-    priority, active, hold.holdRepeat); // meaning: forGood
-  return hold;
-}
+// Core 2.4.0: useHoldForGood (Now Playing's Close game) is gone: every Close button uses ../resume/closeFully.tsx's
+// useHoldToCloseFully, one helper on the one hold rule.
 
 export function WidgetOptionsSheet({ title, meta, note, rows, start, onClose, priority, anchor }: {
   title: string; meta?: string; note?: string; rows: SheetRow[]; start?: string; onClose: () => void; priority: number;

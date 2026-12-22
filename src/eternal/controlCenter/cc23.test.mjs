@@ -52,6 +52,7 @@ test("hold A on Close game closes fully, with the one-second ring", () => {
   assert.match(options, /export \{ CONFIRM_MS \} from "\.\.\/controls\/map";/);
   assert.match(options, /usePressHold\(\{ action: "a", ms: CONFIRM_MS,/);
   assert.match(read("./slot.tsx"), /forGood: \{ label: "Hold: close fully"/);
-  assert.match(read("./slotPanels.tsx"), /useHoldForGood\(\{ active: !sheet && focus === "close", priority: priority \+ 1, tap: closeNow, forGood: closeFull \}\)/);
+  // 2.4.0: Now Playing's Close game is on the one Close helper (resume/closeFully.tsx), closing its own way on the hold.
+  assert.match(read("./slotPanels.tsx"), /useHoldToCloseFully\(\{ game, active: !sheet && focus === "close", priority: priority \+ 1, onTap: closeNow, forGood: closeFull,/);
   assert.match(read("./player.tsx"), /usePressHold\(\{ action: "b", ms: CONFIRM_MS,/);
 });
