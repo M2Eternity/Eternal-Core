@@ -13,6 +13,7 @@ import { Switch } from "../devices/Overlay";
 import { setEternal, useEternal } from "../settings";
 import { GROUPS, checkHealth, fixQuickOnes, problems, runFix, useHealth, type HealthRow } from "./health";
 import "./system.css";
+import { useMusicCheckRows } from "../music/musicCheck"; // Core 2.4.0: Health › Music
 
 function Dot({ state }: { state: HealthRow["state"] }) {
   return <span className={`core-health-dot is-${state}`} aria-hidden="true" />;
@@ -20,6 +21,7 @@ function Dot({ state }: { state: HealthRow["state"] }) {
 
 export function HealthPage({ onClose }: { onClose: () => void }) {
   const { rows, checkedAt, running } = useHealth();
+  const musicRows = useMusicCheckRows((state) => <Dot state={state} />);
   const notices = useEternal("healthNotices");
   const [armed, setArmed] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
@@ -64,6 +66,7 @@ export function HealthPage({ onClose }: { onClose: () => void }) {
       run: row.fix && row.state !== "ok" ? () => void press(row) : undefined,
     }));
   }
+  list.push(...musicRows);
   list.push({ id: "core-health-notices", label: t("Tell me in Activities"), sectionTitle: t("Notices"),
     detail: t("Once a day per problem, never while a game or a stream is running."),
     value: <Switch on={notices} />, run: () => void setEternal({ healthNotices: !notices }) });

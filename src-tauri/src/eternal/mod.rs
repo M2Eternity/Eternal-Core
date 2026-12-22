@@ -75,6 +75,9 @@ pub mod ytm_prefetch;
 // Core 2.0.0, Music: Awesome Mix's playback engine, and Core's signed-in YouTube Music page as a go-between.
 pub mod ytm_native;
 pub mod ytm_page;
+pub mod music_check; // Core 2.4.0: Settings › Health › Music, the self-check
+pub mod music_library; // Core 2.4.0: the Music library saved on this PC (every page of every list)
+pub mod ytm_player; // Core 2.4.0: YouTube Music's own player in Core's page is the one player (the owner's choice)
 pub mod youtube_tv;
 // Core 1.4.0: Settings › Streaming (Vibepollo) and stream mode.
 pub mod vibepollo;
@@ -1126,7 +1129,10 @@ pub fn init() -> TauriPlugin<Wry> {
             app_close::app_force_close,
             shortcuts_in_games, shortcut_mute,
             core_settings_recovery, core_settings_restore, core_settings_start_fresh,
-            steam_check::steam_download_check, steam_check::steam_download_try])
+            steam_check::steam_download_check, steam_check::steam_download_try,
+            music_library::music_library_saved, music_library::music_library_refresh, music_library::music_library_counts,
+            ytm_page::ytm_collection, ytm_page::ytm_search,
+            ytm_prefetch::ytm_ready, music_check::music_self_check])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

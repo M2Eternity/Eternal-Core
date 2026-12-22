@@ -342,3 +342,12 @@ How to keep this list:
   clock (minutes only when they aren't :00), "04:00" for 24-hour, the locale's own for System. Read in UTC, since
   Open-Meteo already writes the place's own wall clock.
 - **Where:** src/eternal/controlCenter/cc24.ts (`weatherHour`), one call in `WeatherPreview`.
+
+## 22. YouTube Music's Library lists stop at 25 items
+- **What:** `src-tauri/src/youtube_music_catalog.js` reads only the page's first response (the rendered shelves);
+  YouTube Music sends a Library list 25 rows at a time and the next 25 only on a continuation, which the script follows
+  for Home alone. Songs, albums, uploads and playlists show 25 at most; saved artists come from those first pages too.
+- **Fix (Core 2.4.0):** Core reads each list through the signed-in page's own client and follows every continuation
+  (`nextContinuationData`, and `continuationItemRenderer.continuationEndpoint.continuationCommand.token` in an
+  `appendContinuationItemsAction`), asking again with the token in the address when the body form answers nothing.
+- **Where:** Core's src-tauri/src/eternal/ytm_page.js `libraryPage` and music_library.rs; Aster's scraper is unchanged.

@@ -74,6 +74,8 @@ tauri_build::try_build(
                 "bluetooth_devices", "bluetooth_audio_connect", "quick_extras", "quick_extra_set", "quick_network",
                 "core_settings_recovery", "core_settings_restore", "core_settings_start_fresh",
                 "steam_download_check", "steam_download_try",
+                "music_library_saved", "music_library_refresh", "music_library_counts", "ytm_collection", "ytm_search",
+                "ytm_ready", "music_self_check",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

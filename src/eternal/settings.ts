@@ -194,6 +194,9 @@ export interface EternalSettings {
   bootSound?: boolean;
   /** Picture in picture's corner, kept apart for Home (Core in front) and over a game. Null: Core's choice. */
   pipCorners?: { home?: "top-left" | "top-right" | "bottom-left" | "bottom-right"; game?: "top-left" | "top-right" | "bottom-left" | "bottom-right" } | null;
+  /** Core 2.4.0: the Music tab's source (music/source.ts), moved out of the window's own storage, which a sign-out could
+   *  clear (2.3.0 tour). null: not chosen yet (YouTube Music when it's signed in, else files). */
+  musicSource?: "local" | "youtubeMusic" | null;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -299,6 +302,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   homeContinue: true,
   bootSound: false,
   pipCorners: null,
+  musicSource: null,
 };
 
 export function eternalSettings(): Required<EternalSettings> {
