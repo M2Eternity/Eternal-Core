@@ -246,6 +246,8 @@ pub fn valid_binding(binding: &str) -> bool {
         Some(("stick", to)) => matches!(to, "ls_up" | "ls_down" | "ls_left" | "ls_right" | "rs_up" | "rs_down" | "rs_left" | "rs_right"),
         Some(("key", vk)) => vk.parse::<u16>().is_ok_and(|vk| (1..=0xFE).contains(&vk)),
         Some(("mouse", to)) => matches!(to, "left" | "right" | "middle" | "x1" | "x2" | "wheel_up" | "wheel_down"),
+        // 2.5.0: Core's own actions (the remap list's Core actions group), fired by mod.rs while the game is in front.
+        Some(("core", to)) => matches!(to, "panel" | "switcher" | "screenshot" | "record"),
         _ => false,
     }
 }
@@ -294,7 +296,8 @@ mod tests {
     #[test]
     fn bindings_are_checked() {
         for good in ["none", "pad:a", "pad:lt", "stick:rs_left", "key:32", "mouse:wheel_up"] { assert!(valid_binding(good), "{good}"); }
-        for bad in ["", "pad:home", "key:0", "key:999", "mouse:side", "macro:1"] { assert!(!valid_binding(bad), "{bad}"); }
+        for bad in ["", "pad:home", "key:0", "key:999", "mouse:side", "macro:1", "core:quit", "core:"] { assert!(!valid_binding(bad), "{bad}"); }
+        for good in ["core:panel", "core:switcher", "core:screenshot", "core:record", "key:179", "key:175"] { assert!(valid_binding(good), "{good}"); }
         assert!(valid_id("game.steam_620.dualsense") && !valid_id("../x") && !valid_id(".hidden"));
     }
 }

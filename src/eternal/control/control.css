@@ -13,6 +13,7 @@
   background: rgb(244 244 241 / .10); box-shadow: inset 0 0 0 1px rgb(244 244 241 / .14); font-size: 1rem; font-weight: 600; color: #f4f4f1; }
 .core-ctl-pill.is-small { height: 2.125rem; font-size: .9rem; }
 .core-ctl-pill.is-amber { color: #F5C451; background: rgb(245 196 81 / .12); box-shadow: inset 0 0 0 1px rgb(245 196 81 / .3); }
+.core-ctl-pill.is-calm { color: rgb(244 244 241 / .78); background: rgb(244 244 241 / .06); }
 .core-ctl-chip { position: relative; display: inline-flex; align-items: center; height: 2.75rem; padding: 0 1.125rem; border-radius: .75rem; white-space: nowrap;
   font-size: 1.0625rem; font-weight: 650; background: rgb(244 244 241 / .08); color: rgb(244 244 241 / .86); transition: box-shadow .16s ease, background-color .16s ease; }
 .core-ctl-chip.is-on { background: #E0314A; color: #fff; }
@@ -68,7 +69,10 @@
 .core-cc-extended-preview .core-ctl-widget-body { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 2rem; }
 
 /* ——— The full page (remap) ——— */
-.core-ctl-page { position: absolute; inset: 0; z-index: 20; background: #000; color: #f4f4f1; overflow: hidden; }
+/* 2.5.0 (2.4.0 tour, photo 9484): above a game's page (.details is 20 and came later, so it painted over the page), under the
+   top bar (25). Opened from the game page, the page shows through dimmed and still (overGame.ts freezes it). */
+.core-ctl-page { position: absolute; inset: 0; z-index: 24; background: #000; color: #f4f4f1; overflow: hidden; }
+.core-ctl-page.is-over-game { background: rgb(0 0 0 / .82); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
 .core-ctl-top { position: absolute; top: 8rem; left: 6.5rem; right: 4.5rem; display: flex; align-items: center; gap: .75rem; }
 .core-ctl-top h1 { margin: 0 .875rem 0 0; font-size: 2rem; font-weight: 700; letter-spacing: -.01em; }
 .core-ctl-chips { position: absolute; top: 12rem; left: 6.5rem; right: 4.5rem; display: flex; align-items: center; gap: .625rem; overflow: hidden; }
@@ -76,15 +80,23 @@
 .core-ctl-stage { position: absolute; top: 18.75rem; left: 6.5rem; width: 71.875rem; height: 25rem; display: grid; place-items: center; }
 .core-ctl-stage > svg { width: 40rem; height: auto; }
 .core-ctl-stage > .core-pad-art { width: 100%; }
-.core-ctl-callout { position: absolute; left: 3rem; bottom: 2rem; padding: .625rem 1rem; border-radius: 1.125rem; background: #141416;
-  border: 1px solid rgb(224 49 74 / .6); font-size: 1.0625rem; font-weight: 650; box-shadow: 0 1.5rem 3.75rem rgb(0 0 0 / .7); }
-.core-ctl-strip { position: absolute; top: 44.125rem; left: 6.5rem; width: 71.875rem; display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
-.core-ctl-band { position: absolute; top: 48.75rem; left: 6.5rem; width: 71.875rem; height: 12.25rem; padding: 1.125rem 1.375rem; box-sizing: border-box;
+/* 2.5.0 (2.4.0 tour, "Menus on top of buttons", photo 9485): one line that scrolls with focus (ControlPage), the rarer buttons
+   behind "More buttons", and the band always below it. Room above and below for the focus ring; the far end fades. */
+.core-ctl-strip { position: absolute; top: 46rem; left: 6.5rem; width: 71.875rem; height: 3.375rem; padding: .3125rem .25rem; box-sizing: border-box;
+  display: flex; flex-wrap: nowrap; gap: .5rem; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 3rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 3rem), transparent); }
+.core-ctl-strip::-webkit-scrollbar { display: none; }
+/* Room past the last chip, so it can scroll clear of the fade. */
+.core-ctl-strip::after { content: ""; flex: none; width: 2.5rem; }
+.core-ctl-strip > .core-ctl-chip { flex: none; }
+.core-ctl-chip.is-more { color: rgb(244 244 241 / .72); background: transparent; box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .28); }
+.core-ctl-chip.is-more.is-focused { box-shadow: var(--core-ring, 0 0 0 3px #E0314A); color: #f4f4f1; }
+.core-ctl-band { position: absolute; top: 51.25rem; left: 6.5rem; width: 71.875rem; height: 10.625rem; padding: 1.125rem 1.375rem; box-sizing: border-box;
   display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: center; border-radius: 1.25rem; background: #131315; border: 1px solid rgb(244 244 241 / .10); }
 .core-ctl-band.has-curve { grid-template-columns: auto 1fr 1fr; }
 .core-ctl-curve { width: 12.5rem; height: 9.375rem; }
 .core-ctl-band-col { display: grid; gap: .625rem; min-width: 0; }
-.core-ctl-panel { position: absolute; top: 16.125rem; left: 79.75rem; width: 35.75rem; height: 44.875rem; padding: 1.5rem 1.625rem; box-sizing: border-box;
+.core-ctl-panel { position: absolute; top: 16.125rem; left: 79.75rem; width: 35.75rem; height: 45.75rem; padding: 1.5rem 1.625rem; box-sizing: border-box;
   display: flex; flex-direction: column; gap: .25rem; overflow-y: auto; scrollbar-width: none; border-radius: 1.25rem; background: #131315; border: 1px solid rgb(244 244 241 / .10); }
 .core-ctl-panel.is-active { border-color: rgb(224 49 74 / .45); }
 .core-ctl-row.is-head { margin-bottom: .5rem; }
@@ -211,3 +223,41 @@
 .core-ctl-band-col.is-later { opacity: .8; }
 .core-ctl-band.has-later { grid-template-columns: 1fr 1fr 1fr; }
 .core-ctl-band.has-curve.has-later { grid-template-columns: auto 1fr 1fr 1fr; }
+
+/* ——— 2.5.0: "What should RB do?" (board T24ControlRemap; 716 × 900 at 1080p from the right). Groups: Recent, Buttons, Sticks
+   and triggers, Keyboard as a keyboard, Mouse, Media, Core actions; L2/R2 between them. Gunmetal rows, the accent ring, the
+   short white line under the focused row. ——— */
+.core-ctl-picker-layer { position: absolute; inset: 0; z-index: 30; background: linear-gradient(90deg, transparent 35%, rgb(0 0 0 / .55)); }
+.core-ctl-picker { position: absolute; top: 7.5rem; right: 6.5rem; width: 44.75rem; height: 56.25rem; max-height: calc(100% - 9rem); box-sizing: border-box;
+  display: flex; flex-direction: column; padding: 1.625rem 1.875rem 1.25rem; border-radius: 1.375rem; background: rgb(24 27 31 / .98);
+  box-shadow: -1.5rem 0 4.375rem rgb(0 0 0 / .6); color: #f4f4f1; }
+.core-ctl-picker > h2 { margin: 0; font-size: 1.75rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-ctl-pick-groups { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1.125rem; }
+.core-ctl-pick-cap { display: inline-flex; align-items: center; }
+.core-ctl-pick-group { display: inline-flex; align-items: center; height: 2.625rem; padding: 0 .875rem; border-radius: 999px; background: rgb(244 244 241 / .10);
+  font-size: 1.0625rem; font-weight: 650; white-space: nowrap; transition: background-color .14s ease, color .14s ease; }
+.core-ctl-pick-group.is-on { background: #f4f4f1; color: #0b0b0c; }
+.core-ctl-pick-body { position: relative; flex: 1; min-height: 0; margin: 1.25rem -.5rem 0; padding: 0 .5rem .5rem; overflow-y: auto; scrollbar-width: none; }
+.core-ctl-pick-body::-webkit-scrollbar { display: none; }
+.core-ctl-pick-section { display: grid; gap: .5rem; padding-bottom: 1.25rem; }
+.core-ctl-pick-section > .core-ctl-sec { margin: .25rem 0 0 .125rem; font-size: .875rem; letter-spacing: .1em; }
+.core-ctl-pick-row { position: relative; display: grid; grid-template-columns: 1.375rem minmax(0, 1fr) auto; align-items: center; gap: 1rem; height: 3.625rem;
+  padding: 0 1.125rem; border-radius: .875rem; background: #23282E; font-size: 1.1875rem; font-weight: 620; white-space: nowrap; box-sizing: border-box; }
+.core-ctl-pick-icon { width: 1.375rem; height: 1.375rem; color: rgb(244 244 241 / .72); }
+.core-ctl-pick-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.core-ctl-pick-detail { font-size: .9375rem; font-weight: 600; color: rgb(244 244 241 / .56); }
+.core-ctl-pick-row.is-current .core-ctl-pick-label { color: color-mix(in srgb, var(--ui-accent, #E0314A) 45%, #fff); }
+.core-ctl-pick-row.is-focused { box-shadow: 0 0 0 3px var(--ui-accent, #E0314A), 0 0 1.5rem rgb(224 49 74 / .35); }
+.core-ctl-pick-row.is-focused::after { content: ""; position: absolute; left: 1rem; bottom: .375rem; width: 1.875rem; height: 3px; border-radius: 999px; background: #fff; }
+/* The keyboard: rows start at the left edge, each key as wide as on a real keyboard (bindingData.ts KEYBOARD). */
+.core-ctl-kb { --kb-key: 2.8125rem; --kb-gap: .375rem; display: grid; gap: var(--kb-gap); padding: .25rem; }
+.core-ctl-kb-row { display: flex; gap: var(--kb-gap); }
+.core-ctl-kb-key { position: relative; display: grid; place-items: center; height: 3.125rem; flex: none; border-radius: .75rem; background: #2a2f36;
+  font-size: 1.25rem; font-weight: 700; white-space: nowrap; box-sizing: border-box; }
+.core-ctl-kb-key.is-word { font-size: .875rem; font-weight: 700; }
+.core-ctl-kb-key.is-current { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ui-accent, #E0314A) 70%, transparent); }
+.core-ctl-kb-key.is-focused { background: #f4f4f1; color: #0b0b0c; box-shadow: 0 0 0 3px var(--ui-accent, #E0314A); }
+@media (prefers-reduced-motion: reduce) { .core-ctl-pick-group { transition: none; } }
+
+/* A game's page frozen under Core Control or Forge (overGame.ts): its own animations hold still. */
+.details[data-core-frozen] *, .details[data-core-frozen] *::before, .details[data-core-frozen] *::after { animation-play-state: paused !important; }

@@ -88,6 +88,15 @@ Controllers › Profiles work in Core's menus). The drawings are one file per co
 DualSense and Xbox Series are drawn to their real size from measurements (`geometry.ts`), and a traced outline drops in
 as `body` and "path" parts in the same 640 × 360 box.
 
+Since 2.5.0: the page draws over a game's page (z-index 24, under the top bar) and `overGame.ts` freezes that page
+(inert, its trailer paused) while Core Control or Forge is open; `open.ts` logs `[core:control] page opened from <where>`.
+The strip is one line (`strip.ts`, rarer buttons behind "More buttons"); choosing what a button does is the grouped
+`BindingPicker.tsx` over the pure `pickerModel.ts` and `bindingData.ts` (Recent, Buttons, Sticks and triggers, Keyboard as a
+keyboard, Mouse, Media, Core actions; recent choices in `eternal.controlRecent`). Bindings may also be media keys (sent by
+virtual key, `inject.rs`) and `core:panel|switcher|screenshot|record` (fired once per press in `mod.rs`). HidHideCLI runs
+one at a time (`hidhide.rs`, its device takes one client), only the ids HidHide really hid get a virtual pad, and a pad
+becomes a player at its first press (`take_players`), so one player gets one virtual pad.
+
 Since 2.4.0: which controller is which is one list, `src/eternal/pads/kinds.json`, read by Rust (`src-tauri/src/eternal/pads.rs`,
 behind Core Control's `kind_of`, the Steam Controller's ids and the `[core:pads]` connect lines) and by the front end
 (`src/eternal/pads/identify.ts`, behind Settings › Controllers, the menus' remaps and the shortcuts). SDL is libsdl-org's

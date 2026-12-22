@@ -7,6 +7,10 @@
 // pick the one to edit), a big drawing with a callout beside every changed button (the focused one lit), and the band
 // keeps a place for gyro and the trackpads on pads that have them, for when that work lands (SteamlessController).
 // Edits save to the profile at once (store.rs keeps a previous copy of each file).
+// Core 2.5.0 (2.4.0 tour, boards T24GameView and T24ControlRemap): from a game's page it draws over the page (dimmed and frozen
+// behind it, overGame.ts) instead of under it; the strip of controls is one line that scrolls with focus, the rarer buttons
+// behind "More buttons" (strip.ts), and the panels always start below it; choosing what a button does is the grouped picker
+// (BindingPicker.tsx); callouts only for real remaps; the chip says when hiding the pad failed and when the game is suspended.
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useHints, type Hint } from "../../components/Hints";
@@ -17,8 +21,11 @@ import { CoreStarfield } from "../Starfield";
 import { eternalSettings, setEternal, useEternal } from "../settings";
 import { chooseProfile, controlProfile, controlProfiles, gameProfile, newProfile, saveProfile, STICK_DEFAULT, TRIGGER_DEFAULT,
   useControl, watchControl, driversReady, type Kind, type Mode, type Profile, type StickTune, type TriggerTune } from "./api";
-import { bindingLabel, choices, defaultBinding } from "./bindings";
-import { activeControls, isCoreOwned, nameOf, padFor, type Pad } from "./controls";
+import { bindingLabel, defaultBinding } from "./bindings";
+import { BindingPicker } from "./BindingPicker";
+import { remember } from "./pickerModel";
+import { MORE, stripOf, stripScroll } from "./strip";
+import { activeControls, isCoreOwned, nameOf, padFor } from "./controls";
 import { ControllerDrawing } from "./Drawing";
 import { useLivePads } from "./live";
 import { closeControlPage, useControlPage } from "./open";
@@ -44,15 +51,8 @@ const CURVES: [StickTune["curve"], string][] = [["linear", "Linear"], ["precise"
 const RESIST: [string, string][] = [["off", "Off"], ["light", "Light"], ["firm", "Firm"], ["click", "Click at the soft-pull point"]];
 const SOCD: [Profile["socd"], string][] = [["neutral", "Neutral"], ["last", "Last pressed"], ["left", "Left wins"], ["", "Both pass"]];
 
-/** The strip: the pad's controls in its own order, the four directions as one D-pad chip. */
-function stripOf(pad: Pad): [string, string][] {
-  const out: [string, string][] = [];
-  for (const [id, label] of pad.names) {
-    if (["up", "down", "left", "right"].includes(id)) { if (!out.some(([c]) => c === "dpad")) out.push(["dpad", t("D-pad")]); continue; }
-    out.push([id, t(label)]);
-  }
-  return out;
-}
+/** The chip line under the drawing: how far a chip may sit from the strip's edge before it scrolls (1080p px ÷ 16). */
+const STRIP_MARGIN_REM = 3;
 
 export function ControlPage({ active }: { active: boolean }) {
   const options = useControlPage((state) => state.options);
@@ -79,9 +79,19 @@ export function ControlPage({ active }: { active: boolean }) {
   const [chip, setChip] = useState(0);
   const [list, setList] = useState<null | { title: string; items: ListItem[]; selected?: string; pick: (value: string) => void }>(null);
   const [tester, setTester] = useState(!!options.tester);
+  const [picker, setPicker] = useState<null | { control: string; name: string; current: string; apply: (value: string) => void }>(null);
+  const recent = useEternal("controlRecent");
+  const [expanded, setExpanded] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const strip = useMemo(() => stripOf(def), [def]);
-  const control = strip[Math.min(focus, strip.length - 1)]?.[0] ?? "a";
+  const stripBox = useRef<HTMLDivElement>(null);
+  const strip = useMemo(() => stripOf(def.names, expanded), [def, expanded]);
+  const chipAt = strip[Math.min(focus, strip.length - 1)];
+  // On "More buttons" the drawing and the panel keep the control before it.
+  const lastReal = useRef("a");
+  if (chipAt && chipAt.id !== MORE) lastReal.current = chipAt.id;
+  const onMore = chipAt?.id === MORE;
+  const control = onMore ? lastReal.current : chipAt?.id ?? "a";
+  const overGame = options.from === "game page";
 
   // The profile shown: the one this game uses for this kind (or the kind's default for every game).
   const load = async () => {
@@ -238,12 +248,19 @@ export function ControlPage({ active }: { active: boolean }) {
   const choosable = rows.map((item, n) => [item, n] as const).filter(([item]) => item.kind !== "info");
   const focusedRow = choosable[Math.min(row, choosable.length - 1)]?.[0];
 
+  // 2.5.0: "What should RB do?" (BindingPicker): grouped, Recent first, L2/R2 between groups.
   const openBinding = (item: Row) => {
-    const all = choices();
-    const groups: Record<string, string> = { pad: t("Xbox buttons"), stick: t("Sticks"), key: t("Keyboard"), mouse: t("Mouse"), none: t("Nothing") };
-    setList({ title: t("{control} sends", { control: nameOf(def, control) }), selected: item.bind,
-      items: all.map((choice) => ({ value: choice.value, label: choice.label, group: groups[choice.group] })),
-      pick: (value) => { item.apply?.(value); setList(null); } });
+    // What the row changes: a D-pad direction, a stick's press, a trigger's click, the shift layer, or the control itself.
+    const id = ["up", "down", "left", "right"].includes(item.id) ? item.id
+      : item.id === "press" && (control === "ls" || control === "rs") ? (control === "ls" ? "l3" : "r3") : control;
+    const shiftName = profile?.shift.button ? nameOf(def, profile.shift.button) : "";
+    const name = item.id === "click" ? t("{control} click", { control: nameOf(def, control) })
+      : item.id === "shifted" ? t("{control} with {button} held", { control: nameOf(def, id), button: shiftName }) : nameOf(def, id);
+    setPicker({ control: item.id === "click" ? "none" : id, name, current: item.bind ?? defaultBinding(id),
+      apply: (value) => {
+        item.apply?.(value);
+        void setEternal({ controlRecent: remember(eternalSettings().controlRecent, value, game?.name, id) });
+      } });
   };
   const resetControl = () => void edit((draft) => {
     const ids = control === "dpad" ? ["up", "down", "left", "right"] : control === "ls" ? ["l3"] : control === "rs" ? ["r3"] : [control];
@@ -320,6 +337,13 @@ export function ControlPage({ active }: { active: boolean }) {
       if (zone === "pads") { setZone(zones[zones.indexOf("pads") + 1]); return; }
       if (zone === "apply") { setScope((value) => value === "game" ? "all" : "game"); return; }
       if (zone === "profiles") { void pickChip(chip); return; }
+      if (zone === "strip" && onMore) {
+        // More buttons: the rarer ones join the strip and focus goes to the first; Fewer buttons puts them away again.
+        const shown = stripOf(def.names, !expanded);
+        setExpanded(!expanded);
+        setFocus(expanded ? shown.length - 1 : Math.max(0, shown.findIndex((chip) => chip.rare)));
+        return;
+      }
       if (zone === "strip") { if (!choosable.length) return "edge"; setZone("panel"); setRow(0); return; }
       if (zone === "panel" && focusedRow) {
         if (focusedRow.kind === "bind") { openBinding(focusedRow); return; }
@@ -329,28 +353,36 @@ export function ControlPage({ active }: { active: boolean }) {
       }
     }
     return "silent";
-  }, PRIORITY, active && !list && !tester && !sheet);
-  const hints: Hint[] = [["a", zone === "panel" ? "Change" : "Select"], ["x", "Options"], ["menu", "Menu"], ["b", "Back"]];
-  useHints(hints, PRIORITY, active && !list && !tester && !sheet);
+  }, PRIORITY, active && !list && !picker && !tester && !sheet);
+  const hints: Hint[] = [["a", zone === "panel" ? "Change" : zone === "strip" && onMore ? (expanded ? "Fewer" : "More") : "Select"], ["x", "Options"], ["menu", "Menu"], ["b", "Back"]];
+  useHints(hints, PRIORITY, active && !list && !picker && !tester && !sheet);
+
+  // The strip is one line: it scrolls so the focused chip shows whole (2.5.0; it wrapped onto a second line under the band).
+  useEffect(() => {
+    const box = stripBox.current;
+    const chip = box?.querySelector<HTMLElement>(`[data-chip="${CSS.escape(chipAt?.id ?? "")}"]`);
+    if (!box || !chip) return;
+    const margin = STRIP_MARGIN_REM * parseFloat(getComputedStyle(document.documentElement).fontSize || "16");
+    const left = stripScroll(box.scrollLeft, box.clientWidth, chip.offsetLeft, chip.offsetWidth, margin);
+    if (left !== box.scrollLeft) box.scrollTo({ left });
+  }, [chipAt?.id, strip.length]);
 
   const lit = pad ? activeControls(pad.buttons, pad.axes) : new Set<string>();
-  // 2.4.0: a callout beside every changed button, the focused one lit (as Steam Input draws them).
-  const labels = changesOf(def, profile).map((change) => ({ ...change, on: change.id === control }));
+  // 2.4.0: a callout beside every changed button, the focused one lit (as Steam Input draws them). 2.5.0: only real remaps
+  // (changesOf), on the side the control is on (Drawing.tsx), and no box of its own for the focused control.
+  const labels = changesOf(def, profile).map((change) => ({ ...change, on: change.id === control || (control === "dpad" && ["up", "down", "left", "right"].includes(change.id)) }));
   const hasMotion = def.parts.some((item) => item.id === "touchpad" || item.id.startsWith("trackpad")) || kind === "dualsense";
   const part = def.parts.find((item) => item.id === control || (control === "dpad" && item.id === "dpad"));
   const view = def.back && part?.view === "back" ? "back" : "front";
   const buttons = def.names.filter(([id]) => !["ls", "rs", "lt", "rt"].includes(id)).length + (def.analog ? 0 : def.names.filter(([id]) => id === "lt" || id === "rt").length);
   const summary = [t("{n} buttons", { n: buttons }), def.sticks.length ? t(def.sticks.length === 1 ? "1 stick" : "{n} sticks", { n: def.sticks.length }) : t("no sticks"),
     def.analog ? t("2 analog triggers") : t("digital triggers"), def.back ? t("back controls, so a Back view") : t("no back buttons, so no Back view")].join(" · ");
-  const callout = profile && !isCoreOwned(control) && control !== "dpad" && !def.noTuning
-    ? (control === "ls" || control === "rs" ? ({ stick: t("As a stick"), mouse: t("As the mouse"), dpad: t("As a D-pad"), none: t("Nothing") } as Record<string, string>)[profile.sticks[control]?.mode ?? "stick"]
-      : bindingLabel(profile.bindings[control] ?? defaultBinding(control))) : null;
   const stickTune = profile && (control === "ls" || control === "rs") ? { ...STICK_DEFAULT, ...profile.sticks[control] } : null;
   const triggerTune = profile && def.analog ? { lt: { ...TRIGGER_DEFAULT, ...profile.triggers.lt }, rt: { ...TRIGGER_DEFAULT, ...profile.triggers.rt } } : null;
 
-  return <motion.section className="core-ctl-page" aria-label={t("Core Control")} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+  return <motion.section className={`core-ctl-page${overGame ? " is-over-game" : ""}`} aria-label={t("Core Control")} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
     <OptionsSheet open={sheet && active} title={t("Options")} context={profile?.name} sections={[{ rows: sheetRows }]} onClose={() => setSheet(false)} />
-    <CoreStarfield />
+    {!overGame && <CoreStarfield />}
     {tester ? <ControlTester padKey={pad?.key} onLeave={() => setTester(false)} /> : <>
       <div className="core-ctl-top">
         <h1>{t("Core Control")}</h1>
@@ -362,9 +394,7 @@ export function ControlPage({ active }: { active: boolean }) {
           <span className={`core-ctl-chip${scope === "all" ? " is-on" : ""}${zone === "apply" && scope === "all" ? " is-focused" : ""}`}>{t("Every game")}</span>
         </>}
         <span className="core-ctl-spacer" />
-        {state && (driversReady(state)
-          ? <span className="core-ctl-pill">{state.hidden ? t("Real pad hidden while {game} runs", { game: state.gameName ?? t("the game") }) : t("Real pad hidden only while a game runs")}</span>
-          : <span className="core-ctl-pill is-amber">{t("Drivers not installed: run Core setup again")}</span>)}
+        {state && <HideChip state={state} />}
       </div>
       <div className="core-ctl-chips">
         {chips.map((item, n) => <span key={item.id} className={`core-ctl-chip${item.id === activeChip ? " is-on" : ""}${zone === "profiles" && chip === n ? " is-focused" : ""}`}>{item.label}</span>)}
@@ -375,10 +405,11 @@ export function ControlPage({ active }: { active: boolean }) {
         <div className="core-ctl-readout"><span className="core-ctl-pill is-small"><i className="core-ctl-dot-live" />{t("Read from the pad")} · {summary}</span></div>
         <div className="core-ctl-stage">
           <ControllerDrawing pad={def} view={view} lit={lit} focused={zone === "strip" || zone === "panel" ? control : null} width={640} height={380} labels={labels} />
-          {callout && <div className="core-ctl-callout"><div className="core-ctl-sec is-red">{nameOf(def, control)}</div><div>{callout}</div></div>}
         </div>
-        <div className="core-ctl-strip">
-          {strip.map(([id, label], n) => <span key={id} className={`core-ctl-chip${n === focus ? " is-on" : ""}${zone === "strip" && n === focus ? " is-focused" : ""}${isCoreOwned(id) ? " is-core" : ""}`}>{label}</span>)}
+        <div className="core-ctl-strip" ref={stripBox}>
+          {strip.map((chip, n) => <span key={chip.id} data-chip={chip.id}
+            className={`core-ctl-chip${n === focus && chip.id !== MORE ? " is-on" : ""}${zone === "strip" && n === focus ? " is-focused" : ""}${isCoreOwned(chip.id) ? " is-core" : ""}${chip.id === MORE ? " is-more" : ""}`}>
+            {t(chip.label)}{chip.id === MORE ? <span aria-hidden="true">{expanded ? " ‹" : " ›"}</span> : null}</span>)}
         </div>
         <div className={`core-ctl-band${stickTune ? " has-curve" : ""}${hasMotion ? " has-later" : ""}`}>
           {stickTune ? <><svg viewBox="0 0 160 120" className="core-ctl-curve" aria-hidden="true">
@@ -418,6 +449,11 @@ export function ControlPage({ active }: { active: boolean }) {
     <AnimatePresence>{list && <motion.div className="core-ctl-sheet" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <RemapList title={list.title} items={list.items} selected={list.selected} priority={PRIORITY + 5} onPick={list.pick} onClose={() => setList(null)} />
     </motion.div>}</AnimatePresence>
+    <AnimatePresence>{picker && active && <motion.div key="picker" className="core-ctl-picker-layer" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }}
+      transition={{ duration: .18 }}>
+      <BindingPicker control={picker.control} name={picker.name} current={picker.current} recent={recent} priority={PRIORITY + 5}
+        onPick={(value) => { picker.apply(value); setPicker(null); }} onClose={() => setPicker(null)} />
+    </motion.div>}</AnimatePresence>
   </motion.section>;
 }
 
@@ -453,4 +489,17 @@ function PadStrip({ pads, shown, focused, onPick }: { pads: ReturnType<typeof us
       </button>;
     })}
   </div>;
+}
+
+/** 2.5.0 (2.4.0 tour: "Real pad hidden" after HidHide had refused, and nothing said the game was suspended): what the chip
+ *  says comes from what Core Control really did. */
+function HideChip({ state }: { state: NonNullable<ReturnType<typeof useControl.getState>["state"]> }) {
+  const game = state.gameName ?? t("the game");
+  if (!driversReady(state)) return <span className="core-ctl-pill is-amber">{t("Drivers not installed: run Core setup again")}</span>;
+  if (state.showAll) return <span className="core-ctl-pill">{t("Your pads are shown to every program")}</span>;
+  if (state.game && state.hideFailed) return <span className="core-ctl-pill is-amber">{t("Couldn't hide your pad, so {game} sees it as it is", { game })}</span>;
+  if (state.game && state.hidden && state.suspended) return <span className="core-ctl-pill is-calm">{t("{game} is suspended · your pad stays hidden for it", { game })}</span>;
+  if (state.game && state.hidden) return <span className="core-ctl-pill">{t("Real pad hidden while {game} runs", { game })}</span>;
+  if (state.game && state.suspended) return <span className="core-ctl-pill is-calm">{t("{game} is suspended", { game })}</span>;
+  return <span className="core-ctl-pill">{t("Real pad hidden only while a game runs")}</span>;
 }

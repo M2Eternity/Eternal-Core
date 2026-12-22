@@ -19,6 +19,7 @@ import { PowerAsk } from "./resume/powerGuard"; // Core 2.2.0: a restart or powe
 import { RestoreSheet } from "./system/RestoreSheet"; // Core 2.4.0: blank settings next to a good copy ask to restore
 import { DownloadsCheckLayer } from "./downloads/layer"; // Core 2.4.0: the Downloads check
 import { useQuickResumePage } from "./resume/open"; // Core 2.4.0
+import { useFrozenGamePage } from "./control/overGame"; // Core 2.5.0: Core Control and Forge freeze the game page under them
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -41,6 +42,7 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
   const over = useCoreOverPage(); // Core 2.2.0
   const details = useStore((state) => !!state.detailsId);
   const owner: OverPageState = { details, forge: over.forge, control: over.control, covered, otherPage: achievements || media || activities };
+  useFrozenGamePage(details && (control || over.forge), over.forge ? "Forge" : "Core Control"); // Core 2.5.0
   // Buy opens over a game's page too, so it doesn't wait for the tab to be in front; only menus and overlays pause it.
   const buyActive = useStore((state) => !state.overlay && !state.gameMenu);
   return <>

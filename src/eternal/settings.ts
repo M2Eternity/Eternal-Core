@@ -197,6 +197,9 @@ export interface EternalSettings {
   /** Core 2.4.0: the Music tab's source (music/source.ts), moved out of the window's own storage, which a sign-out could
    *  clear (2.3.0 tour). null: not chosen yet (YouTube Music when it's signed in, else files). */
   musicSource?: "local" | "youtubeMusic" | null;
+  /** Core 2.5.0, Core Control: the last few bindings chosen, newest first, for the picker's Recent group (with the game they
+   *  were chosen for, when there was one). */
+  controlRecent?: { value: string; game?: string | null }[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -303,6 +306,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   bootSound: false,
   pipCorners: null,
   musicSource: null,
+  controlRecent: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {
