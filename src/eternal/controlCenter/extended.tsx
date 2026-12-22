@@ -16,6 +16,7 @@ import { openClubTab } from "../club/open";
 import { openControlPage } from "../control/open";
 import { usePressHold } from "../hold";
 import { openMedia } from "./media";
+import { openDiscordTab } from "../../discord"; // Core 2.3.0
 
 type Leave = (action?: () => void, restore?: boolean, showMain?: boolean) => void;
 type AnyWidget = WidgetId | string;
@@ -50,6 +51,7 @@ export function openWidgetFullPage(id: AnyWidget, leave: Leave): boolean {
   switch (id) {
     case "music": show({ view: "music" }); return true;
     case "jarvis": show({ view: "tonight" }); return true;
+    case "discord": leave(openDiscordTab, false, true); return true; // Core 2.3.0 (board T22Discord): hold Start, the Discord tab
     // Core 2.1.0 (§12.2): showMain, so from a game the page comes to the front instead of opening behind the game.
     case "club": leave(() => openClubTab(), false, true); return true;
     case "achievements": leave(openAchievementsPage, false, true); return true;

@@ -164,6 +164,10 @@ export interface EternalSettings {
   jarvisVoice?: boolean;
   /** Core 2.3.0: music fades out while Warp launches a game (motion/warpMusic.tsx); Y keeps it for one launch. */
   warpFadeMusic?: boolean;
+  /** Core 2.3.0: the Discord widget's pins in his order (controlCenter/discordPins.tsx): a friend or group chat (the
+   *  conversation's id), a server, a text or voice channel (with its server); each with the account it was pinned on.
+   *  Ids and names only. */
+  discordPins?: { kind: "friend" | "group" | "server" | "text" | "voice"; id: string; guild?: string; name: string; server?: string; avatar?: string; account?: string }[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -257,6 +261,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   shortcuts: null,
   jarvisVoice: true,
   warpFadeMusic: true,
+  discordPins: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

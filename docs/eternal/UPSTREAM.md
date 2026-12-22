@@ -770,3 +770,19 @@ Added in 2.3.0 (Jarvis, picture in picture and Warp music, build/2.3-media), eac
 - `src/views/MpvPlayback.tsx` (new hotspot): `seeThrough` is `streamSeeThrough(started, videoOut, pipHeld)` with
   `usePipHoldsStream` from src/eternal/streams/pipHome.ts (one import, two lines): while picture in picture holds
   Streaming's player behind Home, the page isn't see-through, so Home shows whole.
+Added in 2.3.0 (Control Center widgets: Quick settings, Discord, Jarvis, Achievements, Core Control, build/2.3-cc2), each
+marked `Core 2.3.0`:
+
+- `src/components/QuickSettingsControls.tsx`: `coreQuickControls("display" | "system", quick)` spread into the display and
+  performance lists in Core mode (Refresh rate, Variable refresh, Auto HDR, Power plan, Game Mode, Network, Controllers;
+  src/eternal/controlCenter/quickExtras.tsx). One import.
+- `src/components/ControlCenterWidgets.tsx`: `case "audio"` wraps `QuickSettingsWidget` in `<CoreQuickPage>` (Start shows
+  every tile, src/eternal/controlCenter/quickExtended.tsx); `DiscordPreview` draws `<CoreDiscordCard>` in place of
+  `DiscordFaces` in Core mode (pins of any kind, src/eternal/controlCenter/discordPins.tsx). Three imports.
+- `src/views/DiscordTab.tsx`: `<CoreDiscordPinOptions>` beside the popups (X › Pin to Control Center on a conversation, a
+  server or a channel row) and `takeCoreDiscordPlace()` in `openRequestedConversation` (a pinned server or channel opens
+  on its channels or its chat). One import.
+- `src-tauri/Cargo.toml`: the `windows` crate's `Win32_Media_KernelStreaming` feature (the Bluetooth panel's connect and
+  disconnect of headphones, src-tauri/src/eternal/bluetooth_devices.rs).
+- No new line in Aster's Bluetooth code: the panel uses Aster's own scan, pair, forget and PIN commands
+  (`devices_bluetooth_*`) and adds two of Core's (`bluetooth_devices`, `bluetooth_audio_connect`).
