@@ -22,3 +22,26 @@ export function downloadLines(notice: NoticeLike, gameName: (id: string) => stri
   if (notice.text === name && notice.media.detail) return { title: name, detail: notice.media.detail };
   return null;
 }
+
+// Core 2.5.0 (2.4.0 tour, "Download bar should slowly flash during installation portion after download has finished",
+// board T24Activities): every byte is down but the game isn't installed yet. The row's bar breathes (core-activities.css)
+// and its line says what it waits for: Steam's own words when a game is in the way ("Waiting for Persona 3 Reload to
+// close", from the installs side), otherwise "Installing".
+export type PhaseRow = {
+  kind: string;
+  state: string;
+  secondary?: string;
+  progress?: { done: number; total: number; unit: "bytes" | "items" | "percent" };
+};
+
+/** null while bytes still come (or nothing is known); otherwise the install phase and, when something holds it, the
+ *  words for what it waits for (the part before " · "). */
+export function installPhase(row: PhaseRow): { waiting: string | null } | null {
+  if (row.kind !== "install" || !row.progress) return null;
+  const { done, total, unit } = row.progress;
+  if (unit === "items" || total <= 0 || done < total) return null;
+  const waiting = /^Waiting for /.test(row.secondary ?? "") ? row.secondary!.split(" · ")[0] : null;
+  if (row.state === "paused") return waiting ? { waiting } : null;
+  if (!["running", "processing", "queued"].includes(row.state)) return null;
+  return { waiting };
+}

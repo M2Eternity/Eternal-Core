@@ -20,7 +20,7 @@ import { SOURCE_NAME, speedText, timeLeft } from "../../util";
 import { coreSteamRowPress } from "../devices/steamInstall";
 import { steamPhase, steamRowPress } from "../devices/steamPhase";
 import { agoText, collapseNotices, coreKeptNotice } from "../shell/notices";
-import { downloadLines } from "./downloadRules";
+import { downloadLines, installPhase } from "./downloadRules";
 import { dayKey, dayLabel, rowWhen, type ClockFormat } from "./timeRules";
 import { runCoreNotice } from "../storefront/afterBuy";
 import { openHealthPage } from "../system/health";
@@ -132,6 +132,9 @@ export function PinnedRow({ row, focused }: { row: ActivityRow; focused?: boolea
   const update = useStore((state) => !!(row.gameId && state.installs[row.gameId]?.update));
   const line = transferLine(row, update);
   const coreSteam = row.kind === "install" && !!row.gameId && !!steamPhase(row.gameId);
+  // 2.5.0 (T24Activities): every byte down, not installed yet: the bar breathes and the line says what it waits for.
+  const phase = installPhase(row);
+  const phaseLine = phase ? phase.waiting ?? t("Installing") : null;
   return <>
     <ActivityArt item={row} />
     <span className="activity-row-information">
@@ -144,10 +147,12 @@ export function PinnedRow({ row, focused }: { row: ActivityRow; focused?: boolea
       {row.download ? <span className="activity-row-heading activity-row-detail">
         <ActivityTitle title={row.download.title} still={!focused} />
         {!!row.download.speed && <span className="activity-speed">{speedText(row.download.speed)}</span>}
-      </span> : <span className="activity-row-detail">{line ?? <>{row.secondary ?? t(stateLabels[row.state])}{row.speed ? ` · ${speedText(row.speed)}` : ""}</>}</span>}
+      </span> : <span className="activity-row-detail">{phaseLine ?? line ?? <>{row.secondary ?? t(stateLabels[row.state])}{row.speed ? ` · ${speedText(row.speed)}` : ""}</>}</span>}
       {row.state === "queued" && !row.progress
         ? <span className="activity-no-progress" aria-hidden="true" />
-        : <AsterProgress label={row.title} value={row.progress?.done} total={row.progress?.total} />}
+        : <span className="core-activity-bar" data-installing={phase ? "" : undefined}>
+          <AsterProgress label={row.title} value={row.progress?.done} total={row.progress?.total} />
+        </span>}
     </span>
   </>;
 }
@@ -171,7 +176,9 @@ export function UpdateRow({ game, twoLine, focused }: { game: StoreUpdate; twoLi
   </>;
 }
 
-export function NoticeRow({ notice, count, fresh, twoLine, focused }: { notice: Notice; count: number; fresh: boolean; twoLine?: boolean; focused?: boolean }) {
+export function NoticeRow({ notice, count, fresh, twoLine, focused, now }: { notice: Notice; count: number; fresh: boolean; twoLine?: boolean; focused?: boolean;
+  /** 2.5.0: the notice dropping under the clock says "Now" instead of its time (NoticeDrop.tsx). */
+  now?: boolean }) {
   // 2.4.0 (T23Activities): a download notice names the game, with its cover, over one plain line.
   const download = downloadLines(notice, (id) => gameById(id)?.name);
   const game = download && notice.media?.gameId ? gameById(notice.media.gameId) : undefined;
@@ -189,7 +196,7 @@ export function NoticeRow({ notice, count, fresh, twoLine, focused }: { notice: 
       <ActivityTitle title={title} still={!focused} />
       <span className="activity-row-detail">{detail}{count > 1 ? ` · ${t("{n} times", { n: count })}` : ""}</span>
     </span>
-    <RowWhen at={notice.at} focused={focused} />
+    {now ? <span className="core-activity-when">{t("Now")}</span> : <RowWhen at={notice.at} focused={focused} />}
   </>;
   return <>
     {icon}

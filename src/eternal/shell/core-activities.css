@@ -213,3 +213,89 @@
 .core-volume-track > b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: #f4f4f1; transition: width 80ms cubic-bezier(.22, 1, .36, 1); }
 .core-volume-level { flex: none; min-width: 2ch; text-align: right; font-size: 1.0625rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .core-aster-mode .core-volume-window { display: none; }
+
+/* 2.5.0 (Vonn's 2.4.0 tour and his correction of 22 Dec, board T24Activities): the clock heads the box, the box drops from
+   it. The top bar's clock keeps its size and place; the box's edges sit round it (18 px above, 22 px to the right at 1080p,
+   placeUnderClock), notice-narrow (470 px), and its header is an exact copy of the clock in the same spot (DropClockHead),
+   so the bar's own clock simply hides under it: no fade, nothing moves, never shown twice. R3: the box's outline appears
+   round the clock and draws down from it; it rolls back up to the clock to close. */
+.core-activity-drop {
+  top: var(--core-drop-head-top, 1.125rem); left: var(--core-drop-left, auto); width: var(--core-drop-width, 29.375rem);
+  max-height: calc(100vh - var(--core-drop-head-top, 1.125rem) - var(--core-drop-bottom, 6.25rem));
+  border-radius: 1.5rem; background: rgb(24 27 31 / .97); -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: 0 1.875rem 5rem rgb(0 0 0 / .6), inset 0 0 0 1.5px rgb(244 244 241 / .14);
+  /* How much of the box shows at the first frame: the clock and the box's edge round it. */
+  --core-drop-headclip: calc(var(--core-clock-bottom, 4.75rem) - var(--core-drop-head-top, 1.125rem) + 1.125rem);
+}
+.core-activity-drop.is-opening { animation: core-drop-unroll .32s cubic-bezier(.2, .8, .2, 1) both; }
+.core-activity-drop.is-closing { animation: core-drop-rollup .3s cubic-bezier(.4, 0, .6, 1) forwards; pointer-events: none; }
+@keyframes core-drop-unroll {
+  from { clip-path: inset(0 0 calc(100% - var(--core-drop-headclip)) 0 round 1.5rem); }
+  to { clip-path: inset(0 0 0 0 round 1.5rem); }
+}
+@keyframes core-drop-rollup {
+  0% { clip-path: inset(0 0 0 0 round 1.5rem); opacity: 1; }
+  64% { clip-path: inset(0 0 calc(100% - var(--core-drop-headclip)) 0 round 1.5rem); opacity: 1; }
+  100% { clip-path: inset(0 0 calc(100% - var(--core-drop-headclip)) 0 round 1.5rem); opacity: 0; }
+}
+:root[data-core-clock-open]:not(.core-aster-mode) :is(.topbar, .cc-fullscreen) .topbar-clock { opacity: 0; transition: none; }
+.topbar .topbar-clock, .cc-fullscreen .topbar-clock { transition: none; }
+/* The header: the clock's copy exactly where the bar's clock is, then one small line, then the volume while it changes. */
+.core-drophead { position: relative; flex: none; display: flex; flex-direction: column; padding: 0 1.375rem; gap: 0; }
+.core-drophead-room { position: relative; height: calc(var(--core-clock-bottom, 4.75rem) - var(--core-drop-head-top, 1.125rem)); margin: 0 -1.375rem; }
+.core-drophead-clock {
+  position: absolute; left: calc(var(--core-clock-left, 0px) - var(--core-drop-left, 0px)); top: calc(var(--core-clock-top, 0px) - var(--core-drop-head-top, 0px));
+  width: var(--core-clock-width, auto); height: var(--core-clock-height, auto); pointer-events: none;
+}
+.core-drophead-clock > .topbar-clock { width: 100%; height: 100%; max-width: none; }
+.core-drophead-line {
+  display: flex; align-items: center; gap: .5rem; min-height: 2rem; margin-top: .375rem;
+  font-size: .9375rem; font-weight: 650; color: rgb(244 244 241 / .62); white-space: nowrap; overflow: hidden;
+}
+.core-drophead-line:empty { display: none; }
+.core-drophead-words { overflow: hidden; text-overflow: ellipsis; }
+.core-drophead-line .core-clockhead-canon { height: auto; padding: 0; background: none; border-radius: 0; gap: .375rem; font-size: inherit; color: #FF8A9C; }
+.core-drophead-line .core-clockhead-canon-icon .core-canon-flake { width: 1rem; height: 1rem; }
+.core-drophead-line .core-clockhead-canon-next { display: none; }
+.core-drophead-volume { display: flex; align-items: center; gap: .75rem; height: 1.75rem; margin-top: .25rem; color: #f4f4f1; font-size: .9375rem; }
+.core-drophead-volume .aster-icon { flex: none; width: 1.125rem; height: 1.125rem; }
+/* The rule under the header, which is also the download bar while anything downloads. */
+.core-activity-drop .core-drop-progress { position: relative; left: auto; right: auto; top: auto; flex: none; display: block; height: .1875rem; margin: .625rem 1.375rem 0; border-radius: 999px; background: rgb(244 244 241 / .1); }
+.core-activity-drop .core-drop-progress > b { border-radius: inherit; }
+/* Rows: gunmetal, 84 px, 56 px art, 14 px in from the box's edges; no section headings in the box (the page keeps them). */
+.core-activity-drop .core-drop-body { padding: .75rem .875rem .875rem; gap: .5rem; }
+.core-activity-drop .core-activity-list { gap: .5rem; }
+.core-activity-drop .activity-row-frame { padding-block: 0; }
+.core-activity-drop .core-activity-row { min-height: 5.25rem; padding: 0 1rem 0 .75rem; gap: .875rem; border-radius: 1rem; background: rgb(35 40 46 / .9); }
+.core-activity-drop .core-activity-row .activity-art { width: 3.5rem; height: 3.5rem; border-radius: .75rem; }
+.core-activity-drop .activity-title { font-size: 1.125rem; }
+.core-activity-drop :is(.activity-row-detail, .activity-speed) { font-size: .875rem; }
+.core-activity-drop .core-activity-row .batch-dialog-bar { left: 5.125rem; right: 1rem; bottom: .625rem; }
+.core-activity-drop .core-activity-more.is-one-line { padding: 0 .625rem; height: 1.75rem; }
+@media (prefers-reduced-motion: reduce) { .core-activity-drop.is-opening, .core-activity-drop.is-closing { animation: none; } }
+
+/* Notices (2.5.0): Core's own card, the box's width, its right edge on the box's, 12 px under the clock. */
+.core-notice-window { top: var(--core-drop-top, 7rem); left: auto; right: var(--core-drop-right, 4.5rem); width: var(--core-drop-width, 29.375rem); }
+.core-notice-drop { display: block; }
+.core-notice-card {
+  position: relative; display: flex; align-items: center; width: 100%; box-sizing: border-box; min-height: 5.25rem; padding: 0 1rem 0 .75rem; gap: .875rem;
+  border-radius: 1.25rem; background: rgb(35 40 46 / .97); box-shadow: 0 1.25rem 3.125rem rgb(0 0 0 / .5), inset 0 0 0 1px rgb(244 244 241 / .1); color: #f4f4f1;
+}
+.core-notice-card .activity-art { flex: none; width: 3.5rem; height: 3.5rem; border-radius: .75rem; overflow: hidden; background: #1b1b1e; display: grid; place-items: center; }
+.core-notice-card .activity-row-information { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .125rem; }
+.core-notice-card .activity-title { font-size: 1.125rem; font-weight: 650; }
+.core-notice-card .activity-row-detail { font-size: .875rem; color: rgb(244 244 241 / .64); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-notice-card .core-activity-when { align-self: flex-start; margin-top: 1rem; font-size: .9375rem; }
+/* The volume pill: hung from the same right edge, under the clock. */
+.core-volume-window { top: var(--core-drop-top, 7rem); left: auto; right: var(--core-drop-right, 4.5rem); }
+
+/* A finished download installing (2.5.0, T24Activities): the full bar breathes, 1 to .45 and back over 2 s; steady with
+   reduced motion, and resting while a game or video holds the animations. */
+@keyframes core-install-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+.core-activity-bar { display: contents; }
+.core-activity-bar[data-installing] > .batch-dialog-bar,
+:is(.core-clock-progress, .core-drop-progress)[data-installing] > b { animation: core-install-breathe 2s ease-in-out infinite; }
+:root.core-anim-hold :is(.core-activity-bar[data-installing] > .batch-dialog-bar, :is(.core-clock-progress, .core-drop-progress)[data-installing] > b) { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .core-activity-bar[data-installing] > .batch-dialog-bar, :is(.core-clock-progress, .core-drop-progress)[data-installing] > b { animation: none; }
+}
