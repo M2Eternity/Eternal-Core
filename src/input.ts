@@ -755,9 +755,12 @@ export function useRightStickFlick(handler: Flick, priority: number, active: boo
   }, [priority, active]);
 }
 type StickScroll = (value: number, seconds: number) => void;
+/** Core 2.4.0: below this the right stick doesn't scroll a page (the helper's own dead zone, STICK_SCROLL_DEAD_ZONE). */
+const STICK_SCROLL_REST = .15;
 const scrollTargets = new Set<{ priority: number; ref: { current: StickScroll } }>();
-/** The right stick's up and down only, as a scroll speed (-1..1, eased) and the frame's seconds: for a page whose left stick
- *  and D-pad move the focus (causes-shell §12). */
+/** The right stick's up and down only, as its tilt (-1..1, + is down; Core 2.4.0: not eased, see
+ *  src/eternal/controls/useStickScroll.ts) and the frame's seconds: for a page whose left stick and D-pad move the focus
+ *  (causes-shell §12). */
 export function useRightStickScroll(handler: StickScroll, priority: number, active: boolean) {
   const suspended = useSurfaceSuspended();
   active = active && !suspended;
@@ -788,11 +791,13 @@ function coreStick(t: number, tilt: { x: number; y: number }, listening: boolean
     if (side) { markActivity(); flick.ref.current(side); }
   }
   const scroll = listening && !flick ? frontTarget(scrollTargets) : undefined;
-  if (scroll && Math.abs(tilt.y) > .2 && Math.abs(tilt.y) > Math.abs(tilt.x)) {
-    const seconds = Math.min(.04, Math.max(0, t - lastStickScroll) / 1000);
+  // Core 2.4.0: the tilt itself goes to the screen; the shared scroll helper (src/eternal/controls/useStickScroll.ts) owns
+  // the dead zone and the speed curve.
+  if (scroll && Math.abs(tilt.y) > STICK_SCROLL_REST && Math.abs(tilt.y) > Math.abs(tilt.x)) {
+    const seconds = Math.min(.05, Math.max(0, t - lastStickScroll) / 1000);
     lastStickScroll = t;
     lastInput = Date.now();
-    scroll.ref.current(Math.sign(tilt.y) * ((Math.min(1, Math.abs(tilt.y)) - .2) / .8) ** 1.4, seconds);
+    scroll.ref.current(Math.max(-1, Math.min(1, tilt.y)), seconds);
     return true;
   }
   lastStickScroll = t;
