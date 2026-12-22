@@ -87,6 +87,12 @@ menus (`uiRemap.ts` and the pure `menuMap.ts`, through `setCoreRemap`/`setCoreSt
 Controllers › Profiles work in Core's menus). The drawings are one file per controller in `src/eternal/control/pads/`;
 DualSense and Xbox Series are drawn to their real size from measurements (`geometry.ts`), and a traced outline drops in
 as `body` and "path" parts in the same 640 × 360 box.
+
+Since 2.4.0: which controller is which is one list, `src/eternal/pads/kinds.json`, read by Rust (`src-tauri/src/eternal/pads.rs`,
+behind Core Control's `kind_of`, the Steam Controller's ids and the `[core:pads]` connect lines) and by the front end
+(`src/eternal/pads/identify.ts`, behind Settings › Controllers, the menus' remaps and the shortcuts). SDL is libsdl-org's
+3.4.16 release (pinned in `src-tauri/external-binaries.json`, checked by build-check.yml); it reads the Steam Controller
+itself and Xbox pads through GameInput. The DolphinBar's Wii Remotes: one reader thread per answering slot (`wiimote.rs`).
 ## Store prices and Exclusives (2.1.0)
 
 Prices: `src-tauri/src/eternal/itad.rs` (IsThereAnyDeal, the default, with its key; Steam keys by its DRM field),

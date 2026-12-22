@@ -110,6 +110,7 @@ pub mod shortcuts; // Core 2.3.0: View + a button over a game (the controls map'
 pub mod steam_remote; // Core 2.3.0: Steam downloads through Steam's Remote Downloads (Scarlett's way)
 pub mod steam_web_read; // Core 2.3.0: two fixed Steam web pages read with Core's Steam sign-in
 pub mod steam_types; // Core 2.3.0: Steam's own type per app (Game, Tool, Application) so tools stay out of Quick Resume
+pub mod pads; // Core 2.4.0: which controller is this (one list, src/eternal/pads/kinds.json), Steam stand-in dedupe, [core:pads] lines
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -140,7 +141,7 @@ async fn hltb_lookup(app: AppHandle, name: String, app_id: Option<u32>) -> Resul
 #[tauri::command]
 async fn steam_controller_state() -> steam_controller::ControllerState {
     tauri::async_runtime::spawn_blocking(steam_controller::state).await
-        .unwrap_or(steam_controller::ControllerState { present: false, steam_running: false })
+        .unwrap_or(steam_controller::ControllerState { present: false, steam_running: false, sdl: false })
 }
 
 #[tauri::command]
@@ -408,7 +409,7 @@ async fn club_site(app: AppHandle, name: Option<String>, force: Option<bool>) ->
 fn wiimote_enable(app: AppHandle, enabled: bool) { wiimote::set_enabled(&app, enabled); }
 
 #[tauri::command]
-fn wiimote_status() -> wiimote::Status { wiimote::status() }
+fn wiimote_status() -> wiimote::State { wiimote::state() } // Core 2.4.0: with one entry per remote on the DolphinBar
 
 #[tauri::command]
 async fn steam_tools_state() -> Result<steam_tools::SteamState, String> {

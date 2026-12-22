@@ -284,3 +284,25 @@ How to keep this list:
 - **Fix (Core 2.2.0):** a latch over every pad and source: once the two are seen together, no View or Menu single counts
   until every pad has let go of both for 250 ms; a pair that starts while the latch holds is part of the chord.
 - **Where:** src/input.ts, `chordLatch` beside `menuPairs`.
+## 22. Xbox Share does nothing on a cable or Microsoft's adapter
+- **What:** `src-tauri/src/guide.rs` reads Share as SDL's MISC1. With SDL's default backends an Xbox Series pad on USB or
+  the Xbox Wireless Adapter is read through Windows.Gaming.Input, whose SDL mapping has no `misc1`, so Share never goes
+  down; only Bluetooth (HIDAPI) reports it.
+- **Fix (Core 2.4.0):** `SDL_JOYSTICK_GAMEINPUT=1` before `SDL_Init` (the GameInput backend is in the shipped DLL, off by
+  default on desktop; it maps Share to `misc1`), and the installer adds Microsoft's GameInput redistributable where Windows
+  lacks it. A GameInput pad's path has no `XInput#n`, so its XInput slot (power off, battery) is taken from the first
+  connected slot no other pad holds.
+- **Where:** src-tauri/src/guide.rs (hints), src-tauri/setup/Setup.cs (Drivers).
+## 23. A Mayflash DolphinBar shows four controllers and only one remote is ever read
+- **What:** in mode 4 the bar always exposes four HID devices (057E:0306), one per slot, remote or not, and
+  `src-tauri/src/devices.rs` lists each as a connected controller.
+- **Fix (Core 2.4.0):** Wii Remotes are left out of that list and come from a reader that asks each slot for a status
+  report (an empty slot never answers), lists one row per remote that answers, and drops a silent one within 5 s.
+- **Where:** src-tauri/src/devices.rs, src-tauri/src/eternal/wiimote.rs (Core's own reader).
+## 24. SDL 3.2.26 can't see the 2026 Steam Controller
+- **What:** the bundled SDL3.dll is 3.2.26; SDL's driver for the 2026 Steam Controller (`SDL_hidapi_steam_triton.c`)
+  arrived in 3.4.0 and its Bluetooth and newer reports in 3.4.10.
+- **Fix (Core 2.4.0):** ship libsdl-org's 3.4.16 release build (ABI-compatible; `SDL_GamepadType` only gains GAMECUBE at
+  the end, the button count stays 26) with `SDL_JOYSTICK_HIDAPI_STEAM=1`. Its "…" button arrives as MISC1, so it must be
+  kept apart from the capture button; Steam's stand-in pad (28DE:11FF) beside it is the same hands twice.
+- **Where:** src-tauri/resources/SDL3.dll, src-tauri/src/guide.rs, src-tauri/src/setup_pad.rs (the DLL's hash).

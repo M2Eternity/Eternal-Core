@@ -317,7 +317,9 @@ pub fn effective_mode(game: &GameRef) -> GameMode {
         None => {
             let appid = steam_game.then(|| game.source_id.parse::<u32>().ok()).flatten();
             if appid.and_then(steam::known) == Some(true) { ("steam".into(), Some("It uses Steam Input's own actions".into())) }
-            else if steam_game && crate::eternal::steam_controller::state().present { ("steam".into(), Some("Steam Controller in use, until 2.1.0".into())) }
+            // Core 2.4.0: the leftover "until 2.1.0" rule that sent every Steam game to Steam Input while a Valve receiver was
+            // plugged in is gone. Core Control is the default for Steam games too (his 20 Dec rule); Steam Input is a fallback
+            // only for games that use Steam Input's own actions (above) or that he sets to it.
             else if game.emulation_platform.as_deref().is_some_and(|platform| platform.to_ascii_lowercase().contains("wii") && !platform.to_ascii_lowercase().contains("wiiu"))
                 && eternal_setting("wiimote").and_then(|value| value.as_bool()).unwrap_or(true) {
                 ("direct".into(), Some("Dolphin takes the Wii Remote itself".into()))
@@ -386,8 +388,10 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
     true
 }
 
-/// Pads Core Control maps: not the Wii Remote (Core's own reader and Dolphin own it) and not Steam's.
-fn usable(kind: &str, vendor: u16) -> bool { kind != "wiimote" && vendor != 0x28de }
+/// Pads Core Control maps: not the Wii Remote (Core's own reader and Dolphin own it). Core 2.4.0: the Steam Controller is
+/// mapped like any other pad now that SDL reads it; Steam's stand-in pad never reaches this list (guide.rs leaves it closed
+/// and virtual pads are left out of the samples).
+fn usable(kind: &str, _vendor: u16) -> bool { kind != "wiimote" }
 
 fn ensure_driver(runtime: &mut Runtime, now: Instant) {
     if runtime.driver.is_none() && runtime.retry_after.is_none_or(|at| now >= at) {

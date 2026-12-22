@@ -34,23 +34,14 @@ pub fn xbox_bit(name: &str) -> Option<u16> {
 /// The kinds of controller a default profile is kept for (spec: "one default per kind of controller").
 pub const KINDS: [&str; 10] = ["dualsense", "xbox", "steam", "steam2026", "pro3", "arcade", "n64", "gamecube", "wiimote", "generic"];
 
-/// The kind of a pad, from its USB ids and the name SDL reports.
+/// The kind of a pad, from its USB ids and the name SDL reports. Core 2.4.0: from the one shared list
+/// (src/eternal/pads/kinds.json through eternal::pads), so every screen names a pad the same way. Steam's stand-in pad
+/// has no profile of its own: it counts as a plain controller here.
 pub fn kind_of(vendor: u16, product: u16, name: &str) -> &'static str {
-    let name = name.to_ascii_lowercase();
-    if vendor == 0x054c && matches!(product, 0x0ce6 | 0x0df2 | 0x0e5f) { return "dualsense"; }
-    if vendor == 0x28de && matches!(product, 0x1302..=0x1305) { return "steam2026"; }
-    if vendor == 0x28de && matches!(product, 0x1102 | 0x1142 | 0x1106) { return "steam"; }
-    if vendor == 0x057e && matches!(product, 0x0306 | 0x0330) { return "wiimote"; }
-    if vendor == 0x2dc8 || name.contains("8bitdo") {
-        if name.contains("n64") || name.contains(" 64") { return "n64"; }
-        if name.contains("gamecube") || name.contains("ngc") { return "gamecube"; }
-        if name.contains("arcade") || name.contains("leverless") || name.contains("stick") { return "arcade"; }
-        if name.contains("pro 3") || name.contains("pro3") { return "pro3"; }
-        return "generic";
+    match crate::eternal::pads::identify(vendor, product, name).kind {
+        "steam-virtual" => "generic",
+        kind => kind,
     }
-    if vendor == 0x045e || name.contains("xbox") { return "xbox"; }
-    if name.contains("dualsense") { return "dualsense"; }
-    "generic"
 }
 
 #[allow(dead_code)]
@@ -296,6 +287,8 @@ mod tests {
         assert_eq!(kind_of(0x2dc8, 0x0003, "8BitDo Arcade Controller"), "arcade");
         assert_eq!(kind_of(0x2dc8, 0x0004, "8BitDo Pro 3"), "pro3");
         assert_eq!(kind_of(0x1234, 0x5678, "Some pad"), "generic");
+        assert_eq!(kind_of(0x28de, 0x1304, "Steam Controller"), "steam2026");
+        assert_eq!(kind_of(0x28de, 0x11ff, "Steam Virtual Gamepad"), "generic");
     }
 
     #[test]

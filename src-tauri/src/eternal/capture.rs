@@ -103,6 +103,9 @@ fn edge(app: &AppHandle, down: bool, xbox: bool) {
     let mut button = BUTTON.lock().unwrap_or_else(|e| e.into_inner());
     if button.down == down { return; }
     button.down = down;
+    // Core 2.4.0 (the 2.3.0 tour: Share "doesn't work" and the log had no capture lines at all): every press is logged, so
+    // the log proves whether the button reached Core (an Xbox pad's Share arrives through GameInput now, guide.rs).
+    if down { crate::log::info(&format!("capture: button down xbox={xbox} enabled={}", config(|c| c.enabled))); }
     if !config(|c| c.enabled) { return; }
     // 2.1.0: while a clip is being saved (and a moment after), a press does nothing at all: no new clip, no screenshot.
     if down && busy_saving() {

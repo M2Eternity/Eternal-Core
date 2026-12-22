@@ -7,6 +7,7 @@ import { t } from "../../i18n";
 import { sound } from "../../sound";
 import { isSwipe } from "../controls/map";
 import type { SheetRow } from "../controls/OptionsSheet";
+import { noticeRows } from "./noticeRows";
 import { pressSteamRow, steamRowAction, updateNotice, type Entry, type useActivityModel } from "./model";
 
 type Model = ReturnType<typeof useActivityModel>;
@@ -17,6 +18,7 @@ export const SLIDE_MS = 200;
 export function activitySheetRows(model: Model, selected: Entry | undefined, clearAll: () => void, clearCount: number): SheetRow[] {
   const rows: SheetRow[] = [];
   if (selected?.kind === "notice" && !updateNotice(selected.notice)) rows.push({ id: "clear", label: t("Clear"), detail: t("This notice"), run: () => model.clearEntry(selected) });
+  if (selected?.kind === "notice") rows.push(...noticeRows(selected.notice)); // Core 2.4.0: a notice's own rows (noticeRows.ts)
   if (clearCount) rows.push({ id: "clear-all", label: t("Clear all"), detail: clearCount === 1 ? t("1 notice") : t("{n} notices", { n: clearCount }), run: clearAll });
   if (selected?.kind === "update" && selected.game.actionable) rows.push({ id: "update", label: t("Update"), detail: selected.game.title, run: () => model.updateEntry(selected) });
   if (selected?.kind === "activity" && steamRowAction(selected.row) === "start") {

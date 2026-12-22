@@ -262,7 +262,7 @@ mod probe {
     }
 
     pub(crate) fn xinput_slot(driver: u8, path: &[u8]) -> Option<u32> {
-        // SDL 3.2.26 assigns both at enumeration. Its public player index can be remapped.
+        // SDL (3.2.26, still in 3.4.16) assigns both at enumeration. Its public player index can be remapped.
         match (driver, path.strip_prefix(b"XInput#")?) {
             (b'x', [slot @ b'0'..=b'3']) => Some(u32::from(slot - b'0')),
             _ => None,
@@ -282,7 +282,7 @@ mod probe {
     }
 
     // The Ultimate 2C receiver advertises a wired XInput connection even on battery.
-    // SDL 3.2.26 maps WIRED to charging and the XInput tier to a synthetic percentage.
+    // SDL (3.2.26 and 3.4.16) maps WIRED to charging and the XInput tier to a synthetic percentage.
     // Discard both before merging, including the first notice before Windows replies.
     fn reliable_sdl(hardware: Option<Hardware>, report: Option<PadBattery>) -> Option<PadBattery> {
         if hardware == Some(ULTIMATE_2C_XINPUT)

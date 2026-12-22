@@ -630,7 +630,7 @@ mod native {
     const SDL_GAMEPAD_BUTTON_BACK: c_int = 4;
     const SDL_GAMEPAD_BUTTON_GUIDE: c_int = 5;
     const SDL_GAMEPAD_BUTTON_START: c_int = 6;
-    // SDL 3.2.26, from SOUTH through MISC6.
+    // SDL 3.4.16 (Core 2.4.0; 3.2.26 before), from SOUTH through MISC6: still 26.
     const SDL_GAMEPAD_BUTTON_COUNT: c_int = 26;
 
     #[repr(C)]
@@ -657,6 +657,8 @@ mod native {
     }
 
     struct LivePad {
+        /// Core 2.4.0: the `[core:pads]` line written when this pad goes.
+        gone_line: String,
         handle: *mut c_void,
         guide_down: bool,
         identity: PadIdentity,
@@ -725,6 +727,16 @@ mod native {
         let capabilities = std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(u32, u32, *mut [u8; 20]) -> u32>(address);
         let mut data = [0u8; 20];
         capabilities(slot, 0, &mut data) == 0 && u16::from_le_bytes([data[2], data[3]]) & 0x0002 != 0
+    }
+
+    /// Core 2.4.0: an XInput slot with a pad in it (GameInput pads carry no slot of their own; see the open below).
+    unsafe fn xinput_connected(slot: u32) -> bool {
+        let library = xinput_library();
+        if library.is_null() { return false; }
+        let Some(address) = GetProcAddress(library, c"XInputGetCapabilities".as_ptr().cast()) else { return false };
+        let capabilities = std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(u32, u32, *mut [u8; 20]) -> u32>(address);
+        let mut data = [0u8; 20];
+        capabilities(slot, 0, &mut data) == 0
     }
 
     /// Turns a wireless Xbox pad off: `XInputPowerOffController`, export 103 of xinput1_4.dll.
@@ -848,6 +860,17 @@ mod native {
             // Core 1.4.0: Wii Remotes have one owner, Core's own reader (src/eternal/wiimote.rs). SDL's Wii driver
             // opened the same remote and changed its report mode, which gave double and missed presses.
             hint(c"SDL_JOYSTICK_HIDAPI_WII".as_ptr().cast(), c"0".as_ptr().cast());
+            // Core 2.4.0 (SDL 3.4.16): SDL's own Steam Controller drivers, for the 2026 controller (wired, Bluetooth and its
+            // puck) and the original, with Steam open or closed. Core no longer needs Steam Input for it.
+            hint(c"SDL_JOYSTICK_HIDAPI_STEAM".as_ptr().cast(), c"1".as_ptr().cast());
+            // Core 2.4.0: Xbox pads on a cable or Microsoft's adapter through GameInput, the only Windows path that reports
+            // their Share button (Windows.Gaming.Input has none). Needs gameinput.dll: Core's setup adds Microsoft's
+            // GameInput if Windows lacks it, and without it SDL falls back to the old path by itself.
+            hint(c"SDL_JOYSTICK_GAMEINPUT".as_ptr().cast(), c"1".as_ptr().cast());
+            if let Some(version) = symbol!("SDL_GetVersion", unsafe extern "C" fn() -> c_int, optional) {
+                let v = version();
+                crate::log::info(&format!("[core:pads] SDL {}.{}.{} (Steam Controller and GameInput on)", v / 1_000_000, v / 1000 % 1000, v % 1000));
+            }
             if !init(SDL_INIT_GAMEPAD) {
                 crate::log::warn("SDL gamepad initialization failed");
                 return;
@@ -911,9 +934,13 @@ mod native {
                     let mut physical_playstation = false;
                     if !found.is_null() {
                         let ids = std::slice::from_raw_parts(found, count.max(0) as usize);
+                        // Core 2.4.0: Steam's stand-in pad beside a real Steam Controller is the same hands twice: left closed.
+                        let listed: Vec<(u32, u16, u16, String)> = ids.iter().map(|id| (*id, pad_vendor.map_or(0, |read| read(*id)),
+                            pad_product.map_or(0, |read| read(*id)), pad_name(joystick_name, *id).unwrap_or_default())).collect();
+                        let stand_ins = crate::eternal::pads::stand_ins_to_skip(&listed.iter().map(|(id, v, p, n)| (*id, *v, *p, n.as_str())).collect::<Vec<_>>());
                         let previous_count = pads.len();
                         pads.retain(|id, pad| {
-                            if ids.contains(id) { true } else { close(pad.handle); false }
+                            if ids.contains(id) && !stand_ins.contains(id) { true } else { crate::log::info(&pad.gone_line); close(pad.handle); false }
                         });
                         topology_changed = previous_count != pads.len();
                         for id in ids {
@@ -921,7 +948,7 @@ mod native {
                             let mapped = mapped_type(*id);
                             physical_playstation |= matches!(actual, 4..=6);
                             kind = kind.max(super::sdl_pad_kind(actual, mapped));
-                            if pads.contains_key(id) { continue }
+                            if pads.contains_key(id) || stand_ins.contains(id) { continue }
                             // Core 1.4.0: a Wii Remote is read by Core's own reader only (src/eternal/wiimote.rs).
                             if pad_vendor.is_some_and(|read| read(*id) == 0x057e) && pad_product.is_some_and(|read| matches!(read(*id), 0x0306 | 0x0330)) { continue }
                             let handle = open(*id);
@@ -931,6 +958,7 @@ mod native {
                             let vendor = pad_vendor.map_or(0, |read| read(*id));
                             let product = pad_product.map_or(0, |read| read(*id));
                             let virtual_device = joystick_virtual.is_some_and(|read| read(*id));
+                            let label = name.clone().or_else(|| sdl_name.clone()).unwrap_or_default();
                             let identity = PadIdentity::new(*id, name, vendor, product, actual, mapped, virtual_device);
                             let xinput_slot = pad_guid.zip(pad_path).and_then(|(guid, path)| {
                                 let driver = guid(*id).data[14];
@@ -939,7 +967,17 @@ mod native {
                                 xinput_slot(driver, CStr::from_ptr(path).to_bytes())
                             });
                             let guid = pad_guid.map(|read| read(*id).data);
-                            pads.insert(*id, LivePad { handle, guide_down: false, identity, xinput_slot, edges: PadEdges::default(), guid, sdl_name, youtube_back_held: 0, light: 0 });
+                            // Core 2.4.0: a pad read through GameInput has no XInput slot in its path. The slot still matters
+                            // (turning a wireless Xbox pad off, its battery, emulators that address XInput), so it takes the
+                            // first connected slot no other pad holds.
+                            let driver = guid.map_or(b'?', |guid| guid[14]);
+                            let xinput_slot = xinput_slot.or_else(|| (driver == b'g' && identity.xbox()).then(|| (0..4u32)
+                                .find(|slot| xinput_connected(*slot) && !pads.values().any(|other| other.xinput_slot == Some(*slot)))).flatten());
+                            let via = crate::eternal::pads::driver_name(driver);
+                            crate::log::info(&format!("{}{}", crate::eternal::pads::change_line(true, &label, vendor, product, via),
+                                xinput_slot.map(|slot| format!(" xinput={slot}")).unwrap_or_default()));
+                            let gone_line = crate::eternal::pads::change_line(false, &label, vendor, product, via);
+                            pads.insert(*id, LivePad { gone_line, handle, guide_down: false, identity, xinput_slot, edges: PadEdges::default(), guid, sdl_name, youtube_back_held: 0, light: 0 });
                             topology_changed = true;
                         }
                         if topology_changed {
@@ -1254,10 +1292,10 @@ mod native {
                 let points = volume_hold.sample(now, trigger);
                 if points != 0 { crate::volume_watch::nudge(points); }
                 // Core 1.4.0: the capture button, over games too (eternal/capture.rs). Create on a PlayStation pad (its
-                // MISC1 is the mic mute), Share or Capture (MISC1) on the others. Core 2.4.0: never on a Valve pad, whose
-                // MISC1 is the Steam Controller's "..." (quick access) button: Core reads that as Activities (src/input.ts).
+                // MISC1 is the mic mute), Share or Capture (MISC1) on the others.
+                // Core 2.4.0: not on a Steam Controller, whose MISC1 is its "…" button (sent as a button of its own below).
                 crate::eternal::capture::pad(&app, pads.values().any(|pad| if pad.identity.playstation() { pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK) }
-                    else { !super::valve_pad(&pad.identity) && pressed(pad.handle, 15) }), pads.values().any(|pad| pad.identity.xbox() && pressed(pad.handle, 15)));
+                    else { !super::valve_pad(&pad.identity) && !pad.identity.steam_controller() && pressed(pad.handle, 15) }), pads.values().any(|pad| pad.identity.xbox() && pressed(pad.handle, 15)));
                 // Core 1.4.0: View + Menu (touchpad + Options on a PlayStation pad) brings picture in picture back (eternal/pip.rs).
                 // Core 2.1.0: and while its big view is up over a game, every pad's buttons drive it.
                 crate::eternal::pip::pad(&app, pads.values().any(|pad| pressed(pad.handle, SDL_GAMEPAD_BUTTON_START)
@@ -1280,6 +1318,8 @@ mod native {
                     for button in 0..SDL_GAMEPAD_BUTTON_COUNT {
                         buttons |= u32::from(pressed(pad.handle, button)) << button;
                     }
+                    // Core 2.4.0: a Steam Controller's "…" button arrives as bit 26 (eternal::pads::QUICK_ACCESS_BIT), not MISC1.
+                    let buttons = crate::eternal::pads::report_buttons(pad.identity.steam_controller(), buttons);
                     let axes = std::array::from_fn(|index| axis(pad.handle, index as c_int));
                     // A PlayStation pad in enhanced Bluetooth mode can be absent in WebView2.
                     // SDL already reads it here. It keeps ownership of the Home gesture below.
