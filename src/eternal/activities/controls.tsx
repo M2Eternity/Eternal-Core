@@ -10,6 +10,7 @@ import type { SheetRow } from "../controls/OptionsSheet";
 import { noticeRows } from "./noticeRows";
 import { pressSteamRow, steamRowAction, updateNotice, type Entry, type useActivityModel } from "./model";
 import { coreSteamCheckWhy } from "../devices/steamInstall";
+import { steamPhase } from "../devices/steamPhase";
 
 type Model = ReturnType<typeof useActivityModel>;
 /** How long a cleared notice slides out before it goes. */
@@ -24,6 +25,14 @@ export function activitySheetRows(model: Model, selected: Entry | undefined, cle
   if (selected?.kind === "update" && selected.game.actionable) rows.push({ id: "update", label: t("Update"), detail: selected.game.title, run: () => model.updateEntry(selected) });
   if (selected?.kind === "activity" && steamRowAction(selected.row) === "start") {
     rows.push({ id: "start", label: t("Start now"), detail: selected.row.title, run: () => { sound.success(); pressSteamRow(selected.row); } });
+  }
+  // 2.5.0: a suspended game holds the install (or the start): his press closes it, and Steam goes on.
+  if (selected?.kind === "activity" && steamRowAction(selected.row) === "clear" && selected.row.gameId) {
+    const step = steamPhase(selected.row.gameId);
+    const game = step?.detail || t("the game");
+    const row = selected.row;
+    rows.push({ id: "close-game", label: step?.phase === "held" ? t("Close {game} and finish installing", { game }) : t("Close {game} and start", { game }),
+      detail: row.title, run: () => { sound.success(); pressSteamRow(row); } });
   }
   // 2.4.0 (plan item 1): every step from this PC to Steam for a Steam download.
   if (selected?.kind === "activity" && selected.row.kind === "install" && selected.row.gameId?.startsWith("steam:")) {

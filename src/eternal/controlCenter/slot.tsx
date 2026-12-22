@@ -42,6 +42,8 @@ import type { OverlayChoice } from "../perf/overlayRules";
 import "./widgets21.css";
 import "./widgets22.css";
 import "./widgets23.css";
+import { useIsLeaving } from "../resume/quietClose"; // 2.5.0
+import "../resume/leaving.css";
 
 type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
 export type SlotEntry = { game: Game; suspended: SuspendedGame | null };
@@ -143,6 +145,7 @@ function QuickResumeFace({ active, priority, leave }: { active: boolean; priorit
   const anchor = useRef<HTMLSpanElement>(null);
   const options = useWidgetOptions("activity", active && !!entry, priority + 2);
   const never = useNeverSuspend(entry?.game.id ?? "");
+  const leaving = useIsLeaving(entry?.game.id); // 2.5.0: Close fully on a suspended game: the card dims and slides out
   // The art fades only when the page turns, never when the Control Center opens (no flash on mount).
   const [firstId] = useState(() => entry?.game.id ?? null);
   useWidgetPager("activity", active && list.length > 1, (direction) => turnSlot(list, direction));
@@ -170,10 +173,10 @@ function QuickResumeFace({ active, priority, leave }: { active: boolean; priorit
   const { game, suspended } = entry;
   return <>
     <span ref={anchor} hidden />
-    <span className="core-slot" aria-hidden="true">
+    <span className={`core-slot${leaving ? " core-is-leaving" : ""}`} aria-hidden="true">
       <span key={game.id} className={`core-slot-art${game.id === firstId ? "" : " is-fading"}`}>{art(game).length > 0 && <Img srcs={art(game)} />}</span>
     </span>
-    <div className="core-slot-copy is-23">
+    <div className={`core-slot-copy is-23${leaving ? " core-is-leaving" : ""}`}>
       <div className="core-slot-name">{game.name}</div>
       <div className="core-slot-line">
         {game.playtimeMinutes > 0 && <span>{playtime(game.playtimeMinutes)}</span>}

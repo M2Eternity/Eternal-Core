@@ -964,3 +964,17 @@ Added in 2.4.x (Steam Controller double press, fix/2.4-doublepress), each marked
 - `src/input.ts`: `CoreSteamKeys.drop` now answers `"act" | "drop" | "wait"`, gets the action and an `act` callback, and is
   asked for repeats too; the rest of `onKey` moved into `actOnKey(e, action, typing)` so a held-back key can act later;
   `keyUp` from the keyup listener.
+
+Added in 2.5.0 (installs, suspended labels, Quick Resume close, download logs; build/2.5-installs), each marked `Core 2.5.0`:
+
+- `src-tauri/src/library/steam.rs`: `Manifest::transfer_phase`'s "update started" guess returns `None` for a record that
+  says fully installed (bit 4, no bit 2), and "pending" (not "installing") when every byte is down without Steam's own
+  staging or committing bit. One test, `installing_only_when_steam_says_so`.
+- `src-tauri/src/steam_install.rs`: `follow` ends with "done" when Core's remote watcher saw Steam finish
+  (`eternal::steam_remote::done`), and `pub(crate) fn following(appid)` above `detach`.
+- `src-tauri/src/log.rs`: `write` passes every line through `eternal::steam_remote::hide_steam_ids` (no Steam account
+  number in aster.log).
+- `src/util.ts`: `steamPhaseLabel(p.id, p)` and `steamHoldLabel(p.id, p)` get the row's bytes.
+- `src/components/Cover.tsx`: `coreSuspendBadge` and `<SuspendedBadge />` (eternal/game/suspendedBadge.tsx) before the
+  Playing badge.
+- `src/views/Library.tsx`: `useSuspendedIds()` and `coreSuspended` on each tile (Library and Emulation).

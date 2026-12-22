@@ -7,9 +7,12 @@
 
 /** Every step Rust's `core-steam-install` sends (src-tauri/src/eternal/steam_install.rs `Step`). */
 export type StepPhase = "steam" | "starting" | "asking" | "accepted" | "app" | "taken" | "disk" | "queued" | "needs_you"
-  | "no_answer" | "held" | "restarting" | "blocked" | "stopped" | "sign_in";
+  | "no_answer" | "held" | "restarting" | "blocked" | "stopped" | "sign_in"
+  // Core 2.5.0: every byte down, Steam asked to finish installing; Steam is closed (the install finishes once it opens).
+  | "downloaded" | "steam_closed";
 
-export type RowStep = { phase: StepPhase; ahead?: number; at: number };
+/** `game`: Core's id for the game in the way (blocked, or 2.5.0: held by a suspended game), so A can close it. */
+export type RowStep = { phase: StepPhase; ahead?: number; at: number; game?: string };
 
 /** How long a waiting step may stay the same before the row offers A to check why. */
 export const STALE_MS = 20_000;
@@ -29,6 +32,10 @@ export type RowPress = "start" | "retry" | "open" | "sign_in" | "clear" | "check
 /** What A does on the row now. */
 export function rowPress(step: RowStep | undefined, now: number, since?: number): RowPress | undefined {
   if (step?.phase === "queued" && step.ahead) return "start";
+  // 2.5.0: a suspended game holds the install: A closes it (his press) and Steam finishes installing.
+  if (step?.phase === "held" && step.game) return "clear";
+  // 2.5.0: downloaded and waiting on Steam, or Steam closed: A asks Steam again (and starts a closed Steam quietly).
+  if (step?.phase === "downloaded" || step?.phase === "steam_closed") return "retry";
   if (step?.phase === "no_answer" || step?.phase === "held" || step?.phase === "stopped") return "retry";
   if (step?.phase === "needs_you") return "open";
   if (step?.phase === "sign_in") return "sign_in";

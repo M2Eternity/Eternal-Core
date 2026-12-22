@@ -13,6 +13,7 @@ import { notify, type Notice } from "../../notifications";
 import { gameById, gameNoticeMedia, rescan, startInstall, useStore } from "../../store";
 import type { Game } from "../../types";
 import { core } from "../coreApi";
+import { coreLog } from "../downloads/log";
 
 const CHECK_EVERY_MS = 15_000;
 /** How long Core keeps checking once it has the screen back. */
@@ -34,7 +35,7 @@ export function watchForPurchase(game: Game, route: string) {
   if (!appid || inLibrary(game.id)) return;
   const known = pending.get(appid);
   pending.set(appid, { game, route, since: Date.now(), backAt: known?.backAt ?? null, checking: false });
-  console.info("[core] after buy: watching", game.id, route);
+  coreLog("info", "[core] after buy: watching", game.id, route);
   tick();
 }
 
@@ -53,7 +54,7 @@ function tick() {
     const now = Date.now();
     for (const [appid, entry] of pending) {
       const over = entry.backAt != null ? now - entry.backAt > AFTER_BACK_MS : now - entry.since > AWAY_MS;
-      if (over) { pending.delete(appid); console.info("[core] after buy: stopped watching", entry.game.id); }
+      if (over) { pending.delete(appid); coreLog("info", "[core] after buy: stopped watching", entry.game.id); }
     }
     if (!pending.size) { window.clearInterval(timer); timer = undefined; return; }
     void checkAll(true);
@@ -68,7 +69,7 @@ async function checkAll(onlyBack = false) {
       const owned = inLibrary(entry.game.id) || await core<boolean | null>("steam_owns", { appid });
       if (owned) await found(appid, entry);
     } catch (error) {
-      console.warn("[core] after buy", error);
+      coreLog("warn", "[core] after buy", error);
     } finally {
       entry.checking = false;
     }
@@ -86,7 +87,7 @@ async function found(appid: number, entry: Pending) {
   if (!(await rescanFor(entry.game.id))) return; // Steam's list and the library disagree for a moment: next check.
   pending.delete(appid);
   const game = useStore.getState().games.find((g) => g.id === entry.game.id)!;
-  console.info("[core] after buy: in the library", game.id);
+  coreLog("info", "[core] after buy: in the library", game.id);
   notify({ key: "New in your library" }, "good", "installs", false,
     { ...gameNoticeMedia(game), detail: game.name, eventId: `${NEW_GAME}${game.id}` });
 }
@@ -131,6 +132,6 @@ export function watchNewGames() {
     });
     window.addEventListener("focus", () => purchaseScreenBack());
     // From now on Rust follows new Steam downloads every 15 seconds.
-    await core<string[]>("steam_follow_downloads").catch((error) => console.warn("[core] downloads", error));
+    await core<string[]>("steam_follow_downloads").catch((error) => coreLog("warn", "[core] downloads", error));
   })();
 }

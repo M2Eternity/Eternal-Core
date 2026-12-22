@@ -19,6 +19,8 @@ import { useMeanings } from "../controls/useMeanings";
 import { OptionsSheet, SHEET_ICONS } from "../ui/OptionsSheet";
 import { agoText, resumeGame, useSuspendedGames, type SuspendedGame } from "./api";
 import { closeGameFully } from "./closeFully";
+import { useIsLeaving } from "./quietClose";
+import "./leaving.css";
 import { useLastScreenshot } from "./lastShot";
 import { closeQuickResumePage } from "./open";
 import { gridStep, heldText, newestFirst } from "./quickResumeRules";
@@ -35,8 +37,9 @@ function Tile({ entry, focused, onPress }: { entry: SuspendedGame; focused: bool
   const name = game?.name ?? entry.title;
   const art = shot ? [shot.src] : game?.art.hero ?? [];
   const [, tick] = useState(0);
+  const leaving = useIsLeaving(entry.id); // 2.5.0: closing fully, it dims and slides out
   useEffect(() => { const timer = window.setInterval(() => tick((n) => n + 1), 60_000); return () => window.clearInterval(timer); }, []);
-  return <button type="button" className={`core-qr-tile${focused ? " is-focused" : ""}`} onClick={onPress} aria-label={name}>
+  return <button type="button" className={`core-qr-tile${focused ? " is-focused" : ""}${leaving ? " core-is-leaving" : ""}`} onClick={onPress} aria-label={name}>
     <span className="core-qr-art">
       {art.length > 0 && <Img srcs={art} hero />}
       <span className="core-qr-shade" aria-hidden="true" />

@@ -19,6 +19,7 @@ import { downloadNotice } from "../activities/downloadNotice";
 import type { Game } from "../../types";
 import { cancelEnd } from "../downloads/rules";
 import { noteDownloadTarget, openDownloadsCheck } from "../downloads/check";
+import { coreLog } from "../downloads/log";
 import { setSteamPhase, steamPhase, steamRowPress, whenPending, whenStale } from "./steamPhase";
 
 
@@ -75,15 +76,25 @@ function listen(): Promise<void> {
   listening ??= import("@tauri-apps/api/event").then(({ listen }) => listen<Step>("core-steam-install", ({ payload }) => {
     const { id, phase } = payload;
     const name = names.get(id) ?? "";
-    console.info("[core:downloads] step", id, phase, payload.ahead ?? "", payload.reason ?? "");
+    coreLog("info", "[core:downloads] step", id, phase, payload.ahead ?? "", payload.reason ?? "");
     switch (phase) {
       case "steam": case "starting": case "asking": case "accepted": case "app": case "taken": case "disk": case "needs_you":
         if (phase === "needs_you") say("needs_you", id, name);
         setSteamPhase(id, { phase });
         return void touchRow(id, false);
       case "held":
-        // 2.3.0: Steam holds it; the row says why, and A tries again.
-        setSteamPhase(id, { phase, reason: payload.reason ?? "error", detail: payload.detail });
+        // 2.3.0: Steam holds it; the row says why, and A tries again. 2.5.0: a suspended game in the way comes with
+        // Core's id for it, so A closes it (his press) and Steam finishes.
+        setSteamPhase(id, { phase, reason: payload.reason ?? "error", detail: payload.detail, game: payload.game });
+        return void touchRow(id, false);
+      case "downloaded": case "steam_closed":
+        // 2.5.0: every byte down and Steam asked to finish installing; or Steam closed (it starts quietly once nothing
+        // is running or suspended). A asks again.
+        setSteamPhase(id, { phase });
+        return void touchRow(id, false);
+      case "installed":
+        // 2.5.0: Steam says it's installed; the row's progress says done (Aster's follower or Core's watcher).
+        setSteamPhase(id, null);
         return void touchRow(id, false);
       case "blocked":
         // 2.4.0: the quiet restart waits on a game; A closes it (his press) and the restart follows.
@@ -154,13 +165,13 @@ export async function coreSteamInstall(game: Game): Promise<"started" | "stop" |
     answer = await begin(game);
   } catch (error) {
     // 1.4.0: never Aster's install, which brings Steam's own window up ("Waiting for Steam").
-    console.warn("[core] steam install", error);
+    coreLog("warn", "[core:downloads] steam install", game.id, error);
     setSteamPhase(game.id, null);
     say("unreachable", game.id, game.name, "", "warn");
     said.delete(game.id);
     return "stop";
   }
-  console.info("[core] steam install", game.id, answer);
+  coreLog("info", "[core:downloads] steam install", game.id, answer);
   if (answer === "accepted") return "started";
   setSteamPhase(game.id, null);
   say(answer === "off" ? "off" : "failed", game.id, game.name, "", "warn");
@@ -189,10 +200,13 @@ export function coreSteamRowPress(game: Pick<Game, "id" | "name">): boolean {
     // 2.4.0: his press closes the game in the way of the quiet restart; Core's start goes on by itself once it's closed.
     const blocker = steamPhase(game.id);
     if (!blocker?.game) { openDownloadsCheck({ id: game.id, name: game.name }); return true; }
-    console.info("[core:downloads] closing the game in the way", blocker.game, "for", game.id);
+    const finishing = blocker.phase === "held";
+    coreLog("info", "[core:downloads] closing the game in the way", blocker.game, "for", game.id, finishing ? "(to finish installing)" : "(to start)");
     void import("../resume/api").then(({ closeGame }) => closeGame(blocker.game!, { fully: true, quiet: true }))
-      .then(() => notify(t("Closing {game}. {name} starts once it's gone.", { game: blocker.detail ?? t("the game"), name: game.name }), "info", "installs"),
-        (error) => { console.warn("[core:downloads] close", error); notify(t("{game} didn't close. Try again, or close it yourself.", { game: blocker.detail ?? t("The game") }), "warn", "installs"); });
+      .then(() => notify(finishing
+        ? t("Closing {game}. {name} finishes installing once it's gone.", { game: blocker.detail ?? t("the game"), name: game.name })
+        : t("Closing {game}. {name} starts once it's gone.", { game: blocker.detail ?? t("the game"), name: game.name }), "info", "installs"),
+        (error) => { coreLog("warn", "[core:downloads] close", game.id, error); notify(t("{game} didn't close. Try again, or close it yourself.", { game: blocker.detail ?? t("The game") }), "warn", "installs"); });
     return true;
   }
   if (press === "sign_in") {
@@ -206,9 +220,9 @@ export function coreSteamRowPress(game: Pick<Game, "id" | "name">): boolean {
   if (press === "open") {
     void import("@tauri-apps/api/core").then(({ invoke }) => invoke<string>("plugin:eternal|steam_install_open", { id: game.id }))
       .then((state) => {
-        console.info("[core:downloads] open Steam", game.id, state);
+        coreLog("info", "[core:downloads] open Steam", game.id, state);
         if (state === "failed") notify(t("Steam wouldn't come forward just now. Try A again in a moment."), "warn", "installs");
-      }, (error) => console.warn("[core:downloads] open Steam", error));
+      }, (error) => coreLog("warn", "[core:downloads] open Steam", game.id, error));
     return true;
   }
   void coreSteamRetry(game);
@@ -229,7 +243,7 @@ function coreSteamRetry(game: Pick<Game, "id" | "name">) {
     say(answer === "off" ? "off" : "failed", game.id, game.name, "", "warn");
     void touchRow(game.id, true);
   }, (error) => {
-    console.warn("[core] steam install retry", error);
+    coreLog("warn", "[core:downloads] steam install retry", game.id, error);
     setSteamPhase(game.id, { phase: "no_answer" });
     void touchRow(game.id, false);
   });
@@ -265,9 +279,9 @@ export async function coreSteamCancel(game: Game): Promise<void> {
     const { invoke } = await import("@tauri-apps/api/core");
     state = await invoke<string>("plugin:eternal|steam_download_cancel", { id: game.id });
   } catch (error) {
-    console.warn("[core:downloads] cancel", error);
+    coreLog("warn", "[core:downloads] cancel", game.id, error);
   }
-  console.info("[core:downloads] cancel", game.id, state);
+  coreLog("info", "[core:downloads] cancel", game.id, state);
   const end = cancelEnd(state);
   if (end.drop) { setSteamPhase(game.id, null); said.delete(game.id); void touchRow(game.id, true); }
   sayCancel(end.say, game);
