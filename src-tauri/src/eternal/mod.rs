@@ -117,6 +117,7 @@ pub mod pads; // Core 2.4.0: which controller is this (one list, src/eternal/pad
 pub mod web_profiles; // Core 2.4.0: each sign-in and store window keeps its own browser storage
 pub mod settings_recovery; // Core 2.4.0: a start on blank settings asks to restore, never starts fresh by itself
 pub mod steam_check; // Core 2.4.0: the Downloads check, every step from this PC to Steam
+pub mod steam_echo; // Core 2.4.x: Steam's Desktop layout copy of a Steam Controller press is dropped in Core's menus
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";

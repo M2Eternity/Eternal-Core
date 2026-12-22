@@ -26,10 +26,14 @@ export async function startSteamForController() {
   }
 }
 
+/** Core 2.4.x: the first answer has come (until then whether Steam runs isn't known). */
+export let steamControllerChecked = false;
+
 async function check() {
   if (document.hidden) return;
   const { invoke } = await import("@tauri-apps/api/core");
   const state = await invoke<State>("plugin:eternal|steam_controller_state");
+  steamControllerChecked = true;
   const known = useSteamControllerPresent.getState();
   const sdl = !!state.sdl;
   if (known.present !== state.present || known.steamRunning !== state.steamRunning || known.sdl !== sdl) useSteamControllerPresent.setState({ present: state.present, steamRunning: state.steamRunning, sdl });
@@ -37,9 +41,14 @@ async function check() {
   closeSteamPrompt();
 }
 
+let runCheck = () => {};
+/** Core 2.4.x: check now (Core's reader just opened a Steam Controller), not at the next 8 s tick. */
+export function checkSteamControllerNow() { runCheck(); }
+
 export function watchSteamController() {
   if (!isTauri) return;
-  const run = () => void check().catch((error) => console.warn("[core] steam controller", error));
-  window.setTimeout(run, 4000);
-  window.setInterval(run, 8000);
+  runCheck = () => void check().catch((error) => console.warn("[core] steam controller", error));
+  // Core 2.4.x: the first check at once (2.4.0 waited 4 s, while Steam's keys for the controller went unchecked).
+  window.setTimeout(runCheck, 0);
+  window.setInterval(runCheck, 8000);
 }

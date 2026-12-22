@@ -60,7 +60,8 @@ test("SDL reads the Steam Controller and Xbox pads through GameInput; Valve's st
   const guide = read("src-tauri/src/guide.rs");
   assert.match(guide, /hint\(c"SDL_JOYSTICK_HIDAPI_STEAM"\.as_ptr\(\)\.cast\(\), c"1"/);
   assert.match(guide, /hint\(c"SDL_JOYSTICK_GAMEINPUT"\.as_ptr\(\)\.cast\(\), c"1"/);
-  assert.match(guide, /stand_ins_to_skip/);
+  assert.match(guide, /second_paths_to_skip/); // Core 2.4.x: the stand-in, and the same controller through another SDL driver
+  assert.match(read("src-tauri/src/eternal/pads.rs"), /let mut skip = stand_ins_to_skip\(/);
   assert.match(guide, /report_buttons\(pad\.identity\.steam_controller\(\), buttons\)/);
   assert.match(guide, /change_line\(true, &label, vendor, product, via\)/);
   assert.match(read("src-tauri/src/eternal/capture.rs"), /capture: button down xbox=/);

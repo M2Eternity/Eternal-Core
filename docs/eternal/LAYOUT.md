@@ -93,6 +93,10 @@ behind Core Control's `kind_of`, the Steam Controller's ids and the `[core:pads]
 (`src/eternal/pads/identify.ts`, behind Settings › Controllers, the menus' remaps and the shortcuts). SDL is libsdl-org's
 3.4.16 release (pinned in `src-tauri/external-binaries.json`, checked by build-check.yml); it reads the Steam Controller
 itself and Xbox pads through GameInput. The DolphinBar's Wii Remotes: one reader thread per answering slot (`wiimote.rs`).
+Since 2.4.x: while SDL has a Steam Controller open and Steam runs, `src-tauri/src/eternal/steam_echo.rs` drops the keys and
+clicks Steam's Desktop layout sends for the same presses (Windows marks them injected) while one of Core's windows is in front,
+paired with that controller's own changes; Core's own sent input carries `steam_echo::CORE_INPUT_MARK`. The page's check
+behind it is `src/eternal/devices/steamKeys.ts` (rules in `steamKeysRules.ts`).
 ## Store prices and Exclusives (2.1.0)
 
 Prices: `src-tauri/src/eternal/itad.rs` (IsThereAnyDeal, the default, with its key; Steam keys by its DRM field),
