@@ -298,6 +298,35 @@ export async function togglePip() {
   } finally { busy = false; }
 }
 
+/** 2.5.0 (2.4.0 tour, Music › Podcasts: "watch should just open it in PIP"): a video Core found itself (not one already
+ *  playing on a page) opens straight into the corner, with the music paused, as an episode picture in picture started
+ *  itself ("own": the big view stands in for full screen). `from` names where it came from, for the log. */
+export async function openInPip(source: PipSource, from: string, detail?: string): Promise<boolean> {
+  if (!isTauri || busy) return false;
+  if (active) await closePip();
+  busy = true;
+  try {
+    active = { source, origin: { kind: "own" }, report: { position: source.at, duration: 0, playing: true }, series: false, detail };
+    resetNext();
+    active.resumeMusic = await pauseMusic();
+    stages = {};
+    big = false;
+    watchPlace();
+    syncCorner("opening");
+    await core("pip_place", place);
+    setVideoAudible(true);
+    duck();
+    publish();
+    api.log("info", `[core] pip: opened from ${from}`);
+    return true;
+  } catch (error) {
+    active = null;
+    toast(t("Picture in picture didn't open."), "warn");
+    console.warn("[core] pip open", error);
+    return false;
+  } finally { busy = false; }
+}
+
 /** 2.1.0 (T20Pip): grow to about 85% of the screen with its controls, or shrink back where it belongs. */
 export async function setBig(on: boolean) {
   if (!active || big === on) return;

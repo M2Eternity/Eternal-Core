@@ -280,6 +280,23 @@ pub(crate) async fn ytm_podcast_show(app: AppHandle, id: String) -> Result<Value
     logged(&app, "show", json!({ "id": id }), Duration::from_secs(20)).await
 }
 
+/// Core 2.5.0 (2.4.0 tour, "watch should just open it in PIP"): a video podcast episode's picture and sound for picture
+/// in picture's own player, looked up with no account (as the backup player does). The address is never logged.
+#[tauri::command]
+pub(crate) async fn ytm_watch_stream(app: AppHandle, id: String) -> Result<Value, String> {
+    if !good_video(&id) { return Err("youtube-music-content".into()); }
+    match crate::youtube_audio::resolve_youtube_video(&app, &id).await {
+        Ok(video) => {
+            crate::log::info(&format!("[core] pip: a video for episode {id} found with no account"));
+            Ok(json!({ "url": video.url, "duration": video.duration, "title": video.title }))
+        }
+        Err(error) => {
+            crate::log::warn(&format!("[core] pip: no video for episode {id} ({})", error.chars().take(120).collect::<String>()));
+            Err(error)
+        }
+    }
+}
+
 /// A station's songs (a Speed dial mix or radio), to start playing from its first.
 #[tauri::command]
 pub(crate) async fn ytm_station(app: AppHandle, video_id: Option<String>, playlist_id: String) -> Result<Value, String> {

@@ -7,7 +7,7 @@
 // the row nearest the focus line instead of jumping back.
 import { useRef } from "react";
 import { navigationScrollBehavior } from "../../../input";
-import { endOf, focusLine, railScroll, step, type FocusDir, type FocusRow, type RowLayout, type RowMemory } from "./rows";
+import { endOf, focusLine, linesOf, railOf, railScroll, step, type FocusDir, type FocusRow, type RowLayout, type RowMemory } from "./rows";
 
 export type DomRow = FocusRow & { el: HTMLElement; items: HTMLElement[] };
 
@@ -21,21 +21,10 @@ export const layoutText = (layout: RowLayout) => layout.kind === "line" ? "line"
 
 const usable = (node: HTMLElement) => !node.matches(":disabled") && node.getAttribute("aria-disabled") !== "true";
 
-/** A "grid" row lays its items out with CSS (a rail, a list, a grid of tiles): its lines are the items that share a top
- *  edge. Even lines (the last may be short) are one row `n` wide; uneven ones (a button beside a heading, Watch beside some
- *  episodes) become one row per line, so Left and Right always mean what's beside you. */
-export function linesOf(tops: number[]): number[] {
-  const lengths: number[] = [];
-  let last = Number.NaN;
-  for (const top of tops) {
-    if (lengths.length && Math.abs(top - last) < 4) lengths[lengths.length - 1]++;
-    else { lengths.push(1); last = top; }
-  }
-  return lengths;
-}
+export { linesOf };
 
 function measured(row: DomRow): DomRow[] {
-  const lengths = linesOf(row.items.map((item) => item.getBoundingClientRect().top));
+  const lengths = linesOf(row.items.map((item) => { const box = item.getBoundingClientRect(); return { top: box.top, bottom: box.bottom }; }));
   const n = lengths[0] ?? 1;
   if (lengths.length === 1) return [{ ...row, layout: { kind: "line" } }];
   if (lengths.slice(0, -1).every((length) => length === n) && lengths[lengths.length - 1] <= n) return [{ ...row, layout: { kind: "cols", n } }];
@@ -92,12 +81,14 @@ export function keepOnFocusLine(box: HTMLElement | null, node: HTMLElement | nul
   if (!box || !node) return;
   const row = node.closest<HTMLElement>("[data-cm-row]");
   const behavior = navigationScrollBehavior(reduced());
-  if (row && row.scrollWidth > row.clientWidth + 2) {
-    const rail = row.getBoundingClientRect();
+  // 2.5.0: the part of the row that really scrolls (a Section's rail sits inside it), not only the row's own box.
+  const rail = railOf(node, row);
+  if (rail) {
+    const box = rail.getBoundingClientRect();
     const tile = node.getBoundingClientRect();
-    const left = tile.left - rail.left + row.scrollLeft;
-    const target = railScroll(left, tile.width, row.clientWidth, row.scrollLeft, row.scrollWidth);
-    if (Math.abs(target - row.scrollLeft) > 1) row.scrollTo({ left: target, behavior: navigationScrollBehavior(reduced(), "x") });
+    const left = tile.left - box.left + rail.scrollLeft;
+    const target = railScroll(left, tile.width, rail.clientWidth, rail.scrollLeft, rail.scrollWidth);
+    if (Math.abs(target - rail.scrollLeft) > 1) rail.scrollTo({ left: target, behavior: navigationScrollBehavior(reduced(), "x") });
   }
   if (box.scrollHeight <= box.clientHeight + 2) return;
   // A rail or the first line of a grid: the row's section (heading included) goes on the line; deeper in a list, the item.

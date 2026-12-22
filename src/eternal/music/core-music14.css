@@ -190,6 +190,8 @@
 .cm-cat-icon { color: rgb(255 255 255 / .9); }
 .cm-cat-label { font-size: 1.25rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
 .cm-cat .cm-focus-line { bottom: .5625rem; }
+.cm-cat.is-all { background: #23282E; box-shadow: inset 0 0 0 1px rgb(244 244 241 / .14); }
+.cm-cat.is-all.is-focused { box-shadow: var(--core-ring); }
 
 
 
@@ -341,4 +343,8 @@
 .cm-explore-page .cm-cats { flex-wrap: wrap; overflow: visible; mask-image: none; }
 .cm-explore-page .cm-explore-back { margin-bottom: .75rem; }
 .cm-ep-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
+/* 2.5.0: a video episode's small mark (Watch moved into X). */
+.cm-ep-trail { display: inline-flex; align-items: center; gap: .75rem; }
+.cm-video-mark { display: inline-flex; align-items: center; gap: .3125rem; height: 1.5rem; padding: 0 .5rem; border-radius: .4375rem;
+  background: rgb(244 244 241 / .1); color: rgb(244 244 241 / .8); font-size: .78125rem; font-weight: 700; }
 .cm-ep-line .cm-watch { gap: .4375rem; display: inline-flex; align-items: center; height: 2.75rem; }

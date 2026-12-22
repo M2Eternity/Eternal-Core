@@ -5,6 +5,7 @@ import { t } from "../../i18n";
 import { toast, useStore } from "../../store";
 import { youtubeMusicOpen, youtubeMusicPlayer, youtubeMusicQueue } from "../../youtubeMusic";
 import { openFailed } from "./catalog";
+import { core } from "../coreApi";
 import { resumeFrom } from "./resume";
 import { markPlayed, saveProgress, useMusicMemory } from "./state";
 
@@ -27,6 +28,23 @@ export function watchYouTubeEpisode(episode: EpisodeLike) {
   void youtubeMusicPlayer().then((player) => player?.playing ? youtubeMusicPlayer({ action: "pause" }) : null).catch(() => undefined);
   useStore.setState({ youtubeSiteOpen: true, youtubeSiteBackground: false, youtubeSiteVideo: episode.id, overlay: null, gameMenu: null });
   toast(t("Opening the video of “{title}”", { title: episode.title }), "info");
+}
+
+/** 2.5.0 (2.4.0 tour, "watch should just open it in PIP"): a video podcast's episode straight into picture in picture,
+ *  from where you stopped, with the music paused. Core's PiP player has no YouTube sign-in or YouTube reader of its own,
+ *  so the video is looked up with no account (as the backup player does, Rust `ytm_watch_stream`). If that fails, the
+ *  episode opens in Core's YouTube page as before, with one calm line. */
+export async function watchEpisodeInPip(episode: EpisodeLike, showTitle?: string | null) {
+  const show = episode.show ?? showTitle ?? null;
+  try {
+    const found = await core<{ url: string; duration?: number | null }>("ytm_watch_stream", { id: episode.id });
+    const start = resumeFrom(useMusicMemory.getState().progress[`ytm:${episode.id}`], episode.start, episode.seconds ?? found.duration ?? undefined);
+    const { openInPip } = await import("../media/pipPlayer");
+    const title = show ? `${show} · ${episode.title}` : episode.title;
+    if (await openInPip({ kind: "mpv", url: found.url, at: start || 0, title }, "Podcasts (video episode)", "YouTube Music")) return;
+  } catch (error) { console.warn("[core:music] watch in picture in picture", error); }
+  toast(t("That video wouldn't open in the corner just now. Here it is full screen instead."), "info");
+  watchYouTubeEpisode(episode);
 }
 
 // ---- Core's own place in the episode playing ----

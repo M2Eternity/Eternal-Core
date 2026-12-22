@@ -1,5 +1,5 @@
 // Music › Search (Core 2.1.0, T20Music; YouTube Music's Search, as a full tab): the big search bar, your recent searches
-// with their art, the words you searched as history rows, Explore (New releases, Charts, Moods and genres, Podcasts),
+// with their art, the words you searched as history rows, Explore (New releases, Charts, Podcasts),
 // the moods themselves and soundtracks from your games, so music starts with the D-pad. A on the bar or Y opens the
 // keyboard, Menu removes a recent search. Results: on this PC, then YouTube Music's artists, songs, albums and
 // playlists, then podcasts. (1.4.0 drew it as a pure black page; 2.0.0 put it on Y only.)
@@ -10,6 +10,8 @@
 // field inside draws no square box; Y opens the keyboard (this screen's own search), X on a recent search has Remove
 // first in its sheet (Start no longer removes); every part of the page is a row (focus/rows.ts); albums, artists and
 // playlists open their pages.
+// Core 2.5.0 (2.4.0 tour): "Moods and genres" once: Explore keeps New releases, Charts and Podcasts, and the moods row
+// ends with an "All moods and genres" tile; the rows scroll sideways with focus (focus/rows.ts railOf).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AsterSearchField } from "../../components/AsterSearchField";
 import { InlineKeyboard } from "../../components/InlineKeyboard";
@@ -174,7 +176,6 @@ export function MusicSearch({ active, openShow, exit, podcasts }: { active: bool
           {linked && <>
             <Explore id="explore:new" icon={<DiscIcon size={30} />} label={t("New releases")} onPress={() => explore({ browseId: "FEmusic_new_releases", title: t("New releases") })} />
             <Explore id="explore:charts" icon={<ChartIcon size={30} />} label={t("Charts")} onPress={() => explore({ browseId: "FEmusic_charts", title: t("Charts") })} />
-            <Explore id="explore:moods" icon={<SmileIcon size={30} />} label={t("Moods and genres")} onPress={() => explore({ browseId: "FEmusic_moods_and_genres", title: t("Moods and genres") })} />
           </>}
           <Explore id="explore:podcasts" icon={<PodcastIcon size={30} />} label={t("Podcasts")} onPress={podcasts} />
         </div>
@@ -183,6 +184,7 @@ export function MusicSearch({ active, openShow, exit, podcasts }: { active: bool
         <div className="cm-cats cinema-rail">
           {moods.map((mood) => <MoodTile key={mood.params} id={`cat:${mood.params}`} mood={mood}
             onPress={() => explore({ browseId: "FEmusic_moods_and_genres_category", params: mood.params, title: mood.title })} />)}
+          <AllMoodsTile onPress={() => explore({ browseId: "FEmusic_moods_and_genres", title: t("Moods and genres") })} />
         </div>
       </Section>}
       {soundtracks.length > 0 && <Section id="search:games" layout={{ kind: "line" }} title={t("From your games")} note={t("Soundtracks of games in your library")}>
@@ -265,6 +267,16 @@ function Explore({ id, icon, label, onPress }: { id: string; icon: React.ReactNo
   const props = useFocusProps(id, "cm-explore-tile");
   return <button type="button" {...props} onClick={onPress}>
     <span className="cm-explore-icon">{icon}</span><span className="cm-explore-label">{label}</span>
+    <span className="cm-focus-line" aria-hidden="true" />
+  </button>;
+}
+
+/** 2.5.0 (2.4.0 tour, "moods and genres here twice"): the moods row ends with YouTube Music's full page of them; Explore
+ *  no longer repeats the name. */
+function AllMoodsTile({ onPress }: { onPress: () => void }) {
+  const props = useFocusProps("cat:all", "cm-cat is-all");
+  return <button type="button" {...props} onClick={onPress}>
+    <span className="cm-cat-icon"><SmileIcon size={30} /></span><span className="cm-cat-label">{t("All moods and genres")}</span>
     <span className="cm-focus-line" aria-hidden="true" />
   </button>;
 }

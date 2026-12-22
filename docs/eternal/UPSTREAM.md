@@ -964,3 +964,10 @@ Added in 2.4.x (Steam Controller double press, fix/2.4-doublepress), each marked
 - `src/input.ts`: `CoreSteamKeys.drop` now answers `"act" | "drop" | "wait"`, gets the action and an `act` callback, and is
   asked for repeats too; the rest of `onKey` moved into `actOnKey(e, action, typing)` so a held-back key can act later;
   `keyUp` from the keyup listener.
+
+Added in 2.5.0 (Music, build/2.5-music), each marked `Core 2.5.0`:
+
+- `src/components/MusicStageHost.tsx`: on YouTube Music, a press re-reads the player 450 ms later (`usePlayback`'s own
+  `refreshKey`), so the visualiser's buttons show what happened.
+- `src-tauri/src/youtube_audio.rs`: `resolve_youtube_video` (one video's picture and sound, no account), for picture in
+  picture's "Watch" of a video podcast episode.

@@ -7,6 +7,11 @@
 // previous and next; L2/R2 ten seconds back and on; Down from the buttons goes into Up next, where A plays that song, hold
 // A picks it up (the D-pad moves it, A puts it down, B puts it back) and X has Play now, Move, Remove, Go to album.
 // The right stick scrolls the lyrics. B goes back to where you were.
+//
+// 2.5.0 (2.4.0 tour, "full screen stuck on up next controls"): with no lyrics there is no lone "Up next" tab (a focus
+// stop that did nothing), only a plain heading, so focus starts and stays on Play. Up next's changes are confirmed by
+// Core's reads of YouTube Music's page (ytm_player.rs), so a song chosen there plays instead of sitting on "Getting it
+// ready".
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Img } from "../../components/Img";
 import { t } from "../../i18n";
@@ -131,15 +136,15 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
     { id: "more", label: t("Options"), icon: <MoreIcon />, run: openSheet },
   ];
   const visible = buttons.filter((button) => !button.hidden);
-  const rows = playerRows({ tabs: hasLyrics ? 2 : 1, buttons: visible.length, queue: tab === "upnext" ? shown.length : 0 });
+  const rows = playerRows({ tabs: hasLyrics ? 2 : 0, buttons: visible.length, queue: tab === "upnext" ? shown.length : 0 });
 
   return <div className={`cm-fp${carry ? " is-carrying" : ""}`}>
     <div className="cm-fp-glow" aria-hidden="true">{current.art && <Img srcs={[current.art]} />}</div>
 
-    <Row id={rows[0].id} className="cm-fp-tabs">
+    {hasLyrics ? <Row id={rows[0].id} className="cm-fp-tabs">
       <FpTab id="fp:tab:upnext" on={tab === "upnext"} onPress={() => setTab("upnext")}>{t("Up next")}</FpTab>
-      {hasLyrics && <FpTab id="fp:tab:lyrics" on={tab === "lyrics"} onPress={() => setTab("lyrics")}>{t("Lyrics")}</FpTab>}
-    </Row>
+      <FpTab id="fp:tab:lyrics" on={tab === "lyrics"} onPress={() => setTab("lyrics")}>{t("Lyrics")}</FpTab>
+    </Row> : <div className="cm-fp-tabs is-heading"><h2 className="cm-fp-heading">{t("Up next")}</h2></div>}
 
     <section className="cm-fp-now" aria-label={t("Now playing")}>
       <Art src={current.art} className="cm-fp-cover" title={current.art ? undefined : current.title} />
@@ -147,7 +152,7 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
       <p className="cm-ell">{[current.artist, current.album].filter(Boolean).join(" · ")}{current.isUpload ? ` · ${t("Your upload")}` : ""}</p>
       {current.notice && <p className="cm-fp-notice" role="status">{current.notice}</p>}
       <div className="cm-fp-progress" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
-      <div className="cm-fp-times"><span>{musicTimeLabel(position)}</span><span>{current.state === "loading" ? t("Getting it ready…") : ""}</span><span>{duration ? musicTimeLabel(duration) : ""}</span></div>
+      <div className="cm-fp-times"><span>{musicTimeLabel(position)}</span><span>{current.state === "loading" && !current.notice ? t("Getting it ready…") : ""}</span><span>{duration ? musicTimeLabel(duration) : ""}</span></div>
       <Row id={rows[1].id} className="cm-fp-buttons">
         {visible.map((button) => <FpButton key={button.id} id={`fp:b:${button.id}`} label={button.label} main={button.main} on={button.on} onPress={button.run}>{button.icon}</FpButton>)}
       </Row>
