@@ -256,3 +256,30 @@ player, `openMusicPage` / `openMusicPlayer` for the rest of Core) and the one X 
 `Pages.tsx`, `FullPlayer.tsx`, `PlayerBar.tsx`; they play through `player.ts` and read `library.ts` (the engine's), and
 `itemsFrom.ts` turns the older item shapes into MusicItems. `ui.tsx`'s `Row` loads a row's art once it's within a screen
 and a half of the view.
+
+## Music: one library, one player (2.4.0, build/2.4-musicplay)
+
+- **The contract the screens use**: `src/eternal/music/player.ts` (`usePlayer`, `player`: what plays, Up next, Play,
+  Next, Previous, Seek, Play next, Add to queue, Move, Remove, Shuffle, Repeat) and `src/eternal/music/library.ts`
+  (`useList`, `useAlbum`, `useArtist`, `usePlaylist`, `useHome`, `useSearch`, `prefetch`), over one item shape
+  (`item.ts` `MusicItem`). `source.ts`'s widget hooks (`usePlayerNow`, `playerControl`, `usePlayerUpNext`) sit on the same
+  engine, so the bar, the Player widget, Warp and the Music tab show one player.
+- **Player** (`playerEngine.ts`): YouTube Music songs, uploads and YouTube Music episodes play on the Rust player
+  (youtube_music.rs), which sends `core:music` on every change and once a second while playing (no poll); files keep
+  Aster's audio element (its equalizer and surround), podcast feeds podcastPlayer.ts. Whichever started last is shown
+  (`activeSource.ts`). Up next changes are pure steps (`queueOps.ts`), shown at once and confirmed by the event.
+- **Playing music** (`src-tauri/src/eternal/ytm_prefetch.rs`): ready on highlight (`ytm_ready`, from `highlight.ts`, one
+  lookup at a time, a newer highlight cancels), four ahead on their own worker (`ahead`, `plan_ahead`: with shuffle the
+  four it will play), the next one's first bytes downloaded (`ytm_native::warm`); fresh addresses after the PC slept or a
+  first-byte refusal (`forget_addresses`); one `[core:music] press to sound: N ms, readied|not readied` line per press.
+- **Library** (`src-tauri/src/eternal/music_library.rs`, `libraryStore.ts`): every page of every list through
+  `ytm_page.js` `libraryPage` (both continuation shapes), saved in `core-music-library.json` (temp file and rename,
+  `.prev` kept, never a half read over a longer list or an empty one over a full one), each page streamed to the tab as
+  `core:music-library`; `[core:music] library uploads: N songs in P pages`. Albums, artists, playlists (`collection`) and
+  Search (`search`) through the same page (`ytmCollections.ts`).
+- **Self-check**: Settings › Health › Music (`musicCheck.tsx`, Rust `music_check.rs`): signed in, the count of each list,
+  a song decoded silently for 5 s, a Next, an upload played at volume 0 in the page for 5 s (only when nothing plays).
+- **Uploads** still play in the hidden YouTube Music page (the signed-in route is on hold). A signed-in resolver would
+  go in `ytm_prefetch::look_up`, where an upload today answers `Source::Page`: one function, nothing else changes.
+- The music source choice is `eternal.musicSource` in the settings file (source.ts; the 2.3.0 page storage value is
+  carried over once).

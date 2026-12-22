@@ -1,6 +1,10 @@
 // Core 2.4.0: YouTube Music items as Core's page reads them (src-tauri/src/eternal/ytm_page.js `row`/`card`), turned
 // into MusicItems. Pure: node tests import it.
-import { itemKey, isVideoId, type MusicItem, type MusicItemKind } from "./item";
+import type { MusicItem, MusicItemKind } from "./item";
+
+// (No value imports: node's tests load this file directly.)
+const isVideoId = (value: unknown): value is string => typeof value === "string" && /^[0-9A-Za-z_-]{11}$/.test(value);
+const itemKey = (source: string, kind: string, id: string) => `${source}:${kind}:${id}`;
 
 /** One item as the page bridge answers it (titles, ids, art and lengths only). */
 export type RawItem = {

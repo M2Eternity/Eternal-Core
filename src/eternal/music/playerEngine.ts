@@ -21,6 +21,7 @@ import { jumpPodcast, playEpisode, setPodcastVolume, togglePodcast, usePodcastPl
 import type { NowItem, PlayerActions, PlayerRepeatMode, PlayerView } from "./player";
 import { activeChosen, chooseWidgetSource, useActiveMusicSource, type ActiveMusicSource } from "./activeSource";
 import { applyQueueChange, type QueueChange } from "./queueOps";
+import { createHighlighter } from "./highlight";
 
 // ---- YouTube Music: the Rust player's events ----
 
@@ -40,6 +41,14 @@ export const useYtmPlayer = create<YtmState>(() => ({ now: null, queue: null, at
 export function applyYtmEvent(event: YtmEvent, at = Date.now()) {
   useYtmPlayer.setState((state) => ({ now: event.now ? { ...event.now, title: event.now.title?.trim() ? event.now.title : state.now?.title ?? "" } : null,
     queue: event.queue === undefined ? state.queue : event.queue, at, heard: true }));
+}
+
+/** Calls `run` with what the player says now and on every event after (Aster's Music widget page). Ends with the
+ *  function it answers. */
+export function followYtmPlayer(run: (now: YtmNow | null) => void) {
+  listen();
+  run(useYtmPlayer.getState().now);
+  return useYtmPlayer.subscribe((state, previous) => { if (state.now !== previous.now) run(state.now); });
 }
 
 let listening = false;
@@ -322,15 +331,9 @@ export function bindLibrary(find: (item: MusicItem) => Track | undefined, tracks
 }
 
 // ---- Ready on highlight ----
-let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+const highlight = createHighlighter((id) => { void core<boolean>("ytm_ready", { id }).catch(() => undefined); });
 /** Highlighting a song readies it (a moment after, one lookup at a time; a new highlight cancels the last). */
-export function prefetchItem(item: MusicItem | null | undefined, delay = 250) {
-  if (highlightTimer) clearTimeout(highlightTimer);
-  highlightTimer = undefined;
-  const id = videoIdOf(item);
-  if (!id || !isTauri) return;
-  highlightTimer = setTimeout(() => {
-    highlightTimer = undefined;
-    void core<boolean>("ytm_ready", { id }).catch(() => undefined);
-  }, delay);
+export function prefetchItem(item: MusicItem | null | undefined) {
+  if (!isTauri) return;
+  highlight(videoIdOf(item));
 }

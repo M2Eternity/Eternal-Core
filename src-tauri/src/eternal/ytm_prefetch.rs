@@ -238,6 +238,12 @@ async fn from_page(app: &tauri::AppHandle, id: &str) -> Result<PageAnswer, Strin
     Ok(PageAnswer::Audio(audio, Duration::from_secs(life)))
 }
 
+/// Where one of your uploads plays from: today always Core's YouTube Music page (its own sign-in plays it). Core 2.4.0:
+/// the one place a signed-in uploads resolver would answer `Source::Stream` instead (held until the owner decides on
+/// the account risk; nothing reads the YouTube Music sign-in in 2.4.0). Nothing else would change: the queue, the
+/// events, the timing line and the screens treat both the same.
+async fn upload_source(_app: &tauri::AppHandle, _id: &str) -> Source { Source::Page }
+
 async fn look_up(app: &tauri::AppHandle, id: &str) -> Result<Source, String> {
     // Whether the signed-in page answered for this song: only then may a refusal be kept for days.
     let mut answered = false;
@@ -249,7 +255,7 @@ async fn look_up(app: &tauri::AppHandle, id: &str) -> Result<Source, String> {
             if distrusted { "the page's addresses were refused a moment ago".to_owned() } else { "the player answer's address was refused".to_owned() }
         }
         Ok(PageAnswer::NoAddress { reason, upload }) => {
-            if upload { return Ok(Source::Page); }
+            if upload { return Ok(upload_source(app, id).await); }
             answered = true;
             reason
         }
@@ -258,7 +264,7 @@ async fn look_up(app: &tauri::AppHandle, id: &str) -> Result<Source, String> {
             error
         }
     };
-    if is_upload(id) { return Ok(Source::Page); }
+    if is_upload(id) { return Ok(upload_source(app, id).await); }
     for client in CLIENTS {
         match crate::youtube_audio::resolve_with_client(app, id, *client).await {
             Ok(audio) => {
