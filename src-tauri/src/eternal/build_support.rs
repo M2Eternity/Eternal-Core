@@ -67,6 +67,7 @@ tauri_build::try_build(
                 "steam_install_open",
                 "bluetooth_state", "bluetooth_set",
                 "ha_ask", "ha_assistants", "power_guard_allow",
+                "app_force_close",
                 "shortcuts_in_games", "shortcut_mute",
                 "steam_app_types",
                 "ha_speak",

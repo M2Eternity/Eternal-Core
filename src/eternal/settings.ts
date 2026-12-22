@@ -157,6 +157,8 @@ export interface EternalSettings {
    *  is, so the house's preferred one; "chosen": picked in Settings › Home Assistant), and the assistants Home Assistant
    *  listed last, for that row's choices. Ids and names only. */
   haJarvis?: { id: string; name: string; how: "found" | "default" | "chosen"; choices: { id: string; name: string }[] } | null;
+  /** Core 2.3.0: apps pinned in Apps' Pinned section (ids), in the order they were pinned. */
+  appPins?: string[];
   /** Core 2.3.0: Settings › Controllers › Shortcuts. Combination (map.ts's comboKey, "view+x", "view+down@confirm", "r4") →
    *  what it does (a ShortcutId) and whether it works over games. null: Core's seven defaults (src/eternal/controls/shortcuts.ts). */
   shortcuts?: Record<string, { action: string; inGames: boolean }> | null;
@@ -258,6 +260,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   neverSuspend: [],
   autoPlayBest: true,
   haJarvis: null,
+  appPins: [],
   shortcuts: null,
   jarvisVoice: true,
   warpFadeMusic: true,

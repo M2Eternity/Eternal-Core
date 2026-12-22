@@ -2,10 +2,13 @@
 // one page per game with its Artwork, Game theme and Launch curtain side by side, opened from the game's Options.
 // Every row shows what's set now and A moves it to the next choice, as on the widgets; only an image (and choosing a
 // track or the curtain's layout) opens a page, Aster's own: the Artwork picker, the Game theme page, the curtain editor,
-// and B there comes back here. Y puts a row back to its default, X plays a few seconds of the theme. B goes back to the
-// game. Settings › Customization stays exactly as it was (the owner: "Customization in settings should stay as is, just
+// and B there comes back here. B goes back to the game.
+// Core 2.3.0 (2.2.0 tour, board T22Customize, causes-shell §4): the page scrolls (its own scroll box, the focused tile kept
+// in view, the right stick scrolls it), the Launch curtain's four tiles move every way (two to a line, as drawn), and its
+// preview is 16:9 with a lighter shade, so the whole curtain shows. Controls follow the 22 Dec rules: X opens the tile's
+// Options (Preview the track, Back to default), Y is search and hold Y Jarvis (left to the shell). Settings › Customization stays exactly as it was (the owner: "Customization in settings should stay as is, just
 // need the per game page.").
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../../api";
 import { ArtPicker } from "../../components/ArtPicker";
 import { GameMediaSettings } from "../../components/GameMediaSettings";
@@ -16,10 +19,14 @@ import { Img } from "../../components/Img";
 import { persistGameMedia, type CurtainSettings, type GameTrack } from "../../gameMedia";
 import { errorText, t } from "../../i18n";
 import { Layer, useInput } from "../../input";
+import { useScrollFocus } from "../../hooks";
 import { publishGameArtwork, toast, useStore } from "../../store";
 import type { ArtKind, Game } from "../../types";
 import { coreArtworkDraft } from "./options";
-import { cycleValue, gridMove } from "./customizeRules";
+import { customizeLayout, cycleValue, gridMove } from "./customizeRules";
+import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
+import { stickScroll } from "../ui/stickScroll";
+import { useMeanings } from "../controls/useMeanings";
 import "./customize.css";
 
 type Sub = { kind: "art"; slot: ArtKind } | { kind: "theme" } | { kind: "curtain" } | null;
@@ -119,7 +126,7 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
         press: () => saveCurtain({ showLogo: !logo }), reset: !logo ? () => saveCurtain({ showLogo: true }) : undefined },
       { id: "curtain-delay", column: 2, label: t("Lifts after"), icon: CLOCK, value: seconds(delay), changed: delay !== 1700,
         press: () => saveCurtain({ finishDelay: cycleValue(CLOSE_DELAYS, delay) }), reset: delay !== 1700 ? () => saveCurtain({ finishDelay: undefined }) : undefined },
-      { id: "curtain-more", column: 2, label: t("Background, sound and layout"), icon: SLIDERS,
+      { id: "curtain-more", column: 2, label: t("Background and sound"), icon: SLIDERS,
         value: [curtain?.background ? t("Your background") : t("The game's art"), sound !== t("None") ? sound : null].filter(Boolean).join(" · "),
         press: () => setSub({ kind: "curtain" }) },
     );
@@ -129,16 +136,19 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
   const columns = [0, 1, 2].map((column) => rows.map((row, index) => ({ row, index })).filter(({ row }) => row.column === column));
   const at = Math.min(focus, rows.length - 1);
   const current = rows[at];
-  // The theme's tiles sit two to a line, as on the board; the other columns one to a line.
-  const layout = columns.map((list, column) => ({ ids: list.map(({ index }) => index), perLine: column === 1 && theme ? 2 : 1 }));
+  const layout = customizeLayout(columns.map((list) => list.map(({ index }) => index)), !!theme);
+  const [sheet, setSheet] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
 
-  const active = !sub;
+  const active = !sub && !sheet;
+  useMeanings("screen", {
+    back: () => onClose(),
+    select: () => current?.press(),
+    options: () => setSheet(true),
+    scroll: (value, seconds) => stickScroll(scroller.current, value, seconds),
+  }, Layer.modal - 1, active);
   useInput((action) => {
     switch (action) {
-      case "b": return onClose();
-      case "a": return current?.press();
-      case "y": return current?.reset ? current.reset() : "edge";
-      case "x": return theme ? setPreview((on) => !on) : "edge";
       case "up": case "down": case "left": case "right": {
         const next = gridMove(layout, at, action);
         return next === at ? "edge" : setFocus(next);
@@ -146,11 +156,15 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
       default: return false;
     }
   }, Layer.modal - 1, active);
-  const hints: Hint[] = [["a", current?.art ? "Choose" : "Change"]];
-  if (current?.reset) hints.push(["y", "Back to default"]);
-  if (theme) hints.push(["x", preview ? "Stop preview" : "Preview"]);
-  hints.push(["b", "Back to the game"]);
+  const hints: Hint[] = [["a", current?.art ? "Choose" : "Change"], ["x", "Options"], ["b", "Back to the game"]];
   useHints(hints, Layer.modal - 1, active);
+  useScrollFocus(scroller, at, { enabled: active });
+  const sheetRows: SheetRow[] = [];
+  if (current) sheetRows.push({ id: "change", label: current.art ? t("Choose") : t("Change"), sub: `${current.label}: ${current.value}`, icon: SHEET_ICONS.sliders,
+    chevron: !!current.art, run: () => current.press() });
+  if (theme && current?.preview) sheetRows.unshift({ id: "preview", label: preview ? t("Stop the preview") : t("Preview the track"),
+    sub: t("A few seconds of it, here"), icon: SHEET_ICONS.note, run: () => setPreview((on) => !on) });
+  if (current?.reset) sheetRows.push({ id: "reset", label: t("Back to default"), sub: t("Puts this one back as it came"), icon: SHEET_ICONS.undo, run: () => current.reset?.() });
   useEffect(() => { if (sub) setPreview(false); }, [sub]);
 
   if (sub?.kind === "art") return <ArtPicker game={live} onClose={() => setSub(null)} initialKind={sub.slot}
@@ -187,6 +201,7 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
   };
 
   return <GameWorkspace game={live} title={t("Customization")} className="core-cz-workspace">
+    <div className="core-cz-scroll" ref={scroller}>
     <p className="core-cz-intro">{t("Everything you can change for this game, on one page. Each value changes when you press it.")}</p>
     <div className="core-cz">
       <section className="core-cz-col">
@@ -197,7 +212,7 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
         <h2 className="core-cz-head">{t("Game theme")}<span>{theme ? status(1) : t("None yet")}</span></h2>
         <div className={`core-cz-grid${theme ? "" : " is-one"}`}>{columns[1].map(({ row, index }) => tile(row, index))}</div>
         <div className="core-cz-note">{IMAGE}<span>{t("Plays on the game's page, quietly under the trailers")}</span></div>
-        {theme && <p className="core-cz-quiet">{t("X plays a few seconds of the track here.")}</p>}
+        {theme && <p className="core-cz-quiet">{t("Options on a theme tile plays a few seconds of the track here.")}</p>}
       </section>
       <section className="core-cz-col">
         <h2 className="core-cz-head">{t("Launch curtain")}<span>{status(2)}</span></h2>
@@ -207,10 +222,13 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
           <span className="core-cz-preview-shade" aria-hidden="true" />
           {curtain?.showLogo !== false && live.art.logo.length > 0 && <Img srcs={live.art.logo} className="core-cz-preview-logo" lazy />}
           <span className="core-cz-preview-line" aria-hidden="true"><b /></span>
-          <span className="core-cz-preview-chip">{curtain?.hidden ? t("Off: the game starts on its own") : t("Preview")}</span>
+          <span className="core-cz-preview-chip">{curtain?.hidden ? t("Off: the game starts on its own") : t("Preview · 16:9")}</span>
         </div>
       </section>
     </div>
+    </div>
+    <OptionsSheet open={sheet} context={current ? `${live.name} · ${current.label}` : live.name} sections={[{ rows: sheetRows }]}
+      onClose={() => setSheet(false)} />
     {preview && theme && <GameThemePreview track={theme} active={active} onStop={() => setPreview(false)}
       onFailure={() => { setPreview(false); toast(t("Could not play this track"), "warn"); }} />}
   </GameWorkspace>;

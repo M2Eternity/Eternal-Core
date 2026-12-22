@@ -212,3 +212,28 @@ has Watch beside it, which opens Core's YouTube page.
   widget's own in-game picks otherwise; never locks, the garage or the alarm).
 - Achievements: `achievements/AchievementsWidget.tsx` (three pages, the game you're in first) and
   `achievements/AchievementsExtended.tsx` (Start); `open.ts` can open the page on one game's list.
+
+## Pages in 2.3.0: Apps, Options sheets, Stremio downloads, Store without a key (build/2.3-pages)
+
+- **The X sheet for pages**: `src/eternal/ui/OptionsSheet.tsx` (+ `options-sheet.css`) is the Options sheet pages use: sections
+  of rows with an icon, a value pill, a chevron, red rows last, and `forGood` for a hold to confirm on a row. Activities keep
+  the controls worker's lighter `controls/OptionsSheet.tsx`; the two take the same keys and could merge later. Helpers:
+  `ui/stickScroll.ts` (the right stick scrolls a box), `ui/holdToMove.ts` (hold A picks up a row in Aster's list editors),
+  `ui/editorSheets.tsx` (X's Options for Settings › Tabs and Stremio's sections).
+- **Apps**: `src/eternal/apps/CoreApps.tsx` (+ `apps.css`, rules in `appsRules.ts`): sections Recent, Pinned, Media, Music,
+  Chat, Browsers, Tools, Store apps on L1/R1, a hero like Home's, "Found on this PC", X options (Close app, hold to force
+  through `app_force_close` in `src-tauri/src/eternal/app_close.rs`, Pin stored as `eternal.appPins`, Remove last in red).
+  `views/Apps.tsx` hands over to it in Core's look.
+- **Per-game Customization**: `game/CustomizePage.tsx` scrolls (`.core-cz-scroll`), the curtain block's grid comes from
+  `customizeLayout` (`game/customizeRules.ts`), the preview is 16:9 and whole, X opens Options.
+- **Forge**: sources on L2/R2 in Browse, X is the item's Options per tab, Start is Forge's own sheet, hold A moves a mod in
+  Load order.
+- **Stremio title Options**: `streams/TitleOptions.tsx` (Start on a title): Download best match, Pick a version, this episode,
+  the rest or the whole season, subtitles and folder; direct links only (`streams/downloadRules.ts`), never torrents.
+  Subtitles queue through `coreSubtitleAdd` and are named after their video in `direct_download.rs`.
+- **Store**: no IsThereAnyDeal key is asked for anywhere. CheapShark is the price source; a key already stored still works
+  (its Settings row shows only then).
+- **Controls step 5 on the pages**: Store and Exclusives, Search, Media, Club, Health, Jarvis tab, Canon, Core Control page,
+  Live TV, Music and its full player (`music/StageOptions.tsx`), Streaming, Discord, News (`news/NewsOptions.tsx`),
+  Achievements, every Move editor, Setup (`setup/SkipButton.tsx`). Each moved its odd X/Y/Start/L2/R2 jobs into X's Options
+  or Start's menu; the ratchet's allow list shrank to match.

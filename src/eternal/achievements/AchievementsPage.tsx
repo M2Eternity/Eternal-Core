@@ -16,6 +16,7 @@ import { refreshAchievements, SOURCE_LABEL, useAchievementLists, whenText, useAc
 import { closeAchievementsPage, takeAchievementsGame, useAchievementsPage } from "./open";
 import { useStore } from "../../store";
 import { STONES, TIERS, TierEmblem, TierRow, type Tier } from "./rarity";
+import { useMeanings } from "../controls/useMeanings";
 import "./achievements.css";
 
 const PRIORITY = Layer.page;
@@ -118,18 +119,25 @@ export function AchievementsPage({ active }: { active: boolean }) {
 
   useInput((action) => {
     if (action === "b") return closeAchievementsPage();
-    if (action === "y") { setSource(sources[(sources.indexOf(source) + 1) % sources.length]); return setFocus({ col: 0, row: 0, item: 0 }); }
     if (action === "up") return row > 0 ? setFocus({ col, row: row - 1, item: Math.min(item, rows[row - 1].length - 1) }) : "edge";
     if (action === "down") return row < rows.length - 1 ? setFocus({ col, row: row + 1, item: Math.min(item, rows[row + 1].length - 1) }) : "edge";
     if (action === "left") return item > 0 ? setFocus({ col, row, item: item - 1 }) : toColumn(col - 1, true);
     if (action === "right") return item < (rows[row]?.length ?? 1) - 1 ? setFocus({ col, row, item: item + 1 }) : toColumn(col + 1, false);
     if (action === "a") return current ? setOpened(current.game) : "edge";
-    if (action === "home" || action === "view" || action === "menu") return false;
+    if (action === "home" || action === "view" || action === "menu" || action === "y") return false;
     return "silent";
+  }, PRIORITY, active && !opened);
+  // Core 2.3.0 (the controls map): the source filter moves from Y to L2/R2, a second row of tabs; Y is search again.
+  useMeanings("screen", {
+    subTabs: (side) => {
+      if (sources.length < 2) return "silent";
+      setSource(sources[(sources.indexOf(source) + (side < 0 ? sources.length - 1 : 1)) % sources.length]);
+      setFocus({ col: 0, row: 0, item: 0 });
+    },
   }, PRIORITY, active && !opened);
   const hints: Hint[] = [];
   if (current) hints.push(["a", "Open the game's achievements"]);
-  if (sources.length > 1) hints.push(["y", "Filter"]);
+  if (sources.length > 1) hints.push([["lt", "rt"], "Filter"]);
   hints.push(["b", "Back"]);
   useHints(hints, PRIORITY, active && !opened);
 

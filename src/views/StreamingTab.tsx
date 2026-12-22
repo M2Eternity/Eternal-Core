@@ -6,6 +6,8 @@ import { useNextEpisodePlayback, type NextPick } from "../eternal/streams/useNex
 import { sortByPreference, useSourceRanker } from "../eternal/streams/sourcePrefs";
 import { StreamFullDetails, WaysToWatchRow } from "../eternal/streams/WaysToWatch";
 import { WaysHero } from "../eternal/streams/WaysHero";
+import { TitleOptions } from "../eternal/streams/TitleOptions"; // Core 2.3.0: Start on a title opens Options, downloads first
+import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../eternal/ui/OptionsSheet"; // Core 2.3.0
 import { useBestMatchAutoplay } from "../eternal/streams/autoplay"; // Core 2.2.0: Play best match plays by itself
 import { usePipLandsHome } from "../eternal/streams/pipHome"; // Core 2.2.0: View + Menu in Streaming lands on Home
 import { CoreLiveTv } from "../eternal/livetv/LiveTv";
@@ -595,6 +597,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const [opened, setOpened] = useState<{ item: CinemaItem; logoAbsent: boolean } | null>(null);
   const current = opened?.item ?? null;
   const [sectionMenu, setSectionMenu] = useState(false);
+  const [titleOptions, setTitleOptions] = useState(false); // Core 2.3.0
   const [extrasPopup, setExtrasPopup] = useState<"reviews" | "saga">();
   // The person whose films and series are open over the title's page.
   const [personPopup, setPersonPopup] = useState<CreditedPerson>();
@@ -641,7 +644,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const [downloadSeason, setDownloadSeason] = useState<number>();
   const [deleteDirect, setDeleteDirect] = useState(false);
   const [downloadAction, setDownloadAction] = useState<CinemaDownload | null>(null);
-  const [folderPicker, setFolderPicker] = useState<"download" | "manage" | null>(null);
+  const [folderPicker, setFolderPicker] = useState<"download" | "manage" | "core" | null>(null); // Core 2.3.0: "core" from a title's Options
   const [pending, setPending] = useState<CinemaDownloadRequest | null>(null);
   const pendingActivityOrigin = useRef<ActivityOrigin>(undefined);
   const flightDownloads = useRef(new Set<string>());
@@ -675,8 +678,9 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const [discoverFilter, setDiscoverFilter] = useState<DiscoverFilter>("all");
   const [watchlistOnly, setWatchlistOnly] = useState(false);
   const [removing, setRemoving] = useState<CinemaItem | null>(null);
+  const [itemSheet, setItemSheet] = useState(false); // Core 2.3.0: X's Options for the focused title or download
   const [recentSearches, setRecentSearches] = useState(() => readRecentSearches(profile));
-  const modal = !!(searchTyping || sectionMenu || extrasPopup || personPopup || folderPicker || downloadAction || torrentLoading || wayDetails !== undefined || removing);
+  const modal = !!(itemSheet || searchTyping || sectionMenu || extrasPopup || personPopup || folderPicker || downloadAction || torrentLoading || wayDetails !== undefined || removing);
 
   useEffect(() => {
     let live = true;
@@ -913,6 +917,18 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     });
     void cinemaAccountLibrarySet(remoteItem(item), value).catch(() => toast(t("Could not save settings"), "warn", "stremio"));
   };
+  // Core 2.3.0: what X's Options hold for the focused title or download (Add or Remove from library, Remove from continue
+  // watching, Delete download). Built on each press, so it reads the focus of that moment.
+  const itemRows = (): SheetRow[] => {
+    const rows: SheetRow[] = [];
+    if (itemFromFocus) rows.push(isSaved(itemFromFocus)
+      ? { id: "library", label: c("Remove from library"), icon: SHEET_ICONS.library, danger: true, run: () => setRemoving(itemFromFocus) }
+      : { id: "library", label: c("Add to library"), icon: SHEET_ICONS.library, run: () => saveItem(itemFromFocus) });
+    if (highlighted) rows.push({ id: "history", label: c("Remove from continue watching"), icon: SHEET_ICONS.trash, danger: true, run: () => removeHistory(highlighted) });
+    if (!route && section === "downloads" && selectedJob) rows.push({ id: "delete", label: c("Delete download"), icon: SHEET_ICONS.trash, danger: true,
+      run: () => { setDeleteDirect(true); setDownloadAction(selectedJob); } });
+    return rows;
+  };
   const removeHistory = (item: CinemaItem) => {
     const id = cinemaId(item);
     setHistory((previous) => {
@@ -1141,9 +1157,9 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     };
   };
   // Core: a direct or debrid link, downloaded by Core with the same details (src/eternal/directDownload.ts).
-  const directRequest = (stream: Stream): CinemaDownloadRequest | null => {
+  const directRequest = (stream: Stream, shown: Video | undefined = episode): CinemaDownloadRequest | null => {
     const url = directLink(stream);
-    const base = url && current ? torrentRequest({ ...stream, infoHash: "0".repeat(40), url: undefined }) : null;
+    const base = url && current ? torrentRequest({ ...stream, infoHash: "0".repeat(40), url: undefined }, shown) : null;
     if (!url || !base) return null;
     const { infoHash: _hash, magnet: _magnet, fileIdx: _file, trackers: _trackers, ...rest } = base;
     return { ...rest, url };
@@ -1683,7 +1699,13 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       setSearchTyping(true);
       return;
     }
+    if (action === "menu" && core && current && (route === "detail" || route === "sources")) { setTitleOptions(true); return; } // Core 2.3.0
     if (action === "menu" && sectionHasMenu) { setSectionMenu(true); return; }
+    if (action === "x" && core && route !== "detail" && route !== "sources") { // Core 2.3.0: X opens this item's Options
+      if (!itemRows().length) return false;
+      setItemSheet(true);
+      return;
+    }
     if (action === "x") {
       if (ways.indexOf(focused) >= 0) return setWayDetails(ways.indexOf(focused)); // Core: Full details
       // Core 1.4.0: removing moves to Options on Home and in the Library; elsewhere X adds, and asks before removing.
@@ -1793,12 +1815,12 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       ? [[["lb", "rb"], c("Season"), true] as Hint] : !route ? [[["lb", "rb"], "Tabs"] as Hint]
       : !core && (route === "detail" && !isSeries || route === "sources") && streams.length ? [[["lb", "rb"], t("Quality")] as Hint] : []), // Core: quality
     ["a", t("Select")],
-    ...(ways.indexOf(focused) >= 0 ? [["x", t("Full details")] as Hint] : core && (highlighted || !route && section === "library") ? []
+    ...(ways.indexOf(focused) >= 0 ? [["x", t("Full details")] as Hint] : core && route !== "detail" && route !== "sources" ? (itemFromFocus || highlighted || !route && section === "downloads" && selectedJob ? [["x", "Options"] as Hint] : [])
       : highlighted ? [["x", c("Remove from continue watching")] as Hint] : itemFromFocus
       ? [["x", c(isSaved(itemFromFocus) ? "Remove from library" : "Add to library")] as Hint]
       : selectedJob ? [["x", c("Delete download")] as Hint] : []),
     ["y", c("Search")],
-    ...(sectionHasMenu ? [["menu", "Options"] as Hint] : []),
+    ...(sectionHasMenu || core && current && (route === "detail" || route === "sources") ? [["menu", "Options"] as Hint] : []), // Core 2.3.0
     ...(route || downloadInventory ? [["b", "Back"] as Hint] : []),
   ];
   useHints(hints, Layer.view + 1, active && !modal && route !== "player");
@@ -1955,7 +1977,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     pendingActivityOrigin.current = undefined;
     setFolderPicker(null);
     setPending(null);
-    if (action === "manage" && folder && folder !== downloadFolder && !savingDestination.current) {
+    if (action === "core" && !folder) { setTitleOptions(true); return; } // Core 2.3.0: back to the title's Options
+    if ((action === "manage" || action === "core") && folder && folder !== downloadFolder && !savingDestination.current) {
       savingDestination.current = true;
       setMovingDownloads(true);
       void relocateCinemaDownloads(folder).then((destination) => {
@@ -1967,10 +1990,12 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         .finally(() => {
           savingDestination.current = false;
           setMovingDownloads(false);
-          if (sectionRef.current === "downloads") setSectionMenu(true);
+          if (action === "core") setTitleOptions(true); // Core 2.3.0
+          else if (sectionRef.current === "downloads") setSectionMenu(true);
         });
       return;
     }
+    if (action === "core") { setTitleOptions(true); return; } // Core 2.3.0
     if (action === "manage") { setSectionMenu(true); return; }
     if (!folder) return;
     savingDestination.current = true;
@@ -2323,6 +2348,19 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       watch={isPlayable(wayStream) ? () => pickStream(wayStream) : undefined}
       download={supportedTorrent(wayStream) || (cinemaDownloadsAvailable && !!directLink(wayStream)) ? () => download(wayStream, undefined) : undefined}
       onClose={() => setWayDetails(undefined)} />}{/* Core: Full details */}
+    {core && current && (route === "detail" || route === "sources") && <TitleOptions open={titleOptions && active} onClose={() => setTitleOptions(false)} host={{
+      name: current.meta.name, type: current.meta.type, episode: isSeries ? episode : undefined, season: isSeries ? filteredEpisodes : undefined,
+      seasonNumber: isSeries && activeSeason !== undefined ? activeSeason : null, addons, streams: provider && streams.some((stream) => stream.provider === provider) ? streams.filter((stream) => stream.provider === provider) : streams,
+      infos: ways.infos, best: ways.best, subtitles,
+      request: (stream, shown) => directRequest(stream, shown ?? episode),
+      add: (data) => addCinemaDownload({ ...data, folder: downloadFolder ?? "" }).then((job) => {
+        setJobs((previous) => [...previous.filter((entry) => entry.id !== job.id), job]);
+        return job;
+      }),
+      folder: downloadFolder, pickFolder: () => { setTitleOptions(false); setFolderPicker("core"); },
+      inLibrary: isSaved(current), toggleLibrary: () => saveItem(current),
+    }} />}{/* Core 2.3.0: Start on a title (board T22Stremio) */}
+    {core && itemSheet && <OptionsSheet open context={itemFromFocus?.meta.name ?? highlighted?.meta.name} sections={[{ rows: itemRows() }]} onClose={() => setItemSheet(false)} />}{/* Core 2.3.0 */}
     {removing && <WatchRemoveConfirm name={removing.meta.name} onRemove={() => { if (isSaved(removing)) saveItem(removing); }} onClose={() => setRemoving(null)} />}{/* Core 1.4.0 */}
     {torrentLoading && <CinemaLoading title={torrentLoading.title} artwork={torrentLoading.artwork} error={torrentLoading.error} active={active}
       message={c(torrentLoading.job?.status === "downloading" ? "Buffering" : "Finding torrent sources")}

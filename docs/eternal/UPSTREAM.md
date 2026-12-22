@@ -786,3 +786,17 @@ marked `Core 2.3.0`:
   disconnect of headphones, src-tauri/src/eternal/bluetooth_devices.rs).
 - No new line in Aster's Bluetooth code: the panel uses Aster's own scan, pair, forget and PIN commands
   (`devices_bluetooth_*`) and adds two of Core's (`bluetooth_devices`, `bluetooth_audio_connect`).
+Added in 2.3.0 (pages and their controls, build/2.3-pages), each marked `Core 2.3.0`:
+
+- `src/views/Apps.tsx`: `Apps` returns Core's `CoreApps` in Core's look; Aster's page is kept as `AsterApps`.
+- `src/views/StreamingTab.tsx`: Start on a title opens `TitleOptions` (downloads first); X on an item opens an Options
+  sheet (`itemSheet`, `itemRows`); `folderPicker` gains a `"core"` mode; `directRequest(stream, shown)`.
+- `src/views/Browse.tsx`, `src/components/Search.tsx`, `src/views/Tonight.tsx`: in Core X opens a game's options and Start
+  does what X did (Aster mode unchanged).
+- `src/components/TabManager.tsx`, `src/components/CinemaSectionManager.tsx`: in Core, tap A toggles, hold A moves
+  (`holdToMove`), X opens `EditorSheet`.
+- `src/components/NowPlayingStage.tsx`: in Core L1/R1 change track and X opens `StageOptions` (layout, cover, effect, clock).
+- `src/views/DiscordTab.tsx`: in Core X opens the focused friend's or message's menu (was Start); "Enlarge image" is a row there.
+- `src/components/NewsReader.tsx`: in Core X opens `NewsOptions`, L2/R2 go to the article's top and end.
+- `src/views/Setup.tsx`: in Core a `SkipButton` on screen replaces the Skip hint (Y still skips).
+- `src-tauri/src/eternal/warp.rs` (Core's own) calls `app_close::grace`; no Aster Rust file changed.

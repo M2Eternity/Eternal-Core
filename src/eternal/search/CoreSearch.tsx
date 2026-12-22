@@ -280,12 +280,15 @@ export function CoreSearch() {
       if (focusKey === "top" && top) return pickTop(top);
       return item ? pick(item) : "silent";
     }
-    if (action === "menu") return item && "game" in item && isGame(item.game) ? openGameMenu(item.game) : "edge";
+    // Core 2.3.0 (the 22 Dec control rules): X is a game's Options (was Start).
+    if (action === "x") return item && "game" in item && isGame(item.game) ? openGameMenu(item.game) : "edge";
     return "silent";
   }, Layer.overlay, open && !picked && (zone !== "keys" || voice.listening));
   const onSourceFile = zone === "results" && !!focusKey?.startsWith("source:");
   const hints: Hint[] = voice.listening ? [["a", "Search"], ["b", "Cancel"]]
-    : [["a", zone === "bar" && barAt === 1 ? "Talk" : onSourceFile ? "Download" : "Open"], [["lb", "rb"], "Groups"], ["y", "Hold to talk"], ["b", "Close"]];
+    : [["a", zone === "bar" && barAt === 1 ? "Talk" : onSourceFile ? "Download" : "Open"],
+      ...(zone === "results" && (() => { const item = findItem(focusKey); return !!item && "game" in item && isGame(item.game); })() ? [["x", "Game options"] as Hint] : []),
+      [["lb", "rb"], "Groups"], ["y", "Hold to talk"], ["b", "Close"]];
   useHints(hints, Layer.overlay, open && !picked && (zone !== "keys" || voice.listening));
 
   const focused = (key: string) => zone === "results" && focusKey === key;
