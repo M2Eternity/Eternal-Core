@@ -92,7 +92,7 @@ function transferLine(row: ActivityRow, update: boolean): string | undefined {
 
 /** The Steam row Core started that waits on a press of its own (Start now, Retry, 2.2.0: Open Steam, 2.3.0: Sign in), or
  *  undefined. */
-export function steamRowAction(row: ActivityRow | undefined): "start" | "retry" | "open" | "sign_in" | undefined {
+export function steamRowAction(row: ActivityRow | undefined): ReturnType<typeof steamRowPress> {
   return row?.kind === "install" && row.gameId ? steamRowPress(row.gameId) : undefined;
 }
 
@@ -233,8 +233,9 @@ export function useActivityModel(active: boolean, close: () => void) {
     if (entry.row.resume) { entry.row.resume(); return "silent" as const; }
     // 2.1.0: A on a Steam row Steam didn't answer tries again (Start now is Y). 2.2.0: A on "Steam needs you" opens Steam.
     // 2.3.0: A on a held row tries again; A on "Sign in to Steam in Settings" goes there.
+    // 2.4.0: A closes the game in the way of the quiet restart (his press), or checks why after 20 s without change.
     const steamPress = steamRowAction(entry.row);
-    if ((steamPress === "retry" || steamPress === "open" || steamPress === "sign_in") && pressSteamRow(entry.row)) {
+    if ((steamPress === "retry" || steamPress === "open" || steamPress === "sign_in" || steamPress === "clear" || steamPress === "check") && pressSteamRow(entry.row)) {
       if (steamPress === "sign_in") close();
       return "silent" as const;
     }

@@ -42,6 +42,8 @@ import { openControlPage } from "../control/open";
 import { ShortcutsPage } from "../controls/ShortcutsPage"; // Core 2.3.0
 import { shortcutTable } from "../controls/shortcuts";
 import { CONFIRM_MS } from "../controls/map";
+import { openDownloadsCheck } from "../downloads/check"; // Core 2.4.0
+
 
 // ——— What Core knows about a controller ———
 
@@ -347,6 +349,9 @@ function steamRows(): DeviceRow[] {
     { kind: "toggle", id: "core-steam-remote", label: t("Let Core run Steam updates"),
       detail: t("While this is on, other programs on this PC can operate your signed-in Steam."),
       value: state.remoteControl, set: (on) => void setSteamRemoteControl(on) },
+    // Core 2.4.0 (2.3.0 tour, plan item 1): every step from this PC to Steam, read only until a Try.
+    { kind: "button", id: "core-steam-downloads-check", label: t("Check downloads"), value: t("Check"),
+      detail: t("Every step from this PC to Steam, each with a tick or a cross"), run: () => openDownloadsCheck() },
   ];
 }
 

@@ -110,6 +110,7 @@ pub mod shortcuts; // Core 2.3.0: View + a button over a game (the controls map'
 pub mod steam_remote; // Core 2.3.0: Steam downloads through Steam's Remote Downloads (Scarlett's way)
 pub mod steam_web_read; // Core 2.3.0: two fixed Steam web pages read with Core's Steam sign-in
 pub mod steam_types; // Core 2.3.0: Steam's own type per app (Game, Tool, Application) so tools stay out of Quick Resume
+pub mod steam_check; // Core 2.4.0: the Downloads check, every step from this PC to Steam
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -643,6 +644,7 @@ async fn steam_dlc_switch(appid: u32, dlc: u32, enabled: bool) -> &'static str {
 #[tauri::command]
 async fn steam_download_cancel(app: AppHandle, id: String) -> &'static str {
     // Core 2.3.0: only a download Core started for a game that wasn't installed is removed; the rest leave the queue.
+    // Core 2.4.0: answers "never", "removed", "kept" or "unknown" (eternal/steam_install.rs cancel).
     steam_install::cancel(&app, &id).await
 }
 
@@ -1102,7 +1104,8 @@ pub fn init() -> TauriPlugin<Wry> {
             bluetooth_devices::bluetooth_devices, bluetooth_devices::bluetooth_audio_connect,
             quick_tiles::quick_extras, quick_tiles::quick_extra_set, quick_tiles::quick_network,
             app_close::app_force_close,
-            shortcuts_in_games, shortcut_mute])
+            shortcuts_in_games, shortcut_mute,
+            steam_check::steam_download_check, steam_check::steam_download_try])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
