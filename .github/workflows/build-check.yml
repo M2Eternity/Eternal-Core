@@ -144,6 +144,10 @@ jobs:
           # build_support.rs: embed the Common Controls manifest in the test executables too (Tauri links it into the
           # app's exe only, and a test exe without it stops with STATUS_ENTRYPOINT_NOT_FOUND).
           CORE_TEST_MANIFEST: "1"
+          # The runner's own TEMP is an 8.3 short path (C:\Users\RUNNER~1\...); fixtures made there don't compare
+          # equal to the long paths the code reads back. A PC's TEMP is the long path, so the tests use one too.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Fail the check if a front-end test failed
