@@ -701,6 +701,9 @@ fn apply_read(app: &AppHandle, read: &Value) {
     }
     let queue = read.get("queue").cloned();
     let mut state = lock();
+    // A song that really didn't start was stopped in the page: Core keeps showing it, paused, with its notice, until the
+    // notice runs out (a read would otherwise blank the player under the line saying why).
+    if read["now"].is_null() && state.notice.as_ref().is_some_and(|(_, until)| *until > Instant::now()) && !state.now.is_null() { return; }
     if queue.is_some() { if let Some(qsig) = read["qsig"].as_str() { state.qsig = qsig.chars().take(20_000).collect(); } }
     take_state(app, state, read["now"].clone(), queue, BY_READ);
 }
