@@ -615,14 +615,17 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   });
   // Core 2.0.0: Start on a widget opens its extended view, hold Start its full page (src/eternal/controlCenter/extended.tsx).
   const closeExtended = () => setExtended((open) => open && !open.closing ? { ...open, closing: true } : open);
+  const openExtended = () => {
+    if (!focusedWidget || widget || draftOrder) return;
+    const card = activePage()?.querySelectorAll<HTMLElement>("[data-widget]")[wi];
+    setEntered(null);
+    setInside(null);
+    setExtended({ id: focusedWidget, from: card?.getBoundingClientRect() ?? null, closing: false });
+  };
   const startHold = useWidgetStartHold({
     open: () => {
       if (extended) { closeExtended(); return; }
-      if (!focusedWidget || widget || draftOrder) return;
-      const card = activePage()?.querySelectorAll<HTMLElement>("[data-widget]")[wi];
-      setEntered(null);
-      setInside(null);
-      setExtended({ id: focusedWidget, from: card?.getBoundingClientRect() ?? null, closing: false });
+      openExtended();
     },
     full: () => {
       const id = extended?.id ?? focusedWidget;
@@ -648,7 +651,10 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   useInput((a, repeat, _phase, origin) => {
     if (a === "home") return leave();
     if (widget) return "silent";
-    if (extended) return a === "b" && !repeat ? closeExtended() : "silent"; // Core 2.0.0: B closes the extended view
+    if (extended) { // Core 2.0.0: B closes the extended view; 2.3.0: Y searches and hold Y talks to Jarvis there too
+      if (a === "y") { if (!repeat) searchFromCenter(leave, origin); return "silent"; }
+      return a === "b" && !repeat ? closeExtended() : "silent";
+    }
     if (a === "b" && !browsing && enteredHere) { // Core: B leaves the widget's buttons for its card
       setEntered(null);
       activePage()?.querySelectorAll<HTMLElement>("[data-widget]")[wi]?.focus({ preventScroll: true });
@@ -746,6 +752,9 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
       }
       if (!draftOrder && a === "a") { // Core 2.0.0: Start is the hold layer's (extended view / full page)
         if (focusedWidget === "news") returnHeadline.current = currentHeadline(controls)?.dataset.headlineKey ?? null;
+        // Core 2.3.0 (T22Controls): a card with nothing to press (Media, Weather, Notifications) opens its extended view on A,
+        // so A never throws you out of the Control Center. News keeps Aster's reader.
+        if (coreMarksOn() && focusedWidget !== "news") return openExtended();
         return setWidget(focusedWidget);
       }
       return "silent";
@@ -783,7 +792,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   ] : at === "widgets" ? [
     ...pageHints, ...(focusedWidget === "audio" && enteredHere ? [pinnedHint] : []), ...(enteredHere ? [] : widgetsHint), ...coreHints,
     ...(enteredHere ? enteredHints : cardHasControls ? cardHints
-      : focusedWidget === "weather" || focusedWidget === "notifications" ? widgetControlHints.slice(1)
+      : (focusedWidget === "weather" || focusedWidget === "notifications") && !coreMarksOn() ? widgetControlHints.slice(1) // Core 2.3.0: A expands them
       : [["a", "Expand"], ["b", "Close"]] as Hint[]),
   ] : items[i]?.id === "shutdown" && corePower.on ? [...pageHints, ["a", "Sleep"], ["a", "Hold to power off"], ["b", "Close"]] // Core
     : [...pageHints, ["a", armed ? "Confirm" : "Select"], ["b", "Close"]];

@@ -8,6 +8,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { t } from "../../i18n";
 import { useStore } from "../../store";
+import { chooseActiveSession } from "../../components/ControlCenterSession";
 import type { WidgetId } from "../../types";
 import { openAchievementsPage } from "../achievements/open";
 import { openActivitiesPage } from "../activities/open";
@@ -55,7 +56,15 @@ export function openWidgetFullPage(id: AnyWidget, leave: Leave): boolean {
     case "notifications": leave(openActivitiesPage, false, true); return true;
     case "media": openMedia(leave as (action: () => void, restore?: boolean, showMain?: boolean) => void); return true;
     case "control": leave(() => openControlPage(), false, true); return true;
-    default: return false; // News, Your games, Performance, Weather, Quick settings, Sound, Tools, Apps, Discord
+    // 2.3.0 (T22Controls: "hold Start is always a real page"): Now Playing's is the game's own page, Quick Resume's is Home,
+    // where Quick Resume's games lead the rows.
+    case "activity": {
+      const state = useStore.getState();
+      const session = chooseActiveSession(state.running, state.games);
+      if (session) show({ detailsId: session.game.id, selectedId: session.game.id }); else show({ view: "home" });
+      return true;
+    }
+    default: return false; // News, Performance, Weather, Quick settings, Sound, Tools, Apps, Discord
   }
 }
 

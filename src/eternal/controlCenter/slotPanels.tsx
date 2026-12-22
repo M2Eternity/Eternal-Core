@@ -1,10 +1,11 @@
 // The game slot's panels (Core 2.1.0, board T20Widgets): Start on Quick Resume or Now Playing opens one as the extended
 // view, hold Start (or A on Now Playing) as its full page. Core's panel style (xpanel.tsx), value buttons that show what's
 // set, the guide and the achievements list inside the same panel.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n";
-import { useRightStick } from "../../input";
+import { useInput, useRightStick } from "../../input";
 import { Img } from "../../components/Img";
+import { Glyph } from "../../components/Glyph";
 import { AchievementList } from "../../components/AchievementList";
 import { useSessionAchievements } from "../../components/ControlCenterSession";
 import type { QuickDevice } from "../../components/QuickSettingsControls";
@@ -14,11 +15,19 @@ import { lastPlayed, playtime } from "../../util";
 import { setUpFps, useFps, useFpsStatus } from "../perf/state";
 import { guideProgress, type CommunityGuide } from "../guides/guides";
 import { GuideReader, GuideView } from "./nowPlaying";
-import { useNowPlayingTiles } from "./perfTiles";
+import { useNowPlayingTiles, useOverlaySheetRows } from "./perfTiles";
+import { HoldRing, usePressHold } from "../hold";
+import { api } from "../../api";
+import { useOverlayChoice } from "../perf/state";
+import { WidgetDots } from "./dots";
+import { CONFIRM_MS, WidgetOptionsSheet } from "./options";
+import { OverlayLivePreview } from "./overlayPage";
 import {
   closeFully, closeOrSuspend, playOrResume, setNeverSuspend, suspendNow, SuspendedFeed, useCanSuspend, useNeverSuspend, useSuspended,
 } from "./resumeBridge";
-import { art, sessionClock, turnSlot, useAchievementCount, useSlotCurrent, useSlotGames, useSlotPage, useSlotSession, type SlotEntry } from "./slot";
+import {
+  art, nowPlayingRows, resumeRows, sessionClock, turnSlot, useAchievementCount, useSlotCurrent, useSlotGames, useSlotPage, useSlotSession, type SlotEntry,
+} from "./slot";
 import { tileRows as rowsOfTiles } from "./cc22";
 import { ICONS, ValuePill, ValueTile, XPanel, XRow, agoText, sizeText, tierFill, useFocusGrid, useKeepInView } from "./xpanel";
 
@@ -110,18 +119,24 @@ function QuickResumeBody({ list, index, entry, back, leave, priority, extended, 
       case "close": return entry.suspended ? void closeFully(game) : undefined;
     }
   };
-  const { focus } = useFocusGrid({ grid, priority, start: "resume", press, other: (action, repeat) => {
+  // 2.3.0: X is this game's options, as on the card (Close fully first); Achievements stays a row.
+  const [sheet, setSheet] = useState(false);
+  const anchor = useRef<HTMLSpanElement>(null);
+  const { focus } = useFocusGrid({ grid, priority, active: !sheet, start: "resume", press, other: (action, repeat) => {
     if (action === "b") { if (!repeat) back(); return; }
     if (action === "home") return false;
-    if (action === "x") { if (!repeat) open({ kind: "achievements", game }); return; }
+    if (action === "x") { if (!repeat) setSheet(true); return; } // meaning: options
     return "grid";
   } });
   const side = useKeepInView(focus);
   const memory = held.reduce((sum, item) => sum + (item.suspended?.memoryBytes ?? 0), 0);
   const share = counts.total ? counts.unlocked / counts.total : 0;
   return <XPanel title={t("Quick Resume")} meta={suspended.length ? t("{n} suspended", { n: suspended.length }) : t("Recently played")} extended={extended}
-    priority={priority} hints={[["a", "Press"], ["r3", "Games"], ["x", "Achievements"], ["b", "Back"]]}>
+    priority={priority} hints={[["a", "Select"], ["r3", "Pages"], ["x", "Options"], ["b", "Back"]]}>
     <SuspendedFeed never={game.id} />
+    <span ref={anchor} hidden />
+    {sheet && <WidgetOptionsSheet title={game.name} meta={t("Quick Resume")} anchor={anchor} priority={priority + 5} onClose={() => setSheet(false)}
+      rows={resumeRows(entry, never, leave, () => press("resume"))} />}
     <div className="core-xp-split core-qr-x">
       <div className="core-xp-col">
         <div className="core-hero" style={{ height: "12.5rem" }}>
@@ -131,7 +146,7 @@ function QuickResumeBody({ list, index, entry, back, leave, priority, extended, 
               {entry.suspended ? <span><span className="core-moon-inline">{ICONS.moon}</span>{t("Suspended · {when}", { when: agoText(entry.suspended.suspendedAt) })}</span>
                 : <span>{lastPlayed(game.lastPlayed)}</span>}</div></div>
           <div className="core-hero-foot">
-            {list.length > 1 && <span className="core-slot-dots">{list.map((item, at) => <i key={item.game.id} className={at === index ? "is-on" : ""} />)}</span>}
+            <WidgetDots inline count={list.length} index={index} />
             {entry.suspended && <span>{t("Holding {size}", { size: sizeText(entry.suspended.memoryBytes) })}</span>}
           </div>
         </div>
@@ -217,6 +232,14 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
   const tileIds = tiles.map((tile) => tile.id);
   const tileRows = rowsOfTiles(tileIds, needsApproval);
   const left = [["achievements", "guide"], ["suspend", "close"]];
+  // 2.3.0 (T22QuickResume): X on the FPS overlay tile opens its options (the levels, where only A chooses, then corner, look
+  // and colour); X anywhere else is this game's options, Close game first.
+  const [sheet, setSheet] = useState<"overlay" | "game" | null>(null);
+  const anchor = useRef<HTMLSpanElement>(null);
+  const overlayRows = useOverlaySheetRows();
+  const overlay = useOverlayChoice();
+  const closeNow = () => leave(() => void closeOrSuspend(game), false);
+  const closeFull = () => { api.log("info", `[core:slot] close fully (hold A): ${game.name}`); leave(() => void closeFully(game), false); };
   const grid = Array.from({ length: Math.max(left.length, tileRows.length) }, (_, row) => {
     const tilesRow = tileRows[row] ?? [];
     return [...(left[row] ?? [null, null]), tilesRow[0] ?? null, tilesRow[1] ?? null, tilesRow[2] ?? null];
@@ -231,14 +254,13 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
       case "suspend":
         if (held) return leave(() => void playOrResume(game), false);
         return verdict?.ok ? leave(() => void suspendNow(game), false, true) : undefined;
-      case "close": return leave(() => void closeOrSuspend(game), false);
+      case "close": return closeNow();
     }
   };
-  const { focus } = useFocusGrid({ grid, priority, start: tileIds[0], press, other: (action, repeat, at) => {
+  const { focus } = useFocusGrid({ grid, priority, active: !sheet, start: tileIds[0], press, other: (action, repeat, at) => {
     if (action === "b") { if (!repeat) back(); return; }
     if (action === "home") return false;
-    if (action === "x") { if (!repeat) open({ kind: "achievements", game }); return; }
-    if (action === "y") { if (!repeat) open({ kind: "guide", game }); return; }
+    if (action === "x") { if (!repeat) setSheet(tiles.find((tile) => tile.id === at)?.options ? "overlay" : "game"); return; } // meaning: options
     if (action === "lt" || action === "rt") {
       const tile = tiles.find((item) => item.id === at);
       if (!tile?.step || tile.disabled) return "edge";
@@ -248,13 +270,24 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
     return "grid";
   } });
   const right = useKeepInView(focus);
+  // Hold A on Close game (1 s, the ring) closes it fully (his 22 Dec answer); a tap suspends it when it can.
+  const closeHold = usePressHold({ action: "a", ms: CONFIRM_MS, onTap: closeNow, onDone: closeFull });
+  useInput((action, repeat, phase, origin, key) => action === "a" && focus === "close" ? closeHold.handle(repeat, phase, origin, key) : false,
+    priority + 1, !sheet, closeHold.holdRepeat); // meaning: forGood
   const focusedTile = tiles.find((tile) => tile.id === focus);
   const left_ = counts.total - counts.unlocked;
   const suspendLine = held ? t("It's suspended · back in seconds")
     : verdict === undefined ? "…" : verdict.ok ? t("Back in seconds") : verdict.reason ?? t("Not for this game");
   return <XPanel title={t("Now Playing")} meta={t("{game} · saved for this game", { game: game.name })} extended={extended} priority={priority}
     className="core-np-panel"
-    hints={[["a", "Next choice"], ...(focusedTile?.step ? [["lt", "Adjust"] as ["lt", string]] : []), ["x", "Achievements"], ["y", "Guide"], ["b", "Back"]]}>
+    hints={focus === "close" ? [["a", "Close game"], ["a", "Hold: close fully"], ["x", "Options"], ["b", "Back"]]
+      : [["a", focusedTile ? "Next choice" : "Select"], ...(focusedTile?.step ? [["lt", "Adjust"] as ["lt", string]] : []), ["x", "Options"], ["b", "Back"]]}>
+    <span ref={anchor} hidden />
+    {sheet === "overlay" && <><OverlayLivePreview anchor={anchor} />
+      <WidgetOptionsSheet title={t("FPS overlay")} meta={t("A picks a level")} anchor={anchor} priority={priority + 5} onClose={() => setSheet(null)}
+        rows={overlayRows} start={`level:${overlay}`} note={t("Moving only moves the focus. A picks a level, so Off stays off.")} /></>}
+    {sheet === "game" && <WidgetOptionsSheet title={game.name} meta={t("Now Playing")} anchor={anchor} priority={priority + 5} onClose={() => setSheet(null)}
+      rows={nowPlayingRows(game, verdict, overlay, leave, () => leave(() => {}, true))} />}
     <div className="core-xp-split core-np-x">
       <div className="core-xp-col">
         <div className="core-hero" style={{ height: "14.625rem" }}>
@@ -277,7 +310,8 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
           <XRow id="guide" icon={ICONS.book} title={t("Guide")} sub={guideLine(game)} focused={focus === "guide"} onPress={() => press("guide")} />
           <XRow id="suspend" icon={held ? ICONS.play : ICONS.moon} title={t(held ? "Resume" : "Suspend")} disabled={!held && !verdict?.ok}
             sub={suspendLine} focused={focus === "suspend"} onPress={() => press("suspend")} />
-          <XRow id="close" icon={ICONS.close} title={t("Close game")} danger sub={held ? t("Ends it fully") : verdict?.ok ? t("Suspends it if it can") : t("Closes it fully")}
+          <XRow id="close" icon={ICONS.close} title={t("Close game")} danger sub={held ? t("Ends it fully") : verdict?.ok ? t("Suspends · hold A to close fully") : t("Closes it fully")}
+            right={closeHold.holding ? <span className="core-wopt-ring" style={{ position: "relative", right: 0, top: 0, translate: "none" }}><HoldRing state={closeHold} /></span> : undefined}
             focused={focus === "close"} onPress={() => press("close")} />
         </div>
       </div>
@@ -286,7 +320,8 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
         <div className="core-xp-scroll" ref={right}>
           <div className="core-vt-grid">
             {tiles.map((tile) => <ValueTile key={tile.id} id={tile.id} label={tile.label} value={tile.value} icon={tile.icon} title={tile.note}
-              focused={focus === tile.id} disabled={tile.disabled} onPress={() => press(tile.id)} />)}
+              focused={focus === tile.id} disabled={tile.disabled} onPress={() => press(tile.id)}
+              badge={tile.options ? <span className="core-vt-x" aria-label={t("X: options")}><Glyph b="x" size={.62} /></span> : undefined} />)}
           </div>
         </div>
         <span className="core-xp-note core-np-tile-note">{focusedTile?.note ?? ""}</span>

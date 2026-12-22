@@ -9,9 +9,11 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../i18n";
 import { dispatch, useInput } from "../../input";
-import { useHints } from "../../components/Hints";
+import { useHints, type Hint } from "../../components/Hints";
 import type { QuickDevice } from "../../components/QuickSettingsControls";
 import { HoldRing, usePressHold } from "../hold";
+import { CONFIRM_MS, WidgetOptionsSheet, useWidgetOptions, type SheetRow } from "./options";
+import "./widgets23.css";
 import { sendPipCommand, sendPipVolume, usePipState, PIP_COMMAND_EVENT, type PipState } from "../media/pip";
 import { setEternal, useEternal } from "../settings";
 import { useStore } from "../../store";
@@ -72,24 +74,16 @@ function PipIcon({ corner = "bottom-right", size = "medium", changing }: { corne
   </span>;
 }
 
-/** Whether a left or right came from the left stick (which moves between widgets) rather than the D-pad (which skips
- *  10 seconds on the focused card). Pads Windows' browser layer can't see count as the D-pad. */
-function stickPushed(view: Window | null | undefined) {
-  for (const host of new Set([window, view ?? window])) {
-    let pads: (Gamepad | null)[] = [];
-    try { pads = Array.from(host.navigator.getGamepads?.() ?? []); } catch { /* the window is going */ }
-    for (const pad of pads) if (pad?.connected && Math.abs(pad.axes[0] ?? 0) > .5 && !pad.buttons[14]?.pressed && !pad.buttons[15]?.pressed) return true;
-  }
-  return false;
-}
-
 /** The card's face (page one of the Player card); Speed dial stays its page two (musicCard.tsx).
  *  2.2.0 (T21Player, the blend of his two Gemini ideas): at rest no buttons at all, the biggest picture the cell allows,
  *  the bar with both times, the name and its source. Focused, three bare icons fade in under the picture (10 s back,
- *  pause or play, 10 s on), the picture shrinking only enough for them: A pauses and plays, the D-pad's left and right
- *  move 10 seconds (the left stick still moves between widgets). A press shows a glass mark over the picture that fades.
- *  The PiP icon in the header is the video's corner and size; X moves the corner, Y changes the size. With music the
- *  album art takes the picture's place. */
+ *  pause or play, 10 s on), the picture shrinking only enough for them; a press shows a glass mark over the picture that
+ *  fades. The PiP icon in the header is the video's corner and size. With music the album art takes the picture's place.
+ *  2.3.0 (his 2.2.0 tour and his 22 Dec answer "A to enter, then A to pause"; T22Controls): the card follows the one rule.
+ *  On the card the D-pad and the left stick only move between widgets; A enters with the focus on Pause, the D-pad then
+ *  moves over the three icons and A presses one; L2/R2 change the volume only inside; X opens the options (corner, size,
+ *  subtitles, audio and Close the video for a video; volume, shuffle and repeat for music); hold B for a second, with a
+ *  ring, closes the video. Y is search again, as everywhere. */
 export function PlayerFace({ active, priority }: { active: boolean; priority: number }) {
   const pip = usePipState() as PipMore;
   const player = usePlayerModel(true);
@@ -100,6 +94,7 @@ export function PlayerFace({ active, priority }: { active: boolean; priority: nu
   const timer = useRef<number | undefined>(undefined);
   const glyphTimer = useRef<number | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
+  const options = useWidgetOptions("music", active, priority + 2);
   useEffect(() => () => { window.clearTimeout(timer.current); window.clearTimeout(glyphTimer.current); }, []);
   useEffect(() => { if (!active) { setGlyph(null); setLit(null); } }, [active]);
   const flash = (what: "corner" | "size") => {
@@ -113,48 +108,61 @@ export function PlayerFace({ active, priority }: { active: boolean; priority: nu
     window.clearTimeout(glyphTimer.current);
     glyphTimer.current = window.setTimeout(() => { setGlyph(null); setLit(null); }, 900);
   };
+  // Hold B (1 s, the ring) closes the video; a tap goes on as B (out of the card, then the Control Center).
   const passing = useRef(false);
-  const hold = usePressHold({ action: "b", ms: 900,
+  const hold = usePressHold({ action: "b", ms: CONFIRM_MS,
     onTap: () => { passing.current = true; try { dispatch("b"); } finally { passing.current = false; } },
     onDone: () => sendPipCommand("close") });
   const hasMusic = !!player.title;
   const playing = video ? !!pip.playing : player.playing;
   const canSeekMusic = !!player.seek;
-  useInput((action, repeat, phase, origin, key) => {
-    if (passing.current) return false;
-    if (video && action === "b") return hold.handle(repeat, phase, origin, key);
-    if (action === "left" || action === "right") {
-      if (!video && !hasMusic) return false;
-      // The keyboard's arrows and the left stick move between widgets; the D-pad skips.
-      if (key || stickPushed(root.current?.ownerDocument.defaultView)) return false;
-      if (repeat) return "silent";
-      const back = action === "left";
-      if (video) { sendPipCommand(back ? "back-10" : "forward-10"); mark(back ? "back" : "fwd", back ? 0 : 2); return; }
-      if (canSeekMusic) { player.seek!((player.elapsed ?? 0) + (back ? -10 : 10)); mark(back ? "back" : "fwd", back ? 0 : 2); return; }
-      if (!player.canSkip) return "edge";
-      if (back) player.previous(); else player.next();
-      mark(back ? "prev" : "next", back ? 0 : 2);
+  const seekable = video || canSeekMusic;
+  const press = (which: 0 | 1 | 2) => {
+    if (which === 1) {
+      if (video) sendPipCommand("play-pause"); else player.toggle();
+      mark(playing ? "pause" : "play", 1);
       return;
     }
-    if (repeat) return action === "a" || action === "x" || action === "y" ? "silent" : false;
-    if (action === "a") {
-      if (video) { sendPipCommand("play-pause"); mark(playing ? "pause" : "play", 1); return; }
-      if (hasMusic) { player.toggle(); mark(playing ? "pause" : "play", 1); return; }
-      return false; // nothing playing: the Control Center opens the Player's page
-    }
-    if (video && action === "x") { sendPipCommand("corner"); flash("corner"); return; }
-    if (video && action === "y") { sendPipCommand("size"); flash("size"); return; }
+    const back = which === 0;
+    if (video) { sendPipCommand(back ? "back-10" : "forward-10"); mark(back ? "back" : "fwd", which); return; }
+    if (canSeekMusic) { player.seek!((player.elapsed ?? 0) + (back ? -10 : 10)); mark(back ? "back" : "fwd", which); return; }
+    if (!player.canSkip) return;
+    if (back) player.previous(); else player.next();
+    mark(back ? "prev" : "next", which);
+  };
+  // meaning: closeThis (hold B, ring) on the video. Everything else is the Control Center's rule (QuickMenu.tsx).
+  useInput((action, repeat, phase, origin, key) => {
+    if (passing.current || options.open) return false;
+    if (video && action === "b") return hold.handle(repeat, phase, origin, key);
     return false;
-  }, priority + 2, active, video ? hold.holdRepeat : undefined);
-  const skipHint = video || canSeekMusic ? "10 s" : "Skip";
-  useHints(video ? [["a", pip.playing ? "Pause" : "Play"], ["dpadx", skipHint], ["x", "Corner"], ["y", "Size"], ["menu", "More"], ["b", "Hold to close the video"]]
-    : hasMusic ? [["a", player.playing ? "Pause" : "Play"], ["dpadx", skipHint], [["lt", "rt"], "Volume", true], ["menu", "More"]] : [["a", "Choose something"]], priority + 2, active);
+  }, priority + 2, active && video, hold.holdRepeat);
+  const inside = () => !!root.current?.closest(".cc-widget")?.classList.contains("is-entered");
+  const [entered, setEntered] = useState(false);
+  useEffect(() => { // the card's "entered" state is the Control Center's; read it as it changes
+    const card = root.current?.closest(".cc-widget");
+    if (!card) return;
+    const read = () => setEntered(inside());
+    read();
+    const watch = new MutationObserver(read);
+    watch.observe(card, { attributes: true, attributeFilter: ["class"] });
+    return () => watch.disconnect();
+  }, [video, hasMusic]); // eslint-disable-line react-hooks/exhaustive-deps
+  const skipHint = seekable ? "10 s" : "Skip";
+  const closeHint: Hint[] = video ? [["b", "Hold: close the video"]] : [];
+  useHints(!video && !hasMusic ? [["a", "Expand"], ["x", "Options"]]
+    : entered ? [["a", "Select"], ["dpadx", skipHint], ...(video ? [] : [[["lt", "rt"], "Volume", true] as Hint]), ["x", "Options"], ["b", "Back"], ...closeHint]
+    : [["a", "Enter"], ["r3", "Pages", true], ["x", "Options"], ["menu", "Expand"], ...closeHint], priority + 2, active && !options.open);
   const dock = useDock(video);
+  const anchor = useRef<HTMLSpanElement>(null);
+  const sheet = options.open && <WidgetOptionsSheet title={t("Player")} meta={video ? pip.title || t("A video") : player.title || t("Nothing playing")}
+    anchor={anchor} priority={priority + 5} rows={video ? videoRows(pip, flash) : musicRows(player)} onClose={options.close} />;
 
   if (!video && !hasMusic) return <div className="core-player">
+    <span ref={anchor} hidden />
     <div className="core-player-src">{ICONS.note}<span>{t("Nothing playing")}</span></div>
     <div className="core-player-empty">{player.signedOut ? t("Sign in to YouTube Music") : t("Quiet in here.")}
       <small>{t("Music, podcasts, or a video in picture in picture")}</small></div>
+    {sheet}
   </div>;
 
   const position = video ? pip.position ?? 0 : player.elapsed ?? 0;
@@ -163,12 +171,14 @@ export function PlayerFace({ active, priority }: { active: boolean; priority: nu
   const sourceName = player.source === "youtubeMusic" ? "YouTube Music" : player.source === "podcast" ? t("Podcast") : t("On this PC");
   const name = video ? pip.title || t("A video") : [player.title, player.artist].filter(Boolean).join(" · ");
   const source = video ? pip.detail ?? pip.source ?? "" : sourceName;
-  const icons: [React.ReactNode, string][] = [
-    [video || canSeekMusic ? ICONS.back10 : ICONS.prev, video || canSeekMusic ? "10 seconds back" : "Previous"],
-    [playing ? ICONS.pause : ICONS.play, playing ? "Pause" : "Play"],
-    [video || canSeekMusic ? ICONS.fwd10 : ICONS.next, video || canSeekMusic ? "10 seconds on" : "Next"],
+  // Pause first in the page's order, so entering the card lands on it; CSS puts it in the middle (order).
+  const icons: { at: 0 | 1 | 2; icon: React.ReactNode; label: string }[] = [
+    { at: 1, icon: playing ? ICONS.pause : ICONS.play, label: playing ? "Pause" : "Play" },
+    { at: 0, icon: seekable ? ICONS.back10 : ICONS.prev, label: seekable ? "10 seconds back" : "Previous" },
+    { at: 2, icon: seekable ? ICONS.fwd10 : ICONS.next, label: seekable ? "10 seconds on" : "Next" },
   ];
   return <div ref={root} className={`core-p22${active ? " is-focused" : ""}`} style={{ "--core-pip-aspect": String(pip.aspect ?? 16 / 9) } as React.CSSProperties}>
+    <span ref={anchor} hidden />
     {video && <PipIcon corner={pip.corner} size={pip.size} changing={!!changing} />}
     <div className="core-p22-stage">
       {video
@@ -183,15 +193,39 @@ export function PlayerFace({ active, priority }: { active: boolean; priority: nu
           {glyph && <span key={glyph.key} className="core-p22-glyph" aria-label={t(GLYPH_NAMES[glyph.name])}>{GLYPH_ICONS[glyph.name]}</span>}
         </div>}
     </div>
-    <div className="core-p22-tri" aria-hidden={!active}>
-      {icons.map(([icon, label], index) => <span key={index} className={lit === index ? "is-lit" : ""} aria-label={t(label)}>{icon}</span>)}
+    <div className="core-p22-tri">
+      {icons.map(({ at, icon, label }) => <button key={at} type="button" tabIndex={-1} data-cc-widget-control={`player:${at}`} style={{ order: at }}
+        className={lit === at ? "is-lit" : ""} aria-label={t(label)} onClick={() => press(at)}>{icon}</button>)}
     </div>
     <div className="core-p22-time"><span>{duration ? clockText(position) : ""}</span>
       <span className={`core-bar${playing ? "" : " is-paused"}`}><i style={{ width: `${progress}%` }} /></span>
       <span>{duration ? clockText(duration) : ""}</span></div>
     <div className="core-p22-name"><strong>{name}</strong>{source && <span>{source}</span>}</div>
     {hold.holding && <span className="core-p22-closing"><HoldRing state={hold} />{t("Keep holding to close")}</span>}
+    {sheet}
   </div>;
+}
+
+/** The video's options (X): where it sits and how big, its subtitles and audio, and Close the video. */
+function videoRows(pip: PipMore, flash: (what: "corner" | "size") => void): SheetRow[] {
+  return [
+    { id: "corner", title: t("Corner"), icon: ICONS.pip, value: t(CORNER_NAMES[pip.corner ?? "bottom-right"]), press: () => { sendPipCommand("corner"); flash("corner"); } },
+    { id: "size", title: t("Size"), icon: ICONS.scale, value: t(SIZE_NAMES[pip.size ?? "medium"]), press: () => { sendPipCommand("size"); flash("size"); } },
+    { id: "subtitles", title: t("Subtitles"), icon: ICONS.subtitles, value: pip.subtitles ?? t("Off"), press: () => sendMore("subtitles") },
+    { id: "audio", title: t("Audio"), icon: ICONS.speaker, value: pip.audio ?? t("Default"), press: () => sendMore("audio") },
+    ...(pip.hasNext ? [{ id: "next", title: t("Next episode"), icon: ICONS.next, press: () => sendMore("next") }] : []),
+    { id: "close", title: t("Close the video"), icon: ICONS.close, danger: true, sub: t("Or hold B on the card"), press: () => sendPipCommand("close") },
+  ];
+}
+
+/** The music's options (X): the volume, shuffle and repeat, each showing what's set. */
+function musicRows(player: ReturnType<typeof usePlayerModel>): SheetRow[] {
+  return [
+    ...(player.volume != null ? [{ id: "volume", title: t("Volume"), icon: ICONS.speaker, value: `${Math.round(player.volume)}%`,
+      press: () => player.setVolume(nextLevel(player.volume ?? 0)) }] : []),
+    ...(player.canShuffle ? [{ id: "shuffle", title: t("Shuffle"), icon: ICONS.shuffle, value: t(player.shuffle ? "On" : "Off"), press: player.toggleShuffle }] : []),
+    ...(player.canRepeat ? [{ id: "repeat", title: t("Repeat"), icon: ICONS.repeat, value: t(REPEAT_NAMES[player.repeat] ?? "Off"), press: player.nextRepeat }] : []),
+  ];
 }
 
 // ---- The extended view (Start) ----

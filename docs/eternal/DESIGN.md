@@ -168,6 +168,16 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      no second "Ways to watch" title; Play best match fills a ring in the accent over four seconds ("Playing in 3") and
      plays, any button stops it. A game's Options › Customization is one page with Artwork, Game theme and Launch curtain
      side by side, every row showing its value and A moving it on; Settings › Customization stays as it was.
+   - Control Center, 2.3.0 (2.2.0 tour, signed off 22 Dec, T22Controls/T22QuickResume/T22Player; widgets23.css): one rule
+     for every widget. On a card the left stick and the D-pad only move between widgets, the right stick turns its pages,
+     A enters (a card with nothing to press opens its extended view), X opens its options in one sheet from the right
+     (options.tsx: moving only moves the focus, A presses, a Close row closes fully on hold A for a second with a ring),
+     Start its extended view and hold Start a real page. One page indicator (dots.tsx): grey 8 px dots, the page you're on
+     a 22 × 8 px pill in the accent, centred 14 px above the card's foot. Quick Resume's art takes the card's round corners
+     and its title has no shadow; Now Playing's pages are the game you're in, then the Quick Resume games (A, then A again,
+     switches: yours suspends first); its extended view is nine value tiles, 3 × 3, with the overlay's levels, corner, look
+     and colour in the FPS overlay tile's X sheet. The Player is entered with A (focus on Pause), Speed dial puts the cover
+     on the left and six pins 3 × 2 on the right. One FPS overlay switch: Off turns it off for the game in front too.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

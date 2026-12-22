@@ -34,7 +34,7 @@ export function CoreWidgetPreview({ id, active, priority, expand, leave, device 
     case "sound": return <SoundPreview device={device} active={active} priority={priority} expand={expand} />;
     case "jarvis": return <JarvisPreview leave={leave} />;
     case "tools": return <ToolsPreview leave={leave} />;
-    case "club": return <ClubWidget active={active} expand={() => leave(() => openClubTab(), false, true)} />;
+    case "club": return <ClubWidget card active={active} expand={() => leave(() => openClubTab(), false, true)} />;
     case "achievements": return <AchievementsWidget active={active} expand={() => leave(openAchievementsPage, false, true)} />;
     case "media": return <MediaPreview active={active} leave={leave} priority={priority} />;
     case "control": return <ControlWidgetPreview active={active} priority={priority} />;
@@ -59,7 +59,7 @@ export function CoreWidgetPage({ id, back, leave, device, priority, extended }: 
 }) {
   if (extended && (id === "media" || id === "control")) return <div className="core-cc-extended-preview">
     <div className="cc-widget-heading"><h2>{t(CORE_WIDGET_TITLES[id])}</h2></div>
-    {id === "media" ? <MediaPreview active leave={leave} priority={priority} />
+    {id === "media" ? <MediaPreview active opens leave={leave} priority={priority} />
       : <ControlWidgetPreview active priority={priority} />}
   </div>;
   switch (id) {
