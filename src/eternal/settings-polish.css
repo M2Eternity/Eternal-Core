@@ -1,0 +1,14 @@
+/* Core 2.4.0: Settings in Core's look (settingsPolish.tsx), at 1920x1080 (1rem = 16px). */
+.aster-settings .settings-cat .core-settings-cat-line { display: block; max-width: 14rem; margin-top: .1875rem; overflow: hidden; text-overflow: ellipsis;
+  font-size: .8125rem; font-weight: 600; letter-spacing: 0; color: rgb(244 244 241 / .5); }
+.aster-settings .settings-cat.is-focused .core-settings-cat-line { color: rgb(244 244 241 / .72); }
+.aster-settings .core-settings-group { flex: none; margin: 1rem 0 .375rem calc(var(--settings-category-halo, 1.4rem) + .25rem); font-size: .75rem; font-weight: 750;
+  letter-spacing: .1em; text-transform: uppercase; color: rgb(244 244 241 / .42); }
+.aster-settings .core-settings-group:first-child { margin-top: .25rem; }
+.core-settings-search { all: unset; display: inline-flex; align-items: center; gap: .625rem; height: 2.75rem; min-width: 22rem; margin-left: 2rem; padding: 0 .75rem 0 1rem;
+  border-radius: 999px; background: rgb(244 244 241 / .07); box-shadow: inset 0 0 0 1px rgb(244 244 241 / .10); font-size: 1rem; font-weight: 600;
+  color: rgb(244 244 241 / .62); cursor: pointer; vertical-align: middle; box-sizing: border-box; letter-spacing: 0; line-height: 1; }
+.core-settings-search svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.core-settings-search > span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-settings-search.is-on { color: #f4f4f1; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #E0314A) 55%, transparent); }
+.core-settings-go svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .55; vertical-align: middle; }

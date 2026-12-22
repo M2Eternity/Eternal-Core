@@ -3,7 +3,7 @@ import { CoreAchievementsStat, TimeToBeatStat, coreGameActions, timeToBeat, useH
 import { useCompletedOn } from "../eternal/game/complete";
 import { coreIconRow, useFiveTiles } from "../eternal/game/GameTiles"; // Core 2.1.0: 1.4.0's icon row with Forge and Controller
 import { coreSuspendedActions, SuspendedPageTag, useCoreSuspendedPage } from "../eternal/game/suspendedPage"; import { closeHints, closeWithQuickResume, useHoldToCloseFully } from "../eternal/resume/closeFully"; // Core 2.3.0
-import { LeftOffRow, openCardOptions, openShotOptions, useLeftOffCards, useLeftOffSheetOpen } from "../eternal/game/leftOff"; // Core 2.4.0: where you left off, DLC and Forge as a row
+import { LeftOffRow, openCardOptions, openShotOptions, useLeftOffCards } from "../eternal/game/leftOff"; // Core 2.4.0: where you left off, DLC and Forge as a row
 import { gamePageOwnsInput } from "../eternal/shell/overPage"; import { useCoreOverPage } from "../eternal/shell/overPageHook"; // Core 2.2.0
 import { coreStoreActions, StorePriceCard, useStorePage } from "../eternal/storefront/details";
 import { isEmulatedGame } from "./libraryView";
@@ -630,7 +630,6 @@ export function Details() {
   const coreCards = useLeftOffCards(game ?? null, coreFive && !!game && !isCatalog(game) && !isStoreItem(game), () => { if (game) openGameMenu(game); });
   const [coreAt, setCoreAt] = useState(0);
   const coreIndex = Math.min(coreAt, Math.max(0, coreCards.length - 1));
-  const coreSheetOpen = useLeftOffSheetOpen();
   useEffect(() => { if (zone === "core" && !coreCards.length) setZone("actions"); }, [zone, coreCards.length]);
   useEffect(() => { if (actionId && byId < 0) { setArmed(false); setActionId(undefined); setAi(0); } }, [actionId, byId]);
   const focusedAction = zone === "actions" ? actionIndex : null;
@@ -851,7 +850,7 @@ export function Details() {
       }
     },
     Layer.page,
-    coreButtons && !coreSheetOpen,
+    coreButtons,
   );
   useHints(
     viewing && viewerIdle ? [] : viewing?.kind === "video"
