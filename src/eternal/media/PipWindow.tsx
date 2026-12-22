@@ -105,6 +105,14 @@ export function PipWindow() {
   /** 2.3.0: the row's focus and what can be pressed, the fade, the hold-B ring and a moment of the volume. */
   const [focus, setFocus] = useState<{ button: string; enabled: string[] }>({ button: "play", enabled: [] });
   const [idle, setIdle] = useState(false);
+  // 2.4.0 (2.3.0 tour, PiP): a thin progress line along the bottom edge, shown with the controls: in the corner while
+  // paused and for a few seconds after any press; it fades with them.
+  const [nudged, setNudged] = useState(0);
+  useEffect(() => {
+    if (!nudged) return;
+    const timer = window.setTimeout(() => setNudged(0), 4000);
+    return () => window.clearTimeout(timer);
+  }, [nudged]);
   const [ring, setRing] = useState<{ on: boolean; ms: number }>({ on: false, ms: 1000 });
   const [volumeShown, setVolumeShown] = useState(false);
   const volumeTimer = useRef(0);
@@ -294,6 +302,7 @@ export function PipWindow() {
       stop = await listen<Command>("core-pip-command", async ({ payload }) => {
         const player = video.current;
         const api = mpv.current;
+        if (!["focus", "idle", "ring", "report", "stop", "sleep", "wake"].includes(payload.cmd)) setNudged(Date.now());
         if (payload.cmd === "play-pause") {
           if (player) { if (player.paused) void player.play().catch(() => {}); else player.pause(); }
           else if (api) await api.command("cycle", ["pause"]).catch(() => {});
@@ -469,6 +478,9 @@ export function PipWindow() {
       <strong className="core-pip-next-title">{next.code ? <span>{next.code}</span> : null}{next.title}</strong>
       <span className="core-pip-next-line">{next.failed ? t("Couldn't start the next episode.") : next.starting ? t("Finding a way to watch it…") : t("Playing in {n} s", { n: next.left })}</span>
       {!next.failed && <span className="core-pip-next-bar" aria-hidden="true"><span style={{ transform: `scaleX(${next.starting ? 1 : (10 - next.left) / 10})` }} /></span>}
+    </div>}
+    {!big && status.duration > 0 && <div className={`core-pip-line${!status.playing || nudged ? " is-shown" : ""}`} aria-hidden="true">
+      <b style={{ width: `${share * 100}%` }} />
     </div>}
     <div className="core-pip-dark" aria-hidden="true" style={{ opacity: dark.on ? 1 : 0, transition: `opacity ${dark.on ? dark.ms : 0}ms ease` }} />
   </div>;

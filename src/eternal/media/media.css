@@ -239,3 +239,9 @@ html.core-pip-window, html.core-pip-window body, html.core-pip-window #root { ba
 /* 2.2.0 (T21Sleep): the sleep's black over the picture (mpv draws under the page, so a black layer above both fades
    it); pipPlayer.ts asks for it and PipWindow.tsx sets its opacity and time. */
 .core-pip-dark { position: absolute; inset: 0; z-index: 5; background: #000; pointer-events: none; }
+/* 2.4.0: picture in picture's thin progress line along its bottom edge (PipWindow.tsx), shown with the controls. */
+.core-pip-line { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--u, 1px) * 4); background: rgb(255 255 255 / .18);
+  opacity: 0; transition: opacity .5s ease; pointer-events: none; }
+.core-pip-line.is-shown { opacity: 1; transition-duration: .2s; }
+.core-pip-line b { display: block; height: 100%; background: var(--core-pip-accent, #E0314A); }
+@media (prefers-reduced-motion: reduce) { .core-pip-line { transition: none; } }

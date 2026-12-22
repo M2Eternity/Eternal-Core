@@ -47,7 +47,9 @@ import { setVideoAudible } from "../music/queueHold";
 import { reducedMotion } from "../motion/common";
 import { pipUpNext, waitForNextInPip } from "../streams/pipNext";
 import { setPipChordHandler } from "./inputHooks";
-import { eternalSettings } from "../settings";
+import { eternalSettings, setEternal } from "../settings";
+import { useCoreHold } from "../shell/hold";
+import { avoidBox, cornerFor, type Box, type Context } from "./pipPlace"; // Core 2.4.0
 import { PipSeriesCopy, PIP_START_GRACE_MS, type PipEpisodeSource } from "./pipSeries";
 import type { PipCorner, PipSize, PipState } from "./pip";
 import { BIG_IDLE_MS, BIG_ROW, bigMayFade, bigRowEnabled, pressActsWhileFaded, settleBigFocus, stepBigFocus, type BigButton, type BigRowState } from "./pipBigRow";
@@ -87,12 +89,58 @@ type Active = {
   own?: PipSeriesCopy;
 };
 let active: Active | null = null;
+/** 2.4.0: the corner before 2.4.0, from the page's own storage; only read as the starting point of both contexts. */
+const legacyCorner: unknown = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? "{}").corner; } catch { return undefined; } })();
 let place: { corner: PipCorner; size: PipSize } = (() => {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     return { corner: CORNERS.includes(saved.corner) ? saved.corner : "bottom-right", size: SIZES.includes(saved.size) ? saved.size : "medium" };
   } catch { return { corner: "bottom-right", size: "medium" }; }
 })();
+
+// ---- 2.4.0 (2.3.0 tour, PiP): a corner for Home and one in game, in the settings file; never over hints or a panel ----
+
+/** "game" while a game's window is in front of Core (shell/hold.ts), "home" otherwise. */
+const pipContext = (): Context => useCoreHold.getState().game ? "game" : "home";
+/** The corner this context keeps (eternal.pipCorners), read again whenever the context or the settings change. */
+function syncCorner(why: string) {
+  const context = pipContext();
+  const corner = cornerFor(context, eternalSettings().pipCorners, legacyCorner);
+  const changed = corner !== place.corner;
+  if (!changed) return;
+  place = { ...place, corner };
+  if (active) {
+    api.log("info", `Core pip: to the ${corner} corner (${why})`);
+    if (!big) void settle(GLIDE_MS);
+    publish();
+  }
+}
+let placeWatching = false;
+function watchPlace() {
+  if (placeWatching) return;
+  placeWatching = true;
+  syncCorner("start");
+  useCoreHold.subscribe((state, previous) => { if (!!state.game !== !!previous.game) syncCorner(state.game ? "a game is in front" : "Core is in front"); });
+  useStore.subscribe((state, previous) => {
+    if (state.settings?.aster?.eternal?.pipCorners !== previous.settings?.aster?.eternal?.pipCorners) syncCorner("its corner changed");
+  });
+  // Over Core's page it keeps clear of the hint bar and any open panel (an Options sheet, or anything marked
+  // data-core-pip-avoid), looked at a few times a second while it's open.
+  window.setInterval(() => {
+    if (!active || big || document.hidden || pipContext() !== "home") { if (stages.avoid) setPipStage("avoid", null); return; }
+    const visible = (element: Element) => { const rect = element.getBoundingClientRect(); return rect.width > 0 && rect.height > 0 ? rect : null; };
+    const obstacles: Box[] = [];
+    for (const element of document.querySelectorAll(".core-sheet, .core-options-sheet, [data-core-pip-avoid]")) {
+      const rect = visible(element);
+      if (rect) obstacles.push({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+    }
+    const bar = document.querySelector(".hintbar");
+    const barRect = bar ? visible(bar) : null;
+    const hint = barRect && getComputedStyle(bar!).visibility !== "hidden" ? { left: 0, top: barRect.top, width: window.innerWidth, height: barRect.height } : null;
+    const box = avoidBox(place.corner, place.size, active.aspect, { width: window.innerWidth, height: window.innerHeight }, obstacles, hint);
+    setPipStage("avoid", box, GLIDE_MS);
+  }, 400);
+}
 let busy = false;
 /** 2.1.0: the big view is up. */
 let big = false;
@@ -230,6 +278,8 @@ export async function togglePip() {
     active.resumeMusic = await pauseMusic();
     stages = {};
     big = false;
+    watchPlace(); // 2.4.0
+    syncCorner("opening");
     await core("pip_place", place);
     setVideoAudible(true);
     duck();
@@ -329,7 +379,13 @@ export async function closePip() {
 
 async function move(change: Partial<typeof place>) {
   place = { ...place, ...change };
-  try { localStorage.setItem(KEY, JSON.stringify(place)); } catch { /* kept for this session */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ size: place.size })); } catch { /* kept for this session */ }
+  // 2.4.0: the corner goes to the settings file, kept for the context it was chosen in.
+  if (change.corner) {
+    const context = pipContext();
+    void setEternal({ pipCorners: { ...(eternalSettings().pipCorners ?? {}), [context]: change.corner } });
+    api.log("info", `Core pip: ${change.corner} kept for ${context === "game" ? "games" : "Home"}`);
+  }
   if (!big) await settle(GLIDE_MS);
   publish();
 }
@@ -341,20 +397,20 @@ type Label = "main" | "control-center";
 type Stage = { label: Label; box: PipBox; view: { width: number; height: number } };
 /** The places that take it from its corner for a while; Warp wins over the Player card, the big view over both, and
  *  2.2.0's sleep (the middle under the keyhole) over all of them. */
-let stages: { warp?: Stage; dock?: Stage; sleep?: Stage } = {};
+let stages: { warp?: Stage; dock?: Stage; sleep?: Stage; avoid?: Stage } = {};
 
 /** Moves the window to where it belongs now, over `ms` (none with Reduce Motion). */
 async function settle(ms: number) {
   if (!active) return;
   const glide = reducedMotion() ? 0 : ms;
   if (big) { await core("pip_big", { on: true, aspect: active.aspect, ms: glide }).catch(() => {}); return; }
-  const target = stages.sleep ?? stages.warp ?? stages.dock;
+  const target = stages.sleep ?? stages.warp ?? stages.dock ?? stages.avoid; // 2.4.0: avoid, the free place over Core's page
   // 2.2.0: Rust hears with each move whether Warp's middle holds the video (a launch is on: it never gives up the top).
   const warp = !!stages.warp && !stages.sleep;
   if (target) {
     const { label, box, view } = target;
     await core("pip_dock", { label, rect: { x: box.left, y: box.top, width: box.width, height: box.height }, view, ms: glide, warp })
-      .catch((error) => dockFailed(`${warp ? "Warp's middle" : "the Player card"} (${label}): ${String(error)}`));
+      .catch((error) => dockFailed(`${warp ? "Warp's middle" : target === stages.avoid ? "a free place on Core's page" : "the Player card"} (${label}): ${String(error)}`));
   } else await core("pip_place", { ...place, aspect: active.aspect, glide, warp }).catch(() => {});
 }
 
@@ -371,7 +427,7 @@ const near = (a: PipBox, b: PipBox) => Math.abs(a.left - b.left) < 2 && Math.abs
 
 /** Warp's middle (warpPip.tsx) or the Player card's slot, as a box on a page (the main window unless `label` says), or
  *  null to give it back. */
-export function setPipStage(kind: "warp" | "dock" | "sleep", box: PipBox | null, ms = GLIDE_MS, label: Label = "main",
+export function setPipStage(kind: "warp" | "dock" | "sleep" | "avoid", box: PipBox | null, ms = GLIDE_MS, label: Label = "main",
   view = { width: window.innerWidth, height: window.innerHeight }) {
   const before = stages[kind];
   if (!box) { if (!before) return; delete stages[kind]; }
