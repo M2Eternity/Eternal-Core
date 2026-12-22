@@ -31,6 +31,8 @@ import { forgeOptionItems } from "../forge/tile";
 import { pickedRommArt, setPickedRommArt } from "./rommArt";
 import { size as sizeText } from "../../util";
 import { sheetBox } from "./sheetBox";
+import { useIsSuspended } from "../resume/api";
+import { openQuickResumePage } from "../resume/open";
 import "./options.css";
 
 type Item = { id: string; label?: string; icon?: ReactNode; checked?: boolean; busy?: boolean; note?: string; run: () => void;
@@ -43,6 +45,7 @@ const SETTINGS = <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy
 const DLC = <path d="M9 4h4a1 1 0 0 1 1 1v1.5a1.5 1.5 0 0 0 3 0V5a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v4h-1.5a1.5 1.5 0 0 0 0 3H20v4a1 1 0 0 1-1 1h-4v-1.5a1.5 1.5 0 0 0-3 0V17H8a1 1 0 0 1-1-1v-3.5H5.5a1.5 1.5 0 0 1 0-3H7V5a1 1 0 0 1 1-1z" />;
 const CHECK = <><circle cx="12" cy="12" r="9" /><path d="m8 12.5 3 3 5-6" /></>;
 const TRASH = <path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />;
+const MOON = <path d="M17 3.5A8.5 8.5 0 1 0 20.5 15 7 7 0 0 1 17 3.5z" />;
 const IMAGE = <><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><circle cx="8.5" cy="9.5" r="1.7" /><path d="m21 16-5-5-8.5 8.5" /></>;
 
 const GONE = ["{name} is in the Recycle Bin. Install brings it back from RomM.", "{name} is off this PC, in the Recycle Bin if you change your mind."];
@@ -94,6 +97,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   // A RomM server title (not in the library yet) gets the sheet too: its Cancel left the page with the five tiles.
   const sheet = useFiveTiles(game) && (inLibrary || isRommServerGame(game));
   const running = useStore((state) => state.running.some((entry) => entry.id === game.id));
+  const suspended = useIsSuspended(game.id); // Core 2.4.0
   const none = { first: [], last: [], top: [], mods: [], end: [], sheet: false };
   if (game.kind === "app" || game.site || isSteamUtility(game)) return none;
   const rom = isEmulatedGame(game);
@@ -107,6 +111,9 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
       run: () => openCoreGamePage("settings", game) }] : []),
     ...(steam ? [{ id: "core-dlc", label: t("DLC"), icon: DLC, sub: t("Add-ons you own, and the rest"), chevron: true, run: () => openCoreGamePage("dlc", game) }] : []),
     ...(sheet ? [] : forgeRows), // Aster mode: Forge's rows with Core's first ones
+    // Core 2.4.0: a suspended game's Options lead to every suspended game (Close all is there).
+    ...(suspended ? [{ id: "core-quick-resume", label: t("Quick Resume"), icon: MOON, sub: t("Every suspended game, and Close all"), chevron: true,
+      run: () => { close(); openQuickResumePage(); } }] : []),
   ];
   const last: Item[] = inLibrary ? [
     { id: "core-mark-complete", label: t("Mark as complete"), icon: CHECK, checked: !!completed, sub: t("Moves it to the Complete tab"), run: () => void toggleComplete(game) },

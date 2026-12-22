@@ -186,6 +186,14 @@ export interface EternalSettings {
   /** Core 2.4.0: a show's or film's own choices from X's Options in Streaming (streams/showPrefs.ts), by its Stremio id:
    *  autoplay of the next episode (unset: Settings' own), and a preferred add-on by name (unset: Preferred source's order). */
   streamShows?: Record<string, { autoplay?: boolean; source?: string }>;
+
+  // Core 2.4.0 (build/2.4-blank, "Pages you left blank").
+  /** Home: the Continue watching row from Stremio under the shelf. */
+  homeContinue?: boolean;
+  /** Boot: a short sound in time with the keyhole's beam. Off by default. */
+  bootSound?: boolean;
+  /** Picture in picture's corner, kept apart for Home (Core in front) and over a game. Null: Core's choice. */
+  pipCorners?: { home?: "top-left" | "top-right" | "bottom-left" | "bottom-right"; game?: "top-left" | "top-right" | "bottom-left" | "bottom-right" } | null;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -288,6 +296,9 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   recentSearches: [],
   rommVersions: {},
   streamShows: {},
+  homeContinue: true,
+  bootSound: false,
+  pipCorners: null,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

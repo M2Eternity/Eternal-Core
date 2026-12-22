@@ -864,3 +864,15 @@ Added in 2.4.0 (the Control Center's widgets, build/2.4-cc), each marked `Core 2
   widget's own page keep it); the game slot's title is `<SlotTitle>` (Quick Resume / Recently played / Now Playing, by the
   page shown); `ExtendedWidget` gets the widget's `id` (picture in picture waits in the free corner). Two imports.
 - `src/components/ControlCenterWidgets.tsx`: the weather card's hours through `weatherHour` (the clock's format). One import.
+Added in 2.4.0 (the pages left blank, build/2.4-blank), each marked `Core 2.4.0`:
+
+- `src/views/Home.tsx`: `useQuickResumeFirst(...)` puts suspended games at its head,
+  `<CoreShelfLabel>` sits after the shelf's glow (Quick Resume / Recently played, src/eternal/home/shelfLabel.tsx), and
+  Down at the shelf tries `coreContinueDown()` after Holiday picks (src/eternal/home/continueWatching.tsx). Two imports.
+- `src/views/Details.tsx` (zone "core"): `useLeftOffCards` and `<LeftOffRow>` under the buttons (src/eternal/game/leftOff.tsx);
+  movePage steps into the row and back; left/right/A on it; X is the focused row's Options (`openCardOptions`,
+  `openShotOptions`), else the game's; in Core Y no longer sets the trailer (Y is search), the trailers row's X does.
+- `src/views/Settings.tsx`: `shownCategories` goes through `coreCategoryOrder` (named groups), the nav draws
+  `<CoreCategoryHeading>` and `<CoreCategoryLine>`, the title holds `<CoreSettingsSearch>`, and a plain row with no value
+  ends in `coreRowEnd(...)` (src/eternal/settingsPolish.tsx). One import, `Fragment` from react.
+- `src/components/AsterIntro.tsx`: `introDuration` adds `coreBootExtra()` (the boot may wait for the HDR switch).

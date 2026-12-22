@@ -289,3 +289,31 @@ has Watch beside it, which opens Core's YouTube page.
   `blocked`, `stopped`…). With Remote Downloads, Steam's own figures reach the row before Steam writes the game's record.
 - **Log**: every step under `[core:downloads]` in `%LOCALAPPDATA%\Aster\Logs\aster.log`; never a pass, cookie or address
   with its query.
+## The pages left blank (2.4.0, build/2.4-blank)
+
+- **Customization** (`game/CustomizePage.tsx`, rules in `customizeRules.ts`): one live preview strip (tile, Home, launch curtain,
+  theme music; the frame the focused tile changes is lit). X's Options gain a "This page" section: Undo (the last change, taken
+  as a snapshot of the game's `gameMedia` and of a picture that can come back: a web link or the store's art; a picture copied
+  from this PC goes to the media bin and can't), Apply to the whole series (`seriesMates` over the Library's IGDB collections,
+  `seriesCopy`: theme unless downloaded, curtain choices but not the game's own art) and Back to default (hold A when own
+  pictures would be lost). A change made on Aster's own pages is caught on the way back.
+- **Home**: `home/shelfLabel.tsx` (Quick Resume first, the row's label follows the focused tile), `home/continueWatching.tsx`
+  (Continue watching from Streaming's own lists in this PC's storage, `continueRules.ts`; opens through `core:open-title`;
+  `eternal.homeContinue`), `home/continue.css` (the hero never cuts a word: its lines wrap and drop whole items).
+- **Quick Resume**: `resume/QuickResumePage.tsx` (opened with `openQuickResumePage`, from a suspended game's Options), rules in
+  `quickResumeRules.ts`; Close all asks once and uses `closeGameFully`. `resume/lastShot.ts` gives a game's last screenshot
+  (captures.ts) to the Resume screen (`WarpResume.tsx`), the page and the game page.
+- **Game view**: `game/leftOff.tsx`, the row under the buttons (last screenshot, latest achievement, the walkthrough part,
+  DLC, Forge), each card's X sheet, and the trailers row's X sheet.
+- **Boot**: `game/hdr.ts`'s gate (`whenBootHdrReady`) holds the start's boot on black until Keep HDR on has switched and the TV is
+  back (cap 4.5 s, `[core:boot]` in the log); `motion/boot.tsx` plays the optional sound (`eternal.bootSound`, Settings › System
+  › Boot sound); `resume/wakeLanding.ts` opens the newest suspended game's page after a wake.
+- **Picture in picture**: `media/pipPlace.ts` (the corner per context in `eternal.pipCorners`, `avoidBox` over Core's page:
+  the hint bar, `.core-sheet`, `.core-options-sheet`, anything marked `data-core-pip-avoid`), the "avoid" stage in
+  `pipPlayer.ts`; the thin progress line in `PipWindow.tsx`.
+- **Forge**: the shared tab bar (`useCoreTabBar`, an icon per tab), `Img` pictures in Browse, the clash pair side by side
+  (`forge/clashRules.ts`) with "wins them all" in X.
+- **Core Control page**: the pads strip in the top row (zone "pads"), callouts on changed buttons (`changesOf`), a band column for
+  gyro and trackpads on pads that have them.
+- **Settings**: `settingsPolish.tsx` and `settingsPolishRules.ts` (category lines, named groups, the Search Settings field, the
+  chevron on a plain row with no value).

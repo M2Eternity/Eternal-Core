@@ -8,7 +8,11 @@
 // preview is 16:9 with a lighter shade, so the whole curtain shows. Controls follow the 22 Dec rules: X opens the tile's
 // Options (Preview the track, Back to default), Y is search and hold Y Jarvis (left to the shell). Settings › Customization stays exactly as it was (the owner: "Customization in settings should stay as is, just
 // need the per game page.").
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+// Core 2.4.0 (2.3.0 tour, "Pages you left blank"): one live preview across the top (the tile, the Home hero, the launch
+// curtain and the theme music, the one you're changing lit), X's Options gain Apply to the whole series and Back to
+// default for the whole page, and the last change can be undone (Undo, first in X's Options). A picture copied from this
+// PC can't come back once replaced (Core sets it aside in its media bin), so undo skips it and says so.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../../api";
 import { ArtPicker } from "../../components/ArtPicker";
 import { GameMediaSettings } from "../../components/GameMediaSettings";
@@ -17,13 +21,16 @@ import { GameWorkspace } from "../../components/GameWorkspace";
 import { useHints, type Hint } from "../../components/Hints";
 import { Img } from "../../components/Img";
 import { persistGameMedia, type CurtainSettings, type GameTrack } from "../../gameMedia";
+import { patchAster } from "../../aster";
+import { useGameSeries } from "../../gameSeries";
+import { cleanTitle } from "../../sagaOrder";
 import { errorText, t } from "../../i18n";
 import { Layer, useInput } from "../../input";
 import { useScrollFocus } from "../../hooks";
 import { publishGameArtwork, toast, useStore } from "../../store";
 import type { ArtKind, Game } from "../../types";
 import { coreArtworkDraft } from "./options";
-import { customizeLayout, cycleValue, gridMove } from "./customizeRules";
+import { artUndoable, customizeLayout, cycleValue, defaultEntry, differsFromDefault, gridMove, seriesCopy, seriesMates, withEntries, type MediaEntry } from "./customizeRules";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
 import { stickScroll } from "../ui/stickScroll";
 import { useMeanings } from "../controls/useMeanings";
@@ -46,6 +53,22 @@ const VOLUMES = [20, 40, 50, 60, 80, 100];
 const STARTS = [0, 5, 10, 20, 30];
 const CLOSE_DELAYS = [500, 1000, 1700, 3000, 5000];
 const seconds = (ms: number) => t("{n} s", { n: Number((ms / 1000).toFixed(1)) });
+
+/** The curtain choices tied to a game's own art; Apply to the whole series leaves the other games' own. */
+const OWN_CURTAIN = ["background", "backgroundX", "backgroundY", "zoom", "logoX", "logoY"];
+
+type Media = NonNullable<NonNullable<ReturnType<typeof useStore.getState>["settings"]>["aster"]>["gameMedia"];
+/** These games' media as they are now (undefined: none), for an undo. */
+function mediaSnapshot(ids: string[]): Record<string, MediaEntry | undefined> {
+  const all = useStore.getState().settings?.aster?.gameMedia ?? {};
+  return Object.fromEntries(ids.map((id) => [id, all[id] as MediaEntry | undefined]));
+}
+/** Puts a snapshot back over today's media, in one save. */
+function restoreMedia(snapshot: Record<string, MediaEntry | undefined>) {
+  if (!Object.keys(snapshot).length) return Promise.resolve();
+  const all = (useStore.getState().settings?.aster?.gameMedia ?? {}) as NonNullable<Media>;
+  return patchAster({ gameMedia: withEntries(all, snapshot as Record<string, NonNullable<Media>[string] | undefined>) });
+}
 
 function useArtPicks(game: Game) {
   const [picked, setPicked] = useState<Partial<Record<ArtKind, string | null>>>({});
@@ -70,26 +93,122 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
   const [focus, setFocus] = useState(0);
   const [preview, setPreview] = useState(false);
   const emulated = !!live.emulationPlatform;
+  const allGames = useStore((state) => state.games);
 
-  const saveTheme = (patch: Partial<GameTrack>) => {
+  // One undo: the last change, as a way to put it back.
+  const [undo, setUndo] = useState<{ label: string; run: () => Promise<unknown> } | null>(null);
+  const remember = useCallback((label: string, ids: string[], art?: Partial<Record<ArtKind, string | null>>) => {
+    const media = mediaSnapshot(ids);
+    const gameId = live.id;
+    setUndo({ label, run: async () => {
+      await restoreMedia(media);
+      for (const [slot, src] of Object.entries(art ?? {}) as [ArtKind, string | null][]) {
+        const result = await api.setArt(gameId, slot, src);
+        publishGameArtwork(slot, result);
+      }
+    } });
+  }, [live.id]);
+
+  const saveTheme = (patch: Partial<GameTrack>, label = t("the theme music")) => {
     if (!theme) return;
+    remember(label, [live.id]);
     void persistGameMedia(live.id, { theme: { ...theme, ...patch } }).catch((error) => toast(errorText(error), "warn"));
   };
-  const saveCurtain = (patch: Partial<CurtainSettings>) => {
+  const saveCurtain = (patch: Partial<CurtainSettings>, label = t("the launch curtain")) => {
     const before = useStore.getState().settings?.aster?.gameMedia?.[live.id]?.curtain;
+    remember(label, [live.id]);
     void persistGameMedia(live.id, { curtain: { ...before, ...patch } }).catch((error) => toast(errorText(error), "warn"));
   };
   const resetArt = (slot: ArtKind) => {
-    if (!picks[slot]) return;
+    const before = picks[slot];
+    if (!before) return;
+    if (artUndoable(before)) remember(t("the art"), [], { [slot]: before });
+    else setUndo(null);
     void api.setArt(live.id, slot, null).then((result) => { publishGameArtwork(slot, result); toast(t("Back to the store's art"), "good"); },
       (error) => toast(errorText(error), "warn"));
+  };
+
+  // A change made on one of Aster's own pages (the Artwork picker, the Game theme page, the curtain editor) is caught
+  // when you come back: the media by comparing it, the art once its new pick has been read.
+  const opened = useRef<{ media: string; picks: Partial<Record<ArtKind, string | null>> } | null>(null);
+  const openSub = (next: NonNullable<Sub>) => {
+    opened.current = { media: JSON.stringify(useStore.getState().settings?.aster?.gameMedia?.[live.id] ?? null), picks: { ...picks } };
+    snapshotBefore.current = mediaSnapshot([live.id]);
+    setSub(next);
+  };
+  const snapshotBefore = useRef<Record<string, MediaEntry | undefined>>({});
+  const closeSub = () => {
+    const was = opened.current;
+    if (was && JSON.stringify(useStore.getState().settings?.aster?.gameMedia?.[live.id] ?? null) !== was.media) {
+      const media = snapshotBefore.current;
+      setUndo({ label: sub?.kind === "theme" ? t("the theme music") : t("the launch curtain"), run: () => restoreMedia(media) });
+    }
+    if (sub?.kind !== "art") opened.current = null;
+    setSub(null);
+  };
+  useEffect(() => {
+    const was = opened.current;
+    if (!was || sub) return;
+    const changed = (["cover", "hero", "logo"] as ArtKind[]).filter((slot) => slot in picks && slot in was.picks && picks[slot] !== was.picks[slot]);
+    if (!changed.length) return;
+    opened.current = null;
+    const back = Object.fromEntries(changed.filter((slot) => artUndoable(was.picks[slot])).map((slot) => [slot, was.picks[slot] ?? null]));
+    if (Object.keys(back).length) {
+      const gameId = live.id;
+      setUndo({ label: t("the art"), run: async () => {
+        for (const [slot, src] of Object.entries(back) as [ArtKind, string | null][]) publishGameArtwork(slot, await api.setArt(gameId, slot, src));
+      } });
+    } else setUndo(null);
+  }, [picks, sub, live.id]);
+
+  // The series this game belongs to (the Library's IGDB lookup) and the other games in it.
+  const series = useGameSeries(allGames);
+  const mates = useMemo(() => {
+    const collections = new Map<string, readonly string[] | undefined>();
+    for (const game of allGames) if (game.kind !== "app" && !game.hidden) collections.set(game.id, series.get(cleanTitle(game.name))?.collections);
+    collections.set(live.id, series.get(cleanTitle(live.name))?.collections);
+    return seriesMates(live.id, collections);
+  }, [allGames, series, live.id, live.name]);
+  const applyToSeries = () => {
+    if (!mates) return;
+    const all = useStore.getState().settings?.aster?.gameMedia ?? {};
+    const copy = seriesCopy(all[live.id] as MediaEntry | undefined);
+    if (!copy.theme && !copy.curtain) { toast(t("Nothing here to share yet"), "info"); return; }
+    remember(t("{series} for the series", { series: mates.name }), mates.ids);
+    const entries: Record<string, (typeof all)[string]> = {};
+    for (const id of mates.ids) {
+      const mine = all[id];
+      const own = Object.fromEntries(Object.entries(mine?.curtain ?? {}).filter(([key]) => OWN_CURTAIN.includes(key)));
+      entries[id] = { ...mine, ...(copy.theme ? { theme: copy.theme as GameTrack } : {}), ...(copy.curtain ? { curtain: { ...copy.curtain, ...own } as CurtainSettings } : {}) };
+    }
+    void patchAster({ gameMedia: withEntries(all, entries) }).then(
+      () => toast(mates.ids.length === 1 ? t("Done for 1 more game in {series}", { series: mates.name }) : t("Done for {n} more games in {series}", { n: mates.ids.length, series: mates.name }), "good"),
+      (error) => toast(errorText(error), "warn"));
+  };
+  const backToDefault = () => {
+    const all = useStore.getState().settings?.aster?.gameMedia ?? {};
+    const art = Object.fromEntries((["cover", "hero", "logo"] as ArtKind[]).filter((slot) => picks[slot] && artUndoable(picks[slot])).map((slot) => [slot, picks[slot] ?? null]));
+    remember(t("the whole page"), [live.id], art);
+    const fresh = defaultEntry(all[live.id] as MediaEntry | undefined);
+    void patchAster({ gameMedia: withEntries(all, { [live.id]: fresh.theme ? fresh as (typeof all)[string] : undefined }) }).catch((error) => toast(errorText(error), "warn"));
+    for (const slot of ["cover", "hero", "logo"] as ArtKind[]) {
+      if (!picks[slot]) continue;
+      void api.setArt(live.id, slot, null).then((result) => publishGameArtwork(slot, result), (error) => toast(errorText(error), "warn"));
+    }
+    toast(t("Everything is back as it came"), "good");
+  };
+  const runUndo = () => {
+    const step = undo;
+    if (!step) return;
+    setUndo(null);
+    void step.run().then(() => toast(t("Undone: {what}", { what: step.label }), "good"), (error) => toast(errorText(error), "warn"));
   };
 
   const rows = useMemo<Row[]>(() => {
     const art = (slot: ArtKind, label: string, detail: string, srcs: string[]): Row => {
       const changed = !!picks[slot];
       return { id: `art-${slot}`, column: 0, label, value: changed ? t("Your pick") : emulated ? t("Found by Core") : t("The store's"), detail, changed,
-        art: { slot, srcs }, press: () => setSub({ kind: "art", slot }), reset: changed ? () => resetArt(slot) : undefined };
+        art: { slot, srcs }, press: () => openSub({ kind: "art", slot }), reset: changed ? () => resetArt(slot) : undefined };
     };
     const out: Row[] = [
       art("cover", t("Cover"), t("On the shelves and in the library"), [...live.art.cover, ...(live.art.squareCover ?? [])]),
@@ -104,7 +223,7 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
       out.push(
         { id: "theme-on", column: 1, label: t("Theme music"), icon: NOTE, value: theme.enabled === false ? t("Off") : t("On"), changed: theme.enabled === false,
           press: () => saveTheme({ enabled: theme.enabled === false }), reset: theme.enabled === false ? () => saveTheme({ enabled: true }) : undefined, preview: true },
-        { id: "theme-track", column: 1, label: t("Track"), icon: NOTE, value: track, press: () => setSub({ kind: "theme" }), preview: true },
+        { id: "theme-track", column: 1, label: t("Track"), icon: NOTE, value: track, press: () => openSub({ kind: "theme" }), preview: true },
         { id: "theme-volume", column: 1, label: t("Volume"), icon: VOLUME, value: `${volume}%`, changed: volume !== 50,
           press: () => saveTheme({ volume: cycleValue(VOLUMES, volume) }), reset: volume !== 50 ? () => saveTheme({ volume: 50 }) : undefined, preview: true },
         { id: "theme-start", column: 1, label: t("Starts at"), icon: CLOCK, value: start ? t("{n} s in", { n: start }) : t("The beginning"), changed: !!start,
@@ -112,7 +231,7 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
       );
     } else {
       out.push({ id: "theme-track", column: 1, label: t("Track"), icon: NOTE, value: track, detail: t("Pick one on this PC or find it on YouTube"),
-        press: () => setSub({ kind: "theme" }) });
+        press: () => openSub({ kind: "theme" }) });
     }
     // Launch curtain.
     const shown = !curtain?.hidden;
@@ -128,7 +247,7 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
         press: () => saveCurtain({ finishDelay: cycleValue(CLOSE_DELAYS, delay) }), reset: delay !== 1700 ? () => saveCurtain({ finishDelay: undefined }) : undefined },
       { id: "curtain-more", column: 2, label: t("Background and sound"), icon: SLIDERS,
         value: [curtain?.background ? t("Your background") : t("The game's art"), sound !== t("None") ? sound : null].filter(Boolean).join(" · "),
-        press: () => setSub({ kind: "curtain" }) },
+        press: () => openSub({ kind: "curtain" }) },
     );
     return out;
   }, [live, picks, theme, curtain, emulated]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -165,16 +284,26 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
   if (theme && current?.preview) sheetRows.unshift({ id: "preview", label: preview ? t("Stop the preview") : t("Preview the track"),
     sub: t("A few seconds of it, here"), icon: SHEET_ICONS.note, run: () => setPreview((on) => !on) });
   if (current?.reset) sheetRows.push({ id: "reset", label: t("Back to default"), sub: t("Puts this one back as it came"), icon: SHEET_ICONS.undo, run: () => current.reset?.() });
+  // The whole page (2.4.0): undo first while there's something to undo, then the series and the page's default.
+  const pageRows: SheetRow[] = [];
+  if (undo) pageRows.push({ id: "undo", label: t("Undo"), sub: t("Puts back {what} as it was", { what: undo.label }), icon: SHEET_ICONS.undo, run: runUndo });
+  if (mates) pageRows.push({ id: "series", label: t("Apply to the whole series"), icon: SHEET_ICONS.library,
+    sub: mates.ids.length === 1 ? t("{series}: 1 more game gets this theme and curtain", { series: mates.name })
+      : t("{series}: {n} more games get this theme and curtain", { series: mates.name, n: mates.ids.length }), run: applyToSeries });
+  const ownPictures = (["cover", "hero", "logo"] as ArtKind[]).some((slot) => picks[slot] && !artUndoable(picks[slot]));
+  if (differsFromDefault(media as MediaEntry | undefined, picks)) pageRows.push(ownPictures
+    ? { id: "default", label: t("Back to default"), sub: t("The whole page. Your own pictures can't come back after this"), icon: SHEET_ICONS.refresh,
+        run: () => { toast(t("Hold A to put the whole page back"), "info"); return "stay"; }, forGood: backToDefault, forGoodLabel: "put it all back" }
+    : { id: "default", label: t("Back to default"), sub: t("The whole page, as it came"), icon: SHEET_ICONS.refresh, run: backToDefault });
   useEffect(() => { if (sub) setPreview(false); }, [sub]);
 
-  if (sub?.kind === "art") return <ArtPicker game={live} onClose={() => setSub(null)} initialKind={sub.slot}
+  if (sub?.kind === "art") return <ArtPicker game={live} onClose={closeSub} initialKind={sub.slot}
     draft={sub.slot === "cover" ? coreArtworkDraft(live) : undefined} />;
-  if (sub?.kind === "theme") return <GameMediaSettings key="theme" game={live} category="theme" onClose={() => setSub(null)} />;
-  if (sub?.kind === "curtain") return <GameMediaSettings key="curtain" game={live} category="curtain" onClose={() => setSub(null)} />;
+  if (sub?.kind === "theme") return <GameMediaSettings key="theme" game={live} category="theme" onClose={closeSub} />;
+  if (sub?.kind === "curtain") return <GameMediaSettings key="curtain" game={live} category="curtain" onClose={closeSub} />;
 
   const changedIn = (column: number) => rows.filter((row) => row.column === column && row.changed).length;
   const status = (column: number) => { const n = changedIn(column); return n ? (n === 1 ? t("1 changed") : t("{n} changed", { n })) : t("Default"); };
-  const curtainArt = [curtain?.background, live.art.launchBackground, ...live.art.hero].filter((src): src is string => !!src);
 
   const tile = (row: Row, index: number) => {
     const focused = index === at;
@@ -203,6 +332,7 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
   return <GameWorkspace game={live} title={t("Customization")} className="core-cz-workspace">
     <div className="core-cz-scroll" ref={scroller}>
     <p className="core-cz-intro">{t("Everything you can change for this game, on one page. Each value changes when you press it.")}</p>
+    <CustomizePreview game={live} focused={current?.id ?? ""} theme={theme} curtain={curtain} playing={preview} undo={undo?.label} />
     <div className="core-cz">
       <section className="core-cz-col">
         <h2 className="core-cz-head">{t("Artwork")}<span>{status(0)}</span></h2>
@@ -217,19 +347,68 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
       <section className="core-cz-col">
         <h2 className="core-cz-head">{t("Launch curtain")}<span>{status(2)}</span></h2>
         <div className="core-cz-grid">{columns[2].map(({ row, index }) => tile(row, index))}</div>
-        <div className={`core-cz-preview${curtain?.hidden ? " is-off" : ""}`} aria-label={t("Preview")}>
-          {curtainArt.length > 0 && <Img srcs={curtainArt} className="core-cz-preview-art" lazy />}
-          <span className="core-cz-preview-shade" aria-hidden="true" />
-          {curtain?.showLogo !== false && live.art.logo.length > 0 && <Img srcs={live.art.logo} className="core-cz-preview-logo" lazy />}
-          <span className="core-cz-preview-line" aria-hidden="true"><b /></span>
-          <span className="core-cz-preview-chip">{curtain?.hidden ? t("Off: the game starts on its own") : t("Preview · 16:9")}</span>
-        </div>
       </section>
     </div>
     </div>
-    <OptionsSheet open={sheet} context={current ? `${live.name} · ${current.label}` : live.name} sections={[{ rows: sheetRows }]}
+    <OptionsSheet open={sheet} context={current ? `${live.name} · ${current.label}` : live.name}
+      sections={pageRows.length ? [{ rows: sheetRows }, { title: t("This page"), rows: pageRows }] : [{ rows: sheetRows }]}
       onClose={() => setSheet(false)} />
     {preview && theme && <GameThemePreview track={theme} active={active} onStop={() => setPreview(false)}
       onFailure={() => { setPreview(false); toast(t("Could not play this track"), "warn"); }} />}
   </GameWorkspace>;
+}
+
+/** Which frame of the preview the focused tile changes. */
+function frameOf(id: string): "tile" | "hero" | "curtain" | "music" | "" {
+  if (id === "art-cover") return "tile";
+  if (id === "art-hero" || id === "art-logo") return "hero";
+  if (id.startsWith("theme-")) return "music";
+  if (id.startsWith("curtain-")) return "curtain";
+  return "";
+}
+
+/** Core 2.4.0: the whole result in one strip, as it will look: the library tile, the Home hero, the launch curtain (16:9)
+ *  and the theme music. It follows every change at once; the frame the focused tile changes is lit. */
+function CustomizePreview({ game, focused, theme, curtain, playing, undo }: {
+  game: Game; focused: string; theme?: GameTrack; curtain?: CurtainSettings; playing: boolean; undo?: string;
+}) {
+  const lit = frameOf(focused);
+  const frame = (name: string) => `core-cz-frame is-${name}${lit === name ? " is-lit" : ""}`;
+  const curtainArt = [curtain?.background, game.art.launchBackground, ...game.art.hero].filter((src): src is string => !!src);
+  const logo = game.art.logo.length > 0;
+  const track = theme ? theme.title || theme.src.split(/[\\/]/).pop() || t("A track") : "";
+  const music = !theme ? t("No theme music") : theme.enabled === false ? t("Off") : `${theme.volume ?? 50}% · ${theme.start ? t("{n} s in", { n: theme.start }) : t("from the start")}`;
+  return <section className="core-cz-strip" aria-label={t("Preview")}>
+    <figure className={frame("tile")}>
+      <span className="core-cz-frame-box"><Img srcs={[...game.art.cover, ...(game.art.squareCover ?? [])]} className="core-cz-frame-img" lazy /></span>
+      <figcaption>{t("Tile")}</figcaption>
+    </figure>
+    <figure className={frame("hero")}>
+      <span className="core-cz-frame-box">
+        <Img srcs={game.art.hero} className="core-cz-frame-img" lazy />
+        <span className="core-cz-frame-shade" aria-hidden="true" />
+        {logo ? <Img srcs={game.art.logo} className="core-cz-frame-logo" lazy /> : <b className="core-cz-frame-name">{game.name}</b>}
+      </span>
+      <figcaption>{t("Home")}</figcaption>
+    </figure>
+    <figure className={`${frame("curtain")}${curtain?.hidden ? " is-off" : ""}`}>
+      <span className="core-cz-frame-box">
+        {curtainArt.length > 0 && <Img srcs={curtainArt} className="core-cz-frame-img is-dim" lazy />}
+        {curtain?.showLogo !== false && logo && <Img srcs={game.art.logo} className="core-cz-frame-logo is-curtain" lazy />}
+        <span className="core-cz-frame-line" aria-hidden="true"><b /></span>
+        {curtain?.hidden && <span className="core-cz-frame-chip">{t("Off: the game starts on its own")}</span>}
+      </span>
+      <figcaption>{t("Launch curtain")}</figcaption>
+    </figure>
+    <figure className={`${frame("music")}${playing ? " is-playing" : ""}`}>
+      <span className="core-cz-frame-box core-cz-frame-music">
+        <span className="core-cz-eq" aria-hidden="true"><i /><i /><i /></span>
+        <b>{track || t("None yet")}</b>
+        <span>{music}</span>
+        {theme && <span className="core-cz-frame-hint">{playing ? t("Playing here") : t("Options › Preview the track")}</span>}
+      </span>
+      <figcaption>{t("Theme music")}</figcaption>
+    </figure>
+    {undo && <span className="core-cz-undo">{t("Options › Undo puts back {what}", { what: undo })}</span>}
+  </section>;
 }

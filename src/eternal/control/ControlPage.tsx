@@ -1,7 +1,11 @@
 // Core Control's full page, the remap page (board M2ControlRemap): the controller and Changes apply to (this game
 // only, or every game) across the top, the profile chips, the drawing with a callout for the focused control, the
-// strip of its controls, the tuning band, and the side panel for the focused control. LB and RB change profile,
-// X opens the tester, Y opens Layouts (2.1.0; Y resets the control while the panel has the focus), ☰ Options.
+// strip of its controls, the tuning band, and the side panel for the focused control. Since 2.3.0 (the 22 Dec control
+// rules) X opens Options (Test buttons, Back to how it came, the profile) and Start the page's menu; Y is search.
+// Core 2.4.0 (2.3.0 tour, "Pages you left blank": Core Control page), laid out like Steam Input: every connected
+// controller on one strip at the top with its player number and battery (Up from the profiles reaches it; Left and Right
+// pick the one to edit), a big drawing with a callout beside every changed button (the focused one lit), and the band
+// keeps a place for gyro and the trackpads on pads that have them, for when that work lands (SteamlessController).
 // Edits save to the profile at once (store.rs keeps a previous copy of each file).
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -22,9 +26,10 @@ import { RemapList, type ListItem } from "./RemapList";
 import { ControlTester } from "./Tester";
 import "./control.css";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
+import { batteryOf, changesOf, padTitle, useBatteries } from "./widgetModel";
 
 const PRIORITY = Layer.page;
-type Zone = "apply" | "profiles" | "strip" | "panel";
+type Zone = "pads" | "apply" | "profiles" | "strip" | "panel";
 type Row = {
   id: string; label: string; value: string;
   /** level: Left/Right step; choice: Left/Right through options; toggle: A flips; bind: A opens the list; info: shown only. */
@@ -263,7 +268,7 @@ export function ControlPage({ active }: { active: boolean }) {
     } });
   };
 
-  const zones: Zone[] = game ? ["apply", "profiles", "strip", "panel"] : ["profiles", "strip", "panel"];
+  const zones: Zone[] = [...(pads.length > 1 ? ["pads" as const] : []), ...(game ? ["apply" as const] : []), "profiles", "strip", "panel"];
   const move = (action: Action) => {
     const at = zones.indexOf(zone);
     if (zone === "panel" && (action === "up" || action === "down")) {
@@ -275,6 +280,12 @@ export function ControlPage({ active }: { active: boolean }) {
     if (action === "up") { if (at <= 0) return "edge"; setZone(zones[at - 1]); return; }
     if (action === "down") { if (at >= zones.length - 1 || (zones[at + 1] === "panel" && !choosable.length)) return "edge"; setZone(zones[at + 1]); setRow(0); return; }
     const d = action === "left" ? -1 : 1;
+    if (zone === "pads") {
+      const order = [...pads].sort((a, b) => (a.player || 99) - (b.player || 99));
+      const next = order[order.findIndex((item) => item.key === pad?.key) + d];
+      if (!next) return "edge";
+      setPadKey(next.key); setFocus(0); return;
+    }
     if (zone === "apply") { setScope(d < 0 ? "game" : "all"); return; }
     if (zone === "profiles") { const next = chip + d; if (next < 0 || next >= chips.length) return "edge"; setChip(next); return; }
     if (zone === "strip") { const next = focus + d; if (next < 0 || next >= strip.length) return "edge"; setFocus(next); setRow(0); return; }
@@ -306,6 +317,7 @@ export function ControlPage({ active }: { active: boolean }) {
     if (action === "x") { setSheet(true); return; } // meaning: options
     if (action === "menu") { openOptions(); return; } // meaning: more
     if (action === "a") {
+      if (zone === "pads") { setZone(zones[zones.indexOf("pads") + 1]); return; }
       if (zone === "apply") { setScope((value) => value === "game" ? "all" : "game"); return; }
       if (zone === "profiles") { void pickChip(chip); return; }
       if (zone === "strip") { if (!choosable.length) return "edge"; setZone("panel"); setRow(0); return; }
@@ -322,6 +334,9 @@ export function ControlPage({ active }: { active: boolean }) {
   useHints(hints, PRIORITY, active && !list && !tester && !sheet);
 
   const lit = pad ? activeControls(pad.buttons, pad.axes) : new Set<string>();
+  // 2.4.0: a callout beside every changed button, the focused one lit (as Steam Input draws them).
+  const labels = changesOf(def, profile).map((change) => ({ ...change, on: change.id === control }));
+  const hasMotion = def.parts.some((item) => item.id === "touchpad" || item.id.startsWith("trackpad")) || kind === "dualsense";
   const part = def.parts.find((item) => item.id === control || (control === "dpad" && item.id === "dpad"));
   const view = def.back && part?.view === "back" ? "back" : "front";
   const buttons = def.names.filter(([id]) => !["ls", "rs", "lt", "rt"].includes(id)).length + (def.analog ? 0 : def.names.filter(([id]) => id === "lt" || id === "rt").length);
@@ -339,7 +354,8 @@ export function ControlPage({ active }: { active: boolean }) {
     {tester ? <ControlTester padKey={pad?.key} onLeave={() => setTester(false)} /> : <>
       <div className="core-ctl-top">
         <h1>{t("Core Control")}</h1>
-        <span className="core-ctl-pill">{pad ? `${pad.player ? `P${pad.player} · ` : ""}${t(def.label)}` : t("No controller")} ▾</span>
+        {pads.length > 1 && <PadStrip pads={pads} shown={pad?.key} focused={zone === "pads"} onPick={(key) => { setPadKey(key); setFocus(0); }} />}
+        {pads.length <= 1 && <span className="core-ctl-pill">{pad ? `${pad.player ? `P${pad.player} · ` : ""}${padTitle(def, pad)}` : t("No controller")}</span>}
         {game && <>
           <span className="core-ctl-m">{t("Changes apply to")}</span>
           <span className={`core-ctl-chip${scope === "game" ? " is-on" : ""}${zone === "apply" && scope === "game" ? " is-focused" : ""}`}>{t("{game} only", { game: game.name })}</span>
@@ -358,13 +374,13 @@ export function ControlPage({ active }: { active: boolean }) {
       {pad ? <>
         <div className="core-ctl-readout"><span className="core-ctl-pill is-small"><i className="core-ctl-dot-live" />{t("Read from the pad")} · {summary}</span></div>
         <div className="core-ctl-stage">
-          <ControllerDrawing pad={def} view={view} lit={lit} focused={zone === "strip" || zone === "panel" ? control : null} width={640} height={380} />
+          <ControllerDrawing pad={def} view={view} lit={lit} focused={zone === "strip" || zone === "panel" ? control : null} width={640} height={380} labels={labels} />
           {callout && <div className="core-ctl-callout"><div className="core-ctl-sec is-red">{nameOf(def, control)}</div><div>{callout}</div></div>}
         </div>
         <div className="core-ctl-strip">
           {strip.map(([id, label], n) => <span key={id} className={`core-ctl-chip${n === focus ? " is-on" : ""}${zone === "strip" && n === focus ? " is-focused" : ""}${isCoreOwned(id) ? " is-core" : ""}`}>{label}</span>)}
         </div>
-        <div className={`core-ctl-band${stickTune ? " has-curve" : ""}`}>
+        <div className={`core-ctl-band${stickTune ? " has-curve" : ""}${hasMotion ? " has-later" : ""}`}>
           {stickTune ? <><svg viewBox="0 0 160 120" className="core-ctl-curve" aria-hidden="true">
               <rect width="160" height="120" rx="10" fill="rgb(244 244 241 / .04)" />
               <rect width={160 * stickTune.inner / 100} height="120" fill="rgb(224 49 74 / .18)" />
@@ -383,9 +399,11 @@ export function ControlPage({ active }: { active: boolean }) {
             <div className="core-ctl-row"><span className="core-ctl-m">{t("Click point")}</span><span>{triggerTune.lt.click === "none" ? t("Off") : `${triggerTune.lt.clickPoint}%`}</span></div>
             <div className="core-ctl-trk is-amber"><i style={{ width: `${triggerTune.lt.click === "none" ? 0 : triggerTune.lt.clickPoint}%` }} /></div></div>
           : <div className="core-ctl-band-col"><div className="core-ctl-sec">{t("Triggers")}</div><div className="core-ctl-q">{kind === "arcade" ? t("Digital buttons: no pull to tune.") : t("Digital: no pull to tune.")}</div></div>}
+          {hasMotion && <div className="core-ctl-band-col is-later"><div className="core-ctl-sec">{t("Gyro and trackpads")}</div>
+            <div className="core-ctl-q">{t("This pad has them. Their settings will sit here once Core reads them itself; Steam Input handles them for now.")}</div></div>}
         </div>
         <aside className={`core-ctl-panel${zone === "panel" ? " is-active" : ""}`}>
-          <div className="core-ctl-row is-head"><h2>{nameOf(def, control)}</h2><span className="core-ctl-m">{t("Y Reset")}</span></div>
+          <div className="core-ctl-row is-head"><h2>{nameOf(def, control)}</h2><span className="core-ctl-m">{t("Reset: X Options")}</span></div>
           {rows.map((item) => {
             const focused = zone === "panel" && item === focusedRow;
             return <div key={item.id} className={`core-ctl-hl${focused ? " is-focused" : ""}${item.kind === "info" ? " is-info" : ""}`}>
@@ -415,4 +433,24 @@ function curvePath(tune: StickTune): string {
     points.push(`${(input * 160).toFixed(1)} ${(116 - out * 110).toFixed(1)}`);
   }
   return "M" + points.join(" L");
+}
+
+/** 2.4.0: every connected controller on one strip, in player order, with its number, picture and battery. */
+function PadStrip({ pads, shown, focused, onPick }: { pads: ReturnType<typeof useLivePads>; shown?: string; focused: boolean; onPick: (key: string) => void }) {
+  const batteries = useBatteries();
+  const order = [...pads].sort((a, b) => (a.player || 99) - (b.player || 99));
+  return <div className={`core-ctl-pads${focused ? " is-active" : ""}`} role="tablist" aria-label={t("Controllers")}>
+    {order.map((entry) => {
+      const entryDef = padFor(entry.kind);
+      const battery = batteryOf(entry, batteries);
+      const on = entry.key === shown;
+      return <button key={entry.key} type="button" role="tab" aria-selected={on} tabIndex={-1} onClick={() => onPick(entry.key)}
+        className={`core-ctl-padchip${on ? " is-on" : ""}${on && focused ? " is-focused" : ""}`}>
+        {entry.player ? <span className="core-ctl-padchip-p">P{entry.player}</span> : null}
+        <span className="core-ctl-padchip-art"><ControllerDrawing pad={entryDef} width={52} height={34} /></span>
+        <span className="core-ctl-padchip-name">{padTitle(entryDef, entry)}</span>
+        {battery.text && <span className="core-ctl-padchip-batt">{battery.percent != null && <i><b style={{ width: `${Math.max(4, battery.percent)}%` }} /></i>}{battery.text}</span>}
+      </button>;
+    })}
+  </div>;
 }

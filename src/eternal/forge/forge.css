@@ -158,3 +158,21 @@
 
 @media (prefers-reduced-motion: reduce) { .core-forge-spin { animation-duration: 3s; } .core-forge-tog::after { transition: none; } }
 :root[data-animations-off] .core-forge-spin { animation-duration: 3s; }
+
+/* ---- 2.4.0 (2.3.0 tour): the shared tab bar, Browse's pictures, the clash side by side ---- */
+.core-forge-bar { flex: 0 1 auto; min-width: 0; }
+.core-forge-bar .filter { position: relative; }
+.core-forge-dot.is-tab { position: absolute; right: .375rem; top: .375rem; }
+.core-forge-pic { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: .625rem; overflow: hidden; background: #1b1b1e; }
+.core-forge-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.core-forge-pic-none { display: grid; place-items: center; width: 100%; height: 100%; font-size: 1.75rem; font-weight: 750; letter-spacing: .04em;
+  color: rgb(244 244 241 / .35); background: linear-gradient(135deg, #1d1e22, #131315); }
+.core-forge-vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .75rem; margin: 1rem 0 .25rem;
+  padding: .875rem 1rem; border-radius: .875rem; background: #1b1b1e; }
+.core-forge-vs-mod { display: grid; gap: .125rem; min-width: 0; }
+.core-forge-vs-mod.is-right { text-align: right; }
+.core-forge-vs-mod strong { font-size: 1.0625rem; }
+.core-forge-vs-mod span { font-size: .875rem; font-weight: 600; color: rgb(244 244 241 / .56); }
+.core-forge-vs-mid { font-size: .8125rem; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; color: rgb(244 244 241 / .45); }
+.core-forge-vs-tick { flex: none; width: .625rem; height: .625rem; border-radius: 999px; box-shadow: inset 0 0 0 2px rgb(244 244 241 / .25); }
+.core-forge-vs-tick.is-on { background: var(--accent, #E0314A); box-shadow: none; }
