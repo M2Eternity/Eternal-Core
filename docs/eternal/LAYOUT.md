@@ -391,3 +391,33 @@ uploads and YouTube Music episodes, with YouTube Music's own queue as Up next.
   …; using the backup player for ordinary songs`, `an ad is playing…`, `YouTube Music paused: the account is playing on
   another device`, `the page's timers were held back…`, `the page paused by itself…`, `page: …` (the page's own words).
 - No music file reads YouTube Music's cookies or hands them to anything: `src/eternal/music/noCookies.test.mjs`.
+
+## Game pages, 2.5.0 (build/2.5-pages; the 2.4.0 tour, boards T24Home, T24GameView, T24Forge, T24Apps)
+
+- **Home**: `home/shelfLabel.tsx` says only "Quick Resume", and only for a suspended game (`shelfLabel`, continueRules.ts);
+  the Control Center widget keeps its words. `home/suspended.tsx` `HomeSuspendedTag plain` is Home's rose text (the pill
+  stays on the game page). `home/handoffRules.ts` `handoffPair` lines the hand-off's store line up on the first shared tag
+  (src/heroHandoff.ts). `home/continueWatching.tsx`: Continue watching is always shown under the shelf (the root's
+  `core-home-cw` lifts the shelf and hero, continue.css; a bottom strip may ask for room with `--core-np-strip-room`), one
+  Down away (`coreHomeDown`, `homeRowAfter`); Holiday picks register with `registerHomePicks` and come after it. The log
+  says `[core:home] continue watching: N titles`.
+- **Quick Resume's picture**: `resume.rs` `take_picture` (just before `platform::freeze`, never for a re-suspend after a
+  failed close) captures the game's own window through `capture::resume_picture` (Windows Graphics Capture, 16-bit and tone
+  mapped on an HDR screen; the screen only while the game is in front) into `%LOCALAPPDATA%\Core\QuickResume\pictures\<id>.png`,
+  never the captures folder or Media. Command `resume_picture` (path and time). The front end's `resume/lastShot.ts`
+  `useLeftOffPicture` picks this suspend's picture, else the newer of the last one ("Where you stopped") and the newest
+  screenshot (`leftOffChoice`, quickResumeRules.ts); the game page, the Resume screen and the Quick Resume page use it. Log:
+  `[core:resume] took the resume picture for <game> (<how>, N ms)` or `didn't take the resume picture for <game>: <why>`.
+- **Game page**: the picture is the trailers row's first tile (views/Details.tsx, `LeftOffTileText`); the row is up to
+  15 rem tall (leftOff.css). `game/leftOff.tsx` keeps Latest achievement and Walkthrough as two slim cards; DLC is in X
+  Options, Forge on its tile.
+- **Forge**: `.core-forge-tabbar` (the Library's bar under its own name) with L1/R1, the title's pills under it, store
+  chips on L2/R2, `browseSlots` and `openingTab` (forge/nav.ts): the key card only on Nexus Mods without a key, From your
+  phone last, Browse first with no mods unless `openForge(game, tab)` asked for a tab (`useForgePage.asked`). Focused
+  tiles and rows carry `data-core-pip-avoid`.
+- **Club**: `Art` sets `--core-art-r` from the picture; each spot sizes to it inside `--core-art-mw` by `--core-art-mh`.
+- **Apps**: one grid (`gridStep`, `firstRowShown`, appsRules.ts), one line under it, an "N apps found" chip that opens Add
+  an app; no backdrop, no hero.
+- **Clean box art**: `steamgriddb-key` in vault.rs (Settings › Customization › Box art, `game/steamGridKey.tsx`);
+  boxart.rs prefers it over Artwork's key. `game/cleanArtRules.ts`: asked again once a key is set, and the log line
+  `[core:boxart] clean art for N of M (SteamGridDB key: yes|no)`.
