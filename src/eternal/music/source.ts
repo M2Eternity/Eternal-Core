@@ -149,7 +149,7 @@ export function usePlayerUpNext(active = true): UpNextItem[] {
   const view = usePlayerState(active);
   const source = view.current ? sourceOf(view.current) : undefined;
   return useMemo(() => source === "local" || source === "youtubeMusic" ? view.queue.slice(0, 40).map((item, index) => ({
-    id: source === "local" ? String(index) : item.key, uri: item.path ?? "", title: item.title, artist: item.artist ?? null, art: item.art ?? null,
+    id: source === "local" ? String(index) : `${index}:${item.key}`, uri: item.path ?? "", title: item.title, artist: item.artist ?? null, art: item.art ?? null,
     source, index })) : [], [source, view.queue]);
 }
 

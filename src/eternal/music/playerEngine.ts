@@ -21,6 +21,7 @@ import { jumpPodcast, playEpisode, setPodcastVolume, togglePodcast, usePodcastPl
 import type { NowItem, PlayerActions, PlayerRepeatMode, PlayerView } from "./player";
 import { activeChosen, chooseWidgetSource, useActiveMusicSource, type ActiveMusicSource } from "./activeSource";
 import { applyQueueChange, type QueueChange } from "./queueOps";
+import { createHighlighter } from "./highlight";
 
 // ---- YouTube Music: the Rust player's events ----
 
@@ -330,15 +331,9 @@ export function bindLibrary(find: (item: MusicItem) => Track | undefined, tracks
 }
 
 // ---- Ready on highlight ----
-let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+const highlight = createHighlighter((id) => { void core<boolean>("ytm_ready", { id }).catch(() => undefined); });
 /** Highlighting a song readies it (a moment after, one lookup at a time; a new highlight cancels the last). */
-export function prefetchItem(item: MusicItem | null | undefined, delay = 250) {
-  if (highlightTimer) clearTimeout(highlightTimer);
-  highlightTimer = undefined;
-  const id = videoIdOf(item);
-  if (!id || !isTauri) return;
-  highlightTimer = setTimeout(() => {
-    highlightTimer = undefined;
-    void core<boolean>("ytm_ready", { id }).catch(() => undefined);
-  }, delay);
+export function prefetchItem(item: MusicItem | null | undefined) {
+  if (!isTauri) return;
+  highlight(videoIdOf(item));
 }

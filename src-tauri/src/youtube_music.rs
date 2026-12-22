@@ -555,7 +555,8 @@ pub async fn youtube_music_open(service: tauri::State<'_, YouTubeMusic>, path: S
             Some(items) => items,
             None => operation(&service, |state| state.catalogue_tracks.clone()).await?,
         };
-        if items.len() > 2500 { return Err("youtube-music-content"); }
+        // 2.4.0: a whole library plays (2.3.0 refused a list over 2,500 songs with "Could not open YouTube Music").
+        if items.len() > 20_000 { return Err("youtube-music-content"); }
         let mut order = youtube_music_order::Order::start(&items, &path);
         if order.current.is_none() {
             let id = video_id(&url)?;
@@ -1191,7 +1192,7 @@ impl Player {
             }
             _ => {}
         }
-        let Some(audio) = &self.audio else {
+        if self.audio.is_none() {
             // Paused while the song was still on its way: Play loads it.
             if matches!(action, "toggle" | "play") && self.order.current.is_some() && !self.pending {
                 let id = self.order.current.as_ref().map(entry_id).unwrap_or_default();
@@ -1200,7 +1201,8 @@ impl Player {
                 return Ok(Some((self.order.clone(), generation)));
             }
             return Ok(None);
-        };
+        }
+        let Some(audio) = &self.audio else { return Ok(None) };
         match action {
             "toggle" | "play" if audio.ended() => Ok(Some((self.order.clone(), self.reserve()))),
             "toggle" | "play" => {
@@ -1411,5 +1413,40 @@ mod cancellation_tests {
         assert!(!*current.borrow());
         player.reset();
         assert!(*current.borrow());
+    }
+
+    fn song(id: &str, video: &str) -> YouTubeMusicItem {
+        YouTubeMusicItem { id: id.into(), title: id.into(), section: None, description: None, background: None, portrait: None,
+            subtitle: Some(format!("{id} artist")), art: Some(format!("https://example.invalid/{id}.jpg")), kind: "track".into(),
+            path: format!("/watch?v={video}"), seconds: Some(200.), upload: None }
+    }
+
+    /// Core 2.4.0 (2.3.0 review, "Next"): the song a press goes to is what the player shows at once (2.3.0 kept the
+    /// old title until the new song opened), and three presses in a row move three songs on with only the last loading.
+    #[test]
+    fn next_shows_the_new_song_at_once_and_three_presses_load_only_the_last() {
+        let items = [song("A", "aaaaaaaaaaa"), song("B", "bbbbbbbbbbb"), song("C", "ccccccccccc"), song("D", "ddddddddddd")];
+        let mut player = Player { audio: None, order: youtube_music_order::Order::start(&items, &items[0].path), volume_path: PathBuf::new(),
+            volume: 1., preview_gain: 1., shuffle: false, repeat: "off".into(), generation: 0, cancel: tokio::sync::watch::channel(false).0,
+            pending: false, auto_advance: true, seek: None, core: CorePlayer::default(), press: None, events: Events::default() };
+        let next = || YouTubePlayerChange { action: Some("next".into()), ..Default::default() };
+        let (order, first) = player.change(next()).unwrap().expect("a load");
+        assert_eq!(order.current.as_ref().unwrap().id, "B");
+        let shown = player.snapshot().unwrap().unwrap();
+        assert_eq!(shown["title"], "B");
+        assert_eq!(shown["artist"], "B artist");
+        assert_eq!(shown["loading"], true);
+        assert_eq!(shown["duration"], 200.);
+        let cancel_first = player.cancel.subscribe();
+        let (_, second) = player.change(next()).unwrap().unwrap();
+        let (order, third) = player.change(next()).unwrap().unwrap();
+        assert_eq!(order.current.as_ref().unwrap().id, "D");
+        assert_eq!(player.snapshot().unwrap().unwrap()["title"], "D");
+        assert!(*cancel_first.borrow(), "the earlier load is cancelled");
+        assert!(first != second && second != third && player.generation == third, "only the last press's load counts");
+        assert_eq!(player.press.as_ref().map(|press| press.id.as_str()), Some("ddddddddddd"));
+        // Previous while D is on its way goes back to C, not to the start of D.
+        let (order, _) = player.change(YouTubePlayerChange { action: Some("previous".into()), ..Default::default() }).unwrap().unwrap();
+        assert_eq!(order.current.as_ref().unwrap().id, "C");
     }
 }

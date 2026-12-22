@@ -101,8 +101,8 @@ pub(crate) async fn music_library_saved() -> Result<Value, String> {
         let uploads: Vec<String> = store.lists.get("uploads").map(|list| list.items.iter()
             .filter_map(|item| item["id"].as_str().map(str::to_owned)).collect()).unwrap_or_default();
         if !uploads.is_empty() { crate::eternal::ytm_prefetch::remember_uploads(uploads); }
-        Ok(serde_json::to_value(&store.lists).unwrap_or(Value::Null))
-    }).await.map_err(|_| "music-library".to_string())?
+        Ok::<_, &'static str>(serde_json::to_value(&store.lists).unwrap_or(Value::Null))
+    }).await.map_err(|_| "music-library".to_string())?.map_err(str::to_owned)
 }
 
 /// Per list: how many items, how many pages, whether every page was read (Settings › Health › Music).

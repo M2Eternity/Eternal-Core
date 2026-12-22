@@ -800,3 +800,18 @@ Added in 2.3.0 (pages and their controls, build/2.3-pages), each marked `Core 2.
 - `src/components/NewsReader.tsx`: in Core X opens `NewsOptions`, L2/R2 go to the article's top and end.
 - `src/views/Setup.tsx`: in Core a `SkipButton` on screen replaces the Skip hint (Y still skips).
 - `src-tauri/src/eternal/warp.rs` (Core's own) calls `app_close::grace`; no Aster Rust file changed.
+Added in 2.4.0 (Music engine, build/2.4-musicplay), each marked `Core 2.4.0`:
+
+- `src-tauri/src/youtube_music.rs`: `YouTubeMusicItem` takes optional `seconds` and `upload`; the queue cap is 20,000
+  songs (was 2,500). The `Player` gains `press` (the "press to sound" line, `sounded`), `events`/`publish` (the
+  `core:music` event the screens follow, replacing their poll), `go` (instant Next/Previous/jump: the new song shows at
+  once, the old one stops, a lined-up song starts with no lookup), `next_order`/`advance` (in place of `next`),
+  `refresh_ahead` (the next four readied, from `after_start`); `snapshot` answers while a song is on its way (`loading`,
+  `id`, `videoId`, `upload`); `youtube_music_queue` takes `move`, `next` and `add`; `load_order` keeps the player's own
+  queue, shows a skipped-to song at once, and gives an address refused at its first byte one fresh lookup.
+- `src-tauri/src/youtube_music_order.rs`: `Entry` gains `seconds` and `upload`; `Order` gains `insert`, `move_entry`,
+  `signature`.
+- `src/components/ControlCenterMusic.tsx`: YouTube Music follows `followYtmPlayer` (src/eternal/music/playerEngine.ts)
+  instead of its 1.8 s poll. One import, three lines.
+- `src/eternal/music/Library.tsx` is now `LibraryScreen.tsx` (Core's own file): `library.ts` (the screens' data contract)
+  and `Library.tsx` are the same file on Windows.
