@@ -59,7 +59,7 @@ mod native {
     pub fn key(vk: u16, down: bool) {
         // 2.5.0: media, volume and browser keys go by their virtual key: their scan codes need the E0 prefix that
         // MapVirtualKeyW leaves off, so sent by scan code Play/Pause would arrive as a letter.
-        let scan = if super::by_virtual_key(vk) { 0 } else { unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) } as u16 };
+        let scan = if super::by_virtual_key(vk) { 0 } else { (unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) }) as u16 };
         let mut flags = if scan != 0 { KEYEVENTF_SCANCODE } else { 0 };
         if extended(vk) { flags |= KEYEVENTF_EXTENDEDKEY; }
         if !down { flags |= KEYEVENTF_KEYUP; }
