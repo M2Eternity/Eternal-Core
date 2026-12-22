@@ -129,7 +129,8 @@ export async function refreshOverview() {
 
 /** The Forge page over the game page. */
 export type ForgeTab = "installed" | "browse" | "order" | "updates" | "saves";
-export const useForgePage = create<{ game: Game | null; tab: ForgeTab }>(() => ({ game: null, tab: "installed" }));
+/** 2.5.0: `asked`, the tab the caller asked for (Find mods asks for Browse); with none, a game with no mods opens on Browse. */
+export const useForgePage = create<{ game: Game | null; tab: ForgeTab; asked?: ForgeTab | null }>(() => ({ game: null, tab: "installed", asked: null }));
 
 export function sizeText(bytes: number) {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
