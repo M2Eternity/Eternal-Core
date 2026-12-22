@@ -170,6 +170,9 @@ export interface EternalSettings {
    *  conversation's id), a server, a text or voice channel (with its server); each with the account it was pinned on.
    *  Ids and names only. */
   discordPins?: { kind: "friend" | "group" | "server" | "text" | "voice"; id: string; guild?: string; name: string; server?: string; avatar?: string; account?: string }[];
+  /** Core 2.4.0: the Music tab's source (music/source.ts), moved out of the window's own storage, which a sign-out could
+   *  clear (2.3.0 tour). null: not chosen yet (YouTube Music when it's signed in, else files). */
+  musicSource?: "local" | "youtubeMusic" | null;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -265,6 +268,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   jarvisVoice: true,
   warpFadeMusic: true,
   discordPins: [],
+  musicSource: null,
 };
 
 export function eternalSettings(): Required<EternalSettings> {
