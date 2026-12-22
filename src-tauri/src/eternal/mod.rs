@@ -930,6 +930,20 @@ async fn ha_speak(address: String, text: String, agent: Option<String>) -> Resul
     home_assistant::speak(&address, &text, agent.as_deref()).await
 }
 
+/// Core 2.5.0: the Jarvis hub's Home: what he labelled "Core" in Home Assistant, and the weather.
+#[tauri::command]
+async fn ha_hub(address: String) -> Result<home_assistant::Hub, String> { home_assistant::hub(&address).await }
+
+/// Core 2.5.0: a Home tile's A or slider: one allowed service on one labelled entity (never a lock, garage or alarm).
+#[tauri::command]
+async fn ha_home_call(address: String, entity: String, action: String, value: Option<f64>) -> Result<home_assistant::HomeEntity, String> {
+    home_assistant::home_call(&address, &entity, &action, value).await
+}
+
+/// Core 2.5.0: a lock, garage or alarm tile's A: Latveria's script asks his phone; only the phone's tap acts.
+#[tauri::command]
+async fn ha_home_confirm(address: String, entity: String) -> Result<(), String> { home_assistant::home_confirm(&address, &entity).await }
+
 /// Core 2.2.0: Core is about to restart or shut the PC down itself, after asking: its own shutdown isn't held back.
 #[tauri::command]
 fn power_guard_allow(app: AppHandle) { power_guard::allow(&app); }
@@ -1133,7 +1147,8 @@ pub fn init() -> TauriPlugin<Wry> {
             steam_check::steam_download_check, steam_check::steam_download_try,
             music_library::music_library_saved, music_library::music_library_refresh, music_library::music_library_counts,
             ytm_page::ytm_collection, ytm_page::ytm_search,
-            ytm_prefetch::ytm_ready, music_check::music_self_check])
+            ytm_prefetch::ytm_ready, music_check::music_self_check,
+            ha_hub, ha_home_call, ha_home_confirm])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

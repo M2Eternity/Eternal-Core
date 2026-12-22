@@ -76,6 +76,7 @@ tauri_build::try_build(
                 "steam_download_check", "steam_download_try",
                 "music_library_saved", "music_library_refresh", "music_library_counts", "ytm_collection", "ytm_search",
                 "ytm_ready", "music_self_check",
+                "ha_hub", "ha_home_call", "ha_home_confirm",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

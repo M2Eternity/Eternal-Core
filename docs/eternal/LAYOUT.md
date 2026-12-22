@@ -147,6 +147,25 @@ no voice at home means text only. Settings › Home Assistant › Jarvis speaks 
 `[core:jarvis]`, never the words, the answer, the audio's address or the token. `useJarvisLast` (home.ts) keeps the last
 exchange for the Jarvis widget.
 
+## The Jarvis hub (2.5.0)
+
+The Jarvis tab is a hub (board T24Jarvis): `src/eternal/jarvis/JarvisTab.tsx` draws the top (his mark, his line, "Home is
+answering" or "Core on its own"; no model named) and four sections on L1/R1: Today (cards with live values and today's picks),
+Home (tiles), Play (`Play.tsx`, the 2.4.0 tab with Something short and Finish one on L2/R2) and Talk. The pure rules are
+`jarvis/hubRules.ts` (`hubRules.test.mjs`); `hub.test.mjs` guards the source.
+- Home: `jarvis/homeHub.ts` (one store for the page and the widget) over Rust's `ha_hub`, `ha_home_call` and `ha_home_confirm`
+  (`home_assistant.rs`): only entities he labels "Core" in Home Assistant (label registry and entity registry over the
+  WebSocket, states over REST), one service from a short list on a labelled entity, and for locks, alarms and every cover that
+  isn't a blind only Latveria's `script.core_phone_confirm` (the phone's tap acts). Logs: `hub: N entities shown`,
+  `home tile <name> → <state> (ok)` or `(refused: …)`, `security tile → phone`. Tiles are `jarvis/HomeTile.tsx` (+ `home-tile.css`).
+- Talk: `jarvis/talk.ts`, the last twenty exchanges in the page's own storage (`core.jarvis.talk`), on this PC only and never
+  logged; home.ts's `rememberExchange` adds to it; X › Forget conversations clears it.
+- One row of picks: `jarvis/picks.ts`. The page publishes the row it deals and the widget's opening line takes its first; both
+  turn the day at his own midnight.
+- The widget (`controlCenter/jarvis.tsx`): measures itself (`useFit`: "Play <game>" joins the bubble's line, then the "You:" line
+  goes) so the buttons are never cut at 1280 × 720; the right stick turns to Home, up to six tiles from
+  `eternal.jarvisHomeTiles` (Settings › Home Assistant › Jarvis › Home tiles on the Jarvis widget, `jarvis/TilesFlow.tsx`).
+
 ## Picture in picture's big view and Warp music (2.3.0)
 
 The big view's row is `src/eternal/media/pipBigRow.ts` (pure, tested): pipPlayer.ts keeps the focus and the 10 s fade

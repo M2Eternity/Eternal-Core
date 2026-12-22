@@ -197,6 +197,9 @@ export interface EternalSettings {
   /** Core 2.4.0: the Music tab's source (music/source.ts), moved out of the window's own storage, which a sign-out could
    *  clear (2.3.0 tour). null: not chosen yet (YouTube Music when it's signed in, else files). */
   musicSource?: "local" | "youtubeMusic" | null;
+  /** Core 2.5.0: the Jarvis widget's Home page, at most six of the entities he labels "Core" in Home Assistant (ids), in his
+   *  order. Empty: the first six he labelled (jarvis/hubRules.ts widgetTiles). */
+  jarvisHomeTiles?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -303,6 +306,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   bootSound: false,
   pipCorners: null,
   musicSource: null,
+  jarvisHomeTiles: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

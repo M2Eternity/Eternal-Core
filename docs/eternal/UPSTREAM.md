@@ -173,9 +173,10 @@ Added in 1.2.0 for the shell (Core marks, the living orb, Orbit, Activities), ea
 
 Added in 1.2.0 (Jarvis tab, Library, Search, tiles), each marked `Core:`:
 
-- `src/App.tsx`: the For You tab's lazy import points at `src/eternal/jarvis/JarvisTab.tsx`, Core's copy of
-  `src/views/Tonight.tsx`. **When upstream changes Tonight.tsx (or tonight.css), port the change to
-  JarvisTab.tsx by hand**; the recommendation logic itself (`src/tonight.ts`) is still Aster's and merges as usual.
+- `src/App.tsx`: the For You tab's lazy import points at `src/eternal/jarvis/JarvisTab.tsx`, since 2.5.0 the Jarvis hub;
+  its Play section, `src/eternal/jarvis/Play.tsx`, is Core's copy of `src/views/Tonight.tsx`. **When upstream changes
+  Tonight.tsx (or tonight.css), port the change to Play.tsx by hand**; the recommendation logic itself (`src/tonight.ts`)
+  is still Aster's and merges as usual.
 - `src/components/Cover.tsx`: `data-core-family` on the tile and the `core-family-edge` span (family highlight).
 - `src/views/Library.tsx`: `coreLibraryCollections(...)` (Steam, Installed, Favorites, Other stores), the
   store filter's state, LT/RT, its hint and `<CoreStoreFilter>` in the head.

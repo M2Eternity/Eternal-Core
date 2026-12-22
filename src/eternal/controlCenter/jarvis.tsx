@@ -7,8 +7,14 @@
 // "Home is answering" beside it (heading.tsx); his line in a two-line bubble; the game his line is about one press away
 // ("Play Hades II"); one row of three buttons (Talk and the two picks that matter here); the rest under X. No value labels
 // ("the die", "closest", "hold Y") on the buttons, and no "You:" line unless you asked him something.
-// Never here: locks, the garage and the alarm. Those stay on his phone (askJarvis refuses them too, jarvis/homeRules.ts).
-import { useEffect, useRef, useState } from "react";
+// Core 2.5.0 (his 2.4.0 tour "tiles cut off at bottom, needs home integration", board T24Jarvis): the buttons get their room
+// first. His line is one line beside his mark; "Play <game>" sits under it, or joins its line when the card is short (his TV
+// lays Core out at 1280 × 720, where the 2.4.0 card pushed the buttons past its foot); the "You:" line goes before the buttons
+// do. A second page on the right stick, Home: up to six of the things he labels "Core" in Home Assistant (picked in Settings ›
+// Home Assistant › Jarvis), each with its value; A switches it (jarvis/homeHub.ts, the same store as the Jarvis page).
+// Never here: locks, the garage and the alarm. Their tiles only show their state, and A asks his phone (Latveria's script);
+// Core never opens or unlocks anything (askJarvis refuses the words too, jarvis/homeRules.ts).
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { create } from "zustand";
 import { t } from "../../i18n";
 import { useStore } from "../../store";
@@ -27,6 +33,14 @@ import { api } from "../../api";
 import { art } from "./slot";
 import { playOrResume, useSuspended } from "./resumeBridge";
 import { jarvisCardTiles } from "./cc24";
+import { WidgetDots } from "./dots";
+import { useWidgetPager } from "./pager";
+import { useHaConfigured } from "../system/homeAssistant";
+import { useEternal } from "../settings";
+import { pressTile, refreshHub, useHomeHub } from "../jarvis/homeHub";
+import { widgetTiles } from "../jarvis/hubRules";
+import { HomeTile } from "../jarvis/HomeTile";
+import { publishJarvisLine } from "../jarvis/state";
 import "./jarvis23.css";
 
 type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
@@ -171,15 +185,60 @@ function useTiles(leave: Leave, game: Game | null, say: (line: string) => void):
   ];
 }
 
-function Said({ last, line, note, busy }: { last: Exchange | null; line: string | null; note: string | null; busy: boolean }) {
+function Said({ last, line, note, busy, children }: { last: Exchange | null; line: string | null; note: string | null; busy: boolean; children?: ReactNode }) {
   const said = note ?? (busy ? t("One moment, sir.") : last?.answer ?? line ?? t("Ask me for a game, sir."));
   return <>
     {last && !note && <p className="core-jw-asked"><b>{t("You")}</b> “{last.asked}”</p>}
     <div className="core-jw-say">
       <JarvisCore className="core-jw-mark" expression={busy ? "thinking" : undefined} title="Jarvis" />
-      <p className={`core-jw-bubble${said.length > 120 ? " is-long" : ""}`}>{said}</p>
+      <p className={`core-jw-bubble${said.length > 120 ? " is-long" : ""}`} title={said}>{said}</p>
+      {children}
     </div>
   </>;
+}
+
+/** 2.5.0: the card fits whatever its size. When the buttons would be pushed past the foot, "Play <game>" joins the bubble's
+ *  line (tight), then the "You:" line goes (tighter). Measured, not guessed: the cell's size differs between 1080p, 4K and
+ *  his TV's 1280 × 720. */
+function useFit(panel: RefObject<HTMLDivElement | null>, key: string) {
+  const [fit, setFit] = useState<"" | " is-tight" | " is-tight is-tighter">("");
+  useLayoutEffect(() => {
+    const box = panel.current;
+    if (!box) return;
+    const measure = () => {
+      const over = () => box.scrollHeight > box.clientHeight + 1;
+      box.classList.remove("is-tight", "is-tighter");
+      if (!over()) return setFit("");
+      box.classList.add("is-tight");
+      if (!over()) return setFit(" is-tight");
+      setFit(" is-tight is-tighter");
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [panel, key]);
+  return fit;
+}
+
+/** 2.5.0, the widget's second page: his six Home tiles (Settings › Home Assistant › Jarvis), each with its value. */
+function HomeFace({ active }: { active: boolean }) {
+  const hub = useHomeHub((state) => state.hub);
+  const error = useHomeHub((state) => state.error);
+  const chosen = useEternal("jarvisHomeTiles");
+  useEffect(() => {
+    if (!active) return;
+    void refreshHub();
+    const timer = window.setInterval(() => void refreshHub(), 30_000);
+    return () => window.clearInterval(timer);
+  }, [active]);
+  if (!hub) return <p className="core-jw-home-empty">{error ? t("Home Assistant didn't answer, sir.") : t("Asking the house…")}</p>;
+  const tiles = widgetTiles(hub.entities, chosen);
+  if (!tiles.length) return <p className="core-jw-home-empty">{t("Give the Core label to a few lights or scenes in Home Assistant, sir, and they show here.")}</p>;
+  return <div className="core-jw-home">
+    {tiles.map((entity) => <HomeTile key={entity.id} entity={entity} focused={false} compact
+      onPress={() => entity.kind === "climate" ? publishJarvisLine(t("The thermostat's slider is on the Jarvis page, sir.")) : void pressTile(entity)} />)}
+  </div>;
 }
 
 /** Core 2.4.0: "Home is answering" beside the Control Center's own "Jarvis" title (heading.tsx), not a second title. */
@@ -225,17 +284,38 @@ export function JarvisPreview({ leave, active = false, priority = 0 }: { leave: 
     ...tiles.filter((tile) => tile.id !== "talk").map((tile) => ({ id: tile.id, title: tile.label, sub: tile.value || undefined, press: tile.run })),
     { id: "tab", title: t("Open the Jarvis tab"), press: () => leave(() => useStore.setState({ view: "tonight", overlay: null, detailsId: null }), false, true) },
   ];
-  return <div ref={panel} className="core-jw is-24">
-    <Said last={last} line={line} note={note} busy={busy} />
-    {act && !note && <button type="button" className="core-jw-act" data-cc-widget-control="jarvis:act" onClick={() => act.run(leave)}>
-      {pick && !last && <span className="core-jw-act-art" aria-hidden="true">{art(pick).length > 0 && <Img srcs={art(pick)} />}</span>}
-      <span>{act.label}</span><kbd aria-hidden="true">A</kbd>
-    </button>}
-    <div className="core-jw-tiles">
-      {shown.map((tile) => <button key={tile.id} type="button" className="core-jw-tile" data-cc-widget-control={"jarvis:" + tile.id} onClick={tile.run}>
-        <TileIcon name={tile.icon} /><span>{tile.label}</span>
-      </button>)}
-    </div>
+  // 2.5.0: the right stick turns to Home (with Home Assistant set up).
+  const homeSetUp = useHaConfigured();
+  const [page, setPage] = useState<0 | 1>(0);
+  useEffect(() => { if (!homeSetUp) setPage(0); }, [homeSetUp]);
+  useWidgetPager("jarvis", active && homeSetUp, (direction) => {
+    const next = page + direction;
+    if (next < 0 || next > 1) return false;
+    setPage(next as 0 | 1);
+    return true;
+  });
+  // Focus follows the page once A has entered the card.
+  useEffect(() => {
+    const card = panel.current?.closest(".cc-widget");
+    if (!active || !card?.classList.contains("is-entered")) return;
+    card.querySelector<HTMLElement>(page === 1 ? "[data-cc-widget-control^='jarvis:home:']" : "[data-cc-widget-control]")?.focus({ preventScroll: true });
+  }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fit = useFit(panel, `${page}|${last?.at ?? 0}|${act?.label ?? ""}|${note ?? ""}|${line ?? ""}`);
+  return <div ref={panel} className={`core-jw is-24 is-25${homeSetUp ? " is-paged" : ""}${fit}`}>
+    {page === 1 ? <HomeFace active={active} /> : <>
+      <Said last={last} line={line} note={note} busy={busy}>
+        {act && !note && <button type="button" className="core-jw-act" data-cc-widget-control="jarvis:act" onClick={() => act.run(leave)}>
+          {pick && !last && <span className="core-jw-act-art" aria-hidden="true">{art(pick).length > 0 && <Img srcs={art(pick)} />}</span>}
+          <span>{act.label}</span><kbd aria-hidden="true">A</kbd>
+        </button>}
+      </Said>
+      <div className="core-jw-tiles">
+        {shown.map((tile) => <button key={tile.id} type="button" className="core-jw-tile" data-cc-widget-control={"jarvis:" + tile.id} onClick={tile.run}>
+          <TileIcon name={tile.icon} /><span>{tile.label}</span>
+        </button>)}
+      </div>
+    </>}
+    {homeSetUp && <WidgetDots count={2} index={page} />}
     {options.open && <WidgetOptionsSheet title="Jarvis" meta={game ? game.name : undefined} rows={rows} onClose={options.close} priority={priority + 5} anchor={panel} />}
   </div>;
 }

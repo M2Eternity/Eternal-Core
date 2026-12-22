@@ -64,8 +64,23 @@ test("the Jarvis card keeps one row of three buttons", () => {
   const jarvis = read("./jarvis.tsx");
   assert.ok(!jarvis.includes('<header className="core-jw-head"><strong>Jarvis</strong>'), "no second title on the card");
   assert.ok(!/value: t\("(the die|closest|hold Y)"\)/.test(jarvis), "no clutter labels on the buttons");
+  // 2.5.0: the opening line comes from the one shared row (jarvis/picks.ts), which never holds a tool.
   const api = read("../jarvis/api.ts");
-  assert.match(api, /isGame\(game\) && !isTool\(game\)/, "his opening line never recommends a tool");
+  const picks = read("../jarvis/picks.ts");
+  assert.match(api, /todayPicks\(games, 1\)/, "the widget's line is the page's first pick");
+  assert.match(picks, /isGame\(game\) && !isTool\(game\)/, "his opening line never recommends a tool");
+});
+
+test("2.5.0: the Jarvis card's buttons get their room first, and Home is its second page", () => {
+  const jarvis = read("./jarvis.tsx");
+  const css = read("./jarvis23.css");
+  assert.match(jarvis, /useFit\(panel/, "the card measures itself instead of guessing the cell's size");
+  assert.match(jarvis, /useWidgetPager\("jarvis"/, "the right stick turns to Home");
+  assert.match(jarvis, /widgetTiles\(hub\.entities, chosen\)/, "his six, from Settings");
+  assert.match(css, /\.core-jw\.is-25 \.core-jw-tiles \{ flex: none;/, "the buttons never shrink");
+  assert.match(css, /is-tight \.core-jw-say \{ grid-template-columns: auto minmax\(0, 1fr\) auto; grid-template-areas: "mark bubble act"/,
+    "Play joins the bubble's line when short");
+  assert.ok(!/[\w\])]:has\(/.test(css), "no :has() selector");
 });
 
 test("the widgets' X sheet is Core's one Options sheet", () => {
