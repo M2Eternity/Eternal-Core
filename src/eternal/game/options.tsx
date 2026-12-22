@@ -102,11 +102,11 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   // Core 2.0.0: Forge's Mods profile (and Play patched/original), src/eternal/forge/tile.tsx; in the sheet, `mods`.
   const forgeRows = inLibrary ? forgeOptionItems(game) : [];
   const first: Item[] = [
+    ...rommVersionItems(game), // Core 2.4.0: a RomM game's other regions and revisions (one tile per game)
     ...(inLibrary ? [{ id: "core-game-settings", label: t("Game settings"), icon: SETTINGS, sub: t("Performance, launch options, controls"), chevron: true,
       run: () => openCoreGamePage("settings", game) }] : []),
     ...(steam ? [{ id: "core-dlc", label: t("DLC"), icon: DLC, sub: t("Add-ons you own, and the rest"), chevron: true, run: () => openCoreGamePage("dlc", game) }] : []),
     ...(sheet ? [] : forgeRows), // Aster mode: Forge's rows with Core's first ones
-    ...rommVersionItems(game), // Core 2.4.0: a RomM game's other regions and revisions (one tile per game)
   ];
   const last: Item[] = inLibrary ? [
     { id: "core-mark-complete", label: t("Mark as complete"), icon: CHECK, checked: !!completed, sub: t("Moves it to the Complete tab"), run: () => void toggleComplete(game) },
