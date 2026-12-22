@@ -528,6 +528,7 @@
   }
   function onSong() {
     hook();
+    checkStarted(code());
     adCheck();
     schedule();
     // Up next is running low: the next songs of Core's list join it.
@@ -588,6 +589,7 @@
     const playing = playingNow();
     if (S.tickAt && playing && at - S.tickAt > 4000) post({ kind: "throttled", ms: at - S.tickAt - 1000, hidden: !!document.hidden });
     S.tickAt = at;
+    if (S.want) checkStarted(code());
     if (playing) post({ kind: "state", now: snapshot().now });
     else if (!S.held && code() === 2) elsewhereCheck();
   }

@@ -336,7 +336,7 @@ fn on_page(app: &AppHandle, message: Value) {
                 if heard && id.is_some() && id != press.from && press.target.as_ref().is_none_or(|target| Some(target) == id.as_ref()) {
                     Some(Ok(press_line(press.at.elapsed().as_millis(), press.what, id.as_deref().unwrap_or_default(), "")))
                 } else if press.at.elapsed() > Duration::from_secs(60) {
-                    Some(Err(format!("[core:music] press to sound: no sound 60 s after the press ({})", press.what)))
+                    Some(Err(format!("[core:music] press to sound: no new song 60 s after the press ({})", press.what)))
                 } else { None }
             });
             if let Some(line) = resolved {
@@ -559,7 +559,9 @@ pub(crate) async fn change(app: &AppHandle, change: Option<Value>) -> Option<Res
     if let Some(action) = change["action"].as_str() {
         if !matches!(action, "play" | "pause" | "toggle" | "next" | "previous") { return Some(Err("youtube-music-content")); }
         let from = state.now["videoId"].as_str().map(str::to_owned);
-        if action == "next" || action == "previous" {
+        // Previous more than 3 s into a song starts it again: no new song to time.
+        let restart = action == "previous" && state.now["elapsed"].as_f64().unwrap_or(0.) > 3.;
+        if action == "next" || (action == "previous" && !restart) {
             let target = if action == "next" && state.now["repeat"].as_str() != Some("one") {
                 state.queue["next"][0]["uri"].as_str().and_then(video_in)
             } else { None };
@@ -693,7 +695,7 @@ pub(crate) async fn check_hidden(seconds: u64) -> (f64, bool) {
 /// Ends a check: the page's volume back, what played before put back (paused) or nothing loaded, the screens told.
 pub(crate) async fn check_end(app: &AppHandle, saved: Option<Saved>) {
     run(app, "control", json!({ "action": "stop" }));
-    run(app, "control", json!({ "action": "silent", "value": false }));
+    // Put back while still silent (the page starts a song before it can pause it), then the volume as it was.
     let restored = match saved {
         Some(saved) => {
             let token = TOKEN.fetch_add(1, Ordering::AcqRel) + 1;
@@ -701,6 +703,7 @@ pub(crate) async fn check_end(app: &AppHandle, saved: Option<Saved>) {
         }
         None => false,
     };
+    run(app, "control", json!({ "action": "silent", "value": false }));
     let mut state = lock();
     state.checking = false;
     if !restored { state.now = Value::Null; state.queue = Value::Null; state.playing = false; }
