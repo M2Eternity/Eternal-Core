@@ -54,12 +54,6 @@
 .core-ctl-widget-art > svg { width: 100%; height: auto; max-height: 100%; }
 .core-ctl-widget-art > .core-pad-art { max-height: 100%; }
 .core-ctl-widget-info { position: relative; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: .3125rem; }
-.core-ctl-widget-head { display: flex; align-items: center; gap: .5rem; min-width: 0; margin-bottom: .375rem; }
-.core-ctl-widget-name { min-width: 0; font-size: 1.125rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.core-ctl-battery { color: #4fd58b; font-weight: 700; font-size: .9375rem; }
-.core-ctl-widget-profile { font-size: 1.3125rem; font-weight: 700; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.core-ctl-widget-line { font-size: .9375rem; font-weight: 600; line-height: 1.35; color: rgb(244 244 241 / .78); }
-.core-ctl-widget-changes { line-height: 1.35; }
 .core-ctl-widget-callout { padding: .75rem .875rem; border-radius: 1rem; background: #141416; border: 1px solid rgb(224 49 74 / .6); }
 .core-ctl-widget-callout.is-soft { border-color: rgb(244 244 241 / .16); color: rgb(244 244 241 / .72); font-weight: 600; line-height: 1.35; }
 .core-ctl-callout-main { font-size: 1.125rem; font-weight: 700; margin-top: .125rem; }
@@ -67,16 +61,11 @@
 .core-ctl-widget-list .core-ctl-list { max-height: 100%; box-sizing: border-box; }
 .core-ctl-widget-foot { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 2.125rem; }
 .core-ctl-pill.is-live { background: rgb(79 213 139 / .16); color: #7BE0A0; box-shadow: none; }
-.core-ctl-dots { display: flex; justify-content: center; gap: .5rem; }
-.core-ctl-dots > span { width: .375rem; height: .375rem; border-radius: .1875rem; background: rgb(244 244 241 / .3); transition: width .2s ease, background-color .2s ease; }
-.core-ctl-dots > span.is-on { width: 1.375rem; background: #E0314A; }
 .core-ctl-widget-empty { display: grid; place-content: center; text-align: center; gap: .375rem; height: 100%; }
 .core-ctl-widget-empty > p { margin: 0; font-size: 1.125rem; font-weight: 650; }
 .core-ctl-widget-empty > span { color: rgb(244 244 241 / .56); font-weight: 600; }
 /* Start's extended view: the drawing takes the room it now has. */
 .core-cc-extended-preview .core-ctl-widget-body { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 2rem; }
-.core-cc-extended-preview .core-ctl-widget-profile { font-size: 1.75rem; }
-.core-cc-extended-preview .core-ctl-widget-line { font-size: 1.0625rem; }
 
 /* ——— The full page (remap) ——— */
 .core-ctl-page { position: absolute; inset: 0; z-index: 20; background: #000; color: #f4f4f1; overflow: hidden; }
@@ -133,7 +122,7 @@
 .core-ctl-hold .fg { stroke: #E0314A; stroke-dasharray: 88; }
 
 @media (prefers-reduced-motion: reduce) {
-  .core-ctl-chip, .core-ctl-trk > i, .core-ctl-dots > span, .core-ctl-test-button, .core-ctl-hold { transition: none; }
+  .core-ctl-chip, .core-ctl-trk > i, .core-ctl-test-button, .core-ctl-hold { transition: none; }
 }
 
 /* ——— Start on the card: Core Control's own view (2.3.0, board T22CoreControl; 1180 × 620 at 1080p) ——— */
@@ -178,3 +167,29 @@
 .core-ctlx-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .core-ctlx-tiles .core-vt { height: 4.375rem; }
 .core-ctlx .core-ctl-sheet { border-radius: 1.5rem; }
+
+/* ——— 2.4.0 (his 2.3.0 tour "default widget size not useful", board T23CoreControl; 569 × 380 card at 1080p): the drawing
+   large on the left, every connected pad on the right (player number, name, battery), the profile at the foot, the shared
+   page dots (controlCenter/dots.tsx) under it. ——— */
+.core-ctl-widget.is-24 { gap: .25rem; padding-bottom: 1.5rem; }
+.core-ctl-widget.is-24 .core-ctl-widget-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: center; }
+.core-ctl-widget.is-24 .core-ctl-widget-art > svg, .core-ctl-widget.is-24 .core-ctl-widget-art > .core-pad-art { width: 100%; max-width: 16.75rem; height: auto; max-height: 100%; }
+.core-ctl-padlist { display: grid; align-content: center; gap: 0; min-width: 0; }
+.core-ctl-padrow { display: flex; align-items: center; gap: .625rem; height: 2.5rem; min-width: 0; font-size: 1.0625rem; font-weight: 650; white-space: nowrap; }
+.core-ctl-pnum { flex: none; display: inline-grid; place-items: center; height: 1.625rem; padding: 0 .5625rem; border-radius: 999px; box-sizing: border-box;
+  background: rgb(244 244 241 / .10); font-size: .8125rem; font-weight: 700; }
+.core-ctl-padrow.is-on .core-ctl-pnum { background: var(--ui-accent, #E0314A); color: #fff; }
+.core-ctl-pnum.is-none { background: none; color: rgb(244 244 241 / .4); }
+.core-ctl-padname { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.core-ctl-padrow:not(.is-on) .core-ctl-padname { color: rgb(244 244 241 / .78); }
+.core-ctl-batt { flex: none; display: inline-flex; align-items: center; gap: .125rem; }
+.core-ctl-batt > i { position: relative; display: block; width: 1.625rem; height: .8125rem; border-radius: .25rem; box-shadow: inset 0 0 0 2px rgb(244 244 241 / .7); }
+.core-ctl-batt > i > b { position: absolute; left: 3px; top: 3px; bottom: 3px; max-width: calc(100% - 6px); border-radius: 2px; background: #6EE7B7; }
+.core-ctl-batt.is-low > i > b { background: #F5C451; }
+.core-ctl-batt > s { display: block; width: 3px; height: 6px; border-radius: 0 2px 2px 0; background: rgb(244 244 241 / .7); text-decoration: none; }
+.core-ctl-batt-word { flex: none; font-size: .8125rem; font-weight: 650; color: rgb(244 244 241 / .6); }
+.core-ctl-widget.is-24 .core-ctl-widget-foot { min-height: 2rem; padding: 0 .5rem; }
+.core-ctl-profile-line { display: inline-flex; align-items: center; gap: .625rem; min-width: 0; font-size: 1.125rem; font-weight: 650; white-space: nowrap; }
+.core-ctl-profile-line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.core-ctl-profile-icon { flex: none; width: 1.25rem; height: 1.25rem; }
+.core-ctl-widget.is-24 .core-wdots { bottom: 0; }

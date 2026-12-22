@@ -3,13 +3,17 @@
 // your last question and his answer, and whether home is answering (green) or Core on its own (grey). Talk is hold Y,
 // as everywhere. At rest the picks are the die, Something short and Finish one; in a game they change to Where am I?
 // (the walkthrough's part), How long left? (HowLongToBeat) and A tip here (asked of home, no spoilers).
+// Core 2.4.0 (his 2.3.0 tour "looks bad", board T23Jarvis): one cell that fits. The Control Center's own title only, with
+// "Home is answering" beside it (heading.tsx); his line in a two-line bubble; the game his line is about one press away
+// ("Play Hades II"); one row of three buttons (Talk and the two picks that matter here); the rest under X. No value labels
+// ("the die", "closest", "hold Y") on the buttons, and no "You:" line unless you asked him something.
 // Never here: locks, the garage and the alarm. Those stay on his phone (askJarvis refuses them too, jarvis/homeRules.ts).
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { t } from "../../i18n";
 import { useStore } from "../../store";
 import type { Game } from "../../types";
-import { jarvisPick, useJarvisLine } from "../jarvis/api";
+import { jarvisLineGameId, jarvisPick, useJarvisLine } from "../jarvis/api";
 import { JarvisCore } from "../jarvis/marks";
 import * as home from "../jarvis/home";
 import { formatHours, hltbCached, hltbFor } from "../hltb";
@@ -18,6 +22,11 @@ import { useAchievementLists } from "../achievements/data";
 import { useNowPlayingGame } from "./nowPlaying";
 import { useWidgetOptions, WidgetOptionsSheet, type SheetRow } from "./options";
 import { CorePanel } from "./panel";
+import { Img } from "../../components/Img";
+import { api } from "../../api";
+import { art } from "./slot";
+import { playOrResume, useSuspended } from "./resumeBridge";
+import { jarvisCardTiles } from "./cc24";
 import "./jarvis23.css";
 
 type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
@@ -149,28 +158,33 @@ function useTiles(leave: Leave, game: Game | null, say: (line: string) => void):
     return () => { live = false; };
   }, [game?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // meaning: jarvis is hold Y everywhere; A on Talk only says so (a tap can't hold the microphone open).
-  const talk: Tile = { id: "talk", label: t("Talk"), value: t("hold Y"), icon: "talk", run: () => say(t("Hold Y and speak, sir. Let go when you're done.")) };
+  const talk: Tile = { id: "talk", label: t("Talk"), value: "", icon: "talk", run: () => say(t("Hold Y and speak, sir. Let go when you're done.")) };
   if (game) return [talk,
     { id: "where", label: t("Where am I?"), value: busy === "where" ? "…" : part, icon: "where", run: () => void askInGame("where", game) },
     { id: "left", label: t("How long left?"), value: busy === "left" ? "…" : left, icon: "left", run: () => void askInGame("left", game) },
-    { id: "tip", label: t("A tip here"), value: busy === "tip" ? "…" : t("no spoilers"), icon: "tip", run: () => void askInGame("tip", game) },
+    { id: "tip", label: t("A tip here"), value: busy === "tip" ? "…" : t("No spoilers"), icon: "tip", run: () => void askInGame("tip", game) },
   ];
   return [talk,
-    { id: "surprise", label: t("Surprise me"), value: t("the die"), icon: "die", run: () => leave(() => jarvisPick("surprise"), false, true) },
-    { id: "short", label: t("Something short"), value: t("under 5 h"), icon: "short", run: () => leave(() => jarvisPick("short"), false, true) },
-    { id: "finish", label: t("Finish one"), value: t("closest"), icon: "finish", run: () => leave(() => jarvisPick("finish"), false, true) },
+    { id: "surprise", label: t("Surprise me"), value: "", icon: "die", run: () => leave(() => jarvisPick("surprise"), false, true) },
+    { id: "short", label: t("Something short"), value: t("Under 5 hours"), icon: "short", run: () => leave(() => jarvisPick("short"), false, true) },
+    { id: "finish", label: t("Finish one"), value: "", icon: "finish", run: () => leave(() => jarvisPick("finish"), false, true) },
   ];
 }
 
 function Said({ last, line, note, busy }: { last: Exchange | null; line: string | null; note: string | null; busy: boolean }) {
   const said = note ?? (busy ? t("One moment, sir.") : last?.answer ?? line ?? t("Ask me for a game, sir."));
   return <>
-    <p className="core-jw-asked">{last && !note ? <><b>{t("You")}</b> “{last.asked}”</> : null}</p>
+    {last && !note && <p className="core-jw-asked"><b>{t("You")}</b> “{last.asked}”</p>}
     <div className="core-jw-say">
       <JarvisCore className="core-jw-mark" expression={busy ? "thinking" : undefined} title="Jarvis" />
       <p className={`core-jw-bubble${said.length > 120 ? " is-long" : ""}`}>{said}</p>
     </div>
   </>;
+}
+
+/** Core 2.4.0: "Home is answering" beside the Control Center's own "Jarvis" title (heading.tsx), not a second title. */
+export function JarvisHeading() {
+  return <Pill last={useLastExchange()} />;
 }
 
 function Pill({ last }: { last: Exchange | null }) {
@@ -196,7 +210,14 @@ export function JarvisPreview({ leave, active = false, priority = 0 }: { leave: 
   const [note, setNote] = useNote();
   const panel = useRef<HTMLDivElement>(null);
   const tiles = useTiles(leave, game, setNote);
-  const act = last?.act;
+  // 2.4.0: the game his line is about, one press away ("Play Hades II", board T23Jarvis), when nothing newer was asked.
+  const pickId = !last && !game ? jarvisLineGameId(line) : null;
+  const pick = useStore((state) => pickId ? state.games.find((item) => item.id === pickId) ?? null : null);
+  const suspended = useSuspended();
+  const playPick: Exchange["act"] = pick ? { label: t(suspended.some((entry) => entry.id === pick.id) ? "Resume {name}" : "Play {name}", { name: pick.name }),
+    run: (go) => { api.log("info", `[core:jarvis] widget: play his pick ${pick.name}`); go(() => void playOrResume(pick), false); } } : undefined;
+  const act = last?.act ?? playPick;
+  const shown = jarvisCardTiles(tiles, !!game);
   // X: the widget's options (shared sheet, options.tsx): every pick, and the Jarvis tab.
   const options = useWidgetOptions("jarvis", active, priority);
   const rows: SheetRow[] = [
@@ -204,15 +225,15 @@ export function JarvisPreview({ leave, active = false, priority = 0 }: { leave: 
     ...tiles.filter((tile) => tile.id !== "talk").map((tile) => ({ id: tile.id, title: tile.label, sub: tile.value || undefined, press: tile.run })),
     { id: "tab", title: t("Open the Jarvis tab"), press: () => leave(() => useStore.setState({ view: "tonight", overlay: null, detailsId: null }), false, true) },
   ];
-  return <div ref={panel} className="core-jw">
-    <header className="core-jw-head"><strong>Jarvis</strong><Pill last={last} /></header>
+  return <div ref={panel} className="core-jw is-24">
     <Said last={last} line={line} note={note} busy={busy} />
     {act && !note && <button type="button" className="core-jw-act" data-cc-widget-control="jarvis:act" onClick={() => act.run(leave)}>
+      {pick && !last && <span className="core-jw-act-art" aria-hidden="true">{art(pick).length > 0 && <Img srcs={art(pick)} />}</span>}
       <span>{act.label}</span><kbd aria-hidden="true">A</kbd>
     </button>}
     <div className="core-jw-tiles">
-      {tiles.map((tile) => <button key={tile.id} type="button" className="core-jw-tile" data-cc-widget-control={"jarvis:" + tile.id} onClick={tile.run}>
-        <TileIcon name={tile.icon} /><span>{tile.label}</span><small>{tile.value}</small>
+      {shown.map((tile) => <button key={tile.id} type="button" className="core-jw-tile" data-cc-widget-control={"jarvis:" + tile.id} onClick={tile.run}>
+        <TileIcon name={tile.icon} /><span>{tile.label}</span>
       </button>)}
     </div>
     {options.open && <WidgetOptionsSheet title="Jarvis" meta={game ? game.name : undefined} rows={rows} onClose={options.close} priority={priority + 5} anchor={panel} />}

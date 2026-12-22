@@ -404,6 +404,11 @@ fn stop_clip(app: &AppHandle) {
     SAVING.store(false, Ordering::Release);
 }
 
+// Core 2.4.0: HDR screenshots tone mapped to SDR (his 2.3.0 tour, "blown out, too bright"); kept beside this file so the
+// shared module list in mod.rs doesn't change.
+#[path = "capture_hdr.rs"]
+mod hdr;
+
 // ---- Windows Graphics Capture, through windows-capture -------------------------------------------------------
 
 #[cfg(windows)]
@@ -427,32 +432,50 @@ mod win {
 
     /// Windows 11 draws no yellow border and no cursor when asked; older builds refuse the request, so the
     /// second try leaves both as Windows has them.
-    fn settings<F>(handle: isize, flags: F, plain: bool) -> Settings<F, Monitor> {
+    fn settings<F>(handle: isize, flags: F, plain: bool) -> Settings<F, Monitor> { settings_in(handle, flags, plain, ColorFormat::Bgra8) }
+
+    /// 2.4.0: the same, in a chosen pixel format (16-bit float for an HDR screenshot).
+    fn settings_in<F>(handle: isize, flags: F, plain: bool, color: ColorFormat) -> Settings<F, Monitor> {
         Settings::new(monitor(handle),
             if plain { CursorCaptureSettings::Default } else { CursorCaptureSettings::WithoutCursor },
             if plain { DrawBorderSettings::Default } else { DrawBorderSettings::WithoutBorder },
             SecondaryWindowSettings::Default, MinimumUpdateIntervalSettings::Default, DirtyRegionSettings::Default,
-            ColorFormat::Bgra8, flags)
+            color, flags)
     }
 
     // -- one picture
 
-    struct Shot { path: PathBuf, done: Option<std::sync::mpsc::Sender<Result<(), String>>> }
+    /// `hdr`: the screen's SDR white in nits when the picture is taken in 16-bit float and tone mapped (2.4.0).
+    struct Shot { path: PathBuf, hdr: Option<f32>, done: Option<std::sync::mpsc::Sender<Result<(), String>>> }
 
     impl GraphicsCaptureApiHandler for Shot {
-        type Flags = (PathBuf, std::sync::mpsc::Sender<Result<(), String>>);
+        type Flags = (PathBuf, Option<f32>, std::sync::mpsc::Sender<Result<(), String>>);
         type Error = Failure;
         fn new(ctx: Context<Self::Flags>) -> Result<Self, Self::Error> {
-            Ok(Self { path: ctx.flags.0, done: Some(ctx.flags.1) })
+            Ok(Self { path: ctx.flags.0, hdr: ctx.flags.1, done: Some(ctx.flags.2) })
         }
         fn on_frame_arrived(&mut self, frame: &mut Frame, control: InternalCaptureControl) -> Result<(), Self::Error> {
             if let Some(done) = self.done.take() {
-                let saved = frame.save_as_image(&self.path, ImageFormat::Png).map_err(|error| format!("{error}"));
+                let saved = match self.hdr {
+                    Some(white) => save_hdr_frame(frame, &self.path, white),
+                    None => frame.save_as_image(&self.path, ImageFormat::Png).map_err(|error| format!("{error}")),
+                };
                 let _ = done.send(saved);
             }
             control.stop();
             Ok(())
         }
+    }
+
+    /// 2.4.0: a 16-bit float scRGB picture, tone mapped to SDR and saved as a PNG (capture_hdr.rs).
+    fn save_hdr_frame(frame: &mut Frame, path: &Path, white: f32) -> Result<(), String> {
+        let mut buffer = frame.buffer().map_err(|error| format!("{error}"))?;
+        if !matches!(buffer.color_format(), ColorFormat::Rgba16F) {
+            return buffer.save_as_image(path, ImageFormat::Png).map_err(|error| format!("{error}"));
+        }
+        let (width, height, pitch) = (buffer.width(), buffer.height(), buffer.row_pitch() as usize);
+        let rgba = hdr::tone_map_rgba16f(buffer.as_raw_buffer(), width as usize, height as usize, pitch, white);
+        hdr::save_png(path, &rgba, width, height)
     }
 
     /// Windows Graphics Capture refused to start once: Core goes straight to Desktop Duplication from then on.
@@ -466,10 +489,11 @@ mod win {
 
     enum Wgc { Refused, NoPicture(String), Failed(String) }
 
-    fn wgc_shot(handle: isize, path: &Path) -> Result<(), Wgc> {
+    fn wgc_shot(handle: isize, path: &Path, hdr: Option<f32>) -> Result<(), Wgc> {
+        let color = if hdr.is_some() { ColorFormat::Rgba16F } else { ColorFormat::Bgra8 };
         for plain in [false, true] {
             let (sender, receiver) = std::sync::mpsc::channel();
-            let control = match Shot::start_free_threaded(settings(handle, (path.to_owned(), sender), plain)) {
+            let control = match Shot::start_free_threaded(settings_in(handle, (path.to_owned(), hdr, sender), plain, color)) {
                 Ok(control) => control,
                 Err(error) => { if plain { refused(&error); return Err(Wgc::Refused); } continue; }
             };
@@ -486,12 +510,28 @@ mod win {
     }
 
     pub(super) fn shot(handle: isize, path: &Path) -> Result<(), String> {
-        if WGC_REFUSED.load(Ordering::Acquire) { return dxgi::shot(handle, path); }
-        match wgc_shot(handle, path) {
+        // 2.4.0: an HDR screen is taken in 16-bit float and tone mapped; if that fails, the 8-bit picture as before.
+        let light = hdr::screen_light(handle);
+        let white = light.filter(|light| light.hdr).map(|light| light.white_nits);
+        if let Some(white) = white {
+            crate::log::info(&format!("[core:capture] the screen is in HDR (SDR white {white:.0} nits): screenshot in 16-bit, tone mapped to SDR"));
+            match shot_with(handle, path, Some(white)) {
+                Ok(()) => return Ok(()),
+                Err(message) => crate::log::warn(&format!("[core:capture] HDR screenshot failed ({message}); taking it in 8-bit")),
+            }
+        } else if light.is_none() {
+            crate::log::info("[core:capture] couldn't read the screen's HDR state; screenshot in 8-bit");
+        }
+        shot_with(handle, path, None)
+    }
+
+    fn shot_with(handle: isize, path: &Path, hdr: Option<f32>) -> Result<(), String> {
+        if WGC_REFUSED.load(Ordering::Acquire) { return dxgi::shot(handle, path, hdr); }
+        match wgc_shot(handle, path, hdr) {
             Ok(()) => Ok(()),
-            Err(Wgc::Refused) => dxgi::shot(handle, path),
+            Err(Wgc::Refused) => dxgi::shot(handle, path, hdr),
             // No frame from Windows Graphics Capture: the older copy sometimes still sees the screen.
-            Err(Wgc::NoPicture(message)) => dxgi::shot(handle, path).map_err(|_| message),
+            Err(Wgc::NoPicture(message)) => dxgi::shot(handle, path, hdr).map_err(|_| message),
             Err(Wgc::Failed(message)) => Err(message),
         }
     }
@@ -660,8 +700,16 @@ mod win {
 
         enum Step { Frame(Result<(), String>), Again, Lost, Failed(DupError) }
 
-        pub(super) fn shot(handle: isize, path: &Path) -> Result<(), String> {
-            let mut duplication = open(handle)?;
+        /// 2.4.0: an HDR screen also offers 16-bit float, which Windows then gives as scRGB.
+        const HDR_FORMATS: [DxgiDuplicationFormat; 2] = [DxgiDuplicationFormat::Rgba16F, DxgiDuplicationFormat::Bgra8];
+
+        /// One picture; `hdr` is the screen's SDR white in nits when it's in HDR (the picture is then tone mapped).
+        pub(super) fn shot(handle: isize, path: &Path, hdr: Option<f32>) -> Result<(), String> {
+            let formats: &[DxgiDuplicationFormat] = if hdr.is_some() { &HDR_FORMATS } else { &FORMATS };
+            let mut duplication = DxgiDuplicationApi::new_options(monitor(handle), formats).map_err(|error| {
+                crate::log::warn(&format!("capture: DXGI Desktop Duplication won't start either ({error:?})"));
+                "Windows wouldn't copy the screen".to_owned()
+            })?;
             let deadline = Instant::now() + Duration::from_secs(3);
             let mut frames = 0;
             loop {
@@ -670,6 +718,7 @@ mod win {
                         frames += 1;
                         // A frame can carry only the pointer's move and no picture yet.
                         if frame.frame_info().LastPresentTime == 0 && frames < 4 && Instant::now() < deadline { Step::Again }
+                        else if let (Some(white), DxgiDuplicationFormat::Rgba16F) = (hdr, frame.format()) { Step::Frame(save_hdr(&mut frame, path, white)) }
                         else { Step::Frame(frame.save_as_image(path, ImageFormat::Png).map_err(|error| format!("The screenshot didn't save ({error})"))) }
                     }
                     Err(DupError::Timeout) => Step::Again,
@@ -684,12 +733,20 @@ mod win {
                     }
                     _ if Instant::now() >= deadline => return Err("Windows gave no picture (protected content, or a game in exclusive full screen)".into()),
                     Step::Again => {}
-                    Step::Lost => duplication = duplication.recreate_options(&FORMATS).map_err(|error| {
+                    Step::Lost => duplication = duplication.recreate_options(formats).map_err(|error| {
                         crate::log::warn(&format!("capture: DXGI Desktop Duplication lost the screen ({error:?})"));
                         "Windows stopped copying the screen".to_owned()
                     })?,
                 }
             }
+        }
+
+        /// 2.4.0: a 16-bit float scRGB duplication frame, tone mapped and saved as a PNG.
+        fn save_hdr(frame: &mut windows_capture::dxgi_duplication_api::DxgiDuplicationFrame<'_>, path: &Path, white: f32) -> Result<(), String> {
+            let mut buffer = frame.buffer().map_err(|error| format!("The screenshot didn't save ({error:?})"))?;
+            let (width, height, pitch) = (buffer.width(), buffer.height(), buffer.row_pitch() as usize);
+            let rgba = hdr::tone_map_rgba16f(buffer.as_raw_buffer(), width as usize, height as usize, pitch, white);
+            hdr::save_png(path, &rgba, width, height)
         }
 
         /// The picture in the encoder's layout: BGRA, rows from the bottom up, cut to even sides.

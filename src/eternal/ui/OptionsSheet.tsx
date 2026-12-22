@@ -4,6 +4,10 @@
 // Start does nothing on an open sheet. A row with a stronger form (Close app → force it closed) takes hold A for 1 s
 // with a filling ring. A value row ("stay") changes on press and keeps the sheet open, as Core's widget buttons do.
 // Used by Apps, Forge, Streaming, Customization, Media, Club, Music, Live TV, Discord, Health and the Core Control page.
+// Core 2.4.0 (code clean-up H4, step one: "X is options everywhere" needs one sheet): the Control Center's widgets use this
+// sheet too (controlCenter/options.tsx adapts their rows). For them it draws in the Control Center's own window (`host`)
+// and over it, a row can be one of a list of choices (`chosen`: a radio, "Showing" beside the one in use), L2/R2 jump to
+// the list's ends, and `onClosed` says when the slide out has finished.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -35,6 +39,8 @@ export type SheetRow = {
   forGood?: () => void;
   /** What the hold does, for the hint ("force it closed"). */
   forGoodLabel?: string;
+  /** 2.4.0: a choice in a list of choices: a radio in the icon's place, "Showing" beside the one in use. */
+  chosen?: boolean;
 };
 
 export type SheetSection = { title?: string; rows: SheetRow[] };
@@ -81,7 +87,7 @@ const flat = (sections: SheetSection[]) => sections.flatMap((section) => section
  * The sheet. Mount it while open (`open`), or always with `open` false so it can slide out. `priority` defaults to the
  * modal layer, so it sits over the page that opened it.
  */
-export function OptionsSheet({ open, title, context, sections, onClose, note, priority = Layer.modal, initialId }: {
+export function OptionsSheet({ open, title, context, sections, onClose, note, priority = Layer.modal, initialId, host, onClosed }: {
   open: boolean;
   title?: string;
   context?: string;
@@ -90,9 +96,13 @@ export function OptionsSheet({ open, title, context, sections, onClose, note, pr
   note?: ReactNode;
   priority?: number;
   initialId?: string;
+  /** 2.4.0: the document to draw in (the Control Center's own window over a game); drawn over everything there. */
+  host?: Document | null;
+  /** 2.4.0: called once the sheet has slid out after `open` turned false. */
+  onClosed?: () => void;
 }) {
   const reduced = useReducedMotion();
-  return createPortal(<AnimatePresence>{open && <motion.div key="sheet" className="core-sheet-layer"
+  return createPortal(<AnimatePresence onExitComplete={onClosed}>{open && <motion.div key="sheet" className={`core-sheet-layer${host ? " is-hosted" : ""}`}
     initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? .12 : .2, ease }}>
     <div className="core-sheet-scrim" onClick={onClose} aria-hidden="true" />
     <motion.section className="core-sheet" role="dialog" aria-label={title ?? t("Options")}
@@ -100,7 +110,7 @@ export function OptionsSheet({ open, title, context, sections, onClose, note, pr
       transition={{ duration: reduced ? 0 : .26, ease }}>
       <SheetBody title={title} context={context} sections={sections} onClose={onClose} note={note} priority={priority} initialId={initialId} />
     </motion.section>
-  </motion.div>}</AnimatePresence>, document.body);
+  </motion.div>}</AnimatePresence>, (host ?? document).body);
 }
 
 function SheetBody({ title, context, sections, onClose, note, priority, initialId }: {
@@ -131,10 +141,17 @@ function SheetBody({ title, context, sections, onClose, note, priority, initialI
     if (action === "down") return step(1);
     return SHELL_PASS.has(action) ? false : "silent";
   }, priority, true);
+  // L2/R2: the first and the last row that can be picked (2.4.0, as the widgets' sheet did).
+  const end = (last: boolean) => {
+    const enabled = rows.map((row, index) => ({ row, index })).filter(({ row }) => !row.disabled);
+    const target = last ? enabled[enabled.length - 1] : enabled[0];
+    if (target) setFocus(target.index);
+  };
   const { ring } = useMeanings("sheet", {
     select: () => pick(current),
     forGood: current?.forGood && !current.disabled ? () => { current.forGood?.(); onClose(); } : undefined,
     back: () => onClose(),
+    listEnds: (side) => { end(side > 0); return "silent"; },
   }, priority, true);
   const hold = { holding: !!ring?.holding, ms: ring?.ms ?? CONFIRM_MS };
 
@@ -165,13 +182,15 @@ function SheetBody({ title, context, sections, onClose, note, priority, initialI
           return <div key={row.id} role="button" data-ui-click="" aria-disabled={row.disabled || undefined}
             className={`core-sheet-row${focused ? " is-focused" : ""}${row.danger ? " is-danger" : ""}${row.disabled ? " is-disabled" : ""}`}
             onClick={() => (focused ? pick(row) : !row.disabled && setFocus(mine))}>
-            <span className="core-sheet-icon">{row.icon}{focused && row.forGood && <HoldRing state={hold} />}</span>
+            {row.chosen !== undefined ? <span className="core-sheet-icon is-radio"><span className={`core-sheet-radio${row.chosen ? " is-on" : ""}`} /></span>
+              : <span className="core-sheet-icon">{row.icon}{focused && row.forGood && <HoldRing state={hold} />}</span>}
             <span className="core-sheet-text">
               <span className="core-sheet-label">{row.label}</span>
               {row.sub && <span className="core-sheet-sub">{row.sub}</span>}
             </span>
             <span className="core-sheet-end">
               {row.value !== undefined && <span className="core-sheet-value">{row.value}</span>}
+              {row.chosen && <span className="core-sheet-showing">{t("Showing")}</span>}
               {row.chevron && CHEVRON}
             </span>
           </div>;

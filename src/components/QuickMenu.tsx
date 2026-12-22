@@ -45,6 +45,8 @@ import { ExtendedWidget, openWidgetFullPage, useWidgetStartHold } from "../etern
 import { beginWarpClose } from "../eternal/motion/warp"; // Core 2.1.0: Close game draws Warp's cover first
 import { turnWidgetPage, useWidgetHasPages } from "../eternal/controlCenter/pager"; // Core 2.0.0: the right stick turns one widget's pages
 import { coreActivityTitle } from "../eternal/controlCenter/titles"; // Core 2.1.0: Quick Resume / Now Playing
+import { SlotTitle } from "../eternal/controlCenter/slotTitle"; // Core 2.4.0: Quick Resume / Recently played follow the page
+import { useCoreMarks } from "../eternal/shell/marks"; // Core 2.4.0: no hint line on the grid
 import { useCoreCloseGame } from "../eternal/controlCenter/closeGame"; // Core 2.1.0: Close game suspends when it can
 import { closeHints, useHoldToCloseFully } from "../eternal/resume/closeFully"; // Core 2.3.0: hold A on Close game closes fully
 
@@ -248,6 +250,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   const shownSession = useMemo(() => chooseActiveSession(running, sessionGames), [running, sessionGames]);
   // Core: tools (Lossless Scaling, Steam, launchers) are never what Resume or Close act on (src/eternal/utilities.ts).
   const closable = useMemo(() => running.filter((entry) => !isToolId(entry.id, sessionGames)), [running, sessionGames]);
+  const coreGrid = useCoreMarks(); // Core 2.4.0: the grid's hint line goes (his 2.3.0 tour), Aster mode keeps it
   const activityTitle = coreActivityTitle(!!shownSession, shownSession?.running.detected ? WIDGET_TITLES.activity : "Your game sessions"); // Core 2.1.0
   const selected = useStore((s) => s.detailsId ?? (s.view === "settings" ? null : s.selectedId));
   const install = useStore((s) => Object.values(s.installs)[0]);
@@ -899,7 +902,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
                     if (!pagedWidget(id) && entered !== id && widgetControls(event.currentTarget).length) { setEntered(id); return; }
                     setWidget(id);
                   }}>
-                  {id !== "weather" && <header className="cc-card-heading"><h2>{t(id === "activity" ? activityTitle : WIDGET_TITLES[id])}</h2>
+                  {id !== "weather" && <header className="cc-card-heading"><h2>{id === "activity" ? <SlotTitle fallback={t(activityTitle)} /> : t(WIDGET_TITLES[id])}</h2>{/* Core 2.4.0: the title follows the page */}
                     <CoreCardHeading id={id} showAll={() => openQuickPage(null)} />{/* Core: Show all ›, the notices' count */}</header>}
                   <div className="cc-widget-controls" inert={!!draftOrder}>
                     <WidgetPreview recentId={recentId} selectRecent={setRecentId}
@@ -930,13 +933,13 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
                 {item.id === "close" && coreCloseOn && coreCloseHold.ring()}
               </button>)}
             </div>}
-            <HintBar singleLine reserve={widget ? undefined : hintReserve} />
+            {(widget || !coreGrid) && <HintBar singleLine reserve={widget ? undefined : hintReserve} />}{/* Core 2.4.0: no hint line on the grid */}
           </div>
         </footer>
       </CenterScene>
       </AnimatePresence>
       </motion.div>
-      {extended && !widget && <ExtendedWidget title={WIDGET_TITLES[extended.id]} from={extended.from} closing={extended.closing}
+      {extended && !widget && <ExtendedWidget id={extended.id} title={WIDGET_TITLES[extended.id]} from={extended.from} closing={extended.closing}
         reduced={!!reducedMotion} onClosed={() => { setExtended(null); focusWidget(); }}>{/* Core 2.0.0: Start on a widget */}
         <WidgetPageContent key={extended.id} id={extended.id} article={null} recentId={recentId} back={closeExtended} leave={leave}
           device={device} quickPage={null} extended />

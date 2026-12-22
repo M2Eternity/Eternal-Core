@@ -29,6 +29,7 @@ import {
   art, nowPlayingRows, resumeRows, sessionClock, turnSlot, useAchievementCount, useSlotCurrent, useSlotGames, useSlotPage, useSlotSession, type SlotEntry,
 } from "./slot";
 import { tileRows as rowsOfTiles } from "./cc22";
+import { SLOT_TITLES, slotTitleKind } from "./slotTitle";
 import { ICONS, ValuePill, ValueTile, XPanel, XRow, agoText, sizeText, tierFill, useFocusGrid, useKeepInView } from "./xpanel";
 import { closeHints, useHoldToCloseFully } from "../resume/closeFully"; // 2.3.0: hold A on a Close row closes fully
 
@@ -135,7 +136,8 @@ function QuickResumeBody({ list, index, entry, back, leave, priority, extended, 
     onTap: () => press("close"), where: "Quick Resume", before: (run) => leave(run, false) });
   const memory = held.reduce((sum, item) => sum + (item.suspended?.memoryBytes ?? 0), 0);
   const share = counts.total ? counts.unlocked / counts.total : 0;
-  return <XPanel title={t("Quick Resume")} meta={suspended.length ? t("{n} suspended", { n: suspended.length }) : t("Recently played")} extended={extended}
+  // 2.4.0: the title follows the page, as on the card (slotTitle.tsx): Quick Resume for a suspended game, Recently played for the rest.
+  return <XPanel title={t(SLOT_TITLES[slotTitleKind({ suspended: !!entry.suspended })])} meta={suspended.length ? t("{n} suspended", { n: suspended.length }) : undefined} extended={extended}
     priority={priority} hints={focus === "close" && entry.suspended ? [...closeHints("Close fully"), ["x", "Options"], ["b", "Back"]]
       : [["a", "Select"], ["r3", "Pages"], ["x", "Options"], ["b", "Back"]]}>
     <SuspendedFeed never={game.id} />
@@ -181,7 +183,7 @@ function QuickResumeBody({ list, index, entry, back, leave, priority, extended, 
             <p className="core-xp-note">{t("{size} held by suspended games", { size: sizeText(memory) })}</p>
           </>}
           {recent.length > 0 && <>
-            <div className="core-xp-section" style={{ marginTop: held.length ? ".75rem" : 0 }}>{t("Recent")}</div>
+            <div className="core-xp-section" style={{ marginTop: held.length ? ".75rem" : 0 }}>{t("Recently played")}</div>
             {recent.map((item) => <button key={item.game.id} type="button" tabIndex={-1} data-core-focus={`game:${item.game.id}`}
               className={`core-xlist-row${item.game.id === game.id ? " is-current" : ""}${focus === `game:${item.game.id}` ? " is-focused" : ""}`} onClick={() => press(`game:${item.game.id}`)}>
               <span className="core-xlist-art">{art(item.game).length > 0 && <Img srcs={art(item.game)} />}</span>
@@ -220,7 +222,10 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
   const seconds = Number.isFinite(startedAt) && startedAt > 0 ? Math.max(0, Math.floor(now / 1000 - startedAt)) : null;
-  const started = startedAt > 0 ? new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(startedAt * 1000)) : null;
+  // 2.4.0: the start time in his clock's format, on a line of its own (it was cut off: "Started 3:35 A").
+  const timeFormat = useStore((state) => state.settings?.aster?.timeFormat);
+  const started = startedAt > 0 ? new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit",
+    hourCycle: timeFormat === "12" ? "h12" : timeFormat === "24" ? "h23" : undefined }).format(new Date(startedAt * 1000)) : null;
   const counts = useAchievementCount(game);
   const share = counts.total ? counts.unlocked / counts.total : 0;
   const verdict = useCanSuspend(game.id);
@@ -236,7 +241,8 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
   // figures it unlocks (2.2.0: it used to sit as a line over the tiles, which ran past the panel).
   const tileIds = tiles.map((tile) => tile.id);
   const tileRows = rowsOfTiles(tileIds, needsApproval);
-  const left = [["achievements", "guide"], ["suspend", "close"]];
+  // 2.4.0 (board T23NowPlaying): the four actions one to a row, full width, so nothing ends in "…".
+  const left = [["achievements"], ["guide"], ["suspend"], ["close"]];
   // 2.3.0 (T22QuickResume): X on the FPS overlay tile opens its options (the levels, where only A chooses, then corner, look
   // and colour); X anywhere else is this game's options, Close game first.
   const [sheet, setSheet] = useState<"overlay" | "game" | null>(null);
@@ -247,7 +253,7 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
   const closeFull = () => { api.log("info", `[core:slot] close fully (hold A): ${game.name}`); leave(() => void closeFully(game), false); };
   const grid = Array.from({ length: Math.max(left.length, tileRows.length) }, (_, row) => {
     const tilesRow = tileRows[row] ?? [];
-    return [...(left[row] ?? [null, null]), tilesRow[0] ?? null, tilesRow[1] ?? null, tilesRow[2] ?? null];
+    return [...(left[row] ?? [null]), tilesRow[0] ?? null, tilesRow[1] ?? null, tilesRow[2] ?? null];
   });
   const press = (id: string) => {
     if (id === "fps-setup") { void setUpFps(); return; }
@@ -283,7 +289,7 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
   const focusedTile = tiles.find((tile) => tile.id === focus);
   const left_ = counts.total - counts.unlocked;
   const suspendLine = held ? t("It's suspended · back in seconds")
-    : verdict === undefined ? "…" : verdict.ok ? t("Back in seconds") : verdict.reason ?? t("Not for this game");
+    : verdict === undefined ? "…" : verdict.ok ? t("To Quick Resume, keeps your place") : verdict.reason ?? t("Not for this game");
   return <XPanel title={t("Now Playing")} meta={t("{game} · saved for this game", { game: game.name })} extended={extended} priority={priority}
     className="core-np-panel"
     hints={focus === "close" ? [["a", "Close game"], ["a", "Hold: close fully"], ["x", "Options"], ["b", "Back"]]
@@ -299,9 +305,9 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
         <div className="core-hero" style={{ height: "14.625rem" }}>
           {art(game).length > 0 && <Img srcs={art(game)} />}
           <div className="core-hero-copy is-np"><div className="core-hero-name">{game.name}</div>
-            <div className="core-hero-line"><span><span className="core-livedot" />{sessionClock(seconds)}</span>
-              {game.playtimeMinutes > 0 && <span>{playtime(game.playtimeMinutes)}</span>}
-              {started && <span>{t("Started {time}", { time: started })}</span>}</div></div>
+            <div className="core-hero-line"><span><span className="core-livedot" />{t("{clock} this session", { clock: sessionClock(seconds) })}</span>
+              {game.playtimeMinutes > 0 && <span>{t("{time} in all", { time: playtime(game.playtimeMinutes) })}</span>}</div>
+            {started && <div className="core-hero-sub">{t("Started {time}", { time: started })}</div>}</div>
           <div className="core-hero-foot">
             {counts.total > 0 ? <>
               <span>{t("{n} / {total} achievements", { n: counts.unlocked, total: counts.total })}</span>
@@ -310,8 +316,8 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
             </> : <span style={{ opacity: .72 }}>{t("No achievements to count")}</span>}
           </div>
         </div>
-        <div className="core-xr-grid">
-          <XRow id="achievements" icon={ICONS.trophy} title={t("Achievements")} sub={counts.total ? (left_ ? t("{n} to go", { n: left_ }) : t("All of them. Well played.")) : t("What it tracks")}
+        <div className="core-xr-grid is-one">
+          <XRow id="achievements" icon={ICONS.trophy} title={t("Achievements")} sub={counts.total ? (left_ ? t("{n} of {total} · {left} to go", { n: counts.unlocked, total: counts.total, left: left_ }) : t("All of them. Well played.")) : t("What it tracks")}
             focused={focus === "achievements"} onPress={() => press("achievements")} />
           <XRow id="guide" icon={ICONS.book} title={t("Guide")} sub={guideLine(game)} focused={focus === "guide"} onPress={() => press("guide")} />
           <XRow id="suspend" icon={held ? ICONS.play : ICONS.moon} title={t(held ? "Resume" : "Suspend")} disabled={!held && !verdict?.ok}

@@ -858,3 +858,9 @@ Added in 2.4.0 (controllers, build/2.4-pads), each marked `Core 2.4.0`:
 - `src-tauri/src/pad_battery.rs`: two comments.
 - `tsconfig.json`: `allowImportingTsExtensions` (a node-testable module can import another by its `.ts` name).
 - `src-tauri/setup/Setup.cs`: `Drivers` also adds Microsoft's GameInput (pinned NuGet package, its MSI) when Windows lacks it.
+Added in 2.4.0 (the Control Center's widgets, build/2.4-cc), each marked `Core 2.4.0`:
+
+- `src/components/QuickMenu.tsx`: no hint line on the widget grid in Core (`coreGrid`, `useCoreMarks`; Aster mode and a
+  widget's own page keep it); the game slot's title is `<SlotTitle>` (Quick Resume / Recently played / Now Playing, by the
+  page shown); `ExtendedWidget` gets the widget's `id` (picture in picture waits in the free corner). Two imports.
+- `src/components/ControlCenterWidgets.tsx`: the weather card's hours through `weatherHour` (the clock's format). One import.
