@@ -1,7 +1,7 @@
 // Run with: node --experimental-strip-types --test src/eternal/home/continueRules.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { continueList, leftText, progressOf, shelfLabel } from "./continueRules.ts";
+import { continueList, homeRowAfter, leftText, progressOf, shelfLabel } from "./continueRules.ts";
 
 const meta = (id, type = "series") => ({ id, type, name: id.toUpperCase() });
 
@@ -30,7 +30,22 @@ test("time left and progress", () => {
   assert.equal(progressOf({ position: 5, duration: 0 }), 0);
 });
 
-test("Home's first row is labelled like the Quick Resume widget", () => {
+test("Home's own row: Quick Resume for a suspended game, no label otherwise (2.5.0)", () => {
   assert.equal(shelfLabel(true), "Quick Resume");
-  assert.equal(shelfLabel(false), "Recently played");
+  assert.equal(shelfLabel(false), null);
+});
+
+test("Home's rows: shelf, Continue watching, then Holiday picks (2.5.0)", () => {
+  const all = { continue: true, picks: true };
+  assert.equal(homeRowAfter("shelf", "down", all), "continue");
+  assert.equal(homeRowAfter("continue", "down", all), "picks");
+  assert.equal(homeRowAfter("picks", "down", all), null);
+  assert.equal(homeRowAfter("picks", "up", all), "continue");
+  assert.equal(homeRowAfter("continue", "up", all), "shelf");
+  assert.equal(homeRowAfter("shelf", "up", all), null);
+  assert.equal(homeRowAfter("shelf", "down", { continue: false, picks: true }), "picks");
+  assert.equal(homeRowAfter("picks", "up", { continue: false, picks: true }), "shelf");
+  assert.equal(homeRowAfter("shelf", "down", { continue: true, picks: false }), "continue");
+  assert.equal(homeRowAfter("continue", "down", { continue: true, picks: false }), null);
+  assert.equal(homeRowAfter("shelf", "down", { continue: false, picks: false }), null);
 });
