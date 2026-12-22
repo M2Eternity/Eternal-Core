@@ -145,7 +145,7 @@ pub(crate) fn trigger_bits(left: i16, right: i16) -> u32 {
 #[cfg(windows)]
 pub fn mute() -> Result<(), String> {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_VOLUME_MUTE};
-    let key = |flags: u32| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_VOLUME_MUTE, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+    let key = |flags: u32| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_VOLUME_MUTE, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: crate::eternal::steam_echo::CORE_INPUT_MARK } } };
     let inputs = [key(0), key(KEYEVENTF_KEYUP)];
     let sent = unsafe { SendInput(2, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
     if sent != 2 { return Err("Windows didn't take the mute key".into()); }

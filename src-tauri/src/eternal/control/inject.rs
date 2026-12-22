@@ -61,11 +61,11 @@ mod native {
         let mut flags = if scan != 0 { KEYEVENTF_SCANCODE } else { 0 };
         if extended(vk) { flags |= KEYEVENTF_EXTENDEDKEY; }
         if !down { flags |= KEYEVENTF_KEYUP; }
-        send(INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: if scan != 0 { 0 } else { vk }, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } } });
+        send(INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: if scan != 0 { 0 } else { vk }, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: crate::eternal::steam_echo::CORE_INPUT_MARK } } });
     }
 
     fn mouse(flags: u32, dx: i32, dy: i32, data: i32) {
-        send(INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 } } });
+        send(INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: crate::eternal::steam_echo::CORE_INPUT_MARK } } });
     }
 
     pub fn mouse_button(which: u8, down: bool) {

@@ -953,3 +953,14 @@ Added in 2.4.0 (YouTube Music's own player in Core's page, build/2.4-musicpage),
   (`ytm_player::audio_process`) with its own `YOUTUBE` monitor (`Provider::monitor`); the backup player still meters itself.
 - `src/eternal/controlCenter/audioMenu.tsx` (Core's own): the player row reads its label from `useMusicPlayerVolume`
   ("YouTube Music" while YouTube Music plays).
+
+Added in 2.4.x (Steam Controller double press, fix/2.4-doublepress), each marked `Core 2.4.x`:
+
+- `src-tauri/src/guide.rs`: a `steam_echo::Tracker` beside `last_navigation_pads`, and one `steam_echo::sample(...)` call
+  before `navigation_pads.clear()` with every open Steam Controller's buttons and axes (src-tauri/src/eternal/steam_echo.rs,
+  the filter that drops Steam's Desktop layout keys and clicks while Core reads the controller itself). The pads SDL lists
+  carry their driver byte, and `pads::second_paths_to_skip` (was `stand_ins_to_skip`) also leaves closed a Steam Controller
+  listed again through another SDL driver.
+- `src/input.ts`: `CoreSteamKeys.drop` now answers `"act" | "drop" | "wait"`, gets the action and an `act` callback, and is
+  asked for repeats too; the rest of `onKey` moved into `actOnKey(e, action, typing)` so a held-back key can act later;
+  `keyUp` from the keyup listener.

@@ -91,6 +91,18 @@ pub fn stand_ins_to_skip(pads: &[(u32, u16, u16, &str)]) -> Vec<u32> {
     pads.iter().filter(|&&(_, vendor, product, name)| is_steam_stand_in(vendor, product, name)).map(|&(id, ..)| id).collect()
 }
 
+/// Core 2.4.x: every pad to leave closed because it is a Steam Controller a second time: Steam's stand-in pad (above), and a
+/// Steam Controller listed through another of SDL's drivers (XInput, Windows.Gaming.Input, Raw Input) beside the same ids
+/// read through SDL's own Steam Controller driver (hidapi). `pads` is (id, vendor, product, name, SDL driver byte).
+pub fn second_paths_to_skip(pads: &[(u32, u16, u16, &str, u8)]) -> Vec<u32> {
+    let mut skip = stand_ins_to_skip(&pads.iter().map(|&(id, vendor, product, name, _)| (id, vendor, product, name)).collect::<Vec<_>>());
+    for &(id, vendor, product, _, driver) in pads {
+        if driver == b'h' || !is_steam_controller(vendor, product) { continue; }
+        if pads.iter().any(|&(other, v, p, _, d)| other != id && d == b'h' && (v, p) == (vendor, product)) { skip.push(id); }
+    }
+    skip
+}
+
 /// The bit Core reports the Steam Controller's "…" (quick access) button on, beside SDL's 26 gamepad buttons (0..25).
 /// SDL calls it MISC1, the button the capture code reads on other pads; on a Steam Controller it is moved here so it
 /// never takes a screenshot, and the front end can bind it like any other button.
@@ -159,6 +171,20 @@ mod tests {
         // Without a real Steam Controller the stand-in is left alone (it may be the only pad a game has).
         assert!(stand_ins_to_skip(&[(4, 0x28de, 0x11ff, ""), (5, 0x054c, 0x0ce6, "")]).is_empty());
         assert!(stand_ins_to_skip(&[(1, 0x28de, 0x1302, ""), (2, 0, 0, "Steam Virtual Gamepad")]) == vec![2]);
+    }
+
+    #[test]
+    fn a_steam_controller_is_read_through_one_path() {
+        // The 2026 controller through SDL's own driver, the same ids again through Raw Input, and Steam's stand-in.
+        let pads = [(3, 0x28de, 0x1304, "Steam Controller", b'h'), (4, 0x28de, 0x1304, "Steam Controller", b'r'),
+            (5, 0x28de, 0x11ff, "Steam Virtual Gamepad", b'x'), (6, 0x054c, 0x0ce6, "DualSense", b'h')];
+        let mut skip = second_paths_to_skip(&pads);
+        skip.sort_unstable();
+        assert_eq!(skip, vec![4, 5]);
+        // Through another driver alone it is the only way Core can read it: kept.
+        assert!(second_paths_to_skip(&[(4, 0x28de, 0x1304, "Steam Controller", b'r')]).is_empty());
+        // Two controllers on SDL's own driver are two controllers.
+        assert!(second_paths_to_skip(&[(3, 0x28de, 0x1304, "", b'h'), (7, 0x28de, 0x1304, "", b'h')]).is_empty());
     }
 
     #[test]

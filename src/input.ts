@@ -1336,8 +1336,11 @@ let lastPadPress = -Infinity;
 // Core 2.2.0: Steam's Desktop layout types keys and moves the mouse for a Steam Controller; while one is connected
 // those count as the controller, with its prompts (src/eternal/devices/steamKeys.ts).
 // Core 2.4.0: drop() drops a Desktop-layout key that only repeats a press Core already read from the pad itself (SDL).
+// Core 2.4.x: whichever arrives first (his 2.4.0 tour): "wait" holds a key back while the hook finds out, and the hook calls
+// `act` if it should act after all; repeats are asked too, and follow their press (src/eternal/devices/steamKeys.ts).
 type CoreSteamKeys = { seen: (e: KeyboardEvent) => void; key: (e: KeyboardEvent, typing: boolean) => boolean; pointer: () => boolean;
-  drop?: (e: KeyboardEvent, typing: boolean) => boolean };
+  drop?: (e: KeyboardEvent, typing: boolean, action: Action, act: () => void) => boolean | "act" | "drop" | "wait";
+  keyUp?: (e: KeyboardEvent) => void };
 let coreSteamKeys: CoreSteamKeys | null = null;
 export function setCoreSteamKeys(hooks: CoreSteamKeys | null) { coreSteamKeys = hooks; }
 const STEAM_DESKTOP_CLAIM: PadClaim = { key: "core:steam-desktop", profile: { family: "xbox", model: "core-steam-controller", home: "generic" } };
@@ -1386,7 +1389,13 @@ function onKey(e: KeyboardEvent) {
   if (e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey && e.key === "Tab")) return;
   const action = KEYS[e.key] ?? KEYS[e.key.toLowerCase()];
   if (!action) return;
-  if (!e.repeat && coreSteamKeys?.drop?.(e, typing)) { e.preventDefault(); return; } // Core 2.4.0: no double press
+  // Core 2.4.0 (2.4.x: whichever comes first, repeats too): Steam's copy of a press Core read from the pad never acts.
+  const steamCopy = coreSteamKeys?.drop?.(e, typing, action, () => actOnKey(e, action, typing));
+  if (steamCopy === true || steamCopy === "drop" || steamCopy === "wait") { e.preventDefault(); return; }
+  actOnKey(e, action, typing);
+}
+
+function actOnKey(e: KeyboardEvent, action: Action, typing: boolean) {
   e.preventDefault();
   // The mouse stays the active device: hints and focus rings must not jump to the keyboard.
   // Nor does a pad that sends keys of its own (Steam Input's desktop layout, Windows
@@ -1544,6 +1553,7 @@ function bindInputWindow(window: Window, signal: AbortSignal) {
     window.addEventListener(type, onMouseSide, { capture: true, signal });
   }
   window.addEventListener("keyup", (event) => {
+    coreSteamKeys?.keyUp?.(event); // Core 2.4.x
     const action = KEYS[event.key];
     if (action && repeatingKeys.delete(action)) syncFastNavigation();
   }, { signal });

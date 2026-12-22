@@ -920,6 +920,7 @@ mod native {
             };
             let mut navigation_pads = Vec::<NavigationPad>::new();
             let mut last_navigation_pads = Vec::<NavigationPad>::new();
+            let mut steam_echo = crate::eternal::steam_echo::Tracker::default(); // Core 2.4.x: Steam's copy of a press
             let mut curtain_back = crate::launch_curtain::hold::BackSample::default();
             loop {
                 #[cfg(feature = "qa-virtual-pad")]
@@ -935,9 +936,11 @@ mod native {
                     if !found.is_null() {
                         let ids = std::slice::from_raw_parts(found, count.max(0) as usize);
                         // Core 2.4.0: Steam's stand-in pad beside a real Steam Controller is the same hands twice: left closed.
-                        let listed: Vec<(u32, u16, u16, String)> = ids.iter().map(|id| (*id, pad_vendor.map_or(0, |read| read(*id)),
-                            pad_product.map_or(0, |read| read(*id)), pad_name(joystick_name, *id).unwrap_or_default())).collect();
-                        let stand_ins = crate::eternal::pads::stand_ins_to_skip(&listed.iter().map(|(id, v, p, n)| (*id, *v, *p, n.as_str())).collect::<Vec<_>>());
+                        // Core 2.4.x: and a Steam Controller listed a second time through another of SDL's drivers.
+                        let listed: Vec<(u32, u16, u16, String, u8)> = ids.iter().map(|id| (*id, pad_vendor.map_or(0, |read| read(*id)),
+                            pad_product.map_or(0, |read| read(*id)), pad_name(joystick_name, *id).unwrap_or_default(),
+                            pad_guid.map_or(b'?', |read| read(*id).data[14]))).collect();
+                        let stand_ins = crate::eternal::pads::second_paths_to_skip(&listed.iter().map(|(id, v, p, n, d)| (*id, *v, *p, n.as_str(), *d)).collect::<Vec<_>>());
                         let previous_count = pads.len();
                         pads.retain(|id, pad| {
                             if ids.contains(id) && !stand_ins.contains(id) { true } else { crate::log::info(&pad.gone_line); close(pad.handle); false }
@@ -1312,6 +1315,13 @@ mod native {
                 curtain_back.update(|| {
                     pads.iter().filter_map(|(&id, pad)| pressed(pad.handle, 1).then_some(id)).min()
                 });
+                // Core 2.4.x: each open Steam Controller's state, so Steam's copy of a press (its Desktop layout's keys and
+                // clicks) can be told apart from a real keyboard (eternal/steam_echo.rs).
+                let steam_pads: Vec<crate::eternal::steam_echo::Sample> = pads.iter().filter(|(_, pad)| pad.identity.steam_controller())
+                    .map(|(&id, pad)| (id, (0..SDL_GAMEPAD_BUTTON_COUNT).fold(0u32, |all, button| all | u32::from(pressed(pad.handle, button)) << button),
+                        std::array::from_fn(|index| axis(pad.handle, index as c_int)),
+                        crate::eternal::pads::driver_name(pad.guid.map_or(b'?', |guid| guid[14])))).collect();
+                crate::eternal::steam_echo::sample(&mut steam_echo, &steam_pads);
                 navigation_pads.clear();
                 let activity = if gameplay || call_options { None } else { active_press(pad_state.active_id, pads.iter_mut().filter_map(|(&id, pad)| {
                     let mut buttons = 0u32;
