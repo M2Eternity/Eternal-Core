@@ -25,7 +25,8 @@ import type { ArtKind, Game } from "../../types";
 import { coreArtworkDraft } from "./options";
 import { customizeLayout, cycleValue, gridMove } from "./customizeRules";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
-import { useStickScroll } from "../ui/stickScroll";
+import { stickScroll } from "../ui/stickScroll";
+import { useMeanings } from "../controls/useMeanings";
 import "./customize.css";
 
 type Sub = { kind: "art"; slot: ArtKind } | { kind: "theme" } | { kind: "curtain" } | null;
@@ -140,13 +141,14 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
   const scroller = useRef<HTMLDivElement>(null);
 
   const active = !sub && !sheet;
-  useInput((action, _repeat, phase) => {
-    if (phase === "release") return false;
+  useMeanings("screen", {
+    back: () => onClose(),
+    select: () => current?.press(),
+    options: () => setSheet(true),
+    scroll: (value, seconds) => stickScroll(scroller.current, value, seconds),
+  }, Layer.modal - 1, active);
+  useInput((action) => {
     switch (action) {
-      case "b": return onClose();
-      case "a": return current?.press();
-      // meaning: options (X opens the focused tile's Options, the 22 Dec control rules)
-      case "x": return setSheet(true);
       case "up": case "down": case "left": case "right": {
         const next = gridMove(layout, at, action);
         return next === at ? "edge" : setFocus(next);
@@ -157,7 +159,6 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
   const hints: Hint[] = [["a", current?.art ? "Choose" : "Change"], ["x", "Options"], ["b", "Back to the game"]];
   useHints(hints, Layer.modal - 1, active);
   useScrollFocus(scroller, at, { enabled: active });
-  useStickScroll(scroller, active, Layer.modal - 1);
   const sheetRows: SheetRow[] = [];
   if (current) sheetRows.push({ id: "change", label: current.art ? t("Choose") : t("Change"), sub: `${current.label}: ${current.value}`, icon: SHEET_ICONS.sliders,
     chevron: !!current.art, run: () => current.press() });

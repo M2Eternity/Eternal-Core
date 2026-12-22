@@ -9,13 +9,15 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useHints, type Hint } from "../../components/Hints";
 import { t } from "../../i18n";
-import { Layer, useInput } from "../../input";
+import { Layer, useInput, type Action } from "../../input";
 import { ease } from "../../motion";
-import { HoldRing, usePressHold } from "../hold";
+import { HoldRing } from "../hold";
+import { CONFIRM_MS } from "../controls/map";
+import { useMeanings } from "../controls/useMeanings";
 import "./options-sheet.css";
 
-/** Hold to confirm: the 1 s hold with a ring (the control rules' only long hold). */
-export const SHEET_CONFIRM_MS = 1000;
+/** The shell's own buttons pass through an open sheet (Orbit, Activities, search and Jarvis, View's shortcuts). */
+const SHELL_PASS: ReadonlySet<Action> = new Set<Action>(["l3", "r3", "y", "search", "view"]);
 
 export type SheetRow = {
   id: string;
@@ -31,6 +33,8 @@ export type SheetRow = {
   run: () => void | "stay" | Promise<unknown>;
   /** Hold A (1 s, ring): the row's stronger form, done for good. */
   forGood?: () => void;
+  /** What the hold does, for the hint ("force it closed"). */
+  forGoodLabel?: string;
 };
 
 export type SheetSection = { title?: string; rows: SheetRow[] };
@@ -114,33 +118,27 @@ function SheetBody({ title, context, sections, onClose, note, priority, initialI
     const result = row.run();
     if (result !== "stay") onClose();
   };
-  const hold = usePressHold({
-    action: "a", ms: SHEET_CONFIRM_MS,
-    onTap: () => pick(current),
-    onDone: () => { if (current?.forGood && !current.disabled) { current.forGood(); onClose(); } },
-  });
-
   const step = (by: number) => {
     for (let next = at + by; next >= 0 && next < rows.length; next += by) {
       if (!rows[next].disabled) { setFocus(next); return; }
     }
     return "edge" as const;
   };
-  useInput((action, repeat, phase, origin, key) => {
-    switch (action) {
-      case "b": case "x": if (phase === "release") return "silent"; onClose(); return;
-      case "up": return step(-1);
-      case "down": return step(1);
-      case "a":
-        if (current?.forGood) return hold.handle(repeat, phase, origin, key);
-        if (phase === "release" || repeat) return "silent";
-        return pick(current);
-      // Start on an open sheet does nothing (the control rules); left/right stay inside it.
-      case "menu": case "left": case "right": return "silent";
-      default: return false;
-    }
-  }, priority, true, hold.holdRepeat);
-  const hints: Hint[] = [["a", current?.forGood ? "Select · hold: for good" : "Select"], ["b", "Close"]];
+  // Up and down move; everything else stops here (Start on an open sheet does nothing, X and the tabs don't reach the
+  // page under it), except the shell's own buttons. The meanings below sit on the same layer and, registered later, answer first.
+  useInput((action) => {
+    if (action === "up") return step(-1);
+    if (action === "down") return step(1);
+    return SHELL_PASS.has(action) ? false : "silent";
+  }, priority, true);
+  const { ring } = useMeanings("sheet", {
+    select: () => pick(current),
+    forGood: current?.forGood && !current.disabled ? () => { current.forGood?.(); onClose(); } : undefined,
+    back: () => onClose(),
+  }, priority, true);
+  const hold = { holding: !!ring?.holding, ms: ring?.ms ?? CONFIRM_MS };
+
+  const hints: Hint[] = [["a", current?.forGood ? `Select · hold: ${current.forGoodLabel ?? "close fully"}` : "Select"], ["b", "Close"]];
   useHints(hints, priority, true);
 
   useEffect(() => {
