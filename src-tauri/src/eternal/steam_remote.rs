@@ -1321,7 +1321,7 @@ mod tests {
     fn the_shape_of_a_pass_never_holds_the_pass() {
         let token = jwt(1_800_000_000);
         let shape = token_shape(&token);
-        assert!(shape.contains("3 parts") && shape.contains("base64url") && shape.contains("claims sub exp"), "{shape}");
+        assert!(shape.contains("3 parts") && shape.contains("base64url") && shape.contains("claims exp sub"), "{shape}");
         for part in token.split('.') { assert!(!shape.contains(part)); }
         let hex = token_shape("a1b2c3d4e5f60718293a4b5c6d7e8f90");
         assert!(hex.starts_with("32 chars, 1 part, hex"), "{hex}");

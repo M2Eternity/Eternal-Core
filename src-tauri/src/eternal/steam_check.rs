@@ -368,7 +368,7 @@ mod tests {
         assert_eq!(game_line(None, "Among Us"), (None, "Among Us isn't in Steam's list for this PC. Normal before a start".into()));
         assert_eq!(game_line(Some(&app), "x").0, Some(false));
         app.rate = 1000;
-        assert_eq!(game_line(Some(&app), "x"), (Some(true), "Steam is downloading it: 1.0 of 2.0 GB".into()));
+        assert_eq!(game_line(Some(&app), "x"), (Some(true), "Steam is downloading it: 1.0 GB of 2.0 GB".into()));
         let answer = serde_json::json!({ "listed": true, "active": true });
         assert_eq!(list_line(Some(&answer), "x"), (Some(true), "Steam is downloading it".into()));
         let idle = serde_json::json!({ "listed": true, "active": false, "ahead": 0 });
