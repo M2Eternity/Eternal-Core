@@ -2,8 +2,10 @@
 // categories in a few named groups, a visible Search Settings field (Y still opens it), and a mark on every row that
 // would otherwise show nothing at the right: a chevron for a row that opens a page or does a thing. Rules in
 // settingsPolishRules.ts; Aster mode keeps Aster's Settings as they were. What each setting does is unchanged.
+// Core 2.5.0 (2.4.0 tour, "new search settings icon can be removed … the line makes it look worse"): the Search Settings
+// pill is gone (Y still searches, and the results line says what's being searched); category boxes show focus with the
+// ring alone, since Core's short line crossed their second line.
 import type { ReactNode } from "react";
-import { Glyph } from "../components/Glyph";
 import { t } from "../i18n";
 import { coreMarksOn } from "./shell/marks";
 import { CATEGORY_LINES, groupCategories } from "./settingsPolishRules";
@@ -22,16 +24,6 @@ export function coreCategoryOrder<C extends readonly [string, ...unknown[]]>(cat
 
 export function CoreCategoryHeading({ label }: { label?: string }) {
   return label ? <div className="core-settings-group" role="presentation">{t(label)}</div> : null;
-}
-
-/** The Search Settings field at the top of Settings; Y opens the same search. */
-export function CoreSettingsSearch({ query, onOpen }: { query: string | null; onOpen: () => void }) {
-  if (!coreMarksOn()) return null;
-  return <button type="button" className={`core-settings-search${query !== null ? " is-on" : ""}`} onClick={onOpen} tabIndex={-1}>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-    <span>{query !== null ? t("Results for «{query}»", { query }) : t("Search Settings")}</span>
-    <Glyph b="y" size={.9} />
-  </button>;
 }
 
 const CHEVRON = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>;

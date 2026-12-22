@@ -35,3 +35,5 @@
 .core-voice-hints { margin-top: .875rem; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; font-size: .90625rem; font-weight: 650; color: rgb(244 244 241 / .56); }
 .core-voice-hints > span { display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap; }
 .core-voice-key { display: inline-flex; align-items: center; gap: .25rem; }
+/* 2.5.0 (2.4.0 tour, "search bar should always match Jarvis color"): Y's search and hold Y's panel wear the same cyan edge. */
+.core-voice { box-shadow: 0 1.5rem 3.75rem rgb(0 0 0 / .55), inset 0 0 0 1.5px color-mix(in srgb, var(--core-jarvis-cyan, #3FD0E0) 45%, transparent); }

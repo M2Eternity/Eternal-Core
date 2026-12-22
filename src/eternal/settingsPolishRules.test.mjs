@@ -28,3 +28,17 @@ test("grouping keeps every category once, headings on the first of each group", 
   assert.deepEqual(out.map((entry) => entry.category[0]), ["appearance", "video", "library", "music", "system", "mystery"]);
   assert.deepEqual(out.map((entry) => entry.heading ?? null), ["Core", null, "Games", "Music", "System", null]);
 });
+
+// Core 2.5.0 (2.4.0 tour, photos 9486 and 9487).
+test("no Search Settings pill in the title (Y still searches; the results line says what)", () => {
+  assert.ok(!settings.includes("CoreSettingsSearch"));
+  assert.match(settings, /Results for «\{query\}»/);
+  const polish = readFileSync(new URL("./settingsPolish.tsx", import.meta.url), "utf8");
+  assert.ok(!polish.includes("export function CoreSettingsSearch"));
+});
+
+test("category boxes show focus with the ring alone, no white line over their second line", () => {
+  const css = readFileSync(new URL("./settings-polish.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.ok(!css.includes(".core-settings-search"));
+  assert.match(css, /\.raised-key-scope \.settings-cat\.raised-key\.is-focused:not\(:disabled\) \{\n  background-image: var\(--raised-key-face, none\) !important;/);
+});

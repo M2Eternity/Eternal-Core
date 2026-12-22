@@ -11,6 +11,7 @@ import { isGame } from "../store";
 import type { Game } from "../types";
 import { hltbCached, hltbFor } from "./hltb";
 import { asStrings, readChoice, writeChoice } from "./system/pageChoices"; // Core 2.4.0
+import { isTool } from "./utilities";
 
 const RECENT_MAX = 6;
 const PLAYED_MAX = 12;
@@ -30,9 +31,11 @@ export function rememberSearch(query: string) {
   writeChoice("recentSearches", next);
 }
 
-/** What the search shows before anything is typed: the games played most recently. */
+/** What the search shows before anything is typed: the games played most recently. 2.5.0 (2.4.0 tour, "Lossless scaling
+ *  always first in recently played"): tools are never games here (Lossless Scaling starts with Windows and Steam calls it
+ *  an application; isTool is Quick Resume's own check). */
 export function recentlyPlayed(games: Game[]): Game[] {
-  return games.filter((game) => !game.hidden && isGame(game) && !!game.lastPlayed && game.lastPlayed > 0)
+  return games.filter((game) => !game.hidden && isGame(game) && !isTool(game) && !!game.lastPlayed && game.lastPlayed > 0)
     .sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0)).slice(0, PLAYED_MAX);
 }
 
