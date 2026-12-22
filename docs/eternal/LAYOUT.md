@@ -190,8 +190,9 @@ The Steam Controller's "..." (SDL MISC1 on a Valve pad) is R3 (Activities) and n
   `CoreLibraryCount`), pure rules in `libraryBarRules.ts`.
 ## Music: uploads, Explore and podcasts (2.3.0)
 
-Uploads play in Core's hidden YouTube Music page (`src-tauri/src/eternal/ytm_page.rs` and `ytm_page.js`, driven by
-`ytm_native.rs` `Audio::open_page`). Each step is logged under `[core:music]` (the way the page started the song, its first
+(2.4.0: superseded by YouTube Music's own player in Core's page, below; this 2.3.0 path is gone.) Uploads played in
+Core's hidden YouTube Music page (`src-tauri/src/eternal/ytm_page.rs` and `ytm_page.js`, driven by `ytm_native.rs`
+`Audio::open_page`). Each step is logged under `[core:music]` (the way the page started the song, its first
 state, why Core gave up, a song lost later); the song always starts through YouTube Music's own queue (`yt-navigate` with a
 `watchEndpoint`), then the song's own page after 4 s; the page is told it is on show while an upload plays
 (`ytm_page::awake`, WebView2's visibility switch; its window stays hidden and off-screen) and rests after; Aster's catalog
@@ -264,11 +265,11 @@ and a half of the view.
   (`useList`, `useAlbum`, `useArtist`, `usePlaylist`, `useHome`, `useSearch`, `prefetch`), over one item shape
   (`item.ts` `MusicItem`). `source.ts`'s widget hooks (`usePlayerNow`, `playerControl`, `usePlayerUpNext`) sit on the same
   engine, so the bar, the Player widget, Warp and the Music tab show one player.
-- **Player** (`playerEngine.ts`): YouTube Music songs, uploads and YouTube Music episodes play on the Rust player
+- **Player** (superseded by the page player below: the Rust player is now the backup) (`playerEngine.ts`): YouTube Music songs, uploads and YouTube Music episodes play on the Rust player
   (youtube_music.rs), which sends `core:music` on every change and once a second while playing (no poll); files keep
   Aster's audio element (its equalizer and surround), podcast feeds podcastPlayer.ts. Whichever started last is shown
   (`activeSource.ts`). Up next changes are pure steps (`queueOps.ts`), shown at once and confirmed by the event.
-- **Playing music** (`src-tauri/src/eternal/ytm_prefetch.rs`): ready on highlight (`ytm_ready`, from `highlight.ts`, one
+- **Playing music on the backup** (`src-tauri/src/eternal/ytm_prefetch.rs`): ready on highlight (`ytm_ready`, from `highlight.ts`, one
   lookup at a time, a newer highlight cancels), four ahead on their own worker (`ahead`, `plan_ahead`: with shuffle the
   four it will play), the next one's first bytes downloaded (`ytm_native::warm`); fresh addresses after the PC slept or a
   first-byte refusal (`forget_addresses`); one `[core:music] press to sound: N ms, readied|not readied` line per press.
@@ -279,7 +280,39 @@ and a half of the view.
   Search (`search`) through the same page (`ytmCollections.ts`).
 - **Self-check**: Settings › Health › Music (`musicCheck.tsx`, Rust `music_check.rs`): signed in, the count of each list,
   a song decoded silently for 5 s, a Next, an upload played at volume 0 in the page for 5 s (only when nothing plays).
-- **Uploads** still play in the hidden YouTube Music page (the signed-in route is on hold). A signed-in resolver would
-  go in `ytm_prefetch::look_up`, where an upload today answers `Source::Page`: one function, nothing else changes.
+- **Uploads** play in YouTube Music's own player in Core's page (below); `Source::Page`, `Audio::open_page` and the
+  page's `pageLoad`/`pageState`/`pageControl` are gone.
 - The music source choice is `eternal.musicSource` in the settings file (source.ts; the 2.3.0 page storage value is
   carried over once).
+
+## Music: YouTube Music's own player (2.4.0, build/2.4-musicpage)
+
+The owner's choice (22 Dec, "Yes, I have Premium"): Core's signed-in YouTube Music page is the one player for songs,
+uploads and YouTube Music episodes, with YouTube Music's own queue as Up next.
+- **Page side** `src-tauri/src/eternal/ytm_player.js`, installed by the page window's init script (ytm_page.rs) on every
+  load: pure helpers first (`__coreYtmMap`: `nowOf`, `queueOf`, `queueSteps`, `gapOf`…, tested by
+  `src/eternal/music/ytmPagePlayer.test.mjs`), then the driver (`__coreYtmPlayer.run`: `playList`, `control`, `queue`,
+  `publish`). A list starts through the app's own navigation (`yt-navigate`, the song's own address after 4 s), then the
+  app's radio after it is replaced by Core's list through the queue store's own actions (`REMOVE_ITEM`, `ADD_ITEMS` with
+  items from `/music/get_queue`, 100 now and 50 more whenever fewer than 15 are left). Buttons are the player bar's own
+  (Next, Previous, Shuffle, Repeat) and the player's API (play, pause, seek, volume); Up next's changes are `MOVE_ITEM`,
+  `REMOVE_ITEM`, `SET_INDEX`. It listens to the player's own events, the queue store, the `<video>`'s time, the ad class
+  and YouTube Music's dialogs, and posts them (`chrome.webview.postMessage({ coreYtm: 1, kind, … })`); a tick once a
+  second carries the time while a song plays.
+- **Rust side** `src-tauri/src/eternal/ytm_player.rs`: `hook` (WebView2's `WebMessageReceived`, music.youtube.com only)
+  turns the page's messages into `core:music` events; `open`/`change`/`queue` are what youtube_music.rs's commands ask
+  first. Rules (tested): `route` (page, or the backup for ordinary songs within 2 min of the page failing; uploads always
+  the page), `after_failure` (two failed starts in a row: the backup, or for an upload no backup), `press_line`,
+  `optimistic_now`/`optimistic_queue` (a press shows at once). The page is kept on show with a normal memory target while
+  it holds a song; it reports `throttled`, `paused` (by itself), `frozen` and `visibility`, each logged.
+- **Backup** youtube_music.rs's own player with ytm_prefetch.rs, account-free (yt-dlp, no account; the page's player
+  answer is no longer asked for); uploads have no backup (`NO_BACKUP_FOR_UPLOADS`).
+- **Volume, mixer, visualiser**: Core's volume is the page player's own; the Sound menu's player row is named "YouTube
+  Music" while it plays (playerVolume.ts); the visualiser meters the page's WebView2 browser process (provider_visuals.rs,
+  Windows process loopback).
+- **Self-check** (music_check.rs): a song, playback while hidden, a Next, the gap, an upload (silently, in the page, only
+  when nothing plays), then the backup player (amber while in use).
+- **Log lines** (`[core:music]`): `press to sound: N ms, page player (…)`, `gap between songs: N ms`, `page player failed:
+  …; using the backup player for ordinary songs`, `an ad is playing…`, `YouTube Music paused: the account is playing on
+  another device`, `the page's timers were held back…`, `the page paused by itself…`, `page: …` (the page's own words).
+- No music file reads YouTube Music's cookies or hands them to anything: `src/eternal/music/noCookies.test.mjs`.

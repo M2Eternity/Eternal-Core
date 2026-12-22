@@ -261,7 +261,7 @@ function AudioMenu({ kind, device, priority, reduced }: { kind: CoreAudioKind; d
   }, priority);
   const hints: Hint[] = [
     ...(focused?.kind === "device" ? [["a", focused.current ? "In use" : "Use this device"] as Hint] : focused?.kind === "mute" ? [["a", mic.state?.muted ? "Unmute" : "Mute"] as Hint] : []),
-    ["dpadx", focused?.kind === "music" ? "Music volume" : focused?.kind === "pip" ? "Video volume" : focused?.kind === "app" ? "App volume" : soundMenu ? "Volume" : "Level"],
+    ["dpadx", focused?.kind === "music" ? (music.label === "YouTube Music" ? "YouTube Music volume" : "Music volume") : focused?.kind === "pip" ? "Video volume" : focused?.kind === "app" ? "App volume" : soundMenu ? "Volume" : "Level"],
     ...(!soundMenu && mic.state?.muted != null ? [["y", mic.state.muted ? "Unmute" : "Mute"] as Hint] : []),
     ["b", "Back"],
   ];
@@ -294,8 +294,8 @@ function AudioMenu({ kind, device, priority, reduced }: { kind: CoreAudioKind; d
       <span aria-hidden="true" className={`switch${entry.on ? " on" : ""}`}><span /></span>
     </button>;
     if (entry.kind === "music") return <div key={entry.id} {...common} className={`core-audio-mix is-music${isFocused ? " is-focused" : ""}`}>
-      <span className="core-audio-option-name">{t("Music")}</span>
-      <VolumeSlider value={entry.level} label={t("Music")} tabIndex={-1}
+      <span className="core-audio-option-name">{t(music.label)}</span>
+      <VolumeSlider value={entry.level} label={t(music.label)} tabIndex={-1}
         onChange={(next) => { setFocus(entry.id); music.set(next); }} />
       <output>{entry.level}</output>
     </div>;

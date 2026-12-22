@@ -77,6 +77,7 @@ pub mod ytm_native;
 pub mod ytm_page;
 pub mod music_check; // Core 2.4.0: Settings › Health › Music, the self-check
 pub mod music_library; // Core 2.4.0: the Music library saved on this PC (every page of every list)
+pub mod ytm_player; // Core 2.4.0: YouTube Music's own player in Core's page is the one player (the owner's choice)
 pub mod youtube_tv;
 // Core 1.4.0: Settings › Streaming (Vibepollo) and stream mode.
 pub mod vibepollo;

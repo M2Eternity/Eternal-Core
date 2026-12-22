@@ -123,7 +123,8 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
   const buttons: { id: string; label: string; icon: ReactNode; main?: boolean; on?: boolean; hidden?: boolean; run: () => void }[] = [
     { id: "shuffle", label: shuffle ? t("Shuffle on") : t("Shuffle off"), icon: <ShuffleIcon size={26} />, on: shuffle, hidden: !view.canShuffle, run: () => player.setShuffle() },
     { id: "prev", label: episode ? t("Back 10 seconds") : t("Previous"), icon: episode ? <span className="cm-jump">−10</span> : <PrevIcon size={28} />, run: () => player.previous() },
-    { id: "play", label: current.state === "playing" ? t("Pause") : t("Play"), icon: current.state === "playing" ? <PauseIcon size={34} /> : <PlayIcon size={34} />, main: true, run: () => player.toggle() },
+    // 2.4.0: YouTube Music paused here for another device: Play takes it back ("Resume here").
+    { id: "play", label: current.elsewhere ? t("Resume here") : current.state === "playing" ? t("Pause") : t("Play"), icon: current.state === "playing" && !current.elsewhere ? <PauseIcon size={34} /> : <PlayIcon size={34} />, main: true, run: () => player.toggle() },
     { id: "next", label: episode ? t("Ahead 30 seconds") : t("Next"), icon: episode ? <span className="cm-jump">+30</span> : <NextIcon size={28} />, run: () => player.next() },
     { id: "repeat", label: repeat === "one" ? t("Repeat one") : repeat === "all" ? t("Repeat all") : t("Repeat off"), icon: <RepeatIcon one={repeat === "one"} />, on: repeat !== "off", hidden: !view.canRepeat, run: () => player.setRepeat() },
     { id: "like", label: extras.liked ? t("Liked") : t("Like"), icon: <LikeIcon on={extras.liked} />, on: extras.liked, hidden: !videoId, run: () => { void extras.rate(extras.liked ? "none" : "like"); } },

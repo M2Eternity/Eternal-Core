@@ -237,6 +237,13 @@ impl Browser {
 
 #[cfg(windows)]
 pub fn pause_if_open(app: &tauri::AppHandle) {
+    pause_backup(app);
+    crate::eternal::ytm_player::pause(app); // Core 2.4.0: YouTube Music's own player in Core's page
+}
+
+/// Core 2.4.0: pauses this player only (the backup to YouTube Music's own player in Core's page, ytm_player.rs).
+#[cfg(windows)]
+pub(crate) fn pause_backup(app: &tauri::AppHandle) {
     if let Some(service) = app.try_state::<YouTubeMusic>() {
         if let Ok(mut player) = service.1.lock() {
             let _ = player.change(YouTubePlayerChange { action: Some("pause".into()), ..Default::default() });
@@ -551,6 +558,10 @@ pub async fn youtube_music_open(service: tauri::State<'_, YouTubeMusic>, path: S
     let url = content_url(&path).filter(|url| url.path() == "/watch").ok_or("youtube-music-content")?;
     #[cfg(windows)]
     {
+        // Core 2.4.0 (the owner's choice): YouTube Music's own player in Core's signed-in page plays it; this player
+        // only takes ordinary songs as the backup, when that page failed (eternal/ytm_player.rs).
+        let list = serde_json::to_value(&queue).unwrap_or(Value::Null);
+        if let Some(result) = crate::eternal::ytm_player::open(&service.2, list, &path, start).await { return result; }
         let items = match queue {
             Some(items) => items,
             None => operation(&service, |state| state.catalogue_tracks.clone()).await?,
@@ -637,6 +648,9 @@ pub async fn youtube_music_player(
 ) -> Result<Option<serde_json::Value>, &'static str> {
     #[cfg(windows)]
     {
+        // Core 2.4.0: YouTube Music's own player in Core's page, unless this player is the backup in use.
+        let routed = change.as_ref().map(|change| serde_json::to_value(change).unwrap_or(Value::Null));
+        if let Some(answer) = crate::eternal::ytm_player::change(&service.2, routed).await { return answer; }
         let change_play = change.as_ref().and_then(|c| c.action.as_deref()).is_some_and(|s| matches!(s,"play"|"toggle"));
         let request = {
             let _switch = crate::music_exclusive::SWITCH.lock().unwrap();
@@ -678,6 +692,9 @@ pub async fn youtube_music_queue(
 ) -> Result<Option<serde_json::Value>, &'static str> {
     #[cfg(windows)]
     {
+        // Core 2.4.0: YouTube Music's own queue in Core's page, unless this player is the backup in use.
+        let routed = change.as_ref().map(|change| serde_json::to_value(change).unwrap_or(Value::Null));
+        if let Some(answer) = crate::eternal::ytm_player::queue(&service.2, routed).await { return answer; }
         let request = {
             let mut player = service.1.lock().map_err(|_| "youtube-music-content")?;
             let request = if let Some(change) = change {
@@ -868,13 +885,6 @@ impl Player {
         if self.pending { return None; }
         self.sounded();
         let audio = self.audio.as_mut()?;
-        // Core 2.3.0: YouTube Music paused an upload because the account plays on another device: say so and wait.
-        if audio.take_elsewhere() {
-            audio.pause();
-            self.core.still_since = None;
-            self.core.notice = Some((crate::eternal::ytm_native::ELSEWHERE_LINE.into(), Instant::now() + Duration::from_secs(20)));
-            return None;
-        }
         if audio.failed() {
             let id = self.order.current.as_ref().map(entry_id).unwrap_or_default();
             crate::log::warn(&format!("[core] YouTube Music: {id} stopped playing; skipping it"));
@@ -889,28 +899,26 @@ impl Player {
             if !self.auto_advance { return None; }
             // Gapless: the song lined up behind this one has already begun.
             if let Some((order, next)) = self.core.lined_up.take() {
-                if next.started() || !next.in_page() {
-                    self.audio = Some(next);
-                    self.order = order;
-                    self.core.still_since = None;
-                    self.core.reloads = 0;
-                    self.core.failures = 0;
-                    let _ = crate::eternal::ytm_prefetch::shuffle_choice(&[]); // the pick was used
-                    self.after_start();
-                    return None;
-                }
+                self.audio = Some(next);
+                self.order = order;
+                self.core.still_since = None;
+                self.core.reloads = 0;
+                self.core.failures = 0;
+                let _ = crate::eternal::ytm_prefetch::shuffle_choice(&[]); // the pick was used
+                self.after_start();
+                return None;
             }
             self.auto_advance = false;
             return self.advance(true).map(Tick::Load);
         }
-        let (elapsed, playing, length, in_page) = (audio.elapsed(), audio.playing(), audio.length(), audio.in_page());
+        let (elapsed, playing, length) = (audio.elapsed(), audio.playing(), audio.length());
         // Stall recovery: playing, yet nothing moved for 2.8 s: reload at the same place (twice), then skip.
         if playing && self.auto_advance {
             if (elapsed - self.core.last_elapsed).abs() > 0.05 {
                 self.core.last_elapsed = elapsed;
                 self.core.still_since = None;
                 if elapsed > 5. { self.core.failures = 0; }
-            } else if self.core.still_since.get_or_insert_with(Instant::now).elapsed() > Duration::from_millis(if in_page { 9000 } else { 2800 }) {
+            } else if self.core.still_since.get_or_insert_with(Instant::now).elapsed() > Duration::from_millis(2800) {
                 self.core.still_since = None;
                 let id = self.order.current.as_ref().map(entry_id).unwrap_or_default();
                 self.core.lined_up = None;
@@ -929,8 +937,8 @@ impl Player {
         } else {
             self.core.still_since = None;
         }
-        // Line the next song up 20 s before this one ends (not for uploads, which play in the page).
-        if !in_page && self.core.lined_up.is_none() && !self.core.lining_up && self.repeat != "one" && length > 0. && length - elapsed < 20. {
+        // Line the next song up 20 s before this one ends (not uploads: they have no backup).
+        if self.core.lined_up.is_none() && !self.core.lining_up && self.repeat != "one" && length > 0. && length - elapsed < 20. {
             if let Some(order) = self.peek_next() {
                 let id = order.current.as_ref().map(entry_id).unwrap_or_default();
                 if !id.is_empty() && !crate::eternal::ytm_prefetch::is_upload(&id) {
@@ -992,7 +1000,7 @@ impl Player {
     /// generation cancels the others).
     fn go(&mut self, order: youtube_music_order::Order) -> Option<TrackRequest> {
         let id = order.current.as_ref().map(entry_id).unwrap_or_default();
-        let lined = !id.is_empty() && self.audio.as_ref().is_some_and(|audio| !audio.in_page())
+        let lined = !id.is_empty() && self.audio.is_some()
             && self.core.lined_up.as_ref().is_some_and(|(next, _)| next.current.as_ref().map(entry_id).as_deref() == Some(id.as_str()));
         if lined {
             let (_, audio) = self.core.lined_up.take()?;
@@ -1024,7 +1032,7 @@ impl Player {
     fn sounded(&mut self) {
         let Some(press) = &self.press else { return };
         let waited = press.at.elapsed();
-        let heard = self.audio.as_ref().is_some_and(|audio| audio.playing() && if audio.in_page() { audio.elapsed() > 0.05 } else { audio.started() });
+        let heard = self.audio.as_ref().is_some_and(|audio| audio.playing() && audio.started());
         if !heard {
             if waited > Duration::from_secs(60) {
                 crate::log::warn(&format!("[core:music] press to sound: no sound 60 s after the press ({})", press.id));
@@ -1033,9 +1041,8 @@ impl Player {
             return;
         }
         let playing = self.order.current.as_ref().map(entry_id).unwrap_or_default();
-        let what = if self.audio.as_ref().is_some_and(native::Audio::in_page) { "upload" } else { "song" };
         let other = if playing == press.id { String::new() } else { format!(", {} was skipped", press.id) };
-        crate::log::info(&format!("[core:music] press to sound: {} ms, {} ({what} {playing}{other})", waited.as_millis(),
+        crate::log::info(&format!("[core:music] press to sound: {} ms, {}, backup player (song {playing}{other})", waited.as_millis(),
             if press.readied { "readied" } else { "not readied" }));
         self.press = None;
     }
@@ -1044,6 +1051,8 @@ impl Player {
     /// once a second while playing (the screens move the position between). `force`: now, whatever changed.
     fn publish(&mut self, force: bool) {
         use tauri::Emitter;
+        // Core 2.4.0: heard only while it is the backup in use (YouTube Music's own player in Core's page sends its own).
+        if !crate::eternal::ytm_player::backup_in_use() { return; }
         let Some(app) = CORE_APP.get().cloned() else { return };
         let now = self.snapshot().ok().flatten();
         let playing = now.as_ref().is_some_and(|value| value["playing"].as_bool() == Some(true) && value["loading"].as_bool() != Some(true));
@@ -1154,11 +1163,6 @@ impl Player {
                 return Err("youtube-music-content");
             }
             let target = position.min((length - 0.05).max(0.));
-            // Uploads seek inside the page's own player.
-            if audio.in_page() {
-                crate::eternal::ytm_page::send(&self.core_app(), "pageControl", serde_json::json!({ "action": "seek", "value": target }));
-                return Ok(None);
-            }
             let seek = (target, audio.playing());
             let generation = self.reserve();
             self.seek = Some(seek);
@@ -1215,8 +1219,6 @@ impl Player {
         }
     }
 
-    fn core_app(&self) -> tauri::AppHandle { CORE_APP.get().cloned().expect("YouTube Music player started") }
-
     fn snapshot(&mut self) -> Result<Option<Value>, &'static str> {
         // Core 2.0.0: a song that failed no longer breaks the answer (the widget kept its last state and its
         // buttons did nothing); the player skips it and the card shows a short notice.
@@ -1229,7 +1231,7 @@ impl Player {
         let notice = self.core.notice.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(6)).map(|(text, _)| text.clone());
         let title = if current.title.is_empty() { audio.map(|audio| audio.title.as_str()).unwrap_or("") } else { current.title.as_str() };
         let length = audio.map(native::Audio::length).filter(|value| *value > 0.).or(current.seconds).unwrap_or(0.);
-        let upload = current.upload || audio.is_some_and(native::Audio::in_page) || crate::eternal::ytm_prefetch::is_upload(&id);
+        let upload = current.upload || crate::eternal::ytm_prefetch::is_upload(&id);
         Ok(Some(serde_json::json!({
             "id": current.id, "videoId": id, "title": title,
             "artist":current.artist.as_deref().unwrap_or(""),"album":null,"cover":current.art,
@@ -1311,7 +1313,6 @@ async fn load_order(
         let attempt: Result<Option<native::Audio>, &'static str> = async {
             let current = order.current.as_ref().ok_or("youtube-music-content")?;
             let url = content_url(&current.uri).ok_or("youtube-music-content")?;
-            let title = current.title.clone();
             let (volume, offset, mut cancel) = {
                 let player = state.lock().map_err(|_| "youtube-music-content")?;
                 if player.generation != generation { return Ok(None); }
@@ -1329,7 +1330,6 @@ async fn load_order(
             let host = app.clone();
             let audio = tauri::async_runtime::spawn_blocking(move || match source {
                 crate::eternal::ytm_prefetch::Source::Stream(media) => native::Audio::open(&host, media, volume, offset, Some(cancel)),
-                crate::eternal::ytm_prefetch::Source::Page => native::Audio::open_page(&host, &id, &title, volume, offset),
             })
             .await
             .map_err(|_| "youtube-music-content")??;
@@ -1337,15 +1337,6 @@ async fn load_order(
         }
         .await;
         match attempt {
-            // Core 2.3.0: an upload held up by another device isn't skipped; the player says why instead.
-            Err(error) if error == crate::eternal::ytm_native::ELSEWHERE => {
-                if let Ok(mut player) = state.lock() {
-                    if player.generation == generation {
-                        player.core.notice = Some((crate::eternal::ytm_native::ELSEWHERE_LINE.into(), Instant::now() + Duration::from_secs(20)));
-                    }
-                }
-                break Err(error);
-            }
             Err(error) if error == native::ADDRESS_REFUSED && !fresh_tried => {
                 fresh_tried = true;
                 let current = order.current.as_ref().map(entry_id).unwrap_or_default();

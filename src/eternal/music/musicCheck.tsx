@@ -1,6 +1,8 @@
 // Core 2.4.0: Settings › Health › Music, the self-check (review 2.3.0, "Music self-check"): signed in, the count in
-// each list, one song and one upload played silently for 5 seconds, a Next, each with its time; a red line names the
-// broken step. The steps run in Rust (src-tauri/src/eternal/music_check.rs) and are written to the log too.
+// each list, then YouTube Music's own player in Core's page, silently: a song, playback while the page stays hidden,
+// a Next, the gap as one song runs into the next, an upload, each with its time; then the backup player (amber while
+// it's in use). A red line names the broken step. The steps run in Rust (src-tauri/src/eternal/music_check.rs) and
+// are written to the log too.
 import { create } from "zustand";
 import { t } from "../../i18n";
 import type { PanelRow } from "../../components/PanelList";
@@ -13,10 +15,11 @@ import { useYtmPlayer } from "./playerEngine";
 export type MusicCheckStep = { id: string; state: "ok" | "warn" | "bad" | "skip"; title: string; detail: string; ms?: number | null };
 export const useMusicCheck = create<{ steps: MusicCheckStep[]; running: boolean; at: number | null }>(() => ({ steps: [], running: false, at: null }));
 
-/** Whether the upload step may borrow Core's YouTube Music page: nothing plays, and no upload waits paused in it. */
+/** Whether the player steps may borrow YouTube Music's player in Core's page: nothing plays anywhere in Core (a song
+ *  paused in it is put back, paused, after the check). */
 function quiet() {
   const ytm = useYtmPlayer.getState().now;
-  return !useMusic.getState().playing && !usePodcastPlayer.getState().playing && !(ytm && (ytm.playing || ytm.upload));
+  return !useMusic.getState().playing && !usePodcastPlayer.getState().playing && !ytm?.playing;
 }
 
 export async function runMusicCheck() {
@@ -37,9 +40,9 @@ export function useMusicCheckRows(dot: (state: "ok" | "warn" | "bad" | "unknown"
   const { steps, running, at } = useMusicCheck();
   const rows: PanelRow[] = [{
     id: "core-health-music-run", sectionTitle: t("Music"), label: running ? t("Checking Music…") : at ? t("Check Music again") : t("Check Music"),
-    detail: running ? t("A song, an upload and a Next, silently. About half a minute.")
+    detail: running ? t("A song, a Next and an upload in YouTube Music's own player, silently. About a minute.")
       : at ? t("{ok} of {n} steps OK", { ok: steps.filter((step) => step.state === "ok").length, n: steps.length })
-      : t("Signed in, your lists, a song, an upload and a Next, played silently."),
+      : t("Signed in, your lists, YouTube Music's own player (a song, a Next, the gap, an upload) and the backup player."),
     value: running ? t("Working…") : <PanelRowAction label={t("Run")} />, run: () => void runMusicCheck(),
   }];
   steps.forEach((step, index) => rows.push({

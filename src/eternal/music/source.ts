@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { toast, useStore } from "../../store";
 import type { PodcastShow } from "./state";
 import { useEffect, useMemo, useState } from "react";
-import { openLocalMusicStage, openYouTubeMusicStage } from "../../music";
+import { openMusicPlayer } from "./nav";
 import { t } from "../../i18n";
 import { core } from "../coreApi";
 import { jumpPodcast, setPodcastVolume, togglePodcast, usePodcastPlayer } from "./podcastPlayer";
@@ -159,11 +159,10 @@ export async function playUpNext(item: UpNextItem) {
 }
 
 /** The full-screen player for what plays (a podcast opens the Music tab's Podcasts). */
+/** The Player's "Full player": Music's own full player (2.4.0), whatever plays; Aster's stage stays under its X. */
 export function openFullPlayer(now: Pick<PlayerNow, "source"> | null) {
   if (!now) return;
-  if (now.source === "local") openLocalMusicStage();
-  else if (now.source === "youtubeMusic") openYouTubeMusicStage();
-  else { useCoreMusic.setState({ tab: "podcasts" }); useStore.setState({ view: "music", detailsId: null }); }
+  openMusicPlayer();
 }
 
 export type SongExtras = { state: "idle" | "loading" | "ready" | "error"; liked: boolean; disliked: boolean; saved: boolean | null; canSave: boolean; lyrics: string | null };

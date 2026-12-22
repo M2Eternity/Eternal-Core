@@ -1,11 +1,13 @@
 //! Core's own signed-in YouTube Music page as a go-between (Core 2.0.0, review "Music").
 //!
 //! A hidden window ("ytmusic-core") on music.youtube.com shares the YouTube Music profile Core already signs in
-//! with. Core asks that page for what only the signed-in page knows: the player answer for a song (the fast path
-//! of the playback engine), Up next for radio continuation, the Speed dial shelf, your podcasts, and it lets the
-//! page play your uploads itself. The page makes every request with its own client (ytm_page.js), so the sign-in
-//! stays in the page: Rust never reads, copies, logs or passes on a cookie or token, and nothing is exported to
-//! yt-dlp or any other program. Only trimmed answers (titles, artwork, ids, lengths) come back.
+//! with. Core asks that page for what only the signed-in page knows: Up next for a radio, the Speed dial shelf, your
+//! podcasts, your library, albums, artists, playlists and search. Core 2.4.0 (the owner's choice, "Yes, I have
+//! Premium"): the page's own YouTube Music player is Core's player for every song, upload and episode
+//! (ytm_player.rs and ytm_player.js, installed by this window's init script). The page makes every request with its
+//! own client (ytm_page.js), so the sign-in stays in the page: Rust never reads, copies, logs or passes on a cookie
+//! or token, and nothing is exported to yt-dlp or any other program. Only trimmed answers (titles, artwork, ids,
+//! lengths) come back.
 //!
 //! Core 2.1.0 adds YouTube Music's home (chips and shelves) and, for the Player's extended view, a song's lyrics,
 //! thumbs and Save; a page call that fails is logged once and returned as an error, never as an empty list.
@@ -56,7 +58,10 @@ fn page(app: &AppHandle) -> Option<WebviewWindow> {
                 .visible(false).focused(false).skip_taskbar(true).decorations(false).shadow(false).position(-32000.0, -32000.0).devtools(false)
                 .on_navigation(crate::youtube_music::allowed_page)
                 .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+                // 2.4.0: YouTube Music's own player is Core's player; its driver comes back with every load of the page.
+                .initialization_script(crate::eternal::ytm_player::PLAYER)
                 .build().map_err(|error| crate::log::warn(&format!("[core:music] YouTube Music page: {error}"))).ok()?;
+            crate::eternal::ytm_player::hook(app, &window);
             #[cfg(windows)]
             if let Ok(hwnd) = window.hwnd() {
                 use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW};
@@ -107,26 +112,12 @@ pub(crate) async fn call(app: &AppHandle, name: &'static str, args: Value, limit
     tauri::async_runtime::spawn_blocking(move || call_blocking(&app, name, args, limit)).await.map_err(|_| "youtube-music-page".to_string())?
 }
 
-/// A quick synchronous call (page state, controls): no job, 3 s at most. Only when the page is already up.
-pub(crate) fn quick(app: &AppHandle, name: &str, args: Value) -> Option<Value> {
-    let window = app.get_webview_window(LABEL)?;
-    evaluate(&window, &format!("(() => {{ {BRIDGE}; return window.__coreYtm.call({}, {}); }})()", serde_json::to_string(name).ok()?, args))
-}
-
-/// Fire and forget (page controls from inside the player's lock).
-pub(crate) fn send(app: &AppHandle, name: &str, args: Value) {
-    if let (Some(window), Ok(name)) = (app.get_webview_window(LABEL), serde_json::to_string(name)) {
-        let _ = window.eval(format!("(() => {{ {BRIDGE}; window.__coreYtm.call({name}, {args}); }})()"));
-    }
-}
-
-// ---- Awake while an upload plays (2.3.0, 2.2.0 tour "uploads don't play") ----
+// ---- Awake while it plays (2.3.0, 2.2.0 tour "uploads don't play"; 2.4.0: while it holds any song) ----
 
 /// Chromium slows a page it thinks nobody sees: timers once a second, then once a minute after five minutes. YouTube
-/// Music's player starts a song through timers, so a hidden page could sit for the whole 25 s without starting an
-/// upload. While an upload is wanted, the page is told it is on show (WebView2's own visibility switch, the way the
-/// hidden Spotify and HowLongToBeat pages already work); its window stays hidden and off-screen, so nothing ever
-/// appears. When the upload stops, the page goes back to resting.
+/// Music's player runs on timers, so a hidden page could stall. While the page holds a song (ytm_player.rs), it is
+/// told it is on show (WebView2's own visibility switch, the way the hidden Spotify and HowLongToBeat pages already
+/// work); its window stays hidden and off-screen, so nothing ever appears. With no song, it goes back to resting.
 pub(crate) fn awake(app: &AppHandle, on: bool) {
     #[cfg(windows)]
     if let Some(window) = app.get_webview_window(LABEL) {

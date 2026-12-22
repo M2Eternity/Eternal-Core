@@ -22,8 +22,8 @@ export function PlayerBar({ active }: { active: boolean }) {
     <span className="cm-playerbar-controls">
       <BarButton id="bar:prev" label={episode ? t("Back 10 seconds") : t("Previous")} onPress={() => player.previous()}>
         {episode ? <span className="cm-jump">−10</span> : <PrevIcon size={26} />}</BarButton>
-      <BarButton id="bar:play" main label={current.state === "playing" ? t("Pause") : t("Play")} onPress={() => player.toggle()}>
-        {current.state === "playing" ? <PauseIcon size={28} /> : <PlayIcon size={28} />}</BarButton>
+      <BarButton id="bar:play" main label={current.elsewhere ? t("Resume here") : current.state === "playing" ? t("Pause") : t("Play")} onPress={() => player.toggle()}>
+        {current.state === "playing" && !current.elsewhere ? <PauseIcon size={28} /> : <PlayIcon size={28} />}</BarButton>
       <BarButton id="bar:next" label={episode ? t("Ahead 30 seconds") : t("Next")} onPress={() => player.next()}>
         {episode ? <span className="cm-jump">+30</span> : <NextIcon size={26} />}</BarButton>
     </span>

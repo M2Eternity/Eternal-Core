@@ -824,3 +824,15 @@ Added in 2.4.0 (Music engine, build/2.4-musicplay), each marked `Core 2.4.0`:
   instead of its 1.8 s poll. One import, three lines.
 - `src/eternal/music/Library.tsx` is now `LibraryScreen.tsx` (Core's own file): `library.ts` (the screens' data contract)
   and `Library.tsx` are the same file on Windows.
+
+Added in 2.4.0 (YouTube Music's own player in Core's page, build/2.4-musicpage), each marked `Core 2.4.0`:
+
+- `src-tauri/src/youtube_music.rs`: `youtube_music_open`, `youtube_music_player` and `youtube_music_queue` first ask
+  `crate::eternal::ytm_player` (`open`, `change`, `queue`) and only go on to this player while it is the backup in use;
+  `publish` stays quiet unless the backup is in use; `pause_if_open` also pauses the page's player and its old body is
+  `pause_backup`. The page-played upload path is gone from the `Player` (`in_page`, `take_elsewhere`, the page seek, the
+  `ELSEWHERE` arms, `core_app`); `sounded`'s line says "backup player".
+- `src-tauri/src/provider_visuals.rs`: `Provider::YoutubeMusic` targets the page's WebView2 browser process
+  (`ytm_player::audio_process`) with its own `YOUTUBE` monitor (`Provider::monitor`); the backup player still meters itself.
+- `src/eternal/controlCenter/audioMenu.tsx` (Core's own): the player row reads its label from `useMusicPlayerVolume`
+  ("YouTube Music" while YouTube Music plays).

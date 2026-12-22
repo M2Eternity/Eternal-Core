@@ -1,37 +1,30 @@
-//! YouTube Music: where each song's audio comes from (Core 2.0.0, review "Music"; Awesome Mix's resolver, ported).
+//! YouTube Music: where each song's audio comes from for the backup player (Core 2.0.0, review "Music"; Awesome
+//! Mix's resolver, ported).
 //!
-//! In order, for one song:
-//! 1. YouTube Music's own signed-in player answer, asked inside Core's signed-in YouTube Music page
-//!    (eternal/ytm_page.rs), so the sign-in never leaves that page. Only direct audio addresses count (a ciphered
-//!    one is left to yt-dlp, which can decipher it).
-//! 2. yt-dlp with the `visionos` client first (no JS runtime or PO token needed), then `tv_downgraded,web_embedded`,
-//!    then yt-dlp's own default; one retry each (youtube_audio.rs). No account is ever handed to yt-dlp.
-//! 3. Your uploads are private to your account: when the player answer can't give a direct address, the page plays
-//!    the upload itself ([`Source::Page`]), never yt-dlp.
+//! Core 2.4.0 (the owner's choice, 22 Dec: "Yes, I have Premium"): YouTube Music's own player in Core's signed-in page
+//! plays every song, upload and episode (ytm_player.rs). This resolver now serves only the backup player, which plays
+//! ordinary songs when that page fails (youtube_music.rs), and it uses no account at all:
+//! 1. yt-dlp with the `visionos` client first (no JS runtime or PO token needed), then `tv_downgraded,web_embedded`,
+//!    then yt-dlp's own default; one retry each (youtube_audio.rs). No account, cookie or sign-in is ever handed to
+//!    yt-dlp, and the signed-in page's own player answer is no longer asked for.
+//! 2. Your uploads are private to your account: they have no backup ([`NO_BACKUP_FOR_UPLOADS`]).
 //!
 //! Every address is probed (a 2-byte ranged GET, 4 s) before it is used, so a client YouTube has locked out (its
 //! addresses answer 403 on the first byte) hands over to the next. Answers are kept by song id until 3 minutes
 //! before they expire, and kept while the song plays, so seeking and Previous never look the song up again; two
-//! requests for the same song share one lookup (a later one waits up to 6 s, then looks up on its own). Songs
-//! YouTube refuses for good (private, removed, blocked in the country, copyright) are remembered for 30 days, age
-//! checks for 7, anything else for 20 seconds; the player skips them (youtube_music.rs). The list is a small JSON
-//! file in Core's data folder, written via a temporary file and a rename.
+//! requests for the same song share one lookup (a later one waits up to 6 s, then looks up on its own). A song
+//! YouTube refuses is remembered for 20 seconds; the player skips it (youtube_music.rs). The 30-day list kept by
+//! earlier builds (a small JSON file in Core's data folder) is still read, so a song refused for good stays skipped.
 //!
-//! Core 2.1.0 (2.0.0 tour, "uploads say Could not open YouTube Music"): an upload is known by YouTube Music's own
-//! player answer (its music video type), not only by having browsed the upload list first; an upload never goes on
-//! the 30-day list; and a song is only remembered for long when the signed-in page itself answered for it (when the
-//! page couldn't be asked, a "private" or "unavailable" from yt-dlp may be an upload, so the page tries it). The
-//! 2.0.0 list, which may hold uploads wrongly refused, is left behind: 2.1.0 keeps a new one.
-//!
-//! Core 2.4.0 (2.3.0 review, "playing music", from Legacy's behaviour):
-//! - Ready on highlight ([`ytm_ready`]): the Music screens ask a moment after a song is highlighted; one lookup at a
-//!   time, and a new highlight cancels the last.
+//! Core 2.4.0 (2.3.0 review, "playing music", from Legacy's behaviour), for the backup player:
 //! - Four ahead ([`ahead`]): as soon as a song starts, the next four (with shuffle on, the four Core will really play,
 //!   chosen then: [`plan_ahead`]) are looked up one after another on their own worker, which never holds up a press;
-//!   the very next one also starts downloading. Uploads are included: the page they play in is made ready.
+//!   the very next one also starts downloading.
 //! - Fresh addresses ([`forget_addresses`]): after the PC slept or Core's player was idle across a restart, and when a
 //!   song's address is refused at its first byte (aster-2.log, 2.3.0 tour: "download stopped at byte 0"), every kept
-//!   address is dropped and the page's own addresses are passed over for a while, so the next lookup is new.
+//!   address is dropped, so the next lookup is new.
+//! - Ready on highlight ([`ytm_ready`]): with the page as the player, a highlight only makes sure the page is up; on
+//!   the backup, it looks the song up as before.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
@@ -41,13 +34,13 @@ use serde_json::{json, Value};
 
 use crate::youtube_audio::YouTubeAudio;
 
-/// Where a song plays from.
+/// Where a song plays from: an audio address for the backup player.
 pub(crate) enum Source {
-    /// An audio address for Core's own player.
     Stream(YouTubeAudio),
-    /// Played inside Core's signed-in YouTube Music page (uploads).
-    Page,
 }
+
+/// Why an upload won't play on the backup player.
+pub(crate) const NO_BACKUP_FOR_UPLOADS: &str = "uploads play only in YouTube Music's own player; they have no backup";
 
 #[derive(Default)]
 struct State {
@@ -61,8 +54,6 @@ struct State {
     plan: Vec<String>,
     /// Bumped by each [`ahead`]: an older worker stops.
     ahead_generation: u64,
-    /// The page's own addresses are passed over until then (they were refused at the first byte).
-    page_distrusted: Option<Instant>,
     /// Songs YouTube refused: id → (until, reason, permanent).
     refused: HashMap<String, (u64, String, bool)>,
     refused_loaded: bool,
@@ -117,8 +108,8 @@ pub(crate) fn unplayable(id: &str) -> Option<String> {
     Some(reason)
 }
 
-/// `lasting`: whether the refusal may be kept for days (only when the signed-in page answered for the song and it
-/// isn't an upload); otherwise it is kept 20 seconds, like any passing failure.
+/// `lasting`: whether the refusal may be kept for days (never for an upload; 2.4.0's backup lookups pass false, since
+/// without the signed-in page a refusal may be an upload not listed yet); otherwise it is kept 20 seconds.
 fn remember_refusal(id: &str, message: &str, lasting: bool) {
     let lowered = message.to_lowercase();
     let lasting = lasting && !is_upload(id);
@@ -203,68 +194,9 @@ async fn probe(audio: &YouTubeAudio) -> bool {
     }
 }
 
-/// What the signed-in page said about a song.
-enum PageAnswer {
-    /// A direct audio address, and how long it lives.
-    Audio(YouTubeAudio, Duration),
-    /// The page answered, but with no address Core can use (`upload`: YouTube Music says it's one of your uploads).
-    NoAddress { reason: String, upload: bool },
-}
-
-/// The signed-in page's player answer, as an address (the best audio format it gives without a cipher). Err when
-/// the page couldn't be asked at all.
-async fn from_page(app: &tauri::AppHandle, id: &str) -> Result<PageAnswer, String> {
-    let answer = crate::eternal::ytm_page::call(app, "player", json!({ "id": id }), Duration::from_secs(12)).await?;
-    let upload = answer["upload"].as_bool().unwrap_or(false);
-    if upload { remember_uploads([id.to_owned()]); }
-    let status = answer["status"].as_str().unwrap_or_default();
-    if !status.is_empty() && status != "OK" {
-        let reason = answer["reason"].as_str().filter(|reason| !reason.is_empty()).unwrap_or(status).to_owned();
-        return Ok(PageAnswer::NoAddress { reason, upload });
-    }
-    let Some(best) = answer["formats"].as_array().and_then(|formats| formats.iter()
-        .filter(|format| format["url"].as_str().is_some_and(|url| crate::youtube_audio::youtube_media_url(url).is_some()))
-        .max_by_key(|format| format["bitrate"].as_u64().unwrap_or(0))) else {
-        return Ok(PageAnswer::NoAddress { reason: "player answer contained no direct audio address".into(), upload });
-    };
-    let seconds = answer["seconds"].as_f64().filter(|value| *value > 0.)
-        .or_else(|| best["ms"].as_f64().filter(|value| *value > 0.).map(|ms| ms / 1000.));
-    let audio: YouTubeAudio = serde_json::from_value(json!({
-        "id": id, "title": answer["title"].as_str().unwrap_or_default(), "url": best["url"], "duration": seconds,
-        "http_headers": { "Referer": "https://music.youtube.com/", "Origin": "https://music.youtube.com",
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" },
-    })).map_err(|_| "player answer unreadable")?;
-    let life = answer["expires"].as_u64().filter(|value| *value > 0).unwrap_or(14_400).clamp(300, 21_600);
-    Ok(PageAnswer::Audio(audio, Duration::from_secs(life)))
-}
-
-/// Where one of your uploads plays from: today always Core's YouTube Music page (its own sign-in plays it). Core 2.4.0:
-/// the one place a signed-in uploads resolver would answer `Source::Stream` instead (held until the owner decides on
-/// the account risk; nothing reads the YouTube Music sign-in in 2.4.0). Nothing else would change: the queue, the
-/// events, the timing line and the screens treat both the same.
-async fn upload_source(_app: &tauri::AppHandle, _id: &str) -> Source { Source::Page }
-
 async fn look_up(app: &tauri::AppHandle, id: &str) -> Result<Source, String> {
-    // Whether the signed-in page answered for this song: only then may a refusal be kept for days.
-    let mut answered = false;
-    let distrusted = STATE.lock().ok().and_then(|state| state.page_distrusted).is_some_and(|until| until > Instant::now());
-    let mut reason = match from_page(app, id).await {
-        Ok(PageAnswer::Audio(audio, life)) => {
-            answered = true;
-            if !distrusted && probe(&audio).await { keep(id, &audio, life); return Ok(Source::Stream(audio)); }
-            if distrusted { "the page's addresses were refused a moment ago".to_owned() } else { "the player answer's address was refused".to_owned() }
-        }
-        Ok(PageAnswer::NoAddress { reason, upload }) => {
-            if upload { return Ok(upload_source(app, id).await); }
-            answered = true;
-            reason
-        }
-        Err(error) => {
-            crate::log::info(&format!("[core] YouTube Music page couldn't answer for {id} ({})", error.chars().take(120).collect::<String>()));
-            error
-        }
-    };
-    if is_upload(id) { return Ok(upload_source(app, id).await); }
+    if is_upload(id) { return Err(NO_BACKUP_FOR_UPLOADS.into()); }
+    let mut reason = String::from("no address");
     for client in CLIENTS {
         match crate::youtube_audio::resolve_with_client(app, id, *client).await {
             Ok(audio) => {
@@ -280,17 +212,12 @@ async fn look_up(app: &tauri::AppHandle, id: &str) -> Result<Source, String> {
                 reason = if said.is_empty() { error } else { said };
                 // A limit comes from YouTube: another client would get the same.
                 if limited { return Err(reason); }
-                // Private for one client is private for all: straight to the page.
+                // Private for one client is private for all (an upload the library hasn't listed yet, perhaps).
                 if reason.to_lowercase().contains("private video") { break; }
             }
         }
     }
-    // A private or "unavailable" song may be an upload the page couldn't confirm: the page tries before Core gives up.
-    let lowered = reason.to_lowercase();
-    if lowered.contains("private video") || (!answered && lowered.contains("video unavailable")) {
-        return Ok(Source::Page);
-    }
-    remember_refusal(id, &reason, answered);
+    remember_refusal(id, &reason, false);
     Err(reason)
 }
 
@@ -346,8 +273,8 @@ fn random(n: usize) -> usize {
     (hasher.finish() as usize) % n.max(1)
 }
 
-/// Whether `id` would start at once: its address is kept, or it's an upload (it plays in the page).
-pub(crate) fn ready_for(id: &str) -> bool { cached(id).is_some() || is_upload(id) }
+/// Whether `id` would start at once on the backup player: its address is kept.
+pub(crate) fn ready_for(id: &str) -> bool { cached(id).is_some() }
 
 /// A song just started: make the next four ready, one after another, on their own worker. `upcoming` is the queue
 /// after the current song, as video ids, in order; with `shuffle`, the four are the ones Core will really play.
@@ -365,13 +292,7 @@ pub(crate) fn ahead(app: &tauri::AppHandle, upcoming: Vec<String>, shuffle: bool
         let (mut readied, mut first) = (0, true);
         for id in plan {
             if !current(generation) { return; } // a newer song started: its own worker takes over
-            if unplayable(&id).is_some() { first = false; continue; }
-            if is_upload(&id) {
-                // An upload plays in Core's page: having the page up and its client ready is what readies it.
-                if crate::eternal::ytm_page::call(&app, "ready", json!({}), Duration::from_secs(30)).await.is_ok() { readied += 1; }
-                first = false;
-                continue;
-            }
+            if unplayable(&id).is_some() || is_upload(&id) { first = false; continue; }
             let busy = STATE.lock().is_ok_and(|state| state.busy.contains_key(&id));
             if busy { first = false; continue; }
             match source(app.clone(), id.clone()).await {
@@ -380,7 +301,6 @@ pub(crate) fn ahead(app: &tauri::AppHandle, upcoming: Vec<String>, shuffle: bool
                     // The very next song's first bytes come in now, so Next starts it at once.
                     if first { crate::eternal::ytm_native::warm(&media); }
                 }
-                Ok(Source::Page) => readied += 1,
                 Err(_) => crate::log::info(&format!("[core:music] couldn't make {id} ready ahead; it is skipped or tried again on its turn")),
             }
             first = false;
@@ -404,15 +324,13 @@ pub(crate) fn shuffle_peek(upcoming: &[String]) -> Option<usize> {
 }
 
 /// Drops every kept address (`why` goes to the log): after the PC slept, or when one was refused at its first byte
-/// (they were fetched under the same conditions). `distrust_page`: the page's own addresses are passed over for
-/// fifteen minutes too, so yt-dlp's clients are asked first.
-pub(crate) fn forget_addresses(why: &str, distrust_page: bool) {
+/// (they were fetched under the same conditions). `_first_byte`: the refused case (2.4.0's page addresses, which it
+/// also passed over, are no longer used).
+pub(crate) fn forget_addresses(why: &str, _first_byte: bool) {
     let Ok(mut state) = STATE.lock() else { return };
     let count = state.ready.len();
     state.ready.clear();
-    if distrust_page { state.page_distrusted = Some(Instant::now() + Duration::from_secs(15 * 60)); }
-    crate::log::info(&format!("[core:music] fresh song addresses from now on ({why}; {count} dropped{})",
-        if distrust_page { ", the page's own passed over for 15 min" } else { "" }));
+    crate::log::info(&format!("[core:music] fresh song addresses from now on ({why}; {count} dropped)"));
 }
 
 /// Core 2.4.0: ready on highlight. The Music screens ask a moment after a song is highlighted; one lookup at a time,
@@ -422,13 +340,12 @@ static HIGHLIGHT: Mutex<Option<tokio::sync::watch::Sender<bool>>> = Mutex::new(N
 #[tauri::command]
 pub(crate) async fn ytm_ready(app: tauri::AppHandle, id: String) -> Result<bool, String> {
     if id.len() != 11 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') { return Err("youtube-music-content".into()); }
+    // 2.4.0: YouTube Music's own player plays it; what readies a press is the page being up, nothing looked up.
+    if !crate::eternal::ytm_player::backup_in_use() { return Ok(crate::eternal::ytm_player::warm(&app).await); }
     let (cancel, mut cancelled) = tokio::sync::watch::channel(false);
     if let Some(older) = HIGHLIGHT.lock().ok().and_then(|mut slot| slot.replace(cancel)) { let _ = older.send(true); }
-    if unplayable(&id).is_some() { return Ok(false); }
+    if unplayable(&id).is_some() || is_upload(&id) { return Ok(false); }
     if cached(&id).is_some() { return Ok(true); }
-    if is_upload(&id) {
-        return Ok(crate::eternal::ytm_page::call(&app, "ready", json!({}), Duration::from_secs(30)).await.is_ok());
-    }
     tokio::select! {
         biased;
         _ = cancelled.wait_for(|value| *value) => Ok(false),

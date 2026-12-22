@@ -191,6 +191,9 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      full player on Start: a 500 px cover, the song, the progress line and seven round buttons on the left; Up next (and
      Lyrics when the song has them) in a gunmetal panel on the right. X is one sheet everywhere; Start with nothing playing
      is the Music menu (Play from phone, Refresh library).
+     2.4.0 (the page player): when YouTube Music pauses because the account plays on another device, the player says so in
+     its notice line and its Play button reads "Resume here"; the Sound menu's player row reads "YouTube Music" while it
+     plays.
    - Control Center, 2.3.0 (2.2.0 tour, signed off 22 Dec, T22Controls/T22QuickResume/T22Player; widgets23.css): one rule
      for every widget. On a card the left stick and the D-pad only move between widgets, the right stick turns its pages,
      A enters (a card with nothing to press opens its extended view), X opens its options in one sheet from the right

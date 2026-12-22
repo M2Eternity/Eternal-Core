@@ -3,6 +3,8 @@
 // at the top of the Sound mixer and for L2/R2 on the Music card.
 // Core 2.4.0: it follows the one player (music/playerEngine.ts): what plays decides whose volume it is, read from the
 // player's events (no 2-second poll).
+// Core 2.4.0 (the page player): YouTube Music plays in its own player inside Core's page, so this row is that player's
+// own volume and is named for it ("YouTube Music"); files and podcasts keep "Music".
 import { useEffect, useRef, useState } from "react";
 import { usePlayerState, playerActions } from "./playerEngine";
 
@@ -29,5 +31,6 @@ export function useMusicPlayerVolume(on: boolean) {
     // The player hears one change per pause, not one per step.
     pending.current = window.setTimeout(() => { pending.current = undefined; playerActions.setVolume(next); setShown(null); }, 120);
   };
-  return { source, level, set };
+  const label = view.current?.source === "ytm" ? "YouTube Music" : "Music";
+  return { source, level, set, label };
 }

@@ -21,6 +21,9 @@ export type NowItem = MusicItem & {
   isUpload: boolean;
   /** A short line for a few seconds (a skipped song, "playing on another device"). */
   notice?: string | null;
+  /** 2.4.0: YouTube Music paused here because the account plays on another device; Play (shown as Resume here) takes
+   *  it back. */
+  elsewhere?: boolean;
 };
 
 export type PlayerView = {

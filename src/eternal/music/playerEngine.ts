@@ -1,7 +1,9 @@
 // Core 2.4.0: what's behind player.ts. Three engines, one player:
-// - YouTube Music songs, uploads and YouTube Music episodes: Core's native player in Rust (youtube_music.rs). It
-//   pushes `core:music` events (what plays, the queue) on every change and once a second while playing; nothing here
-//   polls it. Uploads play in Core's hidden YouTube Music page but report through the same events.
+// - YouTube Music songs, uploads and YouTube Music episodes: YouTube Music's own player in Core's hidden signed-in
+//   page (the owner's choice, "Yes, I have Premium"; src-tauri/src/eternal/ytm_player.rs and ytm_player.js), with
+//   YouTube Music's own queue as Up next. Its events reach here as `core:music` (what plays, the queue) on every
+//   change and once a second while playing; nothing here polls it. When the page fails twice, ordinary songs play on
+//   the backup player (youtube_music.rs, no account), which sends the same events; uploads have no backup.
 // - Files on this PC: Aster's audio element (src/music.ts), whose own events fill useMusic.
 // - Podcast feeds (RSS): podcastPlayer.ts's audio element, whose own events fill usePodcastPlayer.
 // Whichever started last is what the player shows (`useActiveMusicSource`). A press updates the view at once
@@ -31,7 +33,13 @@ export type YtmEntry = { id: string; uri: string; title: string; artist?: string
 /** The Rust player's snapshot (youtube_music.rs `snapshot`). */
 export type YtmNow = { id?: string; videoId?: string | null; title: string; artist?: string | null; album?: string | null; cover?: string | null;
   duration: number; elapsed: number; volume: number; playing: boolean; loading?: boolean; shuffle: boolean; repeat: PlayerRepeatMode;
-  canShuffle?: boolean; canRepeat?: boolean; notice?: string | null; upload?: boolean };
+  canShuffle?: boolean; canRepeat?: boolean; notice?: string | null; upload?: boolean;
+  /** 2.4.0: YouTube Music paused here because the account plays on another device (Play takes it back). */
+  elsewhere?: boolean;
+  /** 2.4.0: an ad is playing (with Premium there should be none). */
+  ad?: boolean;
+  /** 2.4.0: "page" while YouTube Music's own player plays; absent on the backup player. */
+  engine?: "page" };
 export type YtmEvent = { now: YtmNow | null; queue?: { current: YtmEntry | null; next: YtmEntry[] } | null; rev?: number };
 
 type YtmState = { now: YtmNow | null; queue: { current: YtmEntry | null; next: YtmEntry[] } | null; at: number; heard: boolean };
@@ -124,7 +132,8 @@ export function usePlayerState(active = true): PlayerView {
     const duration = now.duration || entry?.seconds || 0;
     current = { ...base, title: now.title || base.title, artist: now.artist ?? base.artist ?? null, album: now.album ?? base.album ?? null,
       art: now.cover ?? base.art ?? null, position: Math.max(0, Math.min(duration || Infinity, now.elapsed + moved)), duration,
-      state: now.loading ? "loading" : now.playing ? "playing" : "paused", isUpload: !!(now.upload ?? entry?.upload), notice: now.notice ?? null };
+      state: now.loading ? "loading" : now.playing ? "playing" : "paused", isUpload: !!(now.upload ?? entry?.upload), notice: now.notice ?? null,
+      elsewhere: !!now.elsewhere };
   } else if (source === "local" && local) {
     current = { ...trackItem(local), position: music.elapsed, duration: music.duration, state: music.playing ? "playing" : "paused", isUpload: false };
   } else if (source === "podcast" && podcast.episode) {
@@ -158,12 +167,14 @@ async function ytmChange(change: Parameters<typeof youtubeMusicPlayer>[0]) {
   } catch (error) { toast(t("YouTube Music didn't take that. Try again in a moment."), "warn"); console.warn("[core:music] change", error); }
 }
 
-/** Instant Next/Previous on screen: show the song the press is going to at once (the Rust event confirms it). */
+/** Instant Next/Previous on screen: show the song the press is going to at once (the player's event confirms it).
+ *  YouTube Music's own queue is already in the order it plays (its shuffle reorders it); the backup player picks at
+ *  random on Next with shuffle on, so there it waits for the event. */
 function showAhead(direction: 1 | -1) {
   const state = useYtmPlayer.getState();
   if (!state.now || direction < 0 || state.now.repeat === "one") return;
   const next = state.queue?.next?.[0];
-  if (!next || state.now.shuffle) return;
+  if (!next || (state.now.shuffle && state.now.engine !== "page")) return;
   applyYtmEvent({ now: { ...state.now, title: next.title, artist: next.artist ?? null, cover: next.art ?? null, elapsed: 0, duration: next.seconds ?? 0,
     loading: true, playing: true, videoId: videoIdOf(entryItem(next)), upload: next.upload },
     queue: state.queue ? { current: next, next: state.queue.next.slice(1) } : null });
@@ -304,8 +315,8 @@ function control(action: "play" | "pause" | "toggle" | "next" | "previous") {
   if (action === "next") showAhead(1);
   else if (action === "previous") { /* Previous may restart the song: the event says which */ }
   else if (state.now) {
-    const playing = action === "toggle" ? !state.now.playing : action === "play";
-    applyYtmEvent({ now: { ...state.now, playing } });
+    const playing = action === "toggle" ? !(state.now.playing && !state.now.elsewhere) : action === "play";
+    applyYtmEvent({ now: { ...state.now, playing, ...(playing ? { elsewhere: false, notice: null } : {}) } });
   }
   void ytmChange({ action });
 }
@@ -331,8 +342,10 @@ export function bindLibrary(find: (item: MusicItem) => Track | undefined, tracks
 }
 
 // ---- Ready on highlight ----
+// 2.4.0: with YouTube Music's own player, readying is only making sure Core's page is up (Rust, ytm_ready); nothing is
+// looked up. On the backup player, the song is looked up as before (one at a time; a new highlight cancels the last).
 const highlight = createHighlighter((id) => { void core<boolean>("ytm_ready", { id }).catch(() => undefined); });
-/** Highlighting a song readies it (a moment after, one lookup at a time; a new highlight cancels the last). */
+/** Highlighting a song readies it a moment after. */
 export function prefetchItem(item: MusicItem | null | undefined) {
   if (!isTauri) return;
   highlight(videoIdOf(item));
