@@ -19,7 +19,7 @@ import { useMeanings } from "../controls/useMeanings";
 import { OptionsSheet, SHEET_ICONS } from "../ui/OptionsSheet";
 import { agoText, resumeGame, useSuspendedGames, type SuspendedGame } from "./api";
 import { closeGameFully } from "./closeFully";
-import { useLastScreenshot } from "./lastShot";
+import { useLeftOffPicture } from "./lastShot";
 import { closeQuickResumePage } from "./open";
 import { gridStep, heldText, newestFirst } from "./quickResumeRules";
 import "./quick-resume-page.css";
@@ -31,7 +31,7 @@ const MOON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWi
 
 function Tile({ entry, focused, onPress }: { entry: SuspendedGame; focused: boolean; onPress: () => void }) {
   const game = gameById(entry.id);
-  const shot = useLastScreenshot(entry.id, 720);
+  const shot = useLeftOffPicture(entry.id, 720); // 2.5.0: the picture Quick Resume took as it suspended, else his last screenshot
   const name = game?.name ?? entry.title;
   const art = shot ? [shot.src] : game?.art.hero ?? [];
   const [, tick] = useState(0);
@@ -41,7 +41,7 @@ function Tile({ entry, focused, onPress }: { entry: SuspendedGame; focused: bool
       {art.length > 0 && <Img srcs={art} hero />}
       <span className="core-qr-shade" aria-hidden="true" />
       <span className="core-qr-logo">{game?.art.logo?.length ? <Img srcs={game.art.logo} trim fallback={<GameName name={name} />} /> : <GameName name={name} />}</span>
-      {shot && <span className="core-qr-chip">{t("Your last screenshot")}</span>}
+      {shot?.kind === "screenshot" && <span className="core-qr-chip">{t("Your last screenshot")}</span>}
     </span>
     <span className="core-qr-when"><span className="core-qr-moon">{MOON}</span>{t("Suspended · {when}", { when: agoText(entry.suspendedAt) })}</span>
     {entry.memoryBytes > 0 && <span className="core-qr-held">{t("Holds {size}", { size: heldText(entry.memoryBytes) })}</span>}

@@ -1,17 +1,28 @@
-/* Core 2.4.0: the game page's row under its buttons (leftOff.tsx), at 1920x1080 (1rem = 16px). Charcoal cards at rest,
-   the user's accent ring and the short white line on focus; a little gap between "where you left off" and DLC/Forge. */
-.core-leftoff { display: flex; gap: 1rem; margin: 1.75rem 0 0; max-width: 78rem; }
-.core-leftoff-card { all: unset; position: relative; display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: .875rem;
-  width: 18rem; height: 5.5rem; padding: .5rem .875rem .5rem .5rem; box-sizing: border-box; border-radius: .875rem; background: #131315; cursor: pointer; }
-.core-leftoff-card.is-gap { margin-left: 1.25rem; }
+/* Core 2.4.0: the game page's row under its buttons (leftOff.tsx), at 1920x1080 (1rem = 16px).
+   2.5.0 (board T24GameView): two slim cards, 520 x 92 px: an icon, a small label, then "title · when" on one line.
+   Charcoal at rest, the user's accent ring and the short white line on focus. */
+.core-leftoff { display: flex; gap: 1.25rem; margin: 1.75rem 0 0; max-width: 78rem; }
+.core-leftoff-card { all: unset; position: relative; display: flex; align-items: center; gap: 1rem; flex: 0 1 32.5rem; min-width: 0;
+  height: 5.75rem; padding: 0 1.375rem; box-sizing: border-box; border-radius: .875rem; background: #131315; cursor: pointer; }
 .core-leftoff-card.is-focused { background: #1b1b1e; box-shadow: var(--ui-focus-ring, 0 0 0 3px var(--accent, #E0314A)), 0 0 1.375rem var(--ui-accent-glow, transparent); }
-.core-leftoff-card.is-focused::after { content: ""; position: absolute; left: .875rem; bottom: .45rem; width: 2.1875rem; height: 3px; border-radius: 999px;
+.core-leftoff-card.is-focused::after { content: ""; position: absolute; left: 1.375rem; bottom: .45rem; width: 2.1875rem; height: 3px; border-radius: 999px;
   background: var(--core-focus-line, #fff); }
-.core-leftoff-art { display: grid; place-items: center; width: 5.5rem; height: 4.5rem; border-radius: .625rem; overflow: hidden; background: #0b0b0c; }
-.core-leftoff-art img { width: 100%; height: 100%; object-fit: cover; }
-.core-leftoff-card.is-achievement .core-leftoff-art img { object-fit: contain; padding: .375rem; box-sizing: border-box; }
-.core-leftoff-art.is-icon svg { width: 1.75rem; height: 1.75rem; color: color-mix(in srgb, var(--accent, #E0314A) 55%, #fff); }
+.core-leftoff-icon { display: grid; flex: none; color: rgb(244 244 241 / .6); }
+.core-leftoff-icon svg { width: 1.625rem; height: 1.625rem; }
 .core-leftoff-text { display: grid; min-width: 0; }
-.core-leftoff-label { font-size: .75rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: rgb(244 244 241 / .55); white-space: nowrap; overflow: hidden; }
-.core-leftoff-title { margin-top: .1875rem; font-size: 1.0625rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.core-leftoff-sub { margin-top: .125rem; font-size: .875rem; font-weight: 600; color: rgb(244 244 241 / .55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-leftoff-label { font-size: .75rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; color: rgb(244 244 241 / .55); white-space: nowrap; overflow: hidden; }
+.core-leftoff-title { margin-top: .1875rem; font-size: 1.1875rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-leftoff-sub { font-weight: 550; color: rgb(244 244 241 / .6); }
+
+/* 2.5.0: the trailers row's first tile, Quick Resume's picture, with its words at the foot (views/Details.tsx). */
+.shot.is-core-leftoff::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(transparent 45%, rgb(0 0 0 / .78)); }
+.core-leftoff-tile { position: absolute; z-index: 1; left: 1.125rem; right: 1.125rem; bottom: .875rem; display: grid; text-align: start; pointer-events: none; }
+.core-leftoff-tile-label { display: flex; align-items: center; gap: .45rem; font-size: .8125rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase;
+  color: #FF8A9C; white-space: nowrap; overflow: hidden; }
+.core-leftoff-tile-label svg { width: .9rem; height: .9rem; flex: none; }
+.core-leftoff-tile-title { margin-top: .1875rem; font-size: 1.3125rem; font-weight: 700; color: #f4f4f1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shot.is-core-leftoff { opacity: 1; }
+
+/* 2.5.0: the trailers row is taller now the footer is gone: up to 240 px (was 144) at 1080p. Aster mode keeps Aster's. */
+:root:not(.core-aster-mode) .details .shots { --shots-footer: 3rem; min-block-size: calc(9rem + 2 * var(--shot-padding) + var(--shots-footer)); }
+:root:not(.core-aster-mode) .details .shot { block-size: clamp(6.2rem, calc(100cqh - 2 * var(--shot-padding)), 15rem); }

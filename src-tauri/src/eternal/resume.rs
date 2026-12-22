@@ -640,7 +640,10 @@ fn freeze(app: &AppHandle, id: &str, in_ram: bool, front: bool, checked: bool) -
     }
     let title = title_of(app, id);
     let held: Vec<Proc> = held_by_others(&state().games, id);
-    let entry = platform::freeze(id, &title, &held, in_ram)?;
+    // 2.5.0: the picture of where he left off, while the game still draws. Not when a close that failed suspends it
+    // again (`checked` false): that picture would be its "Quit?" box.
+    let mut picture = |window: isize, pids: &[u32]| if checked { take_picture(id, &title, window, pids) };
+    let entry = platform::freeze(id, &title, &held, in_ram, &mut picture)?;
     let shown = Shown { id: entry.id.clone(), title: entry.title.clone(), suspended_at: entry.suspended_at, memory_bytes: entry.memory_bytes };
     crate::log::info(&format!("[core] quick resume: suspended {title} ({} processes, {} MB{})", entry.processes.len(),
         entry.memory_bytes / (1 << 20), if in_ram { ", kept in RAM" } else { "" }));
@@ -657,6 +660,61 @@ fn freeze(app: &AppHandle, id: &str, in_ram: bool, front: bool, checked: bool) -
     emit_phase(app, id, &title, "suspended", None, in_ram);
     emit_state(app);
     Ok(shown)
+}
+
+// ---- Quick Resume's picture (2.5.0) ---------------------------------------------------------------------------
+
+/// Where a game's resume picture lives: Core's own data (%LOCALAPPDATA%\Core\QuickResume\pictures), one per game,
+/// kept after a close ("Where you stopped"). Never in the captures folder, so Media never lists it.
+pub(crate) fn picture_path(id: &str) -> Option<PathBuf> {
+    folder().map(|folder| folder.join("pictures").join(format!("{}.png", picture_name(id))))
+}
+
+/// A game's id as a file name ("steam:1245620" → "steam_1245620").
+pub(crate) fn picture_name(id: &str) -> String {
+    let name: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '.' { c } else { '_' }).collect();
+    let name = name.trim_matches('.').to_owned();
+    if name.is_empty() { "game".into() } else { name }
+}
+
+/// Takes the picture into a new file and puts it in place only once it saved, so a failed one never loses the last.
+/// Logs "took the resume picture for <game>" or why not.
+fn take_picture(id: &str, title: &str, window: isize, pids: &[u32]) {
+    let Some(path) = picture_path(id) else {
+        crate::log::warn(&format!("[core:resume] didn't take the resume picture for {title}: no data folder"));
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        if let Err(error) = std::fs::create_dir_all(parent) {
+            crate::log::warn(&format!("[core:resume] didn't take the resume picture for {title}: its folder ({error})"));
+            return;
+        }
+    }
+    let fresh = path.with_extension("new.png");
+    let started = Instant::now();
+    match crate::eternal::capture::resume_picture(window, pids, &fresh).and_then(|how| {
+        std::fs::rename(&fresh, &path).map(|()| how).map_err(|error| format!("couldn't put it in place ({error})"))
+    }) {
+        Ok(how) => crate::log::info(&format!("[core:resume] took the resume picture for {title} ({how}, {} ms)", started.elapsed().as_millis())),
+        Err(reason) => {
+            let _ = std::fs::remove_file(&fresh);
+            crate::log::info(&format!("[core:resume] didn't take the resume picture for {title}: {reason}"));
+        }
+    }
+}
+
+/// What the page needs to show a game's picture: where it is, and when it was taken (ms).
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Picture { pub path: String, pub at: i64 }
+
+/// The game's resume picture, if Core has one, with the page allowed to read it.
+pub fn picture(app: &AppHandle, id: &str) -> Option<Picture> {
+    let path = picture_path(id)?;
+    let modified = std::fs::metadata(&path).ok()?.modified().ok()?;
+    let at = modified.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as i64;
+    let _ = app.asset_protocol_scope().allow_file(&path);
+    Some(Picture { path: path.to_string_lossy().into_owned(), at })
 }
 
 /// Core's window in front, on the main thread (as guide.rs's `guide_show_main` does it).
@@ -835,6 +893,12 @@ pub async fn resume_resume(app: AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn resume_release(app: AppHandle, id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || before_close(&app, &id)).await.map_err(|_| "Core couldn't wake it.".to_owned())
+}
+
+/// 2.5.0: the game's resume picture (path and when it was taken), or null when Core has none.
+#[tauri::command]
+pub async fn resume_picture(app: AppHandle, id: String) -> Option<Picture> {
+    tauri::async_runtime::spawn_blocking(move || picture(&app, &id)).await.ok().flatten()
 }
 
 #[tauri::command]
@@ -1204,11 +1268,14 @@ mod platform {
         if dropped { std::thread::sleep(Duration::from_millis(120)); }
     }
 
-    pub fn freeze(id: &str, title: &str, held: &[Proc], in_ram: bool) -> Result<Entry, String> {
+    pub fn freeze(id: &str, title: &str, held: &[Proc], in_ram: bool, picture: &mut dyn FnMut(isize, &[u32])) -> Result<Entry, String> {
         let processes = processes(id, held);
         if processes.is_empty() { return Err(format!("Core can't find {title}'s processes.")); }
         let pids: Vec<u32> = processes.iter().map(|p| p.pid).collect();
-        let anchor_pid = largest_window(&pids).map(window_pid).filter(|pid| pids.contains(pid)).unwrap_or(pids[0]);
+        let window = largest_window(&pids);
+        // 2.5.0: the resume picture, before anything changes.
+        picture(window.map_or(0, |hwnd| hwnd as isize), &pids);
+        let anchor_pid = window.map(window_pid).filter(|pid| pids.contains(pid)).unwrap_or(pids[0]);
         let anchor = processes.iter().copied().find(|p| p.pid == anchor_pid).unwrap_or(processes[0]);
         drop_topmost(&pids);
         // Sound first: muted while it can still be heard going quiet, and put back on resume.
@@ -1291,7 +1358,7 @@ mod platform {
     pub fn trim(_: &[Proc]) {}
     pub fn headroom() -> u64 { u64::MAX }
     pub fn unmute(_: u32) {}
-    pub fn freeze(_: &str, _: &str, _: &[Proc], _: bool) -> Result<Entry, String> { Err("Quick Resume needs Windows.".into()) }
+    pub fn freeze(_: &str, _: &str, _: &[Proc], _: bool, _: &mut dyn FnMut(isize, &[u32])) -> Result<Entry, String> { Err("Quick Resume needs Windows.".into()) }
     pub fn thaw(_: Proc) {}
     pub fn kill(_: Proc) {}
     pub fn wait_for_answer(_: &[Proc], _: Duration) -> bool { false }
@@ -1302,6 +1369,15 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picture_names_are_file_safe() {
+        assert_eq!(picture_name("steam:1245620"), "steam_1245620");
+        assert_eq!(picture_name("emu:snes/Super Metroid (USA).sfc"), "emu_snes_Super_Metroid__USA_.sfc");
+        assert_eq!(picture_name(".."), "game");
+        assert_eq!(picture_name(""), "game");
+        assert!(picture_path("steam:1").map_or(true, |path| path.ends_with("pictures/steam_1.png") || path.ends_with("pictures\\steam_1.png")));
+    }
 
     #[test]
     fn lists_match_by_id_and_program() {
