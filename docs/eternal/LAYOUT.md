@@ -129,6 +129,24 @@ that never leave the TV, the fallback; `homeRules.test.mjs`), and Rust's `ask`/`
 `assist_pipeline/pipeline/list`). Words about locks, doors, the garage or the alarm are refused in both places. The
 hold-Y panel is `controls/VoicePanel.tsx`; Settings › Home Assistant › Jarvis shows and changes who answers.
 
+Since 2.3.0 home gets 30 s (`HOME_WAIT_MS`), the panel says plainly when Core answered instead (`fallbackLine`, by reason:
+slow, error, down, empty), and home's answers are spoken in home's own voice: `jarvis/voice.ts` asks Rust's `ha_speak`
+(`home_assistant.rs` `speak`: the TTS engine, language and voice of the Assist pipeline that answers, `pick_voice`, through
+`/api/tts_get_url`, the audio fetched only from that Home Assistant's `/api/tts_proxy/`) and plays it, music paused meanwhile;
+no voice at home means text only. Settings › Home Assistant › Jarvis speaks (`eternal.jarvisVoice`). Every step is logged as
+`[core:jarvis]`, never the words, the answer, the audio's address or the token. `useJarvisLast` (home.ts) keeps the last
+exchange for the Jarvis widget.
+
+## Picture in picture's big view and Warp music (2.3.0)
+
+The big view's row is `src/eternal/media/pipBigRow.ts` (pure, tested): pipPlayer.ts keeps the focus and the 10 s fade
+and sends `focus`, `idle` and `ring` to the window (PipWindow.tsx); PipBigInput.tsx (Core in front) and pip.rs (over a
+game: LB/RB too, `b-down`/`b-cancel` for the ring, hold B one second) feed `pipBigButton`. While picture in picture holds
+Streaming's player behind Home, `pipHome.ts`'s `usePipHoldsStream` turns mpv's see-through off and
+`html.core-pip-holds-stream` hides the portalled player. Warp's music card is `src/eternal/motion/warpMusic.tsx` (rules in
+`warpMusicRules.ts`), mounted in CoreWarpLaunch; Settings › General › Fade music while a game launches
+(`eternal.warpFadeMusic`, on).
+
 ## Restart with a suspended game (2.2.0)
 
 Core's own Restart and Power off ask first while a game is suspended (`src/eternal/resume/powerGuard.tsx`, mounted as

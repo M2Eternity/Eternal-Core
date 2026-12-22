@@ -716,3 +716,8 @@ Added in 2.2.0 (Jarvis at home, and a warning before a restart with a suspended 
   suspended and tells Rust the shutdown is Core's own; `coreWarned` skips the question when it was already asked.
 - `src/components/ShellPowerConfirmation.tsx` (new hotspot): `usePowerWarning(action)` gives the dialog Core's words
   (the suspended game named, "Restart anyway" / "Go back") while a game is suspended, and passes `coreWarned` on.
+Added in 2.3.0 (Jarvis, picture in picture and Warp music, build/2.3-media), each marked `Core 2.3.0`:
+
+- `src/views/MpvPlayback.tsx` (new hotspot): `seeThrough` is `streamSeeThrough(started, videoOut, pipHeld)` with
+  `usePipHoldsStream` from src/eternal/streams/pipHome.ts (one import, two lines): while picture in picture holds
+  Streaming's player behind Home, the page isn't see-through, so Home shows whole.
