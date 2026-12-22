@@ -9,24 +9,73 @@ Upstream publishes each release as one squashed commit, so we **merge, never reb
 |---|---|---|
 | `main` | Exact mirror of upstream `main` | Never commit here. Only the sync workflow moves it. |
 | `eternal` | Our product (default branch) | All Eternal work lands here. |
-| `upstream/<tag>` | An upstream release, untouched | Made by the sync workflow as the head of a merge PR. |
+| `upstream/<tag>` | An upstream release, untouched | Made by the sync workflow as the head of a "Sort first" draft PR. |
 
 Upstream tags are fetched into `refs/upstream-tags/*` and never become tags in this repo.
 
 ## The routine
 
+Vonn's rule (22 Dec 2026), in his words: "Each change to aster should always be considered and put into 3 categories
+1. Bring to core as is 2. Merge with our current implementation for the best of both 3. Leave out of core, but
+consider for the future if necessary"
+
 1. **Sync** (`.github/workflows/upstream-sync.yml`, every 6 hours or run by hand):
-   fast-forwards `main` to upstream `main`. If upstream has a release tag that `eternal` doesn't
-   contain yet, it pushes `upstream/<tag>` and opens a PR **"Merge Aster <tag>"** into `eternal`,
-   listing any conflicting files.
-2. **Build** (`.github/workflows/build-check.yml`): on a clean merge it builds the merged result
-   on Windows, including the MSI and `Core-Setup.exe`, uploads them as the run's
-   artifact and comments the result on the PR. The same build runs on every push to `eternal`.
-3. **Review the PR.** Clean: press **Create a merge commit** (never squash or rebase).
-   Conflicts: resolve locally (below), push `eternal`, and the PR closes itself as merged.
-4. **UI Tour on the TV** with the merged build, then review every page as usual.
-5. **Release**: Claude publishes it, before the tour (VERSIONING.md). Never push tags by hand. An upstream merge is a
+   fast-forwards `main` to upstream `main`. If upstream has a release tag that `eternal` doesn't contain yet and it
+   holds real code, it pushes `upstream/<tag>` and opens a **draft** PR **"Sort first: Aster <tag>"** into `eternal`,
+   with every changed file listed and any conflicting files. A draft can't be merged. The workflow never merges anything.
+   - A release with **no real code** (only README, docs, markdown or images against the Aster commit already in Core)
+     is skipped, written in the run's summary, and **not** marked done: every run looks again.
+   - When code arrives later, under the same tag (Aster moved it) or on Aster's `main` after the tag with no new tag,
+     the run opens the draft then (head = that commit), or moves the open PR's head and updates its body.
+   - An open PR for the release that isn't a draft is turned back into a draft while its sorting isn't complete
+     (GraphQL's `convertPullRequestToDraft`; if the token can't, the PR body and the run's summary carry a warning).
+   - Run by hand on any branch other than `eternal`, or with `dry_run`, it changes nothing and writes what it would do.
+2. **Sort** the release (below): `docs/eternal/aster-sorting/<tag>.md` on `eternal`, every change in the release notes
+   and every changed file in one of the three categories, signed off by Vonn. Category 3 goes on
+   [LATER-FROM-ASTER.md](LATER-FROM-ASTER.md).
+3. **Build** (`.github/workflows/build-check.yml`): builds the merged result on Windows, including the MSI and
+   `Core-Setup.exe`, uploads them as the run's artifact and comments the result on the PR. Its **Aster sorting** job
+   (the merge gate) fails while the sorting file is missing, incomplete, pending or unsigned. The same build runs on
+   every push to `eternal`, and the release workflow runs the gate again before publishing.
+4. **Review the PR** once the sorting is signed off: a person marks it ready. Clean: press **Create a merge commit**
+   (never squash or rebase). Conflicts: resolve locally (below), push `eternal`, and the PR closes itself as merged.
+   Never merge an unsorted or code-less release PR.
+5. **UI Tour on the TV** with the merged build, then review every page as usual.
+6. **Release**: Claude publishes it, before the tour (VERSIONING.md). Never push tags by hand. An upstream merge is a
    minor version (VERSIONING.md); record the Aster version in the table below and in the notes.
+
+## Sorting every Aster release
+
+Each Aster release gets `docs/eternal/aster-sorting/<version>.md` (Aster's tag name, such as `1.1.0`). It holds:
+
+- `- Version: <version>`, `- Base: <tag> (<commit>)` (the Aster release already in Core when it was sorted) and
+  `- Signed off: <who>, <when>` (for example `Vonn, 22 Dec 2026 2:44 PM ET`). No sign-off, no merge.
+- `## Release notes`: a table `| Change | Group | Category | Reason |`, one row for every change in Aster's notes.
+- `## Files`: a table `| File | Category | Note |` covering **every file Aster changed** between the Base and the release,
+  since the notes can miss things. A row may be a folder (`src/emulation/`) or a pattern (`src/locales/**/*.json`).
+  While Aster's code isn't out the section says `Pending: <why>`, and a pending list is **not mergeable**.
+- Category is `1`, `2` or `3`, in Vonn's words above. Category 3 changes also go on [LATER-FROM-ASTER.md](LATER-FROM-ASTER.md)
+  with why and when to look again.
+
+`docs/eternal/aster-sorting/1.0.0.md` is the baseline: the release Core forked from (18 Dec 2026), nothing to sort.
+
+The checker, `src/eternal/tools/asterSorting.mjs` (node only, tests beside it):
+
+```
+node src/eternal/tools/asterSorting.mjs gate [REV ...]         # what CI runs: every Aster release in the build sorted?
+node src/eternal/tools/asterSorting.mjs check 1.1.0 [--head REV] # one sorting file against Aster's changes
+node src/eternal/tools/asterSorting.mjs files <base> <head>      # the "## Files" rows to fill in
+node src/eternal/tools/asterSorting.mjs code <base> <head>       # only the real code among them
+```
+
+They need Aster's tags in `refs/upstream-tags/` (`git fetch --no-tags https://github.com/LoZazaMastro/Aster.git
+'+refs/tags/*:refs/upstream-tags/*'`). The gate passes a build that holds no Aster commit past the baseline, so feature
+branches aren't affected. Past it, the newest Aster release in the build must have a complete, signed-off file whose list
+names every file changed since its Base (up to the newest Aster commit in the build, so code that came after a tag counts
+too), and each older release with real code must have a complete, signed-off file of its own.
+
+To make the gate binding on merges as well as on releases, the **Aster sorting** check can be made a required status
+check for `eternal` in the repo's branch protection (a repo setting, Vonn's call).
 
 ## Aster version each Core build is based on
 
