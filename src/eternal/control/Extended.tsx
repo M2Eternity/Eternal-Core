@@ -252,8 +252,10 @@ export function ControlExtended({ back, priority, leave }: {
 
   const hints: PanelHint[] = [["a", focus.zone === "bar" ? "Change" : focus.zone === "chips" ? "Use" : focus.zone === "pads" ? "Show" : "Next value"],
     ...(pads.length > 1 ? [["r3", "Controllers"] as PanelHint] : []), ["x", "Options"], ["b", "Back"]];
+  // 2.4.0: what the game sees moved here from the card (board T23CoreControl).
+  const seen = state?.game ? (state.hidden ? t("seen as an Xbox pad") : t("seen as it is")) : t("Core's menus too");
   const meta = [game ? state?.gameName ?? t("This game") : t("Every game"),
-    changes.length ? t(changes.length === 1 ? "1 change" : "{n} changes", { n: changes.length }) : t("as it comes")].join(" · ");
+    changes.length ? t(changes.length === 1 ? "1 change" : "{n} changes", { n: changes.length }) : t("as it comes"), seen].join(" · ");
 
   if (!pad) return <XPanel title={t("Core Control")} meta={t("No controller yet")} priority={priority} hints={[["b", "Back"]]}>
     <div className="core-ctl-widget-empty"><p>{t("No controller yet")}</p><span>{t("Switch one on and it shows up here.")}</span></div>

@@ -3,6 +3,8 @@
 // both, as for every widget. On the card the D-pad only moves between widgets and the right stick turns the pages; A
 // enters, A again plays, resumes or switches; X opens the options (Close fully first); hold A moves the card like any
 // other. The art takes the card's round corners, the title has no shadow, and the shared page dots sit under it.
+// Core 2.4.0 (board T23QuickResume): no badge on the art once entered (the near-square "A to resume" block he saw as a
+// square box); the card's title follows the page: Quick Resume for a suspended game, Recently played for the rest.
 // Now Playing's pages are the game you're in, then your Quick Resume games: A, then A again on one of them suspends yours
 // (or closes it, when it can't be suspended) and switches. The overlay's levels left the card for the extended view.
 // - Quick Resume (was Recently played) while nothing runs: one game a page, suspended games first with the moon mark and
@@ -35,6 +37,7 @@ import { WidgetOptionsSheet, useWidgetOptions, type SheetRow } from "./options";
 import { chooseOverlayLevel, useOverlayChoice, LEVEL_NAMES } from "../perf/state";
 import { nextOverlayChoice } from "./perfTiles";
 import { nowPlayingPages } from "./cc23";
+import { slotTitleKind, usePublishSlotTitle } from "./slotTitle";
 import type { OverlayChoice } from "../perf/overlayRules";
 import "./widgets21.css";
 import "./widgets22.css";
@@ -143,6 +146,7 @@ function QuickResumeFace({ active, priority, leave }: { active: boolean; priorit
   // The art fades only when the page turns, never when the Control Center opens (no flash on mount).
   const [firstId] = useState(() => entry?.game.id ?? null);
   useWidgetPager("activity", active && list.length > 1, (direction) => turnSlot(list, direction));
+  usePublishSlotTitle(slotTitleKind(entry ? { suspended: !!entry.suspended } : null)); // 2.4.0: the title follows the page
   const play = () => { if (entry) { const game = entry.game; setEntered(false); leave(() => void playOrResume(game), false); } };
   // meaning: select (A enters, A again plays); back (B steps out); inside, the D-pad's left and right turn the games.
   useInput((action, repeat) => {
@@ -169,7 +173,6 @@ function QuickResumeFace({ active, priority, leave }: { active: boolean; priorit
     <span className="core-slot" aria-hidden="true">
       <span key={game.id} className={`core-slot-art${game.id === firstId ? "" : " is-fading"}`}>{art(game).length > 0 && <Img srcs={art(game)} />}</span>
     </span>
-    {entered && <span className="core-slot-arm" role="status">{t(verb === "Resume" ? "A to resume" : "A to play")}</span>}
     <div className="core-slot-copy is-23">
       <div className="core-slot-name">{game.name}</div>
       <div className="core-slot-line">
@@ -248,6 +251,7 @@ function NowPlayingFace({ game, startedAt, detected, active, priority, leave }: 
     return true;
   };
   useWidgetPager("activity", active && pages.length > 1, turn);
+  usePublishSlotTitle(slotTitleKind(other ? { suspended: !!other.suspended } : { playing: true, suspended: false })); // 2.4.0
   const back = () => { setEntered(false); leave(() => {}, true); };
   const switchTo = (target: SlotEntry) => {
     setEntered(false);
@@ -280,7 +284,7 @@ function NowPlayingFace({ game, startedAt, detected, active, priority, leave }: 
     : nowPlayingRows(game, verdict, overlay, leave, back);
   return <>
     <span ref={anchor} hidden />
-    {other ? <OtherGamePage entry={other} entered={entered} suspends={suspends} /> : <NowPlayingGame game={game} startedAt={startedAt} detected={detected} entered={entered} />}
+    {other ? <OtherGamePage entry={other} /> : <NowPlayingGame game={game} startedAt={startedAt} detected={detected} />}
     <WidgetDots count={pages.length} index={index} />
     {options.open && other && <SuspendedFeed never={other.game.id} />}
     {options.open && <WidgetOptionsSheet title={other?.game.name ?? game.name} meta={t(other ? "Quick Resume" : "Now Playing")} anchor={anchor}
@@ -288,7 +292,7 @@ function NowPlayingFace({ game, startedAt, detected, active, priority, leave }: 
   </>;
 }
 
-function NowPlayingGame({ game, startedAt, detected, entered }: { game: Game; startedAt: number; detected: boolean; entered: boolean }) {
+function NowPlayingGame({ game, startedAt, detected }: { game: Game; startedAt: number; detected: boolean }) {
   const seconds = useSessionSeconds(startedAt);
   const { unlocked, total } = useAchievementCount(game);
   const share = total ? unlocked / total : 0;
@@ -296,7 +300,6 @@ function NowPlayingGame({ game, startedAt, detected, entered }: { game: Game; st
     <span className="core-slot" aria-hidden="true">
       <span className="core-slot-art">{art(game).length > 0 && <Img srcs={art(game)} />}</span>
     </span>
-    {entered && <span className="core-slot-arm" role="status">{t("A to go back to it")}</span>}
     <div className="core-slot-copy is-23">
       <div className="core-slot-name">{game.name}</div>
       <div className="core-slot-line">
@@ -310,13 +313,12 @@ function NowPlayingGame({ game, startedAt, detected, entered }: { game: Game; st
 }
 
 /** One of your Quick Resume games, as a page of Now Playing. */
-function OtherGamePage({ entry, entered, suspends }: { entry: SlotEntry; entered: boolean; suspends: string }) {
+function OtherGamePage({ entry }: { entry: SlotEntry }) {
   const { game, suspended } = entry;
   return <>
     <span className="core-slot" aria-hidden="true">
       <span key={game.id} className="core-slot-art is-fading">{art(game).length > 0 && <Img srcs={art(game)} />}</span>
     </span>
-    {entered && <span className="core-slot-arm" role="status">{t("A to switch")}<small>· {suspends}</small></span>}
     <div className="core-slot-copy is-23">
       <div className="core-slot-name">{game.name}</div>
       <div className="core-slot-line">

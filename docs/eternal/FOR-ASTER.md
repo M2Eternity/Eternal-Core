@@ -284,3 +284,12 @@ How to keep this list:
 - **Fix (Core 2.2.0):** a latch over every pad and source: once the two are seen together, no View or Menu single counts
   until every pad has let go of both for 250 ms; a pair that starts while the latch holds is part of the chord.
 - **Where:** src/input.ts, `chordLatch` beside `menuPairs`.
+
+## 22. The Control Center's weather card shows the hours in 24-hour time beside a 12-hour clock
+- **What:** the weather card's hourly strip prints Open-Meteo's raw ISO hour, `time.slice(11, 16)` ("04:00"), in
+  `src/components/ControlCenterWidgets.tsx` (`WeatherPreview`), ignoring Settings' clock format, which the big weather
+  page (`WeatherWidget.tsx`) does follow.
+- **Fix (Core 2.4.0):** format the hour with the clock setting (`settings.aster.timeFormat`): "4 AM" for a 12-hour
+  clock (minutes only when they aren't :00), "04:00" for 24-hour, the locale's own for System. Read in UTC, since
+  Open-Meteo already writes the place's own wall clock.
+- **Where:** src/eternal/controlCenter/cc24.ts (`weatherHour`), one call in `WeatherPreview`.

@@ -17,6 +17,7 @@ import { openControlPage } from "../control/open";
 import { usePressHold } from "../hold";
 import { openMedia } from "./media";
 import { openDiscordTab } from "../../discord"; // Core 2.3.0
+import { FreePipCorner } from "./pipFree"; // Core 2.4.0
 
 type Leave = (action?: () => void, restore?: boolean, showMain?: boolean) => void;
 type AnyWidget = WidgetId | string;
@@ -74,8 +75,10 @@ export function openWidgetFullPage(id: AnyWidget, leave: Leave): boolean {
  * The extended view: the card grows out of `from` (the focused card's box) to its own place in the middle of the Control
  * Center, and goes back into it when `closing` turns true; `onClosed` then takes it away.
  */
-export function ExtendedWidget({ title, from, closing, reduced, onClosed, children }: {
+export function ExtendedWidget({ title, from, closing, reduced, onClosed, children, id }: {
   title: string; from: DOMRect | null; closing: boolean; reduced: boolean; onClosed: () => void; children: ReactNode;
+  /** 2.4.0: which widget; any but the Player's sends picture in picture to the free corner while open (pipFree.tsx). */
+  id?: string;
 }) {
   const card = useRef<HTMLElement>(null);
   const scrim = useRef<HTMLDivElement>(null);
@@ -122,5 +125,6 @@ export function ExtendedWidget({ title, from, closing, reduced, onClosed, childr
     <section ref={card} className="core-cc-extended-card" inert={closing}>
       {children}
     </section>
+    {id && id !== "music" && !closing && <FreePipCorner panel={card} />}
   </div>;
 }

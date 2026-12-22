@@ -800,3 +800,10 @@ Added in 2.3.0 (pages and their controls, build/2.3-pages), each marked `Core 2.
 - `src/components/NewsReader.tsx`: in Core X opens `NewsOptions`, L2/R2 go to the article's top and end.
 - `src/views/Setup.tsx`: in Core a `SkipButton` on screen replaces the Skip hint (Y still skips).
 - `src-tauri/src/eternal/warp.rs` (Core's own) calls `app_close::grace`; no Aster Rust file changed.
+
+Added in 2.4.0 (the Control Center's widgets, build/2.4-cc), each marked `Core 2.4.0`:
+
+- `src/components/QuickMenu.tsx`: no hint line on the widget grid in Core (`coreGrid`, `useCoreMarks`; Aster mode and a
+  widget's own page keep it); the game slot's title is `<SlotTitle>` (Quick Resume / Recently played / Now Playing, by the
+  page shown); `ExtendedWidget` gets the widget's `id` (picture in picture waits in the free corner). Two imports.
+- `src/components/ControlCenterWidgets.tsx`: the weather card's hours through `weatherHour` (the clock's format). One import.
