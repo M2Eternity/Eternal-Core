@@ -46,13 +46,9 @@ export function placeUnderClock(doc: Document = document) {
   // 2.2.0 (T21Activities): at least 30 rem (480 px at 1080p), its right edge on the clock's.
   const width = Math.min(view.innerWidth - 16, Math.max(clock?.width ?? 0, 30 * rem));
   const left = Math.max(8, right - width);
-  // 2.2.0: the download bar under the time (ClockProgress.tsx), and its line of words while Activities is open, sit
-  // between the clock and anything that drops from it.
-  const under = [...doc.querySelectorAll<HTMLElement>(".core-clock-progress, .core-clock-progress-label")]
-    .map((node) => node.getBoundingClientRect())
-    .filter((rect) => rect.height > 0 && (!clock || rect.right <= clock.right + 2 * rem && rect.top >= clock.top))
-    .reduce((bottom, rect) => Math.max(bottom, rect.bottom), clock?.bottom ?? 0);
-  const top = clock ? under + .75 * rem : 7 * rem;
+  // 2.3.0 (T22Activities): one top, 20 px under the clock, whether or not a download's bar runs under it (the bar sits in
+  // that gap; with Activities open it moves inside the drop), so nothing jumps.
+  const top = clock ? clock.bottom + 1.25 * rem : 7 * rem;
   const center = clock ? clock.left + clock.width / 2 : left + width / 2;
   const bottom = hints ? view.innerHeight - hints.top + 1 * rem : 6.25 * rem;
   root.style.setProperty("--core-drop-left", `${left}px`);
@@ -100,7 +96,8 @@ export function NoticeDrop() {
   const shown = !!showing && !suppressed;
   const [doc, setDoc] = useState<Document>(document);
   useLayoutEffect(() => { const owner = card.current?.ownerDocument; if (owner && owner !== doc) setDoc(owner); });
-  // Centred on the time and date and kept on screen; measured again whenever the card or the window changes size.
+  // 2.3.0 (T22Activities): its right edge on the clock's, like the drop (no longer centred); kept on screen; measured again
+  // whenever the card or the window changes size.
   useLayoutEffect(() => {
     if (!shown) return;
     const view = doc.defaultView ?? window;
@@ -108,9 +105,9 @@ export function NoticeDrop() {
       placeUnderClock(doc);
       const node = card.current;
       if (!node) return;
-      const center = parseFloat(doc.documentElement.style.getPropertyValue("--core-drop-center")) || view.innerWidth - 200;
+      const right = view.innerWidth - (parseFloat(doc.documentElement.style.getPropertyValue("--core-drop-right")) || 72);
       const width = node.getBoundingClientRect().width;
-      node.style.left = `${Math.max(8, Math.min(center - width / 2, view.innerWidth - 8 - width))}px`;
+      node.style.left = `${Math.max(8, Math.min(right - width, view.innerWidth - 8 - width))}px`;
     };
     place();
     const watch = new ResizeObserver(place);

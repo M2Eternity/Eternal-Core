@@ -716,3 +716,18 @@ Added in 2.2.0 (Jarvis at home, and a warning before a restart with a suspended 
   suspended and tells Rust the shutdown is Core's own; `coreWarned` skips the question when it was already asked.
 - `src/components/ShellPowerConfirmation.tsx` (new hotspot): `usePowerWarning(action)` gives the dialog Core's words
   (the suspended game named, "Restart anyway" / "Go back") while a game is suspended, and passes `coreWarned` on.
+Added in 2.3.0 (the control rules, the shared map, shortcuts and Activities, build/2.3-controls), each marked `Core 2.3.0`:
+
+- `src/input.ts`: hold View → Settings is gone (`setCoreViewHold` replaced by `setCoreViewAlone`: View alone is L3 on a pad
+  with no stick click); `setCoreChord`, the View chord reader in the pad loop (a button that joins a held View, or a back
+  button read from SDL's paddles, never reaches a screen; `menuPairs` carry `with`, `chordHeld` keeps the buttons away until
+  they're let go); `useRightStickFlick` and `useRightStickScroll` beside `useRightStick` (`coreStick` in `pollFrame`);
+  `SDL_BUTTONS` has the four paddles at 19 to 22. Keep these when upstream changes the pad loop.
+- `src/components/SectionNavigation.tsx`: in Core, View no longer closes Orbit and its hint says B (two lines).
+- `src/views/Settings.tsx`: the categories step on `coreSettingsCategoryStep` (L1/R1 in Core, L2/R2 in Aster mode) and
+  `useCoreSettingsScroll` (the right stick scrolls the rows), from src/eternal/controls/settingsControls.ts.
+- `src/components/LaunchScene.tsx`: `HIDE_HOLD_MS` is 1000 (the map's hold with a ring); `src-tauri/src/launch_curtain/hold.rs`
+  `HOLD` matches, with its test's press shortened to fit.
+- `src-tauri/src/guide_gesture.rs`: Home's hold is 600 ms (was 650).
+- `src-tauri/src/guide.rs`: one call to `crate::eternal::shortcuts::pad` after picture in picture's, while a game is in front.
+- `src/App.tsx`: comments only (CoreControls no longer opens Settings on hold View).

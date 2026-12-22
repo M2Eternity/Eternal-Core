@@ -75,8 +75,9 @@ function answer(words: string) {
   });
 }
 
-/** Starts listening; letting go of Y asks. */
-export function startTalking() {
+/** Starts listening; letting go of Y asks. 2.3.0: `held` says when the press is over for a press Core reads elsewhere
+ *  (View + Y, the Wii Remote's 2, a shortcut over a game); by default Y on the pad. */
+export function startTalking(held: () => boolean = () => coreHeldMs("y") > 0) {
   if (useVoice.getState().listening) return;
   window.clearTimeout(hideTimer);
   useTalk.setState({ phase: "listening", words: "", answer: "", game: undefined });
@@ -86,7 +87,7 @@ export function startTalking() {
   });
   window.clearInterval(releaseWatch);
   releaseWatch = window.setInterval(() => {
-    if (coreHeldMs("y") > 0) return;
+    if (held()) return;
     window.clearInterval(releaseWatch);
     if (!useVoice.getState().listening) return;
     stopListening();
