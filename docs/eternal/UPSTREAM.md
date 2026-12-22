@@ -731,3 +731,17 @@ Added in 2.3.0 (the control rules, the shared map, shortcuts and Activities, bui
 - `src-tauri/src/guide_gesture.rs`: Home's hold is 600 ms (was 650).
 - `src-tauri/src/guide.rs`: one call to `crate::eternal::shortcuts::pad` after picture in picture's, while a game is in front.
 - `src/App.tsx`: comments only (CoreControls no longer opens Settings on hold View).
+Added in 2.3.0 (pages and their controls, build/2.3-pages), each marked `Core 2.3.0`:
+
+- `src/views/Apps.tsx`: `Apps` returns Core's `CoreApps` in Core's look; Aster's page is kept as `AsterApps`.
+- `src/views/StreamingTab.tsx`: Start on a title opens `TitleOptions` (downloads first); X on an item opens an Options
+  sheet (`itemSheet`, `itemRows`); `folderPicker` gains a `"core"` mode; `directRequest(stream, shown)`.
+- `src/views/Browse.tsx`, `src/components/Search.tsx`, `src/views/Tonight.tsx`: in Core X opens a game's options and Start
+  does what X did (Aster mode unchanged).
+- `src/components/TabManager.tsx`, `src/components/CinemaSectionManager.tsx`: in Core, tap A toggles, hold A moves
+  (`holdToMove`), X opens `EditorSheet`.
+- `src/components/NowPlayingStage.tsx`: in Core L1/R1 change track and X opens `StageOptions` (layout, cover, effect, clock).
+- `src/views/DiscordTab.tsx`: in Core X opens the focused friend's or message's menu (was Start); "Enlarge image" is a row there.
+- `src/components/NewsReader.tsx`: in Core X opens `NewsOptions`, L2/R2 go to the article's top and end.
+- `src/views/Setup.tsx`: in Core a `SkipButton` on screen replaces the Skip hint (Y still skips).
+- `src-tauri/src/eternal/warp.rs` (Core's own) calls `app_close::grace`; no Aster Rust file changed.
