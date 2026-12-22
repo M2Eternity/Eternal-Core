@@ -6,11 +6,20 @@
 // Core 2.3.0 (2.2.0 tour, "every button works or goes"): Explore and the moods open YouTube Music's own pages (New
 // releases, Charts, Moods and genres, one mood's page) inside the tab instead of searching for their names; the moods
 // are YouTube Music's real ones; the Voice button, which never listened, is gone (X is options, as everywhere).
+// Core 2.4.0 (2.3.0 tour, board T23MusicPlayer "the ring is the bar"): the focus ring sits on the round bar itself, the
+// field inside draws no square box; Y opens the keyboard (this screen's own search), X on a recent search has Remove
+// first in its sheet (Start no longer removes); every part of the page is a row (focus/rows.ts); albums, artists and
+// playlists open their pages.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AsterSearchField } from "../../components/AsterSearchField";
 import { InlineKeyboard } from "../../components/InlineKeyboard";
 import { t } from "../../i18n";
 import { Layer, useInput } from "../../input";
+import { useMeanings } from "../controls/useMeanings";
+import { SHEET_ICONS } from "../ui/OptionsSheet";
+import { fromEntry, hasPage } from "./itemsFrom";
+import { openMusicPage } from "./nav";
+import { useScreenSheetRows } from "./screenOptions";
 import { useServiceLinks } from "../../serviceLinks";
 import { useStore } from "../../store";
 import { youtubeMusicBrowse } from "../../youtubeMusic";
@@ -19,7 +28,7 @@ import { FeedShelf } from "./Home";
 import { ArrowUpLeftIcon, CategoryIcon, ChartIcon, ClockIcon, DiscIcon, PodcastIcon, SearchIcon, SmileIcon } from "./icons";
 import { searchPodcasts } from "./podcastPlayer";
 import { forgetSearch, forgetSearchPick, rememberSearch, rememberSearchPick, useMusicMemory, type MusicRef, type PodcastShow } from "./state";
-import { calmLine, Empty, Section, SongRow, Tile, useFocusProps, useMusicFocus } from "./ui";
+import { calmLine, Empty, Row, Section, SongRow, Tile, useFocusProps, useMusicFocus } from "./ui";
 import { moodsOf, youTubeExplore, type ExploreId, type YtmExplorePage, type YtmMood } from "./ytm";
 
 /** A page of YouTube Music's Explore open inside the Search tab (a mood's page names its `params`). */
@@ -88,11 +97,15 @@ export function MusicSearch({ active, openShow, exit, podcasts }: { active: bool
   // Answers in: focus moves onto them (CoreMusic picks the first result).
   useEffect(() => { if (results && !results.loading) focus(""); }, [results?.loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Y: this screen's own search, the keyboard (hold Y stays Jarvis).
+  useMeanings("screen", { search: () => { setKeyboard(true); } }, Layer.view + 2, active && !keyboard);
+  // X on a recent search: Remove first (the rest of the sheet is the item's own).
+  const removable = focused.startsWith("recent:") ? () => { forgetSearch(focused.slice(7)); focus(""); }
+    : focused.startsWith("pick:") ? () => { forgetSearchPick(focused.slice(5)); focus(""); } : null;
+  useScreenSheetRows("search", removable ? [{ id: "forget", label: t("Remove from recent searches"), icon: SHEET_ICONS.trash, danger: true, run: removable }] : [], active);
+
   useInput((action, repeat) => {
     if (repeat) return action === "b" ? "silent" : false;
-    if (action === "y") { setKeyboard(true); return; } // meaning: search (this screen's own search first)
-    if (action === "menu" && focused.startsWith("recent:")) { forgetSearch(focused.slice(7)); focus(""); return; }
-    if (action === "menu" && focused.startsWith("pick:")) { forgetSearchPick(focused.slice(5)); focus(""); return; }
     if (action === "b") {
       if (results) { request.current++; setResults(null); setDraft(""); focus(""); return; }
       if (pages.length) { setPages((before) => before.slice(0, -1)); focus(""); return; }
@@ -103,7 +116,12 @@ export function MusicSearch({ active, openShow, exit, podcasts }: { active: bool
   }, Layer.view + 2, active && !keyboard);
 
   /** Plays a result and keeps it for Recent searches. */
-  const open = (entry: MusicEntry, list?: MusicEntry[]) => { rememberSearchPick(refOf(entry)); void playEntry(entry, list); };
+  const open = (entry: MusicEntry, list?: MusicEntry[]) => {
+    rememberSearchPick(refOf(entry));
+    const item = fromEntry(entry);
+    if (hasPage(item)) { openMusicPage(item); return; }
+    void playEntry(entry, list);
+  };
 
   const groups = results && [
     { id: "pc", title: "On this PC", entries: results.local },
@@ -113,23 +131,24 @@ export function MusicSearch({ active, openShow, exit, podcasts }: { active: bool
   ].filter((group) => group.entries.length);
 
   return <div className="cm-search">
-    <div className="cm-input" role="search">
+    <Row id="search:bar" className={`cm-input${focused === "search:field" ? " is-focused" : ""}`}><div className="cm-input-in" role="search">
       <span className="cm-input-icon"><SearchIcon size={30} /></span>
       <AsterSearchField ref={field} focused={focused === "search:field"} data-cm="search:field" tabIndex={-1}
         aria-label={t("Search music")} placeholder={t("Songs, albums, artists, podcasts")} value={draft}
         onChange={(event) => setDraft(event.target.value)} onClick={() => setKeyboard(true)} submit={() => run(draft)} submitLabel={t("Search")} />
-    </div>
+      <span className="cm-input-key" aria-hidden="true"><span className="cm-key">Y</span></span>
+    </div></Row>
 
     {!results && at && <ExplorePage key={`${at.browseId}:${at.params ?? ""}`} at={at} open={explore} />}
 
     {!results && !at && <>
-      {picks.length > 0 && <Section title={t("Recent searches")} note={t("Menu removes one")}>
+      {picks.length > 0 && <Section id="search:picks" title={t("Recent searches")} note={t("X removes one")} layout={{ kind: "line" }} className="cm-rail-section">
         <div className="cm-rail cinema-rail">
-          {picks.map((ref: MusicRef) => <Tile key={ref.key} id={`pick:${ref.key}`} title={ref.title} subtitle={ref.subtitle} art={ref.art}
-            round={ref.kind === "artist"} onPress={() => { rememberSearchPick(ref); void playEntry(ref); }} pin={ref} />)}
+          {picks.map((ref: MusicRef) => { const item = fromEntry(ref); return <Tile key={ref.key} id={`pick:${ref.key}`} title={ref.title} subtitle={ref.subtitle} art={ref.art}
+            round={ref.kind === "artist"} item={item} onPress={() => { rememberSearchPick(ref); if (hasPage(item)) openMusicPage(item); else void playEntry(ref); }} pin={ref} />; })}
         </div>
       </Section>}
-      {searches.length > 0 && <Section title={picks.length ? t("Searched lately") : t("Recent searches")} note={picks.length ? undefined : t("Menu removes one")}>
+      {searches.length > 0 && <Section id="search:history" title={picks.length ? t("Searched lately") : t("Recent searches")} note={picks.length ? undefined : t("X removes one")}>
         <div className="cm-history">
           {searches.slice(0, 8).map((query) => <History key={query} id={`recent:${query}`} onPress={() => run(query)}>{query}</History>)}
         </div>
@@ -144,13 +163,13 @@ export function MusicSearch({ active, openShow, exit, podcasts }: { active: bool
           <Explore id="explore:podcasts" icon={<PodcastIcon size={30} />} label={t("Podcasts")} onPress={podcasts} />
         </div>
       </Section>
-      {moods.length > 0 && <Section title={t("Moods and genres")} note={t("A opens the mood's playlists")}>
+      {moods.length > 0 && <Section id="search:moods" layout={{ kind: "line" }} title={t("Moods and genres")} note={t("A opens the mood's playlists")}>
         <div className="cm-cats cinema-rail">
           {moods.map((mood) => <MoodTile key={mood.params} id={`cat:${mood.params}`} mood={mood}
             onPress={() => explore({ browseId: "FEmusic_moods_and_genres_category", params: mood.params, title: mood.title })} />)}
         </div>
       </Section>}
-      {soundtracks.length > 0 && <Section title={t("From your games")} note={t("Soundtracks of games in your library")}>
+      {soundtracks.length > 0 && <Section id="search:games" layout={{ kind: "line" }} title={t("From your games")} note={t("Soundtracks of games in your library")}>
         <div className="cm-rail cinema-rail">
           {soundtracks.map((game) => <Tile key={game.id} id={`ost:${game.id}`} title={game.name} subtitle={t("Soundtrack")}
             art={game.art.squareCover?.[0] ?? game.art.cover[0] ?? game.art.icon[0]} onPress={() => run(`${game.name} soundtrack`, `${game.name} soundtrack`, true)} />)}
@@ -161,18 +180,18 @@ export function MusicSearch({ active, openShow, exit, podcasts }: { active: bool
     {results && <div className="cm-results" aria-live="polite">
       <p className="cm-lede">{results.loading ? t("Looking…") : t("Results for “{query}”", { query: results.query })}</p>
       {groups?.map((group) => group.id === "song" || group.id === "pc"
-        ? <Section key={group.id} title={t(group.title)}><div className="cm-list">
+        ? <Section key={group.id} id={`search:r:${group.id}`} layout={{ kind: "cols", n: 1 }} title={t(group.title)}><div className="cm-list">
             {group.entries.slice(0, group.id === "pc" ? 10 : 8).map((entry) => entry.kind === "song"
               ? <SongRow key={entry.key} id={`r:${entry.key}`} title={entry.title} subtitle={entry.subtitle} art={entry.art} source={group.id === "pc" ? "pc" : undefined}
-                  duration={entry.duration} onPress={() => open(entry, group.entries)} pin={refOf(entry)} />
+                  duration={entry.duration} onPress={() => open(entry, group.entries)} pin={refOf(entry)} item={fromEntry(entry)} />
               : <SongRow key={entry.key} id={`r:${entry.key}`} title={entry.title} subtitle={entry.subtitle} art={entry.art} source="pc"
-                  onPress={() => open(entry)} pin={refOf(entry)} />)}
+                  onPress={() => open(entry)} pin={refOf(entry)} item={fromEntry(entry)} />)}
           </div></Section>
-        : <Section key={group.id} title={t(group.title)}><div className="cm-rail cinema-rail">
+        : <Section key={group.id} id={`search:r:${group.id}`} layout={{ kind: "line" }} title={t(group.title)}><div className="cm-rail cinema-rail">
             {group.entries.slice(0, 12).map((entry) => <Tile key={entry.key} id={`r:${entry.key}`} title={entry.title} subtitle={entry.subtitle}
-              art={entry.art} round={entry.kind === "artist"} onPress={() => open(entry)} pin={refOf(entry)} />)}
+              art={entry.art} round={entry.kind === "artist"} onPress={() => open(entry)} pin={refOf(entry)} item={fromEntry(entry)} />)}
           </div></Section>)}
-      {results.podcasts.length > 0 && <Section title={t("Podcasts")}><div className="cm-rail cinema-rail">
+      {results.podcasts.length > 0 && <Section id="search:r:podcasts" layout={{ kind: "line" }} title={t("Podcasts")}><div className="cm-rail cinema-rail">
         {results.podcasts.map((show) => <Tile key={show.feed} id={`pod:${show.feed}`} title={show.title} subtitle={show.author ?? undefined}
           art={show.art} onPress={() => openShow(show)} />)}
       </div></Section>}
