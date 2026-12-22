@@ -61,12 +61,17 @@ pub(crate) fn big() -> bool { BIG.load(Ordering::Acquire) && is_open() }
 const SOUTH: u32 = 0;
 const EAST: u32 = 1;
 const WEST: u32 = 2;
+const LEFT_SHOULDER: u32 = 9;
+const RIGHT_SHOULDER: u32 = 10;
 const UP: u32 = 11;
 const DOWN: u32 = 12;
 const LEFT: u32 = 13;
 const RIGHT: u32 = 14;
-/// Holding B this long closes the video instead of shrinking it.
-const HOLD_B: std::time::Duration = std::time::Duration::from_millis(700);
+/// Holding B this long closes the video instead of shrinking it (2.3.0: the control rules' one-second hold with a ring,
+/// src/eternal/controls/map.ts CONFIRM_MS).
+const HOLD_B: std::time::Duration = std::time::Duration::from_millis(1000);
+/// Let go of B before this and it's a press (back to the corner); between this and HOLD_B nothing happens (map.ts TAP_LIMIT_MS).
+const TAP_B: std::time::Duration = std::time::Duration::from_millis(420);
 /// A held D-pad repeats after this, then every `REPEAT_EVERY`.
 const REPEAT_AFTER: std::time::Duration = std::time::Duration::from_millis(450);
 const REPEAT_EVERY: std::time::Duration = std::time::Duration::from_millis(160);
@@ -77,7 +82,7 @@ static BIG_PAD: std::sync::LazyLock<std::sync::Mutex<BigPad>> = std::sync::LazyL
 
 /// Every tick of the controller loop: View and Menu held together on any pad, and (read only while the big view is up)
 /// every pad's buttons as SDL bits. While the window is up and a game is in front, the chord asks Core's page to grow
-/// or shrink the video; while the big view is up over a game, A, B, X and the D-pad drive it (Core's page hears the
+/// or shrink the video; while the big view is up over a game, A, B, X, the D-pad and LB/RB drive it (Core's page hears the
 /// pad itself when Core is in front).
 pub(crate) fn pad(app: &AppHandle, chord: bool, buttons: impl FnOnce() -> u32) {
     if CHORD.swap(chord, Ordering::AcqRel) != chord && chord {
@@ -101,15 +106,18 @@ pub(crate) fn pad(app: &AppHandle, chord: bool, buttons: impl FnOnce() -> u32) {
     let now = std::time::Instant::now();
     if edge(SOUTH) { send("a"); }
     if edge(WEST) { send("x"); }
-    // B: a press shrinks the video back to its corner, a hold closes it.
+    // B: a press shrinks the video back to its corner, a hold of a second closes it; Core's page draws the ring from
+    // "b-down" (2.3.0) and takes it away on "b", "b-cancel" or "hold-b".
     if pressed(EAST) {
+        if state.b_since.is_none() { send("b-down"); }
         let since = *state.b_since.get_or_insert(now);
         if !state.b_held && now.duration_since(since) >= HOLD_B { state.b_held = true; send("hold-b"); }
-    } else if let Some(_since) = state.b_since.take() {
-        if !std::mem::take(&mut state.b_held) { send("b"); }
+    } else if let Some(since) = state.b_since.take() {
+        if !std::mem::take(&mut state.b_held) { send(if now.duration_since(since) <= TAP_B { "b" } else { "b-cancel" }); }
     }
-    // The D-pad: seek and volume, repeating while held.
-    let pad_bits = [(UP, "up"), (DOWN, "down"), (LEFT, "left"), (RIGHT, "right")];
+    // The D-pad moves along the row (left, right) and sets the volume (up, down); LB and RB skip 10 s (2.3.0). All repeat
+    // while held.
+    let pad_bits = [(UP, "up"), (DOWN, "down"), (LEFT, "left"), (RIGHT, "right"), (LEFT_SHOULDER, "lb"), (RIGHT_SHOULDER, "rb")];
     let mut any = false;
     for (bit, name) in pad_bits {
         if edge(bit) { send(name); state.repeat_at = Some(now + REPEAT_AFTER); }

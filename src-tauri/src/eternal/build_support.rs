@@ -69,6 +69,7 @@ tauri_build::try_build(
                 "ha_ask", "ha_assistants", "power_guard_allow",
                 "shortcuts_in_games", "shortcut_mute",
                 "steam_app_types",
+                "ha_speak",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

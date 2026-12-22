@@ -761,3 +761,8 @@ Added in 2.3.0 (Music, build/2.3-music), each marked `Core 2.3.0`:
   the account plays on another device (`Audio::take_elsewhere`), and gives a song playing in the page 9 s instead of
   2.8 s before calling it stalled; `load_order` doesn't skip on `ytm_native::ELSEWHERE`, it shows the same line.
 - `src/youtubeMusic.ts`: `youtubeMusicOpen` takes `start`.
+Added in 2.3.0 (Jarvis, picture in picture and Warp music, build/2.3-media), each marked `Core 2.3.0`:
+
+- `src/views/MpvPlayback.tsx` (new hotspot): `seeThrough` is `streamSeeThrough(started, videoOut, pipHeld)` with
+  `usePipHoldsStream` from src/eternal/streams/pipHome.ts (one import, two lines): while picture in picture holds
+  Streaming's player behind Home, the page isn't see-through, so Home shows whole.

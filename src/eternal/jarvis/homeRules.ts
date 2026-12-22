@@ -109,27 +109,68 @@ export function securityLine(last: string | null, random = Math.random): string 
 
 // ——— Home, or the TV's own answer ———
 
-export type Answer = { text: string; from: "home" | "tv" | "guard" };
+/**
+ * Why Core answered on its own (Core 2.3.0: said plainly, never silently): off = home isn't set up; slow = no answer
+ * in time; error = home's assistant said it failed; down = home couldn't be reached; empty = home said nothing.
+ */
+export type Fallback = "off" | "slow" | "error" | "down" | "empty";
+export type Answer = { text: string; from: "home" | "tv" | "guard"; why?: Fallback };
+/** What asking home gives back: the answer, or why there isn't one (a plain null counts as "empty"). */
+export type HomeReply = string | null | { fail: Exclude<Fallback, "off" | "slow"> };
+
+/** How long home gets before Core answers on its own (2.3.0: an AI agent at home often needs more than 8 s). */
+export const HOME_WAIT_MS = 30_000;
+/** After this long the thinking line changes, so a long wait doesn't look stuck. */
+export const STILL_THINKING_MS = 8_000;
 
 /**
  * Asks home, with a time limit. Whatever goes wrong (not set up, no answer in time, an error, an empty reply), the
- * TV's own reply stands in, without a word about it: the player sees an answer either way.
+ * TV's own reply stands in, and `why` says what went wrong so the panel can say the answer is Core's own.
  */
 export async function askWithFallback(
-  ask: (() => Promise<string | null>) | null,
+  ask: (() => Promise<HomeReply>) | null,
   local: () => string,
   timeoutMs: number,
 ): Promise<Answer> {
-  if (!ask) return { text: local(), from: "tv" };
+  if (!ask) return { text: local(), from: "tv", why: "off" };
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((done) => { timer = setTimeout(() => done(null), timeoutMs); });
+  const late = new Promise<"late">((done) => { timer = setTimeout(() => done("late"), timeoutMs); });
   try {
-    const text = await Promise.race([ask().catch(() => null), late]);
-    const clean = typeof text === "string" ? text.trim() : "";
-    return clean ? { text: clean, from: "home" } : { text: local(), from: "tv" };
+    const reply = await Promise.race([ask().catch((): HomeReply => ({ fail: "down" })), late]);
+    if (reply === "late") return { text: local(), from: "tv", why: "slow" };
+    if (reply && typeof reply === "object") return { text: local(), from: "tv", why: reply.fail };
+    const clean = typeof reply === "string" ? reply.trim() : "";
+    return clean ? { text: clean, from: "home" } : { text: local(), from: "tv", why: "empty" };
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
+}
+
+/** The second thinking line, once home has taken a while: calm, never the same twice in a row. */
+export const STILL_THINKING_LINES = [
+  "Still thinking, sir. The house is working on it.",
+  "Home is taking its time. Bear with me.",
+  "Still on it, sir.",
+] as const;
+
+/** One plain sentence under an answer that came from Core instead of home, by reason. None when home isn't set up. */
+export const FALLBACK_LINES: Record<Exclude<Fallback, "off">, readonly string[]> = {
+  slow: ["Home didn't answer in 30 seconds, so this is Core's own answer.", "Home took too long. This one is Core's own answer."],
+  error: ["Home's assistant hit an error, so this is Core's own answer.", "Home couldn't answer that. This one is Core's own."],
+  down: ["Home couldn't be reached, so this is Core's own answer.", "No word from home. This one is Core's own answer."],
+  empty: ["Home said nothing back, so this is Core's own answer.", "Home answered with nothing. This one is Core's own."],
+};
+
+/** A line from `lines` that isn't `last`. */
+export function freshLine(lines: readonly string[], last: string | null, random = Math.random): string {
+  const options = lines.length > 1 ? lines.filter((line) => line !== last) : lines;
+  return options[Math.floor(random() * options.length) % options.length];
+}
+
+/** What the panel says about where an answer came from: null for home's own answers, a guard line or no home set up. */
+export function fallbackLine(answer: Answer, last: string | null = null, random = Math.random): string | null {
+  if (answer.from !== "tv" || !answer.why || answer.why === "off") return null;
+  return freshLine(FALLBACK_LINES[answer.why], last, random);
 }
 
 /** The short screen context sent with the words: what's on screen and playing, nothing personal. */

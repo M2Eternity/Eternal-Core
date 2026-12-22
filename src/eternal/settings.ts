@@ -160,6 +160,10 @@ export interface EternalSettings {
   /** Core 2.3.0: Settings › Controllers › Shortcuts. Combination (map.ts's comboKey, "view+x", "view+down@confirm", "r4") →
    *  what it does (a ShortcutId) and whether it works over games. null: Core's seven defaults (src/eternal/controls/shortcuts.ts). */
   shortcuts?: Record<string, { action: string; inGames: boolean }> | null;
+  /** Core 2.3.0: Jarvis says his answers out loud in home's own voice (Home Assistant's text-to-speech, jarvis/voice.ts). */
+  jarvisVoice?: boolean;
+  /** Core 2.3.0: music fades out while Warp launches a game (motion/warpMusic.tsx); Y keeps it for one launch. */
+  warpFadeMusic?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -251,6 +255,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   autoPlayBest: true,
   haJarvis: null,
   shortcuts: null,
+  jarvisVoice: true,
+  warpFadeMusic: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

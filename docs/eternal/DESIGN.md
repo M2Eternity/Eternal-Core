@@ -173,6 +173,14 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      heading); a game in Quick Resume wears a red line on Home's rail as a running game wears green; a suspended game's
      A opens its page (moon, "Suspended · 12 min ago", Resume); Options slides in from the right, beside the text and above
      the trailers, rows in two columns; Orbit's icons sit centred again (no gap after a folded name).
+   - Jarvis, picture in picture and Warp music, 2.3.0 (the 2.2.0 tour, signed off 22 Dec, T22Jarvis/T22PiP): hold Y's panel sits
+     under the bar at the left, Jarvis's own mark speaking with the bubble out of it (never the Core logo), a pill saying
+     "Home is answering" (green dot) or "Answering here" (grey) and, when Core answered instead, the plain reason under the
+     answer; home's answers are spoken in home's own voice (Home Assistant's text-to-speech), never Windows'. The big
+     picture-in-picture view is one row with a real focus (10 s back, Pause, 10 s on, Subtitles, Audio, Next, Corner, Full
+     screen, Close; the focused one in the accent with the short white line), its controls fade after 10 s leaving only the
+     picture, and holding B fills a ring on Close. Picture in picture over Home leaves Home whole. In Warp a playing song's
+     card takes the video's place (880 × 300 smoked glass, cover left), fading out as the game starts unless Y keeps it.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

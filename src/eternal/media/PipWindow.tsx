@@ -21,7 +21,13 @@
 // - Sleep (T21Sleep): "sleep" fades the picture to black and the sound away, then pauses; "wake" lifts the black and
 //   leaves it paused.
 // - The Next card can say the next episode couldn't start.
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+//
+// 2.3.0 (T22PiP, the 2.2.0 tour: "85% view controls aren't accessible on controller, overlay should fade and just show
+// content after 10 seconds"): the big view's controls are one row Core's page moves the focus along (pipPlayer.ts sends
+// "focus" with the buttons that can be pressed): 10 s back, Pause, 10 s on, Subtitles, Audio, Next, Corner, Full screen,
+// Close, the focused one in the accent with the short white line. After 10 s without a press they fade and only the
+// picture is left ("idle"); holding B fills a ring on Close ("ring").
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { t } from "../../i18n";
 import { playbackLanguageName } from "../../cinemaPlayback";
 import type { PipSource } from "./pipPlayer";
@@ -55,7 +61,7 @@ const CORNER_WORDS: Record<string, string> = { "top-left": "Top left", "top-righ
 
 type NextCard = { show: boolean; title: string; code: string; left: number; starting: boolean; failed?: boolean };
 type Command = { cmd: string; by?: number; level?: number; on?: boolean; accent?: string; button?: string; corner?: string; source?: PipSource;
-  ms?: number } & Partial<NextCard>;
+  ms?: number; enabled?: string[] } & Partial<NextCard>;
 
 const nameOf = (lang: string) => { try { return playbackLanguageName(lang); } catch { return lang; } };
 const sameLanguage = (a: string, b: string) => a.toLowerCase() === b.toLowerCase() || nameOf(a).toLowerCase() === nameOf(b).toLowerCase();
@@ -69,6 +75,16 @@ function htmlTrackList(player: HTMLVideoElement): PipTrack[] {
   const audio: PipTrack[] = list ? Array.from(list).map((track, index) => ({ id: index, type: "audio", lang: track.language || undefined,
     title: track.label || undefined, selected: track.enabled })) : [];
   return [...subs, ...audio];
+}
+
+/** 2.3.0: one button of the big view's row: the focus in the accent with the short white line; greyed out when it can't
+ *  be pressed now (before the first "focus" every button counts). */
+function RowControl({ id, label, focus, lit, big, small, children }: {
+  id: string; label: string; focus: { button: string; enabled: string[] }; lit: string | null; big?: boolean; small?: boolean; children: ReactNode;
+}) {
+  const off = focus.enabled.length > 0 && !focus.enabled.includes(id);
+  const cls = `core-pip-big-btn${big ? " is-play" : ""}${small ? " is-small" : ""}${focus.button === id ? " is-focus" : ""}${lit === id ? " is-lit" : ""}${off ? " is-off" : ""}`;
+  return <span className={cls} aria-label={label} aria-disabled={off || undefined} aria-current={focus.button === id || undefined}>{children}</span>;
 }
 
 export function PipWindow() {
@@ -86,6 +102,12 @@ export function PipWindow() {
   const timers = useRef<{ lit?: number; corner?: number }>({});
   /** 2.2.0: the sleep's black over the picture (sleep.tsx), and its fade time. */
   const [dark, setDark] = useState<{ on: boolean; ms: number }>({ on: false, ms: 0 });
+  /** 2.3.0: the row's focus and what can be pressed, the fade, the hold-B ring and a moment of the volume. */
+  const [focus, setFocus] = useState<{ button: string; enabled: string[] }>({ button: "play", enabled: [] });
+  const [idle, setIdle] = useState(false);
+  const [ring, setRing] = useState<{ on: boolean; ms: number }>({ on: false, ms: 1000 });
+  const [volumeShown, setVolumeShown] = useState(false);
+  const volumeTimer = useRef(0);
 
   // Ask Core for the video once listening.
   useEffect(() => {
@@ -241,7 +263,8 @@ export function PipWindow() {
   const read = async (): Promise<{ position: number; duration: number; playing: boolean; ended: boolean; volume: number; url?: string;
     tracks?: { subtitles?: string | null; audio?: string }; wish?: ReturnType<typeof wishOf> }> => {
     const tracks = await tracksNow().catch((): PipTrack[] => []);
-    const extra = { url: source?.url, tracks: trackState(tracks, nameOf), wish: wishOf(tracks) };
+    const extra = { url: source?.url, tracks: trackState(tracks, nameOf), wish: wishOf(tracks),
+      audioCount: tracks.filter((track) => track.type === "audio").length };
     const player = video.current;
     if (player) return { position: player.currentTime, duration: player.duration || 0, playing: !player.paused, ended: player.ended,
       volume: Math.round(player.volume * 100), ...extra };
@@ -286,9 +309,21 @@ export function PipWindow() {
           if (player) { player.volume = level / 100; player.muted = false; }
           else if (api) await api.setProperty("volume", level).catch(() => {});
           setStatus((now) => ({ ...now, volume: level }));
+          // 2.3.0: the big view shows the level for a moment.
+          window.clearTimeout(volumeTimer.current);
+          setVolumeShown(true);
+          volumeTimer.current = window.setTimeout(() => setVolumeShown(false), 1400);
         } else if (payload.cmd === "big") {
           setBig(!!payload.on);
           if (payload.accent) setAccent(payload.accent);
+          setIdle(false);
+          setRing({ on: false, ms: 1000 });
+        } else if (payload.cmd === "focus" && payload.button) {
+          setFocus({ button: payload.button, enabled: payload.enabled ?? [] });
+        } else if (payload.cmd === "idle") {
+          setIdle(!!payload.on);
+        } else if (payload.cmd === "ring") {
+          setRing({ on: !!payload.on, ms: Math.max(200, Math.min(3000, payload.ms ?? 1000)) });
         } else if (payload.cmd === "flash" && payload.button) {
           window.clearTimeout(timers.current.lit);
           setLit(payload.button);
@@ -376,41 +411,56 @@ export function PipWindow() {
       {(source.subtitles ?? []).map((sub, index) => <track key={sub.url} kind="subtitles" src={sub.url} srcLang={sub.lang} label={sub.title || sub.lang}
         default={!!source.wish?.sub && index === (source.subtitles ?? []).findIndex((item) => item.lang === source.wish?.sub?.lang)} />)}
     </video>}
-    {big && <div className="core-pip-big" role="group" aria-label={t("Video controls")}>
-      <div className="core-pip-big-hint">{t("View + Menu or B: back to its corner")}</div>
+    {big && <div className={`core-pip-big${idle ? " is-idle" : ""}`} role="group" aria-label={t("Video controls")}>
+      <div className="core-pip-big-hint">{t("◀ ▶ choose · Ⓐ press · LB RB 10 s · ▲ ▼ volume · Ⓑ to its corner · hold Ⓑ close")}</div>
       <div className="core-pip-big-shade" aria-hidden="true" />
       <div className="core-pip-big-seek">
         <span>{clock(status.position)}</span>
         <div className="core-pip-big-bar"><b style={{ width: `${share * 100}%` }} /><i style={{ left: `${share * 100}%` }} /></div>
         <span className="is-muted">{clock(status.duration)}</span>
       </div>
+      {volumeShown && <div className="core-pip-big-level" role="status">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /></svg>
+        <span className="core-pip-big-volume"><b style={{ width: `${status.volume}%` }} /></span>
+      </div>}
       <div className="core-pip-big-row">
         <span className="core-pip-big-title">{source.title}</span>
         <span className="core-pip-big-mid">
-          <span className={`core-pip-big-btn${lit === "back" ? " is-lit" : ""}`} aria-label={t("Back 10 seconds")}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" /><text x="12" y="15.2">10</text></svg>
-          </span>
-          <span className={`core-pip-big-play${lit === "play" ? " is-lit" : ""}`} aria-label={status.playing ? t("Pause") : t("Play")}>
+          <RowControl id="back" label={t("10 s back")} focus={focus} lit={lit}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 12a7.4 7.4 0 1 0 2.3-5.4" /><path d="M4.4 3.4v4.2h4.2" /><text x="12.4" y="15">10</text></svg>
+          </RowControl>
+          <RowControl id="play" label={status.playing ? t("Pause") : t("Play")} focus={focus} lit={lit} big>
             {status.playing
-              ? <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
-              : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>}
-          </span>
-          <span className={`core-pip-big-btn${lit === "forward" ? " is-lit" : ""}`} aria-label={t("Forward 10 seconds")}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4.5h-4.5" /><text x="12" y="15.2">10</text></svg>
-          </span>
+              ? <svg viewBox="0 0 24 24" aria-hidden="true" className="is-filled"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+              : <svg viewBox="0 0 24 24" aria-hidden="true" className="is-filled"><path d="M8 5.5v13l10.5-6.5z" /></svg>}
+          </RowControl>
+          <RowControl id="forward" label={t("10 s on")} focus={focus} lit={lit}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 12a7.4 7.4 0 1 1-2.3-5.4" /><path d="M19.6 3.4v4.2h-4.2" /><text x="11.6" y="15">10</text></svg>
+          </RowControl>
         </span>
         <span className="core-pip-big-end">
-          <span className={`core-pip-big-btn is-small${lit === "volume" ? " is-lit" : ""}`} aria-label={t("Volume")}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /></svg>
-          </span>
-          <span className="core-pip-big-volume"><b style={{ width: `${status.volume}%` }} /></span>
-          <span className={`core-pip-big-btn is-small${lit === "corner" ? " is-lit" : ""}`} aria-label={t("Corner")}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M14 8h3v3" /></svg>
+          <RowControl id="subtitles" label={t("Subtitles")} focus={focus} lit={lit} small>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3" /></svg>
+          </RowControl>
+          <RowControl id="audio" label={t("Audio")} focus={focus} lit={lit} small>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" /></svg>
+          </RowControl>
+          <RowControl id="next" label={t("Next episode")} focus={focus} lit={lit} small>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l11-7z" /><path d="M19 5v14" /></svg>
+          </RowControl>
+          <RowControl id="corner" label={t("Corner")} focus={focus} lit={lit} small>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><rect x="12.5" y="7" width="5.5" height="4" rx="1" /></svg>
             {cornerNote && <span className="core-pip-big-note">{t(cornerNote)}</span>}
-          </span>
-          <span className="core-pip-big-btn is-small" aria-label={t("Close")}>
+          </RowControl>
+          <RowControl id="full" label={t("Full screen")} focus={focus} lit={lit} small>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+          </RowControl>
+          <RowControl id="close" label={t("Close")} focus={focus} lit={lit} small>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-          </span>
+            {ring.on && <svg className="core-pip-big-ring" viewBox="0 0 40 40" aria-hidden="true" style={{ "--ring-ms": `${ring.ms}ms` } as CSSProperties}>
+              <circle cx="20" cy="20" r="18" pathLength={100} />
+            </svg>}
+          </RowControl>
         </span>
       </div>
     </div>}
