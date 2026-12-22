@@ -121,7 +121,7 @@ test("the gap between songs is only measured when one runs into the next by itse
 });
 
 /** A stand-in music.youtube.com with YouTube Music's player, queue store and player bar. */
-function page({ playing = null } = {}) {
+function page({ playing = null, silent = false } = {}) {
   const posted = [], navigations = [], fetched = [], assigned = [], timers = [], clicks = [];
   const queue = [];
   const reducer = {
@@ -168,7 +168,8 @@ function page({ playing = null } = {}) {
     // Short waits run (the queue settling, the 40 ms publish); the 4 s and 2.5 s fallbacks are held for the test.
     setTimeout: (run, ms) => { if (ms <= 200) return setTimeout(run, 0); timers.push({ run, ms }); return timers.length; },
     setInterval: () => 1,
-    chrome: { webview: { postMessage: (message) => posted.push(plain(message)) } },
+    // `silent`: the 2.4.0 tour's page, whose messages never reach Core.
+    chrome: silent ? undefined : { webview: { postMessage: (message) => posted.push(plain(message)) } },
     ytcfg: { get: (key) => key === "LOGGED_IN" ? true : undefined },
     Promise, JSON, Number, String, Array, Object, Math, Set, Map, Error, RegExp, Date,
   };
@@ -245,4 +246,84 @@ test("stopped by Core, the page shows nothing and keeps quiet", async () => {
   p.player.state = 1;
   p.fire("onStateChange", 1);
   assert.equal(p.player.state, 2);
+});
+
+test("2.5.0: a start counts under the song's other version, and the page reloads only when nothing new is loaded", () => {
+  const map = pure();
+  const pair = { playlistPanelVideoWrapperRenderer: { primaryRenderer: renderer(A), counterpart: [{ counterpartRenderer: renderer(B) }] } };
+  assert.deepEqual(plain(map.idsOf(pair)), [A, B]);
+  assert.equal(map.twins([renderer(C), pair], A, B), true);
+  assert.equal(map.twins([renderer(A), renderer(B)], A, B), false);
+  const base = { code: 1, want: A, from: R, held: false, twin: false, changed: false };
+  assert.equal(map.startOf({ ...base, id: A }), "asked");
+  assert.equal(map.startOf({ ...base, id: B, twin: true }), "twin");
+  assert.equal(map.startOf({ ...base, id: B, changed: true }), "changed");
+  assert.equal(map.startOf({ ...base, id: R, changed: true }), null); // still the song from before the press
+  assert.equal(map.startOf({ ...base, id: A, code: 3 }), null); // buffering isn't playing
+  assert.equal(map.startOf({ ...base, id: A, code: 2, held: true }), "asked");
+  // The 4 s reload: never on the song, its other version or a new song; only when nothing new is there.
+  assert.equal(map.reloadDue({ code: 1, id: A, want: A, from: R }), false);
+  assert.equal(map.reloadDue({ code: 1, id: B, want: A, from: R, twin: true }), false);
+  assert.equal(map.reloadDue({ code: 1, id: D, want: A, from: R }), false);
+  assert.equal(map.reloadDue({ code: -1, id: null, want: A, from: R }), true);
+  assert.equal(map.reloadDue({ code: 5, id: D, want: A, from: R }), true);
+  assert.equal(map.reloadDue({ code: 1, id: R, want: A, from: R }), true);
+});
+
+test("2.5.0: the page plays the other version: Core hears a start, and no reload follows", () => {
+  const p = page({ playing: R });
+  p.driver.run("playList", { list: [{ id: A }], index: 0, token: 9 });
+  p.player.video = B;
+  p.queue.push({ playlistPanelVideoWrapperRenderer: { primaryRenderer: renderer(B, { selected: true }), counterpart: [{ counterpartRenderer: renderer(A) }] } });
+  p.fire("onVideoDataChange");
+  p.fire("onStateChange", 1);
+  const started = p.posted.find((message) => message.kind === "started");
+  assert.deepEqual([started.token, started.id, started.asked, started.how], [9, B, A, "twin"]);
+  p.timers.find((timer) => timer.ms === 4000).run();
+  assert.equal(p.assigned.length, 0);
+});
+
+test("2.5.0: a retry leaves a playing song alone", () => {
+  const p = page({ playing: A });
+  p.driver.run("playList", { list: [{ id: A }], index: 0, token: 3, retry: true });
+  assert.equal(p.player.seeked, null);
+  assert.equal(p.posted.find((message) => message.kind === "started")?.token, 3);
+  // A fresh press on the song playing starts it over, as before.
+  p.driver.run("playList", { list: [{ id: A }], index: 0, token: 4 });
+  assert.equal(p.player.seeked, 0);
+});
+
+test("2.5.0: a silent page still answers Core's reads, and counts what it couldn't send", () => {
+  const p = page({ playing: R, silent: true });
+  p.driver.run("playList", { list: [{ id: A, title: "Song a" }, { id: B }], index: 0, token: 12 });
+  let read = plain(p.driver.peek({ ring: true }));
+  assert.deepEqual([read.installed, read.player, read.code, read.id, read.want, read.token], [true, true, 1, R, A, 12]);
+  assert.equal(read.now.videoId, A);
+  assert.equal(read.now.loading, true);
+  assert.ok(read.failedPosts > 0);
+  assert.equal(read.sent, 0);
+  assert.equal(read.postError, "no chrome.webview");
+  assert.ok(read.queue);
+  // The song starts but no event reaches the driver: the read itself finds it.
+  p.player.video = A;
+  p.queue.push(renderer(A, { selected: true }));
+  read = plain(p.driver.peek({ qsig: read.qsig }));
+  assert.deepEqual([read.started.token, read.started.id, read.started.how], [12, A, "asked"]);
+  assert.equal(read.now.loading, false);
+  assert.equal(read.queue === undefined, false); // Up next changed since the last read
+  const again = plain(p.driver.peek({ qsig: read.qsig }));
+  assert.equal(again.queue, undefined);
+  // A ping goes nowhere on a silent page.
+  assert.equal(p.driver.run("ping", { n: 1 }), false);
+  assert.equal(page({ playing: R }).driver.run("ping", { n: 1 }), true);
+});
+
+test("2.5.0: the reload is written down where a read can find it", () => {
+  const p = page({ playing: R, silent: true });
+  p.driver.run("playList", { list: [{ id: A }], index: 0, token: 2 });
+  p.player.state = -1;
+  p.timers.find((timer) => timer.ms === 4000).run();
+  const read = plain(p.driver.peek({ ring: true }));
+  assert.equal(read.reloads, 1);
+  assert.ok(read.ring.some((line) => line.includes(`reloading on the song's own address (asked ${A}, playing ${R})`)));
 });

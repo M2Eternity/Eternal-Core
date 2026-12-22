@@ -2,7 +2,8 @@
 // each list, then YouTube Music's own player in Core's page, silently: a song, playback while the page stays hidden,
 // a Next, the gap as one song runs into the next, an upload, each with its time; then the backup player (amber while
 // it's in use). A red line names the broken step. The steps run in Rust (src-tauri/src/eternal/music_check.rs) and
-// are written to the log too.
+// are written to the log too. 2.5.0: "Page driver installed" and "Page messages reach Core" come first (a red line
+// names the broken half), and the backup player is checked on its own.
 import { create } from "zustand";
 import { t } from "../../i18n";
 import type { PanelRow } from "../../components/PanelList";
@@ -42,7 +43,7 @@ export function useMusicCheckRows(dot: (state: "ok" | "warn" | "bad" | "unknown"
     id: "core-health-music-run", sectionTitle: t("Music"), label: running ? t("Checking Music…") : at ? t("Check Music again") : t("Check Music"),
     detail: running ? t("A song, a Next and an upload in YouTube Music's own player, silently. About a minute.")
       : at ? t("{ok} of {n} steps OK", { ok: steps.filter((step) => step.state === "ok").length, n: steps.length })
-      : t("Signed in, your lists, YouTube Music's own player (a song, a Next, the gap, an upload) and the backup player."),
+      : t("Signed in, the page's driver and messages, your lists, YouTube Music's own player (a song, a Next, the gap, an upload) and the backup player."),
     value: running ? t("Working…") : <PanelRowAction label={t("Run")} />, run: () => void runMusicCheck(),
   }];
   steps.forEach((step, index) => rows.push({
