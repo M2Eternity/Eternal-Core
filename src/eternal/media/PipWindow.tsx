@@ -33,6 +33,7 @@ import { playbackLanguageName } from "../../cinemaPlayback";
 import type { PipSource } from "./pipPlayer";
 import { matchTrack, nextAudio, nextSubtitle, trackState, type PipTrack } from "./pipTracks";
 import { agreed, cropFromDetect, cropFromVideo, mpvCrop, NO_CROP, sameCrop, shapeOf, type Crop } from "./pipShape";
+import { creditsStart } from "../streams/nextUpRules"; // 2.4.0
 import "./media.css";
 
 type Mpv = typeof import("tauri-plugin-libmpv-api");
@@ -260,7 +261,7 @@ export function PipWindow() {
     return { sub: sub ? { lang: sub.lang, title: sub.title } : tracks.some((track) => track.type === "sub") ? null : undefined,
       audio: audio ? { lang: audio.lang, title: audio.title } : undefined };
   };
-  const read = async (): Promise<{ position: number; duration: number; playing: boolean; ended: boolean; volume: number; url?: string;
+  const read = async (): Promise<{ position: number; duration: number; playing: boolean; ended: boolean; volume: number; url?: string; credits?: number;
     tracks?: { subtitles?: string | null; audio?: string }; wish?: ReturnType<typeof wishOf> }> => {
     const tracks = await tracksNow().catch((): PipTrack[] => []);
     const extra = { url: source?.url, tracks: trackState(tracks, nameOf), wish: wishOf(tracks),
@@ -272,8 +273,11 @@ export function PipWindow() {
     if (!api) return { ...status, ended: ended.current, ...extra };
     const text = async (name: string) => { try { return await api.getProperty<string | null>(name, "string"); } catch { return null; } };
     const [position, duration, pause, eof, volume] = await Promise.all([text("time-pos"), text("duration"), text("pause"), text("eof-reached"), text("volume")]);
+    // 2.4.0: the file's marked credits, so the next episode jumps early only there (streams/nextUpRules.ts).
+    const chapters = await api.getProperty<unknown>("chapter-list", "node").catch(() => null);
+    const credits = creditsStart(chapters, Number(duration) || status.duration);
     return { position: Number(position) || status.position, duration: Number(duration) || status.duration, playing: pause !== "yes", ended: eof === "yes",
-      volume: volume == null ? status.volume : Math.round(Number(volume) || 0), ...extra };
+      volume: volume == null ? status.volume : Math.round(Number(volume) || 0), credits, ...extra };
   };
 
   // Every half second, where it got to (a quarter second in the big view, for its seek bar).
@@ -467,8 +471,8 @@ export function PipWindow() {
     {next?.show && <div className="core-pip-next" role="status" aria-live="polite">
       <span className="core-pip-next-label">{t("Next episode")}</span>
       <strong className="core-pip-next-title">{next.code ? <span>{next.code}</span> : null}{next.title}</strong>
-      <span className="core-pip-next-line">{next.failed ? t("Couldn't start the next episode.") : next.starting ? t("Finding a way to watch it…") : t("Playing in {n} s", { n: next.left })}</span>
-      {!next.failed && <span className="core-pip-next-bar" aria-hidden="true"><span style={{ transform: `scaleX(${next.starting ? 1 : (10 - next.left) / 10})` }} /></span>}
+      <span className="core-pip-next-line">{next.failed ? t("Couldn't start the next episode.") : next.starting ? t("Finding a way to watch it…") : next.left > 10 ? t("Plays when this one ends") : t("Playing in {n} s", { n: next.left })}</span>
+      {!next.failed && <span className="core-pip-next-bar" aria-hidden="true"><span style={{ transform: `scaleX(${next.starting ? 1 : Math.max(0, (10 - next.left) / 10)})` }} /></span>}
     </div>}
     <div className="core-pip-dark" aria-hidden="true" style={{ opacity: dark.on ? 1 : 0, transition: `opacity ${dark.on ? dark.ms : 0}ms ease` }} />
   </div>;

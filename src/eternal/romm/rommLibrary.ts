@@ -25,6 +25,7 @@ import { core, refreshCoreSecrets, useCoreSecrets } from "../coreApi";
 import { eternalSettings, useEternal } from "../settings";
 import { catalogIdOf, knownArt, knownExtraArt, requestArt } from "./rommArt";
 import { supplyCoreDetails } from "../game/detailsHook";
+import { setAlternateTitle } from "../game/plainTitle";
 import { carryPickedRommArt, onPickedRommArt, pickedRommArt } from "../game/rommArt";
 
 export type ServerGame = {
@@ -143,6 +144,7 @@ function publish(games: ServerGame[]) {
   // The same object for an unchanged game, so its memoised tile isn't drawn again.
   const tiles = shown.map((game) => {
     const tile = tileOf(game), old = previous.get(tile.id);
+    setAlternateTitle(tile.id, game.fileName); // 2.4.0: clean art tries the English file name too (game/plainTitle.ts)
     return old && JSON.stringify(old) === JSON.stringify(tile) ? old : tile;
   });
   useRommLibrary.setState({ games, tiles, versions });

@@ -318,3 +318,18 @@ How to keep this list:
   file, so a lost page storage can't reopen Setup on a configured install.
 - **Where:** steam_account_flow.rs, steam_account_web.rs, accounts.rs, epic_signin.rs, amazon_signin.rs,
   artwork_account.rs, external_stores.rs (GOG); Core's src-tauri/src/eternal/web_profiles.rs.
+
+## 22. Every row in Activities scrolls its long title at once
+- **What:** `ActivityTitle` (src/components/Activities.tsx) starts its marquee on every row whose title overflows, so a
+  list of long download or notice titles moves everywhere at once and is hard to read.
+- **Fix (Core 2.4.0):** a `still` prop that renders the title without the animation (`data-still`, one CSS rule); only
+  the focused row passes `still={false}`.
+- **Where:** src/components/Activities.tsx, src/components/activities.css.
+
+## 23. Emulation art scanned from a game folder is forced into the console's tile shape
+- **What:** `consoleAspect` (src/emulationCovers.ts) gives every game of a console the same tall shape, so a wide or
+  square picture (GBA, DS, many scans) is letterboxed with blurred bars.
+- **Fix (Core 2.4.0):** the tile follows the picture: the cover notes its natural ratio on load, and a tile whose
+  picture differs by more than 6% from the console shape takes the picture's ratio; rows use the justified layout when
+  shapes mix.
+- **Where:** src/emulationCovers.ts, src/components/Cover.tsx (`FittedCoverArt` onLoad), src/views/Library.tsx.

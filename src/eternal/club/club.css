@@ -241,3 +241,13 @@
   .core-club-card, .core-club-tile-cover { transition: none; }
   .core-club-tile.is-focused .core-club-tile-cover { translate: none; }
 }
+
+/* 2.4.0 (Vonn's 2.3.0 tour, board T23Club): each art spot keeps its height and its width follows the picture once it has
+   loaded (Art adds .has-shape): the picture is as tall as the spot at its own shape and the spot is as wide as it, so nothing
+   is cropped and there are no black bars; the art sits on the spot's left edge. */
+.core-club-art.has-shape { display: flex; width: fit-content; max-width: 100%; justify-self: start; background: none; }
+.core-club-art.has-shape img { width: auto; height: 100%; max-width: 100%; object-fit: contain; background: none; }
+.core-club-lead-art.has-shape { align-self: flex-start; }
+.core-club-pickrow-art.has-shape { align-self: center; }
+.core-club-crown-cover { width: fit-content; max-width: 100%; }
+.core-club-crown-cover > .core-club-art.has-shape { width: fit-content; }

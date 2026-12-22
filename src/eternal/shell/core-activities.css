@@ -162,3 +162,54 @@
 @media (prefers-reduced-motion: reduce) { .core-activity-row:is(.is-leaving-left, .is-leaving-right) { animation: none; opacity: 0; } }
 /* Notices: the same right edge, no longer centred on the clock (NoticeDrop.tsx sets left from it). */
 .core-notice-drop { justify-content: flex-end; }
+
+/* 2.4.0 (Vonn's 2.3.0 tour, board T23Activities): the clock opens up. The drop starts 12 px above the clock's top (the clock is
+   its header now), 600 px wide, centred on the clock and kept inside the bar (placeUnderClock); the bar's clock fades while
+   it's open, so the time is never shown twice. Notices and the volume pill hang centred under the clock again, 14 px down. */
+.core-activity-drop { top: var(--core-drop-head-top, 1.5rem); max-height: calc(100vh - var(--core-drop-head-top, 1.5rem) - var(--core-drop-bottom, 6.25rem)); }
+.core-activity-drop .core-drop-body { padding: .75rem 1rem 1rem; gap: .25rem; }
+.topbar .topbar-clock, .cc-fullscreen .topbar-clock { transition: opacity .26s ease .08s; }
+:root[data-core-clock-open]:not(.core-aster-mode) :is(.topbar, .cc-fullscreen) .topbar-clock { opacity: 0; transition: opacity .16s ease; }
+.core-notice-drop { justify-content: center; }
+
+/* The header: big time over the weekday and date, the weather at the right, the Christmas line under them. */
+.core-clockhead { display: flex; flex-direction: column; gap: .875rem; padding: 1rem .75rem .875rem; color: #f4f4f1; }
+.core-clockhead-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; }
+.core-clockhead-when { min-width: 0; transform-origin: left top; }
+.core-clockhead-time { display: block; font-size: 3.625rem; font-weight: 700; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.core-clockhead-date { margin-top: .5rem; font-size: 1.3125rem; font-weight: 600; color: rgb(244 244 241 / .78); white-space: nowrap; }
+.core-clockhead-weather { flex: none; text-align: right; }
+.core-clockhead-temp { display: flex; align-items: center; justify-content: flex-end; gap: .625rem; font-size: 1.875rem; font-weight: 650; white-space: nowrap; }
+.core-clockhead-temp svg { width: 2rem; height: 2rem; }
+.core-clockhead-sky { margin-top: .375rem; font-size: 1.0625rem; font-weight: 600; color: rgb(244 244 241 / .6); white-space: nowrap; }
+.core-clockhead-canon {
+  display: flex; align-items: center; gap: .625rem; height: 2.5rem; padding: 0 .875rem; border-radius: .75rem; min-width: 0;
+  background: rgb(224 49 74 / .16); font-size: 1.0625rem; font-weight: 650; white-space: nowrap; overflow: hidden;
+}
+.core-clockhead-canon-icon { display: grid; place-items: center; color: #FF8A9C; flex: none; }
+.core-clockhead-canon-icon .core-canon-flake { width: 1.25rem; height: 1.25rem; }
+.core-clockhead-canon-main { overflow: hidden; text-overflow: ellipsis; }
+.core-clockhead-canon-next { color: rgb(244 244 241 / .6); font-weight: 600; flex: none; }
+/* On the Activities page: top left, 640 px wide, a bigger time. */
+.core-clockhead.is-page { width: min(40rem, 100%); padding: 0 0 1.25rem; }
+.core-clockhead.is-page .core-clockhead-time { font-size: 4.5rem; }
+@media (prefers-reduced-motion: reduce) { .topbar .topbar-clock, .cc-fullscreen .topbar-clock { transition: opacity .1s linear; } }
+
+/* Headings (Today, Yesterday, Sun, Dec 20) and the one-line footer "32 more · Hold R3 for all". */
+.core-activity-drop .core-activity-section { font-size: .875rem; font-weight: 750; letter-spacing: .1em; color: rgb(244 244 241 / .55); }
+.core-activity-more.is-one-line { justify-content: flex-start; gap: .375rem; height: 2rem; padding: 0 .875rem; font-size: 1rem; color: rgb(244 244 241 / .66); white-space: nowrap; }
+.core-activity-more.is-one-line .core-activity-more-key { min-width: 0; height: 1.375rem; padding: 0 .375rem; font-size: .6875rem; border: 0; box-shadow: inset 0 0 0 1.6px rgb(244 244 241 / .55); }
+.core-activity-when { font-size: .9375rem; }
+
+/* The volume: a slim gunmetal pill, 300 px, centred under the clock (NoticeDrop.tsx sets left). */
+.core-volume-window { position: fixed; z-index: 71; top: var(--core-drop-top, 7rem); left: auto; pointer-events: none; }
+.core-volume-window:empty { display: none; }
+.core-volume-pill {
+  display: flex; align-items: center; gap: .875rem; width: 18.75rem; height: 2.75rem; padding: 0 1.125rem; box-sizing: border-box;
+  border-radius: 999px; background: rgb(35 40 46 / .96); box-shadow: 0 .75rem 2rem rgb(0 0 0 / .45); color: #f4f4f1;
+}
+.core-volume-pill .aster-icon { flex: none; width: 1.375rem; height: 1.375rem; }
+.core-volume-track { position: relative; flex: 1; height: .375rem; border-radius: 999px; background: rgb(244 244 241 / .14); overflow: hidden; }
+.core-volume-track > b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: #f4f4f1; transition: width 80ms cubic-bezier(.22, 1, .36, 1); }
+.core-volume-level { flex: none; min-width: 2ch; text-align: right; font-size: 1.0625rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.core-aster-mode .core-volume-window { display: none; }

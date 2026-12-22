@@ -6,14 +6,21 @@
 // notice joins the top of that list instead (CoreActivities.tsx). Aster mode and Settings › Notifications › "Notices from
 // the clock" off keep Aster's corner banners (components/Toasts.tsx asks coreTakesBanner).
 // History: 2.0.0 made the whole top bar glass and hung a 35 rem card from it, right edges only; both are gone.
+// 2.4.0 (2.3.0 tour, "Notifications reverted back to poor position", T23Activities): notices are centred on the time and
+// date again (2.3.0's right edge undone), 14 px under them; the volume is Core's own slim pill there too, never Aster's
+// top-right toast over the time (over a game Aster's overlay keeps it in the corner). With Activities open, the clock
+// itself becomes the drop's header (CoreActivities.tsx), and the drop is centred on where it was, kept inside the bar.
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { NoticeToast } from "../../components/NoticeToast";
+import { AsterIcon } from "../../components/AsterIcon";
+import { t } from "../../i18n";
 import { useNotifications, type Notice, type NoticeTheme } from "../../notifications";
 import { coreMarksOn, useCoreMarks } from "./marks";
 import { eternalSettings } from "../settings";
 import { useActivitiesPage } from "../activities/open";
+import { centredLeft, dropBox } from "./dropRules";
 
 /** Activities' drop-down says when it's open, so a notice joins its list instead of dropping over it. */
 export const useDropState = create<{ activitiesOpen: boolean }>(() => ({ activitiesOpen: false }));
@@ -31,10 +38,12 @@ export function clockBlock(doc: Document = document): DOMRect | null {
   return null;
 }
 
-/** Measures the clock and writes where anything under it goes, on the given document's root: `--core-drop-left`,
- *  `--core-drop-width` (the clock's own edges; never narrower than 30 rem since 2.2.0, then it grows to the left from the
- *  clock's right edge), `--core-drop-top` (.75 rem under the clock, or under its download bar), `--core-drop-center`, `--core-drop-bottom` (above the hints)
- *  and `--core-clock-bottom`. */
+/** Measures the clock and writes where anything under it goes, on the given document's root:
+ *  `--core-drop-left` / `--core-drop-width` (2.4.0: the Activities drop, 37.5 rem, centred on the clock and kept inside the
+ *  bar's own right margin, so at the usual top right its right edge is the clock's), `--core-drop-top` (14 px under the
+ *  clock: notices and the volume pill), `--core-drop-head-top` (the drop itself, 12 px above the clock's top: the clock
+ *  becomes its header), `--core-drop-center`, `--core-clock-left`, `--core-clock-width`, `--core-drop-bottom` (above the
+ *  hints) and `--core-clock-bottom`. */
 export function placeUnderClock(doc: Document = document) {
   const view = doc.defaultView ?? window;
   const root = doc.documentElement;
@@ -42,20 +51,18 @@ export function placeUnderClock(doc: Document = document) {
   const clock = clockBlock(doc);
   const hints = [...doc.querySelectorAll<HTMLElement>(".hintbar")].map((line) => line.getBoundingClientRect())
     .filter((rect) => rect.height > 0 && rect.top > view.innerHeight / 2).sort((a, b) => a.top - b.top)[0];
-  const right = clock ? clock.right : view.innerWidth - 4.5 * rem;
-  // 2.2.0 (T21Activities): at least 30 rem (480 px at 1080p), its right edge on the clock's.
-  const width = Math.min(view.innerWidth - 16, Math.max(clock?.width ?? 0, 30 * rem));
-  const left = Math.max(8, right - width);
-  // 2.3.0 (T22Activities): one top, 20 px under the clock, whether or not a download's bar runs under it (the bar sits in
-  // that gap; with Activities open it moves inside the drop), so nothing jumps.
-  const top = clock ? clock.bottom + 1.25 * rem : 7 * rem;
-  const center = clock ? clock.left + clock.width / 2 : left + width / 2;
+  const box = dropBox(view.innerWidth, rem, clock && { left: clock.left, right: clock.right, width: clock.width });
+  const top = clock ? clock.bottom + .875 * rem : 7 * rem;
+  const headTop = clock ? Math.max(8, clock.top - .75 * rem) : 1.5 * rem;
   const bottom = hints ? view.innerHeight - hints.top + 1 * rem : 6.25 * rem;
-  root.style.setProperty("--core-drop-left", `${left}px`);
-  root.style.setProperty("--core-drop-width", `${width}px`);
-  root.style.setProperty("--core-drop-right", `${Math.max(8, view.innerWidth - right)}px`);
+  root.style.setProperty("--core-drop-left", `${box.left}px`);
+  root.style.setProperty("--core-drop-width", `${box.width}px`);
+  root.style.setProperty("--core-drop-right", `${Math.max(8, view.innerWidth - box.left - box.width)}px`);
   root.style.setProperty("--core-drop-top", `${top}px`);
-  root.style.setProperty("--core-drop-center", `${center}px`);
+  root.style.setProperty("--core-drop-head-top", `${headTop}px`);
+  root.style.setProperty("--core-drop-center", `${box.center}px`);
+  root.style.setProperty("--core-clock-left", `${clock ? clock.left : box.left}px`);
+  root.style.setProperty("--core-clock-width", `${clock ? clock.width : box.width}px`);
   root.style.setProperty("--core-drop-bottom", `${Math.max(8, bottom)}px`);
   root.style.setProperty("--core-clock-bottom", `${clock ? clock.bottom : 4.5 * rem}px`);
 }
@@ -63,8 +70,9 @@ export function placeUnderClock(doc: Document = document) {
 let mounted = 0;
 /** A banner Core shows from the clock instead of Aster's corner: everything but the passing signs (volume, a controller). */
 export function coreTakesBanner(banner: Notice) {
-  return mounted > 0 && coreMarksOn() && eternalSettings().noticesFromClock && banner.id !== "volume" && !banner.media?.controller;
+  return mounted > 0 && coreMarksOn() && eternalSettings().noticesFromClock && !banner.media?.controller;
 }
+const isVolume = (banner: Notice) => banner.id === "volume" || !!banner.media?.volume;
 
 type Banner = Notice & { theme: NoticeTheme };
 
@@ -84,7 +92,7 @@ export function NoticeDrop() {
 
   // The newest banner Core takes; while Activities or its page is open it is in their list instead.
   useEffect(() => {
-    const fresh = banners.filter((banner) => !seen.current.has(banner.id) && coreTakesBanner(banner));
+    const fresh = banners.filter((banner) => !isVolume(banner) && !seen.current.has(banner.id) && coreTakesBanner(banner));
     fresh.forEach((banner) => seen.current.add(banner.id));
     const latest = fresh.at(-1);
     if (latest && !suppressed) setShowing(latest);
@@ -94,30 +102,47 @@ export function NoticeDrop() {
   useEffect(() => { if (suppressed) setShowing(null); }, [suppressed]);
 
   const shown = !!showing && !suppressed;
+  // 2.4.0: the volume, under the clock, while Aster keeps its banner up (each change keeps it there).
+  const volumeBanner = banners.find((banner) => isVolume(banner) && coreTakesBanner(banner));
+  const volume = volumeBanner?.media?.volume;
+  const pill = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<Document>(document);
   useLayoutEffect(() => { const owner = card.current?.ownerDocument; if (owner && owner !== doc) setDoc(owner); });
-  // 2.3.0 (T22Activities): its right edge on the clock's, like the drop (no longer centred); kept on screen; measured again
-  // whenever the card or the window changes size.
+  // 2.4.0 (T23Activities): centred on the time and date again (2.3.0's right edge undone), kept on screen; measured again
+  // whenever the card or the window changes size. The volume pill sits on the same centre.
+  const pillShown = !!volume && !activitiesOpen && !pageOpen;
   useLayoutEffect(() => {
-    if (!shown) return;
+    if (!shown && !pillShown) return;
     const view = doc.defaultView ?? window;
     const place = () => {
       placeUnderClock(doc);
-      const node = card.current;
-      if (!node) return;
-      const right = view.innerWidth - (parseFloat(doc.documentElement.style.getPropertyValue("--core-drop-right")) || 72);
-      const width = node.getBoundingClientRect().width;
-      node.style.left = `${Math.max(8, Math.min(right - width, view.innerWidth - 8 - width))}px`;
+      const center = parseFloat(doc.documentElement.style.getPropertyValue("--core-drop-center")) || view.innerWidth - 12 * 16;
+      for (const node of [card.current, pill.current]) {
+        if (!node) continue;
+        node.style.left = `${centredLeft(view.innerWidth, center, node.getBoundingClientRect().width)}px`;
+      }
     };
     place();
     const watch = new ResizeObserver(place);
     if (card.current) watch.observe(card.current);
+    if (pill.current) watch.observe(pill.current);
     view.addEventListener("resize", place);
     return () => { watch.disconnect(); view.removeEventListener("resize", place); };
-  }, [shown, showing?.id, doc]);
+  }, [shown, pillShown, showing?.id, doc]);
 
   if (!marks) return null;
-  return <div className="core-notice-window" ref={card}>
+  const level = volume ? volume.muted ? 0 : volume.level : 0;
+  return <>
+  <div className="core-volume-window" ref={pill}>
+    <AnimatePresence>{pillShown && <motion.div key="volume" className="core-volume-pill" role="img" aria-label={t("Volume {n}", { n: level })}
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y: "-.5rem" }} animate={{ opacity: 1, y: 0 }}
+      exit={reduced ? { opacity: 0 } : { opacity: 0, y: "-.5rem" }} transition={{ duration: reduced ? .1 : .2, ease: [0.2, 0.8, 0.2, 1] }}>
+      <AsterIcon name={level === 0 ? "systemMuted" : "systemVolume"} />
+      <span className="core-volume-track"><b style={{ width: `${level}%` }} /></span>
+      <span className="core-volume-level">{level}</span>
+    </motion.div>}</AnimatePresence>
+  </div>
+  <div className="core-notice-window" ref={card}>
     <AnimatePresence>{shown && showing && <motion.div key={showing.id} className="core-notice-drop"
       initial={reduced ? { opacity: 0 } : { clipPath: "inset(0 -2rem 100% -2rem)", y: "-1rem" }}
       animate={reduced ? { opacity: 1 } : { clipPath: "inset(0 -2rem -2rem -2rem)", y: 0 }}
@@ -125,5 +150,6 @@ export function NoticeDrop() {
       transition={{ duration: reduced ? .12 : .28, ease: [0.2, 0.8, 0.2, 1] }}>
       <NoticeToast entry={showing} />
     </motion.div>}</AnimatePresence>
-  </div>;
+  </div>
+  </>;
 }

@@ -11,6 +11,10 @@
 // Cancel), a sideways flick of the right stick or a finger's swipe clears a notice, A on an update updates, Start updates
 // everything, Y is search and hold Y Jarvis; hold X, hold Y and View no longer do anything here. The drop, the notices and
 // the download hang from one right edge and one top under the clock; the download's bar runs along the drop's top.
+// Core 2.4.0 (2.3.0 tour, T23Activities): the clock opens up. R3 slides the bar's time and date down into the drop as its
+// header (../activities/ClockHeader.tsx: big time, weekday and date, weather, the Christmas line) while the bar's clock
+// fades, so it's never shown twice; the drop is centred on where the clock was, kept inside the bar. Rows show real times
+// under Today, Yesterday and the day; only the focused row's title scrolls; the footer is one line, "32 more · Hold R3 for all".
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -33,12 +37,12 @@ import { activitySheetRows, useNoticeLeave, useSwipe } from "../activities/contr
 import { runShell } from "../controls/shortcuts";
 import { clockBar } from "./clockProgressRules";
 import { coreNoticeAction } from "../storefront/afterBuy";
-import { EntryContent, GROUP_LABEL, groupOf, importantNotice, markNoticesSeen, noticesSeenUntil, rowLabel, Section, updateNotice, useActivityModel,
+import { EntryContent, headingOf, headingText, importantNotice, markNoticesSeen, noticesSeenUntil, rowLabel, Section, updateNotice, useActivityModel,
   type Entry } from "../activities/model";
 import { useActivitiesPage } from "../activities/open";
-import { CanonCountdownRow } from "../motion/canon";
+import { ClockHeader } from "../activities/ClockHeader";
 import { useCoreShell } from "../controls/state";
-import { placeUnderClock, useDropState } from "./NoticeDrop";
+import { clockBlock, placeUnderClock, useDropState } from "./NoticeDrop";
 import "./core-activities.css";
 
 const priority = Layer.modal + 3;
@@ -109,8 +113,16 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   const shown = opened && active;
   useEffect(() => { useDropState.setState({ activitiesOpen: shown }); }, [shown]);
   useEffect(() => () => useDropState.setState({ activitiesOpen: false }), []);
+  // 2.4.0: the bar's clock fades while it is the drop's header (core-activities.css), so it's never shown twice.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (shown) root.setAttribute("data-core-clock-open", "");
+    else root.removeAttribute("data-core-clock-open");
+    return () => root.removeAttribute("data-core-clock-open");
+  }, [shown]);
+  const clockFrom = useRef<DOMRect | null>(null);
 
-  const open = () => { sound.activitiesOpen(); setFocused(undefined); previousIndex.current = 0; windowStart.current = 0; setOpened(true); };
+  const open = () => { clockFrom.current = clockBlock(); sound.activitiesOpen(); setFocused(undefined); previousIndex.current = 0; windowStart.current = 0; setOpened(true); };
   const toggle = () => {
     if (opened) close();
     else if (active) open();
@@ -268,25 +280,24 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(bar.fraction * 100)}><b style={{ width: `${bar.fraction * 100}%` }} /></span>}
       <motion.div className="core-drop-body" initial={reduced ? false : { opacity: 0, y: "-.875rem" }} animate={{ opacity: 1, y: 0 }}
         transition={{ duration: reduced ? 0 : .26, delay: reduced ? 0 : .08, ease }}>
-        <CanonCountdownRow />
+        <ClockHeader size="drop" from={clockFrom.current} reduced={reduced} />
         {entries.length ? <div ref={list} role="list" aria-label={label} className="activity-list core-activity-list">
           {showing.map((entry, index) => {
-            const group = groupOf(entry);
-            const heading = index === 0 || groupOf(showing[index - 1]) !== group;
+            const group = headingOf(entry);
+            const heading = index === 0 || headingOf(showing[index - 1]) !== group;
             const fresh = entry.kind === "notice" && entry.notice.at > seenUntil;
             return <div key={entry.id} className="activity-row-frame">
-              {heading && <Section aside={group === "now" && model.pinned.length ? t("Stay until they finish") : undefined}>{t(GROUP_LABEL[group])}</Section>}
+              {heading && <Section aside={group === "now" && model.pinned.length ? t("Stay until they finish") : undefined}>{headingText(group)}</Section>}
               <button type="button" data-id={entry.id} data-notice={entry.kind === "notice" || undefined}
                 className={`activity-row aster-row core-activity-row${selected?.id === entry.id ? " is-focused" : ""}${fresh ? " is-new" : ""}${leaveClass(entry)}`}
                 aria-label={rowLabel(entry)} aria-disabled={entry.kind === "update" && !entry.game.actionable || undefined}
                 onFocus={() => setFocused(entry.id)} onClick={() => { if (!swipe.swiped()) model.activate(entry); }} {...swipe.handlers(entry)}>
-                <EntryContent entry={entry} seenUntil={seenUntil} twoLine />
+                <EntryContent entry={entry} seenUntil={seenUntil} twoLine focused={selected?.id === entry.id} />
               </button>
             </div>;
           })}
-          {more > 0 && <div className="core-activity-more">
-            <span>{t("{n} more", { n: more })}</span>
-            <span className="core-activity-more-hold"><span className="core-activity-more-key">{t("Hold R3")}</span>{t("All of it")}</span>
+          {more > 0 && <div className="core-activity-more is-one-line">
+            {t("{n} more", { n: more })} · {t("Hold")} <span className="core-activity-more-key">R3</span> {t("for all")}
           </div>}
         </div> : <p className="core-drop-quiet">{t(quiet)}</p>}
       </motion.div>

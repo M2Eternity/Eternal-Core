@@ -15,36 +15,31 @@
 import { isTauri } from "../../api";
 import { t } from "../../i18n";
 import { notify } from "../../notifications";
+import { downloadNotice } from "../activities/downloadNotice";
 import type { Game } from "../../types";
 import { cancelEnd } from "../downloads/rules";
 import { noteDownloadTarget, openDownloadsCheck } from "../downloads/check";
 import { setSteamPhase, steamPhase, steamRowPress, whenPending, whenStale } from "./steamPhase";
 
 
-// Several ways of saying each thing, taken in turn, so the same line doesn't come back every time.
 // 2.1.0 (2.0.0 tour: two Alan Wake notices at once): no notice while things go to plan. The row says each step; a
 // notice comes only when Steam needs him, when it didn't answer or turned the game down, and Aster's own
 // "Download complete" at the end. Each kind is said once per download.
+// 2.4.0 (2.3.0 tour, T23Activities): one wording per kind, the game's name as the notice's title and its cover beside it
+// (../activities/downloadNotice.ts), never the name in the middle of a sentence.
 const SAY = {
-  off: ["I can't start {name} while Steam keeps me out. Turn on Let Core run Steam updates in Settings › Gaming Mode › Steam.",
-    "Steam downloads need Let Core run Steam updates (Settings › Gaming Mode › Steam). Then {name} is one press away."],
-  unreachable: ["Steam didn't answer for {name}. Press its row to try again.", "No word from Steam about {name}. One more press on its row usually does it."],
-  needs_you: ["Steam needs you before {name} can download. Press A on its row and I'll bring Steam up.",
-    "{name} is waiting on a word from you in Steam. A on its row opens Steam."],
-  failed: ["Steam couldn't start {name}{detail}.", "Steam turned {name} down{detail}."],
-  gave_up: ["Steam never took {name}. Press Download to try again.", "{name} didn't make it into Steam's downloads. Another press should do it."],
-  unsupported: ["This Steam won't let me start {name} quietly. Restart Steam from Settings › Gaming Mode › Steam, then try again.",
-    "Steam isn't taking quiet downloads right now. A restart of Steam (Settings › Gaming Mode › Steam) should fix it for {name}."],
+  off: "Needs Let Core run Steam updates (Settings › Gaming Mode › Steam)",
+  unreachable: "Steam didn't answer. Press its row to try again",
+  needs_you: "Steam needs you. A on its row brings Steam up",
+  failed: "Steam couldn't start it{detail}",
+  gave_up: "Steam never took it. Press Download to try again",
+  unsupported: "Steam won't start it quietly. Restart Steam in Settings › Gaming Mode › Steam",
   // 2.3.0
-  sign_in: ["{name} needs my Steam sign-in. A on its row takes you to it in Settings.",
-    "Sign in to Steam in Settings and {name} can come down quietly. A on its row goes there."],
-  restarting: ["Restarting Steam quietly so it picks up {name}. Nothing else was running.",
-    "Steam is having a quiet restart to start {name}. Back in a moment."],
+  sign_in: "Needs Core's Steam sign-in. A on its row goes there",
+  restarting: "Restarting Steam quietly to start it",
   // 2.4.0
-  stopped: ["I couldn't start {name}. Its row says why; X there checks every step.",
-    "{name} didn't get going. The row has the reason, and X › Check why walks every step."],
+  stopped: "Couldn't start it. X › Check why walks every step",
 } as const;
-const turn: Record<string, number> = {};
 /** What was said for each download, so a kind is never said twice for the same one. */
 const said = new Map<string, Set<string>>();
 
@@ -53,9 +48,7 @@ function say(kind: keyof typeof SAY, id: string, name: string, detail = "", tone
   if (done.has(kind)) return;
   done.add(kind);
   said.set(id, done);
-  const lines = SAY[kind];
-  const index = (turn[kind] = ((turn[kind] ?? -1) + 1) % lines.length);
-  notify(t(lines[index], { name, detail }), tone, "installs");
+  downloadNotice({ id, name }, t(SAY[kind], { detail }), tone);
 }
 
 type Step = { id: string; phase: string; ahead?: number; detail?: string; reason?: string; game?: string };
@@ -248,20 +241,16 @@ export function steamRowWaiting(id: string): boolean {
   return !!steamPhase(id);
 }
 
+// 2.4.0: one wording; the game's name is the notice's title.
 const CANCEL = {
-  never: ["Steam never had {name}. The row's gone.", "{name} never reached Steam's downloads. Nothing to remove."],
-  removed: ["Removed {name} from Steam's downloads.", "{name} is out of Steam's downloads."],
-  kept: ["Steam kept {name} in its downloads. I've stopped my part; its own Downloads page can remove it.",
-    "Steam wouldn't let go of {name}. Core stopped; Steam's Downloads page has the rest."],
-  unknown: ["Stopped {name}. Steam couldn't be asked about its own record, so check its Downloads page once.",
-    "Stopped {name} on Core's side; Steam didn't answer about its own copy."],
-  failed: ["Stopped {name} on Core's side. Steam didn't answer just now."],
+  never: "Download cancelled · Steam never had it",
+  removed: "Download cancelled",
+  kept: "Steam kept it in its downloads. Its own Downloads page can remove it",
+  unknown: "Stopped on Core's side. Check Steam's Downloads page once",
+  failed: "Stopped on Core's side. Steam didn't answer just now",
 } as const;
-const cancelTurn: Record<string, number> = {};
-function sayCancel(kind: keyof typeof CANCEL, name: string) {
-  const lines = CANCEL[kind];
-  const index = (cancelTurn[kind] = ((cancelTurn[kind] ?? -1) + 1) % lines.length);
-  notify(t(lines[index], { name }), kind === "never" || kind === "removed" ? "info" : "warn", "installs");
+function sayCancel(kind: keyof typeof CANCEL, game: { id: string; name: string }) {
+  downloadNotice(game, t(CANCEL[kind]), kind === "never" || kind === "removed" ? "info" : "warn");
 }
 
 /**
@@ -281,5 +270,5 @@ export async function coreSteamCancel(game: Game): Promise<void> {
   console.info("[core:downloads] cancel", game.id, state);
   const end = cancelEnd(state);
   if (end.drop) { setSteamPhase(game.id, null); said.delete(game.id); void touchRow(game.id, true); }
-  sayCancel(end.say, game.name);
+  sayCancel(end.say, game);
 }

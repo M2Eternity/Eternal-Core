@@ -183,6 +183,9 @@ export interface EternalSettings {
   recentSearches?: string[];
   /** Core 2.4.0: the version (RomM file id) a RomM game's tile shows, by game (romm/versions.ts groupKey), where he chose one. */
   rommVersions?: Record<string, number>;
+  /** Core 2.4.0: a show's or film's own choices from X's Options in Streaming (streams/showPrefs.ts), by its Stremio id:
+   *  autoplay of the next episode (unset: Settings' own), and a preferred add-on by name (unset: Preferred source's order). */
+  streamShows?: Record<string, { autoplay?: boolean; source?: string }>;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -284,6 +287,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   activityNoticesSeen: 0,
   recentSearches: [],
   rommVersions: {},
+  streamShows: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {

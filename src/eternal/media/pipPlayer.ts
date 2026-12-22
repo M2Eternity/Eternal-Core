@@ -47,11 +47,12 @@ import { setVideoAudible } from "../music/queueHold";
 import { reducedMotion } from "../motion/common";
 import { pipUpNext, waitForNextInPip } from "../streams/pipNext";
 import { setPipChordHandler } from "./inputHooks";
-import { eternalSettings } from "../settings";
 import { PipSeriesCopy, PIP_START_GRACE_MS, type PipEpisodeSource } from "./pipSeries";
 import type { PipCorner, PipSize, PipState } from "./pip";
 import { BIG_IDLE_MS, BIG_ROW, bigMayFade, bigRowEnabled, pressActsWhileFaded, settleBigFocus, stepBigFocus, type BigButton, type BigRowState } from "./pipBigRow";
 import { CONFIRM_MS } from "../controls/map";
+import { COUNTDOWN_SECONDS, nextUpPlan } from "../streams/nextUpRules"; // 2.4.0
+import { autoplayFor } from "../streams/showPrefs"; // 2.4.0
 import "./media.css"; // 2.0.0: the Player card's slot (.core-pip-dock) lives in the main window
 
 export type { PipCorner, PipSize } from "./pip";
@@ -62,6 +63,8 @@ export type PipSource =
   | { kind: "html"; url: string; at: number; title: string; subtitles?: PipSubtitle[]; wish?: PipWish }
   | { kind: "mpv"; url: string; at: number; title: string; subtitles?: PipSubtitle[]; wish?: PipWish };
 type Report = { position: number; duration: number; playing: boolean; ended?: boolean; volume?: number;
+  /** 2.4.0: where the file's marked credits begin, when it marks them. */
+  credits?: number;
   /** 2.2.0: the address the window plays now, and the values of its subtitle and audio buttons. */
   url?: string; tracks?: { subtitles?: string | null; audio?: string }; wish?: PipWish;
   /** 2.3.0: how many audio tracks it has (the big view's Audio button needs two). */
@@ -510,9 +513,9 @@ function watchDock() {
 
 // ---- The next episode, inside picture in picture (2.1.0) ----------------------------------------------------------------
 
-/** The card's countdown, and how near the end it comes up (as Streaming's own card). */
-const COUNTDOWN_S = 10;
-const LEAD_S = 30;
+/** The card's countdown, and how near the end it comes up (as Streaming's own card). 2.4.0: the next episode plays at the
+ *  file's real end, early only at marked credits (streams/nextUpRules.ts), as Streaming's card does. */
+const COUNTDOWN_S = COUNTDOWN_SECONDS;
 /** How long the next episode may take to start before picture in picture gives up on it. */
 const NEXT_WAIT_MS = 120_000;
 type NextCard = { phase: "idle" | "count" | "starting"; left: number; at: number; dismissed: boolean; timer?: number };
@@ -525,7 +528,7 @@ function currentUp(): Up | undefined {
   const own = active.own;
   if (own) {
     const mine = own.upNext();
-    return mine ? { show: own.show, ...mine, auto: eternalSettings().autoPlayNext, prepare: () => own.prepare() } : undefined;
+    return mine ? { show: own.show, ...mine, auto: autoplayFor(own.showId), prepare: () => own.prepare() } : undefined; // 2.4.0: the show's own Autoplay
   }
   const up = pipUpNext();
   return up ? { show: up.show, title: up.title, code: up.code, auto: up.auto, prepare: up.prepare } : undefined;
@@ -558,21 +561,25 @@ function followNext(report: Report) {
   const up = currentUp();
   if (!up?.auto || nextCard.dismissed) return false;
   if (nextCard.phase === "starting") return true;
-  const nearEnd = report.duration > LEAD_S * 4 && report.position >= report.duration - LEAD_S;
+  const plan = nextUpPlan({ elapsed: report.position, duration: report.duration, ended: !!report.ended, credits: report.credits });
   const now = performance.now();
   if (nextCard.phase === "idle") {
-    if (!nearEnd && !report.ended) return false;
-    nextCard = { ...nextCard, phase: "count", left: COUNTDOWN_S, at: now };
+    if (!plan.shown) return false;
+    nextCard = { ...nextCard, phase: "count", left: plan.left, at: now };
     up.prepare();
     showNext();
+    if (plan.play) void playNextInPip();
     return true;
   }
   // Seeking back out of the last stretch puts the card away.
-  if (!nearEnd && !report.ended) { resetNext(); showNext(); return false; }
-  if (report.playing || report.ended) nextCard.left -= (now - nextCard.at) / 1000;
+  if (!plan.shown) { resetNext(); showNext(); return false; }
+  // The player's own clock: a pause holds it.
+  nextCard.left = plan.left;
   nextCard.at = now;
-  if (nextCard.left <= 0) void playNextInPip();
-  else showNext();
+  if (plan.play) {
+    api.log("info", `[core:stremio] pip next episode: ${plan.early && !report.ended ? "credits" : "end of file"} at ${Math.round(report.position)} of ${Math.round(report.duration)} s`);
+    void playNextInPip();
+  } else showNext();
   return true;
 }
 

@@ -5,6 +5,8 @@
 // 2.3.0 (the controls map): A opens (on an update: updates), X opens the row's options (Clear, Clear all in this filter,
 // Update, Start now, Cancel), Start updates everything, a sideways flick of the right stick or a finger's swipe clears a
 // notice. Y is search and hold Y Jarvis, as everywhere (CoreControls); no hold X or hold Y any more.
+// 2.4.0 (T23Activities): the same clock header as the drop at its top left (big time, date, weather, the Christmas line),
+// rows with real times under Today, Yesterday and the day, and only the focused row's title scrolls.
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActionConfirmation } from "../../components/ActionConfirmation";
@@ -20,8 +22,9 @@ import { hint } from "../controls/map";
 import { OptionsSheet } from "../controls/OptionsSheet";
 import { activitySheetRows, useNoticeLeave, useSwipe } from "./controls";
 import { coreNoticeAction } from "../storefront/afterBuy";
-import { EntryContent, filterOf, GROUP_LABEL, groupOf, markNoticesSeen, noticesSeenUntil, rowLabel, steamRowAction, updateNotice, useActivityModel, type Entry, type Filter } from "./model";
+import { EntryContent, filterOf, headingOf, headingText, markNoticesSeen, noticesSeenUntil, rowLabel, steamRowAction, updateNotice, useActivityModel, type Entry, type Filter } from "./model";
 import { closeActivitiesPage } from "./open";
+import { ClockHeader } from "./ClockHeader";
 import "../shell/core-activities.css";
 import "./activities-page.css";
 
@@ -29,7 +32,7 @@ const PRIORITY = Layer.page + 2;
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" }, { id: "downloads", label: "Downloads" }, { id: "updates", label: "Updates" }, { id: "notices", label: "Notices" },
 ];
-const NOTES: Record<string, string> = { now: "Downloads and updates stay until they finish", earlier: "Yesterday and before" };
+const NOTES: Record<string, string> = { now: "Downloads and updates stay until they finish" };
 
 export function ActivitiesPage({ active }: { active: boolean }) {
   const close = () => closeActivitiesPage();
@@ -118,7 +121,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
     transition={{ duration: .2 }}>
     <CoreStarfield />
     <div className="core-ap-main">
-      <h1 className="core-ap-h1">{t("Activities")}</h1>
+      <ClockHeader size="page" />
       <div className="core-ap-filters" role="tablist">
         {FILTERS.map((entry) => <button key={entry.id} type="button" role="tab" aria-selected={filter === entry.id}
           className={`core-pill core-ap-filter${filter === entry.id ? " is-active" : ""}`} onClick={() => { setFilter(entry.id); setFocused(undefined); }}>
@@ -129,17 +132,17 @@ export function ActivitiesPage({ active }: { active: boolean }) {
         {!shown.length && <p className="core-ap-empty" role="status">{filter === "all" ? t("Nothing here yet, sir. Downloads, updates and notices will gather here.")
           : t("None of these right now.")}</p>}
         {shown.map((entry, i) => {
-          const group = groupOf(entry);
-          const heading = i === 0 || groupOf(shown[i - 1]) !== group;
-          const groupCount = heading ? shown.filter((item) => groupOf(item) === group).length : 0;
+          const group = headingOf(entry);
+          const heading = i === 0 || headingOf(shown[i - 1]) !== group;
+          const groupCount = heading ? shown.filter((item) => headingOf(item) === group).length : 0;
           const fresh = entry.kind === "notice" && entry.notice.at > seenUntil;
           return <div key={entry.id} className="core-ap-frame">
-            {heading && <div className="core-ap-section" role="presentation"><b>{t(GROUP_LABEL[group])}</b><span>{NOTES[group] ? t(NOTES[group]) : groupCount}</span></div>}
+            {heading && <div className="core-ap-section" role="presentation"><b>{headingText(group)}</b><span>{NOTES[group] ? t(NOTES[group]) : groupCount}</span></div>}
             <button type="button" data-sk={entry.id}
               className={`activity-row aster-row core-activity-row${selected?.id === entry.id ? " is-focused" : ""}${fresh ? " is-new" : ""}${leaveClass(entry)}`}
               data-notice={entry.kind === "notice" || undefined} aria-label={rowLabel(entry)} onFocus={() => setFocused(entry.id)}
               onClick={() => { if (!swipe.swiped()) model.activate(entry); }} {...swipe.handlers(entry)}>
-              <EntryContent entry={entry} seenUntil={seenUntil} />
+              <EntryContent entry={entry} seenUntil={seenUntil} focused={selected?.id === entry.id} />
             </button>
           </div>;
         })}

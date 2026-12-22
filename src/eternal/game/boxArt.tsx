@@ -15,6 +15,9 @@
 //   from the game's own scan any more.
 // - No key, or no clean art: the free libretro box library's front box for your region (Rust picks it), whole and
 //   uncut, in the console's own box shape, with its real banner. Without one, the catalog's scan, also whole.
+// Core 2.4.0 (2.3.0 tour): every tile takes the shape of the art it shows (coreTileAspect): portrait only where clean art
+// is shown, the console's own box shape for a scan, so a square DS box no longer floats in blurred bars in a tall tile.
+// Clean art is looked up by the plain English title, then RomM's file name (plainTitle.ts).
 import { useEffect, type ReactNode } from "react";
 import { create } from "zustand";
 import { isTauri, toSrc } from "../../api";
@@ -23,6 +26,8 @@ import type { Game } from "../../types";
 import { artKey } from "../romm/rommArt";
 import { useCoreMarks } from "../shell/marks";
 import { gamePref } from "./prefs";
+import { alternateTitle, artTitles } from "./plainTitle";
+import { shapeOf } from "./tileShape";
 import "./boxArt.css";
 
 const KEY = "core.boxart.clean.v2"; // 2.1.0: v2 asks again for every miss (libretro boxes need no key)
@@ -42,16 +47,16 @@ function persist() {
   saveTimer = window.setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* full: asked again */ } }, 2000);
 }
 
-const queue: { key: string; title: string; console: string }[] = [];
+const queue: { key: string; titles: string[]; console: string }[] = [];
 const asked = new Set<string>();
 let working = false;
 
-function request(key: string, title: string, console: string) {
+function request(key: string, titles: string[], console: string) {
   const entry = saved[key];
   if (entry && (entry.url || Date.now() - entry.at < MISS_MS)) return;
   if (asked.has(key)) return;
   asked.add(key);
-  queue.push({ key, title, console });
+  queue.push({ key, titles, console });
   if (!working) void work();
 }
 
@@ -60,9 +65,16 @@ async function work() {
   const { invoke } = await import("@tauri-apps/api/core");
   const misses: string[] = [];
   while (queue.length) {
-    const { key, title, console: platform } = queue.shift()!;
+    const { key, titles, console: platform } = queue.shift()!;
+    const title = titles[0];
     try {
-      const url = await invoke<string | null>("plugin:eternal|boxart_clean", { title, console: platform });
+      // 2.4.0: the plain English title first, then RomM's file name; the first that finds art wins.
+      let url: string | null = null;
+      for (const each of titles) {
+        const found = await invoke<string | null>("plugin:eternal|boxart_clean", { title: each, console: platform });
+        if (found && !isBox(found)) { url = found; break; }
+        url ??= found; // a whole box from an earlier try stays, unless clean art turns up
+      }
       saved[key] = { url: url ?? "", at: Date.now() };
       if (url) useClean.setState((state) => ({ found: { ...state.found, [key]: url } }));
       else misses.push(title);
@@ -85,6 +97,38 @@ async function work() {
 export function coreBoxPortrait(): boolean {
   const settings = useStore.getState().settings;
   return !settings?.aster?.eternal?.asterMode && gamePref("boxArtStyle") === "clean" && !!settings?.steamgriddbKey?.trim();
+}
+
+// 2.4.0: the shape each tile's picture really has, noted when it loads (Cover.tsx) and kept, so a tile whose art doesn't
+// match its predicted shape by more than 6% takes the picture's own shape from then on: no blurred bars, no crop.
+const RATIO_KEY = "core.artRatio.v1";
+const useArtRatio = create<{ ratios: Record<string, number> }>(() => {
+  try { return { ratios: JSON.parse(localStorage.getItem(RATIO_KEY) ?? "{}") ?? {} }; } catch { return { ratios: {} }; }
+});
+let ratioTimer = 0;
+/** Cover.tsx: an emulation tile's picture loaded at this width to height. */
+export function coreNoteArtRatio(gameId: string, ratio: number) {
+  if (!Number.isFinite(ratio) || ratio < .4 || ratio > 2.5) return;
+  const rounded = Math.round(ratio * 1000) / 1000;
+  if (useArtRatio.getState().ratios[gameId] === rounded) return;
+  useArtRatio.setState((state) => ({ ratios: { ...state.ratios, [gameId]: rounded } }));
+  window.clearTimeout(ratioTimer);
+  ratioTimer = window.setTimeout(() => { try { localStorage.setItem(RATIO_KEY, JSON.stringify(useArtRatio.getState().ratios)); } catch { /* full */ } }, 2000);
+}
+
+/** 2.4.0: the shape of the tile for this game: portrait (2:3) where clean art is shown, otherwise the given box shape (the
+ *  console's own). Read without a hook so the grid can lay out; `useCleanArtVersion` redraws it when art arrives. */
+export function coreTileAspect(game: Pick<Game, "id" | "name" | "emulationPlatform">, boxAspect: number): number {
+  const settings = useStore.getState().settings;
+  if (settings?.aster?.eternal?.asterMode || !game.emulationPlatform) return boxAspect;
+  const url = gamePref("boxArtStyle") === "clean" ? useClean.getState().found[`${game.emulationPlatform}|${artKey(game.name)}`] : undefined;
+  return shapeOf(url && !isBox(url) ? 2 / 3 : boxAspect, useArtRatio.getState().ratios[game.id]);
+}
+/** Changes whenever clean art is found or a picture's shape is noted, so a grid that uses coreTileAspect draws again. */
+export function useCleanArtVersion(): string {
+  const found = useClean((state) => Object.keys(state.found).length);
+  const seen = useArtRatio((state) => Object.keys(state.ratios).length);
+  return `${found}:${seen}`;
 }
 
 /** A libretro front box (a whole scan) rather than clean art. */
@@ -126,7 +170,7 @@ export function useCoreBoxArt(game: Game, enabled: boolean): CoreBoxArt {
   const key = `${platform}|${artKey(game.name)}`;
   const found = useClean((state) => on ? state.found[key] : undefined);
   const real = useBanners((state) => on ? state.ready[platform] : undefined);
-  useEffect(() => { if (on && isTauri) { request(key, game.name, platform); askBanners(); } }, [on, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (on && isTauri) { request(key, artTitles(game.name, alternateTitle(game.id)), platform); askBanners(); } }, [on, key]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!on) return OFF;
   const cleanArt = !!found && !isBox(found);
   return {

@@ -20,7 +20,7 @@ import { ease, railSpringAt, spring, useRem, useSettled } from "../motion";
 import { useHandler } from "../hooks";
 import { askCancel, closeRunning, gamePassGames, isGame, isPassTitle, openGameDetails, openGameMenu, refreshInstalledLibrary, setFocus, setSelected, sourceLabel, useStore } from "../store";
 import type { Game } from "../types";
-import { consoleAspect, useEmulationCoverAspects } from "../emulationCovers";
+import { tileAspect, useEmulationCoverAspects } from "../emulationCovers";
 import { useHeroGameInfo } from "../gameInfo";
 import { mergeGameMetadata } from "../components/GameMetadataEditor";
 import { markHomeHandoff, releaseDepartingHero } from "../heroHandoff";
@@ -397,7 +397,7 @@ export function Home({ active }: { active: boolean }) {
   // Andrea (173): with vertical covers an emulated game keeps its console's box shape at the height of
   // the PC covers, so some cards are wider and some narrower; with square covers every card is square.
   const widthOf = (g: Game | null | undefined) => !square && g?.emulationPlatform
-    ? CARD_W * 1.5 * consoleAspect(aspects, g.emulationPlatform) : width;
+    ? CARD_W * 1.5 * tileAspect(aspects, g) : width; // Core 2.4.0: the art's own shape
   const starts: number[] = [];
   // One more place after the games: the library card.
   for (let i = 0, at = 0; i <= list.length; i++) {
@@ -479,7 +479,7 @@ export function Home({ active }: { active: boolean }) {
                 coreSuspended={suspendedIds.has(g.id)}
                 playingDot
                 className={focused ? "is-current" : ""}
-                aspect={!square && g.emulationPlatform ? consoleAspect(aspects, g.emulationPlatform) : undefined}
+                aspect={!square && g.emulationPlatform ? tileAspect(aspects, g) : undefined}
                 // A game without its box still shows its square cover inside the box's frame, as in Emulation.
                 shape={!square && g.emulationPlatform ? "original" : undefined}
                 lazy={i > 10}

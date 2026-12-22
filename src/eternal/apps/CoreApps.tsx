@@ -28,14 +28,11 @@ import { setEternal, useEternal } from "../settings";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
 import { isSteamUtility, isTool } from "../utilities";
 import { APP_SECTIONS, appsIn, sectionOf, shownSections, togglePin, type AppSection } from "./appsRules";
+import { SectionRibbon } from "../../components/SectionRibbon";
 import "./apps.css";
 
 const SECTION_NAMES: Record<AppSection, string> = {
   recent: "Recent", pinned: "Pinned", media: "Media", music: "Music", chat: "Chat", browsers: "Browsers", tools: "Tools", store: "Store apps",
-};
-const SECTION_SUBS: Record<AppSection, string> = {
-  recent: "by last used", pinned: "in the order you pinned them", media: "video and streaming", music: "music and podcasts",
-  chat: "friends and calls", browsers: "the web", tools: "tools and utilities", store: "from the Microsoft Store",
 };
 const icon = (d: ReactNode) => <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{typeof d === "string" ? <path d={d} /> : d}</svg>;
 const SECTION_ICONS: Record<AppSection, ReactNode> = {
@@ -230,27 +227,15 @@ export function CoreApps({ active }: { active: boolean }) {
   });
 
   const heroName = tile?.kind === "app" ? tile.app.name : tile?.kind === "found" ? tile.choice.name : t("Add an app");
-  const position = tile?.kind === "found" ? t("Found on this PC") : tiles.length && tile?.kind === "app"
-    ? t("{section} · {n} of {total}", { section: t(SECTION_NAMES[section]), n: at + 1, total: lists[section].length }) : t(SECTION_NAMES[section]);
 
   return <main className={`apps-scene core-apps${app?.art.hero.length ? " has-art" : ""}`}>
     {!app?.art.hero.length && <AppsBackdrop app={app} />}
-    <nav className="core-apps-bar" aria-label={t("Sections")}>
-      {sections.length > 1 && <span className="core-apps-key"><Glyph b="lb" /></span>}
-      <div className="core-apps-tabs">
-        {sections.map((entry) => {
-          const on = entry === section;
-          return <button key={entry} type="button" className={`core-apps-tab${on ? " is-on" : ""}`} onClick={() => { setSectionIndex(sections.indexOf(entry)); setRow("apps"); }}>
-            {on && <motion.span layoutId="core-apps-pill" className="core-apps-pill" transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 42 }} />}
-            <span className="core-apps-tab-icon">{SECTION_ICONS[entry]}</span>
-            <span className="core-apps-tab-name"><span>{t(SECTION_NAMES[entry])}</span></span>
-          </button>;
-        })}
-      </div>
-      {sections.length > 1 && <span className="core-apps-key"><Glyph b="rb" /></span>}
-    </nav>
+    {/* 2.4.0 (2.3.0 tour): the sections sit on the shared bar in the top bar, as Orbit's, the Library's and Emulation's
+        (libraryBar.tsx): icons, the one you're on with its name on the gliding glass pill. */}
+    {sections.length > 1 && <SectionRibbon active={active && !busy} preserveSpace={false} showAll coreBar label={t("Sections")} value={section}
+      items={sections.map((entry) => ({ id: entry, label: t(SECTION_NAMES[entry]), icon: SECTION_ICONS[entry] }))}
+      onSelect={(id) => { setSectionIndex(sections.indexOf(id)); setRow("apps"); }} />}
     <section className="core-apps-hero" key={`hero:${tile?.kind === "app" ? tile.app.id : tile?.kind ?? "none"}`}>
-      <div className="core-apps-place">{position}</div>
       <h1 className="core-apps-name" aria-label={heroName}>
         {app?.art.logo.length ? <Img srcs={app.art.logo} trim className="core-apps-logo" fallback={app.name} /> : heroName}
       </h1>
@@ -265,10 +250,10 @@ export function CoreApps({ active }: { active: boolean }) {
       </div>}
     </section>
     {query !== null && <p className="core-apps-search" role="status">{t(lists[section].length ? "Results for «{query}»" : "No apps match «{query}»", { query })}</p>}
-    <div className="core-apps-heading"><b>{t(SECTION_NAMES[section])}</b><span>{t(SECTION_SUBS[section])}</span></div>
+    <div className="core-apps-heading"><b>{t(SECTION_NAMES[section])}</b></div>
     <div className={`core-apps-shelf${onFound ? " is-resting" : ""}`}>{shelf(tiles, at, !onFound)}</div>
     {showFound && <>
-      <div className="core-apps-heading is-found"><b>{t("Found on this PC")}</b><span>{t("A adds it")}</span></div>
+      <div className="core-apps-heading is-found"><b>{t("Found on this PC")}</b></div>
       <div className={`core-apps-shelf is-found${onFound ? "" : " is-resting"}`}>{shelf(found.map((choice) => ({ kind: "found" as const, choice })), Math.min(foundAt, found.length - 1), onFound, 7.5)}</div>
     </>}
     {searching && <TextPrompt title={t("Search apps")} hint={t("Apps")} initial={query ?? ""} maxLength={60}

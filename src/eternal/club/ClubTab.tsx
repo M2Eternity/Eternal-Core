@@ -32,10 +32,16 @@ const moves = new Set<Action>(["up", "down", "left", "right"]);
 
 // ---- Small parts -----------------------------------------------------------------------------
 
+// 2.4.0 (2.3.0 tour, "game art should be free to be whatever size it needs", board T23Club): every art spot keeps its height
+// and its width follows the picture once it loads (its own shape), so a wide SNES box stays wide and a Genesis box
+// tall: no crop, no black bars. Rows line up on the art's left edge.
 function Art({ src, title, inLibrary, className = "" }: { src?: string | null; title: string; inLibrary?: boolean; className?: string }) {
   const [failed, setFailed] = useState(false);
-  return <span className={`core-club-art ${inLibrary ? "is-owned" : ""} ${className}`}>
-    {src && !failed ? <img src={src} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />
+  const [loaded, setLoaded] = useState(false);
+  const shaped = !!src && !failed && loaded;
+  return <span className={`core-club-art ${inLibrary ? "is-owned" : ""} ${className}${shaped ? " has-shape" : ""}`}>
+    {src && !failed ? <img src={src} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)}
+      onLoad={(event) => setLoaded(event.currentTarget.naturalHeight > 0)} />
       : <span className="core-club-art-initials" aria-hidden="true">{initials(title)}</span>}
   </span>;
 }

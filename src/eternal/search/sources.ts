@@ -22,7 +22,7 @@ export const GROUPS: { id: GroupId | "all"; label: string }[] = [
   { id: "all", label: "All" }, { id: "games", label: "Games" }, { id: "apps", label: "Apps" }, { id: "store", label: "Store" },
   { id: "music", label: "Music" }, { id: "watch", label: "Watch" }, { id: "settings", label: "Settings" },
   // Files on the places he added in Settings › Emulation › My sources; the chip shows only when he has some.
-  { id: "sources", label: "From your sources" }, { id: "jarvis", label: "Jarvis" },
+  { id: "sources", label: "Sources" }, { id: "jarvis", label: "Jarvis" },
 ];
 
 export type Found =
@@ -113,7 +113,7 @@ const SETTINGS: [label: string, category: SettingsCategory, row?: string, words?
   ["Background music", "audio", "interface-music"], ["Test speakers", "audio", "speakers", "surround"],
   ["Video", "video", undefined, "display resolution hdr refresh"], ["Gaming Mode", "gaming", undefined, "shell startup"],
   ["Windows Game Bar settings", "gaming", "windows-game-bar"], ["Accounts", "accounts", undefined, "sign in steam xbox epic"],
-  ["gg.deals", "accounts", "core-ggdeals", "prices key"], // 2.3.0: no IsThereAnyDeal row unless a key is already stored
+  // 2.4.0: no gg.deals row either unless a key is already stored (his Q4), so neither is searchable
   ["Core updates", "system", "aster-update", "update version"], ["Windows Update", "system", "windows-update"],
   ["Customization", "artwork", undefined, "artwork themes customize covers steamgriddb box art warp launch curtain soundbite"], ["Game themes", "gameThemes", undefined, "music themes"],
 ];

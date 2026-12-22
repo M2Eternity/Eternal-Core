@@ -64,8 +64,9 @@ test("Cancel removes the row with what Steam really did", () => {
   assert.deepEqual(cancelEnd("kept"), { drop: false, say: "kept" });
   assert.equal(cancelEnd("unknown").drop, true);
   assert.equal(cancelEnd("anything else").drop, true);
-  assert.ok(install.includes("Steam never had {name}. The row's gone."));
-  assert.ok(install.includes("Removed {name} from Steam's downloads."));
+  // 2.4.0 merge: one wording per kind (pages slice); the game's name is the notice's title.
+  assert.ok(install.includes('never: "Download cancelled · Steam never had it"'));
+  assert.ok(install.includes('removed: "Download cancelled"'));
   // 2.3.0's line said "out of Steam's queue" for a game Steam never listed.
   assert.ok(!install.includes("is out of Steam's queue"));
 });

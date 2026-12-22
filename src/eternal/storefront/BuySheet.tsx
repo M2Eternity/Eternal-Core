@@ -14,28 +14,23 @@ import { api } from "../../api";
 import { Glyph } from "../../components/Glyph";
 import { useHints, type Hint } from "../../components/Hints";
 import { Img } from "../../components/Img";
-import { TextPrompt } from "../../components/TextPrompt";
-import { errorText, t } from "../../i18n";
+import { t } from "../../i18n";
 import { Layer, useInput } from "../../input";
-import { toast } from "../../store";
-import { saveCoreSecret, useCoreSecrets, type CoreSecret } from "../coreApi";
 import {
-  activateOnSteam, buyAtShop, buyOnSteam, capsuleArt, currencySign, isFree, loadPrices, officialOffers, priceAmount, shownName, useBuy, useStorePrices,
+  activateOnSteam, buyAtShop, buyOnSteam, capsuleArt, currencySign, isFree, officialOffers, priceAmount, shownName, useBuy, useStorePrices,
   wasOf, watchBuyReturns, type Offer,
 } from "./data";
 import { watchFreeGameReminders } from "./Exclusives";
 import "./storefront.css";
 
-type KeyRow = { id: CoreSecret; name: string; sub: string };
-type MoreRow = { kind: "offer"; offer: Offer } | { kind: "keys"; offer: Offer | null } | { kind: "key"; key: KeyRow };
+// 2.4.0 (2.3.0 tour, his Q4 and his 21 Dec "no contact" call): no key is asked for here any more; Compare key sites opens
+// gg.deals' own page for the game. A gg.deals key already stored still shows its lowest key price on that row.
+type MoreRow = { kind: "offer"; offer: Offer } | { kind: "keys"; offer: Offer | null };
 
 function FocusLine() {
   return <span className="core-store-line" aria-hidden="true" />;
 }
 
-const KEY_ICON = <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-  <circle cx="8" cy="15" r="4" /><path d="m11 12 9-9M17 6l3 3M14.5 8.5l2 2" /></svg>;
-const CHEVRON = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>;
 const OUT = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>;
 
 export function CoreBuy({ active }: { active: boolean }) {
@@ -68,9 +63,6 @@ function BuySheet({ active }: { active: boolean }) {
   const appid = game.steamAppId!;
   const prices = useStorePrices((s) => s.prices[appid]);
   const loading = useStorePrices((s) => !!s.loading[appid]);
-  const secrets = useCoreSecrets((s) => s.set);
-  const gg = secrets.includes("ggdeals-key"); // 2.3.0: no IsThereAnyDeal key is asked for
-  const [prompt, setPrompt] = useState<KeyRow | null>(null);
   const [more, setMore] = useState(false);
   const [mainAt, setMainAt] = useState(0);
   const [moreAt, setMoreAt] = useState(0);
@@ -85,7 +77,6 @@ function BuySheet({ active }: { active: boolean }) {
     ...offers.slice(1).filter((offer) => offer.source !== "steam").map((offer): MoreRow => ({ kind: "offer", offer })),
     ...offers.slice(1).filter((offer) => offer.source === "steam").map((offer): MoreRow => ({ kind: "offer", offer })),
     { kind: "keys", offer: prices?.keys ?? null },
-    ...(!gg ? [{ kind: "key" as const, key: { id: "ggdeals-key" as const, name: t("Add gg.deals key"), sub: t("Shows the lowest key-site price on Compare key sites. A free key from gg.deals.") } }] : []),
   ];
   const others = offers.length - (offers.length ? 1 : 0) + 1; // the other official ways, and Compare key sites
   const official = moreRows.filter((row) => row.kind === "offer" && row.offer.source !== "steam");
@@ -103,19 +94,8 @@ function BuySheet({ active }: { active: boolean }) {
   const chooseMore = (n: number) => {
     const row = moreRows[n];
     if (!row) return;
-    if (row.kind === "key") return setPrompt(row.key);
     if (row.kind === "keys") return void buyAtShop(game, "keys");
     buy(row.offer);
-  };
-  const saveKey = async (row: KeyRow, value: string | null) => {
-    setPrompt(null);
-    if (!value?.trim()) return;
-    try {
-      await saveCoreSecret(row.id, value.trim());
-      void loadPrices(game, true);
-    } catch (error) {
-      toast(errorText(error), "warn");
-    }
   };
   useInput((action) => {
     if (more) {
@@ -135,18 +115,11 @@ function BuySheet({ active }: { active: boolean }) {
       case "down": return mainFocus < mainRows - 1 ? setMainAt(mainFocus + 1) : "edge";
       default: return action === "left" || action === "right" ? "edge" : undefined;
     }
-  }, Layer.modal, active && !prompt);
-  const focusedMore = moreRows[moreFocus];
+  }, Layer.modal, active);
   const hints: Hint[] = more
-    ? [["a", focusedMore?.kind === "key" ? "Add key" : "Choose"], ["b", "Back"]]
+    ? [["a", "Choose"], ["b", "Back"]]
     : main ? [["a", mainFocus === 0 ? "Buy" : "More ways"], ["y", "More ways"], ["b", "Back"]] : [["y", "More ways"], ["b", "Back"]];
-  useHints(hints, Layer.modal, active && !prompt);
-
-  if (prompt) {
-    const title = prompt.id === "ggdeals-key" ? t("gg.deals API key") : t("IsThereAnyDeal API key");
-    return <TextPrompt title={title} hint={t("It's kept in Windows' Credential Manager. Core never shows it again.")} initial="" masked
-      onDone={(value) => void saveKey(prompt, value)} />;
-  }
+  useHints(hints, Layer.modal, active);
 
   const name = shownName(game.name);
   const head = <div className="core-buy-top">
@@ -162,14 +135,6 @@ function BuySheet({ active }: { active: boolean }) {
     const row = (entry: MoreRow, n: number) => {
       const focused = n === moreFocus;
       const pick = () => (focused ? chooseMore(n) : setMoreAt(n));
-      if (entry.kind === "key") {
-        return <div key={entry.key.id} className={`core-buy-row is-key${focused ? " is-focused" : ""}`} role="button" onClick={pick}>
-          <span className="core-buy-key-icon">{KEY_ICON}</span>
-          <div className="core-buy-row-text"><div className="core-buy-row-name">{entry.key.name}</div><div className="core-buy-row-sub">{entry.key.sub}</div></div>
-          <span className="core-buy-row-side">{t("Add")}{CHEVRON}</span>
-          {focused && <FocusLine />}
-        </div>;
-      }
       if (entry.kind === "keys") {
         return <div key="keys" className={`core-buy-row${focused ? " is-focused" : ""}`} role="link" onClick={pick}>
           <div className="core-buy-row-text">
@@ -193,7 +158,6 @@ function BuySheet({ active }: { active: boolean }) {
       </div>;
     };
     const indexOf = (entry: MoreRow) => moreRows.indexOf(entry);
-    const keyRows = moreRows.filter((entry) => entry.kind === "key");
     return createPortal(<>
       <div className="core-buy-dim" aria-hidden="true" onClick={close} />
       <div className="core-buy is-sheet" role="dialog" aria-modal="true" aria-label={t("More ways to buy")}>
@@ -204,8 +168,6 @@ function BuySheet({ active }: { active: boolean }) {
         <div className="core-buy-group"><span>{t("Key sites")}</span><span>{t("compared on gg.deals")}</span></div>
         {moreRows.filter((entry) => entry.kind === "keys").map((entry) => row(entry, indexOf(entry)))}
         {also && <div className="core-buy-also">{also}</div>}
-        {keyRows.length > 0 && <div className="core-buy-group is-quiet"><span>{t("Price keys")}</span></div>}
-        {keyRows.map((entry) => row(entry, indexOf(entry)))}
       </div>
     </>, document.body);
   }
