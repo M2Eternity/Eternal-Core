@@ -138,3 +138,48 @@ export function playerRows(counts: { tabs: number; buttons: number; queue: numbe
     { id: "queue", count: counts.queue, layout: cols(1) },
   ];
 }
+
+// ---- The Library: the sections column beside one long list (drawn a screenful at a time, so not read from the page) ----
+
+export type LibraryPos = { zone: "sections"; index: number } | { zone: "head"; index: number } | { zone: "list"; index: number };
+export type LibraryShape = {
+  /** How many sections the column has. */
+  sections: number;
+  /** The chosen section's list. */
+  count: number;
+  /** Items per line: 1 for songs, 6 for tiles. */
+  perLine: number;
+  /** Shuffle and Play all above the list (song sections). */
+  head: boolean;
+  /** Where the list was left (or the first line on screen), for coming back into it. */
+  entry: number;
+};
+
+/** One press in the Library. Up and Down in the column change the section; Right goes into the list (or, the first time
+ *  on a song section, to Shuffle); Left from the list's first column goes back to the column. Null at an edge. */
+export function libraryStep(pos: LibraryPos, dir: FocusDir, shape: LibraryShape): LibraryPos | null {
+  const { count, perLine } = shape;
+  const into = (): LibraryPos | null => count ? { zone: "list", index: Math.max(0, Math.min(count - 1, shape.entry)) } : null;
+  if (pos.zone === "sections") {
+    if (dir === "up" || dir === "down") {
+      const index = pos.index + (dir === "up" ? -1 : 1);
+      return index < 0 || index >= shape.sections ? null : { zone: "sections", index };
+    }
+    if (dir === "left") return null;
+    return shape.head && shape.entry <= 0 ? { zone: "head", index: 0 } : into();
+  }
+  if (pos.zone === "head") {
+    if (dir === "left") return pos.index > 0 ? { zone: "head", index: pos.index - 1 } : { zone: "sections", index: -1 };
+    if (dir === "right") return pos.index < 1 ? { zone: "head", index: pos.index + 1 } : null;
+    if (dir === "up") return null;
+    return into();
+  }
+  const { index } = pos;
+  const column = index % perLine;
+  if (dir === "left") return column > 0 ? { zone: "list", index: index - 1 } : { zone: "sections", index: -1 };
+  if (dir === "right") return column < perLine - 1 && index + 1 < count ? { zone: "list", index: index + 1 } : null;
+  if (dir === "up") return index - perLine >= 0 ? { zone: "list", index: index - perLine } : shape.head ? { zone: "head", index: 0 } : null;
+  if (index + perLine < count) return { zone: "list", index: index + perLine };
+  // A short last line: Down from the line above it takes the last item.
+  return Math.floor(index / perLine) < Math.floor((count - 1) / perLine) ? { zone: "list", index: count - 1 } : null;
+}

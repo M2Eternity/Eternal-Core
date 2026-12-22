@@ -21,14 +21,32 @@ export const layoutText = (layout: RowLayout) => layout.kind === "line" ? "line"
 
 const usable = (node: HTMLElement) => !node.matches(":disabled") && node.getAttribute("aria-disabled") !== "true";
 
-/** A "grid" row lays its items out with CSS (a rail, a list, a grid of tiles): its width in items is how many share the
- *  first item's line. */
-function measured(items: HTMLElement[]): RowLayout {
-  if (items.length < 2) return { kind: "line" };
-  const top = items[0].getBoundingClientRect().top;
-  let n = 1;
-  while (n < items.length && Math.abs(items[n].getBoundingClientRect().top - top) < 4) n++;
-  return n >= items.length ? { kind: "line" } : { kind: "cols", n };
+/** A "grid" row lays its items out with CSS (a rail, a list, a grid of tiles): its lines are the items that share a top
+ *  edge. Even lines (the last may be short) are one row `n` wide; uneven ones (a button beside a heading, Watch beside some
+ *  episodes) become one row per line, so Left and Right always mean what's beside you. */
+export function linesOf(tops: number[]): number[] {
+  const lengths: number[] = [];
+  let last = Number.NaN;
+  for (const top of tops) {
+    if (lengths.length && Math.abs(top - last) < 4) lengths[lengths.length - 1]++;
+    else { lengths.push(1); last = top; }
+  }
+  return lengths;
+}
+
+function measured(row: DomRow): DomRow[] {
+  const lengths = linesOf(row.items.map((item) => item.getBoundingClientRect().top));
+  const n = lengths[0] ?? 1;
+  if (lengths.length === 1) return [{ ...row, layout: { kind: "line" } }];
+  if (lengths.slice(0, -1).every((length) => length === n) && lengths[lengths.length - 1] <= n) return [{ ...row, layout: { kind: "cols", n } }];
+  const out: DomRow[] = [];
+  let at = 0;
+  lengths.forEach((length, line) => {
+    const items = row.items.slice(at, at + length);
+    at += length;
+    out.push({ ...row, id: `${row.id}#${line}`, items, count: items.length, layout: { kind: "line" } });
+  });
+  return out;
 }
 
 /** The rows inside `root`, in page order, each with its focusable items. An item outside any row is a row of its own, so
@@ -44,12 +62,14 @@ export function readRows(root: HTMLElement | null): DomRow[] {
     last = el;
     rows.push({ id: el?.dataset.cmRow ?? `item:${node.dataset.cm}`, el: el ?? node, items: [node], count: 0, layout: { kind: "line" } });
   }
-  for (const row of rows) {
+  return rows.flatMap((row) => {
     row.count = row.items.length;
+    if (!row.el.hasAttribute("data-cm-row")) return [row];
     const text = row.el.dataset.cmLayout;
-    row.layout = !row.el.hasAttribute("data-cm-row") ? { kind: "line" } : text === "grid" || !text ? measured(row.items) : layoutOf(text);
-  }
-  return rows;
+    if (text === "grid" || !text) return measured(row);
+    row.layout = layoutOf(text);
+    return [row];
+  });
 }
 
 function findPos(rows: DomRow[], key: string) {
@@ -145,10 +165,11 @@ export function useRowFocus(root: () => HTMLElement | null, box: () => HTMLEleme
       focus(rows[next.row].items[next.index].dataset.cm ?? "");
     },
     /** The key a screen should start on: where it was left in `row`, else that row's first, else the screen's first. */
-    first(scope: string, preferRow?: string): string | undefined {
+    first(scope: string, preferRow?: string | ((id: string) => boolean)): string | undefined {
       const rows = readRows(root()).filter((row) => row.count);
       const memory = memoryOf(scope);
-      const row = rows.find((candidate) => candidate.id === preferRow) ?? rows[0];
+      const wanted = typeof preferRow === "function" ? preferRow : (id: string) => id === preferRow;
+      const row = rows.find((candidate) => wanted(candidate.id)) ?? rows[0];
       if (!row) return undefined;
       const kept = memory[row.id];
       return row.items[typeof kept === "number" && kept < row.count ? kept : 0].dataset.cm;

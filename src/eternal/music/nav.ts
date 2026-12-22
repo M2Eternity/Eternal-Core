@@ -16,7 +16,7 @@ export function openMusicPage(item: MusicItem) {
   const stack = useMusicNav.getState().stack.filter((page) => page.kind !== "player");
   const top = stack[stack.length - 1];
   if (top?.kind === "collection" && top.item.key === item.key) return show();
-  useMusicNav.setState({ stack: [...stack, { kind: "collection", item }].slice(-8) });
+  useMusicNav.setState({ stack: [...stack, { kind: "collection" as const, item }].slice(-8) });
   show();
 }
 

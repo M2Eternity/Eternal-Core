@@ -16,7 +16,7 @@ import { toast } from "../../store";
 import { CheckIcon, GaugeIcon } from "./icons";
 import { length, playEpisode, podcastFeed, timeLeft, usePodcastPlayer, type PodcastEpisode, type PodcastFeed } from "./podcastPlayer";
 import { markPlayed, nextSpeed, toggleFollow, useMusicMemory, type PodcastShow } from "./state";
-import { Art, calmLine, Empty, Pill, Section, SongRow, Tile, useFocusProps } from "./ui";
+import { Art, calmLine, Empty, Pill, Row, Section, Shelf, SongRow, Tile, useFocusProps } from "./ui";
 import { playYouTubeEpisode, watchYouTubeEpisode } from "./ytmEpisode";
 import { VideoIcon } from "./icons";
 
@@ -109,19 +109,16 @@ export function MusicPodcasts({ active, openShow, setOpenShow }: { active: boole
       </div>
     </Section>}
 
-    <div className="cm-pod-columns">
-      {newCount > 0 && <Section title={t("New episodes")} note={allShows.length ? t("{count} from your shows", { count: String(newCount) }) : undefined}>
-        <div className="cm-list">
-          {fresh.slice(0, 24).map((episode) => <YouTubeEpisodeRow key={`new:${episode.id}`} episode={episode} fresh />)}
-          {episodes.slice(0, Math.max(6, 24 - fresh.length)).map((episode) => <EpisodeRow key={episode.show.feed + episode.id} episode={episode} />)}
-        </div>
-      </Section>}
-      {allShows.length > 0 && <Section title={t("Your shows")} className="cm-pod-shows">
-        <div className="cm-show-grid">
-          {allShows.map((show) => <Tile key={show.feed} id={`show:${show.feed}`} title={show.title} subtitle={show.author ?? undefined} art={show.art} onPress={() => setOpenShow(show)} />)}
-        </div>
-      </Section>}
-    </div>
+    {/* 2.4.0: one column of rows, Your shows first as a row of tiles (side by side, Down and Up could skip it). */}
+    {allShows.length > 0 && <Shelf id="pod:shows" title={t("Your shows")} className="cm-pod-shows">
+      {allShows.map((show) => <Tile key={show.feed} id={`show:${show.feed}`} title={show.title} subtitle={show.author ?? undefined} art={show.art} onPress={() => setOpenShow(show)} />)}
+    </Shelf>}
+    {newCount > 0 && <Section id="pod:new" title={t("New episodes")} note={allShows.length ? t("{count} from your shows", { count: String(newCount) }) : undefined}>
+      <div className="cm-list">
+        {fresh.slice(0, 24).map((episode) => <YouTubeEpisodeRow key={`new:${episode.id}`} episode={episode} fresh />)}
+        {episodes.slice(0, Math.max(6, 24 - fresh.length)).map((episode) => <EpisodeRow key={episode.show.feed + episode.id} episode={episode} />)}
+      </div>
+    </Section>}
 
     {later.length > 0 && <Section title={t("Episodes for later")} note={`${later.length}`}>
       <div className="cm-list">{later.slice(0, 24).map((episode) => <YouTubeEpisodeRow key={`later:${episode.id}`} episode={episode} />)}</div>
@@ -184,9 +181,9 @@ function YouTubeShowPage({ show, active, back }: { show: PodcastShow; active: bo
         <h2>{page?.title || show.title}</h2>
         {(page?.author ?? show.author) && <p className="cm-muted">{page?.author ?? show.author}</p>}
         {page?.description && <p className="cm-show-about">{page.description}</p>}
-        <div className="cm-actions">
+        <Row id="show:actions" className="cm-actions">
           <Pill id="show:back" onPress={back}>{t("Back")}</Pill>
-        </div>
+        </Row>
       </div>
     </header>
     {page === undefined && <p className="cm-muted" role="status">{t("Reading the show's episodes…")}</p>}
@@ -224,10 +221,10 @@ function ShowPage({ show, active, back }: { show: PodcastShow; active: boolean; 
         <h2>{feed?.title ?? show.title}</h2>
         {full.author && <p className="cm-muted">{full.author}</p>}
         {feed?.description && <p className="cm-show-about">{feed.description}</p>}
-        <div className="cm-actions">
+        <Row id="show:actions" className="cm-actions">
           <Pill id="show:follow" active={following} onPress={() => toggleFollow(full)}>{following ? t("Following") : t("Follow")}</Pill>
           <Pill id="show:back" onPress={back}>{t("Back")}</Pill>
-        </div>
+        </Row>
       </div>
     </header>
     {feed === undefined && <p className="cm-muted" role="status">{t("Reading the show's episodes…")}</p>}

@@ -150,3 +150,49 @@ test("A rail keeps one tile of lead before its edge", () => {
   assert.equal(railScroll(0, 230, 1700, 370, 4000), 0);
   assert.equal(railScroll(920, 230, 1700, 0, 4000), 0);
 });
+
+// ---- The Library (its list is drawn a screenful at a time, so it has its own pure model) ----
+import { libraryStep } from "./rows.ts";
+
+/** Walks the Library from the chosen section: every song or tile, both buttons and the column are reached, and every
+ *  press lands somewhere real or stops at an edge. "sections" -1 means the chosen section (the screen keeps which). */
+function walkLibrary(shape) {
+  const key = (pos) => `${pos.zone}:${pos.index}`;
+  const start = { zone: "sections", index: 0 };
+  const seen = new Set([key(start)]);
+  const queue = [start];
+  while (queue.length) {
+    const pos = queue.shift();
+    for (const dir of DIRS) for (const entry of [0, shape.count - 1]) {
+      const next = libraryStep(pos, dir, { ...shape, entry });
+      if (!next) continue;
+      const fixed = next.zone === "sections" && next.index < 0 ? { zone: "sections", index: 0 } : next;
+      if (fixed.zone === "list") assert.ok(fixed.index >= 0 && fixed.index < shape.count, `list index in range from ${key(pos)} ${dir}`);
+      if (fixed.zone === "sections") assert.ok(fixed.index >= 0 && fixed.index < shape.sections);
+      if (fixed.zone === "head") assert.ok(shape.head && fixed.index >= 0 && fixed.index < 2);
+      if (!seen.has(key(fixed))) { seen.add(key(fixed)); queue.push(fixed); }
+    }
+  }
+  const listed = [...seen].filter((entry) => entry.startsWith("list:")).length;
+  assert.equal(listed, shape.count, "every item of the list is reached");
+  assert.equal([...seen].filter((entry) => entry.startsWith("sections:")).length, shape.sections, "every section is reached");
+  if (shape.head) assert.ok(seen.has("head:0") && seen.has("head:1"), "Shuffle and Play all are reached");
+}
+
+test("Library: 1,084 uploads, every song reached; Shuffle and Play all too", () => {
+  walkLibrary({ sections: 6, count: 1084, perLine: 1, head: true, entry: 0 });
+});
+
+test("Library: albums as tiles six to a line with a short last line", () => {
+  walkLibrary({ sections: 6, count: 212, perLine: 6, head: false, entry: 0 });
+  // 212 = 35 lines of 6 and one of 2: Down from 207 (line 34, column 3) takes the last.
+  assert.deepEqual(libraryStep({ zone: "list", index: 207 }, "down", { sections: 6, count: 212, perLine: 6, head: false, entry: 0 }), { zone: "list", index: 211 });
+});
+
+test("Library: Left from the list goes back to the sections; Right comes back where it was", () => {
+  const shape = { sections: 6, count: 50, perLine: 1, head: true, entry: 17 };
+  assert.deepEqual(libraryStep({ zone: "list", index: 17 }, "left", shape), { zone: "sections", index: -1 });
+  assert.deepEqual(libraryStep({ zone: "sections", index: 0 }, "right", shape), { zone: "list", index: 17 });
+  assert.deepEqual(libraryStep({ zone: "sections", index: 0 }, "right", { ...shape, entry: 0 }), { zone: "head", index: 0 });
+  assert.equal(libraryStep({ zone: "sections", index: 2 }, "right", { ...shape, count: 0 }), null, "an empty section has nothing to go into");
+});

@@ -10,11 +10,11 @@ import { Layer, navigationScrollBehavior, useInput } from "../../input";
 import { useStickScrollHandler } from "../controls/useStickScroll";
 import { useMeanings } from "../controls/useMeanings";
 import { SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
-import { focusLine } from "./focus/rows";
+import { focusLine, libraryStep, type LibraryPos } from "./focus/rows";
 import { PlayIcon, ShuffleIcon } from "./icons";
 import type { MusicItem } from "./item";
 import { hasPage } from "./itemsFrom";
-import { LIBRARY_SECTIONS, prefetch, useList, type LibrarySection } from "./library";
+import { LIBRARY_SECTIONS, useList, type LibrarySection } from "./library";
 import { openMusicPage } from "./nav";
 import { player, usePlayer } from "./player";
 import { useScreenSheetRows } from "./screenOptions";
@@ -124,7 +124,6 @@ export function MusicLibrary({ filter, setFilter, active = true, openShow }: {
     const target = focusLine(top, scroller.clientHeight, Math.ceil(count / perLine) * linePx);
     if (Math.abs(target - scroller.scrollTop) > 1) scroller.scrollTo({ top: target, behavior: navigationScrollBehavior(matchMedia("(prefers-reduced-motion: reduce)").matches) });
   }, [zone, index, perLine, linePx, count]);
-  useEffect(() => { if (zone === "list" && index >= 0 && filter !== "podcasts") prefetch(items[index]); }, [zone, index, items, filter]);
 
   const choose = (next: LibraryFilter) => { if (next !== filter) { setFilter(next); box.current?.scrollTo({ top: 0, behavior: "instant" }); } };
   const firstVisible = () => {
@@ -132,51 +131,40 @@ export function MusicLibrary({ filter, setFilter, active = true, openShow }: {
     if (!scroller) return 0;
     return Math.min(count - 1, Math.max(0, Math.ceil(scroller.scrollTop / linePx) * perLine));
   };
-  const enterList = () => {
-    if (!count) return songs && count ? undefined : "edge" as const;
-    const kept = at.current[filter];
+  const visibleIndex = (i: number) => {
     const scroller = box.current;
-    const visible = (i: number) => !scroller || (Math.floor(i / perLine) * linePx >= scroller.scrollTop - 1 && (Math.floor(i / perLine) + 1) * linePx <= scroller.scrollTop + scroller.clientHeight + 1);
-    focus(`li:${typeof kept === "number" && kept < count && visible(kept) ? kept : firstVisible()}`);
+    return !scroller || (Math.floor(i / perLine) * linePx >= scroller.scrollTop - 1 && (Math.floor(i / perLine) + 1) * linePx <= scroller.scrollTop + scroller.clientHeight + 1);
+  };
+  const enterList = () => {
+    if (!count) return;
+    const kept = at.current[filter];
+    focus(`li:${typeof kept === "number" && kept < count && visibleIndex(kept) ? kept : firstVisible()}`);
   };
   const hasHead = songs && items.length > 0;
 
+  // The D-pad: the pure model the focus test walks (focus/rows.ts libraryStep).
   useInput((action) => {
     if (action !== "up" && action !== "down" && action !== "left" && action !== "right") return false;
     const sectionIndex = SECTIONS.findIndex((section) => section.id === filter);
-    if (zone === "sections" || !zone) {
-      if (action === "up" || action === "down") {
-        const next = SECTIONS[sectionIndex + (action === "up" ? -1 : 1)];
-        if (!next) return "edge";
-        choose(next.id);
-        focus(`sec:${next.id}`);
-        return;
-      }
-      if (action === "left") return "edge";
-      if (hasHead && !at.current[filter]) { focus("libhead:shuffle"); return; }
-      return enterList();
-    }
-    if (zone === "head") {
-      if (action === "left") { focus(focused === "libhead:playall" ? "libhead:shuffle" : `sec:${filter}`); return; }
-      if (action === "right") { if (focused === "libhead:shuffle") { focus("libhead:playall"); return; } return "edge"; }
-      if (action === "up") return "edge";
-      return enterList();
-    }
-    // The list. After the right stick moved it, the next press starts from what's on screen.
+    // After the right stick moved the list, the next press starts from what's on screen.
     const scroller = box.current;
-    const line = Math.floor(index / perLine);
-    if (scroller && (line * linePx < scroller.scrollTop - linePx || line * linePx > scroller.scrollTop + scroller.clientHeight)) { focus(`li:${firstVisible()}`); return; }
-    const column = index % perLine;
-    if (action === "left") { if (column > 0) { focus(`li:${index - 1}`); return; } focus(`sec:${filter}`); return; }
-    if (action === "right") { if (column < perLine - 1 && index + 1 < count) { focus(`li:${index + 1}`); return; } return "edge"; }
-    if (action === "up") {
-      if (index - perLine >= 0) { focus(`li:${index - perLine}`); return; }
-      if (hasHead) { focus("libhead:shuffle"); return; }
-      return "edge";
+    if (zone === "list" && scroller) {
+      const top = Math.floor(index / perLine) * linePx;
+      if (top < scroller.scrollTop - linePx || top > scroller.scrollTop + scroller.clientHeight) { focus(`li:${firstVisible()}`); return; }
     }
-    if (index + perLine < count) { focus(`li:${index + perLine}`); return; }
-    if (line < Math.floor((count - 1) / perLine)) { focus(`li:${count - 1}`); return; }
-    return "edge";
+    const kept = at.current[filter];
+    const pos: LibraryPos = zone === "list" ? { zone: "list", index } : zone === "head" ? { zone: "head", index: focused === "libhead:playall" ? 1 : 0 }
+      : { zone: "sections", index: sectionIndex };
+    const next = libraryStep(pos, action, { sections: SECTIONS.length, count, perLine, head: hasHead,
+      entry: typeof kept === "number" && kept < count && visibleIndex(kept) ? kept : kept === undefined && zone === "sections" ? 0 : firstVisible() });
+    if (!next) return "edge";
+    if (next.zone === "sections") {
+      const section = SECTIONS[next.index < 0 ? sectionIndex : next.index];
+      if (section.id !== filter) choose(section.id);
+      focus(`sec:${section.id}`);
+      return;
+    }
+    focus(next.zone === "head" ? (next.index ? "libhead:playall" : "libhead:shuffle") : `li:${next.index}`);
   }, Layer.view + 2, active);
 
   // L2/R2: the list's top and end. The right stick scrolls the list.

@@ -153,7 +153,7 @@ export function MusicSearch({ active, openShow, exit, podcasts }: { active: bool
           {searches.slice(0, 8).map((query) => <History key={query} id={`recent:${query}`} onPress={() => run(query)}>{query}</History>)}
         </div>
       </Section>}
-      <Section title={t("Explore")}>
+      <Section id="search:explore" layout={{ kind: "line" }} title={t("Explore")}>
         <div className="cm-explore">
           {linked && <>
             <Explore id="explore:new" icon={<DiscIcon size={30} />} label={t("New releases")} onPress={() => explore({ browseId: "FEmusic_new_releases", title: t("New releases") })} />
@@ -219,7 +219,7 @@ function ExplorePage({ at, open }: { at: ExploreAt; open: (next: ExploreAt) => v
     {page === undefined && <p className="cm-muted" role="status">{t("Opening {name}…", { name: at.title })}</p>}
     {page === null && <Empty title={t(calmTitle)}>{t(calmBody)}</Empty>}
     {page && !page.signedIn && <Empty title={t("Sign in to YouTube Music first")}>{t("Home has the sign-in. Explore opens once you're in.")}</Empty>}
-    {page?.moods.map((section, index) => <Section key={`${section.title}:${index}`} title={section.title || t("Moods and genres")}>
+    {page?.moods.map((section, index) => <Section key={`${section.title}:${index}`} id={`r:moods:${index}`} title={section.title || t("Moods and genres")}>
       <div className="cm-cats">
         {section.items.map((mood) => <MoodTile key={mood.params} id={`r:mood:${mood.params}`} mood={mood}
           onPress={() => open({ browseId: "FEmusic_moods_and_genres_category", params: mood.params, title: mood.title })} />)}
