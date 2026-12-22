@@ -41,6 +41,7 @@ import { padFor } from "../control/controls";
 import { openControlPage } from "../control/open";
 import { ShortcutsPage } from "../controls/ShortcutsPage"; // Core 2.3.0
 import { shortcutTable } from "../controls/shortcuts";
+import { CONFIRM_MS } from "../controls/map";
 
 // ——— What Core knows about a controller ———
 
@@ -440,8 +441,8 @@ function ButtonTestPage({ onClose }: { onClose: () => void }) {
     const tick = (now: number) => {
       const both = [...(navigator.getGamepads?.() ?? [])].some((pad) => pad?.connected && pad.buttons[1]?.pressed && pad.buttons[9]?.pressed);
       since = both ? since || now : 0;
-      setHeld(since ? Math.min(1, (now - since) / 900) : 0);
-      if (since && now - since > 900) { onClose(); return; }
+      setHeld(since ? Math.min(1, (now - since) / CONFIRM_MS) : 0); // 2.3.0: the map's hold with a ring, 1 s
+      if (since && now - since > CONFIRM_MS) { onClose(); return; }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
