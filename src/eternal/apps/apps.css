@@ -65,3 +65,7 @@
 .core-apps-tile-badge svg { width: 1.25rem; height: 1.25rem; }
 .core-apps-tile-run { position: absolute; left: .75rem; right: .75rem; bottom: .5rem; height: 4px; border-radius: 999px; background: #4fd58b; box-shadow: 0 0 .5rem rgb(79 213 139 / .6); }
 .core-apps-line { position: absolute; left: 50%; bottom: 1rem; translate: -50% 0; width: 2.1875rem; height: 3px; border-radius: 999px; background: var(--core-focus-line, #fff); }
+
+/* 2.4.0 (2.3.0 tour, T23Search's Apps frames): the sections moved onto the shared bar in the top bar and the place line went,
+   so the hero starts right under the bar (120 px at 1080p). */
+.core-apps-hero { margin-top: 7.5rem; }

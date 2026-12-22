@@ -6,7 +6,7 @@ import { useSourceInstall } from "../eternal/home/rail";
 import { isTool } from "../eternal/utilities"; // Core: one rule for tools
 import { CoreInstallMark } from "../eternal/game/installMark"; // Core 2.0.0: the install mark and download ring
 import { useCoreMarks } from "../eternal/shell/marks";
-import { useCoreBoxArt } from "../eternal/game/boxArt"; // Core: box art option 2
+import { coreNoteArtRatio, useCoreBoxArt } from "../eternal/game/boxArt"; // Core: box art option 2; 2.4.0 the art's own shape
 import { memo, useRef, useState } from "react";
 import { isGame, isPassTitle, useStore } from "../store";
 import { t } from "../i18n";
@@ -81,7 +81,7 @@ function FittedCoverArt({ sources, game, lazy, edge, aspect, emulation }: {
     {fill && <img className="cover-image-fill" src={fill} decoding="async" alt="" draggable={false} aria-hidden="true" />}
     <Img srcs={sources} className={"cover-img cover-img-fitted" + (flush ? " is-flush" : "") + (cropped ? " is-cropped" : "")} lazy={lazy} cacheLocalCover tilePreview edge={edge}
       showLoading fallback={<CoverPlaceholder game={game} />}
-      onLoad={(src, { width, height }) => { if (height) setDimensions({ src, ratio: width / height }); }} />
+      onLoad={(src, { width, height }) => { if (height) { setDimensions({ src, ratio: width / height }); if (emulation) coreNoteArtRatio(game.id, width / height); } }} />
   </>;
 }
 

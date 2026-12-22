@@ -28,6 +28,7 @@ import { setEternal, useEternal } from "../settings";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
 import { isSteamUtility, isTool } from "../utilities";
 import { APP_SECTIONS, appsIn, sectionOf, shownSections, togglePin, type AppSection } from "./appsRules";
+import { SectionRibbon } from "../../components/SectionRibbon";
 import "./apps.css";
 
 const SECTION_NAMES: Record<AppSection, string> = {
@@ -229,20 +230,11 @@ export function CoreApps({ active }: { active: boolean }) {
 
   return <main className={`apps-scene core-apps${app?.art.hero.length ? " has-art" : ""}`}>
     {!app?.art.hero.length && <AppsBackdrop app={app} />}
-    <nav className="core-apps-bar" aria-label={t("Sections")}>
-      {sections.length > 1 && <span className="core-apps-key"><Glyph b="lb" /></span>}
-      <div className="core-apps-tabs">
-        {sections.map((entry) => {
-          const on = entry === section;
-          return <button key={entry} type="button" className={`core-apps-tab${on ? " is-on" : ""}`} onClick={() => { setSectionIndex(sections.indexOf(entry)); setRow("apps"); }}>
-            {on && <motion.span layoutId="core-apps-pill" className="core-apps-pill" transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 42 }} />}
-            <span className="core-apps-tab-icon">{SECTION_ICONS[entry]}</span>
-            <span className="core-apps-tab-name"><span>{t(SECTION_NAMES[entry])}</span></span>
-          </button>;
-        })}
-      </div>
-      {sections.length > 1 && <span className="core-apps-key"><Glyph b="rb" /></span>}
-    </nav>
+    {/* 2.4.0 (2.3.0 tour): the sections sit on the shared bar in the top bar, as Orbit's, the Library's and Emulation's
+        (libraryBar.tsx): icons, the one you're on with its name on the gliding glass pill. */}
+    {sections.length > 1 && <SectionRibbon active={active && !busy} preserveSpace={false} showAll coreBar label={t("Sections")} value={section}
+      items={sections.map((entry) => ({ id: entry, label: t(SECTION_NAMES[entry]), icon: SECTION_ICONS[entry] }))}
+      onSelect={(id) => { setSectionIndex(sections.indexOf(id)); setRow("apps"); }} />}
     <section className="core-apps-hero" key={`hero:${tile?.kind === "app" ? tile.app.id : tile?.kind ?? "none"}`}>
       <h1 className="core-apps-name" aria-label={heroName}>
         {app?.art.logo.length ? <Img srcs={app.art.logo} trim className="core-apps-logo" fallback={app.name} /> : heroName}
