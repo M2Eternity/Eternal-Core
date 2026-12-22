@@ -35,13 +35,16 @@ export function XPanel({ title, meta, extended = true, hints, priority, classNam
 }
 
 /** A value button: what it is (small), what's set (big). */
-export function ValueTile({ id, label, value, icon, focused, disabled, onPress, title }: {
+export function ValueTile({ id, label, value, icon, focused, disabled, onPress, title, badge }: {
   id: string; label: string; value: string; icon?: ReactNode; focused: boolean; disabled?: boolean; onPress: () => void; title?: string;
+  /** 2.3.0: a small mark in the tile's corner (the X that opens a tile's options). */
+  badge?: ReactNode;
 }) {
   return <button type="button" tabIndex={-1} data-core-focus={id} disabled={disabled} title={title}
     className={`core-vt${focused ? " is-focused" : ""}${disabled ? " is-disabled" : ""}`} onClick={onPress}>
     <span className="core-vt-label">{icon}{t(label)}</span>
     <span className="core-vt-value">{value}</span>
+    {badge}
   </button>;
 }
 

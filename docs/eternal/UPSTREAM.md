@@ -716,6 +716,10 @@ Added in 2.2.0 (Jarvis at home, and a warning before a restart with a suspended 
   suspended and tells Rust the shutdown is Core's own; `coreWarned` skips the question when it was already asked.
 - `src/components/ShellPowerConfirmation.tsx` (new hotspot): `usePowerWarning(action)` gives the dialog Core's words
   (the suspended game named, "Restart anyway" / "Go back") while a game is suspended, and passes `coreWarned` on.
+- `src/components/QuickMenu.tsx` (Core 2.3.0, one rule for every widget): `openExtended()` (Start's open, named so A can
+  use it); A on a card with nothing to press opens its extended view in Core mode (Aster mode keeps the widget's page);
+  Y in the extended view searches and hold Y talks to Jarvis (`searchFromCenter`); Weather and Notifications show
+  "A Expand" in Core mode.
 Added in 2.3.0 (the control rules, the shared map, shortcuts and Activities, build/2.3-controls), each marked `Core 2.3.0`:
 
 - `src/input.ts`: hold View → Settings is gone (`setCoreViewHold` replaced by `setCoreViewAlone`: View alone is L3 on a pad
