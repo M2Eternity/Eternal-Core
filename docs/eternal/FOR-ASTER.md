@@ -351,3 +351,12 @@ How to keep this list:
   (`nextContinuationData`, and `continuationItemRenderer.continuationEndpoint.continuationCommand.token` in an
   `appendContinuationItemsAction`), asking again with the token in the address when the body form answers nothing.
 - **Where:** Core's src-tauri/src/eternal/ytm_page.js `libraryPage` and music_library.rs; Aster's scraper is unchanged.
+
+## 31. Home + LT / RT changes the volume with nothing on screen in desktop mode
+- **What:** `src-tauri/src/volume_watch.rs` emits `aster-volume` only while Aster is the shell with Explorer away. A pad
+  nudge (Home + LT / RT) sets the level through the audio API, which never brings up Windows' own flyout, so in desktop
+  mode the level changes with no sign of it anywhere.
+- **Fix (Core 2.5.0):** emit for every pad nudge and Aster's own keys in either mode, and for a change made elsewhere
+  while one of Aster's windows is in front (the foreground window's process is Aster's); with Explorer's desktop in front
+  its own flyout stays the only one.
+- **Where:** src-tauri/src/volume_watch.rs (`pill_source`, `core_in_front`).

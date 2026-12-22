@@ -10,10 +10,12 @@ export function cycleValue(choices: readonly number[], current: number): number 
 export type Column = { ids: number[]; perLine: number };
 
 /** Core 2.3.0 (2.2.0 tour, causes-shell §4): the page's three columns as the D-pad sees them, built here so the page and
- *  its test can't drift. Artwork is one tile to a line; the Game theme's tiles two to a line while there's a track (one
- *  "Track" tile without); the Launch curtain's four tiles always two to a line, as drawn (`.core-cz-grid`). */
+ *  its test can't drift. Artwork is one tile to a line; the Launch curtain's four tiles always two to a line, as drawn
+ *  (`.core-cz-grid`); the Theme music's tiles two to a line while there's a track (one "Track" tile without).
+ *  2.5.0 (2.4.0 tour): one order everywhere: Artwork, Launch curtain, Theme music (was Artwork, Game theme, Launch curtain). */
+export const CUSTOMIZE_COLUMNS = ["Artwork", "Launch curtain", "Theme music"] as const;
 export function customizeLayout(columns: readonly (readonly number[])[], theme: boolean): Column[] {
-  return columns.map((ids, column) => ({ ids: [...ids], perLine: column === 0 ? 1 : column === 1 && !theme ? 1 : 2 }));
+  return columns.map((ids, column) => ({ ids: [...ids], perLine: column === 0 ? 1 : column === 2 && !theme ? 1 : 2 }));
 }
 type Move = "up" | "down" | "left" | "right";
 

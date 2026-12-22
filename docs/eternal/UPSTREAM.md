@@ -964,3 +964,14 @@ Added in 2.4.x (Steam Controller double press, fix/2.4-doublepress), each marked
 - `src/input.ts`: `CoreSteamKeys.drop` now answers `"act" | "drop" | "wait"`, gets the action and an `act` callback, and is
   asked for repeats too; the rest of `onKey` moved into `actOnKey(e, action, typing)` so a held-back key can act later;
   `keyUp` from the keyup listener.
+
+Added in 2.5.0 (shell and Activities, build/2.5-shell), each marked `Core 2.5.0` or `2.5.0`:
+
+- `src-tauri/src/volume_watch.rs`: the level is emitted for every pad nudge and Core's own keys in either mode, and for a
+  change made elsewhere while Core is the shell with Explorer away or one of Core's windows is in front (`pill_source`,
+  `core_in_front`); outside those the thread reads nothing and forgets the last level. One `[core:volume] N (source) → pill`
+  line per burst. A test for `pill_source`.
+- `src/views/Settings.tsx`: the title no longer holds `<CoreSettingsSearch>` (removed from src/eternal/settingsPolish.tsx);
+  one import shorter.
+- `src/components/NoticeToast.tsx` is no longer drawn by Core's drop (src/eternal/shell/NoticeDrop.tsx draws its own card);
+  Aster's banners still show in Aster mode, untouched.
