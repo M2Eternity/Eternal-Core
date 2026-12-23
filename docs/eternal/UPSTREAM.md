@@ -531,6 +531,18 @@ Added in 2.4.0 for the pages slice (build/2.4-pages), each a line or two marked 
   (src/eternal/streams/TitleSheet.tsx); `torrentRequest`/`directRequest` take a `title`; `markWatched` and
   `titleSheetHost` beside them; `useWaysToWatch(..., current?.meta.id)` for the show's preferred source.
 
+Added in 2.5.0 for the store slice (build/2.5-store), each a line or two marked `Core 2.5.0`. The one Store is Core's own
+route (`view: "store"`, src/eternal/storefront/StoreTab.tsx, storeRoute.ts); these are the only Aster lines it needs:
+
+- `src/aster.ts`: `tabOptions` returns `coreStoreTabs(tabs, asterMode)` (src/eternal/tabs.ts), which puts one Store tab
+  in place of Steam, Xbox Store and Game Pass (Aster mode keeps Aster's three).
+- `src/views/Details.tsx`: `actionsFor` returns `coreStoreActions(game)` when `isSteamStoreGame(game)`; the store
+  hero-stats row draws `<CoreStoreStats>` (prices in the stat row) for Steam store games; the two Xbox Buy runs call
+  `buyOnXbox(...)`; `squareCover` leaves out `view === "store"`; the old `StorePriceCard` line is gone.
+- `src/App.tsx`: the Background's `hideArtwork` also for `view === "store"` (render line only).
+- After an Aster merge, `src/eternal/storefront/storeRoute.test.mjs` must still pass: a Steam store game shows Buy, the
+  Store tab replaces the three, and Buy never opens Big Picture.
+
 ## Known limits
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever

@@ -4,7 +4,8 @@
 //! Only fixed pages, each trimmed in the page to the few fields Core needs:
 //! - steamcommunity.com/chat/clientjstoken: a Web API token for Steam's Remote Downloads (steam_remote.rs). When it
 //!   says signed out, steamcommunity.com/my/ is loaded once first: a real page load is how Steam renews a sign-in.
-//! - store.steampowered.com/dynamicstore/userdata/: the ids of the apps and packages the account owns (steam_dlc.rs).
+//! - store.steampowered.com/dynamicstore/userdata/: the ids of the apps and packages the account owns (steam_dlc.rs),
+//!   and since 2.5.0 the wishlist's app ids (Buy's after-buy check, store_owned.rs).
 //!
 //! Core 2.4.0 (2.3.0 tour: "downloads don't work, stuck on starting"; his log: the chat page's pass had no date Core
 //! could read, and Core threw it away). Scarlett's passes, in Scarlett's order (Scarlett/Services/Library/
@@ -61,7 +62,7 @@ fn read_script(bridge: &str, page: Page) -> String {
     let bridge = serde_json::to_string(bridge).unwrap_or_default();
     let body = match page {
         Page::ChatToken | Page::OwnedIds => {
-            let keep: &[&str] = if page == Page::ChatToken { &["logged_in", "steamid", "token"] } else { &["rgOwnedApps", "rgOwnedPackages"] };
+            let keep: &[&str] = if page == Page::ChatToken { &["logged_in", "steamid", "token"] } else { &["rgOwnedApps", "rgOwnedPackages", "rgWishlist"] };
             format!("let text = document.body ? document.body.innerText : '';
                 try {{ const all = JSON.parse(text); const kept = {{}}; for (const key of {keep}) if (key in all) kept[key] = all[key]; text = JSON.stringify(kept); }} catch {{ text = ''; }}",
                 keep = serde_json::to_string(keep).unwrap_or_else(|_| "[]".into()))
@@ -206,7 +207,7 @@ mod tests {
         assert_eq!(format!("{}{}", Page::StoreToken.origin(), Page::StoreToken.path()), "https://store.steampowered.com/pointssummary/ajaxgetasyncconfig");
         assert_eq!(Page::GamesToken(76561198000000001).path(), "/profiles/76561198000000001/games/");
         let script = read_script("https://aster.invalid/core-steam/x", Page::OwnedIds);
-        assert!(script.contains("[\"rgOwnedApps\",\"rgOwnedPackages\"]"));
+        assert!(script.contains("[\"rgOwnedApps\",\"rgOwnedPackages\",\"rgWishlist\"]"));
         // The games page sends back only the token and the signed-in account, never the page.
         let games = read_script("https://aster.invalid/core-steam/x", Page::GamesToken(1));
         assert!(games.contains("webapi_token") && games.contains("g_steamID") && !games.contains("innerText"));

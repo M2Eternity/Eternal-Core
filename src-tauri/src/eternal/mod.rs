@@ -100,6 +100,8 @@ pub mod forge;
 pub mod control;
 pub mod screen_probe; // Core 2.1.0: what covers the bottom left after a restart (the white box)
 pub mod exclusives; // Core 2.1.0: the store's Exclusives tab
+pub mod store_lists; // Core 2.5.0: the one Store's Epic, GOG and Game Pass Coming soon lists
+pub mod store_owned; // Core 2.5.0: what the Steam account owns now, for Buy's after-buy check
 // Core 2.1.0: Quick Resume and enhanced sleep (suspend, resume, the refusal rules, room before a launch).
 pub mod resume;
 pub mod window_lookup;
@@ -197,12 +199,38 @@ async fn store_list(list: String, tag: Option<u32>, start: u32, sort: String, de
     storefront::list(&list, tag, start.min(10_000), &sort, deck, &language).await
 }
 
-/// Buy › Steam: the game's page in Steam's own store, in Big Picture (Core comes back when the store closes), or in
-/// Core's own store window. Answers "bigpicture" or "window".
+/// Buy › Steam: the game's, DLC's or bundle's (`package`) page in Core's own store window (Core 2.5.0: never Big
+/// Picture). Answers "window".
 #[tauri::command]
-async fn buy_on_steam(app: AppHandle, appid: u32) -> Result<String, String> {
+async fn buy_on_steam(app: AppHandle, appid: u32, package: Option<u32>) -> Result<String, String> {
     if appid == 0 { return Err("Not a Steam game".into()); }
-    buy::steam_store(app, appid).await.map(str::to_string)
+    buy::steam_store(app, appid, package).await.map(str::to_string)
+}
+
+/// Core 2.5.0: Xbox Buy, xbox.com's page in Core's own window (Edge if that can't open). Answers "window" or "edge".
+#[tauri::command]
+async fn buy_on_xbox(app: AppHandle, product: String) -> Result<String, String> {
+    buy::xbox_store(app, product).await.map(str::to_string)
+}
+
+/// Core 2.5.0: which of these Steam ids (apps, packages) the account owns right now, and which apps are wishlisted, from
+/// the store's own list. None when Core can't tell (never "not owned").
+#[tauri::command]
+async fn store_owned_now(app: AppHandle, apps: Vec<u32>, packages: Option<Vec<u32>>) -> Option<store_owned::OwnedNow> {
+    store_owned::now(&app, apps, packages.unwrap_or_default()).await
+}
+
+/// Core 2.5.0: closes Core's Steam store window (the purchase shows as owned).
+#[tauri::command]
+fn store_window_close(app: AppHandle, why: Option<String>) {
+    let why: String = why.unwrap_or_default().chars().filter(|ch| ch.is_ascii_alphanumeric() || *ch == ' ').take(40).collect();
+    store_window::close(&app, if why.is_empty() { "asked" } else { &why });
+}
+
+/// Core 2.5.0: one list of the one Store's Epic, GOG or Game Pass pages (store_lists.rs).
+#[tauri::command]
+async fn store_rotation_list(store: String, list: String, country: Option<String>, language: Option<String>) -> store_lists::List {
+    store_lists::list(&store, &list, country.as_deref().unwrap_or("US"), language.as_deref().unwrap_or("en-us")).await
 }
 
 /// Buy › the cheapest store ("store") or the key site ("keys"), in an Edge app window; `name` is the shop Buy showed,
@@ -1133,7 +1161,8 @@ pub fn init() -> TauriPlugin<Wry> {
             steam_check::steam_download_check, steam_check::steam_download_try,
             music_library::music_library_saved, music_library::music_library_refresh, music_library::music_library_counts,
             ytm_page::ytm_collection, ytm_page::ytm_search,
-            ytm_prefetch::ytm_ready, music_check::music_self_check])
+            ytm_prefetch::ytm_ready, music_check::music_self_check,
+            buy_on_xbox, store_owned_now, store_window_close, store_rotation_list])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

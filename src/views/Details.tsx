@@ -5,7 +5,7 @@ import { coreIconRow, useFiveTiles } from "../eternal/game/GameTiles"; // Core 2
 import { coreSuspendedActions, SuspendedPageTag, useCoreSuspendedPage } from "../eternal/game/suspendedPage"; import { closeHints, closeWithQuickResume, useHoldToCloseFully } from "../eternal/resume/closeFully"; // Core 2.3.0
 import { LeftOffRow, openCardOptions, openShotOptions, useLeftOffCards } from "../eternal/game/leftOff"; // Core 2.4.0: where you left off, DLC and Forge as a row
 import { gamePageOwnsInput } from "../eternal/shell/overPage"; import { useCoreOverPage } from "../eternal/shell/overPageHook"; // Core 2.2.0
-import { coreStoreActions, StorePriceCard, useStorePage } from "../eternal/storefront/details";
+import { coreStoreActions, CoreStoreStats, isSteamStoreGame, useStorePage } from "../eternal/storefront/details"; import { buyOnXbox } from "../eternal/storefront/data"; // Core 2.5.0
 import { isEmulatedGame } from "./libraryView";
 import { rommPageActions, useRommInstall } from "../eternal/romm/rommLibrary";
 import { CancelIcon } from "../components/ShortcutGlyph";
@@ -252,7 +252,7 @@ function actionsFor(game: Game, running: boolean, install: InstallProgress | und
   const romm = rommPageActions(game, install, { download: DOWNLOAD }, showAchievements, TROPHY);
   if (romm) return romm;
   // Core: Buy · from the cheapest price (the three ways to buy), Wishlist and DLC (src/eternal/storefront/details.tsx).
-  if (isStoreItem(game) && game.source === "steam" && game.steamAppId) return coreStoreActions(game);
+  if (isSteamStoreGame(game)) return coreStoreActions(game);
   const close = () => closeGameDetails(false);
   // A Microsoft Store game with no edition on the account: its Store page sells it.
   if (!install && isStoreItem(game) && game.source === "xbox" && !game.installed && !store.asking && store.offAccount) {
@@ -261,7 +261,7 @@ function actionsFor(game: Game, running: boolean, install: InstallProgress | und
       label: t("Buy"),
       primary: true,
       icon: BAG_ICON,
-      run: () => void api.openXboxStore(game.id.replace("msstore:", "")).catch((e) => toast(errorText(e), "warn")),
+      run: () => void buyOnXbox(game.id.replace("msstore:", "")), // Core 2.5.0: xbox.com in Core's window (src/eternal/storefront/data.ts)
     }];
   }
   if (install) {
@@ -307,7 +307,7 @@ function actionsFor(game: Game, running: boolean, install: InstallProgress | und
     if (!game.installed) {
       list[0] = { ...list[0], label: t("Install with Game Pass") };
       list.push({ id: "store", label: t("Buy"), icon: BAG_ICON,
-        run: () => void api.openXboxStore(game.id.replace("gamepass:", "")).catch((e) => toast(errorText(e), "warn")) });
+        run: () => void buyOnXbox(game.id.replace("gamepass:", "")) }); // Core 2.5.0: xbox.com in Core's window
     }
   } else if (game.source === "xbox" && !game.installed) {
     // The Store's editions: the one on the account installs (Game Pass included).
@@ -416,7 +416,7 @@ export function Details() {
   // Andrea, 14 Dec: «Togli l'opzione "Mostra la copertina nei dettagli del gioco"»: the cover is never shown here.
   const showCover = false;
   const showTrailers = useStore((s) => s.settings?.aster?.showDetailsTrailer !== false);
-  const squareCover = useStore((s) => s.settings?.aster?.gameCoverShape === "square" && s.view !== "steam" && s.view !== "xboxstore" && s.view !== "gamepass");
+  const squareCover = useStore((s) => s.settings?.aster?.gameCoverShape === "square" && s.view !== "steam" && s.view !== "xboxstore" && s.view !== "gamepass" && s.view !== "store"); // Core 2.5.0: the Store
   const running = useStore((s) => s.running);
   const closing = useStore((s) => !!s.detailsId && s.closing.includes(s.detailsId));
   const failedEmulator = useStore((s) => !!s.detailsId && s.failedEmulatorIds.includes(s.detailsId));
@@ -980,13 +980,14 @@ export function Details() {
         </motion.div>
 
         {isStoreItem(game) && (game.price || info?.metacritic != null || info?.userScore != null) && <motion.div ref={storeRow} className="hero-stats" {...(sharing ? still : enter(0.16))}>
-          {storeGame.onAccount ? (
+          {isSteamStoreGame(game) ? <CoreStoreStats game={game} userScore={info?.userScore} />/* Core 2.5.0: prices as stats (src/eternal/storefront/details.tsx) */
+          : storeGame.onAccount ? (
             <Stat value={t("On your account")} label={sourceLabel(game)} />
           ) : (
             game.price && <Stat value={t(game.price)} label={game.discount ? t("Price · {percent}% off", { percent: game.discount }) : t("Price")} />
           )}
-          {info?.metacritic != null ? <Stat value={String(info.metacritic)} label={t("Critic score")} /> : null}
-          {info?.userScore != null ? <Stat value={String(info.userScore)} label={t("User score")} /> : null}
+          {!isSteamStoreGame(game) && info?.metacritic != null ? <Stat value={String(info.metacritic)} label={t("Critic score")} /> : null}
+          {!isSteamStoreGame(game) && info?.userScore != null ? <Stat value={String(info.userScore)} label={t("User score")} /> : null}
         </motion.div>}
         {/* Only stats with a value: a game never played or not on this PC has none to show as a dash. */}
         {!isCatalog(game) && !isStoreItem(game) && !install && (played > 0 || !!coreBeat || lastSession || (hasAchievements && game.achievements) || info?.metacritic != null || info?.userScore != null || (game.installed && !!game.sizeBytes && !isEmulatedGame(game)) || (isEmulatedGame(game) && !!releaseYear)) && <motion.div ref={statsRow} className="hero-stats" {...(sharing ? still : enter(0.16))}>
@@ -1000,7 +1001,6 @@ export function Details() {
           {/* Andrea, 10 Dec: an emulated game shows its year of release instead of its size, a figure it always has. */}
           {isEmulatedGame(game) && releaseYear && <Stat value={releaseYear} label={t("Release year")} />}
         </motion.div>}
-        {isStoreItem(game) && game.source === "steam" && <StorePriceCard game={game} />}{/* Core: every price (src/eternal/storefront/details.tsx) */}
         {(install || (isCatalog(game) && game.sizeBytes)) && <motion.div className="hero-stats" {...(sharing ? still : enter(0.16))}>
           {install ? <InstallStat install={install} total={game.sizeBytes} /> : <Stat value={size(game.sizeBytes)} label={t("Download size")} />}
         </motion.div>}

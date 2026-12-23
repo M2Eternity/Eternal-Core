@@ -391,3 +391,26 @@ uploads and YouTube Music episodes, with YouTube Music's own queue as Up next.
   …; using the backup player for ordinary songs`, `an ad is playing…`, `YouTube Music paused: the account is playing on
   another device`, `the page's timers were held back…`, `the page paused by itself…`, `page: …` (the page's own words).
 - No music file reads YouTube Music's cookies or hands them to anything: `src/eternal/music/noCookies.test.mjs`.
+
+## The one Store (2.5.0, build/2.5-store)
+
+One Orbit tab, Store (`view: "store"`), replaces Steam, Xbox Store and Game Pass (Aster mode brings Aster's three back).
+- **Turning**: L2/R2 turn Steam, Xbox (with Game Pass), Epic, GOG; only the mark and name swap (200 ms crossfade, at
+  once with Reduce Motion), a dot per store under it. L1/R1 move through that store's sections (storeRules.ts
+  `SECTIONS`). Each store remembers its section and place; the Store opens on the last one used (page storage
+  `core.store.last`, `core.store.sections`). Log: `[core] store: showing <store>/<section> (N games)`, `turned to <store>`.
+- **Files**: StoreTab.tsx (header, pages kept mounted once shown), StoreChrome.tsx (header, pills, Deal of the day
+  carousel), Storefront.tsx (Steam), OtherStore.tsx (Xbox, Epic, GOG), storeRules.ts (pure rules, tested), store.css.
+- **Deal of the day**: up to five slides, Left/Right while it has focus, five dots, turns every 8 s only while focus is
+  on a shelf below. Steam: wishlist deals first, then well-rated deals, owned left out; Xbox: Game Pass arrivals and
+  deals; Epic: free games with their end dates; GOG: deals.
+- **Lists** (Rust `store_lists.rs`, `store_rotation_list`): each list is kept for 6 h, and when a read fails the last good
+  one is shown with a quiet note; Epic's answer is logged (`epic answered <status>`).
+- **Prices** sit in the game page's stat row (`CoreStoreStats`: Steam price, cheapest elsewhere only when it beats Steam,
+  lowest ever, time to beat; five at most). The sources line is in the Buy sheet's footer.
+- **Buying** (store_window.rs, afterBuy.ts): Steam's page in Core's own window (Steam's profile), never Big Picture,
+  never Steam's window; Core never pays or fills payment. While it is open and 10 min after, Core reads the owned list
+  every 10 s (`store_owned_now`); when the game shows owned it closes the window, says "Bought · downloading" and starts
+  Core's silent download; `steam://install/<id>` from the page is caught and starts the same download. A DLC turns its
+  switch on. Xbox buys in Core's window (Xbox profile), Edge if that fails. Free games say Get. Logs: `[core] buy: …`.
+- **DLC button** opens Core's DLC page: bundles first, owned marked, A opens Buy for that DLC.

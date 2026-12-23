@@ -19,6 +19,7 @@ import { PowerAsk } from "./resume/powerGuard"; // Core 2.2.0: a restart or powe
 import { RestoreSheet } from "./system/RestoreSheet"; // Core 2.4.0: blank settings next to a good copy ask to restore
 import { DownloadsCheckLayer } from "./downloads/layer"; // Core 2.4.0: the Downloads check
 import { useQuickResumePage } from "./resume/open"; // Core 2.4.0
+import { useStoreRoute } from "./storefront/storeRoute"; // Core 2.5.0: the one Store, Core's own route
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -28,6 +29,7 @@ const ActivitiesPage = lazy(() => import("./activities/ActivitiesPage").then((mo
 const AchievementsPage = lazy(() => import("./achievements/AchievementsPage").then((module) => ({ default: module.AchievementsPage })));
 const ControlPage = lazy(() => import("./control/ControlPage").then((module) => ({ default: module.ControlPage }))); // Core 2.0.0
 const QuickResumePage = lazy(() => import("./resume/QuickResumePage").then((module) => ({ default: module.QuickResumePage }))); // Core 2.4.0
+const StoreTab = lazy(() => import("./storefront/StoreTab").then((module) => ({ default: module.StoreTab }))); // Core 2.5.0
 
 /** `Host` is App's own view wrapper (OnDemandView), so Core's tabs fade in and out like Aster's. */
 /** `covered`: something sits over every page (the Control Center, a game's menu, full-screen music, YouTube). Forge
@@ -39,12 +41,14 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
   const activities = useActivitiesPage((state) => state.open); // Core 2.0.0
   const quickResume = useQuickResumePage((state) => state.open); // Core 2.4.0
   const over = useCoreOverPage(); // Core 2.2.0
+  useStoreRoute(); // Core 2.5.0: Steam Store, Xbox Store and Game Pass land on the Store
   const details = useStore((state) => !!state.detailsId);
   const owner: OverPageState = { details, forge: over.forge, control: over.control, covered, otherPage: achievements || media || activities };
   // Buy opens over a game's page too, so it doesn't wait for the tab to be in front; only menus and overlays pause it.
   const buyActive = useStore((state) => !state.overlay && !state.gameMenu);
   return <>
     <Host keepAlive selected={view === "club"}>{(selected) => <ClubTab active={active && selected && !achievements} />}</Host>
+    <Host keepAlive selected={view === "store"}>{(selected) => <Suspense fallback={null}><StoreTab active={active && selected && !achievements} /></Suspense>}</Host>{/* 2.5.0: the one Store (storefront/) */}
     <CoreGamePages />{/* 1.4.0: Game settings and DLC, from a game's Options (under Buy, which opens over them) */}
     <CoreBuy active={buyActive} />
     <CoreMotionLayer active={active} />{/* 1.4.0: sleep, Warp's close, the screensaver, Canon Events (motion/) */}

@@ -9,7 +9,12 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").repl
 test("the Buy sheet has no key prompt and keeps Compare key sites", () => {
   const buy = read("./BuySheet.tsx");
   assert.ok(!buy.includes("Add gg.deals key"));
-  assert.ok(!buy.includes("TextPrompt"));
+  // Core 2.5.0: the one text prompt left is the Activate prompt's "Type the key" (a Steam key he bought), never a service key.
+  const prompts = buy.match(/<TextPrompt[^>]*>/g) ?? [];
+  assert.ok(prompts.every((prompt) => /title=\{t\("Steam key"\)\}/.test(prompt)), "a TextPrompt other than the Steam key's");
+  // No prompt or line asks for a service's key (comments aside).
+  const code = buy.split("\n").filter((line) => !line.trim().startsWith("//")).join("\n");
+  assert.ok(!/gg\.deals key|IsThereAnyDeal key|API key/i.test(code));
   assert.match(buy, /Compare key sites/);
   assert.match(buy, /buyAtShop\(game, "keys"\)/);
 });
