@@ -170,9 +170,9 @@ fn scheme_written(app: &AppHandle, front: &Front) -> bool {
     crate::emulators::core_hotkeys::scheme_save_key(app, front.pid).is_some()
 }
 
-fn emu_way(app: &AppHandle, front: &Front, emulator: &Emulator, action: EmuAction) -> Way {
-    let port = emulator.program == "retroarch" && retro_port();
-    emulators::way(emulator, action, emulator.scheme && scheme_written(app, front), port)
+/// What decides an emulator's keys, read once per look: Core's scheme written into it, RetroArch's port answering.
+fn emu_inputs(app: &AppHandle, front: &Front, emulator: &Emulator) -> (bool, bool) {
+    (emulator.scheme && scheme_written(app, front), emulator.program == "retroarch" && retro_port())
 }
 
 pub(crate) fn context(app: &AppHandle, emulated: Option<bool>) -> Context {
@@ -193,10 +193,11 @@ pub(crate) fn context(app: &AppHandle, emulated: Option<bool>) -> Context {
         context.emulator = Some(emulator.name.into());
         context.console = Some(emulator.console.into());
         context.fast_forward = fast_forward_on(front.pid);
+        let (written, port) = emu_inputs(app, &front, emulator);
         for id in ALL {
             context.actions.push(match EmuAction::from_id(id) {
                 Some(action) => {
-                    let way = emu_way(app, &front, emulator, action);
+                    let way = emulators::way(emulator, action, written, port);
                     let reason = if context.admin { Some("admin") } else { emulators::unavailable(way, emulator, action) };
                     ActionState { id, available: reason.is_none(), reason, how: Some(emulators::describe(way)) }
                 }
@@ -336,7 +337,8 @@ fn run_inner(app: &AppHandle, id: &str, phase: &str, emulated: Option<bool>) -> 
         let Some(emulator) = front.emulator else { outcome.state = "unavailable"; outcome.reason = Some("wrong-stick"); return outcome; };
         outcome.emulator = Some(emulator.name.into());
         outcome.console = Some(emulator.console.into());
-        let way = emu_way(app, &front, emulator, action);
+        let (written, port) = emu_inputs(app, &front, emulator);
+        let way = emulators::way(emulator, action, written, port);
         outcome.how = Some(emulators::describe(way));
         outcome.slot = emulators::slot(way);
         if admin { outcome.state = "unavailable"; outcome.reason = Some("admin"); return outcome; }
