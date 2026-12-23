@@ -222,22 +222,20 @@ jobs:
       # Core 2.5.0: Core must start even without the listening engine's DLL (it lives in voice\, not beside the exe), so
       # sherpa-onnx-c-api.dll may only be a delay-load import of the app (build_support.rs), never a load-time one.
       - name: Check the listening engine is delay-loaded
-        shell: bash
+        shell: pwsh
         run: |
-          set -euo pipefail
-          vswhere="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
-          dumpbin=$("$vswhere" -latest -products '*' -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/dumpbin.exe' | head -1 | tr -d '\r')
-          for exe in src-tauri/target/release/*.exe; do
-            "$dumpbin" /nologo /imports "$exe" > imports.txt
-            python - "$exe" <<'PY'
-          import sys
-          text = open("imports.txt", encoding="utf-8", errors="replace").read().lower()
-          normal, _, delayed = text.partition("delay load imports")
-          name = "sherpa-onnx-c-api.dll"
-          assert name not in normal, f"{sys.argv[1]} loads {name} at start: Core would not start without it"
-          print(f"{sys.argv[1]}: {name} " + ("delay-loaded" if name in delayed else "not imported"))
-          PY
-          done
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          if (!$dumpbin) { throw 'dumpbin.exe was not found' }
+          foreach ($exe in Get-ChildItem src-tauri/target/release/*.exe) {
+            $text = (& $dumpbin /nologo /imports $exe.FullName | Out-String).ToLower()
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin could not read $($exe.Name)" }
+            $at = $text.IndexOf('delay load imports')
+            $normal = if ($at -ge 0) { $text.Substring(0, $at) } else { $text }
+            if ($normal.Contains('sherpa-onnx-c-api.dll')) { throw "$($exe.Name) loads sherpa-onnx-c-api.dll at start: Core would not start without it" }
+            $state = if ($at -ge 0 -and $text.Substring($at).Contains('sherpa-onnx-c-api.dll')) { 'delay-loaded' } else { 'not imported' }
+            Write-Host "$($exe.Name): sherpa-onnx-c-api.dll $state"
+          }
 
       - name: Brand the installer as Core
         run: python scripts/eternal/brand_setup.py .
