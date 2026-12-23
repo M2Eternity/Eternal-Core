@@ -569,6 +569,19 @@ mod tests {
     }
 
     #[test]
+    fn the_pin_matches_the_list_of_outside_files() {
+        let pins: serde_json::Value = serde_json::from_str(include_str!("../../external-binaries.json")).unwrap();
+        let pin = &pins["parakeet-tdt-0.6b-v3-int8"];
+        assert_eq!(pin["url"], URL);
+        assert_eq!(pin["sha256"], SHA256);
+        assert_eq!(pin["size"], SIZE);
+        // Every entry keeps the fields the other readers of that file expect (youtube_tool reads them all).
+        for (id, entry) in pins.as_object().unwrap() {
+            for field in ["version", "url", "size", "sha256"] { assert!(entry.get(field).is_some(), "{id} has no {field}"); }
+        }
+    }
+
+    #[test]
     fn signed_addresses_stay_out_of_reasons() {
         assert_eq!(short("error sending request for url (https://release-assets.githubusercontent.com/x?sig=abc)"),
             "error sending request for url (https://release-assets.githubusercontent.com/x");
