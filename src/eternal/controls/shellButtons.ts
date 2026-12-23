@@ -25,6 +25,7 @@ import { pressOrHold } from "./hold";
 import { closeControlCenter } from "./home";
 import { KEEPER_WORDS, shellButtonKeeper, type ShellKeeper } from "./map";
 import { openOverVideo } from "./overVideo";
+import { useCoreShell } from "./state";
 
 type Origin = Parameters<Handler>[3];
 
@@ -144,9 +145,11 @@ async function act(action: "l3" | "r3", held: boolean, from: From) {
     log(`${line} (from ${from.name})`);
     return;
   }
+  // Core 3.1.0 (3.0.0 tour: "closing the drop with R3 is logged as an open"): an R3 on an open drop says it closed it.
+  const closing = action === "r3" && !!useCoreShell.getState().dropOpen;
   const done = shell[action].tap();
   if (!done) coreLiftCancel();
-  log(`${line} (from ${from.name})${lift}${done ? "" : ": not now"}`);
+  log(closing ? `R3 → Activities closed (from ${from.name})${done ? "" : ": not now"}` : `${line} (from ${from.name})${lift}${done ? "" : ": not now"}`);
 }
 
 /** input.ts asks this first for every L3 and R3: true when the shell took it (no screen hears it). */

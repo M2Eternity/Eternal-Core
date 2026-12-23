@@ -133,6 +133,8 @@ pub mod emu_launch; // Core 3.0.0: the small emulation fixes (real Wii Remote an
 pub mod pad_pictures; // Core 3.0.0: his own controller pictures, from the one packed file he picks (never in the download)
 pub mod pad_check; // Core 3.0.0: Check a controller's saved results (into the tour report) and its rumble
 pub mod wiimote_ext; // Core 3.0.0: the Nunchuk in Core's menus, "is a Nunchuk in" for the emulation side, the remote's buzz
+pub mod display_probe; // Core 3.1.0 (A5): [core:display] lines at launch, hand-over and 5 s later (read only)
+pub mod quiet_close; // Core 3.1.0 (QR1, H2): a suspended game's windows stay under Core while it closes; [core:over] probe
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";

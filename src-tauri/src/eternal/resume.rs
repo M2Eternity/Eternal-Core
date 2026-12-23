@@ -770,6 +770,8 @@ pub fn before_close(app: &AppHandle, id: &str) {
     let _guard = ops();
     if let Some(entry) = entry(id) {
         emit_phase(app, id, &entry.title, "closing", None, false);
+        // Core 3.1.0 (QR1, H2): its windows stay under Core while it wakes to close; what shows is logged (quiet_close.rs).
+        crate::eternal::quiet_close::begin(app, &entry.title, entry.processes.iter().map(|process| process.pid).collect());
         thaw_entry(app, &entry);
     }
 }

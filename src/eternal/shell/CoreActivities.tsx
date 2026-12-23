@@ -87,6 +87,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   const version = useSyncExternalStore(subscribeActivityOrigins, activityOriginVersion);
   const reduced = useReducedMotion();
   const [opened, setOpened] = useState(false);
+  useEffect(() => { useCoreShell.setState({ dropOpen: opened }); }, [opened]); // Core 3.1.0: the R3 log line names a close
   const [focused, setFocused] = useState<string>();
   const [flights, setFlights] = useState<Flight[]>([]);
   const [seenUntil, setSeenUntil] = useState(noticesSeenUntil);

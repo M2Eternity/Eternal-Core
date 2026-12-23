@@ -317,7 +317,8 @@ function coreControlRows(): DeviceRow[] {
   const rows: DeviceRow[] = [
     { kind: "group", label: t("Core Control") },
     { kind: "button", id: "core-control-open", label: t("Core Control"), detail: drivers,
-      description: t("Remap buttons, tune sticks and triggers, set rumble and turbo, per game and per controller. Games get one Xbox pad per player while your real controllers stay hidden."),
+      // Core 3.1.0 (X1): Steam's Xbox controller support was a row whose A did nothing; it's this plain line now.
+      description: t("Remap buttons, tune sticks and triggers, set rumble and turbo, per game and per controller. Games get one Xbox pad per player while your real controllers stay hidden. Steam's Xbox controller support goes off only while a Core Control game runs, then back on by itself."),
       run: () => openControlPage() },
   ];
   // Core 2.4.0: the Steam Controller is a player like any other pad now that Core reads it itself.
@@ -345,8 +346,6 @@ function coreControlRows(): DeviceRow[] {
   rows.push({ kind: "button", id: "core-control-tester", label: t("Check a controller"), value: t("Start"),
     detail: t("Every button, stick, trigger, rumble and battery, ticked off as you go"), run: () => openControlPage({ tester: true }) });
   rows.push(...pictureRows(prefs));
-  rows.push({ kind: "button", id: "core-control-steam", label: t("Steam's Xbox controller support"), value: t("Automatic"),
-    detail: t("Off only while a Core Control game runs, then back on"), run: () => {} });
   rows.push({ kind: "toggle", id: "core-control-show-all", label: t("Show my controllers to every program"),
     detail: prefs.controlShowAll ? t("Nothing is hidden, so Core Control games see your controllers as they are") : t("Core hides them only while a Core Control game runs"),
     value: prefs.controlShowAll, set: (on) => { void setEternal({ controlShowAll: on }); void controlShowAll(on).catch(quiet("control", "Core Control's show-all choice didn't reach Rust")); } });
