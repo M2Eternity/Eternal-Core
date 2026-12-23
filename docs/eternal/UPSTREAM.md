@@ -1143,6 +1143,20 @@ Added in 3.0.0 (the small emulation fixes, build/3.0-emu), each marked `Core 3.0
 - `src-tauri/src/emulator_retro_login.rs`: a `Value::Hardcore` row for every emulator (RetroArch, DuckStation, PCSX2,
   Flycast, Dolphin, PPSSPP); `apply` (sign-in) writes hardcore off; `apply_for_game` writes it per game.
 
+Added in 3.1.0 (the picture slice, emulation items 7, 19, 21, build/3.1-picture), each marked `Core 3.1.0`:
+
+- `src-tauri/src/emulators.rs` (`game_for_launch`): `eternal::picture::for_launch` once after the game's settings are read
+  (it may switch the TV to 120 Hz; the plan puts it back if the launch stops); hardcore also yields to `picture.hardcore_yields()`;
+  after `render_target`, Made for this TV's target (`picture.tuned_target()`, with Aster's preset set to Maximum for it) and
+  the console look's CRT (`picture.crt()`); in the RetroArch branch, `eternal::picture::retroarch` adds its lines to the
+  appended config and may give the shader (`shader.or(core_shader)`); around `duckstation_video::prepare`,
+  `picture::duckstation_recover` before and `picture::duckstation` after (its cleanup runs before Aster's); before
+  `log_launch_firmware`, `picture::presenter` (PS2/PS3 trial) and `picture.take_screen()` chained into the cleanup.
+- `src/components/EmulationGraphicsSettings.tsx`: `usePictureGlobal(!scopeId)`; its `actions` after the CRT effect's and its
+  `rows(focus, saving)` in `afterOption("crt")` (all consoles only).
+- `src/components/EmulatorNativeSettings.tsx`: `usePicturePanelRows` rows before the emulator's own on its main page, and
+  `pictureContext` for their explanation.
+
 Added in 3.0.0 (every controller, build/3.0-pads), each marked `Core 3.0.0`:
 
 - `src-tauri/src/guide.rs`: one line in `pad_haptic`, `crate::eternal::wiimote_ext::menu_tick()` before the haptic is stored,

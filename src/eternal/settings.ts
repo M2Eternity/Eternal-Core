@@ -2,6 +2,7 @@
 // so no Rust change is needed). Defaults are Vonn's choices from the 1.0.0 tour (19 Dec 2026).
 import { patchAster } from "../aster";
 import { useStore } from "../store";
+import type { PictureSettings } from "./emulation/pictureModel"; // Core 3.1.0
 
 export interface EternalSettings {
   /** Home hero: what shows under the title. */
@@ -239,6 +240,9 @@ export interface EternalSettings {
   /** Core 3.0.0 (M3Jarvis): games whose held Select goes to the game (their Core Control page says so); Jarvis is Home + Select
    *  there. Read by Rust (control/mod.rs) for the game in front. */
   selectForGame?: string[];
+  /** Core 3.1.0 (emulation items 7, 19, 21): Emulation graphics' Core rows (Made for this TV, Console look, Black frames, Less
+   *  delay), for all consoles, one profile and one game (emulation/pictureModel.ts; read at launch by eternal/picture.rs). */
+  picture?: PictureSettings;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -360,6 +364,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   consoleIntros: true,
   wiiRealRemote: true,
   selectForGame: [],
+  picture: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {
