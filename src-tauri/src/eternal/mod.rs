@@ -1289,10 +1289,8 @@ pub fn init() -> TauriPlugin<Wry> {
             ps2_card::ps2_card_state, ps2_card::ps2_card_switch, ps2_card::ps2_card_back,
             emulation_readiness, emulation_play_check, romm_fetch_bios, disc_state, disc_next,
             picture::picture_status,
-            guitar::guitar_state])
             guitar::guitar_state,
-            ps4::ps4_setup, ps4::ps4_modules, romm_collections])
-            guitar::guitar_state,
+            ps4::ps4_setup, ps4::ps4_modules, romm_collections,
             saves::saves_history, saves::saves_go_back, saves::saves_overview, saves::handhelds::handhelds_list,
             romm_pair::romm_pair_start, romm_pair::romm_pair_poll, romm_pair::romm_pair_cancel])
         .setup(|app, _api| {
