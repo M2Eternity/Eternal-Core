@@ -277,8 +277,8 @@ mod tests {
             json!({ "duration": 230.0, "syncedLyrics": "[00:01.00]far" }),
             json!({ "duration": 201.0, "syncedLyrics": "[00:01.00]near" }),
         ];
-        assert_eq!(best_record(&records, Some(200.))["syncedLyrics"].as_str(), Some("[00:01.00]near"));
-        assert_eq!(best_record(&records[..1], Some(200.))["plainLyrics"].as_str(), Some("p"));
+        assert_eq!(best_record(&records, Some(200.)).unwrap()["syncedLyrics"].as_str(), Some("[00:01.00]near"));
+        assert_eq!(best_record(&records[..1], Some(200.)).unwrap()["plainLyrics"].as_str(), Some("p"));
         assert!(best_record(&records[1..2], Some(200.)).is_none());
     }
 
