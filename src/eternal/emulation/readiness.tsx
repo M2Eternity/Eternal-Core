@@ -11,6 +11,7 @@ import { isTauri } from "../../api";
 import { discoverEmulators, emulatorPresets, installEmulator, canInstallEmulator, createEmulatorProfile, persistEmulatorProfiles } from "../../emulator";
 import { errorText, t } from "../../i18n";
 import { toast, useStore } from "../../store";
+import { openAsterSettings } from "../../settingsRoute";
 import type { Game } from "../../types";
 import { core, useCoreSecrets } from "../coreApi";
 import { eternalSettings } from "../settings";
@@ -29,7 +30,12 @@ export const useReadiness = create<{ list: ConsoleReady[] | null; busy: string |
 function consoles(): string[] {
   const here = useStore.getState().games.filter((game) => game.installed && !game.hidden).map((game) => game.emulationPlatform);
   const server = useRommLibrary.getState().games.map((game) => game.console);
-  return consolesToCheck([...here, ...server]);
+  return consolesToCheck([...here, ...server, ...(hasShadPs4() ? ["ps4"] : [])]); // Core 3.1.0: PS4 before its first game
+}
+
+/** Core 3.1.0: shadPS4 is set up, so the PS4 tab and its page show before any game is found. */
+export function hasShadPs4(): boolean {
+  return !!useStore.getState().settings?.aster?.emulatorProfiles?.some((profile) => profile.preset === "shadps4");
 }
 
 export async function refreshReadiness() {
@@ -55,10 +61,12 @@ async function setUpEmulator(preset: string, setFlow: (flow: string) => void) {
       return;
     }
     const template = emulatorPresets.find((entry) => entry.id === preset);
+    // Core 3.1.0 (PS4): shadPS4 gets his PS4 game folder (made if needed, and told to shadPS4) and its sys_modules folder.
+    const folder = found.romFolders[0] ?? (preset === "shadps4" ? (await ps4Setup(found.executable))?.folder ?? undefined : undefined);
     if (template) {
       const key = (path: string) => path.replace(/\//g, "\\").toLowerCase();
       await persistEmulatorProfiles((list) => list.some((entry) => key(entry.executable) === key(found.executable)) ? list
-        : [...list, { ...createEmulatorProfile(template), executable: found.executable, ...(found.romFolders[0] ? { folder: found.romFolders[0] } : {}) }]);
+        : [...list, { ...createEmulatorProfile(template), executable: found.executable, ...(folder ? { folder } : {}) }]);
     }
     toast(t("{name} is set up. Its games show after the next library refresh.", { name: presetName(preset) }), "good");
   } catch (error) {
@@ -67,6 +75,13 @@ async function setUpEmulator(preset: string, setFlow: (flow: string) => void) {
     useReadiness.setState({ busy: null });
     void refreshReadiness();
   }
+}
+
+/** Core 3.1.0 (PS4): shadPS4's game folder and firmware modules folder (src-tauri/src/eternal/ps4.rs). */
+export type Ps4Setup = { folder: string | null; modules: { folder: string | null; found: number; missing: string[] }; toldShadps4: boolean };
+export async function ps4Setup(executable: string): Promise<Ps4Setup | null> {
+  const root = useStore.getState().settings?.aster?.emulationRoot ?? null;
+  return core<Ps4Setup>("ps4_setup", { executable, emulationRoot: root }).catch((error) => { quiet("emulation", "shadPS4's folders weren't set up")(error); return null; });
 }
 
 async function biosFromRomm(entry: ConsoleReady) {
@@ -88,6 +103,17 @@ async function biosFromRomm(entry: ConsoleReady) {
   }
 }
 
+/** Core 3.1.0 (board M31Console): the console page's one press that fixes what's missing (outside Settings, its own setup opens
+ *  in Settings › Emulation). */
+export function fixConsole(entry: ConsoleReady, setFlow?: (flow: string) => void) {
+  const flow = setFlow ?? (() => openAsterSettings("emulation"));
+  if (useReadiness.getState().busy) return;
+  if (entry.state === "emulator" && entry.emulator) void setUpEmulator(entry.emulator, flow);
+  else if (entry.state === "core") flow("emulationLibrarySetup");
+  else if (entry.state === "bios" && entry.console === "ps4") toast(t("Copy the firmware modules from your own PS4 into shadPS4's sys_modules folder. Core never downloads them."), "info");
+  else if (entry.state === "bios") void biosFromRomm(entry);
+}
+
 type Row = { kind: "button" | "group"; id?: string; label: string; detail?: string; value?: string; run?: () => void };
 
 /** Settings › Emulation › Consoles, after the other emulation rows. */
@@ -100,12 +126,7 @@ export function readinessRows(setFlow: (flow: string) => void): Row[] {
       kind: "button", id: "core-ready-" + entry.console, label: shortConsole(entry.name),
       value: busy && (busy === entry.console || busy === entry.emulator) ? t("Working on it…") : t(stateLabel(entry.state)),
       detail: entry.state === "ready" ? undefined : entry.line,
-      run: () => {
-        if (busy) return;
-        if (entry.state === "emulator" && entry.emulator) void setUpEmulator(entry.emulator, setFlow);
-        else if (entry.state === "core") setFlow("emulationLibrarySetup");
-        else if (entry.state === "bios") void biosFromRomm(entry);
-      },
+      run: () => fixConsole(entry, setFlow),
     })),
   ];
 }

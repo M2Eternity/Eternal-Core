@@ -48,6 +48,8 @@ pub struct PictureSettings {
     pub all: Choice,
     pub profiles: HashMap<String, Choice>,
     pub games: HashMap<String, Choice>,
+    /// Core 3.1.0 (board M31Graphics): one console's own picture, between the game's and the emulator profile's.
+    pub consoles: HashMap<String, Choice>,
     /// Run-ahead, one switch per console (console id → on).
     pub run_ahead: HashMap<String, bool>,
     /// The PS2 and PS3 black frames rows for all their games ("ps2", "ps3"): trials, off unless switched on.
@@ -74,11 +76,13 @@ pub struct Resolved { pub tuned: bool, pub look: bool, pub black_frames: bool }
 pub fn resolve(p: &PictureSettings, profile: &str, game: &str, console: Option<&str>) -> Resolved {
     let own = p.games.get(game).copied().unwrap_or_default();
     let profile = p.profiles.get(profile).copied().unwrap_or_default();
-    let tuned = own.tuned.or(profile.tuned).or(p.all.tuned).unwrap_or(true);
-    let look = own.look.or(profile.look).or(p.all.look).unwrap_or(true);
+    // Core 3.1.0 (M31Graphics): the console's page sits between the game and the emulator profile.
+    let machine = console.and_then(|console| p.consoles.get(console)).copied().unwrap_or_default();
+    let tuned = own.tuned.or(machine.tuned).or(profile.tuned).or(p.all.tuned).unwrap_or(true);
+    let look = own.look.or(machine.look).or(profile.look).or(p.all.look).unwrap_or(true);
     let black_frames = match console.filter(|console| TRIAL_CONSOLES.contains(console)) {
-        Some(console) => own.black_frames.or_else(|| p.trial.get(console).copied()).unwrap_or(false),
-        None => own.black_frames.or(p.all.black_frames).unwrap_or(false),
+        Some(console) => own.black_frames.or(machine.black_frames).or_else(|| p.trial.get(console).copied()).unwrap_or(false),
+        None => own.black_frames.or(machine.black_frames).or(p.all.black_frames).unwrap_or(false),
     };
     Resolved { tuned, look, black_frames }
 }
@@ -1166,6 +1170,21 @@ mod tests {
         assert_eq!(retroarch_core(&args(&["-L", r"C:\RA\cores\snes9x_libretro.dll", "game.sfc"])).as_deref(), Some("snes9x"));
         assert_eq!(retroarch_core(&args(&["--libretro=cores/mgba_libretro.dll", "--", "x.gba"])).as_deref(), Some("mgba"));
         assert_eq!(retroarch_core(&args(&["game.sfc"])), None);
+    }
+
+    #[test]
+    fn a_consoles_page_sits_between_the_game_and_the_profile() {
+        let p: PictureSettings = serde_json::from_value(serde_json::json!({
+            "all": {"look": true},
+            "profiles": {"ra": {"look": true, "tuned": true}},
+            "consoles": {"snes": {"look": false, "blackFrames": true}, "ps2": {"blackFrames": true}},
+            "games": {"g1": {"look": true}},
+        })).unwrap();
+        assert!(!resolve(&p, "ra", "g2", Some("snes")).look);
+        assert!(resolve(&p, "ra", "g1", Some("snes")).look);
+        assert!(resolve(&p, "ra", "g2", Some("snes")).black_frames);
+        assert!(!resolve(&p, "ra", "g2", Some("nes")).black_frames);
+        assert!(resolve(&p, "pcsx2", "g3", Some("ps2")).black_frames);
     }
 
     #[test]

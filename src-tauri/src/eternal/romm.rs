@@ -740,3 +740,48 @@ mod tests {
         assert!(super::server("http://user:pw@x").is_err());
     }
 }
+
+// ---- Core 3.1.0 (board M31Console): his own RomM collections, for a console's page ----
+
+/// One of his collections on RomM: its name and the ROMs in it (the page counts those of one console).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Collection { pub id: u64, pub name: String, pub rom_ids: Vec<u64> }
+
+/// RomM's `/api/collections` answer, read leniently: a list, or a page with `items`; `rom_ids` as numbers.
+pub(crate) fn collections_from(value: &Value) -> Vec<Collection> {
+    let list = value.as_array().cloned().or_else(|| value.get("items").and_then(Value::as_array).cloned()).unwrap_or_default();
+    list.iter().filter_map(|entry| {
+        let id = entry.get("id").and_then(Value::as_u64)?;
+        let name = entry.get("name").and_then(Value::as_str)?.trim().chars().take(60).collect::<String>();
+        let rom_ids: Vec<u64> = entry.get("rom_ids").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).take(20_000).collect();
+        (!name.is_empty() && !rom_ids.is_empty()).then_some(Collection { id, name, rom_ids })
+    }).take(64).collect()
+}
+
+/// His collections, read only (Core never makes, changes or deletes one).
+pub async fn collections(address: &str) -> Result<Vec<Collection>, String> {
+    let base = server(address)?;
+    let value: Value = get(&base, "/api/collections", &[]).await?.json().await.map_err(|_| UNREACHABLE)?;
+    let found = collections_from(&value);
+    log(&format!("collections: {} with games", found.len()));
+    Ok(found)
+}
+
+#[cfg(test)]
+mod collection_tests {
+    use super::*;
+
+    #[test]
+    fn collections_are_read_from_a_list_or_a_page() {
+        let list = serde_json::json!([
+            {"id": 1, "name": "Couch night", "rom_ids": [4, 5, 6]},
+            {"id": 2, "name": "Empty", "rom_ids": []},
+            {"id": 3, "name": "  ", "rom_ids": [1]},
+        ]);
+        assert_eq!(collections_from(&list), vec![Collection { id: 1, name: "Couch night".into(), rom_ids: vec![4, 5, 6] }]);
+        let page = serde_json::json!({"items": [{"id": 9, "name": "Beat this year", "rom_ids": [7]}], "total": 1});
+        assert_eq!(collections_from(&page)[0].name, "Beat this year");
+        assert!(collections_from(&serde_json::json!({"detail": "nope"})).is_empty());
+    }
+}

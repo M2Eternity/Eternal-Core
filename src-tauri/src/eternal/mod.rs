@@ -152,6 +152,7 @@ pub mod romm_pair; // Core 3.1.0 (item 15): pair with RomM by code; the token st
 pub mod emu_keep; // Core 3.1.0 (item 11): the last emulator version kept, one press back, updates that wait for shared saves
 pub mod ps2_card; // Core 3.1.0 (item 18): PCSX2's folder memory card, copied from his card (the card file kept untouched)
 pub mod picture; // Core 3.1.0: emulation items 7, 19, 21 (pictures for the TV, run-ahead, black frames)
+pub mod ps4; // Core 3.1.0: PS4 through shadPS4 ("Add PS4 to 3.1.0")
 pub mod guitar; // Core 3.1.0: his CRKD Gibson guitar (Guitar Hero II in PCSX2, what Windows calls it, dial on 9)
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
@@ -410,6 +411,12 @@ async fn disc_state(app: AppHandle, id: String) -> Option<disc_change::DiscState
 #[tauri::command]
 async fn disc_next(app: AppHandle, id: String) -> Result<disc_change::DiscState, String> {
     tauri::async_runtime::spawn_blocking(move || disc_change::change(&app, &id)).await.map_err(|error| error.to_string())?
+}
+
+/// Core 3.1.0 (board M31Console): his own RomM collections, for the From RomM chips on a console's page.
+#[tauri::command]
+async fn romm_collections(address: String) -> Result<Vec<romm::Collection>, String> {
+    romm::collections(&address).await
 }
 
 /// Core 1.2.0 Live TV: the channels and the guide's state (src/eternal/livetv.rs).
@@ -1274,15 +1281,16 @@ pub fn init() -> TauriPlugin<Wry> {
             control::hud::control_hud_state, control::hud::control_hud_jarvis,
             control::layouts::control_steam_layouts, control::layouts::control_steam_layout_use, control::layouts::control_profile_places,
             control::layouts::control_profile_export, control::layouts::control_profile_files, control::layouts::control_profile_import,
-            steam_size::steam_size_before])
-            ytm_page::ytm_playlists, ytm_page::ytm_add_to_playlist, ytm_page::ytm_credits, lyrics::music_lyrics_timed])
+            steam_size::steam_size_before,
+            ytm_page::ytm_playlists, ytm_page::ytm_add_to_playlist, ytm_page::ytm_credits, lyrics::music_lyrics_timed,
             saves::saves_status, saves::saves_turn_on, saves::saves_before_play, saves::saves_after_play, saves::saves_before_resume, saves::saves_choose,
             romm_pair::romm_pair_state, romm_pair::romm_pair, romm_pair::romm_forget_password, romm_pair::romm_unpair,
             emu_keep::emu_versions, emu_keep::emu_go_back, emu_keep::emu_allow_update,
-            ps2_card::ps2_card_state, ps2_card::ps2_card_switch, ps2_card::ps2_card_back])
-            emulation_readiness, emulation_play_check, romm_fetch_bios, disc_state, disc_next])
-            picture::picture_status])
-            guitar::guitar_state])
+            ps2_card::ps2_card_state, ps2_card::ps2_card_switch, ps2_card::ps2_card_back,
+            emulation_readiness, emulation_play_check, romm_fetch_bios, disc_state, disc_next,
+            picture::picture_status,
+            guitar::guitar_state,
+            ps4::ps4_setup, ps4::ps4_modules, romm_collections])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
