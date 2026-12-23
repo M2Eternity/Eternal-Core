@@ -68,9 +68,16 @@ export function usePipLandsHome(playerOpen: boolean, closeAway: () => void) {
           hold(true);
           // 2.5.0 (his 2.4.0 tour, "PIP opens home then core, it can just go straight to core"): Home and the Control
           // Center in one step, the Player card focused so the video docks on it at once; B from there gives Home.
-          requestWidgetFocus("music");
-          useStore.setState({ view: "home", overlay: "menu" });
-          try { api.log("info", "[core:pip] Home and the Control Center together, the video on the Player card"); } catch { /* outside the app */ }
+          // 3.0.0 (Q1): Orbit or Activities opened over the playing video (L3, R3): Home under them, the video in its
+          // corner, and no Control Center on top of what he asked for.
+          if (state.overVideo === "corner") {
+            useStore.setState({ view: "home" });
+            try { api.log("info", "[core:pip] Home under Orbit or Activities, the video in its corner"); } catch { /* outside the app */ }
+          } else {
+            requestWidgetFocus("music");
+            useStore.setState({ view: "home", overlay: "menu" });
+            try { api.log("info", "[core:pip] Home and the Control Center together, the video on the Player card"); } catch { /* outside the app */ }
+          }
         }
       } else if (!now && was && held.current) {
         held.current = false;

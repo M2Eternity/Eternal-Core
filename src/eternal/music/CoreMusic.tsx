@@ -29,7 +29,7 @@ import { musicBack, openMusicPlayer, useMusicNav } from "./nav";
 import { CollectionPage } from "./Pages";
 import { usePlayer } from "./player";
 import { PlayerBar } from "./PlayerBar";
-import { episodeSheetRows, MusicPodcasts, toggleEpisodePlayed } from "./Podcasts";
+import { episodeMarkOf, episodeSheetRows, MusicPodcasts, toggleEpisodePlayed } from "./Podcasts";
 import { screenSheetRows } from "./screenOptions";
 import { MusicSearch } from "./Search";
 import { useCoreMusic } from "./source";
@@ -128,8 +128,17 @@ export function CoreMusic({ active, setHomeWaiting, selectedFolderId }: {
     if (!node) return;
     if (!node.matches("input")) node.focus({ preventScroll: true });
     if (onBar || screen === "library") return;
-    // The full player doesn't scroll as a page: only Up next does, keeping the focused song in view.
-    if (screen === "player") { node.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }); return; }
+    // The full player doesn't scroll as a page: only Up next does, keeping the focused song in view. 3.0.0 (L10): only
+    // its own list moves (scrollIntoView would also slide the shell sideways to reach a side menu still sliding in).
+    if (screen === "player") {
+      const list = node.closest<HTMLElement>(".cm-fp-queue");
+      if (!list) return;
+      const box = list.getBoundingClientRect();
+      const at = node.getBoundingClientRect();
+      const by = at.top < box.top ? at.top - box.top - 8 : at.bottom > box.bottom ? at.bottom - box.bottom + 8 : 0;
+      if (by) list.scrollBy({ top: by, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      return;
+    }
     keepOnFocusLine(viewport.current, node);
   }, [focused, active]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -196,7 +205,8 @@ export function CoreMusic({ active, setHomeWaiting, selectedFolderId }: {
   const sheetRows: SheetRow[] = sheet !== "item" ? [] : [
     ...episodeSheetRows(focused), // 2.5.0: a video episode's Watch in picture in picture comes first
     ...(onBar ? [] : itemRows(focusedItem, pins.get(focused)).filter((row) => screen !== "player" || (row.id !== "next" && row.id !== "queue"))),
-    ...(focused.startsWith("ep:") ? [{ id: "played", label: t("Played or not played"), icon: SHEET_ICONS.check, run: () => { toggleEpisodePlayed(focused); } }] : []),
+    // 3.0.0 (L10): a Continue card's episode too, as on its row.
+    ...(episodeMarkOf(focused) ? [{ id: "played", label: t("Played or not played"), icon: SHEET_ICONS.check, run: () => { toggleEpisodePlayed(focused); } }] : []),
     ...screenSheetRows(),
     ...(current && screen !== "player" ? [{ id: "full", label: t("Full player"), icon: SHEET_ICONS.note, chevron: true, run: () => openMusicPlayer() }] : []),
     ...(screen === "home" || screen === "player" ? [{ id: "phone", label: t("Play from phone"), icon: SHEET_ICONS.share, run: playFromPhone }] : []),
@@ -207,7 +217,9 @@ export function CoreMusic({ active, setHomeWaiting, selectedFolderId }: {
   ];
 
   const plays = !!focusedItem && (focusedItem.kind === "song" || focusedItem.kind === "episode" || focusedItem.kind === "station" || focused.startsWith("dial:"));
-  const aLabel = onBar || !focusedItem ? (focused.startsWith("watch:") ? "Watch" : "Select") : plays || focused.startsWith("fp:q:") ? "Play" : "Open";
+  // 3.0.0 (L10): an episode's row or Continue card plays on A, so it says Play.
+  const aLabel = onBar ? "Select" : !focusedItem ? (focused.startsWith("watch:") ? "Watch" : episodeMarkOf(focused) ? "Play" : "Select")
+    : plays || focused.startsWith("fp:q:") ? "Play" : "Open";
   const hints: Hint[] = [
     ["a", aLabel],
     ["x", "Options"],

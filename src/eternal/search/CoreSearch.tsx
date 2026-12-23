@@ -70,19 +70,19 @@ function Row({ found, focused, onPick }: { found: Found; focused: boolean; onPic
   const title = titleOf(found);
   const picture = found.group === "music" ? found.art : found.group === "watch" ? found.meta.poster : found.group === "settings" || found.group === "sources" ? null
     : found.game.art.icon[0] ?? found.game.art.cover[0];
-  const value = (found.group === "store" && found.game.price) || (found.group === "sources" && found.entry.size != null && megabytes(found.entry.size)) || "";
+  const value = (found.group === "store" && found.owned && t("Owned")) || (found.group === "store" && found.game.price) || (found.group === "sources" && found.entry.size != null && megabytes(found.entry.size)) || "";
   const icon = found.group === "sources" ? sourceHitIcon(found.entry) : <Icon group={found.group} />;
   return <button type="button" data-sk={found.key} className={`core-sr${focused ? " is-focused" : ""}`} onClick={onPick}>
     <span className="core-sr-art">{picture ? <Img srcs={[picture]} lazy fallback={icon} /> : icon}</span>
     <span className="core-sr-text"><span className="core-sr-title">{title}</span><span className="core-sr-sub">{found.detail}</span></span>
-    {value && <span className="core-sr-value">{value}</span>}
+    {value && <span className={`core-sr-value${found.group === "store" && found.owned ? " is-owned" : ""}`}>{value}</span>}
   </button>;
 }
 
 function Tile({ found, focused, onPick, big }: { found: Extract<Found, { game: Game }>; focused: boolean; onPick: () => void; big?: boolean }) {
   return <button type="button" data-sk={found.key} className={`core-gt${big ? " is-big" : ""}${focused ? " is-focused" : ""}`} onClick={onPick}>
     <Img srcs={art(found.game)} lazy className="core-gt-img" fallback={<span className="core-gt-initials">{initials(found.game.name)}</span>} />
-    <span className="core-gt-badge">{found.detail}</span>
+    <span className="core-gt-badge">{found.group === "store" && found.owned ? t("Owned") : found.detail}</span>
     <span className="core-gt-name">{found.game.name}</span>
   </button>;
 }

@@ -136,8 +136,14 @@ export function PlayerFace({ active, priority }: { active: boolean; priority: nu
     mark(back ? "prev" : "next", which);
   };
   // meaning: closeThis (hold B, ring) on the video. Everything else is the Control Center's rule (QuickMenu.tsx).
+  // 3.0.0 (Q1, "put in player widget", board Tour25VideoPlayer): Core opened over a full-screen video put it on this card;
+  // A (before entering the card) makes it full screen again. B is the Control Center's own: closing Core grows it back.
+  const overVideo = video && !!pip.overVideo;
+  const aTaken = useRef(false);
   useInput((action, repeat, phase, origin, key) => {
     if (passing.current || options.open) return false;
+    if (action === "a" && phase === "release" && aTaken.current) { aTaken.current = false; return true; } // its letting go too
+    if (overVideo && action === "a" && !inside()) { if (!repeat) { aTaken.current = true; sendPipCommand("full"); } return true; }
     if (video && action === "b") return hold.handle(repeat, phase, origin, key);
     return false;
   }, priority + 2, active && video, hold.holdRepeat);
@@ -155,6 +161,7 @@ export function PlayerFace({ active, priority }: { active: boolean; priority: nu
   const skipHint = seekable ? "10 s" : "Skip";
   const closeHint: Hint[] = video ? [["b", "Hold: close the video"]] : [];
   useHints(!video && !hasMusic ? [["a", "Expand"], ["x", "Options"]]
+    : overVideo && !entered ? [["a", "Full screen"], ["b", "Back to the video"], ["x", "Options"], ...closeHint]
     : entered ? [["a", "Select"], ["dpadx", skipHint], ...(video ? [] : [[["lt", "rt"], "Volume", true] as Hint]), ["x", "Options"], ["b", "Back"], ...closeHint]
     : [["a", "Enter"], ["r3", "Pages", true], ["x", "Options"], ["menu", "Expand"], ...closeHint], priority + 2, active && !options.open);
   const dock = useDock(video);

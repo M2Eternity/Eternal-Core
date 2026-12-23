@@ -127,6 +127,7 @@ pub mod voice_capture; // Core 2.5.0: the mic for one held request (pre-roll, le
 pub mod voice_model; // Core 2.5.0: Core's own ears (Parakeet on sherpa-onnx), the pinned model download
 pub mod duck; // Core 2.5.0: other apps' sound drops while he talks and while Jarvis answers
 pub mod gray_guard; // Core 3.0.0: a crashed page reloads or Core restarts (76); an empty Gaming Mode session is taken over (R2)
+pub mod deal_sources; // Core 3.0.0 (L9): Steam's featured picks and CheapShark's top deals for the Deal of the day
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1068,10 +1069,11 @@ fn pip_close(app: AppHandle, front: bool) { pip::close(&app, front); }
 
 /// 2.1.0: onto the Player card's slot, given in its page's CSS pixels (`label`: "main" or the Control Center's window).
 #[tauri::command]
-fn pip_dock(app: AppHandle, label: String, rect: pip::CssRect, view: pip::CssSize, ms: u32, warp: Option<bool>) -> Result<(), String> {
+fn pip_dock(app: AppHandle, label: String, rect: pip::CssRect, view: pip::CssSize, ms: u32, warp: Option<bool>, open: Option<bool>) -> Result<(), String> {
     if label != "main" && label != "control-center" { return Err("Not a Core window".into()); }
     if let Some(warp) = warp { pip::set_warp_stage(warp); } // 2.2.0: a launch is on while Warp's middle holds the video
-    pip::dock(&app, &label, rect, view, ms)
+    // 3.0.0 (B7, Q1): `open` makes the window right there when it isn't open yet (on the Player card, or full screen).
+    pip::dock(&app, &label, rect, view, ms, open.unwrap_or(false))
 }
 
 /// 2.1.0: the big view (about 85% of the screen's height), or its end.
@@ -1108,6 +1110,13 @@ fn warp_launcher_state() -> warp_launchers::State { warp_launchers::state() }
 /// Core 2.0.0: A on Warp while it covers a launcher lets the launcher through. 2.1.0: shows it over Warp.
 #[tauri::command]
 fn warp_launcher_step_aside() { warp_launchers::show(); }
+
+/// Core 3.0.0 (L9): Steam's featured picks and CheapShark's top-rated Steam deals, as store entries, for the Deal of the day.
+#[tauri::command]
+async fn store_deal_sources(language: String) -> deal_sources::DealSources {
+    let language: String = language.chars().filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_').take(24).collect();
+    deal_sources::read(&language).await
+}
 
 /// Core 2.1.0: B on Warp while a launcher stands over it puts it back under Warp.
 #[tauri::command]
@@ -1194,7 +1203,8 @@ pub fn init() -> TauriPlugin<Wry> {
             voice::voice_cancel, voice::voice_model_state, voice::voice_model_download, voice::voice_model_cancel, voice::voice_check, voice::voice_duck,
             mic::core_mic_devices, mic::core_mic_use,
             home_keys::home_keys_status, home_keys::home_keys_restart_steam,
-            forge::forge_legacy_assign])
+            forge::forge_legacy_assign,
+            store_deal_sources])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

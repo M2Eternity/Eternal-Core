@@ -32,7 +32,8 @@ import {
   type DlcInfo, type Filters, type SortId,
 } from "./data";
 import { DealCarousel, StorePills, useDealTurn, type Slide } from "./StoreChrome";
-import { DLC_LOOKUP_WAIT_MS, onScreen, showingLine, stepSlide, steamDealPicks, type SectionId } from "./storeRules";
+import { DEAL_SOURCE_LINES, DLC_LOOKUP_WAIT_MS, onScreen, showingLine, stepSlide, steamDealPicks, type DealSource, type SectionId } from "./storeRules";
+import { steamLanguage } from "../../i18n";
 import "./storefront.css";
 
 type ModeId = "featured" | "deals" | "new" | "top" | "wishlist" | "categories";
@@ -111,6 +112,31 @@ function usePager(key: string | null, load: ((start: number) => Promise<StorePag
   return { games: page?.games ?? [], more: page?.more ?? false, busy: page?.busy ?? !!load, failed: page?.failed ?? false, next };
 }
 
+/** Core 3.0.0 (L9): Steam's featured picks and CheapShark's best-rated Steam deals for the Deal of the day (Rust
+ *  deal_sources.rs, kept 30 min there). Read once the Store is open; kept as store entries so their pages open. */
+type DealSourceLists = { featured: Game[]; topDeals: Game[] };
+let dealSourcesAsk: Promise<DealSourceLists> | null = null;
+function useDealSources(active: boolean): DealSourceLists | null {
+  const [found, setFound] = useState<DealSourceLists | null>(null);
+  useEffect(() => {
+    if (!active || found) return;
+    let live = true;
+    dealSourcesAsk ??= core<DealSourceLists>("store_deal_sources", { language: steamLanguage() }).then((lists) => {
+      const games = [...lists.featured, ...lists.topDeals];
+      if (!games.length) dealSourcesAsk = null; // nothing came back (Steam or CheapShark busy): the next visit asks again
+      useStore.setState((s) => ({ storeGames: { ...s.storeGames, ...Object.fromEntries(games.map((g) => [g.id, g])) } }));
+      return lists;
+    }).catch((error) => {
+      dealSourcesAsk = null;
+      api.log("warn", `[core:store] deal sources not read: ${error instanceof Error ? error.message : String(error)}`);
+      return { featured: [], topDeals: [] };
+    });
+    void dealSourcesAsk.then((lists) => { if (live) setFound(lists); });
+    return () => { live = false; };
+  }, [active, found]);
+  return found;
+}
+
 /** `initialMode`: the section the Store remembered (StoreTab.tsx); `onMode` reports each change for it to remember. */
 export function Storefront({ active, initialMode, onMode }: { active: boolean; initialMode?: SectionId; onMode?: (id: SectionId) => void }) {
   const library = useStore((s) => s.games);
@@ -159,11 +185,20 @@ export function Storefront({ active, initialMode, onMode }: { active: boolean; i
     for (const [id, title, more] of named) if (shelf(id).length) out.push({ id, title, games: shelf(id).slice(0, 12), more });
     return out;
   }, [home, wishlist]);
-  // Core 2.5.0: up to five deals (storeRules.steamDealPicks), owned games left out.
+  // Core 3.0.0 (L9): up to five deals from four sources, at most one from the wishlist (storeRules.steamDealPicks), owned
+  // games left out, each with the line saying where it's from.
+  const dealSources = useDealSources(active && mode.id === "featured");
   const deals = useMemo(() => {
-    const tagged = (list: Game[], wish: boolean) => list.map((game) => ({ id: game.id, game, wish, discount: game.discount, score: reviewsOf(game)?.score ?? 0, owned: owned.has(game.id) }));
-    return steamDealPicks(tagged(wishlist, true), tagged(home?.shelves.find((s) => s.id === "deals")?.games ?? [], false));
-  }, [home, wishlist, owned]);
+    const tagged = (list: Game[]) => list.map((game) => ({ id: game.id, game, discount: game.discount, score: reviewsOf(game)?.score ?? 0, owned: owned.has(game.id) }));
+    return steamDealPicks({ wishlist: tagged(wishlist), specials: tagged(home?.shelves.find((s) => s.id === "deals")?.games ?? []),
+      featured: tagged(dealSources?.featured ?? []), topDeals: tagged(dealSources?.topDeals ?? []) });
+  }, [home, wishlist, owned, dealSources]);
+  // The log says what the carousel drew from, once its sources have settled.
+  useEffect(() => {
+    if (!active || !deals.length || !dealSources) return;
+    const count = (source: DealSource) => deals.filter((deal) => deal.source === source).length;
+    api.log("info", `[core:store] deal of the day: ${deals.length} slides (featured ${count("featured")}, special ${count("special")}, top ${count("top")}, wishlist ${count("wish")}, free ${count("free")})`);
+  }, [active, deals.length, dealSources]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasDeal = deals.length > 0;
   const rows = (hasDeal ? 1 : 0) + shelves.length;
   const [row, setRow] = useState(0);
@@ -319,12 +354,12 @@ export function Storefront({ active, initialMode, onMode }: { active: boolean; i
 
   const prices = useStorePrices((s) => s.prices);
   const steamOn = useStore((s) => s.settings?.sources.steam !== false);
-  const slides: Slide[] = deals.map(({ game, wish }) => {
+  const slides: Slide[] = deals.map(({ game, source }) => {
     const best = game.steamAppId ? prices[game.steamAppId]?.stores[0] : undefined;
     const steamAmount = game.steamAppId ? prices[game.steamAppId]?.steam?.amount : null;
     return {
       id: game.id, art: heroArt(game), title: shownName(game.name),
-      kicker: wish ? t("Deal of the day · on your wishlist") : t("Deal of the day"),
+      kicker: t(DEAL_SOURCE_LINES[source]), source,
       meta: [game.genres?.[0], ratingText(game), comingText(game)].filter(Boolean).join(" · ") || null,
       price: <DealPrice game={game} />,
       note: best && best.amount != null && (steamAmount == null || best.amount < steamAmount) ? t("Best price, {price} at {shop}", { price: best.price, shop: best.shop }) : null,

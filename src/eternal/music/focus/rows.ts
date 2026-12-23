@@ -162,11 +162,12 @@ export function pageRows(counts: { actions: number; songs: number; shelves: { id
   ];
 }
 
-/** The full player: its buttons in one line, then Up next (or lyrics) as a list. */
-export function playerRows(counts: { tabs: number; buttons: number; queue: number }): FocusRow[] {
+/** The full player (3.0.0, L10): the transport in one line, the second line (Up next, Like, Options) under it, then the
+ *  side menu's Up next as a list while it's open (0 when it's closed or shows Lyrics). Its tabs are L1/R1, not stops. */
+export function playerRows(counts: { transport: number; extras: number; queue: number }): FocusRow[] {
   return [
-    { id: "tabs", count: counts.tabs, layout: LINE },
-    { id: "buttons", count: counts.buttons, layout: LINE },
+    { id: "transport", count: counts.transport, layout: LINE },
+    { id: "extras", count: counts.extras, layout: LINE },
     { id: "queue", count: counts.queue, layout: cols(1) },
   ];
 }

@@ -95,6 +95,7 @@ tauri_build::try_build(
                 "core_mic_devices", "core_mic_use",
                 "home_keys_status", "home_keys_restart_steam",
                 "forge_legacy_assign",
+                "store_deal_sources",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

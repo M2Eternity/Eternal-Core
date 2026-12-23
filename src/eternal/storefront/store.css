@@ -34,20 +34,27 @@
 .core-shop .core-store-body { top: 17rem; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1rem); mask-image: linear-gradient(to bottom, transparent, #000 1rem); }
 
 /* ---- Deal of the day, a carousel of up to five ---- */
-.core-deal { --deal-w: 66.5%; --deal-gap: 1.75rem; margin-top: .25rem; }
-.core-deal-stage { position: relative; height: 27rem; margin: .875rem calc(-1 * var(--pad-x)) 0; overflow: hidden; }
-.core-deal-track {
-  position: absolute; inset: 0; display: flex; align-items: center; gap: var(--deal-gap);
-  translate: calc((100% - var(--deal-w)) / 2 - var(--deal-at) * (var(--deal-w) + var(--deal-gap))) 0;
-  transition: translate var(--core-dur-3) var(--core-ease-out);
-}
+/* Core 3.0.0 (L9, board Tour25Store): the carousel spans the whole screen (the page's left gutter and its right gutter,
+   which differ: 2.5.0 used the left one on both sides and sat 16 px right of centre), the front card 66% wide in the
+   middle, a neighbour peeking in on each side, the heading over the front card's left edge. Cards move by transform
+   only, round a running position, so it wraps. */
+.core-deal { --deal-w: 66%; --deal-gap: 1.5rem; margin: .25rem calc(-1 * var(--ui-gutter-end)) 0 calc(-1 * var(--pad-x)); }
+.core-deal-head { padding-left: calc((100% - var(--deal-w)) / 2); }
+.core-deal-count { font-size: 1.125rem; font-weight: 600; }
+.core-deal-stage { position: relative; height: 27rem; margin-top: .875rem; overflow: hidden; }
+.core-deal-track { position: absolute; inset: 0; }
 .core-deal-card {
-  position: relative; flex: none; width: var(--deal-w); height: 26.875rem; transform: scale(.907); border-radius: 1.5rem; overflow: hidden; background: #0b0806;
-  opacity: .45; transition: opacity var(--core-dur-3) var(--core-ease-out), transform var(--core-dur-3) var(--core-ease-out), box-shadow var(--core-dur-2) var(--core-ease-out);
+  position: absolute; top: 50%; left: calc((100% - var(--deal-w)) / 2); width: var(--deal-w); height: 26.875rem;
+  border-radius: 1.5rem; overflow: hidden; background: #0b0806; opacity: .42;
+  transform: translate(calc(var(--off, 0) * (100% + var(--deal-gap))), -50%);
+  transition: transform var(--core-dur-3, 320ms) var(--core-ease-out, cubic-bezier(.2, 0, 0, 1)),
+    opacity var(--core-dur-3, 320ms) var(--core-ease-std, cubic-bezier(.2, 0, 0, 1)), box-shadow var(--ui-dur-base) var(--ui-ease-out);
+  will-change: transform;
 }
-/* 3.0.0 (M3): every card is 26.875rem tall and the ones behind stand back by scaling (.907, about 24.4rem), so the front
-   card comes forward on the compositor, never by animating its height. */
-.core-deal-card.is-front { opacity: 1; transform: none; }
+.core-deal-card.is-front { opacity: 1; }
+.core-deal-card.is-away { opacity: 0; pointer-events: none; }
+.core-deal-source { display: inline-flex; align-items: center; gap: .5rem; color: #9be9f2; }
+.core-deal-source-icon { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .core-deal-card.is-focused { box-shadow: 0 0 0 3px #f4f4f1, 0 0 1.625rem rgb(255 255 255 / .28); }
 .core-deal.is-store-ring .core-deal-card.is-focused { box-shadow: var(--core-shop-ring), 0 0 1.625rem var(--core-shop-glow); }
 .core-deal-card > .core-store-line { bottom: 1rem; left: 3rem; translate: 0 0; }
