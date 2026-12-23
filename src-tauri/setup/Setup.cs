@@ -652,6 +652,9 @@ namespace Aster.Setup {
             "--remove " + (removal.KeepData ? "1" : "0") + " " + Program.Encode(removal.Local) + " " + Program.Encode(removal.Roaming) :
             "--apply-accepted " + Program.Encode(folder) + " " + (desktop ? "1" : "0") + " " + (start ? "1" : "0") + " " + (launch ? "1" : "0")) + where + " " + request;
           shown = new EventWaitHandle(false, EventResetMode.ManualReset, HandOffPrefix + request);
+          // Core 3.0.0: the removal may close Steam to put its Home buttons back; it runs as administrator, so this window
+          // (which doesn't) starts Steam again afterwards, never the elevated copy.
+          bool steamWasRunning = removal != null && Removal.SteamRunning();
           var proc = Process.Start(new ProcessStartInfo(Program.Assembly.Location, arguments) {
               Verb = "runas", UseShellExecute = true
             });
@@ -678,6 +681,7 @@ namespace Aster.Setup {
                 return;
               }
               if (ExitCode == Program.LaunchAfterExit) { ExitCode = 0; Launcher.Start(Executable, false); }
+              if (steamWasRunning && !Removal.SteamRunning()) Removal.StartSteamQuietly();
               eye.Stop();
               faded = true;
               Window.Close();
@@ -1590,6 +1594,25 @@ namespace Aster.Setup {
       }
       // Its WebView2 processes end with it, a moment later.
       Thread.Sleep(800);
+    }
+
+    internal static bool SteamRunning() {
+      try { var found = Process.GetProcessesByName("steam"); foreach (var p in found) p.Dispose(); return found.Length > 0; }
+      catch (Exception) { return false; }
+    }
+
+    // Steam started again in the background (-silent), as the signed-in user: only from a setup that isn't elevated.
+    internal static void StartSteamQuietly() {
+      try {
+        string exe = null;
+        using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) {
+          if (key != null) exe = key.GetValue("SteamExe") as string;
+        }
+        if (String.IsNullOrEmpty(exe)) return;
+        exe = Path.GetFullPath(exe.Replace('/', '\\'));
+        if (!File.Exists(exe)) return;
+        using (Process.Start(new ProcessStartInfo(exe, "-silent") { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) })) { }
+      } catch (Exception) { }
     }
 
     // Core 3.0.0: the installed Core, started with --restore-home-keys, puts back what home-keys.json says it owes.

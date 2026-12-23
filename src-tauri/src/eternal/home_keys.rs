@@ -333,14 +333,43 @@ pub fn restore_for_uninstall() {
     if owed.nothing() { return; }
     let mut said = put_back(&mut owed);
     if !owed.steam.is_empty() && crate::eternal::steam_tools::steam_running() {
-        let mut later = owed.clone();
-        let result = crate::eternal::steam_tools::restart(|| { said.extend(put_back(&mut later)); });
-        owed = later;
-        if let Err(error) = result { crate::log::warn(&format!("[core:home] uninstall: Steam couldn't be restarted to put its Home buttons back: {error}")); }
+        // The uninstall runs as administrator: a Steam started from here would run as administrator too (and every game
+        // with it). So Steam is only closed here, and Setup's own window, which runs as him, starts it again quietly.
+        if process_elevated() {
+            match crate::eternal::steam_tools::close() {
+                Ok(_) => { said.extend(put_back(&mut owed)); said.push("Steam closed for it; Setup starts it again as you, in the background".to_owned()); }
+                Err(error) => crate::log::warn(&format!("[core:home] uninstall: Steam couldn't be closed to put its Home buttons back: {error}")),
+            }
+        } else {
+            let mut later = owed.clone();
+            let result = crate::eternal::steam_tools::restart(|| { said.extend(put_back(&mut later)); });
+            owed = later;
+            if let Err(error) = result { crate::log::warn(&format!("[core:home] uninstall: Steam couldn't be restarted to put its Home buttons back: {error}")); }
+        }
     }
     save_owed(&owed);
     for line in said { crate::log::info(&format!("[core:home] uninstall: {line}")); }
 }
+
+/// Whether this process runs as administrator (Setup's uninstall starts it that way).
+#[cfg(windows)]
+fn process_elevated() -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    unsafe {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 { return false; }
+        let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
+        let mut size = 0u32;
+        let ok = GetTokenInformation(token, TokenElevation, (&mut elevation as *mut TOKEN_ELEVATION).cast(),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32, &mut size) != 0;
+        CloseHandle(token);
+        ok && elevation.TokenIsElevated != 0
+    }
+}
+#[cfg(not(windows))]
+fn process_elevated() -> bool { false }
 
 /// His press on the Shortcuts page ("Restart Steam quietly"): Steam closes the way it closes itself, its Home buttons go
 /// off, and it starts again in the background (never its window).

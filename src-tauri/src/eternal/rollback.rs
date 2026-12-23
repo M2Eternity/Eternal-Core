@@ -126,7 +126,7 @@ const WATCHER: &str = r#"param([int]$OldPid, [string]$Started, [string]$Setup, [
 # the previous version back if it never does.
 $ErrorActionPreference = 'SilentlyContinue'
 # The sign-in launcher and Core's helpers share Core's path; none of them is ever ended or counted as Core.
-$Helpers = '(^|\s)"?--(shell|recover-desktop-on-exit|restore-[a-z-]+|relaunch-after)"?(\s|$)'
+$Helpers = '(^|\s)"?--(shell|recover-desktop-on-exit|restore-[a-z-]+|relaunch-after|gaming-background|launch-audio|setup-pad|install-windows-updates|request-existing-desktop)"?(\s|$)'
 function Note([string]$Text) {
   if ($Log) { Add-Content -LiteralPath $Log -Value ('{0} INFO  [core:update] rollback watcher: {1}' -f [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(), $Text) }
 }
@@ -389,6 +389,7 @@ mod tests {
             { "Id": 200, "Path": path, "CommandLine": format!("\"{path}\" --gaming-mode --from-shell --shell-ready-handle=1a4"), "Start": 2000 },
             { "Id": 300, "Path": path, "CommandLine": format!("\"{path}\" --recover-desktop-on-exit"), "Start": 3000 },
             { "Id": 400, "Path": path, "CommandLine": format!("\"{path}\" --restore-pointer-on-exit"), "Start": 4000 },
+            { "Id": 500, "Path": path, "CommandLine": format!("\"{path}\" --gaming-background 200"), "Start": 5000 },
         ]);
         assert_eq!(run(list.clone(), 200, 2000), "200;True", "the new Core, by id and start time");
         assert_eq!(run(list.clone(), 200, 9_000_000), ";True", "same id, another start time: another process");
@@ -397,6 +398,7 @@ mod tests {
         let only_helpers = serde_json::json!([
             { "Id": 100, "Path": path, "CommandLine": format!("\"{path}\" --shell"), "Start": 1000 },
             { "Id": 300, "Path": path, "CommandLine": format!("\"{path}\" --recover-desktop-on-exit"), "Start": 3000 },
+            { "Id": 500, "Path": path, "CommandLine": format!("\"{path}\" --launch-audio"), "Start": 5000 },
         ]);
         assert_eq!(run(only_helpers, 200, 2000), ";False", "the launcher and helpers don't count as a running Core");
         let _ = std::fs::remove_dir_all(&folder);
