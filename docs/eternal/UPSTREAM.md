@@ -1139,7 +1139,7 @@ Added in 3.0.0 (the small emulation fixes, build/3.0-emu), each marked `Core 3.0
   `emu_launch::ps2_intro_arg` (after `pcsx2_video::prepare`).
 - `src-tauri/src/dolphin_pads.rs`: the GameCube profile's `Triggers/L-Analog` and `R-Analog` read the triggers (were the
   stick presses); `eligible` also accepts the mapping from before (`previous_mapping`), and Aster's old profile file is
-  written again. `prepare_wii` takes `real` and leaves Remote 1 to `real` alone. Aster's own fix is FOR-ASTER.md 35.
+  written again. `prepare_wii` takes `real` and leaves Remote 1 to `real` alone. Aster's own fix is FOR-ASTER.md 40.
 - `src-tauri/src/emulator_retro_login.rs`: a `Value::Hardcore` row for every emulator (RetroArch, DuckStation, PCSX2,
   Flycast, Dolphin, PPSSPP); `apply` (sign-in) writes hardcore off; `apply_for_game` writes it per game.
 
@@ -1149,7 +1149,7 @@ Added in 3.0.0 (every controller, build/3.0-pads), each marked `Core 3.0.0`:
   so the Wii Remote gives its small buzz when Core's menus move (Core's own `wiimote_ext.rs` decides whether and when).
 - `src-tauri/src/pad_battery.rs`: `preferred_power` drops Windows.Gaming.Input's reading when it says exactly 10% while the
   Bluetooth battery level says more than 20% (`false_ten`, with a test in the existing block). An Xbox pad over Bluetooth
-  read 10% for hours (FOR-ASTER.md 35).
+  read 10% for hours (FOR-ASTER.md 41).
 
 Added in 3.0.0 (gyro, trackpads and Jarvis over a game, build/3.0-gyro), each marked `Core 3.0.0`:
 

@@ -137,6 +137,7 @@ How to keep this list:
   and draws as an unstyled empty box in a corner.
 - **Fix (Core):** Core's device pop-ups wait until the page is up (src/eternal/devices/Overlay.tsx). **For Aster:**
   render nothing until the host exists, or let `PopupCard` wait for it.
+
 ## 9. Control Center: a widget page holds five when a widget is hidden (1.4.0)
 
 - **What's wrong:** `widgetPages` in `src/components/QuickMenu.tsx` cuts the widget order into pages of six and only
@@ -147,6 +148,7 @@ How to keep this list:
 - **Fix:** filter the order by the enabled widgets first, then cut it into sixes; the stand-in swap is then
   unneeded (Core sets it to false).
 - **Commit:** see `git log -S "pages are cut after filtering"`. Patch to be written when offered.
+
 ## 10. Game themes start in the gap between two YouTube Music songs (kept)
 
 - **What's wrong:** between two songs of a YouTube Music queue the native player is briefly "not playing" (the
@@ -169,6 +171,7 @@ How to keep this list:
   line pointing to the TV page's own phone sign-in (a code typed at youtube.com/activate)
   (`src-tauri/src/eternal/youtube_tv.rs`, two lines in `site_viewer.rs`).
 - **Commit:** see `git log -S SHARED_PROFILE`. Patch to be written when offered.
+
 ## 12. Uninstalling Aster takes another program's Gaming Mode away (kept)
 
 - **What's wrong:** Aster's MSI (src-tauri/wix/shell-safety.wxs) and its uninstaller (src-tauri/setup/Setup.cs,
@@ -276,6 +279,7 @@ How to keep this list:
   (`RUNNER~1`) fail four path tests (emulator_bios, emulators, linked_folders). Core's build-check embeds the manifest
   for its test build and points TEMP at the runner's long temp folder.
 - **Commit:** Core 2.2.0 (build/2.2-ci).
+
 ## 22. View and Menu pressed together can still leak a lone View (the navigation menu opens)
 - **What:** in `src/input.ts` (`activeActions`) the View + Menu pair is tracked per pad index in `menuPairs`, and a pair is
   dropped when its index leaves the frame's pad list. A frame reads SDL's pads or the WebView's, whose indexes differ, so
@@ -284,6 +288,7 @@ How to keep this list:
 - **Fix (Core 2.2.0):** a latch over every pad and source: once the two are seen together, no View or Menu single counts
   until every pad has let go of both for 250 ms; a pair that starts while the latch holds is part of the chord.
 - **Where:** src/input.ts, `chordLatch` beside `menuPairs`.
+
 ## 23. Xbox Share does nothing on a cable or Microsoft's adapter
 - **What:** `src-tauri/src/guide.rs` reads Share as SDL's MISC1. With SDL's default backends an Xbox Series pad on USB or
   the Xbox Wireless Adapter is read through Windows.Gaming.Input, whose SDL mapping has no `misc1`, so Share never goes
@@ -293,12 +298,14 @@ How to keep this list:
   lacks it. A GameInput pad's path has no `XInput#n`, so its XInput slot (power off, battery) is taken from the first
   connected slot no other pad holds.
 - **Where:** src-tauri/src/guide.rs (hints), src-tauri/setup/Setup.cs (Drivers).
+
 ## 24. A Mayflash DolphinBar shows four controllers and only one remote is ever read
 - **What:** in mode 4 the bar always exposes four HID devices (057E:0306), one per slot, remote or not, and
   `src-tauri/src/devices.rs` lists each as a connected controller.
 - **Fix (Core 2.4.0):** Wii Remotes are left out of that list and come from a reader that asks each slot for a status
   report (an empty slot never answers), lists one row per remote that answers, and drops a silent one within 5 s.
 - **Where:** src-tauri/src/devices.rs, src-tauri/src/eternal/wiimote.rs (Core's own reader).
+
 ## 25. SDL 3.2.26 can't see the 2026 Steam Controller
 - **What:** the bundled SDL3.dll is 3.2.26; SDL's driver for the 2026 Steam Controller (`SDL_hidapi_steam_triton.c`)
   arrived in 3.4.0 and its Bluetooth and newer reports in 3.4.10.
@@ -364,12 +371,14 @@ How to keep this list:
   "installing". With Steam's Remote Downloads figures, installed and not changing means finished whatever the byte
   counts say (Steam keeps bytes_to_download at the total after it ends).
 - **Where:** src-tauri/src/library/steam.rs `transfer_phase`; Core's own watcher in src-tauri/src/eternal/steam_remote.rs.
+
 ## 32. An analog trigger resting near half way counts as several presses
 - **What:** `setNativeNavigation` in `src/input.ts` turns SDL's trigger axis into a button with `pressed: value > 0.5` and
   nothing else, so a finger resting near the middle crosses the line again and again; each crossing is a new LT/RT press
   (a held trigger in a list, or a chord, repeats). Seen on a Steam Controller in Core's 2.4.0 tour.
 - **Fix (Core 2.5.0):** a margin per pad and trigger: it counts once it reaches 0.5 and is let go only below a third.
 - **Where:** src/input.ts (`coreTrigger`, called from `setNativeNavigation`).
+
 ## 33. Home + LT / RT changes the volume with nothing on screen in desktop mode
 - **What:** `src-tauri/src/volume_watch.rs` emits `aster-volume` only while Aster is the shell with Explorer away. A pad
   nudge (Home + LT / RT) sets the level through the audio API, which never brings up Windows' own flyout, so in desktop
@@ -378,6 +387,7 @@ How to keep this list:
   while one of Aster's windows is in front (the foreground window's process is Aster's); with Explorer's desktop in front
   its own flyout stays the only one.
 - **Where:** src-tauri/src/volume_watch.rs (`pill_source`, `core_in_front`).
+
 ## 34. A Home press can be both a chord and a tap; a trigger held before Home changes the volume
 - **What:** guide.rs's `GuideGesture` treats a Home release as a tap unless a button went down while Home was held, and
   reads Home + LT/RT from the triggers' level, not from a pull that began after Home. Seen in Core 2.5.0's logs: a trigger
@@ -387,7 +397,7 @@ How to keep this list:
   press that took part in a chord is consumed and never a tap, and a flicker within 150 ms after the chord stays the chord's.
 - **Where:** src-tauri/src/eternal/home_keys.rs (`HomeReader`, with its tests).
 
-## 34. A crashed page leaves a gray window that nothing brings back
+## 35. A crashed page leaves a gray window that nothing brings back
 - **What:** `src-tauri/src/crash_watch.rs` only logs WebView2's ProcessFailed for the main page. The window is transparent,
   so when the page's process (or the browser) ends, the bare session shows through as gray, and the sign-in launcher,
   which watches only the process, keeps waiting on a Core that looks alive.
@@ -395,7 +405,8 @@ How to keep this list:
   a third time, or when the browser process itself ended, Core exits with code 76 so the launcher starts it again (or, in
   a session taken over live, the recovery helper brings Explorer back).
 - **Where:** src-tauri/src/crash_watch.rs (one call), Core's src-tauri/src/eternal/gray_guard.rs.
-## 35. The sign-in launcher gives up on the desktop, and counts an update's restart as a crash
+
+## 36. The sign-in launcher gives up on the desktop, and counts an update's restart as a crash
 - **What:** `shell_mode/guard.rs` asks for the desktop three times, 5 s apart, then waits forever (`Do::Wait`); a slow
   Explorer after an update leaves the screen empty for good. Exit 75 (restart after an update) is read as an unclean
   exit, so it uses up one of the three starts and a later crash goes straight to the desktop.
@@ -403,25 +414,29 @@ How to keep this list:
   started again with the counts reset and no crash recorded; if the restarted copy dies or stalls before its page is
   ready, the desktop opens at once. The launcher's log marks it `aster-exit-restart`.
 - **Where:** src-tauri/src/shell_mode/guard.rs, supervisor.rs, shell_mode.rs (`supervise`); tests in guard_tests.rs.
-## 36. A Gaming Mode start outside the launcher leaves nobody to bring the desktop back
+
+## 37. A Gaming Mode start outside the launcher leaves nobody to bring the desktop back
 - **What:** `gaming_mode::start` applies Gaming Mode directly when there is no desktop (a relaunch after an update, a
   start from a script). `take_over_desktop` and its `--recover-desktop-on-exit` helper run only from `switch()`, so if that
   Aster ends, Explorer never comes back.
 - **Fix (Core 3.0.0):** such a start, with no desktop and no launcher, arms the recovery helper and the live-shell flag
   through `take_over_empty_session()` (which never stops an Explorer that is there).
 - **Where:** src-tauri/src/gaming_mode.rs (`start`), shell_mode/live.rs.
-## 34. The game page's "commands not shown after 2 s" warning fires for a page that has already closed
+
+## 38. The game page's "commands not shown after 2 s" warning fires for a page that has already closed
 - **What:** the E90 probe in `src/views/Details.tsx` reads the command list's style two seconds after the page opens. When
   the page has already gone, the element is detached, its style reads empty (`opacity= transform=`) and the warning fires
   anyway. Its `frames_in_500ms` counts animation-frame callbacks capped at 60, which reads like a frame rate and isn't one.
 - **Fix (Core 3.0.0):** skip a detached list; read the frame rate and the longest gap from the frames' own timestamps.
 - **Where:** src/views/Details.tsx (the `probeId` effect).
-## 35. `tab-prepared` timings always read about 350 ms
+
+## 39. `tab-prepared` timings always read about 350 ms
 - **What:** in `useWarmTabs` (src/App.tsx) the `tab-prepared` mark is written inside the 350 ms gap timer, so every line
   measures the gap itself, not the time to load the tab's code.
 - **Fix (Core 3.0.0):** mark when the code has loaded, then wait the gap.
 - **Where:** src/App.tsx (`useWarmTabs`).
-## 35. GameCube triggers in Dolphin have no half press
+
+## 40. GameCube triggers in Dolphin have no half press
 - **What:** the GameCube profile Aster writes (`src-tauri/src/dolphin_pads.rs`, `MAPPING`) puts `Triggers/L-Analog` and
   `Triggers/R-Analog` on `Thumb L` / `Thumb R` (the stick presses). The trigger itself is only on the digital `Triggers/L`
   and `R`, which Dolphin fires past its threshold and then reports as a full analog press, so a light pull never reaches the
@@ -432,7 +447,8 @@ How to keep this list:
   `eligible`, so existing ports and the saved "Aster Controller Profile" are brought up to date and a player's own
   mapping is left alone.
 - **Where:** src-tauri/src/dolphin_pads.rs (`MAPPING`, `previous_mapping`, `eligible`, `prepare`), with a test.
-## 35. An Xbox controller over Bluetooth reads 10% when it's nearly full
+
+## 41. An Xbox controller over Bluetooth reads 10% when it's nearly full
 - **What:** `pad_battery.rs`'s `preferred_power` takes Windows.Gaming.Input's battery report first. Over Bluetooth an Xbox
   Series pad can report exactly 10% there for a long time while the Bluetooth battery service (and the pad itself) says far
   more, so the battery row and low-battery notices are wrong.
