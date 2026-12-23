@@ -184,6 +184,21 @@ export async function forgetPassword() {
   }
 }
 
+/** The paired row's A: asks first, since without a password stored Core can't reach RomM until it pairs again. */
+export function offerToUnpair() {
+  const close = () => useSaves.setState({ sheet: null });
+  const passwordStored = useSaves.getState().pair?.passwordStored;
+  useSaves.setState({ sheet: {
+    title: t("Forget the pairing?"), context: passwordStored ? t("The stored password signs in after this.")
+      : t("No password is stored, so Core can't reach RomM until you pair again."), note: t("B keeps the pairing."),
+    rows: [
+      { id: "unpair", label: t("Forget the pairing on this PC"), sub: t("RomM's own page can remove its token too."), run: () => { close(); void unpair(); } },
+      { id: "keep", label: t("Keep it"), sub: t("Nothing changes."), run: close },
+    ],
+    onBack: close,
+  } });
+}
+
 export async function unpair() {
   const pair = await core<PairState>("romm_unpair").catch(() => null);
   if (pair) useSaves.setState({ pair });

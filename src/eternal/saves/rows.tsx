@@ -8,7 +8,7 @@ import { useStore } from "../../store";
 import { emulatorPresets } from "../../emulator";
 import { eternalSettings } from "../settings";
 import { TextPrompt } from "../../components/TextPrompt";
-import { allowUpdate, answerWaiting, forgetPassword, goBack, pairWithCode, ps2FolderCard, setSaveSync, unpair, useSaves, whenWords } from "./api";
+import { allowUpdate, answerWaiting, forgetPassword, goBack, offerToUnpair, pairWithCode, ps2FolderCard, setSaveSync, useSaves, whenWords } from "./api";
 import { statusLine, versionRow, type SaveQuestion } from "./saveWords";
 
 type Row =
@@ -47,7 +47,7 @@ export function pairRows(setFlow: (flow: string) => void): Row[] {
   const rows: Row[] = [{ kind: "button", id: "core-romm-pair", label: t("Pair with a code"),
     detail: pair?.paired ? t("Core signs in with the pairing. Press to forget it on this PC.")
       : t("In RomM's page, make a client token for Core and press Pair. Type the 8 digits here. No password needed."),
-    value: pair?.paired ? t("Paired") : undefined, run: () => (pair?.paired ? void unpair() : setFlow(PAIR_FLOW)) }];
+    value: pair?.paired ? t("Paired") : undefined, run: () => (pair?.paired ? offerToUnpair() : setFlow(PAIR_FLOW)) }];
   if (pair?.paired && pair.passwordStored) rows.push({ kind: "button", id: "core-romm-forget-password", label: t("Forget the stored password"),
     detail: t("The pairing signs in now, so the password can leave this PC."), run: () => void forgetPassword() });
   return rows;
