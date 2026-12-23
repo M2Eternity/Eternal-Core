@@ -1064,3 +1064,20 @@ Added in 2.5.0 (voice, build/2.5-voice-ears), each marked `Core 2.5.0`:
 - `src-tauri/Cargo.toml`: `sherpa-onnx` (shared), `bzip2`, `tar` in the Windows dependencies.
 - `.cargo/config.toml` (new, Core's own): `SHERPA_ONNX_LIB_DIR` for the sherpa-onnx build.
 - `src/translations.test.mjs`: three proper names for the credits line (ONNX Runtime, Parakeet, sherpa-onnx).
+
+Added in 3.0.0 (Home is the shortcut key, build/3.0-controls), each marked `Core 3.0.0`:
+
+- `src-tauri/src/guide.rs`: Aster's `GuideGesture` is replaced by Core's Home reader (src-tauri/src/eternal/home_keys.rs
+  `HomeReader`, `StickReader`, `SelectGate`); one block before the Core Control block builds a frame from the pads Core
+  doesn't own and masks a chord's buttons, Home's sticks and a held Select out of Core Control's samples and NavigationPad.
+  The old Home + LT/RT volume block and the View + Menu picture in picture are gone (`shortcuts::home_chord` runs the
+  table; `pip::pad` takes Home + Start). When merging Aster's guide.rs, keep Aster's loop and port its Home changes into
+  home_keys.rs instead of bringing `GuideGesture` back.
+- `src-tauri/src/lib.rs`: `pub fn restore_home_keys()`; `src-tauri/src/main.rs`: `--restore-home-keys` runs it and exits.
+- `src-tauri/setup/Setup.cs`: `RestoreHomeKeys(installed)` after `CloseAster` in `Removal.Run` (runs aster.exe with
+  `--restore-home-keys`, waits up to 90 s) so Steam's and Game Bar's switches go back on uninstall.
+- `src/App.tsx`: a View tap in Core runs `runShell("jarvisPage")`; `openNavigation` reverses a closing Orbit instead of
+  ignoring L3; `coreGoTo` isn't blocked while Orbit closes; `orbitAvailable` no longer drops out under full-screen video.
+- `src/input.ts`: `CORE_VIEW_TALK_MS` 600 (was 1000); View + Menu no longer calls `corePipChord` (Ctrl + Shift + P still
+  does); a WebView pad's buttons pressed while its Home (button 16) is down go to `chordHeld` and reach no screen.
+

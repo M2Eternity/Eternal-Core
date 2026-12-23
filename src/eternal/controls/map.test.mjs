@@ -1,6 +1,6 @@
 // Core 2.3.0: the controls map (map.ts) keeps his rules (22 Dec): one meaning per button and gesture where a screen can be,
-// two hold lengths only, no hold View (but the small pads' L3 stand-in), no B for Home, the flick only on a notice, and
-// shortcuts that are always chords (or a back button alone), unique, never a stand-in.
+// two hold lengths only, no B for Home, the flick only on a notice. Core 3.0.0 (his map, 22 Dec 9:29 PM ET): shortcuts are
+// Home and one Core button (or a back button alone), unique; Select is Jarvis's (hold to talk); the clash check runs here.
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as map from "./map.ts";
@@ -13,7 +13,7 @@ test("no button, gesture and scope means two things (bar the L2/R2 alternatives)
   for (const meaning of MEANINGS) {
     const binding = MAP[meaning];
     for (const button of buttonsOf(binding)) for (const scope of scopesOf(binding)) {
-      const key = `${button}|${binding.gesture}|${scope}`;
+      const key = `${binding.combo ?? button}|${binding.gesture}|${scope}`;
       const other = seen.get(key);
       assert.ok(!other || alternative(other, meaning), `${key} is both ${other} and ${meaning}`);
       seen.set(key, meaning);
@@ -38,154 +38,152 @@ test("only two hold lengths: 0.6 s and 1 s with a ring", () => {
   }
 });
 
-test("no hold View (Settings is gone from it) and B never means Home", () => {
+test("Select's one hold is Jarvis (3.0.0), its tap Jarvis's page, and B never means Home", () => {
   for (const meaning of MEANINGS) {
     const binding = MAP[meaning];
-    if (binding.button === "view") assert.equal(binding.gesture, "tap", `${meaning} holds View`);
+    if (binding.button === "view" && binding.gesture !== "tap") assert.equal(meaning, "jarvis", `${meaning} holds Select`);
     if (buttonsOf(binding).includes("b")) assert.notEqual(meaning, "home", "B means Home");
   }
+  assert.equal(MAP.jarvis.button, "view");
+  assert.equal(MAP.jarvis.gesture, "hold");
+  assert.equal(MAP.jarvisPage.button, "view");
+  assert.equal(MAP.jarvisPage.gesture, "tap");
   assert.equal(MAP.home.button, "l3");
   assert.equal(MAP.home.gesture, "hold");
-  // The one View hold allowed: the small pads' stand-in for hold L3, on pads with no stick click.
+  // No pad's stand-in holds View any more (his map: "Holding it changes from the Home page to Jarvis").
   for (const [pad, stands] of Object.entries(map.STAND_INS)) {
-    for (const [button, words] of Object.entries(stands)) {
-      if (/hold\s*(−|view)/i.test(words)) assert.equal(button, "holdL3", `${pad}: ${button} is a View hold`);
-    }
+    assert.ok(!("holdL3" in stands), `${pad} still holds − for Home`);
+    for (const [button, words] of Object.entries(stands)) assert.ok(!/hold\s*(−|view)/i.test(words), `${pad}: ${button} is a View hold`);
   }
 });
 
-test("the flick clears only on a notice; X is options in Activities too", () => {
+test("the flick clears only on a notice; X is options; Y is search at once (no hold Y)", () => {
   assert.deepEqual([...scopesOf(MAP.clear)], ["notice"]);
   assert.equal(MAP.clear.gesture, "flick");
   assert.ok(scopesOf(MAP.options).includes("notice"));
   assert.equal(MAP.options.button, "x");
   assert.equal(MAP.search.button, "y");
-  assert.equal(MAP.jarvis.button, "y");
-  assert.equal(MAP.jarvis.gesture, "hold");
+  assert.equal(MAP.search.gesture, "tap");
+  for (const meaning of MEANINGS) if (MAP[meaning].button === "y") assert.equal(MAP[meaning].gesture, "tap", `${meaning} holds Y`);
 });
 
 test("meaningOf picks the screen's own alternative, else the list's ends", () => {
   assert.equal(map.meaningOf("lt", "tap", "screen"), "listEnds");
   assert.equal(map.meaningOf("lt", "tap", "screen", (m) => m === "subTabs"), "subTabs");
   assert.equal(map.meaningOf("x", "tap", "notice"), "options");
-  assert.equal(map.meaningOf("y", "hold", "screen"), "jarvis");
+  assert.equal(map.meaningOf("view", "hold", "screen"), "jarvis");
+  assert.equal(map.meaningOf("y", "hold", "screen"), undefined);
   assert.equal(map.meaningOf("lb", "tap", "player"), "playerStep");
   assert.equal(map.sideOf("tabs", "rb"), 1);
   assert.equal(map.sideOf("tabs", "lb"), -1);
 });
 
-test("shortcut defaults are chords, unique, never a single button, Home or a stand-in", () => {
+test("shortcut defaults are Home and one Core button, unique, and every one works over games", () => {
   const combos = map.SHORTCUT_ACTIONS.flatMap((action) => action.defaultCombo ? [action.defaultCombo] : []);
   assert.equal(new Set(combos).size, combos.length);
-  assert.ok(combos.length >= 7);
+  assert.equal(combos.length, 9);
   for (const combo of combos) {
     assert.equal(map.comboProblem(combo), undefined, combo);
-    assert.ok(map.parseCombo(combo).buttons.includes("view"), combo);
+    assert.ok(map.parseCombo(combo).buttons.includes("home"), combo);
+    assert.equal(map.parseCombo(combo).buttons.length, 2, combo);
   }
   assert.equal(map.comboProblem("x"), "single");
-  assert.equal(map.comboProblem("view+home"), "home");
-  assert.equal(map.comboProblem("view+up"), "standIn");
+  assert.equal(map.comboProblem("home"), "home");
+  assert.equal(map.comboProblem("view+x"), "select");
+  assert.equal(map.comboProblem("a+b"), "noHome");
+  assert.equal(map.comboProblem("home+view"), "select");
+  assert.equal(map.comboProblem("home+lt"), "volume");
+  assert.equal(map.comboProblem("home+rt"), "volume");
+  assert.equal(map.comboProblem("home+r3"), "later"); // mouse mode waits for Aster 1.1
+  assert.equal(map.comboProblem("home+up"), "later"); // the house waits for his lights
+  assert.equal(map.comboProblem("home+a+b"), "many");
+  assert.equal(map.comboProblem("home+l3"), undefined);
   assert.equal(map.comboProblem("r4"), undefined);
-  assert.equal(map.comboKey({ buttons: ["x", "view"], gesture: "hold" }), "view+x@hold");
-  assert.deepEqual(map.parseCombo("view+down@confirm"), { buttons: ["view", "down"], gesture: "confirm" });
-  // Picture in picture and (2.5.0) Mute your mic stay on in games; the rest start off there.
-  for (const action of map.SHORTCUT_ACTIONS) assert.equal(action.inGames, action.id === "pip" || action.id === "micMute", action.id);
+  for (const problem of ["single", "home", "select", "noHome", "volume", "later", "many", "invalid"]) assert.ok(map.COMBO_PROBLEM_WORDS[problem], problem);
+  assert.equal(map.comboKey({ buttons: ["x", "home"], gesture: "hold" }), "home+x@hold");
+  assert.deepEqual(map.parseCombo("home+b@confirm"), { buttons: ["home", "b"], gesture: "confirm" });
+  for (const action of map.SHORTCUT_ACTIONS) if (action.defaultCombo) assert.ok(action.inGames, action.id);
+  // Sleep, Settings and the shell's own places stay off over games.
+  for (const id of ["sleep", "settings", "quickSettings", "controlCenter", "activities", "orbit", "home"]) {
+    assert.equal(map.SHORTCUT_ACTIONS.find((action) => action.id === id).inGames, false, id);
+  }
 });
 
-test("2.5.0 defaults: play or pause on View + R1; a tap of View + B mutes the mic (over games too), holding it mutes all sound", () => {
+test("3.0.0 defaults: his approved map, one per place", () => {
   const defaults = map.defaultShortcuts();
-  assert.deepEqual(defaults["view+rb"], { action: "playPause", inGames: false });
-  assert.deepEqual(defaults["view+b"], { action: "micMute", inGames: true });
-  assert.deepEqual(defaults["view+b@confirm"], { action: "mute", inGames: false });
-  assert.equal(map.SHORTCUT_ACTIONS.find((action) => action.id === "playPause").label, "Play or pause");
-  assert.equal(map.SHORTCUT_ACTIONS.find((action) => action.id === "micMute").label, "Mute your mic");
-  // Never View + L1: RetroArch, DuckStation, PCSX2, PPSSPP and Dolphin load the save state on Select + L1.
-  for (const combo of Object.keys(defaults)) assert.ok(!combo.startsWith("view+lb"), combo);
-  // View + B is the only mic mute.
-  assert.deepEqual(Object.entries(defaults).filter(([, entry]) => entry.action === "micMute").map(([combo]) => combo), ["view+b"]);
-  // Q4's set stays: previous/next on the triggers, Screenshot on A, picture in picture on Start.
-  assert.equal(defaults["view+lt"].action, "previousTrack");
-  assert.equal(defaults["view+rt"].action, "nextTrack");
-  assert.equal(defaults["view+a"].action, "screenshot");
-  assert.equal(defaults["view+menu"].action, "pip");
-  // No default sits on a stand-in (View + left/right are L1/R1 on small pads; View + up is R3), and no two share a slot.
-  for (const combo of Object.keys(defaults)) assert.ok(!map.STAND_IN_CHORDS.includes(combo.split("@")[0]), combo);
+  assert.deepEqual(defaults, {
+    "home+menu": { action: "pip", inGames: true },
+    "home+x": { action: "lastGame", inGames: true },
+    "home+a": { action: "screenshot", inGames: true },
+    "home+a@hold": { action: "record", inGames: true },
+    "home+b@confirm": { action: "mute", inGames: true },
+    "home+lb": { action: "previousTrack", inGames: true },
+    "home+rb": { action: "nextTrack", inGames: true },
+    "home+y": { action: "playPause", inGames: true },
+    "home+b": { action: "micMute", inGames: true },
+  });
+  // Jarvis is Select's (hold it), not a shortcut; Sleep stays in the Control Center.
+  assert.ok(!Object.values(defaults).some((entry) => entry.action === "jarvis" || entry.action === "sleep"));
   const slots = Object.keys(defaults).map(map.comboSlot);
   assert.equal(new Set(slots).size, slots.length);
 });
 
-test("the Shortcuts page writes a held shortcut as Hold View + B, beside the tap's View + B", () => {
-  assert.equal(map.comboWords("view+b"), "View + B");
-  assert.equal(map.comboWords("view+b@confirm"), "Hold View + B");
-  assert.equal(map.comboWords("view+a@hold"), "Hold View + A");
-  assert.equal(map.comboLogWords("view+b"), "View+B tap");
-  assert.equal(map.comboLogWords("view+b@confirm"), "View+B hold");
-  assert.equal(map.comboSlot("view+b@hold"), map.comboSlot("view+b@confirm"));
-  assert.notEqual(map.comboSlot("view+b"), map.comboSlot("view+b@confirm"));
+test("the clash check: nothing in Core answers the same press twice, and Steam's chords would", () => {
+  assert.deepEqual(map.shortcutClashes(map.defaultShortcuts()), []);
+  const steam = map.shortcutClashes(map.defaultShortcuts(), true);
+  for (const combo of ["home+y", "home+lb", "home+rb", "home+b@confirm"]) assert.ok(steam.some((line) => line.startsWith(`${combo}:`)), combo);
+  // Two shortcuts on one place, a shortcut on the volume, and a single button a screen answers are each caught.
+  assert.ok(map.shortcutClashes({ ...map.defaultShortcuts(), "home+a@confirm": { action: "sleep" } }).some((line) => line.includes("home+a")));
+  assert.ok(map.shortcutClashes({ "home+lt": { action: "sleep" } }).some((line) => line.startsWith("home+lt")));
+  assert.ok(map.shortcutClashes({ x: { action: "sleep" } }).length > 0);
+  assert.deepEqual(map.shortcutClashes({ r4: { action: "sleep" } }), []);
+  // Every press Core answers is listed: Home's own, the volume, Jarvis, the sticks.
+  const presses = map.allPresses(map.defaultShortcuts()).map((press) => press.combo);
+  for (const combo of ["home", "home@double", "home@hold", "home+lt", "home+view", "home+rightstick-up", "home+leftstick-left", "home+menu"]) {
+    assert.ok(presses.includes(combo), combo);
+  }
 });
 
-test("a saved table gets the new defaults once, only where their combination and action are free", () => {
-  const saved = { "view+x": { action: "lastGame", inGames: false }, "view+lb": { action: "jarvis", inGames: false } };
-  assert.deepEqual(map.missingDefaults(saved, 0), { "view+rb": { action: "playPause", inGames: false }, "view+b": { action: "micMute", inGames: true } });
-  assert.deepEqual(map.missingDefaults({ "view+y": { action: "micMute", inGames: true } }, 0), { "view+rb": { action: "playPause", inGames: false } });
-  assert.deepEqual(map.missingDefaults(saved, map.SHORTCUT_DEFAULT_ROUNDS.length - 1), {});
+test("the sticks: Home + right stick for emulators, Home + left stick for PC games, the ingame worker's ids", () => {
+  assert.equal(map.STICK_SHORTCUTS.length, 8);
+  assert.equal(map.stickShortcut("right", "up").id, "emu.save");
+  assert.equal(map.stickShortcut("right", "down").id, "emu.load");
+  assert.equal(map.stickShortcut("left", "left").id, "pc.fps");
+  assert.equal(map.stickFor(true), "right");
+  assert.equal(map.stickFor(false), "left");
 });
 
-/** His 2.4.0 table as Core saved it (2.4.0's defaults: Mute all sound on the View + B tap). */
-const table240 = () => ({
+test("the Shortcuts page writes a held shortcut as Hold Home + B, beside the tap's Home + B", () => {
+  assert.equal(map.comboWords("home+b"), "Home + B");
+  assert.equal(map.comboWords("home+b@confirm"), "Hold Home + B");
+  assert.equal(map.comboWords("home+menu"), "Home + Start");
+  assert.equal(map.comboWords("view+b"), "Select + B");
+  assert.equal(map.comboLogWords("home+b"), "Home+B tap");
+  assert.equal(map.comboLogWords("home+b@confirm"), "Home+B hold");
+  assert.equal(map.comboSlot("home+b@hold"), map.comboSlot("home+b@confirm"));
+  assert.notEqual(map.comboSlot("home+b"), map.comboSlot("home+b@confirm"));
+});
+
+/** His 2.5.0 table as Core saved it. */
+const table250 = () => ({
   "view+menu": { action: "pip", inGames: true }, "view+y": { action: "jarvis", inGames: false }, "view+x": { action: "lastGame", inGames: false },
-  "view+a": { action: "screenshot", inGames: false }, "view+a@hold": { action: "record", inGames: false }, "view+b": { action: "mute", inGames: false },
+  "view+a": { action: "screenshot", inGames: false }, "view+a@hold": { action: "record", inGames: false }, "view+b": { action: "micMute", inGames: true },
+  "view+b@confirm": { action: "mute", inGames: false }, "view+rb": { action: "playPause", inGames: false },
   "view+lt": { action: "previousTrack", inGames: false }, "view+rt": { action: "nextTrack", inGames: false },
   "view+down@confirm": { action: "sleep", inGames: false },
 });
 
-test("2.5.0 round: the unedited 2.4.0 Mute moves to holding View + B and Mute your mic takes the tap", () => {
-  const { table, notes } = map.upgradeShortcuts(table240(), 0);
-  assert.deepEqual(table["view+b"], { action: "micMute", inGames: true });
-  assert.deepEqual(table["view+b@confirm"], { action: "mute", inGames: false });
-  assert.deepEqual(table["view+rb"], { action: "playPause", inGames: false });
-  assert.equal(table["view+lb"], undefined);
-  assert.ok(notes.includes("moved mute from view+b to view+b@confirm"), notes.join("; "));
-  // The rest of his table is as it was.
-  for (const combo of ["view+menu", "view+y", "view+x", "view+a", "view+a@hold", "view+lt", "view+rt", "view+down@confirm"]) {
-    assert.deepEqual(table[combo], table240()[combo], combo);
-  }
-});
-
-test("2.5.0 round: View + B he set himself is left alone and nothing goes on it, tap or hold", () => {
-  const saved = { ...table240(), "view+b": { action: "lastGame", inGames: true } };
-  delete saved["view+x"];
-  const { table } = map.upgradeShortcuts(saved, 0);
-  assert.deepEqual(table["view+b"], { action: "lastGame", inGames: true });
-  assert.equal(table["view+b@confirm"], undefined);
-  assert.ok(!Object.values(table).some((entry) => entry.action === "micMute"));
-  // His Mute elsewhere: stays where he put it, and the mic takes the free View + B tap.
-  const moved = { ...table240(), "view+y": { action: "mute", inGames: false } };
-  delete moved["view+b"];
-  const after = map.upgradeShortcuts(moved, 0).table;
-  assert.deepEqual(after["view+b"], { action: "micMute", inGames: true });
-  assert.deepEqual(after["view+y"], { action: "mute", inGames: false });
-  assert.equal(after["view+b@confirm"], undefined);
-  // A held View + B of his own (0.6 s): Mute can't move there, so the tap stays Mute and the mic isn't added.
-  const held = { ...table240(), "view+b@hold": { action: "settings", inGames: false } };
-  const kept = map.upgradeShortcuts(held, 0).table;
-  assert.deepEqual(kept["view+b"], { action: "mute", inGames: false });
-  assert.deepEqual(kept["view+b@hold"], { action: "settings", inGames: false });
-  assert.ok(!Object.values(kept).some((entry) => entry.action === "micMute"));
-});
-
-test("2.5.0 round: a test build's Mute your mic on View + L1 is taken back; a mic mute he placed elsewhere stays", () => {
-  const testBuild = { ...table240(), "view+rb": { action: "playPause", inGames: false }, "view+lb": { action: "micMute", inGames: true } };
-  const { table } = map.upgradeShortcuts(testBuild, 1);
-  assert.equal(table["view+lb"], undefined);
-  assert.deepEqual(table["view+b"], { action: "micMute", inGames: true });
-  assert.deepEqual(table["view+b@confirm"], { action: "mute", inGames: false });
-  const his = { ...table240(), "view+x": { action: "micMute", inGames: true } };
-  const after = map.upgradeShortcuts(his, 1).table;
-  assert.deepEqual(after["view+x"], { action: "micMute", inGames: true });
-  assert.deepEqual(after["view+b"], { action: "mute", inGames: false }); // nothing moved for a mic mute that isn't added
-  // Rounds already done change nothing.
-  assert.deepEqual(map.upgradeShortcuts(table240(), map.SHORTCUT_DEFAULT_ROUNDS.length - 1).table, table240());
+test("3.0.0 round: his View table moves to Home once; a back button alone he set stays his", () => {
+  const { table, notes } = map.homeTable(table250());
+  assert.deepEqual(table, map.defaultShortcuts());
+  assert.ok(notes.some((note) => note.includes("view+y")), notes.join("; "));
+  const withBack = map.homeTable({ ...table250(), r4: { action: "sleep", inGames: false } }).table;
+  assert.deepEqual(withBack.r4, { action: "sleep", inGames: false });
+  // A Home shortcut of his own (a test build) wins over the default on that place.
+  const his = map.homeTable({ "home+y": { action: "settings", inGames: false } }).table;
+  assert.deepEqual(his["home+y"], { action: "settings", inGames: false });
+  assert.equal(Object.values(his).filter((entry) => entry.action === "playPause").length, 0);
+  assert.deepEqual(map.shortcutClashes(map.homeTable(table250()).table), []);
 });
 
 test("music shortcuts are off while one of the five emulators is in front", () => {
@@ -209,12 +207,12 @@ test("Create alone is capture; Create with another button is a combination and t
   assert.equal(map.createJoined(false, ["rb"]), undefined);
 });
 
-test("holding Select talks to Jarvis on Core's screens only, never on N64, GameCube or Wii pads", () => {
-  assert.equal(map.SELECT_TALK_MS, map.CONFIRM_MS);
-  assert.ok(map.selectTalks("dualsense", "core"));
-  assert.ok(map.selectTalks("xbox", "core"));
-  assert.ok(!map.selectTalks("xbox", "game"));
-  for (const kind of ["n64", "gamecube", "wiimote"]) assert.ok(!map.selectTalks(kind, "core"), kind);
+test("holding Select talks to Jarvis on every pad, on Core's screens and over games, after 0.6 s", () => {
+  assert.equal(map.SELECT_TALK_MS, map.HOLD_MS);
+  for (const kind of ["dualsense", "xbox", "n64", "gamecube", "wiimote"]) {
+    assert.ok(map.selectTalks(kind, "core"), kind);
+    assert.ok(map.selectTalks(kind, "game"), kind);
+  }
 });
 
 test("the repeat guard lets the same shortcut run once per quarter second", () => {
@@ -227,8 +225,8 @@ test("the repeat guard lets the same shortcut run once per quarter second", () =
   assert.ok(guard("nextTrack", 300));
 });
 
-test("L3 and R3 are kept only by his four exceptions, typing first", () => {
-  assert.deepEqual(map.SHELL_BUTTON_KEEPERS.map((keeper) => keeper.scope).sort(), ["boot", "fullScreenVideo", "tester", "textEntry"]);
+test("L3 and R3 are kept only by three exceptions, typing first; full-screen video no longer keeps them (3.0.0 Q1)", () => {
+  assert.deepEqual(map.SHELL_BUTTON_KEEPERS.map((keeper) => keeper.scope).sort(), ["boot", "tester", "textEntry"]);
   assert.equal(map.shellButtonKeeper({}), undefined);
   assert.equal(map.shellButtonKeeper({ tester: true, textEntry: true }), "textEntry");
   assert.equal(map.shellButtonKeeper({ boot: true }), "boot");
@@ -237,7 +235,7 @@ test("L3 and R3 are kept only by his four exceptions, typing first", () => {
 
 test("hints come from the map", () => {
   assert.deepEqual(map.hint("options"), ["x", "Options"]);
-  assert.deepEqual(map.hint("jarvis"), ["y", "Hold: Jarvis"]);
+  assert.deepEqual(map.hint("jarvis"), ["view", "Hold: Jarvis"]);
   assert.deepEqual(map.hint("tabs"), [["lb", "rb"], "Tabs"]);
   assert.deepEqual(map.hint("back", "Close"), ["b", "Close"]);
   assert.equal(map.hint("clear")[0], "r3");

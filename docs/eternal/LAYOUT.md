@@ -230,6 +230,31 @@ Wii pads) and `controls/selectTalk.ts` calls the panel's `startTalking("view")`;
 Start, `chordEvent` for the rest). Logs: `[core:shortcuts] View+B tap -> micMute`, `... hold -> mute`, `Create joined by R1:
 no screenshot`, `music shortcuts off: RetroArch is in front`; `[core:jarvis] Select held -> talking`, `Select joined by B ->
 shortcut, talk cancelled`.
+Home is the shortcut key, 3.0.0 (build/3.0-controls; his map, shortcuts-plan.md, "approved" 22 Dec 9:29 PM ET). Rust reads
+Home: `src-tauri/src/eternal/home_keys.rs` `HomeReader` (tap Control Center, double tap swaps the game and Core, hold then let
+go the open windows; a press another button joined is never a tap; buttons held before Home never count; a release under
+35 ms is a bounce; a flicker 150 ms after a chord stays the chord's), `StickReader` (Home + right stick for emulators, Home +
+left stick for PC games: `runIngameAction` / `showDial` / `hideDial` in `ingame/actions.ts`, ids in `map.ts`
+`STICK_SHORTCUTS`) and `SelectGate` (Select held 0.6 s over a game talks to Jarvis until let go; a tap reaches the game).
+guide.rs builds one frame per loop from every pad Core doesn't own and keeps a chord's second button, Home's sticks and a
+held Select from the game (Core Control's samples) and from the page (NavigationPad). `shortcuts.rs` `home_chord` runs the
+table (CORE_TABLE / GAME_TABLE, `RESERVED` = L2, R2, Select, R3, D-pad) and emits `core-shortcut`; Home + L2/R2 is the
+volume. Everyone else off Home: `home_keys.rs` turns off Steam's "Enable Guide Button Chords" (`SteamController_Enable_Chord`)
+and "Guide button focuses Steam" (`Controller_CheckGuideButton`) in each `userdata\<account>\config\localconfig.vdf` (only
+while steam.exe is closed; a `.vdf.core-backup` first) and Game Bar's `UseNexusForGameBarEnabled`, while Gaming Mode is on;
+what it changed is remembered in `%LOCALAPPDATA%\Core\Shortcuts\home-keys.json` and put back when Gaming Mode is off or on
+uninstall (`aster.exe --restore-home-keys`, run by Setup.cs). Steam's switch back on while Steam runs pauses Home + a button
+(`chords_paused`, the page says why); "Restart Steam quietly" on the Shortcuts page's Check tab applies it. The page side:
+`controls/shortcuts.ts` (events `core-shortcut`, `core-home`, `core-home-stick`, `core-jarvis-talk`, `core-home-keys`; the
+saved View table moves to Home once, `map.ts` `homeTable`, round `HOME_ROUND`), `ShortcutsPage.tsx` (tabs Core / Games /
+Check, a picker of Home + a Core button), `map.ts` `shortcutClashes` (the clash check, run in `map.test.mjs`). Select on Core's
+screens: hold 0.6 s Jarvis, tap Jarvis's page (`jarvisPage`). Q1: full-screen video keeps no shell button;
+`controls/overVideo.ts` fires `core:open-over-video` / `core:close-over-video` (the media slice moves the video into the
+Player widget). B3: a page with its own search claims Y (`state.ts` `claimSearch`). Press cue: `controls/pressCue.ts`
+(`html[data-core-press]`, `press-cue.css`). M5: `controls/runThroughPlan.ts` (pure, CI) and `runThrough.ts` (Settings ›
+System › Controller run-through, `[core:runthrough]`). Push to talk on a back button is a hook only (`home_keys.rs`
+`push_to_talk`). Logs: `[core:shortcuts]`, guide.rs's `Home released: panel requested held_ms=… epoch_ms=…`, `home keys:`.
+
 ## Shell, 2.3.0
 
 - Steam's own app type: `src-tauri/src/eternal/steam_types.rs` (`steam_app_types`, reads `appcache\appinfo.vdf` v27 to v29,

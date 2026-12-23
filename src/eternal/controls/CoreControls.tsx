@@ -1,10 +1,11 @@
 // One controller scheme on every page outside a game (Core 2.0.0, Vonn's 1.4.0 tour and board T15Controls; Core 2.3.0, his
 // rules of 22 Dec and board T22ControlMap, the meanings in map.ts):
 //   L3 Orbit · hold L3 Home           R3 Activities · hold R3 the Activities page
-//   Y search (one search, this screen's own results first) · hold Y talk to Jarvis, on every screen and page
-//   View (Select) only the shortcut key: View + a button is a shortcut (shortcuts.ts); no hold View for Settings
+//   Y search at once (a page with its own search claims it first, state.ts claimSearch); no hold Y (3.0.0)
+//   Select: hold 0.6 s talk to Jarvis until let go · tap Jarvis's page (3.0.0, his map of 22 Dec)
 //   L2/R2 the top or bottom of a long list (where the screen has no use of its own for them)
-//   Home twice: the game and the last Core screen (home.ts)
+//   Home (read in Rust, src-tauri/src/eternal/home_keys.rs): tap the Control Center, twice the game and Core (home.ts), hold
+//   then let go the open windows; Home + a button is a shortcut (shortcuts.ts, map.ts SHORTCUT_ACTIONS)
 // A, B, X, Menu, the sticks and L1/R1 stay with each screen (the Control Center's hold A, Start and hold Y are in
 // controlCenter/controls.tsx and extended.tsx). Mounted once by App.tsx; it takes only the buttons above and lets every
 // other press through. Aster mode keeps Aster's own R3 (its Activities panel handles it).
@@ -19,16 +20,18 @@ import { useStore } from "../../store";
 import { coreTopHintLabel } from "../../components/Hints";
 import { useCoreMarks } from "../shell/marks";
 import { openActivitiesPage } from "../activities/open";
-import { pressOrHold } from "./hold";
 import { installShellButtons } from "./shellButtons";
-import { registerShell, watchShortcuts } from "./shortcuts";
-import { searchFirstFor, toggleActivities, useCoreShell } from "./state";
+import { pressCue, registerShell, watchShortcuts } from "./shortcuts";
+import { claimedSearch, searchFirstFor, toggleActivities, useCoreShell } from "./state";
+import { setVideoCheck } from "./overVideo";
 import { setShellMeaning } from "./useMeanings";
 import { startTalking, VoicePanel } from "./VoicePanel";
+import { HomeStrip } from "./HomeStrip"; // Core 3.0.0: what the buttons do while Home is held
 
 type Section = "home" | "settings";
 
 const MAX_STEPS = 400;
+const log = (line: string) => { void import("../../api").then(({ api }) => api.log("info", `[core:shell] ${line}`)).catch(() => {}); };
 const MAX_JUMP_MS = 450;
 
 /** What's focused now, roughly: enough to tell when a move changed nothing. */
@@ -107,9 +110,16 @@ export function CoreControls({ available, booting, fullScreenVideo, dashboard, o
     const home = () => { if (ready()) latest.current.goTo("home"); };
     const activities = () => { if (!ready() || !core) return; if (latest.current.navigationOpen) latest.current.closeNavigation(); toggleActivities(); };
     const activitiesPage = () => { if (!ready() || !core) return; if (latest.current.navigationOpen) latest.current.closeNavigation(); openActivitiesPage(); };
-    registerShell({ orbit, home, activities, activitiesPage, jarvis: startTalking, search: () => openCoreSearch(latest.current.view),
+    // Core 3.0.0: a tap of Select opens Jarvis's page (the For You tab, his hub since 2.5.0).
+    const jarvisPage = () => {
+      if (!ready()) return;
+      if (latest.current.navigationOpen) latest.current.closeNavigation();
+      useStore.setState({ view: "tonight", overlay: null, detailsId: null, gameMenu: null });
+    };
+    registerShell({ orbit, home, activities, activitiesPage, jarvis: () => startTalking("view"), jarvisPage, search: () => openCoreSearch(latest.current.view),
       settings: () => { if (ready()) latest.current.goTo("settings"); } });
-    setShellMeaning("jarvis", () => { startTalking(); });
+    setShellMeaning("jarvis", () => { startTalking("view"); });
+    setVideoCheck(() => latest.current.fullScreenVideo);
     watchShortcuts();
   }, [core]);
 
@@ -145,22 +155,30 @@ export function CoreControls({ available, booting, fullScreenVideo, dashboard, o
     return () => installShellButtons(undefined);
   }, []);
 
-  useInput((action, repeat, _phase, origin) => {
+  // Y: Core's one search, at once on the press (3.0.0: hold Y went away, Select is Jarvis). Core 3.0.0 (review B3): pages that
+  // have their own search get Y first: Core's Y sits under every page (Layer.page and up) and over the tab's own (Aster's
+  // Layer.shortcuts), and a page that claims Y on all its tabs (state.ts claimSearch) gets it here. Over Orbit it closes
+  // Orbit first, ranked with Orbit.
+  const searchNow = () => {
+    const claimed = claimedSearch();
+    if (claimed) { log("Y -> the page's own search"); claimed(); return; }
+    if (latest.current.navigationOpen) latest.current.closeNavigation();
+    openCoreSearch(latest.current.view);
+  };
+  const ySearch = (action: string, repeat: boolean) => {
     if (action !== "y" && action !== "search") return false;
-    if (repeat) return false;
-    // Every tab and page and Orbit (2.3.0), but not over a menu, a sheet or a dialog, which keep their own buttons.
-    // Aster mode keeps Aster's own Y (App.tsx).
+    if (repeat) return "silent" as const;
     const state = useStore.getState();
     if (!core || state.overlay || !navigationOpen && topPriority() >= Layer.overlay) return false;
     // A screen that still gives Y a job of its own (Install on a RomM game) keeps it until its slice moves it to X.
     const said = coreTopHintLabel("y");
     if (said && !/search|jarvis/i.test(said)) return false;
-    pressOrHold(action, origin, {
-      tap: () => { if (latest.current.navigationOpen) latest.current.closeNavigation(); openCoreSearch(latest.current.view); },
-      hold: () => { if (latest.current.navigationOpen) latest.current.closeNavigation(); if (action === "y") startTalking(); },
-    });
-    return "silent";
-  }, Layer.update - 3, available, undefined, undefined, true);
+    pressCue("y");
+    searchNow();
+    return "silent" as const;
+  };
+  useInput((action, repeat) => ySearch(action, repeat), Layer.update - 3, available && navigationOpen, undefined, undefined, true);
+  useInput((action, repeat) => ySearch(action, repeat), Layer.shortcuts + 0.5, available && !navigationOpen, undefined, undefined, true);
 
   // L2/R2, last of all: only a screen that has no use of its own for them gets here.
   useInput((action, repeat) => {
@@ -172,5 +190,5 @@ export function CoreControls({ available, booting, fullScreenVideo, dashboard, o
     return "silent";
   }, Layer.base + 1, available, undefined, undefined, true);
 
-  return <VoicePanel />;
+  return <><VoicePanel /><HomeStrip /></>;
 }

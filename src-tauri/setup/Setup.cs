@@ -1535,6 +1535,9 @@ namespace Aster.Setup {
       string installed = Registration.InstallLocation();
       step("StepClosing");
       CloseAster(installed);
+      // Core 3.0.0: Steam's and Game Bar's own Home buttons, which Core turned off for its Home shortcuts, go back as they
+      // were before Core's program goes (it closes Steam the way Steam closes itself and starts it again in the background).
+      RestoreHomeKeys(installed);
       if (cancel()) return 1602;
       // Core 2.0.0: Core's entries in HidHide go before Core's program does (HidHide checks the program exists).
       Drivers.ForgetCore(installed, Local);
@@ -1587,6 +1590,18 @@ namespace Aster.Setup {
       }
       // Its WebView2 processes end with it, a moment later.
       Thread.Sleep(800);
+    }
+
+    // Core 3.0.0: the installed Core, started with --restore-home-keys, puts back what home-keys.json says it owes.
+    private static void RestoreHomeKeys(string installed) {
+      if (installed == null) return;
+      string exe = Path.Combine(installed, "aster.exe");
+      if (!File.Exists(exe)) return;
+      try {
+        using (var process = Process.Start(new ProcessStartInfo(exe, "--restore-home-keys") { UseShellExecute = false, CreateNoWindow = true })) {
+          if (process != null && !process.WaitForExit(90000)) { try { process.Kill(); } catch (Exception) { } }
+        }
+      } catch (Exception) { }
     }
 
     // «Start with Windows» points at a program that is gone.

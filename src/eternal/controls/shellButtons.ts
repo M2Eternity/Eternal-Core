@@ -24,6 +24,7 @@ import { coreMarksOn } from "../shell/marks";
 import { pressOrHold } from "./hold";
 import { closeControlCenter } from "./home";
 import { KEEPER_WORDS, shellButtonKeeper, type ShellKeeper } from "./map";
+import { openOverVideo } from "./overVideo";
 
 type Origin = Parameters<Handler>[3];
 
@@ -74,7 +75,6 @@ export function shellKeeperNow(): ShellKeeper | undefined {
     textEntry: registered.has("textEntry") || coreTypingNow(),
     // Core Control's tester (src/eternal/control/Tester.tsx) reads every button by design.
     tester: registered.has("tester") || on(".core-ctl-tester"),
-    fullScreenVideo: registered.has("fullScreenVideo") || !!env?.fullScreenVideo(),
     // Warp's close cover (motion/warp.tsx) and Home's intro are short and between screens.
     boot: registered.has("boot") || !!env?.booting() || homeIntroPlaying() || on(".core-warp-close"),
   });
@@ -117,6 +117,8 @@ async function act(action: "l3" | "r3", held: boolean, from: From) {
   const shell = env;
   if (!shell) return;
   const line = words(action, held);
+  // Core 3.0.0 (Q1): over a playing full-screen video, the video moves into the Player widget first (overVideo.ts).
+  if (shell.fullScreenVideo()) openOverVideo(line);
   // L3 with Orbit open closes it, wherever Orbit was opened from.
   if (action === "l3" && !held && shell.orbitOpen()) { shell.l3.tap(); log("L3 → Orbit closed"); return; }
   const overDrop = action === "r3" && !held && from.step === "cc"; // the drop opens over the Control Center

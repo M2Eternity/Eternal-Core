@@ -1,15 +1,18 @@
-//! Core 2.3.0: shortcuts over a game (the controls map, src/eternal/controls/map.ts and shortcuts.ts). View (Select) +
-//! another button is a shortcut; outside a game the page reads them (src/input.ts). Over a game Core's page doesn't have
-//! the pad, so guide.rs's controller loop hands every frame to `pad` here, which runs only the shortcuts the player set to
-//! work "In games" (off by default; picture in picture stays pip.rs's own): it tells the page which one to run (the
-//! "core-shortcut" event), with the map's two holds (0.6 s, and 1 s for anything final such as Sleep).
+//! Core 2.3.0: shortcuts (the controls map, src/eternal/controls/map.ts and shortcuts.ts).
+//!
+//! Core 3.0.0 (his map, signed off 22 Dec 2026: "Home button will be for shortcuts, select will be Jarvis button"): Home +
+//! a button is a shortcut, in Core and over games alike. The page never sees Home, so guide.rs's controller loop reads
+//! Home (eternal/home_keys.rs) and hands this file the buttons pressed after it, every frame (`home_chord`); this file runs
+//! the shortcut due, with the map's two holds (0.6 s, and 1 s for anything final), by telling the page which one (the
+//! "core-shortcut" event). Shortcuts set off "In games" run nothing over a game. A back button alone (Steam Controller,
+//! 8BitDo) can still be a shortcut. Select is Jarvis's now, so a saved "view+…" combination is never read here (the page
+//! moves his table to Home once, map.ts SHORTCUT_DEFAULT_ROUNDS round 3).
 //! Also the Mute shortcut's command: Windows' own mute key, so Windows' volume and Core's notice follow as for the key.
 //!
-//! Core 2.5.0: a tap of View + B mutes the mic (over games too) and holding it 1 s mutes all sound; a hold that is off in
-//! games keeps its tap waiting for the let-go there too, so holding never also mutes the mic. The music shortcuts stay off
-//! while an emulator is in front (emulators read Select + L2/R2/R1 as their hotkeys). The DualSense's own mute button
-//! mutes the mic the same way, and its orange light follows Core's mute. Create (the emulators' Select on a PlayStation pad)
-//! with another button takes no screenshot.
+//! Core 2.5.0: the DualSense's own mute button mutes the mic, and its orange light follows Core's mute. Create (the
+//! emulators' Select on a PlayStation pad) with another button takes no screenshot. 2.5.0's music-off-over-emulators rule
+//! was there because emulators read Select + L2/R2/R1; with the songs on Home + L1/R1 it no longer applies (kept for the log
+//! words and tests only).
 
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -31,7 +34,7 @@ pub enum Gesture { Tap, Hold, Confirm }
 pub struct Entry { pub combo: String, pub action: String, #[serde(default)] pub in_games: bool }
 
 #[derive(Clone, Debug, PartialEq)]
-struct Shortcut { view: bool, mask: u32, gesture: Gesture, action: String }
+struct Shortcut { home: bool, mask: u32, gesture: Gesture, action: String }
 
 // Bits of a chord, SDL's own button numbers (SDL 3), with the two triggers after them.
 const LT: u32 = 1 << 26;
@@ -55,15 +58,16 @@ fn parse(entry: &Entry) -> Option<Shortcut> {
         Some((list, "confirm")) => (list, Gesture::Confirm),
         Some(_) => return None,
     };
-    let mut view = false;
+    let mut home = false;
     let mut mask = 0u32;
     for name in list.split('+').filter(|name| !name.is_empty()) {
-        if name == "view" { view = true; continue; }
+        // Core 3.0.0: Home is the shortcut key; Select (View) is Jarvis's, so an old View combination is never read.
+        if name == "home" { home = true; continue; }
         mask |= bit(name)?;
     }
-    // A shortcut is View + buttons, or back buttons alone.
-    let valid = mask != 0 && (view || mask & !SPARES == 0);
-    valid.then(|| Shortcut { view, mask, gesture, action: entry.action.clone() })
+    // A shortcut is Home + buttons, or back buttons alone.
+    let valid = mask != 0 && (home || mask & !SPARES == 0);
+    valid.then(|| Shortcut { home, mask, gesture, action: entry.action.clone() })
 }
 
 /// The shortcuts that work over games: only those he set "In games" (the page sends the whole table).
@@ -72,22 +76,22 @@ fn parse(entry: &Entry) -> Option<Shortcut> {
 /// muting the mic at the press.
 fn in_games(list: &[Entry]) -> Vec<Shortcut> {
     let mut kept: Vec<Shortcut> = list.iter().filter(|entry| entry.in_games && entry.action != "pip").filter_map(parse).collect();
-    let taps: Vec<(bool, u32)> = kept.iter().filter(|s| s.gesture == Gesture::Tap).map(|s| (s.view, s.mask)).collect();
+    let taps: Vec<(bool, u32)> = kept.iter().filter(|s| s.gesture == Gesture::Tap).map(|s| (s.home, s.mask)).collect();
     for entry in list.iter().filter(|entry| !entry.in_games && entry.action != "pip") {
         let Some(mut held) = parse(entry) else { continue };
-        if held.gesture == Gesture::Tap || !taps.contains(&(held.view, held.mask)) { continue; }
+        if held.gesture == Gesture::Tap || !taps.contains(&(held.home, held.mask)) { continue; }
         held.action = String::new();
         kept.push(held);
     }
     kept
 }
 
-/// The log's words for a chord: "View+B tap", "View+B hold".
-fn chord_words(view: bool, mask: u32, gesture: Gesture) -> String {
+/// The log's words for a chord: "Home+B tap", "Home+B hold".
+fn chord_words(home: bool, mask: u32, gesture: Gesture) -> String {
     const NAMES: [(&str, &str); 21] = [("a", "A"), ("b", "B"), ("x", "X"), ("y", "Y"), ("menu", "Start"), ("lb", "L1"), ("rb", "R1"),
         ("lt", "L2"), ("rt", "R2"), ("l3", "L3"), ("r3", "R3"), ("up", "↑"), ("down", "↓"), ("left", "←"), ("right", "→"),
         ("l4", "L4"), ("l5", "L5"), ("r4", "R4"), ("r5", "R5"), ("p1", "P1"), ("p2", "P2")];
-    let mut words: Vec<&str> = if view { vec!["View"] } else { Vec::new() };
+    let mut words: Vec<&str> = if home { vec!["Home"] } else { Vec::new() };
     let mut seen = 0u32;
     for (name, word) in NAMES {
         let Some(bit) = bit(name) else { continue };
@@ -113,14 +117,14 @@ impl Reader {
     /// As `sample`, with the log's words for the gesture ("View+B tap"). The action is empty for a hold that is off in games.
     fn due(&mut self, table: &[Shortcut], now: Instant, view: bool, mask: u32) -> Option<(String, String)> {
         let found = self.step(table, now, view, mask)?;
-        Some((found.action.clone(), chord_words(found.view, found.mask, found.gesture)))
+        Some((found.action.clone(), chord_words(found.home, found.mask, found.gesture)))
     }
 
     fn step<'a>(&mut self, table: &'a [Shortcut], now: Instant, view: bool, mask: u32) -> Option<&'a Shortcut> {
         let chord = if view { mask } else { mask & SPARES };
         let (was_view, was) = self.previous;
         self.previous = (view, chord);
-        let find = move |view: bool, mask: u32, gesture: Gesture| table.iter().find(|s| s.view == view && s.mask == mask && s.gesture == gesture);
+        let find = move |view: bool, mask: u32, gesture: Gesture| table.iter().find(|s| s.home == view && s.mask == mask && s.gesture == gesture);
         // A button joined: a new chord starts (a tap-only shortcut runs at once).
         if chord != 0 && (chord & !was != 0 || view != was_view) {
             let tap = find(view, chord, Gesture::Tap);
@@ -153,7 +157,9 @@ impl Reader {
     }
 }
 
-static TABLE: Mutex<Vec<Shortcut>> = Mutex::new(Vec::new());
+/// Core 3.0.0: every shortcut (Core's screens) and the ones on "In games" (over a game: the rest run nothing there).
+static CORE_TABLE: Mutex<Vec<Shortcut>> = Mutex::new(Vec::new());
+static GAME_TABLE: Mutex<Vec<Shortcut>> = Mutex::new(Vec::new());
 static READER: Mutex<Option<Reader>> = Mutex::new(None);
 
 /// Core 2.5.0 (his 2.4.0 tour: View + R2 skipped three songs): the same shortcut never runs twice within this (map.ts
@@ -169,54 +175,51 @@ fn may_run(last: &mut Vec<(String, Instant)>, action: &str, now: Instant) -> boo
     true
 }
 
-/// The page's shortcut table (Settings › Controllers › Shortcuts); only the "In games" ones are kept here.
+/// The page's shortcut table (Settings › Controllers › Shortcuts). Picture in picture over a game stays pip.rs's own
+/// (guide.rs hands it the chord), so it's left out of the game table.
 pub fn set_table(list: &[Entry]) {
-    let kept = in_games(list);
-    crate::log::info(&format!("[core:shortcuts] {} shortcut(s) work over games", kept.iter().filter(|s| !s.action.is_empty()).count()));
-    *TABLE.lock().unwrap_or_else(|e| e.into_inner()) = kept;
+    let core: Vec<Shortcut> = list.iter().filter_map(parse).collect();
+    let game = in_games(list);
+    crate::log::info(&format!("[core:shortcuts] {} Home shortcut(s), {} of them over games", core.len(),
+        game.iter().filter(|s| !s.action.is_empty()).count()));
+    *CORE_TABLE.lock().unwrap_or_else(|e| e.into_inner()) = core;
+    *GAME_TABLE.lock().unwrap_or_else(|e| e.into_inner()) = game;
 }
 
-/// guide.rs, every frame of a game in front: each pad's View and the rest of its buttons (SDL numbers, triggers as LT/RT).
-pub(crate) fn pad(app: &AppHandle, pads: impl Iterator<Item = (bool, u32)>) {
-    let table = TABLE.lock().unwrap_or_else(|e| e.into_inner());
-    if table.is_empty() { return; }
-    let (mut view, mut mask, mut spares) = (false, 0u32, 0u32);
-    for (pad_view, pad_mask) in pads {
-        if pad_view { view = true; mask |= pad_mask; }
-        spares |= pad_mask & SPARES;
-    }
+/// The buttons a Home chord may use for a shortcut: not the triggers (the volume, read in guide.rs), not Select (Home +
+/// Select is Jarvis), not R3 (mouse mode, once Aster 1.1 is merged), not the D-pad (the house, once his lights are in).
+pub const RESERVED: u32 = crate::eternal::home_keys::bits::LT | crate::eternal::home_keys::bits::RT | crate::eternal::home_keys::bits::VIEW
+    | crate::eternal::home_keys::bits::R3 | crate::eternal::home_keys::bits::DPAD;
+
+/// guide.rs, every frame: whether Home is held, the buttons pressed after it (or, Home not held, every button for the back
+/// buttons alone), and whether a game is in front. Returns the shortcut run, if any ("pip" over a game is the caller's).
+pub(crate) fn home_chord(app: &AppHandle, home: bool, buttons: u32, over_game: bool) -> Option<String> {
+    let table = if over_game { GAME_TABLE.lock() } else { CORE_TABLE.lock() }.unwrap_or_else(|e| e.into_inner());
+    let mask = if home { buttons & !RESERVED } else { buttons & SPARES };
     let mut reader = READER.lock().unwrap_or_else(|e| e.into_inner());
-    let due = reader.get_or_insert_with(Reader::default).due(&table, Instant::now(), view, if view { mask } else { spares });
+    let due = reader.get_or_insert_with(Reader::default).due(&table, Instant::now(), home, mask);
     drop(reader);
     drop(table);
-    if let Some((action, words)) = due {
-        if action.is_empty() {
-            crate::log::info(&format!("[core:shortcuts] over a game: {words} is off in games, nothing run"));
-            return;
-        }
-        // Core 2.5.0: emulators read Select + L2/R2/R1 as their own hotkeys, so the music shortcuts stay off over them.
-        if let Some(emulator) = music_off(&action) {
-            say_music_off(emulator);
-            return;
-        }
-        let now = Instant::now();
-        if !may_run(&mut LAST_RUN.lock().unwrap_or_else(|e| e.into_inner()), &action, now) {
-            crate::log::info(&format!("[core:shortcuts] over a game: {action} again within {} ms, not run twice", REPEAT.as_millis()));
-            return;
-        }
-        // The page runs it (Mute your mic too: the page asks the mic command, src/eternal/controls/shortcuts.ts).
-        crate::log::info(&format!("[core:shortcuts] over a game: {words} -> {action}"));
-        let _ = app.emit_to("main", "core-shortcut", serde_json::json!({ "action": action }));
+    let (action, words) = due?;
+    let place = if over_game { "over a game" } else { "in Core" };
+    if action.is_empty() {
+        crate::log::info(&format!("[core:shortcuts] {place}: {words} is off in games, nothing run"));
+        return None;
     }
+    if !may_run(&mut LAST_RUN.lock().unwrap_or_else(|e| e.into_inner()), &action, Instant::now()) {
+        crate::log::info(&format!("[core:shortcuts] {place}: {action} again within {} ms, not run twice", REPEAT.as_millis()));
+        return None;
+    }
+    crate::log::info(&format!("[core:shortcuts] {place}: {words} -> {action}"));
+    if action == "pip" && over_game { return Some(action); }
+    let _ = app.emit_to("main", "core-shortcut", serde_json::json!({ "action": action, "where": if over_game { "game" } else { "core" } }));
+    Some(action)
 }
 
-// ---- Emulators in front (2.5.0) --------------------------------------------------------------------------------------------
-
-/// The emulators Core writes its Select scheme into (emulator_hotkeys.rs), by the start of their program's name; map.ts
-/// keeps the same list (EMULATOR_PROGRAMS).
 const EMULATORS: [(&str, &str); 5] = [("retroarch", "RetroArch"), ("duckstation", "DuckStation"), ("pcsx2", "PCSX2"),
     ("ppsspp", "PPSSPP"), ("dolphin", "Dolphin")];
 /// The music shortcuts (map.ts MUSIC_SHORTCUTS).
+#[allow(dead_code)]
 const MUSIC: [&str; 3] = ["previousTrack", "nextTrack", "playPause"];
 
 /// The emulator whose program this is (a path or a file name).
@@ -226,6 +229,7 @@ pub(crate) fn emulator_of(exe: &str) -> Option<&'static str> {
 }
 
 /// The emulator that keeps this shortcut off while it's in front, if any.
+#[allow(dead_code)] // 2.5.0's rule, kept for its test: songs are on Home + L1/R1 now, which no emulator reads
 fn music_off_for(action: &str, front_exe: Option<&str>) -> Option<&'static str> {
     if !MUSIC.contains(&action) { return None; }
     emulator_of(front_exe?)
@@ -234,7 +238,6 @@ fn music_off_for(action: &str, front_exe: Option<&str>) -> Option<&'static str> 
 /// The game in front (guide.rs, every frame): its process, kept while Core's panel is open over it.
 static FRONT_GAME: AtomicU32 = AtomicU32::new(0);
 /// The game the "music shortcuts off" line was last written for (once per game).
-static MUSIC_OFF_SAID: AtomicU32 = AtomicU32::new(0);
 
 pub(crate) fn front_game(pid: Option<u32>, panel_open: bool) {
     match pid {
@@ -255,19 +258,6 @@ fn front_exe() -> Option<String> {
     (pid != 0).then(|| exe_of(pid)).flatten()
 }
 
-fn music_off(action: &str) -> Option<&'static str> {
-    if !MUSIC.contains(&action) { return None; }
-    music_off_for(action, front_exe().as_deref())
-}
-
-fn say_music_off(emulator: &str) {
-    let pid = FRONT_GAME.load(Ordering::Relaxed);
-    if MUSIC_OFF_SAID.swap(pid, Ordering::Relaxed) != pid {
-        crate::log::info(&format!("[core:shortcuts] music shortcuts off: {emulator} is in front"));
-    }
-}
-
-/// Core's page (the Control Center over a game reads chords there): the program of the game in front, for its own check.
 #[tauri::command]
 pub fn shortcuts_front_game() -> Option<String> {
     front_exe().map(|exe| exe.rsplit(['\\', '/']).next().unwrap_or(&exe).to_owned())
@@ -411,7 +401,7 @@ mod tests {
 
     #[test]
     fn fires_only_shortcuts_set_to_work_in_games() {
-        let table = in_games(&[entry("view+x", "lastGame", false), entry("view+y", "jarvis", true), entry("view+menu", "pip", true)]);
+        let table = in_games(&[entry("home+x", "lastGame", false), entry("home+y", "jarvis", true), entry("home+menu", "pip", true)]);
         assert_eq!(table.len(), 1);
         let t = Instant::now();
         let mut reader = Reader::default();
@@ -422,8 +412,8 @@ mod tests {
 
     #[test]
     fn a_held_chord_waits_for_its_hold_and_a_quick_one_taps() {
-        let table = in_games(&[entry("view+a", "screenshot", true), entry("view+a@hold", "record", true),
-            entry("view+down@confirm", "sleep", true)]);
+        let table = in_games(&[entry("home+a", "screenshot", true), entry("home+a@hold", "record", true),
+            entry("home+down@confirm", "sleep", true)]);
         let t = Instant::now();
         let mut reader = Reader::default();
         assert_eq!(reader.sample(&table, t, true, 1), None);
@@ -443,7 +433,7 @@ mod tests {
     #[test]
     fn single_buttons_never_and_back_buttons_alone_do() {
         assert!(parse(&entry("x", "jarvis", true)).is_none());
-        assert!(parse(&entry("view+home", "jarvis", true)).is_none());
+        assert!(parse(&entry("view+x", "jarvis", true)).is_none()); // Select is Jarvis's now: an old View chord is never read
         assert!(parse(&entry("r4", "jarvis", true)).is_some());
         let table = in_games(&[entry("r4", "mute", true)]);
         let mut reader = Reader::default();
@@ -479,47 +469,47 @@ mod tests {
     }
 
     /// Core 2.5.0's defaults as the page sends them (map.ts SHORTCUT_ACTIONS).
+    /// Core 3.0.0's defaults (his map: every Core shortcut works everywhere).
     fn defaults() -> Vec<Entry> {
-        vec![entry("view+menu", "pip", true), entry("view+y", "jarvis", false), entry("view+x", "lastGame", false),
-            entry("view+a", "screenshot", false), entry("view+a@hold", "record", false), entry("view+b@confirm", "mute", false),
-            entry("view+lt", "previousTrack", false), entry("view+rt", "nextTrack", false), entry("view+down@confirm", "sleep", false),
-            entry("view+rb", "playPause", false), entry("view+b", "micMute", true)]
+        vec![entry("home+menu", "pip", true), entry("home+x", "lastGame", true), entry("home+a", "screenshot", true),
+            entry("home+a@hold", "record", true), entry("home+b", "micMute", true), entry("home+b@confirm", "mute", true),
+            entry("home+lb", "previousTrack", true), entry("home+rb", "nextTrack", true), entry("home+y", "playPause", true)]
     }
     const B: u32 = 1 << 1;
     const LB: u32 = 1 << 9;
 
     #[test]
-    fn mic_mute_works_over_games_by_default() {
-        // Mute your mic is a tap of View + B, on in games; nothing sits on View + L1 (the emulators' load state).
+    fn home_shortcuts_work_over_games_and_songs_are_on_l1_and_r1() {
         let list = defaults();
-        assert!(list.iter().all(|entry| !entry.combo.starts_with("view+lb")));
         let table = in_games(&list);
         let t = Instant::now();
         let mut reader = Reader::default();
-        // View + B tapped: the tap waits for the let-go, since holding View + B is Mute all sound (off in games).
+        // Home + B tapped: the tap waits for the let-go, since holding Home + B is Mute all sound.
         assert_eq!(reader.sample(&table, t, true, B), None);
         assert_eq!(reader.sample(&table, t + Duration::from_millis(150), true, 0).as_deref(), Some("micMute"));
-        // View + L1 runs nothing over a game, and View + R1 (play or pause) is off in games.
+        // Home + L1 has no hold: the previous song at once.
         let mut reader = Reader::default();
-        assert_eq!(reader.sample(&table, t, true, LB), None);
-        assert_eq!(reader.sample(&table, t + Duration::from_millis(100), true, 0), None);
-        assert_eq!(reader.sample(&table, t + Duration::from_millis(140), true, 1 << 10), None);
-        assert_eq!(reader.sample(&table, t + Duration::from_millis(200), true, 0), None);
+        assert_eq!(reader.sample(&table, t, true, LB).as_deref(), Some("previousTrack"));
+        // Picture in picture over a game stays pip.rs's own.
+        assert!(table.iter().all(|s| s.action != "pip"));
+        // The triggers, Select, R3 and the D-pad are never a Home shortcut's buttons (the volume, Jarvis, mouse mode, the house).
+        for reserved in [1u32 << 26, 1 << 27, 1 << 4, 1 << 8, 1 << 11, 1 << 14] { assert_ne!(reserved & RESERVED, 0); }
+        assert_eq!(B & RESERVED, 0);
     }
 
     #[test]
-    fn view_b_tap_mutes_the_mic_and_its_hold_mutes_all_sound() {
+    fn home_b_tap_mutes_the_mic_and_its_hold_mutes_all_sound() {
         // With both on in games: a tap under the limit is Mute your mic, a 1 s hold is Mute all sound and never also the mic.
-        let list = [entry("view+b", "micMute", true), entry("view+b@confirm", "mute", true)];
+        let list = [entry("home+b", "micMute", true), entry("home+b@confirm", "mute", true)];
         let table = in_games(&list);
         let t = Instant::now();
         let mut reader = Reader::default();
         assert_eq!(reader.due(&table, t, true, B), None);
-        assert_eq!(reader.due(&table, t + Duration::from_millis(200), true, 0), Some(("micMute".to_string(), "View+B tap".to_string())));
+        assert_eq!(reader.due(&table, t + Duration::from_millis(200), true, 0), Some(("micMute".to_string(), "Home+B tap".to_string())));
         let mut reader = Reader::default();
         assert_eq!(reader.due(&table, t, true, B), None);
         assert_eq!(reader.due(&table, t + HOLD, true, B), None);
-        assert_eq!(reader.due(&table, t + CONFIRM, true, B), Some(("mute".to_string(), "View+B hold".to_string())));
+        assert_eq!(reader.due(&table, t + CONFIRM, true, B), Some(("mute".to_string(), "Home+B hold".to_string())));
         assert_eq!(reader.due(&table, t + CONFIRM + Duration::from_millis(50), true, 0), None);
         // Let go between the tap limit and the hold: nothing (the one hold rule).
         let mut reader = Reader::default();
@@ -529,15 +519,15 @@ mod tests {
 
     #[test]
     fn a_hold_off_in_games_runs_nothing_and_keeps_the_tap_waiting() {
-        let table = in_games(&defaults());
+        let table = in_games(&[entry("home+b", "micMute", true), entry("home+b@confirm", "mute", false), entry("home+x@confirm", "sleep", false)]);
         let t = Instant::now();
         let mut reader = Reader::default();
         assert_eq!(reader.due(&table, t, true, B), None);
-        // At 1 s the hold is due but off in games: an empty action, which pad() logs and runs nothing for.
-        assert_eq!(reader.due(&table, t + CONFIRM, true, B), Some((String::new(), "View+B hold".to_string())));
+        // At 1 s the hold is due but off in games: an empty action, which home_chord() logs and runs nothing for.
+        assert_eq!(reader.due(&table, t + CONFIRM, true, B), Some((String::new(), "Home+B hold".to_string())));
         assert_eq!(reader.due(&table, t + CONFIRM + Duration::from_millis(30), true, 0), None); // and no mic mute at the let-go
         // A hold off in games with no tap in games beside it isn't kept at all.
-        assert!(table.iter().all(|s| !(s.action.is_empty() && s.mask == 1 << 12)));
+        assert!(table.iter().all(|s| !(s.action.is_empty() && s.mask == 1 << 2)));
     }
 
     #[test]
@@ -582,9 +572,9 @@ mod tests {
 
     #[test]
     fn chord_words_name_the_gesture() {
-        assert_eq!(chord_words(true, B, Gesture::Tap), "View+B tap");
-        assert_eq!(chord_words(true, B, Gesture::Confirm), "View+B hold");
-        assert_eq!(chord_words(true, RT, Gesture::Tap), "View+R2 tap");
+        assert_eq!(chord_words(true, B, Gesture::Tap), "Home+B tap");
+        assert_eq!(chord_words(true, B, Gesture::Confirm), "Home+B hold");
+        assert_eq!(chord_words(true, RT, Gesture::Tap), "Home+R2 tap");
     }
 
     #[test]

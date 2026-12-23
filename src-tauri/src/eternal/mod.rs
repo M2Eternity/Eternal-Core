@@ -111,7 +111,8 @@ pub mod bluetooth_devices; // Core 2.3.0: the Bluetooth panel (paired devices, b
 pub mod quick_tiles; // Core 2.3.0: Quick settings' Game Mode, Auto HDR, variable refresh and network tiles
 pub mod power_guard; // Core 2.2.0: a warning before a restart or shutdown with a suspended game
 pub mod app_close; // Core 2.3.0: Apps page, hold A on Close forces an app closed
-pub mod shortcuts; // Core 2.3.0: View + a button over a game (the controls map's shortcuts)
+pub mod shortcuts; // Core 2.3.0: View + a button over a game (the controls map's shortcuts); 3.0.0: Home + a button
+pub mod home_keys; // Core 3.0.0: the one reader of Home, and Steam's and Game Bar's own Home buttons off
 pub mod steam_remote; // Core 2.3.0: Steam downloads through Steam's Remote Downloads (Scarlett's way)
 pub mod steam_web_read; // Core 2.3.0: two fixed Steam web pages read with Core's Steam sign-in
 pub mod steam_types; // Core 2.3.0: Steam's own type per app (Game, Tool, Application) so tools stay out of Quick Resume
@@ -1190,7 +1191,8 @@ pub fn init() -> TauriPlugin<Wry> {
             buy_on_xbox, store_owned_now, store_window_close, store_rotation_list,
             shortcuts::shortcuts_front_game,
             voice::voice_cancel, voice::voice_model_state, voice::voice_model_download, voice::voice_model_cancel, voice::voice_check, voice::voice_duck,
-            mic::core_mic_devices, mic::core_mic_use])
+            mic::core_mic_devices, mic::core_mic_use,
+            home_keys::home_keys_status, home_keys::home_keys_restart_steam])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
@@ -1200,6 +1202,7 @@ pub fn init() -> TauriPlugin<Wry> {
             power_guard::init(app); // Core 2.2.0: Windows' own shutdown screen names a suspended game
             mic::start(app); // Core 2.5.0: the controller's mic when plugged in, the mic mute and its badge over games
             voice::init(app); // Core 2.5.0: where Core's own ears are, and levels a previous run left lowered
+            home_keys::start(app); // Core 3.0.0: Steam's and Game Bar's own Home buttons off while Gaming Mode is on, back when it's off
             Ok(())
         })
         .build()
