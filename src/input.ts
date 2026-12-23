@@ -214,8 +214,11 @@ export function setCoreHomePress(handler: (presented: boolean) => boolean) { cor
  *  View + another button is a shortcut: `coreChord` is told of every button that joins or leaves a held View (the
  *  buttons are never routed to a screen), and once more with phase "end" when View is let go. src/eternal/controls/shortcuts.ts. */
 type CorePadRef = { native?: NativePad; id?: string };
-let coreViewAlone: ((pad: CorePadRef, phase: "tap" | "hold") => boolean) | undefined;
-export function setCoreViewAlone(handler: (pad: CorePadRef, phase: "tap" | "hold") => boolean) { coreViewAlone = handler; }
+/** Core 2.5.0: "talk": View held alone CORE_VIEW_TALK_MS on Core's main page (true: Jarvis listens until it's let go);
+ *  "joined": a button (`button`) joined a View that is talking, outside the chords coreChord hears (Start: picture in picture). */
+type CoreViewPhase = "tap" | "hold" | "talk" | "joined";
+let coreViewAlone: ((pad: CorePadRef, phase: CoreViewPhase, button?: ChordInput) => boolean) | undefined;
+export function setCoreViewAlone(handler: (pad: CorePadRef, phase: CoreViewPhase, button?: ChordInput) => boolean) { coreViewAlone = handler; }
 export type CoreChordPhase = "press" | "release" | "end";
 /** Back buttons some pads have (Steam Controller L4/L5/R4/R5, 8BitDo's P1/P2 read as the same paddles), read from SDL. */
 export type SpareButton = "l4" | "l5" | "r4" | "r5";
@@ -225,6 +228,7 @@ type CoreChord = (pad: CorePadRef, phase: CoreChordPhase, button: ChordInput | u
 let coreChord: CoreChord | undefined;
 export function setCoreChord(handler: CoreChord) { coreChord = handler; }
 const CORE_VIEW_ALONE_HOLD_MS = 600; // the map's HOLD_MS (src/eternal/controls/map.ts)
+const CORE_VIEW_TALK_MS = 1000; // Core 2.5.0: the map's SELECT_TALK_MS (its CONFIRM_MS), Select held for Jarvis
 
 export function setHomeHandler(handler: () => void) {
   onHome = handler;
@@ -760,7 +764,8 @@ function fallbackGuide(dashboard: boolean) {
     else dispatch("home", false, "browserPad");
   }, 48);
 }
-const menuPairs = new Map<number, { single: Action; chord: boolean; since?: number; held?: boolean; sent?: boolean; with?: Set<ChordInput> }>();
+const menuPairs = new Map<number, { single: Action; chord: boolean; since?: number; held?: boolean; sent?: boolean; with?: Set<ChordInput>;
+  talkAsked?: boolean; talking?: boolean }>();
 /** Core 2.4.0: how long Start waits for View before it counts as Start alone (sent on press).
  *  Core 2.5.0 (his 2.4.0 tour, the 85% view opened and fell back small): 40 ms let a Start slip out before View joined, and
  *  Start on Home opens the Control Center, which shrinks the big view. Start is now held back until it's let go, or for
@@ -1013,6 +1018,8 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
         pair.chord = true; chordLatch = { releasedAt: null };
         // Core 2.5.0: the proof on his PC (review, PiP): the gap between the two, and whether a Start went out first.
         coreChordLog(`View+Menu chord (gap ${Math.round(performance.now() - (pair.since ?? performance.now()))} ms), ${pair.sent ? "Start already sent" : pair.single === "menu" ? "Start held back" : "View first"}`);
+        // Core 2.5.0: a View held for Jarvis lets go when Start joins it.
+        if (pair.talking) { pair.talking = false; coreViewAlone?.(corePadRef(pad), "joined", "menu"); }
         corePipChord();
       }
       // Core 2.4.0 (2.3.0 tour: hold Start never reached a widget's full page): View is the only shortcut key now, so Start
@@ -1027,6 +1034,14 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
       if (viewDown && !menuDown && !pair.chord && !pair.held && pair.single === "view" && coreViewAlone
         && performance.now() - (pair.since ?? performance.now()) >= CORE_VIEW_ALONE_HOLD_MS && coreViewAlone(corePadRef(pad), "hold")) {
         pair.held = true; markActivity(); setDevice("pad");
+      }
+      // Core 2.5.0 (his words, 23 Dec: "select will be Jarvis button"): View held alone 1 s on Core's own page talks to Jarvis
+      // (shortcuts.ts checks the pad: never one whose held − is Home). Asked once; once talking, letting go sends nothing.
+      // A button that joined first made it a shortcut (pair.chord), so a shortcut is never held up or mistaken for a talk.
+      if (viewDown && !menuDown && !pair.chord && !pair.held && !pair.talkAsked && pair.single === "view" && coreViewAlone
+        && inputWindow === window && performance.now() - (pair.since ?? performance.now()) >= CORE_VIEW_TALK_MS) {
+        pair.talkAsked = true;
+        if (coreViewAlone(corePadRef(pad), "talk")) { pair.held = true; pair.talking = true; markActivity(); setDevice("pad"); }
       }
     } else if (pair) {
       if (!pair.chord && !pair.held && !pair.sent && !chordLatch) {

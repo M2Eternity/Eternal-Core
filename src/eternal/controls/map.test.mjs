@@ -92,26 +92,129 @@ test("shortcut defaults are chords, unique, never a single button, Home or a sta
   for (const action of map.SHORTCUT_ACTIONS) assert.equal(action.inGames, action.id === "pip" || action.id === "micMute", action.id);
 });
 
-test("2.5.0 defaults: play or pause on View + R1, mic mute on View + L1 (over games too), no clash", () => {
+test("2.5.0 defaults: play or pause on View + R1; a tap of View + B mutes the mic (over games too), holding it mutes all sound", () => {
   const defaults = map.defaultShortcuts();
   assert.deepEqual(defaults["view+rb"], { action: "playPause", inGames: false });
-  assert.deepEqual(defaults["view+lb"], { action: "micMute", inGames: true });
+  assert.deepEqual(defaults["view+b"], { action: "micMute", inGames: true });
+  assert.deepEqual(defaults["view+b@confirm"], { action: "mute", inGames: false });
   assert.equal(map.SHORTCUT_ACTIONS.find((action) => action.id === "playPause").label, "Play or pause");
   assert.equal(map.SHORTCUT_ACTIONS.find((action) => action.id === "micMute").label, "Mute your mic");
+  // Never View + L1: RetroArch, DuckStation, PCSX2, PPSSPP and Dolphin load the save state on Select + L1.
+  for (const combo of Object.keys(defaults)) assert.ok(!combo.startsWith("view+lb"), combo);
+  // View + B is the only mic mute.
+  assert.deepEqual(Object.entries(defaults).filter(([, entry]) => entry.action === "micMute").map(([combo]) => combo), ["view+b"]);
   // Q4's set stays: previous/next on the triggers, Screenshot on A, picture in picture on Start.
   assert.equal(defaults["view+lt"].action, "previousTrack");
   assert.equal(defaults["view+rt"].action, "nextTrack");
   assert.equal(defaults["view+a"].action, "screenshot");
   assert.equal(defaults["view+menu"].action, "pip");
-  // No default sits on a stand-in (View + left/right are L1/R1 on small pads; View + up is R3).
+  // No default sits on a stand-in (View + left/right are L1/R1 on small pads; View + up is R3), and no two share a slot.
   for (const combo of Object.keys(defaults)) assert.ok(!map.STAND_IN_CHORDS.includes(combo.split("@")[0]), combo);
+  const slots = Object.keys(defaults).map(map.comboSlot);
+  assert.equal(new Set(slots).size, slots.length);
+});
+
+test("the Shortcuts page writes a held shortcut as Hold View + B, beside the tap's View + B", () => {
+  assert.equal(map.comboWords("view+b"), "View + B");
+  assert.equal(map.comboWords("view+b@confirm"), "Hold View + B");
+  assert.equal(map.comboWords("view+a@hold"), "Hold View + A");
+  assert.equal(map.comboLogWords("view+b"), "View+B tap");
+  assert.equal(map.comboLogWords("view+b@confirm"), "View+B hold");
+  assert.equal(map.comboSlot("view+b@hold"), map.comboSlot("view+b@confirm"));
+  assert.notEqual(map.comboSlot("view+b"), map.comboSlot("view+b@confirm"));
 });
 
 test("a saved table gets the new defaults once, only where their combination and action are free", () => {
   const saved = { "view+x": { action: "lastGame", inGames: false }, "view+lb": { action: "jarvis", inGames: false } };
-  assert.deepEqual(map.missingDefaults(saved, 0), { "view+rb": { action: "playPause", inGames: false } });
+  assert.deepEqual(map.missingDefaults(saved, 0), { "view+rb": { action: "playPause", inGames: false }, "view+b": { action: "micMute", inGames: true } });
   assert.deepEqual(map.missingDefaults({ "view+y": { action: "micMute", inGames: true } }, 0), { "view+rb": { action: "playPause", inGames: false } });
   assert.deepEqual(map.missingDefaults(saved, map.SHORTCUT_DEFAULT_ROUNDS.length - 1), {});
+});
+
+/** His 2.4.0 table as Core saved it (2.4.0's defaults: Mute all sound on the View + B tap). */
+const table240 = () => ({
+  "view+menu": { action: "pip", inGames: true }, "view+y": { action: "jarvis", inGames: false }, "view+x": { action: "lastGame", inGames: false },
+  "view+a": { action: "screenshot", inGames: false }, "view+a@hold": { action: "record", inGames: false }, "view+b": { action: "mute", inGames: false },
+  "view+lt": { action: "previousTrack", inGames: false }, "view+rt": { action: "nextTrack", inGames: false },
+  "view+down@confirm": { action: "sleep", inGames: false },
+});
+
+test("2.5.0 round: the unedited 2.4.0 Mute moves to holding View + B and Mute your mic takes the tap", () => {
+  const { table, notes } = map.upgradeShortcuts(table240(), 0);
+  assert.deepEqual(table["view+b"], { action: "micMute", inGames: true });
+  assert.deepEqual(table["view+b@confirm"], { action: "mute", inGames: false });
+  assert.deepEqual(table["view+rb"], { action: "playPause", inGames: false });
+  assert.equal(table["view+lb"], undefined);
+  assert.ok(notes.includes("moved mute from view+b to view+b@confirm"), notes.join("; "));
+  // The rest of his table is as it was.
+  for (const combo of ["view+menu", "view+y", "view+x", "view+a", "view+a@hold", "view+lt", "view+rt", "view+down@confirm"]) {
+    assert.deepEqual(table[combo], table240()[combo], combo);
+  }
+});
+
+test("2.5.0 round: View + B he set himself is left alone and nothing goes on it, tap or hold", () => {
+  const saved = { ...table240(), "view+b": { action: "lastGame", inGames: true } };
+  delete saved["view+x"];
+  const { table } = map.upgradeShortcuts(saved, 0);
+  assert.deepEqual(table["view+b"], { action: "lastGame", inGames: true });
+  assert.equal(table["view+b@confirm"], undefined);
+  assert.ok(!Object.values(table).some((entry) => entry.action === "micMute"));
+  // His Mute elsewhere: stays where he put it, and the mic takes the free View + B tap.
+  const moved = { ...table240(), "view+y": { action: "mute", inGames: false } };
+  delete moved["view+b"];
+  const after = map.upgradeShortcuts(moved, 0).table;
+  assert.deepEqual(after["view+b"], { action: "micMute", inGames: true });
+  assert.deepEqual(after["view+y"], { action: "mute", inGames: false });
+  assert.equal(after["view+b@confirm"], undefined);
+  // A held View + B of his own (0.6 s): Mute can't move there, so the tap stays Mute and the mic isn't added.
+  const held = { ...table240(), "view+b@hold": { action: "settings", inGames: false } };
+  const kept = map.upgradeShortcuts(held, 0).table;
+  assert.deepEqual(kept["view+b"], { action: "mute", inGames: false });
+  assert.deepEqual(kept["view+b@hold"], { action: "settings", inGames: false });
+  assert.ok(!Object.values(kept).some((entry) => entry.action === "micMute"));
+});
+
+test("2.5.0 round: a test build's Mute your mic on View + L1 is taken back; a mic mute he placed elsewhere stays", () => {
+  const testBuild = { ...table240(), "view+rb": { action: "playPause", inGames: false }, "view+lb": { action: "micMute", inGames: true } };
+  const { table } = map.upgradeShortcuts(testBuild, 1);
+  assert.equal(table["view+lb"], undefined);
+  assert.deepEqual(table["view+b"], { action: "micMute", inGames: true });
+  assert.deepEqual(table["view+b@confirm"], { action: "mute", inGames: false });
+  const his = { ...table240(), "view+x": { action: "micMute", inGames: true } };
+  const after = map.upgradeShortcuts(his, 1).table;
+  assert.deepEqual(after["view+x"], { action: "micMute", inGames: true });
+  assert.deepEqual(after["view+b"], { action: "mute", inGames: false }); // nothing moved for a mic mute that isn't added
+  // Rounds already done change nothing.
+  assert.deepEqual(map.upgradeShortcuts(table240(), map.SHORTCUT_DEFAULT_ROUNDS.length - 1).table, table240());
+});
+
+test("music shortcuts are off while one of the five emulators is in front", () => {
+  for (const exe of ["C:\\RetroArch\\retroarch.exe", "duckstation-qt-x64-ReleaseLTCG.exe", "pcsx2-qt.exe", "PPSSPPWindows64.exe", "D:/Dolphin/Dolphin.exe"]) {
+    assert.ok(map.emulatorOf(exe), exe);
+    for (const id of ["previousTrack", "nextTrack", "playPause"]) assert.equal(map.musicShortcutOff(id, exe), map.emulatorOf(exe), `${id} ${exe}`);
+    assert.equal(map.musicShortcutOff("micMute", exe), undefined);
+    assert.equal(map.musicShortcutOff("screenshot", exe), undefined);
+  }
+  assert.equal(map.emulatorOf("retroarch.exe"), "RetroArch");
+  assert.equal(map.musicShortcutOff("nextTrack", "eldenring.exe"), undefined);
+  assert.equal(map.musicShortcutOff("nextTrack", null), undefined);
+  // Rust keeps the same five (shortcuts.rs EMULATORS).
+  assert.deepEqual(map.EMULATOR_PROGRAMS.map(([start]) => start), ["retroarch", "duckstation", "pcsx2", "ppsspp", "dolphin"]);
+});
+
+test("Create alone is capture; Create with another button is a combination and takes no picture", () => {
+  assert.equal(map.createJoined(true, []), undefined);
+  assert.equal(map.createJoined(true, ["rb"]), "rb");
+  assert.equal(map.createJoined(true, ["mic", "home"]), undefined);
+  assert.equal(map.createJoined(false, ["rb"]), undefined);
+});
+
+test("holding Select talks to Jarvis on Core's screens only, never on N64, GameCube or Wii pads", () => {
+  assert.equal(map.SELECT_TALK_MS, map.CONFIRM_MS);
+  assert.ok(map.selectTalks("dualsense", "core"));
+  assert.ok(map.selectTalks("xbox", "core"));
+  assert.ok(!map.selectTalks("xbox", "game"));
+  for (const kind of ["n64", "gamecube", "wiimote"]) assert.ok(!map.selectTalks(kind, "core"), kind);
 });
 
 test("the repeat guard lets the same shortcut run once per quarter second", () => {

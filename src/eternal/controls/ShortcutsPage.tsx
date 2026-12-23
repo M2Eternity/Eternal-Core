@@ -14,7 +14,7 @@ import { t } from "../../i18n";
 import { Layer, useInput } from "../../input";
 import { sound } from "../../sound";
 import { useEternal } from "../settings";
-import { COMBO_PROBLEM_WORDS, comboProblem, comboWords, defaultShortcuts, parseCombo, SHORTCUT_ACTIONS, type ChordButton, type ShortcutId } from "./map";
+import { COMBO_PROBLEM_WORDS, comboProblem, comboSlot, comboWords, defaultShortcuts, parseCombo, SHORTCUT_ACTIONS, type ChordButton, type ShortcutId } from "./map";
 import { OptionsSheet, type SheetRow } from "./OptionsSheet";
 import { saveShortcutTable, shortcutTable, useShortcutRecorder, type ShortcutTable } from "./shortcuts";
 import "./shortcuts-page.css";
@@ -26,10 +26,11 @@ const labelOf = (id: ShortcutId) => t(SHORTCUT_ACTIONS.find((action) => action.i
 function Keys({ combo, held }: { combo?: string; held?: readonly ChordButton[] }) {
   const chord = combo ? parseCombo(combo) : held ? { buttons: held, gesture: "tap" as const } : undefined;
   if (!chord?.buttons.length) return <span className="core-sc-keys is-empty">{t("Waiting…")}</span>;
+  // 2.5.0: a held shortcut reads "Hold View + B", beside the tap's "View + B" (the same buttons can do both).
   return <span className="core-sc-keys">
+    {chord.gesture !== "tap" && <span className="core-sc-held">{t("Hold")}</span>}
     {chord.buttons.map((button, n) => <span key={button} className="core-sc-key-wrap">{n > 0 && <span className="core-sc-plus">+</span>}
       <span className="core-sc-key">{comboWords(button)}</span></span>)}
-    {chord.gesture !== "tap" && <span className="core-sc-held">{chord.gesture === "confirm" ? t("hold 1 s") : t("hold")}</span>}
   </span>;
 }
 
@@ -53,8 +54,12 @@ export function ShortcutsPage({ onClose }: { onClose: () => void }) {
   const place = (combo: string, rec: Recording, replace: boolean) => {
     const next: ShortcutTable = { ...table };
     if (rec.replacing && rec.replacing !== combo) delete next[rec.replacing];
-    const taken = next[combo];
+    // A 0.6 s and a 1 s hold of the same buttons are one place (map.ts comboSlot): the first to fire would hide the other.
+    const sharing = Object.keys(next).find((key) => key !== combo && comboSlot(key) === comboSlot(combo));
+    const takenAt = next[combo] ? combo : sharing;
+    const taken = takenAt ? next[takenAt] : undefined;
     if (taken && taken.action !== rec.action && !replace) { setClash({ combo, with: taken.action, recording: rec }); return; }
+    if (sharing) delete next[sharing];
     next[combo] = { action: rec.action, inGames: rec.inGames };
     sound.success();
     save(next);
@@ -70,7 +75,7 @@ export function ShortcutsPage({ onClose }: { onClose: () => void }) {
 
   const rows: PanelRow[] = [
     { id: "about", label: t("View is only the shortcut key"), readOnly: true,
-      detail: t("Hold View and press another button. Alone it does nothing, so it never fires by accident.") },
+      detail: t("Hold View and press another button. Held alone for a second, it talks to Jarvis.") },
     ...entries.map(([combo, entry], n): PanelRow => ({
       id: `sc:${combo}`, sectionTitle: n === 0 ? t("Your shortcuts") : undefined,
       leading: <Keys combo={combo} />, label: labelOf(entry.action),
@@ -83,7 +88,7 @@ export function ShortcutsPage({ onClose }: { onClose: () => void }) {
         onSelect: (id) => start({ action: id as ShortcutId, inGames: false }), display: "" } },
     { id: "spares", label: t("Back buttons"), readOnly: true,
       detail: t("A Steam Controller's L4, L5, R4 and R5 and an 8BitDo's back buttons can be a shortcut on their own.") },
-    { id: "defaults", label: t("Back to Core's defaults"), detail: t("The seven shortcuts Core started with"),
+    { id: "defaults", label: t("Back to Core's defaults"), detail: t("The {n} shortcuts Core starts with", { n: Object.keys(defaultShortcuts()).length }),
       run: () => { sound.success(); save(null); } },
   ];
 

@@ -1045,3 +1045,12 @@ Added in 2.5.0 (Music, build/2.5-music), each marked `Core 2.5.0`:
   `refreshKey`), so the visualiser's buttons show what happened.
 - `src-tauri/src/youtube_audio.rs`: `resolve_youtube_video` (one video's picture and sound, no account), for picture in
   picture's "Watch" of a video podcast episode.
+Added in 2.5.0 (shortcut corrections and Select for Jarvis, build/2.5-controls2), each marked `Core 2.5.0`:
+
+- `src/input.ts`: `setCoreViewAlone`'s handler also gets `"talk"` (View held alone `CORE_VIEW_TALK_MS`, 1 s, on the main page,
+  asked once per press; true marks the pair held and talking) and `"joined"` with the button (Start joining a talking View,
+  before picture in picture); `menuPairs` entries gain `talkAsked` and `talking`.
+- `src-tauri/src/guide.rs`: three calls in the controller loop: `shortcuts::front_game` after `gameplay` is known;
+  `shortcuts::create_combination` (each PlayStation pad's Create and other buttons) right after `capture::pad`;
+  `shortcuts::mic_button` (a real DualSense's MISC1) and `shortcuts::mic_lights` sent through `SDL_SendGamepadEffect`.
+- `src-tauri/src/eternal/capture.rs` is Core's own: `skip_press` (a press another button joined takes no picture or clip).

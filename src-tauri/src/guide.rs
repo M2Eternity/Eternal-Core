@@ -1113,6 +1113,8 @@ mod native {
                             crate::launch_curtain::launching_renderer(foreground, now)
                         } else { crate::launcher::confirmed_foreground_game(&app, foreground) });
                 gameplay = foreground_renderer.is_some();
+                // Core 2.5.0: the game in front, for the music shortcuts' emulator rule (eternal/shortcuts.rs).
+                crate::eternal::shortcuts::front_game(foreground_renderer.as_ref().map(|game| game.pid), panel_open);
                 // A game can switch the coils to rumble without disconnecting the pad.
                 if previous_gameplay && !gameplay { crate::pad_haptics::invalidate_wave_mode(); }
                 let xbox_requested = crate::dualsense_xbox::requested();
@@ -1308,6 +1310,25 @@ mod native {
                 // Core 2.4.0: not on a Steam Controller, whose MISC1 is its "…" button (sent as a button of its own below).
                 crate::eternal::capture::pad(&app, pads.values().any(|pad| if pad.identity.playstation() { pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK) }
                     else { !super::valve_pad(&pad.identity) && !pad.identity.steam_controller() && pressed(pad.handle, 15) }), pads.values().any(|pad| pad.identity.xbox() && pressed(pad.handle, 15)));
+                // Core 2.5.0: Create is the emulators' Select too, so a press another button joins takes no screenshot and no
+                // clip, in Core and over games (eternal/shortcuts.rs, after the capture button's own report).
+                crate::eternal::shortcuts::create_combination(pads.iter().filter(|(id, pad)| !own_pads.contains(id) && pad.identity.playstation())
+                    .map(|(_, pad)| (pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK),
+                        [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20].iter().fold(0u32, |all, &button| all | u32::from(pressed(pad.handle, button)) << button)
+                            | u32::from(axis(pad.handle, 4) >= 16_384) << 26 | u32::from(axis(pad.handle, 5) >= 16_384) << 27)));
+                // Core 2.5.0: a real DualSense's mute button (SDL's MISC1) mutes the mic as a tap of View + B does, in Core and
+                // over games, and its orange light follows Core's mute (SDL's effect report, no driver needed).
+                crate::eternal::shortcuts::mic_button(&app, pads.iter().filter(|(id, _)| !own_pads.contains(id))
+                    .any(|(_, pad)| pad.identity.physical_dualsense() && pressed(pad.handle, 15)));
+                if let Some(effect) = pad_effect {
+                    let sony: Vec<u32> = pads.iter().filter(|(_, pad)| pad.identity.physical_dualsense()).map(|(&id, _)| id).collect();
+                    for (id, on) in crate::eternal::shortcuts::mic_lights(now, &sony) {
+                        if let Some(pad) = pads.get(&id) {
+                            let state = crate::eternal::shortcuts::mic_light_effect(on);
+                            effect(pad.handle, state.as_ptr().cast(), state.len() as c_int);
+                        }
+                    }
+                }
                 // Core 1.4.0: View + Menu (touchpad + Options on a PlayStation pad) brings picture in picture back (eternal/pip.rs).
                 // Core 2.1.0: and while its big view is up over a game, every pad's buttons drive it.
                 crate::eternal::pip::pad(&app, pads.values().any(|pad| pressed(pad.handle, SDL_GAMEPAD_BUTTON_START)
@@ -1316,7 +1337,7 @@ mod native {
                 // Core 2.3.0: View + a button over a game runs the shortcuts set to work "In games" (eternal/shortcuts.rs); with Core's
                 // panel open the page reads them itself.
                 // Core 2.5.0: the triggers count at half way and let go below a third (his 2.4.0 tour: View + R2 skipped three
-                // songs), and Core Control's own virtual pads are left out. Mute your mic (View + L1, on in games) is one of them.
+                // songs), and Core Control's own virtual pads are left out. Mute your mic (a tap of View + B, on in games) is one of them.
                 if gameplay && !panel_open { crate::eternal::shortcuts::pad(&app, pads.iter().filter(|(id, _)| !own_pads.contains(id)).map(|(&id, pad)| (
                     if pad.identity.playstation() { pressed(pad.handle, 20) } else { pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK) },
                     [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19].iter().fold(0u32, |all, &button| all | u32::from(pressed(pad.handle, button)) << button)

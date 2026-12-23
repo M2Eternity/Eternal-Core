@@ -35,10 +35,17 @@ function controller() {
     installMouseIdle() {}, lastInput: 0,
   });
   api.setCoreChord((_pad, phase, button, held, withView) => chords.push([phase, button, [...held].sort().join("+"), withView]));
-  let small = false;
-  api.setCoreViewAlone((_pad, phase) => { if (!small) return false; if (phase === "hold") chords.push(["home"]); return true; });
+  let small = false, talks = false;
+  api.setCoreViewAlone((_pad, phase, button) => {
+    // Core 2.5.0: shortcuts.ts answers "talk" only for a pad with stick clicks (map.ts selectTalks).
+    if (phase === "talk") { if (!talks || small) return false; chords.push(["talk"]); return true; }
+    if (phase === "joined") { chords.push(["joined", button]); return true; }
+    if (!small) return false;
+    if (phase === "hold") chords.push(["home"]);
+    return true;
+  });
   return {
-    events, chords, small: () => { small = true; },
+    events, chords, small: () => { small = true; }, talks: () => { talks = true; },
     at(t, buttons, rt = 0) { time = t; api.setNativeNavigation([{ id: 1, axes: [0, 0, 0, 0, 0, Math.round(rt * 32767)], buttons }]); api.poll(t); },
   };
 }
@@ -112,4 +119,48 @@ test("Start alone still works: a quick tap on release, a hold once it passes the
   q.at(170, MENU); assert.deepEqual(q.events, [["menu", false, "press"]]);
   q.at(900, MENU); q.at(950, 0);
   assert.equal(q.events.filter(([action]) => action === "menu").length, 1);
+});
+
+// Core 2.5.0 (his words, 23 Dec: "select will be Jarvis button"): Select (View) held alone 1 s talks to Jarvis on Core's page.
+
+test("View held alone 1 s talks to Jarvis, once, and letting go sends nothing", () => {
+  const p = controller(); p.talks();
+  p.at(0, 0); p.at(10, VIEW); p.at(600, VIEW); p.at(900, VIEW);
+  assert.deepEqual(p.chords, []); // not before the second
+  p.at(1010, VIEW); p.at(1500, VIEW); p.at(2000, VIEW); p.at(2100, 0); p.at(2110, 0);
+  assert.deepEqual(p.chords, [["talk"]]);
+  assert.deepEqual(p.events, []); // no View tap after a talk
+});
+
+test("View + a button before the second is a shortcut at once and never a talk", () => {
+  const p = controller(); p.talks();
+  p.at(0, 0); p.at(10, VIEW); p.at(300, VIEW | X); p.at(1500, VIEW | X); p.at(1600, VIEW); p.at(2200, VIEW); p.at(2300, 0);
+  assert.deepEqual(p.chords, [["press", "x", "x", true], ["release", "x", "", true]]);
+  assert.deepEqual(p.events, []);
+});
+
+test("a button joining a View that already talks: Jarvis lets go, the shortcut runs", () => {
+  const p = controller(); p.talks();
+  p.at(0, 0); p.at(10, VIEW); p.at(1100, VIEW); p.at(1300, VIEW | X); p.at(1400, VIEW); p.at(1500, 0);
+  // shortcuts.ts cancels the talk on the chord's press; the press itself is the shortcut.
+  assert.deepEqual(p.chords, [["talk"], ["press", "x", "x", true], ["release", "x", "", true]]);
+  const q = controller(); q.talks();
+  q.at(0, 0); q.at(10, VIEW); q.at(1100, VIEW); q.at(1200, VIEW | MENU); q.at(1300, 0);
+  assert.deepEqual(q.chords, [["talk"], ["joined", "menu"], ["pip"]]);
+});
+
+test("View held on a pad with no stick click stays Home: no talk", () => {
+  const p = controller(); p.small(); p.talks();
+  p.at(0, 0); p.at(10, VIEW); p.at(700, VIEW); p.at(1200, VIEW); p.at(1300, 0);
+  assert.deepEqual(p.chords, [["home"]]);
+});
+
+test("a View tap alone still does nothing new, and no shortcut waits for the talk", () => {
+  const p = controller(); p.talks();
+  p.at(0, 0); p.at(10, VIEW); p.at(30, VIEW | X); // the chord's press is reported in the same frame X joins
+  assert.deepEqual(p.chords, [["press", "x", "x", true]]);
+  const q = controller(); q.talks();
+  q.at(0, 0); q.at(10, VIEW); q.at(200, 0); q.at(210, 0);
+  assert.deepEqual(q.chords, []);
+  assert.deepEqual(q.events, [["view", false, "press"]]); // as before 2.5.0: App.tsx answers it with nothing
 });

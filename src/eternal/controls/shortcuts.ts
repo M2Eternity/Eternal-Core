@@ -14,8 +14,10 @@ import { toast, useStore } from "../../store";
 import { core } from "../coreApi";
 import { kindOf } from "../control/menuMap";
 import { eternalSettings, setEternal } from "../settings";
-import { CONFIRM_MS, comboKey, createRepeatGuard, defaultShortcuts, HOLD_MS, missingDefaults, NO_STICK_CLICK, SHORTCUT_ACTIONS,
-  SHORTCUT_DEFAULT_ROUNDS, SHORTCUT_REPEAT_MS, TAP_LIMIT_MS, type ChordButton, type ChordGesture, type ShortcutId } from "./map";
+import { CONFIRM_MS, comboKey, comboLogWords, createRepeatGuard, defaultShortcuts, HOLD_MS, MUSIC_SHORTCUTS, musicShortcutOff, NO_STICK_CLICK,
+  selectTalks, SHORTCUT_ACTIONS, SHORTCUT_DEFAULT_ROUNDS, SHORTCUT_REPEAT_MS, TAP_LIMIT_MS, upgradeShortcuts, type ChordButton,
+  type ChordGesture, type ShortcutId } from "./map";
+import { cancelSelectTalk, selectTalking, startSelectTalk } from "./selectTalk";
 
 // ---- The shell's own actions ---------------------------------------------------------------------------------------------
 
@@ -60,15 +62,29 @@ export function saveShortcutTable(table: ShortcutTable | null) { return setEtern
 
 // ---- Running a shortcut -------------------------------------------------------------------------------------------------
 
-const log = (line: string) => { void import("../../api").then(({ api }) => api.log("info", `[core:shortcuts] ${line}`)).catch(() => {}); };
+const log = (line: string, area = "shortcuts") => { void import("../../api").then(({ api }) => api.log("info", `[core:${area}] ${line}`)).catch(() => {}); };
 
 /** Core 2.5.0 (his 2.4.0 tour: View + R2 skipped three songs): one run per shortcut per quarter second, from either reader. */
 const repeatGuard = createRepeatGuard();
+
+/** Core 2.5.0: the game behind Core's own windows (the Control Center over a game reads chords here): when it's an
+ *  emulator, the music shortcuts stay off, since emulators read Select + L2/R2/R1 as their hotkeys. Rust keeps the same rule
+ *  over games (shortcuts.rs) and logs it once per game; this logs once per emulator name. */
+let musicOffSaid = "";
+async function musicOffFor(id: ShortcutId): Promise<string | undefined> {
+  if (!isTauri || !MUSIC_SHORTCUTS.includes(id)) return undefined;
+  const front = await core<string | null>("shortcuts_front_game").catch(() => null);
+  const emulator = musicShortcutOff(id, front);
+  if (emulator && musicOffSaid !== emulator) log(`music shortcuts off: ${emulator} is in front`);
+  musicOffSaid = emulator ?? "";
+  return emulator;
+}
 
 /** Runs one of Core's shortcut actions. `where`: "game" when Rust read it over a game. */
 export async function runShortcut(id: ShortcutId, where: "core" | "game" = "core") {
   const at = performance.now();
   if (!repeatGuard(id, at)) { log(`${id} (${where}) again within ${SHORTCUT_REPEAT_MS} ms: not run twice`); return; }
+  if (where === "core" && await musicOffFor(id)) return;
   log(`${id} (${where}) at ${Math.round(at)} ms`);
   try {
     switch (id) {
@@ -155,6 +171,8 @@ export function chordEvent(phase: CoreChordPhase, button: ChordInput | undefined
   const buttons = [...(withView ? ["view"] : []), ...held] as ChordButton[];
   chordNow.clear();
   if (phase !== "end") buttons.forEach((button) => chordNow.add(button));
+  // Core 2.5.0: a button joined a View held for Jarvis: Jarvis lets go (nothing is asked) and the shortcut runs as usual.
+  if (phase === "press" && withView && button) selectJoined(button);
   const recorder = useShortcutRecorder.getState();
   if (recorder.listening) { record(phase, buttons); return; }
   if (phase !== "press") {
@@ -169,12 +187,23 @@ export function chordEvent(phase: CoreChordPhase, button: ChordInput | undefined
     if (button === "left" || button === "right") { dispatch(button === "left" ? "lb" : "rb"); return; }
   }
   const table = shortcutTable();
-  const tap = table[keyOf(buttons, "tap")], hold = table[keyOf(buttons, "hold")], confirm = table[keyOf(buttons, "confirm")];
-  if (!tap && !hold && !confirm) { log(`no shortcut on ${keyOf(buttons, "tap")}`); return; }
+  const tapKey = keyOf(buttons, "tap"), holdKey = keyOf(buttons, "hold"), confirmKey = keyOf(buttons, "confirm");
+  const tap = table[tapKey], hold = table[holdKey], confirm = table[confirmKey];
+  if (!tap && !hold && !confirm) { log(`no shortcut on ${tapKey}`); return; }
   const later = hold ?? confirm;
-  if (!later) { void runShortcut(tap!.action); return; }
-  startHold(buttons, tap ? () => void runShortcut(tap.action) : undefined, () => void runShortcut(later.action), hold ? HOLD_MS : CONFIRM_MS,
+  // 2.5.0: each run says which gesture it was ("View+B tap -> micMute", "View+B hold -> mute").
+  const run = (combo: string, id: ShortcutId) => () => { log(`${comboLogWords(combo)} -> ${id}`); void runShortcut(id); };
+  if (!later) { run(tapKey, tap!.action)(); return; }
+  // A tap waits for the let-go (under the map's tap limit); the hold runs at its length (1 s, with a warning, for a confirm).
+  startHold(buttons, tap ? run(tapKey, tap.action) : undefined, run(hold ? holdKey : confirmKey, later.action), hold ? HOLD_MS : CONFIRM_MS,
     confirm && !hold ? SHORTCUT_ACTIONS.find((action) => action.id === confirm.action)?.label : undefined);
+}
+
+/** Core 2.5.0: another button joined the View held for Jarvis. */
+function selectJoined(button: ChordInput) {
+  if (!selectTalking()) return;
+  cancelSelectTalk();
+  log(`Select joined by ${comboLogWords(button).replace(/ tap$/, "")} -> shortcut, talk cancelled`, "jarvis");
 }
 
 function startHold(buttons: ChordButton[], tap: (() => void) | undefined, held: () => void, ms: number, warn?: string) {
@@ -204,7 +233,8 @@ function record(phase: CoreChordPhase, buttons: ChordButton[]) {
 
 /** Core 2.5.0: his table may already be saved (Settings › Controllers › Shortcuts), so Core's defaults added since (play or
  *  pause, mute your mic) join it once, where their combination is free, after settings have loaded. Taken off later, they
- *  stay off: shortcutDefaults remembers the round. */
+ *  stay off: shortcutDefaults remembers the round. Round 2 moves Mute all sound from the View + B tap to holding View + B
+ *  while it's still Core's there, and puts Mute your mic on the tap; buttons he set himself are never touched. */
 function addNewDefaults() {
   const latest = SHORTCUT_DEFAULT_ROUNDS.length - 1;
   const tryOnce = () => {
@@ -212,10 +242,9 @@ function addNewDefaults() {
     const { shortcuts: saved, shortcutDefaults: done } = eternalSettings();
     if ((done ?? 0) >= latest) return true;
     if (!saved) { void setEternal({ shortcutDefaults: latest }); return true; } // Core's defaults already include them
-    const added = missingDefaults(saved, done ?? 0);
-    const names = Object.entries(added).map(([combo, entry]) => `${entry.action} ${combo}`);
-    void setEternal({ shortcuts: { ...saved, ...added }, shortcutDefaults: latest });
-    log(names.length ? `added Core's new defaults to his table: ${names.join(", ")}` : "Core's new defaults: their buttons are already his, none added");
+    const { table, notes } = upgradeShortcuts(saved, done ?? 0);
+    void setEternal({ shortcuts: table, shortcutDefaults: latest });
+    log(`Core's new defaults and his table: ${notes.length ? notes.join("; ") : "nothing to change"}`);
     return true;
   };
   if (tryOnce()) return;
@@ -230,7 +259,15 @@ export function watchShortcuts() {
   if (wired) return;
   wired = true;
   setCoreChord((_pad, phase, button, held, withView) => chordEvent(phase, button, held, withView));
-  setCoreViewAlone((pad, phase) => {
+  setCoreViewAlone((pad, phase, button) => {
+    // Core 2.5.0: View held alone 1 s talks to Jarvis on Core's own screens (input.ts reads pads only while Core is in
+    // front, and asks only for its main page), never on a pad whose held − is Home.
+    if (phase === "talk") {
+      if (!selectTalks(padKind(pad), "core")) return false;
+      startSelectTalk();
+      return true;
+    }
+    if (phase === "joined") { if (button) selectJoined(button); return true; }
     if (!noStickClick(pad)) return false;
     if (phase === "hold") runShell("home");
     return true;
