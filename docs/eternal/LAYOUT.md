@@ -214,6 +214,22 @@ a tap if let go before the map's TAP_LIMIT_MS, otherwise nothing; the ring shows
 button uses `resume/closeFully.tsx` `useHoldToCloseFully` (ring round the icon). Start is sent on press (input.ts), so hold
 Start works. The right stick scrolls pages through `controls/useStickScroll.ts` (curve in `controls/stickScrollCurve.ts`).
 The Steam Controller's "..." (SDL MISC1 on a Valve pad) is R3 (Activities) and never capture (guide.rs `valve_pad`).
+Shortcut corrections and Select for Jarvis, 2.5.0 (build/2.5-controls2): Mute your mic is a tap of View + B (on in games) and
+Mute all sound holding View + B 1 s (`view+b@confirm`); nothing defaults to View + L1 (the emulators' load state). A hold and
+its tap share the buttons: the tap runs on the let-go under TAP_LIMIT_MS, the hold at its length (page: `chordEvent`; over a
+game `shortcuts.rs` keeps a hold that is off in games as a silent placeholder so the tap still waits). `map.ts`
+`upgradeShortcuts` runs the default rounds on a saved table (`SHORTCUT_DEFAULT_MOVES`, `SHORTCUT_DEFAULT_RETIRED`,
+`comboSlot`/`comboFree`); round 2 moves an unedited 2.4.0 Mute to the hold and puts the mic on the tap, never over his own.
+The music shortcuts stay off while RetroArch, DuckStation, PCSX2, PPSSPP or Dolphin is in front (`map.ts` `musicShortcutOff`,
+`shortcuts.rs` `music_off`; guide.rs reports the game in front with `front_game`, and the page asks `shortcuts_front_game`).
+The DualSense's mute button (SDL MISC1 on a real DualSense) toggles Core's mic mute (`shortcuts.rs` `mic_button`, guide.rs)
+and its orange light follows (`mic_lights`, an SDL effect report with only the mic-light bit). Create with another button
+takes no screenshot (`create_combination` after `capture::pad`, then `capture::skip_press`). Select held alone 1 s on Core's
+page talks to Jarvis: input.ts asks `coreViewAlone(pad, "talk")`, shortcuts.ts checks `selectTalks` (not N64, GameCube or
+Wii pads) and `controls/selectTalk.ts` calls the panel's `startTalking("view")`; a button joining cancels (`"joined"` for
+Start, `chordEvent` for the rest). Logs: `[core:shortcuts] View+B tap -> micMute`, `... hold -> mute`, `Create joined by R1:
+no screenshot`, `music shortcuts off: RetroArch is in front`; `[core:jarvis] Select held -> talking`, `Select joined by B ->
+shortcut, talk cancelled`.
 ## Shell, 2.3.0
 
 - Steam's own app type: `src-tauri/src/eternal/steam_types.rs` (`steam_app_types`, reads `appcache\appinfo.vdf` v27 to v29,

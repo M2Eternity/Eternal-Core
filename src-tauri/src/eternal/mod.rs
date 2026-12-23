@@ -1182,7 +1182,8 @@ pub fn init() -> TauriPlugin<Wry> {
             resume::resume_picture,
             ha_hub, ha_home_call, ha_home_confirm,
             ytm_page::ytm_watch_stream,
-            buy_on_xbox, store_owned_now, store_window_close, store_rotation_list])
+            buy_on_xbox, store_owned_now, store_window_close, store_rotation_list,
+            shortcuts::shortcuts_front_game])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

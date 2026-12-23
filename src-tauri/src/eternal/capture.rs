@@ -100,6 +100,17 @@ pub(crate) fn pad(app: &AppHandle, down: bool, xbox: bool) {
     edge(app, down, xbox);
 }
 
+/// Core 2.5.0 (controls, shortcuts.rs `create_combination`): another button joined Create, the emulators' Select on a
+/// PlayStation pad. This press takes no screenshot and starts no clip. False when there was nothing left to skip (no press,
+/// a clip already started or stopped by it).
+pub(crate) fn skip_press() -> bool {
+    let mut button = BUTTON.lock().unwrap_or_else(|e| e.into_inner());
+    if !button.down || button.stopped || button.recorded { return false; }
+    button.stopped = true;
+    button.press = PRESSES.fetch_add(1, Ordering::Relaxed) + 1; // the hold's timer finds another press and lets go
+    true
+}
+
 /// The page's own report, for a pad it reads in the browser (rare: SDL reads nearly every pad).
 pub(crate) fn button(app: &AppHandle, down: bool) { edge(app, down, false); }
 
