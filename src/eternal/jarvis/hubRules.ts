@@ -135,3 +135,17 @@ export const talkFrom = (entry: TalkEntry) => entry.from === "home" ? "Home" : "
 export function localDay(ms: number, offsetMinutes: number): number {
   return Math.floor((ms - offsetMinutes * 60_000) / 86_400_000);
 }
+
+/** Core 3.0.0 (2.5.0 tour L7, board Tour25Jarvis): the Home tab's tiles fill the page, up to four across and three down in
+ *  view (more scroll); fewer tiles get bigger rather than leaving a half-empty grid. */
+export function homeGrid(count: number): { cols: number; rows: number } {
+  if (count <= 0) return { cols: 1, rows: 1 };
+  const cols = count <= 3 ? count : count === 4 ? 2 : count <= 6 ? 3 : 4;
+  return { cols, rows: Math.min(3, Math.ceil(count / cols)) };
+}
+
+/** Today's value cards beside the briefing: none (the briefing spans the page), one, two stacked, three as 2 + 1 (the third
+ *  spans both columns, never a hole) or four in a 2 by 2. */
+export function todayCardsLayout(count: number): "none" | "one" | "two" | "three" | "four" {
+  return count <= 0 ? "none" : count === 1 ? "one" : count === 2 ? "two" : count === 3 ? "three" : "four";
+}

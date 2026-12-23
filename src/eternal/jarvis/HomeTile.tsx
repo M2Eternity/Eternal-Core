@@ -57,11 +57,12 @@ export function HomeTile({ entity, focused, adjust, compact = false, onPress }: 
   return <button type="button" data-hub-item={`tile:${entity.id}`} data-cc-widget-control={compact ? `jarvis:home:${entity.id}` : undefined}
     className={`core-hub-tile${isOn(entity) ? " is-on" : ""}${entity.kind === "security" ? " is-security" : ""}${focused ? " is-focused" : ""}${slider ? " is-adjusting" : ""}${compact ? " is-compact" : ""}`}
     onClick={onPress}>
-    <Icon name={tileIcon(entity)} />
+    {/* 3.0.0 (Tour25Jarvis): on the hub's page the icon sits in a ring; the widget keeps the small icon. */}
+    {compact ? <Icon name={tileIcon(entity)} /> : <span className="core-hub-tile-ring" aria-hidden="true"><Icon name={tileIcon(entity)} /></span>}
     <b>{entity.name}</b>
     <small>{value}</small>
     {slider && <span className="core-hub-slider" aria-hidden="true"><i style={{ width: `${((adjust! - slider.min) / (slider.max - slider.min)) * 100}%` }} /></span>}
-    {entity.kind === "security" && focused && !compact && <span className="core-hub-phone">{t("A: confirm on your phone")}</span>}
+    {entity.kind === "security" && !compact && <span className="core-hub-tile-phone"><Icon name="lock" />{t("A asks your phone")}</span>}
   </button>;
 }
 

@@ -40,3 +40,21 @@ test("no model is named, and the pill says who answers", () => {
   assert.ok(!/claude|opus|haiku|sonnet|gpt/i.test(tab + hub), "Core names no model");
   assert.match(tab, /statusPill\(configured, last\?\.from\)/);
 });
+
+test("Today, Home and Talk fill the page like Play (3.0.0, 2.5.0 tour L7, Tour25Jarvis)", () => {
+  const css = read("./hub.css");
+  const tiles = read("./home-tile.css");
+  // 2.5.0 drew the briefing row at a fixed 18rem and capped empty messages at about half the width.
+  assert.ok(!/\.core-hub-brief-row \{[^}]*(?<![-\w])height: 18rem/.test(css), "the briefing row grows into the space");
+  assert.match(css, /\.core-hub-brief-row \{[^}]*flex: 1 1 auto/);
+  assert.ok(!/max-width: (52|60)rem/.test(css), "no half-width boxes");
+  assert.match(css, /\.core-hub-empty \{[^}]*position: absolute; inset: 0;[^}]*justify-content: center/);
+  // Home's grid takes its columns and rows from homeGrid and its rows share the page's height.
+  assert.match(tab, /homeGrid\(entities\.length\)/);
+  assert.match(css, /grid-auto-rows: calc\(\(100% - \(var\(--hub-rows/);
+  assert.match(tiles, /\.core-hub-tile:not\(\.is-compact\) \{[^}]*height: 100%/);
+  // Three value cards make 2 + 1, never a hole.
+  assert.match(css, /\.core-hub-cards\.is-three > :nth-child\(3\) \{ grid-column: 1 \/ -1; \}/);
+  // Talk's Recent runs to the bottom.
+  assert.match(css, /\.core-hub-talk-list \{[^}]*flex: 1 1 auto/);
+});
