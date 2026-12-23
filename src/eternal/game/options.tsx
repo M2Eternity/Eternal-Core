@@ -34,6 +34,7 @@ import { sheetBox } from "./sheetBox";
 import { useIsSuspended } from "../resume/api";
 import { openQuickResumePage } from "../resume/open";
 import { useWalkthroughRow } from "./leftOff"; // 3.0.0: Walkthrough left the page for this sheet
+import { askUninstall } from "./uninstallAsk"; // 3.1.0 (L2): Core's own confirm for a Steam uninstall
 import "./options.css";
 import { CURVE, SEC } from "../look/motion";
 
@@ -154,8 +155,10 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
       label: armed === "uninstall" ? again : t("Uninstall"),
       sub: game.sizeBytes ? t("Frees {size}", { size: sizeText(game.sizeBytes) }) : t("Takes it off this PC"),
       run: () => {
-        // Steam's own small dialog asks for itself; everything else takes a second press.
-        if (game.source !== "steam" && armed !== "uninstall") return arm("uninstall");
+        // Core 3.1.0 (L2): a Steam game asks in Core (hold A 1 s with the ring), then Steam removes it in the background;
+        // everything else still takes a second press.
+        if (game.source === "steam") { clear(); close(); askUninstall(game); return; }
+        if (armed !== "uninstall") return arm("uninstall");
         clear();
         close();
         void uninstall(game);

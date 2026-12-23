@@ -9,6 +9,7 @@ import type { Game, InstallProgress } from "../../types";
 import { DOWNLOAD } from "../../components/Glyph";
 import { size as sizeText } from "../../util";
 import { DownloadMark } from "./DownloadRing";
+import { aboutSize, useSizeBefore } from "./sizeBefore";
 import { allDown, steamPhase, steamPhaseMark } from "../devices/steamPhase";
 import "./install.css";
 
@@ -32,8 +33,10 @@ function markOf(install: InstallProgress): { percent: number | null; label?: str
 }
 
 export function CoreInstallMark({ game, install, focused }: { game: Game; install: InstallProgress | undefined; focused: boolean }) {
+  // 3.1.0 (L1): a Steam game that isn't installed asks Steam's app info for its size once it's focused ("about 2.5 GB").
+  const before = useSizeBefore(install ? null : game, focused);
   if (install) return <DownloadMark className="core-install-mark" {...markOf(install)} />;
-  const size = game.sizeBytes ? sizeText(game.sizeBytes) : "";
+  const size = game.sizeBytes ? sizeText(game.sizeBytes) : before ? aboutSize(before) : "";
   return (
     <span className={`core-install-mark${focused && size ? " has-size" : ""}`} aria-label={size ? t("Not installed · {size}", { size }) : t("Not installed")}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{DOWNLOAD}</svg>
