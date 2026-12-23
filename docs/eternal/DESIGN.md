@@ -217,3 +217,18 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
    component in its existing style doesn't need a mock-up.
 
 When a later decision adds an override, add it to the list above.
+
+## The page frame (3.0.0, review items M2, L1 and L2; board Tour25Bottom)
+
+One stylesheet, `src/eternal/look/frame.css`, kept after every page's own by `look/frame.ts` and scoped to Core's look
+(`:root:not(.core-aster-mode)`, so Aster mode keeps Aster's look), says where pages end and what fills them:
+- Pages are black. Content runs to the bottom: a fixed page ends 2.25rem up (`--core-page-bottom`), a scrolling list runs to
+  the edge, fades over the last 4rem only (`--core-page-mask`) and rests 3rem up at the end of its scroll. Aster's
+  `--ui-hintbar-height` is 2.25rem and `--aster-catalog-fade-height` 4rem in Core's look (setup keeps 5.5rem for its footer).
+- While the music strip shows, every page ends above it (`--core-page-strip`, from `--core-np-strip-room`).
+- Hints: the slim hint only, as text at the bottom right with no box.
+- No filled grey boxes on pages: black with a thin outline (`inset 0 0 0 1.5px rgb(244 244 241 / .14)`, `--core-frame-outline`)
+  or the focus ring marks a group; a focused group gets no lighter fill. The Control Center's widgets and the options sheets
+  stay cards; the drop, notices, the volume pill and the music strip float as black glass with the outline.
+- New pages use `.core-page`, `.core-page-scroll` and `.core-group` instead of drawing a frame of their own. A page redrawn
+  from a newer signed-off board (Apps, the Jarvis hub) keeps that board's own bottom.

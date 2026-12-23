@@ -104,3 +104,7 @@ watchSteamKeys();
 import { watchSteamTypes } from "./steamTypes";
 watchSteamTypes((listener) => useStore.subscribe((state, previous) => { if (state.games !== previous.games) listener(state.games); }),
   useStore.getState().games, () => useStore.setState((state) => ({ games: [...state.games] })));
+// Core 3.0.0 (M2): the page frame. Pages end at the bottom of the screen and carry no grey boxes; its stylesheet is kept
+// after every page's own (look/frame.ts, look/frame.css).
+import { mountFrame } from "./look/frame";
+mountFrame();
