@@ -4,6 +4,7 @@
 // until he presses Try Remote Downloads, Try Steam's queue or Try quiet restart. Nothing here imports the store
 // statically (the store imports steamInstall.ts, which opens this).
 import { create } from "zustand";
+import { coreLog } from "./log";
 
 export type CheckLine = { key: string; ok: boolean | null; label: string; detail: string };
 export type CheckReport = { lines: CheckLine[]; remoteReady: boolean; queueReady: boolean; blocker?: string | null; blockerId?: string | null };
@@ -56,10 +57,10 @@ export async function runCheck() {
   useDownloadsCheck.setState({ checking: true });
   try {
     const report = await invokeCore<CheckReport>("steam_download_check", { id: target?.id ?? null, name: target?.name ?? null });
-    console.info("[core:downloads] check", target?.id ?? "no game", report.lines.map((line) => `${line.ok === true ? "✓" : line.ok === false ? "✗" : "·"} ${line.label}`).join(" | "));
+    coreLog("info", "[core:downloads] check", target?.id ?? "no game", report.lines.map((line) => `${line.ok === true ? "✓" : line.ok === false ? "✗" : "·"} ${line.label}`).join(" | "));
     useDownloadsCheck.setState({ report, at: Date.now() });
   } catch (error) {
-    console.warn("[core:downloads] check", error);
+    coreLog("warn", "[core:downloads] check", error);
     useDownloadsCheck.setState({ report: { lines: [{ key: "error", ok: false, label: "Downloads check", detail: "Core couldn't run the check just now" }], remoteReady: false, queueReady: false }, at: Date.now() });
   } finally {
     useDownloadsCheck.setState({ checking: false });
@@ -74,10 +75,10 @@ export async function tryRoute(route: Route, beforeTry?: (target: CheckTarget) =
   try {
     await beforeTry?.(target);
     const tried = await invokeCore<Tried>("steam_download_try", { id: target.id, name: target.name, route });
-    console.info("[core:downloads] try", route, target.id, tried.line);
+    coreLog("info", "[core:downloads] try", route, target.id, tried.line);
     useDownloadsCheck.setState({ tried: { ...tried, at: Date.now() } });
   } catch (error) {
-    console.warn("[core:downloads] try", route, error);
+    coreLog("warn", "[core:downloads] try", route, error);
     useDownloadsCheck.setState({ tried: { route, line: "Core couldn't run it just now", downloading: false, at: Date.now() } });
   } finally {
     useDownloadsCheck.setState({ trying: null });

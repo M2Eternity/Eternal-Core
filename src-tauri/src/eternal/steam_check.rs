@@ -121,7 +121,7 @@ mod run {
 
     fn persona(id: u64) -> String {
         remote::login_users_here().into_iter().find(|(known, _, _)| *known == id).map(|(_, name, _)| name)
-            .filter(|name| !name.trim().is_empty()).unwrap_or_else(|| format!("account {id}"))
+            .filter(|name| !name.trim().is_empty()).unwrap_or_else(|| "your account".into())
     }
 
     /// The whole check. `id`: the Steam game it is for (steam:<appid>), when there is one.

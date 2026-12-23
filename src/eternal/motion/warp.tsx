@@ -37,6 +37,7 @@ import { coreMarksOn, useCoreMarks, useReducedMotionSetting } from "./common";
 import { WarpField } from "./WarpField";
 import { useWarpPip } from "./warpPip"; // 2.0.0: Warp with picture in picture (T15WarpPip)
 import { WarpMusic } from "./warpMusic"; // 2.3.0: Warp with music (T22PiP)
+import { quietClose } from "../resume/quietClose"; // 2.5.0: no Warp for a suspended game closing fully
 import "./motion.css";
 
 const warpOn = () => coreMarksOn() && eternalSettings().warp;
@@ -172,7 +173,7 @@ const EARLY_WAIT_MS = 4000;
  *  closed the panel (Home showed) and only then closed the game. Call this before the panel closes: Warp's black
  *  cover comes up at once, and the close that follows plays under it. A real game only, and only with Warp on. */
 export function beginWarpClose(id: string) {
-  if (!warpOn() || !isRealGame(gameById(id))) return;
+  if (!warpOn() || !isRealGame(gameById(id)) || quietClose(id)) return;
   early.dispatchEvent(new CustomEvent(EARLY_EVENT, { detail: { id, cancel: false } }));
 }
 
@@ -207,7 +208,8 @@ export function CoreWarpClose() {
         if (now.id === id && inStore && !now.seen) setClosing({ ...now, seen: true });
         return;
       }
-      if (!warpOn() || !isRealGame(gameById(id))) return;
+      // 2.5.0: a suspended game closing fully has nothing on screen to hide: no Warp (resume/quietClose.ts).
+      if (!warpOn() || !isRealGame(gameById(id)) || quietClose(id)) return;
       setClosing({ id, started: performance.now(), stage: "cover", seen: inStore });
       // Core comes in front of the game, so whatever it shows while it quits stays behind the cover. 2.0.0: only
       // once the black cover has painted (two frames), so Home never shows first.

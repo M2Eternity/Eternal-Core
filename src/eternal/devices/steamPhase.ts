@@ -10,6 +10,9 @@
 // always says what's happening, one line per step ("Asking Steam on this PC…", "Steam has it, waiting for it to start",
 // "Waiting for Hades II to close · A closes it and starts", "Couldn't start: … · A to try again"), and a waiting step
 // that hasn't changed for 20 seconds offers A to check why. 2.3.0's catch-all "Starting download…" is gone.
+// Core 2.5.0 (2.4.0 tour: installs stuck on "installing"): "Installing" only while Steam really installs. Every byte down
+// and Steam not on it reads "Downloaded, waiting for Steam"; a suspended game in the way reads "Waiting for <game> to
+// close" with A closing it (his press) so the install finishes; a closed Steam says so.
 import { language, locale, t } from "../../i18n";
 import { isStale, rowPress, type RowPress, type StepPhase } from "../downloads/rules";
 
@@ -22,9 +25,16 @@ export type SteamPhase = {
   reason?: string;
   /** held: the game in the way, or Steam's own words. blocked: the game's name. stopped: Steam's words. */
   detail?: string;
-  /** blocked: Core's id for the game in the way, so A can close it. */
+  /** blocked (2.5.0: and held by a suspended game): Core's id for the game in the way, so A can close it. */
   game?: string;
 };
+
+/** The row's bytes, where the words depend on them (2.5.0: everything down). */
+type Bytes = { downloaded: number; total: number };
+/** 2.5.0: every byte is down (Steam hasn't installed it yet). */
+export function allDown(bytes: Bytes | undefined): boolean {
+  return !!bytes && bytes.total > 0 && bytes.downloaded >= bytes.total;
+}
 type Stored = SteamPhase & { at: number };
 
 const phases = new Map<string, Stored>();
@@ -92,6 +102,8 @@ export function steamPhaseMark(id: string): string | undefined {
     case "restarting": return t("Restarting Steam");
     case "blocked": return t("Waiting");
     case "sign_in": return t("Sign in");
+    case "downloaded": return t("Downloaded");
+    case "steam_closed": return t("Steam closed");
   }
 }
 
@@ -106,13 +118,19 @@ function holdMark(reason: SteamHold | undefined): string {
 
 /** 2.3.0: why Steam holds the download, in the row's words, or undefined when it doesn't. Read for a paused row too,
  *  so Steam's pause says why instead of "Install paused". */
-export function steamHoldLabel(id: string): string | undefined {
+export function steamHoldLabel(id: string, bytes?: Bytes): string | undefined {
   const step = phases.get(id);
+  if (step?.phase === "steam_closed") return t("Steam is closed · A starts it quietly to finish");
   if (step?.phase !== "held") return undefined;
   switch (step.reason) {
-    case "game": return step.detail
-      ? t("Waiting for {game} to close · A to retry", { game: step.detail })
-      : t("Waiting for a game to close · A to retry");
+    case "game":
+      // 2.5.0: a suspended game Core knows: A closes it, on his press, and Steam finishes.
+      if (step.game && step.detail) return allDown(bytes)
+        ? t("Waiting for {game} to close · A closes it and finishes installing", { game: step.detail })
+        : t("Waiting for {game} to close · A closes it and goes on", { game: step.detail });
+      return step.detail
+        ? t("Waiting for {game} to close · A to retry", { game: step.detail })
+        : t("Waiting for a game to close · A to retry");
     case "paused": return t("Steam paused downloads · A to retry");
     case "disk": return t("Disk full · A to retry");
     default: return step.detail
@@ -145,11 +163,13 @@ export function stoppedReason(reason: string | undefined, detail: string | undef
 
 /** Core's words for a waiting Steam row, or undefined to keep Aster's. A waiting step that hasn't changed for 20 s
  *  ends "· A to check why". */
-export function steamPhaseLabel(id: string): string | undefined {
+export function steamPhaseLabel(id: string, bytes?: Bytes): string | undefined {
   if (!id.startsWith("steam:")) return undefined;
   const step = phases.get(id);
   const check = stale(id);
   const waiting = (line: string) => check ? t("{line} · A to check why", { line }) : line;
+  // 2.5.0: Steam's record says every byte is down and Steam isn't installing it yet.
+  if (!step && allDown(bytes)) return waiting(t("Downloaded, waiting for Steam"));
   if (!step) return waiting(t("Steam has it, waiting for it to start"));
   switch (step.phase) {
     case "steam": return waiting(t("Starting Steam quietly…"));
@@ -163,12 +183,19 @@ export function steamPhaseLabel(id: string): string | undefined {
       ? t("Queued in Steam · {place} in line", { place: placeInLine(step.ahead + 1) }) : waiting(t("Steam has it, waiting for it to start"));
     case "needs_you": return t("Steam needs you · A to open Steam");
     case "no_answer": return t("Steam didn't answer · A to try again");
-    case "held": return steamHoldLabel(id);
+    case "held": return steamHoldLabel(id, bytes);
+    case "downloaded": return t("Downloaded, waiting for Steam · A asks it again");
+    case "steam_closed": return steamHoldLabel(id, bytes);
     case "restarting": return waiting(t("Restarting Steam quietly to start this download"));
     case "blocked": return t("Waiting for {game} to close · A closes it and starts", { game: step.detail || t("a game") });
     case "stopped": return t("Couldn't start: {reason} · A to try again", { reason: stoppedReason(step.reason, step.detail) });
     case "sign_in": return t("Sign in to Steam in Settings · A");
   }
+}
+
+/** 2.5.0: the A hint for "clear": a suspended game in the way of the install, or of the start. */
+export function steamClearHint(id: string): string {
+  return phases.get(id)?.phase === "held" ? "Close it and finish installing" : "Close it and start";
 }
 
 /** What A does on the row: Start now while queued, try again (held, stopped, no answer), 2.2.0: open Steam only when

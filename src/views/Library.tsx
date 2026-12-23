@@ -39,6 +39,7 @@ import { LibraryViewPanel } from "../components/LibraryViewPanel";
 import { applyLibraryView, libraryView, libraryViewChanges, libraryViewOptions, migrateLibraryViews, useLibraryViews, useSagaReleaseDates, type LibraryView, type LibraryViewOptions } from "./libraryView";
 import "./library-rows.css";
 import { useGameSeries } from "../gameSeries";
+import { useSuspendedIds } from "../eternal/home/suspended"; // Core 2.5.0
 
 /** A store whose games the library only shows in full after signing in. */
 type Account = "steam" | "xbox";
@@ -101,6 +102,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   const games = useStore((s) => s.games);
   const running = useStore((s) => s.running);
   const runningIds = useMemo(() => new Set(running.map(({ id }) => id)), [running]);
+  const suspendedIds = useSuspendedIds(); // Core 2.5.0: a game in Quick Resume says Suspended, not Playing
   const pcSquare = useStore((s) => s.settings?.aster?.gameCoverShape === "square");
   // Andrea (173, 9 Dec evening): emulated games follow the cover shape chosen for the PC games — squares
   // with squares; with vertical covers, each console's original box at the same height.
@@ -540,7 +542,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
               {(tileEdge ? tiles.slice(start, end) : []).map((x, offset) => {
                 const n = start + offset;
                 if (x.kind === "game") {
-                  const cover = <Cover key={x.game.id} game={x.game} focused={n === i} running={runningIds.has(x.game.id)} onClick={pick} onOptions={options} artEdge={tileEdge}
+                  const cover = <Cover key={x.game.id} game={x.game} focused={n === i} running={runningIds.has(x.game.id)} coreSuspended={suspendedIds.has(x.game.id)} onClick={pick} onOptions={options} artEdge={tileEdge}
                     storeCoverVisible={active}
                     shape={emulation ? (square ? "square" : "original") : undefined}
                     aspect={original ? tileAspect(aspects, x.game) : undefined} />;

@@ -24,6 +24,7 @@ import { activitySheetRows, useNoticeLeave, useSwipe } from "./controls";
 import { coreNoticeAction } from "../storefront/afterBuy";
 import { EntryContent, filterOf, headingOf, headingText, markNoticesSeen, noticesSeenUntil, rowLabel, steamRowAction, updateNotice, useActivityModel, type Entry, type Filter } from "./model";
 import { closeActivitiesPage } from "./open";
+import { steamClearHint } from "../devices/steamPhase";
 import { ClockHeader } from "./ClockHeader";
 import "../shell/core-activities.css";
 import "./activities-page.css";
@@ -105,7 +106,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
   else if (steamPress === "retry") hints.push(["a", "Retry"]);
   else if (steamPress === "open") hints.push(["a", "Open Steam"]); // 2.2.0
   else if (steamPress === "sign_in") hints.push(["a", "Sign in"]); // 2.3.0
-  else if (steamPress === "clear") hints.push(["a", "Close it and start"]); // 2.4.0
+  else if (steamPress === "clear") hints.push(["a", steamClearHint(selected?.kind === "activity" ? selected.row.gameId ?? "" : "")]); // 2.4.0; 2.5.0: or finish installing
   else if (steamPress === "check") hints.push(["a", "Check why"]); // 2.4.0
   else if (selected?.kind === "notice" && coreNoticeAction(selected.notice)) hints.push(["a", coreNoticeAction(selected.notice)!]);
   else if (selected?.kind === "activity" || (selected?.kind === "update" && gameById(selected.game.id))

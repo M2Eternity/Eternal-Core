@@ -395,9 +395,10 @@ pub(super) fn say(app: &tauri::AppHandle, id: &str, phase: &'static str, ahead: 
 }
 
 /// Core 2.3.0: the row says why Steam holds the download ("Waiting for Elden Ring to close", "Disk full"), A to retry.
-fn say_held(app: &tauri::AppHandle, id: &str, hold: &super::steam_remote::Hold) {
+/// Core 2.5.0: with Core's id for the game in the way (a suspended game), so A offers "Close <game> and finish installing".
+fn say_held(app: &tauri::AppHandle, id: &str, hold: &super::steam_remote::Hold, game: Option<String>) {
     use tauri::Emitter;
-    let _ = app.emit("core-steam-install", Step { id: id.to_owned(), phase: "held", ahead: None, detail: hold.detail(), reason: Some(hold.reason()), game: None });
+    let _ = app.emit("core-steam-install", Step { id: id.to_owned(), phase: "held", ahead: None, detail: hold.detail(), reason: Some(hold.reason()), game });
 }
 
 /// Core 2.4.0: the quiet restart waits on a game; the row offers "Close <game> and start the download".
@@ -559,7 +560,11 @@ pub(super) fn describe_record(appid: u32) -> String {
     let fields = remote::record_fields(&text);
     let get = |key: &str| fields.iter().find(|(name, _)| name == key).map(|(_, value)| value.as_str()).unwrap_or("?");
     let gave_up = remote::steam_gave_up(&text).map(|result| format!(", Steam gave up with result {result}")).unwrap_or_default();
-    format!("record StateFlags {}, {} of {} bytes{gave_up}", get("stateflags"), get("bytesdownloaded"), get("bytestodownload"))
+    // Core 2.5.0: the record's own words for the log (cause list, line 2): its bits, staged bytes, result and schedule.
+    let bits = get("stateflags").parse::<u32>().map(remote::describe_flags).unwrap_or_default();
+    format!("record StateFlags {} ({bits}), {} of {} bytes, staged {} of {}, UpdateResult {}, ScheduledAutoUpdate {}, AutoUpdateBehavior {}, TargetBuildID {}; installed per its files {}{gave_up}",
+        get("stateflags"), get("bytesdownloaded"), get("bytestodownload"), get("bytesstaged"), get("bytestostage"), get("updateresult"),
+        get("scheduledautoupdate"), get("autoupdatebehavior"), get("targetbuildid"), if remote::record_says_installed(&text) { "yes" } else { "no" })
 }
 
 /// Core 2.3.0: why Steam's own Downloads page holds the game (queue_expression's or resume_expression's answer).
@@ -586,7 +591,8 @@ async fn install_with(app: &tauri::AppHandle, id: &str, name: &str, steps: bool)
     crate::log::info(&format!("{LOG} {id}: begin ({}; Steam {}; Let Core run Steam updates {})", describe_record(appid),
         if super::steam_tools::steam_running() { "running" } else { "closed" }, if control { "on" } else { "off" }));
     if remote::record_of(record(appid)) == remote::Record::Installed {
-        crate::log::info(&format!("{LOG} {id}: already installed; nothing to download"));
+        // Core 2.5.0: also how a row left over from a finished download clears at Core's start (followInstalls).
+        crate::log::info(&format!("{LOG} {id}: Steam says it's installed (from its files); nothing to download"));
         let _ = crate::steam_install::start(app, id, false);
         return Outcome::of("started");
     }
@@ -616,7 +622,7 @@ async fn install_with(app: &tauri::AppHandle, id: &str, name: &str, steps: bool)
                 remote::note_started(appid, remote::Started { route: "client", instance: None, fresh: true, stub: None });
                 if steps && ahead.is_some() { say(app, id, "queued", ahead, None); }
                 let outcome = hand_over(app, id, appid, steps).await;
-                if let Some(hold) = hold { if steps { say_held(app, id, &hold); } return Outcome::of("held"); }
+                if let Some(hold) = hold { if steps { say_held(app, id, &hold, None); } return Outcome::of("held"); }
                 return outcome;
             }
             Ok(Client::NeedsYou(needs)) => {
@@ -810,12 +816,38 @@ pub(super) async fn last_resort(app: &tauri::AppHandle, id: &str, appid: u32, na
 }
 
 /// Core 2.3.0: the remote route's watcher speaks to the row: why Steam holds it, its place in line, or Steam's progress.
+/// Core 2.5.0: also "downloaded" (every byte down, Steam asked to finish installing), "steam_closed", Steam being started
+/// quietly ("steam"), and "installed" (the row's words go; its progress says done).
 #[cfg(windows)]
 pub(super) fn watch_remote(app: tauri::AppHandle, id: String, appid: u32, instance: u64) {
-    remote::watch(app, id, appid, instance, |app, id, hold, ahead| match hold {
-        Some(hold) => say_held(app, id, &hold),
-        None => say(app, id, if ahead.is_some() { "queued" } else { "running" }, ahead, None),
+    use remote::Said;
+    remote::watch(app, id, appid, instance, |app, id, said| match said {
+        Said::Held(hold, game) => say_held(app, id, &hold, game),
+        Said::Queued(ahead) => say(app, id, "queued", Some(ahead), None),
+        Said::Running => say(app, id, "running", None, None),
+        Said::Downloaded => say(app, id, "downloaded", None, None),
+        Said::SteamClosed => say(app, id, "steam_closed", None, None),
+        Said::StartingSteam => say(app, id, "steam", None, None),
+        Said::Installed => say(app, id, "installed", None, None),
     });
+}
+
+/// Core 2.5.0 (Among Us, 2.4.0 log: every byte down, outside Steam's queue for 29 minutes): Steam's own resume in its
+/// app for a download that sits idle after Core asked through Remote Downloads (resume_expression: back in Steam's queue,
+/// to the front, resumed). Only with "Let Core run Steam updates" on (Steam's UI connection); never a window. Answers
+/// what Steam's Downloads list said, for the log.
+#[cfg(windows)]
+pub(super) async fn nudge_in_client(app: &tauri::AppHandle, id: &str, appid: u32) -> String {
+    if !super::steam_tools::state().remote_control { return "not available (Let Core run Steam updates is off)".into(); }
+    let unpause = remote::games_in_the_way(app).is_none();
+    let Some(answer) = ask(&resume_expression(appid, unpause), std::time::Duration::from_secs(20)).await else {
+        return "Steam's app didn't answer".into();
+    };
+    let hold = client_hold(app, appid, &answer);
+    let fact = |key: &str| answer[key].to_string();
+    let _ = id;
+    format!("{:?} (was {}; listed {}, active {}, paused {}, page paused {}, error {}, result {})", remote::resumed(Some(&answer), hold),
+        answer["before"].as_str().unwrap_or("?"), fact("listed"), fact("active"), fact("paused"), fact("overviewPaused"), fact("error"), fact("result"))
 }
 
 /// Core 2.3.0 (his sign-off): Cancel pauses and removes only a download Core started for a game that wasn't installed
@@ -961,7 +993,7 @@ fn speak_place(app: &tauri::AppHandle, id: &str, appid: u32, place: &serde_json:
         place["active"], place["paused"], place["overviewPaused"], place["error"], place["result"], place["ahead"],
         hold.as_ref().map(|hold| format!("; held: {}", hold.reason())).unwrap_or_default()));
     match &hold {
-        Some(hold) => say_held(app, id, hold),
+        Some(hold) => say_held(app, id, hold, None),
         None => say(app, id, if ahead.is_some() { "queued" } else { "running" }, ahead, None),
     }
     *said = Some(now);

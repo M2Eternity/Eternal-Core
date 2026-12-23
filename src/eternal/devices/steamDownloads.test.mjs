@@ -72,11 +72,11 @@ test("Cancel removes the row with what Steam really did", () => {
 });
 
 test("Steam's own pause says why, not only \"Install paused\"", () => {
-  assert.match(util, /case "paused":\n\s+return steamHoldLabel\(p\.id\) \?\?/);
+  assert.match(util, /case "paused":\n\s+return steamHoldLabel\(p\.id, p\) \?\?/);
 });
 
 test("the row keeps Rust's reason and words for a hold, and the game in the way of a restart", () => {
-  assert.match(install, /case "held":[\s\S]{0,200}setSteamPhase\(id, \{ phase, reason: payload\.reason \?\? "error", detail: payload\.detail \}\)/);
+  assert.match(install, /case "held":[\s\S]{0,300}setSteamPhase\(id, \{ phase, reason: payload\.reason \?\? "error", detail: payload\.detail, game: payload\.game \}\)/);
   assert.match(install, /case "blocked":[\s\S]{0,200}setSteamPhase\(id, \{ phase, detail: payload\.detail, game: payload\.game \}\)/);
   // Closing it is his press, closing fully, quietly; Steam never comes forward for it.
   assert.match(install, /closeGame\(blocker\.game!, \{ fully: true, quiet: true \}\)/);
@@ -90,4 +90,39 @@ test("the Downloads check only reads until a Try, and only Steam's own figures c
   assert.match(check, /tried\.downloading \? t\(DOWNLOADING_LINE\) : tried\.line/);
   // A Try waits for his press: none runs on open.
   assert.ok(!/useEffect\([^)]*tryRoute/.test(check));
+});
+
+// Core 2.5.0 (2.4.0 tour: installs stuck on "installing"; Aragami showed Play in Steam while Core said installing).
+test("2.5.0: installing is said only while Steam installs; downloaded, held by a suspended game and Steam closed say so", () => {
+  for (const line of ["Downloaded, waiting for Steam", "Downloaded, waiting for Steam · A asks it again",
+    "Waiting for {game} to close · A closes it and finishes installing", "Steam is closed · A starts it quietly to finish"]) {
+    assert.ok(phase.includes(line), line);
+  }
+  // The row's bytes reach the words: every byte down with no step of Core's reads Downloaded, not "Steam has it".
+  assert.match(util, /steamPhaseLabel\(p\.id, p\)/);
+  assert.match(phase, /if \(!step && allDown\(bytes\)\) return waiting\(t\("Downloaded, waiting for Steam"\)\)/);
+  // Rust's new steps reach the row; "installed" clears Core's words.
+  assert.match(install, /case "downloaded": case "steam_closed":/);
+  assert.match(install, /case "installed":\n[^\n]*\n\s+setSteamPhase\(id, null\)/);
+  // Nothing about installs calls them fixed.
+  for (const text of [phase, install]) assert.ok(!/\bfixed\b/i.test(text.replace(/\/\/.*$/gm, "")), "no \"fixed\" in what the row says");
+});
+
+test("2.5.0: A on a game in the way of the install closes it (his press); downloaded and Steam closed ask again", () => {
+  const now = 1_000_000;
+  assert.equal(rowPress({ phase: "held", at: now, game: "steam:2161700" }, now), "clear");
+  assert.equal(rowPress({ phase: "held", at: now }, now), "retry", "a hold with no game Core knows still retries");
+  assert.equal(rowPress({ phase: "downloaded", at: now }, now + 60_000), "retry");
+  assert.equal(rowPress({ phase: "steam_closed", at: now }, now + 60_000), "retry");
+  assert.ok(install.includes("Closing {game}. {name} finishes installing once it's gone."));
+});
+
+test("2.5.0: download steps reach aster.log, not the browser's console", () => {
+  const afterBuy = read("../storefront/afterBuy.ts");
+  for (const [name, text] of [["steamInstall.ts", install], ["check.ts", checkState], ["afterBuy.ts", afterBuy]]) {
+    assert.ok(!/console\.(info|warn|log)\(/.test(text), `${name} logs through coreLog`);
+    assert.ok(text.includes("coreLog("), name);
+  }
+  const log = read("../downloads/log.ts");
+  assert.match(log, /api\.log\(level, line\)/);
 });

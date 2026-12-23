@@ -351,3 +351,16 @@ How to keep this list:
   (`nextContinuationData`, and `continuationItemRenderer.continuationEndpoint.continuationCommand.token` in an
   `appendContinuationItemsAction`), asking again with the token in the address when the body form answers nothing.
 - **Where:** Core's src-tauri/src/eternal/ytm_page.js `libraryPage` and music_library.rs; Aster's scraper is unchanged.
+
+## 31. A finished Steam download can read "Installing" for ever
+- **What:** `Manifest::transfer_phase` (src-tauri/src/library/steam.rs) calls a record with the "update started" bit
+  (1024) and every byte down "installing", with no staging or committing bit needed. Steam leaves such records behind:
+  idle outside its queue after a game in the way closes (StateFlags 1026, all bytes down), or with the game playable
+  (bit 4 set, no "update required" bit) and the 1024 bit still on. The follower (`steam_install.rs` `follow`) reads the
+  phase before the installed state and has no end while a phase is there, so the row says "Installing" for ever, also
+  after a restart (`installs_under_way` lists the record again).
+- **Fix (Core 2.5.0):** in that guess, a record that says fully installed (bit 4, no bit 2) has no phase, and every byte
+  down without Steam's own staging (2097152) or committing (4194304) bit is "pending" (waiting for Steam), not
+  "installing". With Steam's Remote Downloads figures, installed and not changing means finished whatever the byte
+  counts say (Steam keeps bytes_to_download at the total after it ends).
+- **Where:** src-tauri/src/library/steam.rs `transfer_phase`; Core's own watcher in src-tauri/src/eternal/steam_remote.rs.

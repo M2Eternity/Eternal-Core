@@ -1,0 +1,12 @@
+/* Core 2.5.0 (resume/quietClose.ts): a suspended game closing fully. Its card dims and slides out of the list in 280 ms,
+   then the game is let go and the list closes up. Reduced motion: it only dims. */
+.core-is-leaving {
+  opacity: .35;
+  transform: translateX(-1.5rem);
+  filter: saturate(.4);
+  transition: opacity 280ms ease-out, transform 280ms ease-in, filter 280ms ease-out;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .core-is-leaving { transform: none; transition: none; }
+}

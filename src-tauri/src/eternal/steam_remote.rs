@@ -623,19 +623,126 @@ pub(crate) fn steam_is_downloading(app: Option<&ClientApp>, queue_active: Option
         || matches!((bytes_before, bytes_now), (Some(before), Some(now)) if now > before)
 }
 
+/// Core 2.5.0 (Aragami, 22 Dec: Steam showed Play, Core kept "installing"): Steam is done with the game when it says
+/// installed and isn't changing it, whatever its byte figures say. Steam keeps bytes_to_download at the total after a
+/// download ends (Among Us in the 2.4.0 log: 693574192 of 693574192), so 2.4.0's "and nothing left to download" never
+/// came true and the watcher never ended.
+pub(crate) fn finished(app: &ClientApp) -> bool { app.installed && !app.changing }
+
+/// Core 2.5.0: Steam's own record on disk says fully installed (StateFlags bit 4) with no update required (bit 2 clear).
+pub(crate) fn flags_installed(flags: u32) -> bool { flags & 4 != 0 && flags & 2 == 0 }
+
+/// Core 2.5.0: the record's StateFlags as Steam's names, for the log ("installed, update started").
+pub(crate) fn describe_flags(flags: u32) -> String {
+    const NAMES: [(u32, &str); 16] = [(1, "uninstalled"), (2, "update required"), (4, "installed"), (8, "encrypted"), (16, "locked"),
+        (32, "files missing"), (64, "app running"), (128, "files corrupt"), (256, "update running"), (512, "update paused"),
+        (1024, "update started"), (2048, "uninstalling"), (131_072, "validating"), (262_144, "adding files"),
+        (1_048_576, "downloading"), (2_097_152, "staging")];
+    let mut words: Vec<&str> = NAMES.iter().filter(|(bit, _)| flags & bit != 0).map(|(_, name)| *name).collect();
+    if flags & 524_288 != 0 { words.push("preallocating"); }
+    if flags & 4_194_304 != 0 { words.push("committing"); }
+    if flags & 8_388_608 != 0 { words.push("update stopping"); }
+    if words.is_empty() { "none".into() } else { words.join(", ") }
+}
+
+/// Core 2.5.0: the record's text says fully installed (flags_installed). False when it has no readable StateFlags.
+pub(crate) fn record_says_installed(text: &str) -> bool {
+    field(&record_fields(text), "StateFlags").and_then(|flags| flags.parse::<u32>().ok()).is_some_and(flags_installed)
+}
+
+/// Core 2.5.0: every byte is down.
+pub(crate) fn all_down(app: &ClientApp) -> bool { app.to_download > 0 && app.downloaded >= app.to_download }
+
+/// Core 2.5.0 (Among Us, 2.4.0 log: "downloading 0, paused false, queue -1, 693574192 of 693574192" for 29 minutes):
+/// everything is down, Steam isn't installing it, nothing moves, it isn't paused and nothing holds it. Steam has left it
+/// outside its queue, and only a nudge gets it going.
+pub(crate) fn idle_downloaded(app: &ClientApp, held: bool) -> bool {
+    !app.installed && !app.changing && !app.moving() && !app.paused && !held && all_down(app)
+}
+
+/// Core 2.5.0: what to do about a download that sits idle (idle_downloaded). `Ask`: Steam's SetClientAppUpdateState
+/// (resume), and with `in_client` also Steam's own resume in its app (steam_install.rs resume_expression).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Nudge { Wait, Ask { in_client: bool } }
+
+/// Core 2.5.0: when to ask. The first ask after 30 s idle, then once a minute; the in-client resume on the second ask
+/// (nothing moved within a minute of the first) and again every tenth ask. Any movement starts over.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Nudger { idle_since: Option<u64>, last_ask: Option<u64>, pub asks: u32 }
+
+pub(crate) const NUDGE_FIRST_SECS: u64 = 30;
+pub(crate) const NUDGE_EVERY_SECS: u64 = 60;
+
+impl Nudger {
+    /// `now`: seconds on a steady clock. `idle`: idle_downloaded now.
+    pub fn step(&mut self, now: u64, idle: bool) -> Nudge {
+        if !idle { *self = Self::default(); return Nudge::Wait; }
+        let since = *self.idle_since.get_or_insert(now);
+        if now.saturating_sub(since) < NUDGE_FIRST_SECS { return Nudge::Wait; }
+        if self.last_ask.is_some_and(|at| now.saturating_sub(at) < NUDGE_EVERY_SECS) { return Nudge::Wait; }
+        self.last_ask = Some(now);
+        self.asks += 1;
+        Nudge::Ask { in_client: self.asks % 10 == 2 }
+    }
+    /// Asked at least once and still idle.
+    pub fn asked(&self) -> bool { self.asks > 0 }
+}
+
+/// Core 2.5.0: Steam's own result number in a call's detail ("GetClientAppList: HTTP 200, Steam result 21").
+pub(crate) fn steam_result(detail: &str) -> Option<u32> {
+    let (_, after) = detail.split_once("Steam result ")?;
+    after.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+}
+
+/// EResult 21: NotLoggedOn. This PC's Steam has no signed-in session for the call (closed, signed out, or restarted
+/// with a new session).
+pub(crate) const NOT_LOGGED_ON: u32 = 21;
+
+/// Core 2.5.0: Steam's figures in one line for the log (his log decides whether installs work): what it downloads,
+/// its pause and place, installed and changing, staged and downloaded bytes.
+pub(crate) fn describe_app(app: &ClientApp) -> String {
+    format!("downloading {}, paused {}, queue {}, installed={} changing={}, staged {} of {}, {} of {} bytes, rate {} B/s, update {}%",
+        app.downloading, app.paused, app.queue_position, app.installed, app.changing, app.staged, app.to_stage,
+        app.downloaded, app.to_download, app.rate, app.percent)
+}
+
+/// Core 2.5.0: what the row says while the remote watcher follows a download (steam_install.rs watch_remote).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Said {
+    /// Steam holds it, and Core's id for the game in the way when Core knows it (so A can close it on his press).
+    Held(Hold, Option<String>),
+    /// In Steam's line behind others.
+    Queued(u32),
+    /// Steam is on it: its progress shows.
+    Running,
+    /// Every byte is down; Steam hasn't installed it yet.
+    Downloaded,
+    /// Steam is closed (or has no session): the install finishes once it's open.
+    SteamClosed,
+    /// Core is starting Steam quietly to finish it.
+    StartingSteam,
+    /// Steam says it's installed.
+    Installed,
+}
+
 /// What the row shows from Steam's remote figures, in Aster's follower's words (steam_install.rs live_transfer): the
 /// phase, percent, bytes done and total. A held download reads "pending", so the row says why.
+/// Core 2.5.0: None once Steam says installed and not changing, whatever the bytes (finished). "installing" only while
+/// Steam is changing it with bytes to stage; a download with every byte down that Steam isn't installing reads
+/// "pending" with its full bar, so the row says what it waits for. A held one keeps its bytes.
 pub(crate) fn live_of(app: &ClientApp, held: bool) -> Option<(&'static str, f32, u64, u64)> {
-    if app.installed && !app.changing && app.to_download == 0 { return None; }
+    if finished(app) { return None; }
     let percent = |done: u64, total: u64| if total > 0 { (100.0 * done.min(total) as f64 / total as f64) as f32 } else { app.percent.clamp(0, 100) as f32 };
-    if held { return Some(("pending", 0.0, 0, 0)); }
+    let bytes = (percent(app.downloaded, app.to_download), app.downloaded.min(app.to_download), app.to_download);
+    if held { return Some(("pending", bytes.0, bytes.1, bytes.2)); }
     if app.paused { return Some(("paused", app.percent.clamp(0, 100) as f32, 0, 0)); }
-    let downloaded_all = app.to_download > 0 && app.downloaded >= app.to_download;
+    let downloaded_all = all_down(app);
     if app.moving() || app.changing {
-        if app.to_download > 0 && !downloaded_all { return Some(("downloading", percent(app.downloaded, app.to_download), app.downloaded.min(app.to_download), app.to_download)); }
-        if app.to_stage > 0 { return Some(("installing", percent(app.staged, app.to_stage), app.staged.min(app.to_stage), app.to_stage)); }
-        if app.moving() { return Some(("downloading", percent(0, 0), 0, 0)); }
+        if app.to_download > 0 && !downloaded_all { return Some(("downloading", bytes.0, bytes.1, bytes.2)); }
+        if app.to_stage > 0 && app.staged < app.to_stage { return Some(("installing", percent(app.staged, app.to_stage), app.staged.min(app.to_stage), app.to_stage)); }
+        if app.moving() && !downloaded_all { return Some(("downloading", percent(0, 0), 0, 0)); }
     }
+    if downloaded_all { return Some(("pending", 100.0, app.to_download, app.to_download)); }
     app.in_queue().then_some(("pending", 0.0, 0, 0))
 }
 
@@ -721,6 +828,48 @@ static LIVE: std::sync::Mutex<Vec<(u32, Live)>> = std::sync::Mutex::new(Vec::new
 
 pub(crate) fn note_started(appid: u32, started: Started) {
     if let Ok(mut list) = STARTED.lock() { list.retain(|(id, _)| *id != appid); list.push((appid, started)); }
+    if let Ok(mut done) = DONE.lock() { done.retain(|id| *id != appid); }
+}
+
+/// Core 2.5.0: games Steam said are installed while Core followed them (from its remote figures or its files). Aster's
+/// follower ends on it (steam_install.rs `follow`), so the row and Activities clear. A new start clears the mark.
+static DONE: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+
+pub(crate) fn mark_done(appid: u32) {
+    if let Ok(mut done) = DONE.lock() { if !done.contains(&appid) { done.push(appid); } }
+}
+pub(crate) fn done(appid: u32) -> bool { DONE.lock().is_ok_and(|done| done.contains(&appid)) }
+
+/// Core 2.5.0 (his log: the Steam account number in the "web sign-in" lines): the account a pass names, for the log.
+/// Never the number: "your account" when it names one, which is the only account Core sends passes for.
+pub(crate) fn pass_account_word(account: Option<u64>) -> &'static str {
+    if account.is_some() { "your account" } else { "an account it doesn't name" }
+}
+
+/// Core 2.5.0 (his log: his Steam account number in the "web sign-in" lines): a last net under every log line
+/// (log.rs `write`). A Steam account number (SteamID64: 17 digits from 7656119) on its own reads "your account".
+pub(crate) fn hide_steam_ids(text: &str) -> std::borrow::Cow<'_, str> {
+    let bytes = text.as_bytes();
+    let is_id = |at: usize| -> bool {
+        at + 17 <= bytes.len() && bytes[at..at + 17].iter().all(u8::is_ascii_digit) && bytes[at..].starts_with(b"7656119")
+            && (at == 0 || !bytes[at - 1].is_ascii_digit()) && bytes.get(at + 17).is_none_or(|next| !next.is_ascii_digit())
+    };
+    if !(0..bytes.len()).any(is_id) { return std::borrow::Cow::Borrowed(text); }
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if is_id(at) { out.push_str("your account"); at += 17; continue; }
+        let next = text[at..].chars().next().map(char::len_utf8).unwrap_or(1);
+        out.push_str(&text[at..at + next]);
+        at += next;
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+/// Core 2.5.0: what the passes line says, without the passes' dates (they change every minute): the line is logged only
+/// when this changes ("Steam didn't answer" every minute while Steam was closed, his log).
+pub(crate) fn passes_key(notes: &[PassNote]) -> String {
+    notes.iter().map(|note| format!("{}:{:?}:{}", note.source.key(), note.outcome, note.detail)).collect::<Vec<_>>().join("|")
 }
 pub(crate) fn started(appid: u32) -> Option<Started> {
     STARTED.lock().ok()?.iter().find(|(id, _)| *id == appid).map(|(_, started)| started.clone())
@@ -828,7 +977,7 @@ mod real {
     fn log_read(read: &PassRead, source: PassSource) {
         let line = match read {
             PassRead::Got(pass) => format!("{} gave a pass for {}: {}; {}", source.word(),
-                pass.account.map(|id| id.to_string()).unwrap_or_else(|| "an account it doesn't name".into()), describe_token(Some(&pass.token), now()), token_shape(&pass.token)),
+                pass_account_word(pass.account), describe_token(Some(&pass.token), now()), token_shape(&pass.token)),
             PassRead::Missing(why) => format!("{}: no pass ({why})", source.word()),
             PassRead::SignedOut => format!("{}: signed out", source.word()),
         };
@@ -930,7 +1079,11 @@ mod real {
                 }
             }
             let quiet = notes.len() == 1 && notes[0].source == PassSource::Kept && notes[0].outcome == PassOutcome::Accepted;
-            if !quiet { crate::log::info(&format!("{LOG} passes: {}", notes.iter().map(PassNote::line).collect::<Vec<_>>().join("; "))); }
+            // Core 2.5.0: logged once, then only when it changes (not every minute while Steam is closed).
+            static LAST: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+            let key = if quiet { String::new() } else { passes_key(&notes) };
+            let changed = LAST.lock().map(|mut last| { let changed = last.as_deref() != Some(key.as_str()); *last = Some(key.clone()); changed }).unwrap_or(true);
+            if !quiet && changed { crate::log::info(&format!("{LOG} passes: {}", notes.iter().map(PassNote::line).collect::<Vec<_>>().join("; "))); }
             reply
         }
     }
@@ -1047,8 +1200,9 @@ mod real {
                 crate::log::info(&format!("{LOG} {id}: remote route: {}", Fallback::NoAccount.word()));
                 Err(Fallback::NoAccount)
             }
-            Who::Other { desktop, web } => {
-                crate::log::info(&format!("{LOG} {id}: remote route: Steam on this PC is signed in to {desktop}, Core's Steam sign-in to {web}"));
+            Who::Other { .. } => {
+                // Core 2.5.0: never the account numbers in the log.
+                crate::log::info(&format!("{LOG} {id}: remote route: Steam on this PC is signed in to another account than Core's Steam sign-in"));
                 Err(Fallback::OtherAccount)
             }
         }
@@ -1096,6 +1250,9 @@ mod real {
         }
         let at_install = record_text(appid);
         let fresh = !crate::library::steam::manifest_path(appid).as_deref().and_then(crate::library::steam::read_manifest).is_some_and(|m| m.installed());
+        // Core 2.5.0: a leftover record (an earlier download, a restart of Core): Steam is asked to carry on with it too,
+        // not only when it is paused (Among Us, 2.4.0: every byte down, left outside Steam's queue).
+        let leftover = record_of(crate::library::steam::manifest_path(appid).as_deref().and_then(crate::library::steam::read_manifest)) == Record::Leftover;
         // Noted before asking: a Cancel that lands while the request is on its way still reaches Steam.
         note_started(appid, Started { route: "remote", instance: Some(instance), fresh, stub: None });
         let reply = remote.install(instance, appid).await;
@@ -1117,10 +1274,11 @@ mod real {
             match after_install(start.elapsed().as_secs(), has_it) {
                 Wait::Follow => {
                     crate::log::info(&format!("{LOG} {id}: Steam lists it after {} s", start.elapsed().as_secs()));
-                    // A press on a paused download (A to retry): Steam resumes it.
-                    if mine.as_ref().is_some_and(|app| app.paused) {
+                    // A press on a paused download (A to retry): Steam resumes it. Core 2.5.0: a leftover too.
+                    if mine.as_ref().is_some_and(|app| app.paused) || leftover {
                         let resumed = remote.set_update_state(instance, appid, true).await;
-                        crate::log::info(&format!("{LOG} {id}: it was paused; resume asked: {}", resumed.detail));
+                        crate::log::info(&format!("{LOG} {id}: {}; asked Steam to resume it (SetClientAppUpdateState): {}",
+                            if leftover { "a leftover from an earlier download" } else { "it was paused" }, resumed.detail));
                     }
                     return Asked::Taken(instance);
                 }
@@ -1146,11 +1304,54 @@ mod real {
         Ok((list.apps.iter().find(|item| item.appid == appid).cloned(), list))
     }
 
+    /// Core 2.5.0: Steam's record for the game says it's installed (record_says_installed).
+    pub(crate) fn files_say_installed(appid: u32) -> bool { record_text(appid).as_deref().is_some_and(record_says_installed) }
+
+    /// Core 2.5.0: Steam is done with the game: the follower ends, and the row and Activities clear. When Aster's
+    /// follower has the row it ends on the mark (steam_install.rs `follow`) and says "done" itself; otherwise Core does.
+    fn finish_installed(app: &AppHandle, id: &str, appid: u32, from: &str, total: u64) {
+        crate::log::info(&format!("{LOG} {id}: Steam says it's installed (from {from})"));
+        mark_done(appid);
+        if let Ok(mut list) = STARTED.lock() { list.retain(|(known, _)| *known != appid); }
+        set_live(appid, None);
+        if !crate::steam_install::following(appid) {
+            crate::install::publish(app, crate::install::Progress { id: id.to_owned(), state: "done".into(), percent: 100.0, downloaded: total, total, error: None });
+        }
+    }
+
+    /// Core 2.5.0: Steam is closed and nothing is running or suspended: started quietly (-silent; steam_silent.rs keeps
+    /// its windows out of sight), at most once every five minutes. Whether it was started now.
+    fn start_steam_quietly(id: &str, last: &mut Option<Instant>, app: &AppHandle) -> bool {
+        if last.is_some_and(|at| at.elapsed() < Duration::from_secs(300)) { return false; }
+        if let Some((_, game)) = game_blocking_restart(app) {
+            if last.is_none() { crate::log::info(&format!("{LOG} {id}: Steam is closed; it starts once {game} is closed")); }
+            *last = Some(Instant::now());
+            return false;
+        }
+        *last = Some(Instant::now());
+        crate::log::info(&format!("{LOG} {id}: Steam is closed and no game is running or suspended; starting it quietly to finish the install"));
+        ensure_steam()
+    }
+
+    /// The row's words, said only when they change.
+    fn speak(say: &impl Fn(&AppHandle, &str, Said), app: &AppHandle, id: &str, now: Said, row: &mut Option<Said>) {
+        if row.as_ref() != Some(&now) { say(app, id, now.clone()); *row = Some(now); }
+    }
+
     /// Follows a remote download: Steam's figures every few seconds for the row (`live`), and why it waits when it
     /// does (`held` steps). Ends when the game is installed, Steam no longer has it, or Cancel forgot it.
     /// Core 2.4.0 (plan item 6: progress as soon as Steam has the game): until Steam writes the game's record (when
     /// Aster's follower starts), the row's progress comes from here.
-    pub(crate) fn watch(app: AppHandle, id: String, appid: u32, instance: u64, say: impl Fn(&AppHandle, &str, Option<Hold>, Option<u32>) + Send + 'static) {
+    /// Core 2.5.0 (Aragami: Steam showed Play, Core kept "installing"; Among Us: downloaded, never installed):
+    /// - finished when Steam says installed and not changing, whatever the bytes, or when its record on disk says fully
+    ///   installed (read every minute, also while Steam doesn't answer); the row clears.
+    /// - a download with every byte down that Steam leaves idle (nothing in the way) is nudged: Steam is asked to resume
+    ///   it after 30 s and once a minute, and its own in-client resume follows when a minute changed nothing. Each ask,
+    ///   Steam's reply and the state a minute later are logged.
+    /// - a game in the way names itself on the row (A closes it on his press); Steam closed says so, and Steam starts
+    ///   quietly once nothing is running or suspended; Steam's "not logged on" (result 21) looks the session up again.
+    /// - the state line carries installed= and changing=, logged on every change and every 5 minutes while it stays.
+    pub(crate) fn watch(app: AppHandle, id: String, appid: u32, instance: u64, say: impl Fn(&AppHandle, &str, Said) + Send + 'static) {
         // One watcher per game (a second press, or A to retry, finds it already watched).
         static WATCHERS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
         {
@@ -1164,31 +1365,92 @@ mod real {
             let _leave = Leave(appid);
             let account = match who(&app) { Who::Use(account) => account, _ => return };
             let remote = Remote { transport: Web { app: app.clone(), account } };
-            let end = Instant::now() + Duration::from_secs(12 * 60 * 60);
-            let (mut said, mut missing, mut failures, mut every, mut told) = (None::<String>, 0u32, 0u32, 3u64, false);
+            let mut instance = instance;
+            let clock = Instant::now();
+            let end = clock + Duration::from_secs(12 * 60 * 60);
+            let (mut said, mut missing, mut failures, mut every) = (None::<String>, 0u32, 0u32, 3u64);
+            let mut told = false;
+            let mut logged_at = Instant::now();
+            let mut row: Option<Said> = None;
+            let mut nudger = Nudger::default();
+            let mut check_after: Option<(Instant, String)> = None;
+            let mut files_checked: Option<Instant> = None;
+            let mut lookup_at: Option<Instant> = None;
+            let mut started_steam: Option<Instant> = None;
+            let mut no_session = false;
+            let mut total = 0u64;
             while Instant::now() < end && watching(appid) && !cancelled(appid) {
                 tokio::time::sleep(Duration::from_secs(every)).await;
+                if !watching(appid) || cancelled(appid) { break; }
+                // Steam's own record, once a minute, whatever its remote figures say (and while Steam doesn't answer).
+                if files_checked.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
+                    files_checked = Some(Instant::now());
+                    if files_say_installed(appid) {
+                        finish_installed(&app, &id, appid, "its files", total);
+                        speak(&say, &app, &id, Said::Installed, &mut row);
+                        break;
+                    }
+                }
                 let list = match remote.app_list(instance, appid).await {
-                    Ok(list) => { failures = 0; list }
+                    Ok(list) => {
+                        if failures > 0 { crate::log::info(&format!("{LOG} {id}: Steam answers again after {failures} failed read{}", if failures == 1 { "" } else { "s" })); }
+                        failures = 0;
+                        no_session = false;
+                        list
+                    }
                     Err(detail) => {
                         failures += 1;
                         if failures == 1 { crate::log::info(&format!("{LOG} {id}: progress unavailable: {detail}")); }
                         // Steam keeps refusing: ask only now and then; Aster's follower reads the record meanwhile.
                         every = if failures >= 3 { 60 } else { 5 };
                         set_live(appid, None);
+                        let running = super::super::steam_tools::steam_running();
+                        if steam_result(&detail) == Some(NOT_LOGGED_ON) && lookup_at.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
+                            lookup_at = Some(Instant::now());
+                            // This PC's Steam may have restarted with a new session: looked up again.
+                            let (status, sessions, _) = remote.sessions().await;
+                            let found = sessions.as_deref().and_then(|sessions| match_pc(sessions, &machine()).0);
+                            if !no_session || found.is_some_and(|found| found != instance) {
+                                crate::log::info(&format!("{LOG} {id}: this PC's Steam has no session (result 21, NotLoggedOn); steam.exe running {}; looking the session up again -> {}",
+                                    if running { "yes" } else { "no" },
+                                    match found { Some(found) if found != instance => "found a new one", Some(_) => "the same one", None if status == Status::Ok => "none", None => "Steam's list didn't come" }));
+                            }
+                            no_session = true;
+                            if let Some(found) = found.filter(|found| *found != instance) {
+                                instance = found;
+                                if let Ok(mut list) = STARTED.lock() {
+                                    if let Some((_, started)) = list.iter_mut().find(|(known, _)| *known == appid) { started.instance = Some(found); }
+                                }
+                                every = 3;
+                                continue;
+                            }
+                        }
+                        if !running {
+                            speak(&say, &app, &id, Said::SteamClosed, &mut row);
+                            if start_steam_quietly(&id, &mut started_steam, &app) {
+                                speak(&say, &app, &id, Said::StartingSteam, &mut row);
+                                every = 10;
+                            }
+                        }
                         continue;
                     }
                 };
                 every = list.refetch.unwrap_or(3).clamp(2, 30);
                 let Some(mine) = list.apps.iter().find(|app| app.appid == appid).cloned() else {
                     missing += 1;
-                    if missing >= 10 { crate::log::info(&format!("{LOG} {id}: Steam no longer lists it; following the record only")); break; }
+                    if missing >= 10 {
+                        if files_say_installed(appid) { finish_installed(&app, &id, appid, "its files", total); speak(&say, &app, &id, Said::Installed, &mut row); }
+                        else { crate::log::info(&format!("{LOG} {id}: Steam no longer lists it; following the record only")); }
+                        break;
+                    }
                     continue;
                 };
                 missing = 0;
-                if mine.installed && !mine.changing && mine.to_download == 0 {
-                    crate::log::info(&format!("{LOG} {id}: Steam says it's installed"));
-                    if let Ok(mut list) = STARTED.lock() { list.retain(|(known, _)| *known != appid); }
+                if mine.to_download > 0 { total = mine.to_download; }
+                if finished(&mine) {
+                    crate::log::info(&format!("{LOG} {id}: Steam says {}", describe_app(&mine)));
+                    finish_installed(&app, &id, appid, "remote", total);
+                    speak(&say, &app, &id, Said::Installed, &mut row);
                     break;
                 }
                 let suspended = suspended_steam();
@@ -1206,12 +1468,45 @@ mod real {
                     crate::install::publish(&app, crate::install::Progress { id: id.clone(), state: phase.into(), percent, downloaded, total, error: None });
                 }
                 let ahead = (hold.is_none() && !mine.moving() && mine.queue_position > 0).then_some(mine.queue_position as u32);
-                let now = format!("{:?}/{:?}", hold, ahead);
-                if said.as_deref() != Some(now.as_str()) {
-                    crate::log::info(&format!("{LOG} {id}: Steam says downloading {}, paused {}, queue {}, {} of {} bytes{}", mine.downloading, mine.paused,
-                        mine.queue_position, mine.downloaded, mine.to_download, hold.as_ref().map(|hold| format!("; held: {}", hold.reason())).unwrap_or_default()));
-                    say(&app, &id, hold, ahead);
+                let idle = idle_downloaded(&mine, hold.is_some());
+                // The state line: on every change of what matters, and every 5 minutes while nothing changes.
+                let now = format!("{hold:?}/{ahead:?}/{}/{}/{}/{}/{}/{}", mine.installed, mine.changing, mine.paused, mine.moving(), all_down(&mine), mine.queue_position);
+                let changed = said.as_deref() != Some(now.as_str());
+                if changed || logged_at.elapsed() >= Duration::from_secs(300) {
+                    crate::log::info(&format!("{LOG} {id}: {}Steam says {}{}; {}", if changed { "" } else { "still: " }, describe_app(&mine),
+                        hold.as_ref().map(|hold| format!("; held: {}", hold.reason())).unwrap_or_default(), super::super::steam_install::describe_record(appid)));
+                    if changed && !list.running.is_empty() {
+                        crate::log::info(&format!("{LOG} {id}: Steam counts as running: [{}]", list.running.iter().map(|(game, _)| game.to_string()).collect::<Vec<_>>().join(", ")));
+                    }
+                    logged_at = Instant::now();
                     said = Some(now);
+                }
+                // What the row says.
+                let next = match &hold {
+                    Some(hold @ Hold::Game(_)) => Said::Held(hold.clone(), game_blocking_restart(&app).and_then(|(game, _)| game)),
+                    Some(hold) => Said::Held(hold.clone(), None),
+                    None if idle => Said::Downloaded,
+                    None => match ahead { Some(ahead) => Said::Queued(ahead), None => Said::Running },
+                };
+                speak(&say, &app, &id, next, &mut row);
+                // A minute after an ask: the state, then.
+                if let Some((at, asked)) = check_after.as_ref() {
+                    if at.elapsed() >= Duration::from_secs(60) || !idle {
+                        crate::log::info(&format!("{LOG} {id}: {} s after {asked}: Steam says {}", at.elapsed().as_secs(), describe_app(&mine)));
+                        check_after = None;
+                    }
+                }
+                // Nudge an idle download: Steam is asked to finish installing.
+                if let Nudge::Ask { in_client } = nudger.step(clock.elapsed().as_secs(), idle) {
+                    let reply = remote.set_update_state(instance, appid, true).await;
+                    crate::log::info(&format!("{LOG} {id}: asked Steam to finish installing (SetClientAppUpdateState, ask {}): {}", nudger.asks, reply.detail));
+                    let mut asked = "asking".to_owned();
+                    if in_client {
+                        let answer = super::super::steam_install::nudge_in_client(&app, &id, appid).await;
+                        crate::log::info(&format!("{LOG} {id}: in-client resume: {answer}"));
+                        asked = "asking (and the in-client resume)".into();
+                    }
+                    check_after = Some((Instant::now(), asked));
                 }
             }
             if cancelled(appid) { crate::log::info(&format!("{LOG} {id}: the remote follower stopped (cancelled)")); }
@@ -1630,7 +1925,8 @@ mod tests {
     fn the_row_reads_steams_remote_figures() {
         let app = ClientApp { appid: 1, downloading: 1, rate: 10, downloaded: 25, to_download: 100, queue_position: 0, ..Default::default() };
         assert_eq!(live_of(&app, false), Some(("downloading", 25.0, 25, 100)));
-        assert_eq!(live_of(&app, true), Some(("pending", 0.0, 0, 0)));
+        // Core 2.5.0: a held download keeps its bytes on the row.
+        assert_eq!(live_of(&app, true), Some(("pending", 25.0, 25, 100)));
         let applying = ClientApp { downloaded: 100, staged: 50, to_stage: 200, ..app.clone() };
         assert_eq!(live_of(&applying, false), Some(("installing", 25.0, 50, 200)));
         assert_eq!(live_of(&ClientApp { paused: true, percent: 40, downloading: 0, rate: 0, ..app.clone() }, false), Some(("paused", 40.0, 0, 0)));
@@ -1694,5 +1990,89 @@ mod tests {
         assert_eq!(detail, "GetAllClientLogonInfo: HTTP 401");
         let list = futures::executor::block_on(remote.app_list(77, 570)).unwrap();
         assert_eq!(list.apps[0].downloading, 1);
+    }
+
+    /// Core 2.5.0, Aragami (22 Dec) and Among Us 945360 (2.4.0 log): Steam keeps bytes_to_download at the total after
+    /// the download ends. Installed and not changing is finished, whatever the bytes.
+    #[test]
+    fn installed_and_not_changing_is_finished_whatever_the_bytes() {
+        let among_us = ClientApp { appid: 945_360, installed: true, changing: false, downloaded: 693_574_192, to_download: 693_574_192,
+            queue_position: -1, ..Default::default() };
+        assert!(finished(&among_us));
+        assert_eq!(live_of(&among_us, false), None);
+        // 2.4.0's test never came true for this shape: that was the missed finish.
+        assert!(!(among_us.installed && !among_us.changing && among_us.to_download == 0));
+        // Still changing (Steam applying it), or not installed: not finished.
+        assert!(!finished(&ClientApp { changing: true, ..among_us.clone() }));
+        assert!(!finished(&ClientApp { installed: false, ..among_us.clone() }));
+        // The record on disk: fully installed with no update required.
+        let record = |flags: u32| format!("\"AppState\"\n{{\n\t\"appid\"\t\t\"945360\"\n\t\"StateFlags\"\t\t\"{flags}\"\n}}\n");
+        assert!(record_says_installed(&record(4)));
+        assert!(record_says_installed(&record(4 | 1024)));
+        assert!(!record_says_installed(&record(1026)));
+        assert!(!record_says_installed(&record(1030)));
+        assert!(!record_says_installed("not a record"));
+        assert_eq!(describe_flags(1030), "update required, installed, update started");
+    }
+
+    /// Core 2.5.0, Among Us (2.4.0 log, 762 to 1022): every byte down, not paused, nothing in the way, outside Steam's
+    /// queue for 29 minutes. Core asks Steam to finish after 30 s, then once a minute; the in-client resume on the second.
+    #[test]
+    fn an_idle_finished_download_is_nudged() {
+        let idle = ClientApp { appid: 945_360, downloaded: 693_574_192, to_download: 693_574_192, queue_position: -1, ..Default::default() };
+        assert!(idle_downloaded(&idle, false));
+        assert!(!idle_downloaded(&idle, true), "a game in the way waits");
+        assert!(!idle_downloaded(&ClientApp { paused: true, ..idle.clone() }, false));
+        assert!(!idle_downloaded(&ClientApp { changing: true, ..idle.clone() }, false));
+        assert!(!idle_downloaded(&ClientApp { rate: 5, ..idle.clone() }, false));
+        assert!(!idle_downloaded(&ClientApp { downloaded: 10, ..idle.clone() }, false));
+        assert!(!idle_downloaded(&ClientApp { installed: true, ..idle.clone() }, false));
+        // The row keeps its full bar and reads "pending" (Downloaded, waiting for Steam), never "installing".
+        assert_eq!(live_of(&idle, false), Some(("pending", 100.0, 693_574_192, 693_574_192)));
+
+        let mut nudger = Nudger::default();
+        assert_eq!(nudger.step(0, true), Nudge::Wait);
+        assert_eq!(nudger.step(29, true), Nudge::Wait);
+        assert_eq!(nudger.step(30, true), Nudge::Ask { in_client: false });
+        assert_eq!(nudger.step(60, true), Nudge::Wait);
+        assert_eq!(nudger.step(90, true), Nudge::Ask { in_client: true });
+        assert_eq!(nudger.step(150, true), Nudge::Ask { in_client: false });
+        assert!(nudger.asked());
+        // Anything moving starts over.
+        assert_eq!(nudger.step(160, false), Nudge::Wait);
+        assert!(!nudger.asked());
+        assert_eq!(nudger.step(170, true), Nudge::Wait);
+        assert_eq!(nudger.step(200, true), Nudge::Ask { in_client: false });
+    }
+
+    #[test]
+    fn steams_not_logged_on_is_read_from_the_detail() {
+        assert_eq!(steam_result("GetClientAppList: HTTP 200, Steam result 21"), Some(NOT_LOGGED_ON));
+        assert_eq!(steam_result("GetClientAppList: HTTP 200, Steam result 2"), Some(2));
+        assert_eq!(steam_result("GetClientAppList: HTTP 500"), None);
+    }
+
+    /// Core 2.5.0 (his log): the account number in "the sign-in cookie gave a pass for <id>". Never in a log line.
+    #[test]
+    fn no_steam_account_number_reaches_the_log() {
+        assert_eq!(pass_account_word(Some(76_561_198_000_000_001)), "your account");
+        assert_eq!(pass_account_word(None), "an account it doesn't name");
+        let line = "[core:downloads] web sign-in: the sign-in cookie gave a pass for 76561198000000001: expires in 21 h";
+        assert_eq!(hide_steam_ids(line), "[core:downloads] web sign-in: the sign-in cookie gave a pass for your account: expires in 21 h");
+        assert_eq!(hide_steam_ids("/profiles/76561198000000001/games/ é"), "/profiles/your account/games/ é");
+        // Other numbers stay: app ids, byte counts, a longer number that merely contains the digits.
+        for kept in ["steam:945360", "693574192 of 693574192", "x 1765611980000000012 y", "765611980000"] {
+            assert_eq!(hide_steam_ids(kept), kept);
+        }
+        assert!(matches!(hide_steam_ids("nothing here"), std::borrow::Cow::Borrowed(_)));
+    }
+
+    /// Core 2.5.0 ("Steam didn't answer" every minute while Steam was closed): the passes line's key leaves the dates
+    /// out, so it is logged once and then only when something else changes.
+    #[test]
+    fn the_passes_line_repeats_only_on_change() {
+        let note = |date: &str, outcome| PassNote { source: PassSource::Kept, outcome, date: date.into(), detail: "HTTP 200, Steam result 21".into() };
+        assert_eq!(passes_key(&[note("expires in 22 h 34 min", PassOutcome::Unanswered)]), passes_key(&[note("expires in 22 h 29 min", PassOutcome::Unanswered)]));
+        assert_ne!(passes_key(&[note("x", PassOutcome::Unanswered)]), passes_key(&[note("x", PassOutcome::Accepted)]));
     }
 }

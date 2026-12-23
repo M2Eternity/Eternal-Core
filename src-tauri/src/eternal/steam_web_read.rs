@@ -40,6 +40,10 @@ impl Page {
             Self::StoreToken => "/pointssummary/ajaxgetasyncconfig".into(),
         }
     }
+    /// Core 2.5.0: the path for the log: never the account number.
+    fn log_path(self) -> String {
+        match self { Self::GamesToken(_) => "/profiles/(your account)/games/".into(), other => other.path() }
+    }
     /// The query the page is opened with (never logged).
     fn query(self) -> &'static str {
         match self { Self::GamesToken(_) => "?tab=all&l=english", _ => "" }
@@ -188,7 +192,8 @@ pub(crate) async fn read_page(app: &tauri::AppHandle, page: Page, cookie: bool) 
     }
     let _ = window.close();
     // The page's address without its query (the games page's carries nothing secret, but no query is ever logged).
-    if let Err(why) = result { crate::log::info(&format!("{} {}{}: {why}", super::steam_remote::LOG, page.origin(), page.path())); }
+    // Core 2.5.0: the games page's address carries his account number: logged as "your account".
+    if let Err(why) = result { crate::log::info(&format!("{} {}{}: {why}", super::steam_remote::LOG, page.origin(), page.log_path())); }
     result.map(|body| PageRead { body, cookie: jar })
 }
 
