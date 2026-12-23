@@ -102,6 +102,7 @@ tauri_build::try_build(
                 "control_gyro_calibrate", "control_gyro_state", "control_flick_test", "control_hud_state", "control_hud_jarvis",
                 "control_steam_layouts", "control_steam_layout_use", "control_profile_places", "control_profile_export", "control_profile_files", "control_profile_import",
                 "steam_size_before",
+                "ytm_playlists", "ytm_add_to_playlist", "ytm_credits", "music_lyrics_timed",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

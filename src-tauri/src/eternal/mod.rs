@@ -140,6 +140,7 @@ pub mod steam_size; // Core 3.1.0 (L1): a Steam game's size before it downloads 
 pub mod steam_uninstall; // Core 3.1.0 (L2): Steam uninstalls in the background after Core's own confirm; its dialog only as fallback
 pub mod site_window; // Core 3.1.0 (T2): a shop's Edge window followed as a window; Core forward the moment it closes
 pub mod epic_steps; // Core 3.1.0 (A7): Epic sign-in steps (its own page for a step he must do), [core:epic] lines
+pub mod lyrics; // Core 3.1.0 (U3): line-timed lyrics from LRCLIB, kept on disk
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1230,6 +1231,7 @@ pub fn init() -> TauriPlugin<Wry> {
             control::layouts::control_steam_layouts, control::layouts::control_steam_layout_use, control::layouts::control_profile_places,
             control::layouts::control_profile_export, control::layouts::control_profile_files, control::layouts::control_profile_import,
             steam_size::steam_size_before])
+            ytm_page::ytm_playlists, ytm_page::ytm_add_to_playlist, ytm_page::ytm_credits, lyrics::music_lyrics_timed])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
