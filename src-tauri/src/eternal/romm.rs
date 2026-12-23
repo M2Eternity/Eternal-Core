@@ -63,7 +63,10 @@ pub fn server(address: &str) -> Result<String, String> {
     Ok(address.to_string())
 }
 
-fn authorization() -> Result<String, String> {
+/// Core 3.1.0 (item 15): the client token from pairing by code (romm_pair.rs, kept in Credential Manager) when there is one,
+/// else the username and password, as before.
+pub(crate) fn authorization() -> Result<String, String> {
+    if let Some(token) = super::vault::get_held(super::romm_pair::TOKEN) { return Ok(format!("Bearer {token}")); }
     let user = super::vault::get("romm-username").ok_or(NO_LOGIN)?;
     let password = super::vault::get("romm-password").ok_or(NO_LOGIN)?;
     Ok(format!("Basic {}", STANDARD.encode(format!("{user}:{password}"))))

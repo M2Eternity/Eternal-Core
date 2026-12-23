@@ -17,7 +17,7 @@ const FAILED: &str = "The emulator installation did not finish successfully";
 const INVALID: &str = "The emulator package could not be verified";
 const DOWNLOAD_INTERRUPTED: &str = "The emulator download was interrupted";
 const MAX_EXTRACTED: u64 = 512 * 1024 * 1024;
-static INSTALL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(crate) static INSTALL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(()); // Core 3.1.0: emu_keep.rs's go back takes it too
 
 pub(crate) struct DownloadSource {
     pub(crate) url: &'static str,
@@ -787,7 +787,7 @@ fn linked_entry(metadata: &fs::Metadata) -> bool {
 }
 
 /// Puts `fresh` in place of `target`, carrying the player's data over. The old version is deleted. Renaming the old folder fails while the emulator (or a game in it) runs, and then nothing changes.
-fn replace_installed(root: &Path, target: &Path, fresh: &Path) -> Result<(), String> {
+pub(crate) fn replace_installed(root: &Path, target: &Path, fresh: &Path) -> Result<(), String> {
     let name = target.file_name().and_then(|name| name.to_str()).ok_or(FAILED)?;
     let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
     let backup_name = format!(".previous-intact-{name}-{nonce}");
@@ -808,7 +808,7 @@ fn replace_installed(root: &Path, target: &Path, fresh: &Path) -> Result<(), Str
         }
         return Err(FAILED.to_owned());
     }
-    recycle(&previous, name);
+    crate::eternal::emu_keep::keep_previous(root, name, &previous); // Core 3.1.0 (item 11): kept to go back to, not deleted
     Ok(())
 }
 
@@ -977,8 +977,9 @@ pub(crate) fn update_in_background(app: AppHandle) {
                 Err(error) => { crate::log::info(&format!("emulator {id}: no update check this time ({error})")); continue; }
             };
             if installed_package(&target) == Some(package.source.key()) { continue; }
+            if !crate::eternal::emu_keep::may_update(&app, id, &target, &version) { continue; } // Core 3.1.0 (item 11)
             match update(&app, &root, &target, package).await {
-                Ok(()) => crate::log::info(&format!("emulator {id}: updated to {version}")),
+                Ok(()) => { crate::eternal::emu_keep::updated(&target, &version); crate::log::info(&format!("emulator {id}: updated to {version}")) }
                 Err(error) if error == BUSY => crate::log::info(&format!("emulator {id}: update waits for the next start, the emulator is open")),
                 Err(error) => crate::log::warn(&format!("emulator {id}: update failed ({error})")),
             }

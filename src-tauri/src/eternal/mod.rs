@@ -133,6 +133,10 @@ pub mod emu_launch; // Core 3.0.0: the small emulation fixes (real Wii Remote an
 pub mod pad_pictures; // Core 3.0.0: his own controller pictures, from the one packed file he picks (never in the download)
 pub mod pad_check; // Core 3.0.0: Check a controller's saved results (into the tour report) and its rumble
 pub mod wiimote_ext; // Core 3.0.0: the Nunchuk in Core's menus, "is a Nunchuk in" for the emulation side, the remote's buzz
+pub mod saves; // Core 3.1.0 (emulation item 1): saves that follow you, through RomM 5.5's save library
+pub mod romm_pair; // Core 3.1.0 (item 15): pair with RomM by code; the token stays in Credential Manager
+pub mod emu_keep; // Core 3.1.0 (item 11): the last emulator version kept, one press back, updates that wait for shared saves
+pub mod ps2_card; // Core 3.1.0 (item 18): PCSX2's folder memory card, copied from his card (the card file kept untouched)
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -314,7 +318,9 @@ async fn secret_set(name: String, value: String) -> Result<(), String> {
 /// Which of Core's secrets are set.
 #[tauri::command]
 async fn secret_status() -> Vec<String> {
-    vault::NAMES.iter().filter(|name| vault::get(name).is_some()).map(|name| name.to_string()).collect()
+    vault::NAMES.iter().filter(|name| vault::get(name).is_some()).map(|name| name.to_string())
+        // Core 3.1.0: whether a RomM pairing token is kept (its value never leaves Rust).
+        .chain(vault::get_held(romm_pair::TOKEN).map(|_| romm_pair::TOKEN.to_string())).collect()
 }
 
 #[tauri::command]
@@ -1220,7 +1226,11 @@ pub fn init() -> TauriPlugin<Wry> {
             control::gyro::control_gyro_calibrate, control::gyro::control_gyro_state, control::gyro::control_flick_test,
             control::hud::control_hud_state, control::hud::control_hud_jarvis,
             control::layouts::control_steam_layouts, control::layouts::control_steam_layout_use, control::layouts::control_profile_places,
-            control::layouts::control_profile_export, control::layouts::control_profile_files, control::layouts::control_profile_import])
+            control::layouts::control_profile_export, control::layouts::control_profile_files, control::layouts::control_profile_import,
+            saves::saves_status, saves::saves_turn_on, saves::saves_before_play, saves::saves_after_play, saves::saves_before_resume, saves::saves_choose,
+            romm_pair::romm_pair_state, romm_pair::romm_pair, romm_pair::romm_forget_password, romm_pair::romm_unpair,
+            emu_keep::emu_versions, emu_keep::emu_go_back, emu_keep::emu_allow_update,
+            ps2_card::ps2_card_state, ps2_card::ps2_card_switch, ps2_card::ps2_card_back])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
