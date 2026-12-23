@@ -161,6 +161,31 @@ jobs:
           cmp SDL3.dll ../../src-tauri/resources/SDL3.dll || { echo "::error::src-tauri/resources/SDL3.dll is not SDL $version's release DLL"; exit 1; }
           echo "SDL3.dll is libsdl-org's SDL $version release build"
 
+      # Core 2.5.0: Core's own ears. The engine's libraries in src-tauri/resources/voice (linked through .cargo/config.toml and
+      # shipped in the installer's voice\ folder) must be byte for byte the ones in sherpa-onnx's own release archive,
+      # pinned in external-binaries.json ("sherpa-onnx"). The model itself is not bundled (his PC downloads it on his press).
+      - name: Verify the listening engine's libraries against sherpa-onnx's release
+        shell: bash
+        run: |
+          set -euo pipefail
+          pin() { python -c "import json,sys; print(json.load(open('src-tauri/external-binaries.json'))['sherpa-onnx'][sys.argv[1]])" "$1"; }
+          url=$(pin url); sha=$(pin sha256); size=$(pin size); entry=$(pin entry); version=$(pin version)
+          mkdir -p .cache/sherpa && cd .cache/sherpa
+          curl -fsSL --retry 3 -o sherpa.tar.bz2 "$url"
+          [ "$(stat -c %s sherpa.tar.bz2)" = "$size" ] || { echo "::error::sherpa-onnx $version archive size differs from the pin"; exit 1; }
+          [ "$(sha256sum sherpa.tar.bz2 | cut -d' ' -f1)" = "$sha" ] || { echo "::error::sherpa-onnx $version archive SHA-256 differs from the pin"; exit 1; }
+          tar xjf sherpa.tar.bz2
+          python - "$entry" <<'PY'
+          import hashlib, json, pathlib, sys
+          pin = json.load(open('../../src-tauri/external-binaries.json'))['sherpa-onnx']
+          for name, sha in pin['payloads'].items():
+              shipped = pathlib.Path('../..', pin['payload_dir'], name).read_bytes()
+              released = pathlib.Path(sys.argv[1], name).read_bytes()
+              assert hashlib.sha256(released).hexdigest() == sha, f"{name} in the release differs from the pin"
+              assert shipped == released, f"{pin['payload_dir']}/{name} is not sherpa-onnx's release file"
+          print("The listening engine's libraries are sherpa-onnx " + pin['version'] + "'s release files")
+          PY
+
       - name: Leave the patched Cemu out
         # tauri.conf.json bundles ../../work/package-resources/CemuReady-2.6: upstream's patched Cemu,
         # built on its maintainer's PC and not published. Without it Aster uses stock Cemu
@@ -193,6 +218,24 @@ jobs:
 
       - name: Build the app and its MSI
         run: npx tauri build --bundles msi
+
+      # Core 2.5.0: Core must start even without the listening engine's DLL (it lives in voice\, not beside the exe), so
+      # sherpa-onnx-c-api.dll may only be a delay-load import of the app (build_support.rs), never a load-time one.
+      - name: Check the listening engine is delay-loaded
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          if (!$dumpbin) { throw 'dumpbin.exe was not found' }
+          foreach ($exe in Get-ChildItem src-tauri/target/release/*.exe) {
+            $text = (& $dumpbin /nologo /imports $exe.FullName | Out-String).ToLower()
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin could not read $($exe.Name)" }
+            $at = $text.IndexOf('delay load imports')
+            $normal = if ($at -ge 0) { $text.Substring(0, $at) } else { $text }
+            if ($normal.Contains('sherpa-onnx-c-api.dll')) { throw "$($exe.Name) loads sherpa-onnx-c-api.dll at start: Core would not start without it" }
+            $state = if ($at -ge 0 -and $text.Substring($at).Contains('sherpa-onnx-c-api.dll')) { 'delay-loaded' } else { 'not imported' }
+            Write-Host "$($exe.Name): sherpa-onnx-c-api.dll $state"
+          }
 
       - name: Brand the installer as Core
         run: python scripts/eternal/brand_setup.py .

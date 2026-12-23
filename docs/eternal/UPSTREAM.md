@@ -1054,3 +1054,13 @@ Added in 2.5.0 (shortcut corrections and Select for Jarvis, build/2.5-controls2)
   `shortcuts::create_combination` (each PlayStation pad's Create and other buttons) right after `capture::pad`;
   `shortcuts::mic_button` (a real DualSense's MISC1) and `shortcuts::mic_lights` sent through `SDL_SendGamepadEffect`.
 - `src-tauri/src/eternal/capture.rs` is Core's own: `skip_press` (a press another button joined takes no picture or clip).
+
+Added in 2.5.0 (voice, build/2.5-voice-ears), each marked `Core 2.5.0`:
+
+- `src/components/AsterCredits.tsx`: one line in "Bundled software" (sherpa-onnx, ONNX Runtime, the downloaded Parakeet
+  model with its CC BY 4.0 note).
+- `src-tauri/tauri.conf.json`: six resource lines (the listening engine's three DLLs to `voice\`, their two licences and
+  the model's notice).
+- `src-tauri/Cargo.toml`: `sherpa-onnx` (shared), `bzip2`, `tar` in the Windows dependencies.
+- `.cargo/config.toml` (new, Core's own): `SHERPA_ONNX_LIB_DIR` for the sherpa-onnx build.
+- `src/translations.test.mjs`: three proper names for the credits line (ONNX Runtime, Parakeet, sherpa-onnx).

@@ -570,3 +570,36 @@ One Orbit tab, Store (`view: "store"`), replaces Steam, Xbox Store and Game Pass
   Core's silent download; `steam://install/<id>` from the page is caught and starts the same download. A DLC turns its
   switch on. Xbox buys in Core's window (Xbox profile), Edge if that fails. Free games say Get. Logs: `[core] buy: …`.
 - **DLC button** opens Core's DLC page: bundles first, owned marked, A opens Buy for that DLC.
+
+## Voice: Core's own ears, the TV quieting, never stuck (2.5.0, build/2.5-voice-ears)
+
+- **Engine** (`src-tauri/src/eternal/voice.rs`): one request per press (`Turn`), created before anything can fail, so
+  `voice_stop` (held on the turn) is never lost; `voice_cancel` throws the words away. Core's own ears when
+  `voice_model::usable()`, else Windows' service as in 2.4.0. Commands: `voice_start {source?}` (returns once the mic is
+  really open, or Err with the plain reason), `voice_stop`, `voice_cancel`, `voice_model_state`, `voice_model_download`,
+  `voice_model_cancel`, `voice_check`, `voice_duck {on}`. Event `core-voice` to the main page: `preparing {mic}`,
+  `ready {mic, engine}`, `level {level}` (~15/s), `words {text}`, `phrase {text}`, `done {reason, detail, engine}`; every
+  payload also carries `turn` (the page ignores events of an earlier request). Reasons: silence, no_mic, mic_blocked, muted,
+  network, engine, cancelled. `voice::check()` is the voice check (numbers and reasons only) for the tour report.
+- **Mic** (`voice_capture.rs`): WASAPI shared mode on the console default capture device, 16 kHz mono converted by Windows
+  (or Core's box-filter converter), a pre-roll from the moment it opens, ~300 ms kept after release, 30 s cap, level meter,
+  gain normalise. Pure parts tested.
+- **Model and runtime** (`voice_model.rs`): the pinned download to `%LOCALAPPDATA%\Core\voice\parakeet-v3.tar.bz2.part`
+  (resumed), SHA-256 and size checked, four files unpacked into `parakeet-v3\` (marker `core-model.json` last). The DLLs
+  (`src-tauri/resources/voice`, installed to `voice\`) are delay-loaded (`build_support.rs`: `/DELAYLOAD:sherpa-onnx-c-api.dll`)
+  and loaded by full path on first use, ONNX Runtime first; the build links them through `.cargo/config.toml`
+  (`SHERPA_ONNX_LIB_DIR`). The model loads at the press, 2 threads, below-normal priority, and is dropped after 5 quiet
+  minutes. Any failure marks the engine broken for the run: Windows' service takes over.
+- **Ducking** (`duck.rs`): `duck(reason)` / `unduck(reason)` ("listening" from voice.rs, "speaking" from the panel through
+  `voice_duck`). Every other app's session level (never master volume or mute; Core and its web views left alone) to 20% of
+  its own with a 150 ms fade, restored exactly unless changed meanwhile. Marker `%LOCALAPPDATA%\Core\voice\duck.json`
+  restores after a crash (`voice::init` at setup). Core's own music is held by the page while listening (search/voice.ts
+  uses `claimGameThemePreview`).
+- **Page** (`src/eternal/search/voice.ts`, pure steps in `voiceState.ts`, tested): `useVoice` adds `phase`, `level`, `mic`,
+  `engine`, `reason`, `detail`; `startListening(done, source?)`, `stopListening()`, `cancelListening()`, plus
+  `voiceModelState()`, `downloadVoiceModel()` (only from his press), `cancelVoiceModel()`, `duckForSpeaking(on)`.
+- **Privacy**: no log line, file or report holds his words or audio (`outcome_line` and its test; voiceState.test.mjs checks
+  every log call in voice.rs). Logs: `[core:voice] listening (y, core engine)`, `the mic is open in N ms`,
+  `heard 1.8 s, recognised in 0.34 s (core)`, `ducked N sessions` / `restored N`, the model download's steps.
+- Licences: docs/eternal/LICENSES-VOICE.md.
+

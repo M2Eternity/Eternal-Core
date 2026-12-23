@@ -6,6 +6,12 @@ tauri_build::try_build(
         // they stop at once on Windows with STATUS_ENTRYPOINT_NOT_FOUND (comctl32 v6 imports). For the CI test build
         // only (CORE_TEST_MANIFEST set), the same manifest is embedded by the linker in every target instead.
         .windows_attributes({
+            // Core 2.5.0: Core's own ears (eternal/voice_model.rs). The listening engine's DLL is delay-loaded, so Core
+            // and its test executables start without it; Core loads it by full path from its install folder on first use.
+            if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+                println!("cargo:rustc-link-arg=/DELAYLOAD:sherpa-onnx-c-api.dll");
+                println!("cargo:rustc-link-arg=delayimp.lib");
+            }
             println!("cargo:rerun-if-env-changed=CORE_TEST_MANIFEST");
             if std::env::var_os("CORE_TEST_MANIFEST").is_some() {
                 let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/eternal/test-common-controls.manifest");
@@ -82,6 +88,7 @@ tauri_build::try_build(
                 "ytm_watch_stream",
                 "buy_on_xbox", "store_owned_now", "store_window_close", "store_rotation_list",
                 "shortcuts_front_game",
+                "voice_cancel", "voice_model_state", "voice_model_download", "voice_model_cancel", "voice_check", "voice_duck",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
