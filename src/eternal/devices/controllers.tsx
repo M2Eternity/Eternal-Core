@@ -30,6 +30,8 @@ import { eternalSettings, setEternal, useEternal, type EternalSettings } from ".
 import { setSteamIgnoresWiimote, setSteamRemoteControl, refreshSteamTools, useSteamTools } from "./steam";
 import { useWiimote, type WiimoteRemote } from "./wiimote";
 import { identify } from "../pads/identify.ts"; // Core 2.4.0: the one list of which controller is which
+import { PadIcon } from "../pads/PadIcon"; // Core 3.1.0: his small controller icons
+import { useCoreMarks } from "../shell/marks";
 import { useEmulationSettings } from "../emulation/emulators";
 import { useReadiness } from "../emulation/readiness";
 import { useSources } from "../emulation/sources";
@@ -271,6 +273,14 @@ function wiimoteRows(prefs: Required<EternalSettings>): DeviceRow[] {
   ];
 }
 
+/** Core 3.1.0 (his small controller icons, signed off 23 Dec): a row's mark is that pad's own small drawing; Aster mode
+ *  keeps Aster's Home-button glyph (components/DevicesPanel.tsx). */
+function PadMark({ controller, nunchuk }: { controller: ConnectedController; nunchuk?: boolean }) {
+  const core = useCoreMarks();
+  if (!core) return <ControllerMark controller={controller} />;
+  return <span className="devices-mark"><PadIcon kind={identify(controller.vendorId, controller.productId, controller.name).kind} nunchuk={nunchuk} /></span>;
+}
+
 function controllerRows(setFlow: (flow: string) => void): DeviceRow[] {
   const prefs = eternalSettings();
   const list = useControllers.getState().list ?? [];
@@ -282,14 +292,15 @@ function controllerRows(setFlow: (flow: string) => void): DeviceRow[] {
     const battery = batteryOf(controller, batteries, list.length);
     rows.push({ kind: "button", id: `core-pad-${controller.id}`, label: nameOf(controller),
       detail: [kind === "steam2026" && controller.connection === "wireless" ? t("On the puck") : connectionLabel(controller), battery].filter(Boolean).join(" · "),
-      description: t(TREATMENT[kind]), leading: <ControllerMark controller={controller} />,
+      description: t(TREATMENT[kind]), leading: <PadMark controller={controller} />,
       run: () => { useControllers.setState({ open: controller.id }); setFlow("core:devices:controller"); } });
   }
   // Core 2.4.0: one row per remote that's on (the bar's empty slots never show); with Dolphin running, one row says so.
   const remotes = useWiimote.getState().remotes;
-  const mark = <ControllerMark controller={{ id: "wiimote", name: "Nintendo Wii Remote", vendorId: 0x057e, productId: 0x0306, kind: "gamepad", connection: "wireless", bluetoothId: null }} />;
+  const remoteCard: ConnectedController = { id: "wiimote", name: "Nintendo Wii Remote", vendorId: 0x057e, productId: 0x0306, kind: "gamepad", connection: "wireless", bluetoothId: null };
+  const mark = <PadMark controller={remoteCard} />;
   for (const remote of remotes) rows.push({ kind: "button", id: `core-pad-wiimote-${remote.slot}`, label: t("Wii Remote"),
-    detail: remoteDetail(remote), description: t(TREATMENT.wiimote), leading: mark,
+    detail: remoteDetail(remote), description: t(TREATMENT.wiimote), leading: <PadMark controller={remoteCard} nunchuk={remote.nunchuk} />,
     run: () => { useControllers.setState({ open: "wiimote" }); setFlow("core:devices:controller"); } });
   if (!remotes.length && wiimote === "dolphin") rows.push({ kind: "button", id: "core-pad-wiimote", label: t("Wii Remote"),
     detail: t(WIIMOTE_STATUS.dolphin), description: t(TREATMENT.wiimote), leading: mark,

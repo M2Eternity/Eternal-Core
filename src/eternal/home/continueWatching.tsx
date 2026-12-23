@@ -10,7 +10,7 @@
 import { api } from "../../api";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
-import { readCinemaAccount, readCinemaHistory } from "../../cinemaState";
+import { readCinemaAccount, readCinemaHistory, readCinemaLibrary } from "../../cinemaState";
 import { useHints } from "../../components/Hints";
 import { Img } from "../../components/Img";
 import { t } from "../../i18n";
@@ -21,10 +21,11 @@ import { useReducedMotionSetting } from "../shell/marks";
 import { useMeanings } from "../controls/useMeanings";
 import { OptionsSheet, SHEET_ICONS } from "../ui/OptionsSheet";
 import { setEternal, useEternal } from "../settings";
-import { continueList, leftText, progressOf, stageLift, type ContinueEntry, type WatchAccount, type WatchHistory } from "./continueRules";
+import { artLine, artSourceOf, continueArt, continueList, knownMetas, leftText, progressOf, stageLift, type ArtSource, type ContinueEntry, type WatchAccount,
+  type WatchHistory, type WatchMeta } from "./continueRules";
 import "./continue.css";
 
-const useRow = create<{ open: boolean; index: number; list: ContinueEntry[] }>(() => ({ open: false, index: 0, list: [] }));
+const useRow = create<{ open: boolean; index: number; list: ContinueEntry[]; known: Readonly<Record<string, WatchMeta>> }>(() => ({ open: false, index: 0, list: [], known: {} }));
 
 /** Home's shelf (or the Holiday picks row), Down at its edge: opens Continue watching when there's anything in it. */
 export function coreContinueDown(): boolean {
@@ -33,9 +34,41 @@ export function coreContinueDown(): boolean {
   return true;
 }
 
-function read(profile: string | null): ContinueEntry[] {
-  if (!profile) return [];
-  return continueList(readCinemaHistory(profile) as unknown as WatchHistory[], readCinemaAccount(profile) as unknown as WatchAccount[]);
+function read(profile: string | null): { list: ContinueEntry[]; known: Record<string, WatchMeta> } {
+  if (!profile) return { list: [], known: {} };
+  const history = readCinemaHistory(profile) as unknown as WatchHistory[];
+  const list = continueList(history, readCinemaAccount(profile) as unknown as WatchAccount[]);
+  // 3.1.0: what this PC knows of each title (its background and episodes), for the ones the account gives a poster only.
+  const known = knownMetas([...history.map((item) => item.meta), ...readCinemaLibrary(profile).map((item) => item.meta as unknown as WatchMeta)]);
+  return { list, known };
+}
+
+// 3.1.0 (his words, 23 Dec: "The main problem with continue watching was the artwork getting cut off"): each tile shows its
+// subject whole. Real wide art first (the episode's thumbnail, the title's background), checked to be wide when it loads;
+// a portrait poster is never cropped into the 16:9 tile: it shows whole on a blurred copy of itself. Which one each tile
+// used is logged once per run.
+const logged = new Set<string>();
+function logArt(title: string, id: string, source: ArtSource) {
+  const key = `${id}:${source}`;
+  if (logged.has(key)) return;
+  if (logged.size > 200) logged.clear();
+  logged.add(key);
+  api.log("info", artLine(title, source));
+}
+
+function TileArt({ entry, known }: { entry: ContinueEntry; known: WatchMeta | undefined }) {
+  const art = useMemo(() => continueArt(entry, known), [entry, known]);
+  const { name, id } = entry.meta;
+  useEffect(() => { if (!art.wide.length && !art.poster) logArt(name, id, "none"); }, [art, name, id]);
+  const whole = art.poster
+    ? <span className="core-cw-art-whole">
+      <Img className="core-cw-art-blur" srcs={[art.poster]} />
+      <Img className="core-cw-art-poster" srcs={[art.poster]} onLoad={() => logArt(name, id, "poster")} />
+    </span>
+    : <span className="core-cw-art-none" aria-hidden="true">{name}</span>;
+  if (!art.wide.length) return whole;
+  return <Img className="core-cw-art-wide" srcs={art.wide.map((pick) => pick.src)} requireShape="landscape" fallback={whole}
+    onLoad={(_src, _size, _cropped, original) => logArt(name, id, artSourceOf(art.wide, original))} />;
 }
 
 function openTitle(entry: ContinueEntry) {
@@ -55,17 +88,17 @@ export function HomeContinue({ active }: { active: boolean }) {
   const enabled = useEternal("homeContinue") !== false;
   const profile = useServiceLinks((state) => state.stremioProfile);
   const onHome = useStore((state) => state.view === "home" && !state.detailsId && !state.overlay);
-  const { open: wanted, index: rawIndex, list } = useRow();
+  const { open: wanted, index: rawIndex, list, known } = useRow();
   const [sheet, setSheet] = useState(false);
   const reduced = useReducedMotionSetting();
   // Read again each time Home comes back (Streaming writes its lists as you watch).
   useEffect(() => {
     if (!onHome) return;
-    const next = enabled ? read(profile) : [];
+    const { list: next, known } = enabled ? read(profile) : { list: [], known: {} };
     const key = (entries: ContinueEntry[]) => entries.map((entry) => `${entry.meta.id}:${entry.videoId}:${Math.round(entry.position)}`).join();
     const before = useRow.getState().list;
     if (key(next) !== key(before)) {
-      useRow.setState({ list: next });
+      useRow.setState({ list: next, known });
       if (next.length !== before.length) api.log("info", `[core:home] continue watching: ${next.length} title${next.length === 1 ? "" : "s"}`);
     }
   }, [onHome, profile, enabled]);
@@ -122,13 +155,13 @@ export function HomeContinue({ active }: { active: boolean }) {
     return <button key={`${entry.meta.type}:${entry.meta.id}`} type="button" className={`core-cw-card${position === index ? " is-focused" : ""}`}
       onClick={() => openTitle(entry)} onMouseEnter={() => useRow.setState({ index: position })}>
       <span className="core-cw-art">
-        <Img srcs={[entry.meta.background, entry.meta.poster].filter((src): src is string => !!src)} hero />
+        <TileArt entry={entry} known={known[`${entry.meta.type}:${entry.meta.id}`]} />
         <span className="core-cw-progress" aria-hidden="true"><b style={{ width: `${Math.round(progressOf(entry) * 100)}%` }} /></span>
       </span>
       <span className="core-cw-name">{entry.meta.name}</span>
       <span className="core-cw-sub">{series && entry.title && entry.title !== entry.meta.name ? `${entry.title} · ${left(entry)}` : left(entry)}</span>
     </button>;
-  }), [list, index]);
+  }), [list, index, known]);
   if (!enabled || !onHome || !list.length) return null;
   return <>
     {!visible && <div className="core-cw-peek" aria-hidden="true">{t("Continue watching")}<span className="core-cw-peek-arrow">▾</span></div>}

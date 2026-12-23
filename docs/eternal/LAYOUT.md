@@ -911,3 +911,20 @@ Boards M31Guitar and M31GuitarParts (signed off 23 Dec); Mark III plan, "Your CR
 - The page: `src/eternal/control/guitar/` (`GuitarPage.tsx` shown by ControlPage.tsx for kind `guitar`, `guitarModel.ts` pure and
   node-tested, `guitar.css`), the plain drawing `control/pads/guitar.ts`. Whammy and tilt are kept in `eternal.guitar`
   (`{ scope, gh2, all }`, percent), read by guitar.rs at launch. His pictures pack may hold `gtr`, `gtrb`, `gtre` (photos/).
+
+## Small controller icons and Continue watching art (3.1.0 second wave, build/3.1-cwicons)
+
+- **His small controller icons** (signed off 23 Dec, "Lock them in"; README in his folder): `src/eternal/pads/icons/*.svg`
+  (dualsense, xbox, steam, pro3, arcade, n64, gamecube, wii, wiinun, guitar, pad, thor, portal; one 44 x 34 box, line 2, body
+  14% fill, currentColor; the provenance metadata is stripped, the drawings are unchanged). `pads/iconMap.ts` (pure, tested)
+  maps a pad kind to its icon (kinds.json's kinds; `wiimote` with a Nunchuk in is `wiinun`; thor and portal for the Handhelds
+  page; anything else `pad`) and holds the sizes (28 px chip, 37 px notice, never under 20 px). `pads/PadIcon.tsx` inlines the
+  SVG (so it takes the text colour) and `padIconUrl` gives it as a one-colour data: URL for a notice's picture. Used by the
+  battery chips (Control Center and Activities drop), the 15% and 5% battery notices (amber, 37 px; core-activities.css
+  `[data-icon="battery"]`), Settings › Controllers rows (Aster mode keeps Aster's Home-button glyph), Core Control's pad strip,
+  the Control Center's Core Control list (Extended.tsx) and the guitar's pill. The large drawings and his photos are untouched.
+- **Continue watching art** (his words: "the artwork getting cut off"): `home/continueRules.ts continueArt` picks each tile's
+  wide art in order (the episode's thumbnail for a series, the title's background, a landscape poster, the background this PC
+  knows from Streaming's history and library, Cinemeta's background for an IMDb id) and the poster to show whole if none is
+  really wide (`Img requireShape="landscape"`); the poster is never cropped (continue.css: contained on a blurred copy). Wide
+  art is cut from the bottom (`object-position: 50% 22%`). Each tile logs `[core:home] continue art: <title> <source>` once a run.

@@ -8,6 +8,10 @@ import { coreMarksOn } from "../shell/marks";
 import { padButtons } from "../controls/padButtons";
 import { createNoticeTracker, noticeLine } from "./battery";
 import { padKind } from "./identify";
+import { padIconUrl } from "./PadIcon";
+
+/** The notice's amber (board Tour30Battery: the 15% and 5% notices draw the pad's small icon in it). */
+const NOTICE_AMBER = "#ffb040";
 
 /** Pad id (SDL's) → Core's kind for it. */
 export const usePadKinds = create<{ kinds: Readonly<Record<number, string>> }>(() => ({ kinds: {} }));
@@ -32,7 +36,8 @@ function apply(state: NativePadState) {
     // Aster mode keeps Aster's own low-battery notice (App.tsx); Core's two notices are Core's look.
     if (!coreMarksOn()) return;
     notify(noticeLine(label, percent, level, Math.random()), "warn", "system", false,
-      { brand: "battery", detail: `Player ${index + 1}`, eventId: `core-battery:${pad.id}:${level}:${Date.now()}` });
+      { brand: "battery", icon: padIconUrl(kinds[pad.id], NOTICE_AMBER), detail: `Player ${index + 1}`,
+        eventId: `core-battery:${pad.id}:${level}:${Date.now()}` });
   });
 }
 

@@ -39,6 +39,14 @@
 .core-cw-card { all: unset; position: relative; flex: none; width: 18.75rem; cursor: pointer; }
 .core-cw-art { position: relative; display: block; width: 18.75rem; height: 10.625rem; border-radius: .75rem; overflow: hidden; background: #131315; }
 .core-cw-art img { width: 100%; height: 100%; object-fit: cover; }
+/* 3.1.0 (his words: "the artwork getting cut off"): wide art fills the tile, cut (if at all) from the bottom, where heads
+   never are; a portrait poster is never cropped: it shows whole, centred on a dimmed, blurred copy of itself. */
+.core-cw-art img.core-cw-art-wide { object-position: 50% 22%; }
+.core-cw-art-whole { position: absolute; inset: 0; display: block; overflow: hidden; background: #000; }
+.core-cw-art-whole img.core-cw-art-blur { position: absolute; inset: 0; object-fit: cover; transform: scale(1.25); filter: blur(1.25rem) brightness(.45) saturate(1.2); }
+.core-cw-art-whole img.core-cw-art-poster { position: absolute; inset: 0; object-fit: contain; object-position: 50% 50%; }
+.core-cw-art-none { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 1.25rem; text-align: center; font-size: 1.06rem;
+  font-weight: 650; color: rgb(244 244 241 / .62); background: #000; box-shadow: inset 0 0 0 1px rgb(244 244 241 / .12); border-radius: inherit; }
 .core-cw-progress { position: absolute; left: .75rem; right: .75rem; bottom: .6rem; height: .25rem; border-radius: 999px; background: rgb(255 255 255 / .22); }
 .core-cw-progress b { display: block; height: 100%; border-radius: 999px; background: var(--accent, #E0314A); }
 .core-cw-card.is-focused .core-cw-art { box-shadow: var(--ui-focus-ring, 0 0 0 3px var(--accent, #E0314A)), 0 0 1.375rem var(--ui-accent-glow, transparent); }

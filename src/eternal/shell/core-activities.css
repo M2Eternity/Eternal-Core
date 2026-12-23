@@ -383,3 +383,7 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere;
 }
 .core-update-info .activity-title[data-still] > span { white-space: normal; } /* Aster's inner line never wraps otherwise */
+/* 3.1.0 (his small controller icons, board Tour30Battery): a battery notice shows that pad's own small drawing, whole, 37 px
+   tall in the 56 px notice square (pads/batteryWatch.ts gives it as the notice's picture). */
+.core-activity-notice-art .cc-notice-icon[data-icon="battery"] { display: grid; place-items: center; }
+.core-activity-notice-art .cc-notice-icon[data-icon="battery"] img { width: 82%; height: 66%; max-height: 2.3125rem; object-fit: contain; }

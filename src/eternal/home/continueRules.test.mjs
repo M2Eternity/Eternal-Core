@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { continueList, leftText, progressOf, shelfLabel, stageLift } from "./continueRules.ts";
+import { artLine, artSourceOf, continueArt, continueList, knownMetas, leftText, progressOf, shelfLabel, stageLift } from "./continueRules.ts";
 
 const meta = (id, type = "series") => ({ id, type, name: id.toUpperCase() });
 
@@ -69,4 +69,64 @@ test("Continue watching lifts Home's stage instead of covering the games (3.1.0 
   const row = read("./continueWatching.tsx");
   assert.match(row, /root\.classList\.add\("core-cw-up"\)/);
   assert.match(row, /\[core:home\] continue watching up: Home's stage lifted/);
+});
+
+// 3.1.0 (his words, 23 Dec: "The main problem with continue watching was the artwork getting cut off"). His photo IMG_9560:
+// Into the Spider-Verse and The Falcon and the Winter Soldier came from his Stremio account with their portrait posters only
+// (Cinemeta's poster/small), and the 16:9 tile cropped them to their middle third.
+const SPIDER = { id: "tt4633694", type: "movie", name: "Spider-Man: Into the Spider-Verse", poster: "https://images.metahub.space/poster/small/tt4633694/img" };
+const FALCON = { id: "tt9208876", type: "series", name: "The Falcon and the Winter Soldier", poster: "https://images.metahub.space/poster/small/tt9208876/img" };
+
+test("continue art: an account title with only a poster gets Cinemeta's wide background first, its poster only whole", () => {
+  const art = continueArt({ meta: SPIDER, videoId: "tt4633694" });
+  assert.deepEqual(art.wide, [{ src: "https://images.metahub.space/background/medium/tt4633694/img", source: "background-cinemeta" }]);
+  assert.equal(art.poster, SPIDER.poster, "the poster is kept to show whole if no wide art loads");
+  assert.ok(!art.wide.some((pick) => pick.src === SPIDER.poster), "a portrait poster is never a wide candidate");
+});
+
+test("continue art: a series episode shows that episode's thumbnail first, then the show's background", () => {
+  const meta = { ...FALCON, background: "https://images.metahub.space/background/medium/tt9208876/img",
+    videos: [{ id: "tt9208876:1:3", thumbnail: "https://episodes.metahub.space/tt9208876/1/3/w780.jpg" }] };
+  const art = continueArt({ meta, videoId: "tt9208876:1:3" });
+  assert.deepEqual(art.wide.map((pick) => pick.source), ["episode", "background"], "the derived address equals the given one, so it is tried once");
+  // Account-only (poster only, no episodes): the episode thumbnail and background come from Cinemeta's own addresses.
+  const bare = continueArt({ meta: FALCON, videoId: "tt9208876:1:2" });
+  assert.deepEqual(bare.wide, [
+    { src: "https://episodes.metahub.space/tt9208876/1/2/w780.jpg", source: "episode-cinemeta" },
+    { src: "https://images.metahub.space/background/medium/tt9208876/img", source: "background-cinemeta" },
+  ]);
+});
+
+test("continue art: what this PC knows of a title fills in for the account's poster-only entry", () => {
+  const history = { ...FALCON, background: "https://example.org/falcon-wide.jpg", videos: [{ id: "tt9208876:1:1", thumbnail: "https://example.org/e1.jpg" }] };
+  const known = knownMetas([{ ...FALCON }, history, null, { id: "x" }])["series:tt9208876"];
+  assert.equal(known.background, "https://example.org/falcon-wide.jpg");
+  const art = continueArt({ meta: FALCON, videoId: "tt9208876:1:1" }, known);
+  assert.deepEqual(art.wide.map((pick) => pick.source), ["episode", "episode-cinemeta", "background-known", "background-cinemeta"]);
+  assert.equal(art.wide[0].src, "https://example.org/e1.jpg");
+});
+
+test("continue art: a landscape poster counts as wide; a non-IMDb title with no art has only its poster; junk is skipped", () => {
+  const wide = continueArt({ meta: { id: "kitsu:1", type: "movie", name: "W", poster: "https://example.org/w.jpg", posterShape: "landscape" }, videoId: "kitsu:1" });
+  assert.deepEqual(wide, { wide: [{ src: "https://example.org/w.jpg", source: "landscape" }], poster: null });
+  const tall = continueArt({ meta: { id: "kitsu:2", type: "movie", name: "T", poster: "https://example.org/t.jpg", background: "javascript:alert(1)" }, videoId: "kitsu:2" });
+  assert.deepEqual(tall, { wide: [], poster: "https://example.org/t.jpg" });
+  assert.deepEqual(continueArt({ meta: { id: "x", type: "movie", name: "X" }, videoId: "x" }), { wide: [], poster: null });
+});
+
+test("continue art: which source showed, and its log line", () => {
+  const art = continueArt({ meta: SPIDER, videoId: "tt4633694" });
+  assert.equal(artSourceOf(art.wide, "https://images.metahub.space/background/medium/tt4633694/img"), "background-cinemeta");
+  assert.equal(artLine("Spider-Man: Into the Spider-Verse", "poster"), "[core:home] continue art: Spider-Man: Into the Spider-Verse poster");
+});
+
+test("continue art: the tile never crops a poster (3.1.0)", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const row = read("./continueWatching.tsx");
+  assert.doesNotMatch(row, /srcs=\{\[entry\.meta\.background, entry\.meta\.poster\]/, "3.0.0's background-then-poster crop is gone");
+  assert.match(row, /requireShape="landscape"/);
+  assert.match(row, /className="core-cw-art-poster"/);
+  const css = read("./continue.css");
+  assert.match(css, /img\.core-cw-art-poster \{[^}]*object-fit: contain;/);
+  assert.match(css, /img\.core-cw-art-wide \{ object-position: 50% 22%; \}/);
 });
