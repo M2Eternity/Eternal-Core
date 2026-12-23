@@ -1,9 +1,9 @@
-// Run with: node --experimental-strip-types --test src/eternal/pads/padIcon.test.mjs
+// Run with: node --experimental-strip-types --test src/eternal/pads/iconMap.test.mjs
 // Core 3.1.0: his small controller icons (signed off 23 Dec, "Lock them in"), and every small controller in Core using them.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { PAD_ICONS, PAD_ICON_CHIP_PX, PAD_ICON_MIN_PX, PAD_ICON_NOTICE_PX, padIconName, svgDataUrl, tintedSvg } from "./padIcon.ts";
+import { PAD_ICONS, PAD_ICON_CHIP_PX, PAD_ICON_MIN_PX, PAD_ICON_NOTICE_PX, padIconName, svgDataUrl, tintedSvg } from "./iconMap.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const kinds = JSON.parse(read("./kinds.json")).kinds;

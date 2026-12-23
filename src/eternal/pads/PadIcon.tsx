@@ -15,7 +15,7 @@ import thor from "./icons/thor.svg?raw";
 import wii from "./icons/wii.svg?raw";
 import wiinun from "./icons/wiinun.svg?raw";
 import xbox from "./icons/xbox.svg?raw";
-import { padIconName, svgDataUrl, tintedSvg, type PadIconName } from "./padIcon";
+import { padIconName, svgDataUrl, tintedSvg, type PadIconName } from "./iconMap";
 import "./pad-icon.css";
 
 const SVG: Readonly<Record<PadIconName, string>> = { arcade, dualsense, gamecube, guitar, n64, pad, portal, pro3, steam, thor, wii, wiinun, xbox };

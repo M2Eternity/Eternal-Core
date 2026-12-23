@@ -916,7 +916,7 @@ Boards M31Guitar and M31GuitarParts (signed off 23 Dec); Mark III plan, "Your CR
 
 - **His small controller icons** (signed off 23 Dec, "Lock them in"; README in his folder): `src/eternal/pads/icons/*.svg`
   (dualsense, xbox, steam, pro3, arcade, n64, gamecube, wii, wiinun, guitar, pad, thor, portal; one 44 x 34 box, line 2, body
-  14% fill, currentColor; the provenance metadata is stripped, the drawings are unchanged). `pads/padIcon.ts` (pure, tested)
+  14% fill, currentColor; the provenance metadata is stripped, the drawings are unchanged). `pads/iconMap.ts` (pure, tested)
   maps a pad kind to its icon (kinds.json's kinds; `wiimote` with a Nunchuk in is `wiinun`; thor and portal for the Handhelds
   page; anything else `pad`) and holds the sizes (28 px chip, 37 px notice, never under 20 px). `pads/PadIcon.tsx` inlines the
   SVG (so it takes the text colour) and `padIconUrl` gives it as a one-colour data: URL for a notice's picture. Used by the
