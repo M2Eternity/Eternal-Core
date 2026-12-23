@@ -391,3 +391,27 @@ uploads and YouTube Music episodes, with YouTube Music's own queue as Up next.
   …; using the backup player for ordinary songs`, `an ad is playing…`, `YouTube Music paused: the account is playing on
   another device`, `the page's timers were held back…`, `the page paused by itself…`, `page: …` (the page's own words).
 - No music file reads YouTube Music's cookies or hands them to anything: `src/eternal/music/noCookies.test.mjs`.
+
+## Tour report, the controller's mic and mic mute (2.5.0, build/2.5-sys)
+
+- **Tour report** (`src-tauri/src/eternal/tour_report.rs`, command `core_tour_report`; page side `src/eternal/system/tourReport.ts`):
+  Settings › Health › Save a tour report, and Start (More) on the Activities page. One zip in `Documents\Core tour reports\`
+  named `Core <version> tour report <date> <hh-mm-ss>.zip`: aster.log, aster.old.log / aster-*.log, control-center-input.log,
+  `self-checks.json` and `.txt` (the Health page's rows, which the page runs and sends; Windows' own health reads; the Downloads
+  check; the Music self-check's last full run, or a light run that plays nothing), and `about this report.txt`. Every text
+  file is scrubbed line by line first (`scrub_line`, tested): SteamID64s, JWTs and other token-shaped words, `key=`/`token=`/
+  `password` values, Authorization and Cookie headers, and the query string and fragment of every web address. Written as
+  `.zip.part` then renamed. Core sends it nowhere. Log: `[core:report] tour report saved (N files, N lines scrubbed) to <path>`.
+- **The controller's mic** (`src-tauri/src/eternal/mic.rs`, started in the plugin's setup): every 2 s it reads the recording
+  devices; a USB DualSense's mic (the adapter's VID/PID through `pads::identify`, its name when Windows gives no ids) becomes the
+  default for console, multimedia and communications (Windows' PolicyConfig, one role at a time), and the defaults it replaced
+  come back when it's unplugged, if they still exist. A default he picks by hand while it's in stops Core until the next plug-in.
+  Render (output) defaults are never touched. The decisions are pure (`mic::rules`, tested). Settings › Audio › "Use the
+  controller's mic when plugged in" (`eternal.controllerMic`, on) reaches Rust through `core_mic_auto`; nothing is switched
+  before the page has said. Log: `[core:mic]`.
+- **Mic mute**: `crate::eternal::mic::toggle_mute(&app)` (the shortcut over games, from the controls worker) and the command
+  `core_mic_mute_toggle` (Core's page; `toggleMicMute` in `system/mic.ts`) mute or unmute the default recording device (and the
+  communications default when it differs). While muted, a new default is muted too; unmute clears every device Core muted; a
+  mute made elsewhere is followed. The `core-mic` event drives the red "Mic muted" pill under the clock
+  (`system/MicLayer.tsx`, mounted in CoreViews); over any other program's window the click-through `core-mic-badge` window
+  (index.html?overlay=core-mic, `system/micBadge.tsx`) sits top centre while muted.

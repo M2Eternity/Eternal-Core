@@ -19,6 +19,7 @@ import { PowerAsk } from "./resume/powerGuard"; // Core 2.2.0: a restart or powe
 import { RestoreSheet } from "./system/RestoreSheet"; // Core 2.4.0: blank settings next to a good copy ask to restore
 import { DownloadsCheckLayer } from "./downloads/layer"; // Core 2.4.0: the Downloads check
 import { useQuickResumePage } from "./resume/open"; // Core 2.4.0
+import { MicLayer } from "./system/MicLayer"; // Core 2.5.0: the "Mic muted" pill and the controller's mic
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -61,5 +62,6 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <PowerAsk />{/* 2.2.0: asks before a restart or power off while a game is suspended (resume/) */}
     <RestoreSheet />{/* 2.4.0: "Your settings were reset" instead of first-run Setup (system/) */}
     <DownloadsCheckLayer />{/* 2.4.0: Settings › Gaming Mode › Steam, or X › Check why on a Steam row (downloads/) */}
+    <MicLayer />{/* 2.5.0: "Mic muted" under the clock; tells Rust the controller's mic setting (system/) */}
   </>;
 }

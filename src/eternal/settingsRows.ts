@@ -24,6 +24,7 @@ import { preferredSourceLabel } from "./streams/PreferredSources"; // Core 2.0.0
 import { customizingGame, openGameCustomizationPage } from "./game/customize"; // Core 2.1.0: Customization for one game
 import { hdrRows } from "./game/hdr"; // Core 2.1.0: Keep HDR on
 import { quickResumeRows } from "./resume/settingsRows"; // Core 2.1.0: Quick Resume
+import { micRows } from "./system/micRows"; // Core 2.5.0: the controller's mic
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -253,6 +254,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   if (category === "cinema") insert("shoulder-seek", stremioNextRows(setFlow)); // Core 2.0.0: next episode, preferred source
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "video" && coreMarksOn()) out = [...out, ...(hdrRows() as unknown as R[])]; // 2.1.0: Keep HDR on
+  if (category === "audio") insert("system-microphone-volume", micRows()); // 2.5.0: the controller's mic
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");
     const ggdeals = useCoreSecrets.getState().set.includes("ggdeals-key"); // Core 1.3.0: key-site prices

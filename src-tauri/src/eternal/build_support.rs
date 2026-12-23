@@ -76,6 +76,7 @@ tauri_build::try_build(
                 "steam_download_check", "steam_download_try",
                 "music_library_saved", "music_library_refresh", "music_library_counts", "ytm_collection", "ytm_search",
                 "ytm_ready", "music_self_check",
+                "core_mic_mute_toggle", "core_mic_state", "core_mic_auto", "core_tour_report",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
