@@ -104,16 +104,16 @@ fn tokens(text: &str) -> Vec<Token> {
         if c == b'/' && bytes.get(i + 1) == Some(&b'/') { while i < bytes.len() && bytes[i] != b'\n' { i += 1; } continue; }
         if c == b'{' || c == b'}' { out.push(Token { text: String::new(), brace: Some(c as char), start: i, end: i + 1 }); i += 1; continue; }
         let start = i;
-        let mut word = String::new();
-        if c == b'"' {
+        let word = if c == b'"' {
             i += 1;
             while i < bytes.len() && bytes[i] != b'"' { if bytes[i] == b'\\' { i += 1; } i += 1; }
-            word = text.get(start + 1..i.min(bytes.len())).unwrap_or_default().to_owned();
+            let quoted = text.get(start + 1..i.min(bytes.len())).unwrap_or_default().to_owned();
             i += 1;
+            quoted
         } else {
             while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'{' && bytes[i] != b'}' && bytes[i] != b'"' { i += 1; }
-            word = text.get(start..i).unwrap_or_default().to_owned();
-        }
+            text.get(start..i).unwrap_or_default().to_owned()
+        };
         out.push(Token { text: word, brace: None, start, end: i.min(bytes.len()) });
     }
     out
