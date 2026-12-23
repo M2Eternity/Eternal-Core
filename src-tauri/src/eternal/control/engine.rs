@@ -65,7 +65,7 @@ pub struct Extra {
 #[derive(Default)]
 pub struct State {
     /// When each control was pressed (turbo's phase), by its index in `CONTROL_NAMES`.
-    pressed_at: [Option<Instant>; 26],
+    pressed_at: [Option<Instant>; 27],
     /// The last of left/right (and up/down) pressed, for "last pressed wins".
     last_horizontal: u16,
     last_vertical: u16,
@@ -77,9 +77,9 @@ pub struct State {
     advanced: super::advanced::AdvancedState,
 }
 
-const CONTROL_NAMES: [&str; 26] = [
+const CONTROL_NAMES: [&str; 27] = [
     "a", "b", "x", "y", "view", "home", "menu", "l3", "r3", "lb", "rb", "up", "down", "left", "right", "capture",
-    "r4", "l4", "r5", "l5", "touchpad", "misc2", "lt", "rt", "ls", "rs",
+    "r4", "l4", "r5", "l5", "touchpad", "misc2", "lt", "rt", "ls", "rs", "rpad",
 ];
 
 fn control_index(name: &str) -> Option<usize> { CONTROL_NAMES.iter().position(|control| *control == name) }

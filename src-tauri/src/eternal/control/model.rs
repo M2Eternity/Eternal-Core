@@ -13,10 +13,14 @@ use std::collections::BTreeMap;
 /// The controls Core reads from a pad, by SDL3's gamepad button index. `lt`/`rt` and `ls`/`rs` are axes.
 /// Core 3.0.0 (review B8): the Steam Controller's "…" button is `misc2`, read on bit 26 (`pads::QUICK_ACCESS_BIT`, where
 /// `mod.rs` moves it from SDL's MISC1), so it is a button of its own that can be remapped, never the capture button.
-pub const BUTTONS: [(&str, u8); 22] = [
+/// Core 3.0.0 (the join of the pads and gyro slices): SDL's own MISC2 (bit 21) is the Steam Controller's right trackpad
+/// click; it is `rpad` (the left pad's click is `touchpad`), since the name `misc2` now means the "…" button. On other pads
+/// bit 21 is SDL's spare MISC2 (the page's "extra"), which sends nothing unless given a binding.
+pub const BUTTONS: [(&str, u8); 23] = [
     ("a", 0), ("b", 1), ("x", 2), ("y", 3), ("view", 4), ("home", 5), ("menu", 6), ("l3", 7), ("r3", 8),
     ("lb", 9), ("rb", 10), ("up", 11), ("down", 12), ("left", 13), ("right", 14), ("capture", 15),
     ("r4", 16), ("l4", 17), ("r5", 18), ("l5", 19), ("touchpad", 20), ("misc2", crate::eternal::pads::QUICK_ACCESS_BIT as u8),
+    ("rpad", 21),
 ];
 
 /// Controls that stay Core's in games (tour review, 20 Dec: Core reads only Home, the capture button and

@@ -62,7 +62,7 @@ pub fn pads_of(input: &Input, profile: &Profile) -> Vec<(&'static str, Option<(f
             }
             vec![("trackpad_l", left, touchpad), ("trackpad_r", right, touchpad)]
         }
-        _ => vec![("trackpad_l", finger(0), touchpad), ("trackpad_r", finger(1), bit("misc2").unwrap_or(0))],
+        _ => vec![("trackpad_l", finger(0), touchpad), ("trackpad_r", finger(1), bit("rpad").unwrap_or(0))],
     }
 }
 

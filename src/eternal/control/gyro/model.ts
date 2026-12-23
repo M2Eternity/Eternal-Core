@@ -48,8 +48,9 @@ export function withStops(names: readonly (readonly [string, string])[], stops: 
   return [...list.slice(0, after), ...stops, ...list.slice(after)];
 }
 
-/** The SDL button whose press belongs to a pad (the Steam Controller's left pad is SDL's touchpad button, its right misc2). */
-export const pressOf = (pad: PadId) => (pad === "trackpad_r" ? "misc2" : "touchpad");
+/** The SDL button whose press belongs to a pad (the Steam Controller's left pad is SDL's touchpad button, its right SDL's MISC2,
+ *  which Core Control calls `rpad`: the name `misc2` is the "…" button since the pads slice moved it to bit 26). */
+export const pressOf = (pad: PadId) => (pad === "trackpad_r" ? "rpad" : "touchpad");
 
 export const GYRO_MODES: [GyroTune["mode"], string, string][] = [
   ["off", "Off", "How every game starts"], ["mouse", "Mouse", "Steadiest aim"], ["stick", "Stick", "When a game won't take a mouse"],

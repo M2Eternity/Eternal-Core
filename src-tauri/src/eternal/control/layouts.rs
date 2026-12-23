@@ -291,7 +291,7 @@ pub fn convert(root: &Node, kind: &str) -> Conversion {
                 };
                 out.rows.push((label.clone(), how));
                 out.profile.pads.insert(pad.into(), tune);
-                let press = if pad == "trackpad_r" { "misc2" } else { "touchpad" };
+                let press = if pad == "trackpad_r" { "rpad" } else { "touchpad" }; // the right pad's click (SDL MISC2, model.rs)
                 each("click", press, &format!("{label} press"), &mut out);
             }
             "gyro" => {
@@ -673,7 +673,7 @@ mod tests {
         assert_eq!(profile.binding("b", false), "key:32");
         assert_eq!(profile.presses.get("b").map(|p| p.long.as_str()), Some("key:71"));
         assert_eq!(profile.pads.get("trackpad_r").map(|pad| pad.mode.as_str()), Some("trackball"));
-        assert_eq!(profile.binding("misc2", false), "mouse:left");
+        assert_eq!(profile.binding("rpad", false), "mouse:left");
         let radial = profile.pads.get("trackpad_l").unwrap();
         assert_eq!(radial.picks.iter().map(|pick| pick.name.as_str()).collect::<Vec<_>>(), vec!["Sword", "Bow"]);
         assert_eq!((profile.gyro.mode.as_str(), profile.gyro.when.as_str()), ("mouse", "grip"));
