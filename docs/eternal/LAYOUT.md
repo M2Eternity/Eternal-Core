@@ -731,7 +731,7 @@ Boards M3Gyro, M3GyroFeel, M3Pads, M3Trackpads, M3Radial, M3Sets, M3Press, M3Lay
 - What a pad gives beyond buttons and sticks: `src-tauri/src/eternal/control/motion.rs` (`Motion`: SDL 3.4.16's gyro and
   accelerometer, the trackpads' first finger each, the 2026 Steam Controller's grip sensors as misc5/misc6). guide.rs makes one
   `Reader` on SDL's library and reads it per pad into `PadSample.motion`; sensors are switched on only while the engine reads
-  live. Steam Controller (2026): left pad press is SDL's touchpad button (20), right pad press misc2 (21), stick touch misc3/4.
+  live. Steam Controller (2026): left pad press is SDL's touchpad button (20), right pad press SDL's MISC2 (21, Core Control's `rpad`; the name `misc2` is the "…" button on bit 26 since review B8), stick touch misc3/4.
 - The maths, pure and tested in Rust: `gyro.rs` (gyro to mouse or stick, tiered smoothing, flick stick, calibration and its file
   `%LOCALAPPDATA%\Core\Control\gyro-calibration.json`, written the settings-safe way, Match your game's one turn),
   `trackpad.rs` (trackball with roll-on, flick stick, joystick, radial menu, D-pad, scroll wheel, ticks), `press.rs` (long, double,

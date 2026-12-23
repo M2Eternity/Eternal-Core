@@ -43,7 +43,7 @@ pub struct AdvancedState {
 fn bit(name: &str) -> Option<u64> { BUTTONS.iter().find(|(control, _)| *control == name).map(|(_, index)| 1u64 << index) }
 
 /// The pads this controller has, as a profile names them, with the finger (centred) and the press bit: the Steam Controller's two
-/// (presses: SDL's touchpad and misc2 buttons), the DualSense's one, or its two halves when split.
+/// (presses: SDL's touchpad button and its MISC2, Core Control's rpad), the DualSense's one, or its two halves when split.
 pub fn pads_of(input: &Input, profile: &Profile) -> Vec<(&'static str, Option<(f32, f32)>, u64)> {
     let motion = &input.motion;
     let finger = |slot: usize| motion.touch[slot].down.then(|| centred(motion.touch[slot].x, motion.touch[slot].y));
