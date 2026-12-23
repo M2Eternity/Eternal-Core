@@ -16,6 +16,7 @@ import { CoreOrb } from "../shell/CoreOrb";
 import { OptionsSheet, SHEET_ICONS } from "../ui/OptionsSheet";
 import { copyTime, KIND_WORDS, restoreCopy, startFresh, useRecovery, type RecoveryCopy } from "./recovery";
 import "./restore-sheet.css";
+import { SEC } from "../look/motion";
 
 const PRIORITY = Layer.update + 3;
 
@@ -27,7 +28,7 @@ export function RestoreSheet() {
   const reduced = useReducedMotion();
   return createPortal(<AnimatePresence>{recovery?.held && recovery.copies.length > 0 && <motion.div key="core-restore"
     className="core-restore" role="dialog" aria-modal="true" aria-labelledby="core-restore-title"
-    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? .1 : .3, ease }}>
+    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? SEC.fast : SEC.move, ease }}>
     <RestoreBody copies={recovery.copies} />
   </motion.div>}</AnimatePresence>, document.body);
 }

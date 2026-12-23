@@ -71,7 +71,7 @@ html.core-capture-window, html.core-capture-window body, html.core-capture-windo
 .core-media-tab.is-active .core-media-count { color: rgb(244 244 241 / .7); }
 .core-media-chev { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .core-media-body { position: absolute; top: 14.5rem; left: var(--pad-x, 6.5rem); right: var(--ui-gutter-end, 6.5rem); bottom: 7.5rem; overflow: hidden; }
-.core-media-rows { position: relative; transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
+.core-media-rows { position: relative; transition: transform var(--core-dur-2) var(--core-ease-std); }
 @media (prefers-reduced-motion: reduce) { .core-media-rows { transition: none; } }
 .core-media-group { position: absolute; left: 0; right: 0; height: 3.6rem; display: flex; align-items: flex-end; gap: .75rem; padding-bottom: .625rem; box-sizing: border-box; }
 .core-media-game { font-size: 1.2rem; font-weight: 700; }
@@ -82,7 +82,7 @@ html.core-capture-window, html.core-capture-window body, html.core-capture-windo
 .core-media-tile.is-focused { box-shadow: 0 0 0 3px #E0314A, 0 0 1.375rem rgb(224 49 74 / .35); }
 .core-media-tile::after {
   content: ""; position: absolute; left: 50%; bottom: .45rem; translate: -50% 0; width: var(--core-focus-line-width, 2.2rem);
-  height: var(--core-focus-line-height, 3px); border-radius: 999px; background: #fff; opacity: 0; transition: opacity .2s ease;
+  height: var(--core-focus-line-height, 3px); border-radius: 999px; background: #fff; opacity: 0; transition: opacity var(--core-dur-2) var(--core-ease-out);
 }
 .core-media-tile.is-focused::after { opacity: 1; }
 .core-media-src, .core-media-dur {
@@ -131,13 +131,13 @@ html.core-pip-window, html.core-pip-window body, html.core-pip-window #root { ba
    (sent by the main window). */
 .core-pip { --u: calc(100vh / 918); }
 .core-pip.is-big { border-radius: calc(22 * var(--u)); }
-.core-pip-big { position: absolute; inset: 0; color: #f4f4f1; font-family: inherit; animation: core-pip-big-in .22s ease-out .12s both; }
+.core-pip-big { position: absolute; inset: 0; color: #f4f4f1; font-family: inherit; animation: core-pip-big-in var(--core-dur-2) var(--core-ease-out) .12s both; }
 @keyframes core-pip-big-in { from { opacity: 0; } to { opacity: 1; } }
 .core-pip-big-shade { position: absolute; left: 0; right: 0; bottom: 0; height: calc(300 * var(--u)); background: linear-gradient(0deg, rgb(0 0 0 / .85), transparent); }
 .core-pip-big-hint {
   position: absolute; left: 50%; top: calc(22 * var(--u)); translate: -50% 0; z-index: 1; padding: calc(6 * var(--u)) calc(14 * var(--u));
   border-radius: 999px; background: rgb(0 0 0 / .45); font-size: calc(15 * var(--u)); font-weight: 650; color: rgb(244 244 241 / .78); white-space: nowrap;
-  animation: core-pip-hint-out .4s ease 4s both;
+  animation: core-pip-hint-out var(--core-dur-3) var(--core-ease-out) 4s both;
 }
 @keyframes core-pip-hint-out { to { opacity: 0; } }
 .core-pip-big-seek {
@@ -146,10 +146,13 @@ html.core-pip-window, html.core-pip-window body, html.core-pip-window #root { ba
 }
 .core-pip-big-seek .is-muted { color: rgb(244 244 241 / .6); }
 .core-pip-big-bar { position: relative; flex: 1; height: calc(7 * var(--u)); border-radius: 999px; background: rgb(244 244 241 / .25); }
-.core-pip-big-bar > b { display: block; height: 100%; border-radius: 999px; background: var(--core-pip-accent, #E0314A); transition: width .25s linear; }
-.core-pip-big-bar > i {
-  position: absolute; top: 50%; width: calc(20 * var(--u)); height: calc(20 * var(--u)); margin: calc(-10 * var(--u)) 0 0 calc(-10 * var(--u));
-  border-radius: 50%; background: #fff; transition: left .25s linear;
+.core-pip-big-bar > b { display: block; height: 100%; border-radius: 999px; background: var(--core-pip-accent, #E0314A);
+  transform-origin: left center; transform: scaleX(var(--core-fill, 0)); transition: transform .25s linear; }
+/* The knob rides a full-width layer that slides (transform), so seeking never re-lays out the bar. */
+.core-pip-big-bar > i { position: absolute; inset: 0; pointer-events: none; transform: translateX(calc(var(--core-fill, 0) * 100%)); transition: transform .25s linear; }
+.core-pip-big-bar > i::before {
+  content: ""; position: absolute; left: 0; top: 50%; width: calc(20 * var(--u)); height: calc(20 * var(--u)); margin: calc(-10 * var(--u)) 0 0 calc(-10 * var(--u));
+  border-radius: 50%; background: #fff;
 }
 .core-pip-big-row {
   position: absolute; left: calc(40 * var(--u)); right: calc(40 * var(--u)); bottom: calc(30 * var(--u)); height: calc(72 * var(--u)); z-index: 1;
@@ -160,7 +163,7 @@ html.core-pip-window, html.core-pip-window body, html.core-pip-window #root { ba
 .core-pip-big-end { justify-content: flex-end; gap: calc(14 * var(--u)); }
 .core-pip-big-btn {
   position: relative; display: grid; place-items: center; width: calc(62 * var(--u)); height: calc(62 * var(--u)); border-radius: 50%;
-  background: rgb(244 244 241 / .12); color: #f4f4f1; transition: background .15s ease, transform .15s ease;
+  background: rgb(244 244 241 / .12); color: #f4f4f1; transition: background var(--core-dur-1) var(--core-ease-out), transform var(--core-dur-1) var(--core-ease-out);
 }
 .core-pip-big-btn.is-small { width: calc(58 * var(--u)); height: calc(58 * var(--u)); }
 .core-pip-big-btn.is-lit { transform: scale(1.06); }
@@ -180,7 +183,7 @@ html.core-pip-window, html.core-pip-window body, html.core-pip-window #root { ba
 .core-pip-big-ring circle { fill: none; stroke: #fff; stroke-width: 2.5; stroke-dasharray: 100; stroke-dashoffset: 100; animation: core-pip-ring var(--ring-ms, 1000ms) linear forwards; }
 @keyframes core-pip-ring { to { stroke-dashoffset: 0; } }
 /* After 10 s without a press the controls fade and only the picture is left; any press brings them back. */
-.core-pip-big > :not(.core-pip-big-hint) { transition: opacity .6s ease; }
+.core-pip-big > :not(.core-pip-big-hint) { transition: opacity var(--core-dur-4) var(--core-ease-out); }
 .core-pip-big.is-idle > * { opacity: 0 !important; }
 /* The volume, for a moment after up or down. */
 .core-pip-big-level {
@@ -192,7 +195,8 @@ html.core-pip-window, html.core-pip-window body, html.core-pip-window #root { ba
 .core-pip-big-btn.is-small svg { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
 .core-pip-big-btn svg text { fill: currentColor; stroke: none; font-size: 7.5px; font-weight: 700; text-anchor: middle; font-family: inherit; }
 .core-pip-big-volume { width: calc(120 * var(--u)); height: calc(6 * var(--u)); border-radius: 999px; background: rgb(244 244 241 / .25); overflow: hidden; }
-.core-pip-big-volume > b { display: block; height: 100%; border-radius: inherit; background: #f4f4f1; transition: width .15s ease; }
+.core-pip-big-volume > b { display: block; height: 100%; border-radius: inherit; background: #f4f4f1;
+  transform: translateX(calc((var(--core-fill, 0) - 1) * 100%)); transition: transform var(--core-dur-1) var(--core-ease-out); }
 .core-pip-big-note {
   position: absolute; bottom: calc(100% + 10 * var(--u)); left: 50%; translate: -50% 0; padding: calc(5 * var(--u)) calc(12 * var(--u)); border-radius: 999px;
   background: rgb(28 28 31 / .86); font-size: calc(15 * var(--u)); font-weight: 650; white-space: nowrap;
@@ -200,7 +204,7 @@ html.core-pip-window, html.core-pip-window body, html.core-pip-window #root { ba
 .core-pip-next {
   position: absolute; right: 3.5%; bottom: 6%; z-index: 2; display: grid; gap: .5vh; width: min(46vw, 30rem); padding: 3.2vh 3.6vh 3.4vh;
   border-radius: 3.2vh; background: rgb(28 28 31 / .86); color: #f4f4f1; box-shadow: 0 1.2vh 3vh rgb(0 0 0 / .45);
-  font-size: clamp(9px, 4.4vh, 18px); animation: core-pip-next-in .32s cubic-bezier(.2, .8, .2, 1) both;
+  font-size: clamp(9px, 4.4vh, 18px); animation: core-pip-next-in var(--core-dur-3) var(--core-ease-std) both;
 }
 @keyframes core-pip-next-in { from { opacity: 0; transform: translateY(1.2vh); } to { opacity: 1; transform: none; } }
 .core-pip.is-big .core-pip-next { right: calc(40 * var(--u)); bottom: calc(200 * var(--u)); width: calc(460 * var(--u)); padding: calc(18 * var(--u)) calc(22 * var(--u));
@@ -241,8 +245,8 @@ html.core-pip-window, html.core-pip-window body, html.core-pip-window #root { ba
 .core-pip-dark { position: absolute; inset: 0; z-index: 5; background: #000; pointer-events: none; }
 /* 2.4.0: picture in picture's thin progress line along its bottom edge (PipWindow.tsx), shown with the controls. */
 .core-pip-line { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--u, 1px) * 4); background: rgb(255 255 255 / .18);
-  opacity: 0; transition: opacity .5s ease; pointer-events: none; }
-.core-pip-line.is-shown { opacity: 1; transition-duration: .2s; }
+  opacity: 0; transition: opacity var(--core-dur-4) var(--core-ease-out); pointer-events: none; }
+.core-pip-line.is-shown { opacity: 1; transition-duration: var(--core-dur-2); }
 .core-pip-line b { display: block; height: 100%; background: var(--core-pip-accent, #E0314A); }
 @media (prefers-reduced-motion: reduce) { .core-pip-line { transition: none; } }
 
@@ -253,7 +257,7 @@ html.core-pip-window, html.core-pip-window body, html.core-pip-window #root { ba
 .core-shutter {
   position: fixed; inset: 0; pointer-events: none; z-index: 1;
   box-shadow: inset 0 0 0 .5rem #fff, inset 0 0 3.5rem 1.25rem rgb(255 255 255 / .6);
-  animation: core-shutter .26s ease-out both;
+  animation: core-shutter var(--core-dur-2) var(--core-ease-out) both;
 }
 .core-shutter.is-still { animation: none; opacity: .85; }
 @keyframes core-shutter { 0% { opacity: 0; } 12% { opacity: 1; } 46% { opacity: 1; } 100% { opacity: 0; } }

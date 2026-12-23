@@ -48,6 +48,7 @@ import { useCoreTabBar } from "../shell/libraryBar";
 import { useCoreMarks } from "../shell/marks";
 import { clashPair, sortClashes } from "./clashRules";
 import "./forge.css";
+import { SEC } from "../look/motion";
 
 const PRIORITY = Layer.page + 2;
 const COLS = 4;
@@ -713,7 +714,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   const prompt = popup && typeof popup === "object" && "prompt" in popup ? popup.prompt : null;
   const fomodJob = popup && typeof popup === "object" && "fomod" in popup ? popup.fomod : null;
 
-  return <motion.section className="core-forge-page" aria-label={t("Forge: {name}", { name: game.name })} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}>
+  return <motion.section className="core-forge-page" aria-label={t("Forge: {name}", { name: game.name })} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: SEC.base }}>
     {header}
     <div className="core-forge-body">
       {tab === "installed" && installedBody}

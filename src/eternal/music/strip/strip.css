@@ -6,10 +6,10 @@
   border-radius: 1rem; overflow: hidden; background: rgb(24 27 31 / .92); color: #f4f4f1;
   box-shadow: 0 .625rem 2.5rem rgb(0 0 0 / .5), inset 0 0 0 1px rgb(244 244 241 / .08);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-  pointer-events: none; opacity: 0; translate: 0 .5rem; transition: opacity .35s ease, translate .35s ease;
+  pointer-events: none; opacity: 0; translate: 0 .5rem; transition: opacity var(--core-dur-3) var(--core-ease-out), translate var(--core-dur-3) var(--core-ease-out);
 }
 .core-strip.is-shown { opacity: .6; translate: 0 0; }
-.core-strip.is-shown.is-lit { opacity: 1; transition-duration: .2s; }
+.core-strip.is-shown.is-lit { opacity: 1; transition-duration: var(--core-dur-2); }
 .core-strip.is-still { transition: none; translate: 0 0; }
 .core-strip-line { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: rgb(244 244 241 / .12); }
 .core-strip-line > i { position: absolute; left: 0; top: 0; bottom: 0; background: #f4f4f1; }

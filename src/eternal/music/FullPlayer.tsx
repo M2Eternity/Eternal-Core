@@ -29,6 +29,7 @@ import { player, usePlayer } from "./player";
 import { useScreenSheetRows } from "./screenOptions";
 import { useLyrics, useSongExtras } from "./source";
 import { Art, Row, useFocusProps, useMusicFocus } from "./ui";
+import { fillStyle } from "../look/motion";
 
 const RepeatIcon = ({ one }: { one: boolean }) => <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
   <path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" />{one && <path d="M11 10h1.5v5" />}</svg>;
@@ -151,7 +152,7 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
       <h1 className="cm-ell">{current.title}</h1>
       <p className="cm-ell">{[current.artist, current.album].filter(Boolean).join(" · ")}{current.isUpload ? ` · ${t("Your upload")}` : ""}</p>
       {current.notice && <p className="cm-fp-notice" role="status">{current.notice}</p>}
-      <div className="cm-fp-progress" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
+      <div className="cm-fp-progress" aria-hidden="true"><i style={fillStyle(pct / 100)} /></div>
       <div className="cm-fp-times"><span>{musicTimeLabel(position)}</span><span>{current.state === "loading" && !current.notice ? t("Getting it ready…") : ""}</span><span>{duration ? musicTimeLabel(duration) : ""}</span></div>
       <Row id={rows[1].id} className="cm-fp-buttons">
         {visible.map((button) => <FpButton key={button.id} id={`fp:b:${button.id}`} label={button.label} main={button.main} on={button.on} onPress={button.run}>{button.icon}</FpButton>)}

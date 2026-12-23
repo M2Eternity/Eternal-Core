@@ -1,4 +1,5 @@
 // Core 3.0.0, one motion system (review item M3): the same four speeds and three curves as motion.css, for
+import type React from "react";
 // code that animates from TypeScript (Web Animations, motion/react, timers that wait for a move to end).
 // Built on Aster's tokens: src/design/tokens.css (curves) and src/motion.ts (springs stay Aster's).
 
@@ -50,10 +51,10 @@ export function reducedMotion(): boolean {
   return typeof matchMedia === "function" && matchMedia(MOTION_QUERY).matches;
 }
 
-/** A speed in ms as it plays now: under Reduce Motion travel shortens the way motion.css does. */
-export function durMs(speed: MotionSpeed, reduced = reducedMotion()): number {
-  if (!reduced) return DUR[speed];
-  return speed === "move" ? 160 : speed === "slow" ? 200 : DUR[speed];
+/** A speed in ms. Under Reduce Motion the speeds stay (motion.css drops travel, not time): pass `reduced`
+ *  where a move that only travels should instead be a short fade, and it plays at the fast speed. */
+export function durMs(speed: MotionSpeed, travelOnly = false, reduced = reducedMotion()): number {
+  return travelOnly && reduced ? DUR.fast : DUR[speed];
 }
 
 /** A CSS transition list on the tokens, transform and opacity only: coreTransition(["transform", "opacity"], "move"). */
@@ -63,5 +64,15 @@ export function coreTransition(props: readonly ("transform" | "opacity")[], spee
 
 /** Web Animations timing on the tokens. */
 export function coreTiming(speed: MotionSpeed, curve: MotionCurve = "out", extra: KeyframeAnimationOptions = {}): KeyframeAnimationOptions {
-  return { duration: durMs(speed), easing: EASE[curve], ...extra };
+  return { duration: DUR[speed], easing: EASE[curve], ...extra };
 }
+
+/** A bar's fill as a CSS variable (0 to 1), drawn with transform in CSS instead of width (M3: bars use
+ *  scaleX or translateX, never width, so a moving bar never re-lays out the page). */
+export function fillStyle(fraction: number): React.CSSProperties {
+  const f = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
+  return { ["--core-fill" as string]: f } as React.CSSProperties;
+}
+
+/** The four speeds in seconds, for motion/react transitions. */
+export const SEC = { fast: 0.12, base: 0.2, move: 0.32, slow: 0.6 } as const;

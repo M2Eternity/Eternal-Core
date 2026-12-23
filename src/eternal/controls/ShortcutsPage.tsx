@@ -18,6 +18,7 @@ import { COMBO_PROBLEM_WORDS, comboProblem, comboSlot, comboWords, defaultShortc
 import { OptionsSheet, type SheetRow } from "./OptionsSheet";
 import { saveShortcutTable, shortcutTable, useShortcutRecorder, type ShortcutTable } from "./shortcuts";
 import "./shortcuts-page.css";
+import { fillStyle } from "../look/motion";
 
 const RECORD_MS = 5000;
 const labelOf = (id: ShortcutId) => t(SHORTCUT_ACTIONS.find((action) => action.id === id)?.label ?? id);
@@ -173,7 +174,7 @@ function Recorder({ recording, problem, onProblem, onDone, onCancel }: { recordi
     <div className="core-sc-record">
       <Keys held={held} />
       <p className="core-sc-record-note">{problem ?? t("Hold View, then press a button. Hold them for a held shortcut.")}</p>
-      <span className="core-sc-record-time" aria-hidden="true"><b style={{ width: `${(left / RECORD_MS) * 100}%` }} /></span>
+      <span className="core-sc-record-time" aria-hidden="true"><b style={fillStyle(left / RECORD_MS)} /></span>
     </div>
   </PopupCard>;
 }

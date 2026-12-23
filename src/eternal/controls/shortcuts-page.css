@@ -15,4 +15,4 @@
 .core-sc-record .core-sc-key { min-width: 3rem; height: 3rem; font-size: 1.25rem; border-radius: .625rem; }
 .core-sc-record-note { margin: 0; max-width: 26rem; text-align: center; font-size: 1rem; font-weight: 600; color: rgb(244 244 241 / .7); }
 .core-sc-record-time { position: relative; width: 16rem; height: .25rem; border-radius: 999px; background: rgb(244 244 241 / .14); overflow: hidden; }
-.core-sc-record-time > b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: var(--ui-accent, #E0314A); transition: width .1s linear; }
+.core-sc-record-time > b { position: absolute; inset: 0; border-radius: inherit; background: var(--ui-accent, #E0314A); transform: translateX(calc((var(--core-fill, 0) - 1) * 100%)); transition: transform .1s linear; }

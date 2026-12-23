@@ -11,6 +11,7 @@ import { useInput } from "../../input";
 import { sound } from "../../sound";
 import { hint } from "./map";
 import "./options-sheet.css";
+import { CURVE, SEC } from "../look/motion";
 
 export type SheetRow = {
   id: string;
@@ -57,7 +58,7 @@ export function OptionsSheet({ open, title, subject, rows, priority, onClose }: 
   return createPortal(<AnimatePresence>{open && list.length > 0 && <motion.section key="sheet" className="core-options-sheet" role="dialog"
     aria-label={t(title ?? "Options")}
     initial={reduced ? { opacity: 0 } : { x: "105%" }} animate={reduced ? { opacity: 1 } : { x: 0 }}
-    exit={reduced ? { opacity: 0 } : { x: "105%" }} transition={{ duration: reduced ? .12 : .32, ease: [0.16, 1, 0.3, 1] }}>
+    exit={reduced ? { opacity: 0 } : { x: "105%" }} transition={{ duration: reduced ? SEC.fast : SEC.move, ease: CURVE.out }}>
     <header className="core-options-sheet-head"><h2>{t(title ?? "Options")}</h2>{subject && <span>{subject}</span>}</header>
     <div className="core-options-sheet-rows" role="menu">
       {list.map((row, n) => <button key={row.id} type="button" role="menuitem"

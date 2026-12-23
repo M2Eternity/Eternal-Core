@@ -27,6 +27,7 @@ import { BluetoothPanelHost, openBluetoothPanel } from "./bluetoothPanel"; // 2.
 import { CoreExtraTile, isExtraPin, outputControl, rememberQuickPins, withProposedPins, type ExtraPin } from "./quickExtras"; // 2.3.0
 
 const STEP = 2;
+import { CURVE, SEC } from "../look/motion";
 export type CoreAudioKind = "sound" | "mic";
 export const CORE_AUDIO_PINS = { sound: "core-sound", mic: "core-mic" } as const;
 /** 2.2.0: the Bluetooth tile joins Sound and Microphone through the same door (bluetooth.tsx); 2.3.0: so do the new tiles
@@ -163,7 +164,7 @@ export function CoreAudioMenu({ device, priority }: { device: QuickDevice; prior
   const host = anchor.current?.closest<HTMLElement>(".cc-rise") ?? anchor.current?.ownerDocument.body;
   return <><span ref={anchor} hidden />
     {host && createPortal(<AnimatePresence>{open && <motion.div key={open} className="core-audio-menu-layer"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? .1 : .18 }}>
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? SEC.fast : SEC.base }}>
       <AudioMenu kind={open} device={device} priority={priority} reduced={reduced} />
     </motion.div>}</AnimatePresence>, host)}
     {host && createPortal(<BluetoothPanelHost priority={priority} />, host)}
@@ -321,7 +322,7 @@ function AudioMenu({ kind, device, priority, reduced }: { kind: CoreAudioKind; d
   return <>
     <div className="core-audio-menu-scrim" aria-hidden="true" onClick={close} />
     <motion.section className="core-audio-menu" role="dialog" aria-label={title}
-      initial={{ y: reduced ? 0 : -10 }} animate={{ y: 0 }} transition={{ duration: reduced ? 0 : .2, ease: [.2, .8, .25, 1] }}>
+      initial={{ y: reduced ? 0 : -10 }} animate={{ y: 0 }} transition={{ duration: reduced ? 0 : SEC.base, ease: CURVE.std }}>
       <header><AsterIcon name={soundMenu ? (muted ? "systemMuted" : "systemVolume") : "micInput"} /><h2>{title}</h2></header>
       <div className="core-audio-menu-body" ref={list}>
         {section(t("Device"), devices.length ? <div className="core-audio-menu-list">{devices.map(row)}</div>

@@ -34,6 +34,7 @@ import { sheetBox } from "./sheetBox";
 import { useIsSuspended } from "../resume/api";
 import { openQuickResumePage } from "../resume/open";
 import "./options.css";
+import { CURVE, SEC } from "../look/motion";
 
 type Item = { id: string; label?: string; icon?: ReactNode; checked?: boolean; busy?: boolean; note?: string; run: () => void;
   /** 2.0.0 sheet: a second line under the label, and a chevron for a row that opens a page. */
@@ -231,8 +232,8 @@ const mark = (hours: number, scale: number) => <span className="core-beat-mark" 
 export function coreSheetMotion(reduced: boolean) {
   return {
     initial: reduced ? false as const : { x: "100%", opacity: 0 },
-    animate: { x: 0, y: 0, opacity: 1, transition: { duration: reduced ? 0 : .3, ease: [.16, 1, .3, 1] as const } },
-    exit: { x: reduced ? 0 : "100%", opacity: 0, transition: { duration: reduced ? 0 : .2, ease: "easeIn" as const } },
+    animate: { x: 0, y: 0, opacity: 1, transition: { duration: reduced ? 0 : SEC.move, ease: CURVE.out } },
+    exit: { x: reduced ? 0 : "100%", opacity: 0, transition: { duration: reduced ? 0 : SEC.base, ease: CURVE.in } },
   };
 }
 

@@ -46,8 +46,8 @@
 .core-voice-pill.is-muted { background: rgb(224 49 74 / .22); color: #FF8A9C; }
 /* The live level, under the words: 5 px bars, 10 px apart, that move only with his voice. */
 .core-voice-bars { display: flex; align-items: center; gap: .3125rem; height: 1.875rem; margin-top: .125rem; overflow: hidden; }
-.core-voice-bars > i { flex: none; width: .3125rem; min-height: .28125rem; border-radius: .1875rem; background: var(--core-jarvis-cyan, #3FD0E0);
-  transition: height 70ms linear; }
+.core-voice-bars > i { flex: none; width: .3125rem; height: 100%; border-radius: .1875rem; background: var(--core-jarvis-cyan, #3FD0E0);
+  transform: scaleY(var(--core-fill, .15)); transition: transform 70ms linear; }
 /* Muted or hearing nothing: his mark greys and rests. */
 .core-jarvis-core.is-dim { filter: grayscale(1) brightness(.62); opacity: .9; }
 .core-voice.is-still .core-voice-bars > i { transition: none; }

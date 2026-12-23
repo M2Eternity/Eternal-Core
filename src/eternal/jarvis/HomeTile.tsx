@@ -4,6 +4,7 @@ import { t } from "../../i18n";
 import { useHomeHub } from "./homeHub";
 import { isOn, sliderOf, tileValue, type HubEntity } from "./hubRules";
 import "./home-tile.css";
+import { fillStyle } from "../look/motion";
 
 export const ICONS = {
   weather: "M7 18a4 4 0 0 1-.6-8A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9H7Z",
@@ -60,7 +61,7 @@ export function HomeTile({ entity, focused, adjust, compact = false, onPress }: 
     <Icon name={tileIcon(entity)} />
     <b>{entity.name}</b>
     <small>{value}</small>
-    {slider && <span className="core-hub-slider" aria-hidden="true"><i style={{ width: `${((adjust! - slider.min) / (slider.max - slider.min)) * 100}%` }} /></span>}
+    {slider && <span className="core-hub-slider" aria-hidden="true"><i style={fillStyle((adjust! - slider.min) / (slider.max - slider.min))} /></span>}
     {entity.kind === "security" && focused && !compact && <span className="core-hub-phone">{t("A: confirm on your phone")}</span>}
   </button>;
 }

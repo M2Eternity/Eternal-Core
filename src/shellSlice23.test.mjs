@@ -27,8 +27,9 @@ test("Options sits 2 rem right of the text, to the trailers' right edge, 16 px a
 test("Options slides in from the right in 300 ms on Core's curve, out in 200 ms, and X opens it on the game page", () => {
   const options = read("./eternal/game/options.tsx");
   assert.match(options, /initial: reduced \? false as const : \{ x: "100%", opacity: 0 \}/);
-  assert.match(options, /duration: reduced \? 0 : \.3, ease: \[\.16, 1, \.3, 1\]/);
-  assert.match(options, /duration: reduced \? 0 : \.2, ease: "easeIn"/);
+  // 3.0.0 (M3): on the motion tokens, move (320 ms) on the out curve in, base (200 ms) on the in curve out.
+  assert.match(options, /duration: reduced \? 0 : SEC\.move, ease: CURVE\.out/);
+  assert.match(options, /duration: reduced \? 0 : SEC\.base, ease: CURVE\.in/);
   assert.match(read("./components/GameQuickMenu.tsx"), /coreSheetMotion\(!!reduced\)/);
   assert.match(read("./eternal/game/options.css"), /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
   // 2.4.0 (build/2.4-blank): X is Options for the focused row (a card of the row under the buttons, the trailers row), else the game's.

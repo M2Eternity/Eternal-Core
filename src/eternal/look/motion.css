@@ -27,13 +27,11 @@
 }
 
 /* Windows' "Animation effects" off reaches the page as prefers-reduced-motion, as Aster reads it
-   (shell/marks.ts). Travel goes, fades stay short; nothing is cut to zero, so transitionend still fires. */
+   (shell/marks.ts). Travel goes, the fades keep their speed (a fade that shows something, like a glyph, must
+   stay readable); nothing is cut to zero, so transitionend still fires. Pages that drop a whole move under
+   Reduce Motion keep doing it in their own @media blocks, as before. */
 @media (prefers-reduced-motion: reduce) {
-  :root {
-    --core-dur-3: 160ms;
-    --core-dur-4: 200ms;
-    --core-travel: 0;
-  }
+  :root { --core-travel: 0; }
 }
 
 /* Shared one-shot moves, so pages don't each draw their own. */
@@ -42,6 +40,8 @@
 @keyframes core-tab-in { from { opacity: 0; } }
 @keyframes core-fade-in { from { opacity: 0; } }
 @keyframes core-fade-out { to { opacity: 0; } }
+/* A page dot that becomes the current one grows into its pill on the compositor (its width changes at once in layout). */
+@keyframes core-dot-on { from { transform: scaleX(.36); } }
 
 /* A tab's body inside a page (Jarvis hub, Forge, Core Control): a 200ms crossfade that slides 1.5rem toward
    the shoulder button that was pressed. Set data-core-tab-dir="next" | "prev" on the body and change its key. */

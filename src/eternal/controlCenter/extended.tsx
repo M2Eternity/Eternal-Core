@@ -21,6 +21,7 @@ import { openDiscordTab } from "../../discord"; // Core 2.3.0
 import { FreePipCorner } from "./pipFree"; // Core 2.4.0
 
 type Leave = (action?: () => void, restore?: boolean, showMain?: boolean) => void;
+import { EASE as CORE_EASE } from "../look/motion";
 type AnyWidget = WidgetId | string;
 
 /** Held this long, Start opens the full page instead: the controls map's HOLD_MS. */
@@ -102,7 +103,7 @@ export function ExtendedWidget({ title, from, closing, reduced, onClosed, childr
     const el = card.current;
     if (!el?.animate) return;
     el.animate([startFrame(), { transform: "none", opacity: 1 }], { duration: reduced ? FADE_MS : GROW_MS, easing: EASE, fill: "backwards" });
-    scrim.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? FADE_MS : GROW_MS, easing: "ease-out", fill: "backwards" });
+    scrim.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? FADE_MS : GROW_MS, easing: CORE_EASE.out, fill: "backwards" });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Closing: the same motion in reverse.
@@ -112,7 +113,7 @@ export function ExtendedWidget({ title, from, closing, reduced, onClosed, childr
     if (!el?.animate) { done.current(); return; }
     const duration = reduced ? FADE_MS : Math.round(GROW_MS * .85);
     const motion = el.animate([{ transform: "none", opacity: 1 }, startFrame()], { duration, easing: "cubic-bezier(.4,0,.9,.6)", fill: "forwards" });
-    scrim.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing: "ease-in", fill: "forwards" });
+    scrim.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing: CORE_EASE.in, fill: "forwards" });
     let finished = false;
     const finish = () => { if (!finished) { finished = true; done.current(); } };
     motion.onfinish = finish;

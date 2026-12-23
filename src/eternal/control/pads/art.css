@@ -4,7 +4,7 @@
 .core-pad-art.has-callouts { padding-inline: 9.5rem; }
 .core-pad-art-stage { position: relative; }
 .core-pad-art-stage > svg.pad { display: block; width: 100%; height: 100%; overflow: visible; }
-.core-pad-art .pad .in .in-shape { transition: fill .12s ease, stroke .12s ease; }
+.core-pad-art .pad .in .in-shape { transition: fill var(--core-dur-1) var(--core-ease-out), stroke var(--core-dur-1) var(--core-ease-out); }
 /* 2.5.0 (2.4.0 tour, "only the focused input is crimson"): the input you're on is the accent; one you're pressing shows a
    white outline and sinks a little, on light and dark pads alike. */
 .core-pad-art .pad .in.lit:not(.is-focus) .in-shape { stroke: #fff; stroke-width: 2.4px; filter: drop-shadow(0 0 5px rgb(255 255 255 / .9)) brightness(.82); }

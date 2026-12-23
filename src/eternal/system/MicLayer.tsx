@@ -15,6 +15,7 @@ import { useReducedMotionSetting } from "../shell/marks";
 import { tellMicAuto, useMic, watchMic } from "./mic";
 import { MicOffIcon } from "./micBadge";
 import "./mic.css";
+import { CURVE, SEC } from "../look/motion";
 
 export function MicLayer() {
   const muted = useMic((state) => state.muted);
@@ -48,7 +49,7 @@ export function MicLayer() {
   return <div ref={box} className={`core-mic-window${volume ? " is-below-volume" : ""}`} aria-live="polite">
     <AnimatePresence>{shown && <motion.div key="mic" className="core-mic-pill" role="status"
       initial={reduced ? { opacity: 0 } : { opacity: 0, y: "-.5rem" }} animate={{ opacity: 1, y: 0 }}
-      exit={reduced ? { opacity: 0 } : { opacity: 0, y: "-.5rem" }} transition={{ duration: reduced ? .1 : .2, ease: [0.2, 0.8, 0.2, 1] }}>
+      exit={reduced ? { opacity: 0 } : { opacity: 0, y: "-.5rem" }} transition={{ duration: reduced ? SEC.fast : SEC.base, ease: CURVE.std }}>
       <MicOffIcon />
       <span>{t("Mic muted")}</span>
     </motion.div>}</AnimatePresence>

@@ -19,6 +19,7 @@ import { HoldRing } from "../hold";
 import { CONFIRM_MS } from "../controls/map";
 import { useMeanings } from "../controls/useMeanings";
 import "./options-sheet.css";
+import { SEC } from "../look/motion";
 
 /** The shell's own buttons pass through an open sheet (Orbit, Activities, search and Jarvis, View's shortcuts). */
 const SHELL_PASS: ReadonlySet<Action> = new Set<Action>(["l3", "r3", "y", "search", "view"]);
@@ -105,11 +106,11 @@ export function OptionsSheet({ open, title, context, sections, onClose, note, pr
 }) {
   const reduced = useReducedMotion();
   return createPortal(<AnimatePresence onExitComplete={onClosed}>{open && <motion.div key="sheet" className={`core-sheet-layer${host ? " is-hosted" : ""}`}
-    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? .12 : .2, ease }}>
+    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? SEC.fast : SEC.base, ease }}>
     <div className="core-sheet-scrim" onClick={onClose} aria-hidden="true" />
     <motion.section className="core-sheet" role="dialog" aria-label={title ?? t("Options")}
       initial={reduced ? false : { x: "3.5rem", opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={reduced ? { opacity: 0 } : { x: "3.5rem", opacity: 0 }}
-      transition={{ duration: reduced ? 0 : .26, ease }}>
+      transition={{ duration: reduced ? 0 : SEC.base, ease }}>
       <SheetBody title={title} context={context} sections={sections} onClose={onClose} note={note} priority={priority} initialId={initialId} lead={lead} />
     </motion.section>
   </motion.div>}</AnimatePresence>, (host ?? document).body);

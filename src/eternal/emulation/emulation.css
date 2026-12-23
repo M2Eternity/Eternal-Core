@@ -1,6 +1,6 @@
 /* Core 1.4.0, the Emulation tab's moving tab (board T14Emulation): the tab lifts with the crimson ring and the
    short white line, arrows either side nudge, and the games wait behind, dimmed, until it's let go. */
-html[data-core-tab-moving] .library .library-viewport { opacity: .3; transition: opacity .2s ease; }
+html[data-core-tab-moving] .library .library-viewport { opacity: .3; transition: opacity var(--core-dur-2) var(--core-ease-out); }
 html[data-core-tab-moving] .section-ribbon-outlet .filter[data-core-tab-lifted] {
   position: relative;
   translate: 0 -4px;

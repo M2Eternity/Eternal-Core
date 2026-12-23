@@ -12,7 +12,7 @@
 .core-club-card {
   position: relative; box-sizing: border-box; border-radius: var(--ui-radius-lg); corner-shape: var(--ui-corner);
   background: var(--ui-surface-1); border: 1px solid var(--ui-line); color: inherit; text-align: left; font: inherit;
-  transition: box-shadow var(--ui-dur-base) var(--ui-ease-out), background var(--ui-dur-base) var(--ui-ease-out);
+  transition: box-shadow var(--core-dur-2) var(--core-ease-out), background var(--core-dur-2) var(--core-ease-out);
 }
 :is(.core-club-card, .core-club-lb-row, .core-club-vote-row, .core-club-tile).is-focused {
   box-shadow: var(--ui-focus-ring), 0 0 1.375rem var(--ui-accent-glow); background: var(--ui-surface-2);
@@ -185,7 +185,7 @@
   min-height: 0;
 }
 .core-club-tile { position: relative; display: flex; flex-direction: column; gap: .5rem; min-width: 0; background: none; border: 0; padding: 0; color: inherit; text-align: left; font: inherit; }
-.core-club-tile-cover { position: relative; display: block; border-radius: .75rem; transition: translate var(--ui-dur-base) var(--ui-ease-out), box-shadow var(--ui-dur-base) var(--ui-ease-out); }
+.core-club-tile-cover { position: relative; display: block; border-radius: .75rem; transition: translate var(--core-dur-2) var(--core-ease-out), box-shadow var(--core-dur-2) var(--core-ease-out); }
 .core-club-tile-art { width: 100%; height: 18.75rem; box-shadow: none; }
 .core-club-tile.is-focused { background: none; box-shadow: none; }
 .core-club-tile.is-focused .core-club-tile-cover { box-shadow: var(--ui-focus-ring), 0 0 1.375rem var(--ui-accent-glow); translate: 0 -4px; }

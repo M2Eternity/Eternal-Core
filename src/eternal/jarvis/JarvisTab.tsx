@@ -48,6 +48,7 @@ import { forgetTalk, useTalkList } from "./talk";
 import { speakHome } from "./voice";
 import "./jarvis.css";
 import "./hub.css";
+import { CURVE, SEC } from "../look/motion";
 
 /** A follow-up within this time continues the same conversation at home (home.ts keeps it); later, the old question is quoted. */
 const FOLLOW_UP_MS = 5 * 60_000;
@@ -124,7 +125,7 @@ function HubHeader() {
     <div className="core-hub-say">
       <AnimatePresence mode="wait" initial={false}>
         <motion.p key={said} className="core-hub-bubble" initial={reduced ? { opacity: 0 } : { opacity: 0, scale: .94, x: -8 }}
-          animate={{ opacity: 1, scale: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? .15 : .3, ease: [.16, 1, .3, 1] }}>
+          animate={{ opacity: 1, scale: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? SEC.fast : SEC.move, ease: CURVE.out }}>
           {said}
         </motion.p>
       </AnimatePresence>

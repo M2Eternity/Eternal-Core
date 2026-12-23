@@ -39,6 +39,7 @@ import { useWarpPip } from "./warpPip"; // 2.0.0: Warp with picture in picture (
 import { WarpMusic } from "./warpMusic"; // 2.3.0: Warp with music (T22PiP)
 import { quietClose } from "../resume/quietClose"; // 2.5.0: no Warp for a suspended game closing fully
 import "./motion.css";
+import { fillStyle } from "../look/motion";
 
 const warpOn = () => coreMarksOn() && eternalSettings().warp;
 const isRealGame = (game: Game | null | undefined): game is Game => !!game && isGame(game) && !isSteamUtility(game);
@@ -149,7 +150,7 @@ export function CoreWarpLaunch({ phase, message }: { phase: string; message?: st
     {WARP_PIP_HOOK.render?.({ phase, handoff })}
     <WarpMusic root={root} on={on && !notice} handoff={handoff} />
     {!notice && <div className={`core-warp-launch-ui${logo ? " is-placed" : ""}`} data-handoff={handoff || undefined} style={placed}>
-      <div className="core-warp-line"><b style={{ width: `${fill}%` }} /></div>
+      <div className="core-warp-line"><b style={fillStyle(fill / 100)} /></div>
       <div className="core-warp-step" key={words} role="status">{words}</div>
       {covering && <div className="core-warp-ask" key="show"><Glyph b="a" />{t("Show the launcher")}</div>}
       {shown && <div className="core-warp-ask" key="hide"><Glyph b="b" />{t("Hide the launcher")}</div>}

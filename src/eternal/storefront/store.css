@@ -15,15 +15,15 @@
   grid-area: 1 / 1; display: inline-flex; align-items: center; gap: .875rem; white-space: nowrap;
   font-size: 2.375rem; font-weight: 750; letter-spacing: .01em; line-height: 1;
 }
-.core-shop-mark-face.is-arriving { animation: core-shop-in 200ms ease-out both; }
-.core-shop-mark-face.is-leaving { animation: core-shop-out 200ms ease-out both; }
+.core-shop-mark-face.is-arriving { animation: core-shop-in var(--core-dur-2) var(--core-ease-out) both; }
+.core-shop-mark-face.is-leaving { animation: core-shop-out var(--core-dur-2) var(--core-ease-out) both; }
 @keyframes core-shop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes core-shop-out { from { opacity: 1; } to { opacity: 0; } }
 .core-shop-mark-icon { display: inline-grid; width: 2.875rem; height: 2.875rem; place-items: center; }
 .core-shop-mark-icon svg { width: 100%; height: 100%; }
 .core-shop-dots { display: flex; gap: .4375rem; margin: .75rem 0 0 4.375rem; }
-.core-shop-dots span { width: .5rem; height: .5rem; border-radius: 999px; background: rgb(244 244 241 / .35); transition: width 200ms ease, background 200ms ease; }
-.core-shop-dots span.is-on { width: 1.25rem; background: #f4f4f1; }
+.core-shop-dots span { width: .5rem; height: .5rem; border-radius: 999px; background: rgb(244 244 241 / .35); transition: background var(--core-dur-2) var(--core-ease-out); }
+.core-shop-dots span.is-on { width: 1.25rem; background: #f4f4f1; transform-origin: center; animation: core-dot-on var(--core-dur-2) var(--core-ease-std); }
 
 /* The sections: Aster's ribbon in the page (not the top bar), with L1 and R1 at its ends. */
 .core-shop-pills { position: absolute; left: var(--pad-x); right: var(--ui-gutter-end); top: 12.75rem; z-index: 2; }
@@ -39,13 +39,15 @@
 .core-deal-track {
   position: absolute; inset: 0; display: flex; align-items: center; gap: var(--deal-gap);
   translate: calc((100% - var(--deal-w)) / 2 - var(--deal-at) * (var(--deal-w) + var(--deal-gap))) 0;
-  transition: translate 420ms cubic-bezier(.16, 1, .3, 1);
+  transition: translate var(--core-dur-3) var(--core-ease-out);
 }
 .core-deal-card {
-  position: relative; flex: none; width: var(--deal-w); height: 24.375rem; border-radius: 1.5rem; overflow: hidden; background: #0b0806;
-  opacity: .45; transition: opacity 300ms ease, height 300ms ease, box-shadow var(--ui-dur-base) var(--ui-ease-out);
+  position: relative; flex: none; width: var(--deal-w); height: 26.875rem; transform: scale(.907); border-radius: 1.5rem; overflow: hidden; background: #0b0806;
+  opacity: .45; transition: opacity var(--core-dur-3) var(--core-ease-out), transform var(--core-dur-3) var(--core-ease-out), box-shadow var(--core-dur-2) var(--core-ease-out);
 }
-.core-deal-card.is-front { opacity: 1; height: 26.875rem; }
+/* 3.0.0 (M3): every card is 26.875rem tall and the ones behind stand back by scaling (.907, about 24.4rem), so the front
+   card comes forward on the compositor, never by animating its height. */
+.core-deal-card.is-front { opacity: 1; transform: none; }
 .core-deal-card.is-focused { box-shadow: 0 0 0 3px #f4f4f1, 0 0 1.625rem rgb(255 255 255 / .28); }
 .core-deal.is-store-ring .core-deal-card.is-focused { box-shadow: var(--core-shop-ring), 0 0 1.625rem var(--core-shop-glow); }
 .core-deal-card > .core-store-line { bottom: 1rem; left: 3rem; translate: 0 0; }
@@ -55,7 +57,7 @@
   background: linear-gradient(90deg, rgb(0 0 0 / .78), rgb(0 0 0 / 0) 62%), linear-gradient(0deg, rgb(0 0 0 / .5), transparent 45%);
 }
 .core-deal-text { position: absolute; left: 3rem; bottom: 2.75rem; width: 62%; }
-.core-deal-card.is-front .core-deal-text { animation: core-deal-text 320ms ease-out both; }
+.core-deal-card.is-front .core-deal-text { animation: core-deal-text var(--core-dur-3) var(--core-ease-out) both; }
 @keyframes core-deal-text { from { opacity: 0; translate: 12px 0; } to { opacity: 1; translate: 0 0; } }
 .core-deal-text h1 {
   margin: .75rem 0 0; font-size: 3.625rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.02;
@@ -65,8 +67,8 @@
 .core-deal-note { margin-top: .75rem; font-size: 1.1875rem; font-weight: 600; }
 .core-deal-text .core-store-deal-price { margin-top: 1.375rem; }
 .core-deal-dots { display: flex; justify-content: center; gap: .5rem; margin-top: 1.25rem; }
-.core-deal-dots span { width: .5rem; height: .5rem; border-radius: 999px; background: rgb(244 244 241 / .35); transition: width 200ms ease, background 200ms ease; }
-.core-deal-dots span.is-on { width: 1.375rem; background: #f4f4f1; }
+.core-deal-dots span { width: .5rem; height: .5rem; border-radius: 999px; background: rgb(244 244 241 / .35); transition: background var(--core-dur-2) var(--core-ease-out); }
+.core-deal-dots span.is-on { width: 1.375rem; background: #f4f4f1; transform-origin: center; animation: core-dot-on var(--core-dur-2) var(--core-ease-std); }
 
 /* ---- Xbox, Epic and GOG tiles: each store's own focus (Steam keeps Steam's white, storefront.css) ---- */
 .core-shop-page { --core-shop-ring: var(--ui-focus-ring); --core-shop-glow: var(--ui-accent-glow); }

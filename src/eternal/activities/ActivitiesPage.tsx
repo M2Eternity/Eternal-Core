@@ -29,6 +29,7 @@ import { ClockHeader } from "./ClockHeader";
 import { saveTourReport, useTourReport } from "../system/tourReport"; // Core 2.5.0: Start › Save a tour report
 import "../shell/core-activities.css";
 import "./activities-page.css";
+import { SEC } from "../look/motion";
 
 const PRIORITY = Layer.page + 2;
 const FILTERS: { id: Filter; label: string }[] = [
@@ -132,7 +133,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
 
   const pending = model.pending;
   return <motion.section className="core-activities-page" aria-label={t("Activities")} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-    transition={{ duration: .2 }}>
+    transition={{ duration: SEC.base }}>
     <CoreStarfield />
     <div className="core-ap-main">
       <ClockHeader size="page" />

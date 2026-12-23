@@ -16,7 +16,7 @@
   font-size: max(9px, .72rem); font-weight: 700; color: #ffb3bf;
 }
 .core-hub-slider { position: relative; display: block; height: .3rem; margin-top: .2rem; border-radius: 999px; background: #2a2a2e; overflow: hidden; }
-.core-hub-slider > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: var(--ui-accent, #E0314A); transition: width .15s ease-out; }
+.core-hub-slider > i { position: absolute; inset: 0; border-radius: inherit; background: var(--ui-accent, #E0314A); transform: translateX(calc((var(--core-fill, 0) - 1) * 100%)); transition: transform var(--core-dur-1) var(--core-ease-out); }
 .core-hub-tile.is-adjusting > small { color: #fff; font-weight: 700; }
 .core-hub-tile.is-focused, .cc-widget.is-entered .core-hub-tile:focus {
   outline: none; box-shadow: 0 0 0 3px var(--ui-accent, #E0314A), 0 0 1.4rem color-mix(in srgb, var(--ui-accent, #E0314A) 30%, transparent); background: #1f1f23;

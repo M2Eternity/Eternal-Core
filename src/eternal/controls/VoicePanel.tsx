@@ -52,6 +52,7 @@ import { pressOrHold } from "./hold";
 import { meaningOf } from "./map";
 import { shortcutTable } from "./shortcuts";
 import "./voice-panel.css";
+import { CURVE, SEC, fillStyle } from "../look/motion";
 
 type Phase = "idle" | "listening" | "thinking" | "answer" | "command" | "muted" | "trouble" | "firstTime";
 /** Who holds the press: Y (default), View (Select-for-Jarvis, the controls part), or A after "Unmute and talk". */
@@ -524,7 +525,7 @@ function LevelBars() {
   }, [level]);
   if (typeof level !== "number" && !history.current.length) return null;
   return <span className="core-voice-bars" aria-hidden="true">
-    {levelBars(history.current).map((value, index) => <i key={index} style={{ height: `${Math.round((0.15 + 0.85 * value) * 100)}%` }} />)}
+    {levelBars(history.current).map((value, index) => <i key={index} style={fillStyle(0.15 + 0.85 * value)} />)}
   </span>;
 }
 
@@ -640,7 +641,7 @@ export function VoicePanel() {
   return <AnimatePresence>{shown && <motion.div key="core-voice" className={`core-voice core-surface-glass${reduced ? " is-still" : ""}${talk.phase === "firstTime" ? " is-card" : ""}`}
     role="status" aria-live="polite" data-phase={talk.phase} data-listening={listening ? phase : undefined}
     initial={reduced ? { opacity: 0 } : { opacity: 0, y: "-1rem" }} animate={{ opacity: 1, y: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: "-.75rem" }}
-    transition={{ duration: reduced ? .12 : .22, ease: [0.2, 0.8, 0.2, 1] }}>
+    transition={{ duration: reduced ? SEC.fast : SEC.base, ease: CURVE.std }}>
     {talk.phase === "firstTime" ? <FirstTimeCard focus={talk.focus ?? 0} /> : <>
       <div className="core-voice-head">
         <span className="core-voice-said">{head}</span>

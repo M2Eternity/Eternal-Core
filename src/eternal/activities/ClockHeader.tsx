@@ -18,6 +18,7 @@ import { useStore } from "../../store";
 import { weatherConditionName } from "../../weatherLocations";
 import { CanonCountdownLine } from "../motion/canon";
 import { headerLines } from "./timeRules";
+import { DUR, EASE, SEC } from "../look/motion";
 
 function useNow(every: number) {
   const [now, setNow] = useState(() => new Date());
@@ -44,12 +45,12 @@ export function ClockHeader({ size, from, reduced }: { size: "drop" | "page"; fr
     const animation = node.animate([
       { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${scale})`, opacity: .6 },
       { transform: "none", opacity: 1 },
-    ], { duration: 300, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    ], { duration: DUR.move, easing: EASE.std });
     return () => animation.cancel();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <motion.header className={`core-clockhead is-${size}`} aria-label={`${lines.time}, ${lines.date}`}
-    initial={reduced || size === "page" ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: .2, delay: .06 }}>
+    initial={reduced || size === "page" ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: SEC.base, delay: .06 }}>
     <div className="core-clockhead-top">
       <div ref={time} className="core-clockhead-when">
         <time className="core-clockhead-time" dateTime={now.toISOString()}>{lines.time}</time>
