@@ -1374,14 +1374,16 @@ export function App() {
   shellGuideActive.current = shellGuide;
   const controlCenterShortcut = loaded && !setup && !welcomeVisible && !introPlaying && !updateShown && overlay !== "menu" &&
     !shellGuide && !controlCenterGuidePending && !emulationLoading && !textEntry;
-  // Core 2.0.0: the shell's own buttons (L3, R3, hold View, hold Y, L2/R2) work on every screen outside a game (src/eternal/controls).
+  // Core 2.0.0: the shell's own buttons (L3, R3, L2/R2) work on every screen outside a game (src/eternal/controls).
   // Core 2.5.0 (his rule, 22 Dec: "Orbit and activities should be openable from ALL pages"): also over the Control Center, the
   // window manager, a first-visit guide and a call. L3 and R3 reach the shell before any screen (eternal/controls/shellButtons.ts);
-  // only his exceptions keep them: typing, full-screen video, the button tester, and boot, setup and the launch animation.
+  // only his exceptions keep them: typing, the button tester, and boot, setup and the launch animation. Core 3.0.0 (Q1): a
+  // full-screen video no longer keeps them; it moves into the Player widget while Core is over it (controls/overVideo.ts).
   const coreBooting = !loaded || !!setup || !!launching || updateShown || welcomeVisible || introPlaying || emulationLoading;
   const coreShellAvailable = !coreBooting && !textEntry;
-  /** Core 2.5.0: Orbit can open from any screen the shell can (Aster's cinema player keeps the pad: full-screen video). */
-  const orbitAvailable = coreShellAvailable; // Core 3.0.0 (Q1): Orbit opens over a full-screen video too (it moves into the Player widget)
+  /** Core 2.5.0: Orbit can open from any screen the shell can; Core 3.0.0 (Q1): over Aster's cinema player too, the video
+   *  moving into the Player widget while Orbit is up. */
+  const orbitAvailable = coreShellAvailable;
   const guideInputAvailable = loaded && !setup && !welcomeVisible && !introPlaying && !updateShown && !shellGuide && !emulationLoading && !textEntryBlocksHome();
   const mainSurface = useRef<HTMLDivElement>(null);
   const bootSurfaceReady = welcomePhase === "finished" && !startupError && !updateShown && !launching && !ambient &&

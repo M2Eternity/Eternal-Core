@@ -155,7 +155,8 @@ test("one way to show hints: the slim hint is text over the fade, with no box", 
 });
 
 test("the strip's room: every page carries it, the old padding on .view goes", () => {
-  assert.match(body(".core-strip-on .app .view.is-active"), /padding-bottom: 0/);
+  // Nothing pads .view for the strip any more (strip.css), so no rule has to take it back.
+  assert.doesNotMatch(read("../music/strip/strip.css"), /\.view[^{]*\{[^}]*padding-bottom/);
   // The strip sets the room it needs on :root while it shows.
   assert.match(read("../music/strip/NowPlayingStrip.tsx"), /setProperty\("--core-np-strip-room"/);
   // The Store's focused-game line stays above the strip and clear of the hints.

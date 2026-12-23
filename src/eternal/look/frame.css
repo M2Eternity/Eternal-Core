@@ -4,8 +4,8 @@
    - content runs to the bottom of the screen: a fixed page ends 36 px up (2.25rem at 1080p, 24 CSS px at 1280x720), a
      scrolling list runs to the edge and fades out over the last 4rem only, and rests 48 px up at the end of its scroll;
    - while the music strip shows (--core-np-strip-room on :root, set by music/strip/NowPlayingStrip.tsx) every page ends
-     above it, so nothing sits under the strip. The strip's own "pad the view" (strip.css) only ever padded .view, and
-     every page is positioned inside it, so it moved nothing: the frame carries the strip's room into each page instead;
+     above it, so nothing sits under the strip. The frame carries the strip's room into each page (the strip's old
+     padding on .view moved nothing, since every page is positioned inside it, and is gone);
    - one way to show hints: the slim hint (footer/SlimHint.tsx), as text floating over the fade, with no box behind it;
    - no filled grey boxes: a thin outline or the focus ring marks a group. The Control Center's widgets and the options
      sheets stay cards (they float over other screens); the drop, notices, the volume pill and the music strip float too,
@@ -60,9 +60,7 @@
 
 /* ===== L1: where every page ends ===== */
 
-/* The strip's room is carried into each page below; the old padding on .view (strip.css) moved nothing and would only
-   double up on content in the flow. */
-:root:not(.core-aster-mode).core-strip-on .app .view.is-active { padding-bottom: 0; }
+/* The strip's room is carried into each page below (strip.css no longer pads .view). */
 
 /* Aster's tab pages (Discord, Music tabs and full player, the sign-in pages, panels): 5.75rem became the frame's bottom.
    The exceptions sit in :where() so the page rules that set their own place still win: Music's player bar keeps its 7rem

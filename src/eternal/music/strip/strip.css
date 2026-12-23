@@ -22,7 +22,7 @@
 .core-strip-artist { font-weight: 550; color: rgb(244 244 241 / .6); }
 .core-strip-sub { margin-top: .125rem; font-size: .875rem; color: rgb(244 244 241 / .55); }
 .core-strip-glyph { display: grid; place-items: center; color: rgb(244 244 241 / .8); }
-/* The page's view makes room while the strip shows; full-bleed backgrounds (positioned) keep the whole screen. */
-html.core-strip-on .app .view.is-active { padding-bottom: 6.75rem; box-sizing: border-box; }
+/* The room the strip takes is the page frame's (look/frame.css reads --core-np-strip-room, which NowPlayingStrip.tsx sets):
+   every page ends above the strip. Nothing pads .view here any more (3.0.0). */
 @media (prefers-reduced-motion: reduce) { .core-strip { transition: none; translate: 0 0; } }
 html.core-aster-mode .core-strip { display: none; }

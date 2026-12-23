@@ -4,11 +4,12 @@
 // artist, a thin progress line on its top edge, a small play/pause glyph, and Up next when there's room.
 //
 // It is never a focus stop, so every button keeps its meaning everywhere; the music is reached through the Control
-// Center's Player widget and the play/pause shortcut (player.ts `musicPlayPause`, View + RB by default). It shows while
+// Center's Player widget and the play/pause shortcut (player.ts `musicPlayPause`, Home + Y by default). It shows while
 // something plays and for 10 minutes after a pause, lit for 4 s after a change or a press, then dimmed. It hides in a
 // game, full-screen video, picture in picture's big view, the keyboard, Warp, boot, sleep, the screensaver, the
-// Control Center, options sheets, the visualiser and the Music tab (which has its own bar). While it shows, the
-// page's view pads its bottom (`html.core-strip-on`), so nothing ever sits under it. Aster mode keeps Aster's footer.
+// Control Center, options sheets, the visualiser and the Music tab (which has its own bar). While it shows, it sets the
+// room it takes (--core-np-strip-room) and the page frame (look/frame.css, 3.0.0) ends every page above it, so nothing
+// ever sits under it. Aster mode keeps Aster's footer.
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../../i18n";
 import { useMusic } from "../../../music";
@@ -84,13 +85,12 @@ export function NowPlayingStrip({ view }: { view: string }) {
     return () => window.clearInterval(timer);
   }, [!!current]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setNow(Date.now()); }, [pressedAt, changedAt]);
-  // The page's view makes room while it shows.
+  // The room it takes, for the page frame (look/frame.css) and Home's Continue watching (home/continue.css).
   const was = useRef(false);
   useEffect(() => {
     if (was.current === shown) return;
     was.current = shown;
     document.documentElement.classList.toggle("core-strip-on", shown);
-    // 2.5.0: Home's Continue watching row and shelf rise by the strip's room (home/continue.css).
     if (shown) document.documentElement.style.setProperty("--core-np-strip-room", "6.75rem");
     else document.documentElement.style.removeProperty("--core-np-strip-room");
   }, [shown]);
