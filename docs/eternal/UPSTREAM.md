@@ -1081,3 +1081,10 @@ Added in 3.0.0 (Home is the shortcut key, build/3.0-controls), each marked `Core
 - `src/input.ts`: `CORE_VIEW_TALK_MS` 600 (was 1000); View + Menu no longer calls `corePipChord` (Ctrl + Shift + P still
   does); a WebView pad's buttons pressed while its Home (button 16) is down go to `chordHeld` and reach no screen.
 
+
+Added in 3.0.0 (gyro, trackpads and Jarvis over a game, build/3.0-gyro), each marked `Core 3.0.0`:
+
+- `src-tauri/src/guide.rs`: `motion_reader` (src-tauri/src/eternal/control/motion.rs `Reader::new(library)`) made beside SDL's
+  symbols and moved into the controller thread; `motion_reader.forget(handle)` where a pad is closed; the Core Control sample
+  gets `motion: motion_reader.read(pad.handle, control_engine)` (gyro sensor on only while the engine reads live); the Select
+  gate is skipped when `eternal::control::select_for_game()` says the game in front keeps a held Select (its page said so).

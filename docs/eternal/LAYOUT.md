@@ -659,3 +659,32 @@ ears part (build/2.5-voice-ears) owns the engine (`voice.rs`, `search/voice.ts`)
 - **Core's own listening**: the one-time card (first hold of Y while `voice_model_state` is "none" with a size; Download calls
   `voice_model_download`, Not now sets `eternal.voiceCardLater`) and Settings › Audio › Core's own listening
   (`system/micRows.tsx`, live from `voice/model.ts`). No Remove: no permanent deletes.
+
+## Core Control in 3.0.0: gyro, trackpads, presses, sets, layouts, over the game (build/3.0-gyro)
+
+Boards M3Gyro, M3GyroFeel, M3Pads, M3Trackpads, M3Radial, M3Sets, M3Press, M3Layouts, M3Jarvis.
+
+- What a pad gives beyond buttons and sticks: `src-tauri/src/eternal/control/motion.rs` (`Motion`: SDL 3.4.16's gyro and
+  accelerometer, the trackpads' first finger each, the 2026 Steam Controller's grip sensors as misc5/misc6). guide.rs makes one
+  `Reader` on SDL's library and reads it per pad into `PadSample.motion`; sensors are switched on only while the engine reads
+  live. Steam Controller (2026): left pad press is SDL's touchpad button (20), right pad press misc2 (21), stick touch misc3/4.
+- The maths, pure and tested in Rust: `gyro.rs` (gyro to mouse or stick, tiered smoothing, flick stick, calibration and its file
+  `%LOCALAPPDATA%\Core\Control\gyro-calibration.json`, written the settings-safe way, Match your game's one turn),
+  `trackpad.rs` (trackball with roll-on, flick stick, joystick, radial menu, D-pad, scroll wheel, ticks), `press.rs` (long, double,
+  with another held, going down, letting go; rumble feel), `sets.rs` (up to three sets after Gameplay, each keeping only what
+  differs). `advanced.rs` runs them for one pad; `engine::map` switches sets first, leaves the buttons they answer for to them,
+  and adds what they send. The profile keeps them as `gyro`, `pads`, `presses`, `sets` and `rumble.feel` (model.rs, sanitized).
+- Layouts and files: `layouts.rs` reads your own Steam layouts (Steam Controller Configs and Steam Cloud's 241100 folder; the
+  account folder's number is never logged or shown), converts them for the controller in your hands (KeyValues parser, tested)
+  and saves profiles as `<name>, <controller>.core-profile.json` in Documents\Core\Profiles or `Core Profiles` on a USB stick.
+- Over the game: `hud.rs` opens two click-through windows that never take focus, `core-hud-jarvis` (top left: the voice
+  panel's state, mirrored by src/eternal/control/gyro/jarvisHud.ts from VoicePanel.tsx's `useTalk`) and `core-hud-pad` (the
+  radial menu at the bottom right, a set's or a pick's name under the clock). Page: index.html?overlay=core-hud&role=…
+  (src/eternal/control/gyro/Hud.tsx through media/overlays.tsx), capability `core-hud.json`. Trackpad ticks are short rumbles
+  played only when the game's own rumble is quiet (mod.rs).
+- Select for the game (M3Jarvis): `eternal.selectForGame` (game ids, Core Control page › Options › Holding Select); mod.rs
+  keeps `select_for_game()` for the game in front and guide.rs leaves a held Select to the game there (Jarvis is Home + Select).
+- The page: src/eternal/control/gyro/ (`model.ts` pure and node-tested, `rows.ts` the panel rows, `MotionBand.tsx`, `Sheets.tsx`,
+  `Layouts.tsx`, `SetRow.tsx`), hooked into ControlPage.tsx: the strip's Gyro and trackpad stops after the sticks (`m3:` ids),
+  press rows after a button's, rumble feel, the set row with L2/R2 (`subTabs`), Options rows (Layouts, Calibrate the gyro, Add a
+  set, This set, Holding Select). Logs: `[core:gyro]`, `[core:trackpad]`, `[core:control]`, `[core:jarvis]`.
