@@ -3,7 +3,11 @@
 // no Warp for it (motion/warp.tsx asks `quietClose`), its card dims and slides out of the list (`useLeaving`), and one
 // notice under the clock with its cover says "<Game> closed · 4.7 GB freed" (resume/api.ts `closeGame`).
 // A leaf with no imports but zustand, so the node tests read it as it is.
+// 3.0.0 (2.5.0 tour, review B4: "still warps when suspended game is closed"): the Control Center's Close game raised
+// Warp's cover before `closeGame` set the mark, so Warp also skips any game that is suspended right now (`noWarpFor`),
+// whatever closes it.
 import { create } from "zustand";
+import { isParked } from "./parked.ts"; // with its extension, so the node tests can load this leaf
 
 /** How long the card takes to dim and slide out before the game is let go (none with reduced motion). */
 export const LEAVE_MS = 280;
@@ -32,6 +36,9 @@ export function endQuietClose(id: string) {
 
 /** Warp leaves this close alone: the game was suspended, nothing of it is on screen. */
 export function quietClose(id: string): boolean { return quiet.has(id); }
+
+/** 3.0.0: no Warp for this game: it is suspended (parked) now, or its quiet close has started. */
+export function noWarpFor(id: string): boolean { return isParked(id) || quiet.has(id); }
 
 /** The card of a suspended game that is closing: it dims and slides out. */
 export function useIsLeaving(id: string | null | undefined): boolean {

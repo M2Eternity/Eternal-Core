@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { beginQuietClose, closedLogLine, endQuietClose, freedMegabytes, quietClose, useLeaving } from "./quietClose.ts";
+import { beginQuietClose, closedLogLine, endQuietClose, freedMegabytes, noWarpFor, quietClose, useLeaving } from "./quietClose.ts";
+import { setParked } from "./parked.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -24,8 +25,8 @@ test("the log line says what was freed, in whole megabytes", () => {
 
 test("Warp skips it, the close says it once under the clock with the cover, and both views draw the card leaving", () => {
   const warp = read("../motion/warp.tsx");
-  assert.match(warp, /isRealGame\(gameById\(id\)\) \|\| quietClose\(id\)\) return;\n\s+setClosing/);
-  assert.match(warp, /export function beginWarpClose[^\n]*\n[^\n]*quietClose\(id\)/);
+  assert.match(warp, /isRealGame\(gameById\(id\)\) \|\| noWarpFor\(id\)\) return;[^\n]*\n\s+setClosing/);
+  assert.match(warp, /export function beginWarpClose[\s\S]{0,400}if \(noWarpFor\(id\)\)/);
   const api = read("./api.ts");
   assert.match(api, /if \(isSuspended\(id\)\) \{\n\s+await closeSuspended\(id\);/);
   assert.ok(api.includes('t("{game} closed · {size} freed", { game: name, size: size(bytes) })'));
@@ -33,4 +34,23 @@ test("Warp skips it, the close says it once under the clock with the cover, and 
   assert.ok(api.includes("api.log(\"info\", closedLogLine(name, bytes))"));
   assert.ok(read("./QuickResumePage.tsx").includes('core-is-leaving'));
   assert.ok(read("../controlCenter/slot.tsx").includes('core-is-leaving'));
+});
+
+// 3.0.0 (2.5.0 tour, review B4): the Control Center's Close game raised Warp's cover before the quiet mark was set.
+test("Warp skips any suspended game, before any close has marked it", () => {
+  assert.equal(noWarpFor("steam:1091500"), false);
+  setParked([{ id: "steam:1091500", title: "Cyberpunk 2077" }]);
+  assert.equal(noWarpFor("steam:1091500"), true, "parked: no Warp even without the quiet mark");
+  setParked([]);
+  assert.equal(noWarpFor("steam:1091500"), false);
+  beginQuietClose("steam:1091500");
+  assert.equal(noWarpFor("steam:1091500"), true, "the quiet mark still counts once the game was let go");
+  endQuietClose("steam:1091500");
+});
+
+test("the Control Center's Close game raises no cover for a suspended game", () => {
+  const menu = read("../../components/QuickMenu.tsx");
+  const calls = menu.match(/beginWarpClose\(closeTarget\.id\)/g) ?? [];
+  assert.equal(calls.length, 2);
+  assert.equal((menu.match(/closeTarget && !isParked\(closeTarget\.id\)\) beginWarpClose/g) ?? []).length, 2);
 });

@@ -22,7 +22,7 @@
 // black cover comes up before the panel closes (beginWarpClose), so Home never shows between them.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { isTauri } from "../../api";
+import { api, isTauri } from "../../api";
 import { t } from "../../i18n";
 import { gameById, isGame, useStore } from "../../store";
 import type { Game } from "../../types";
@@ -37,7 +37,7 @@ import { coreMarksOn, useCoreMarks, useReducedMotionSetting } from "./common";
 import { WarpField } from "./WarpField";
 import { useWarpPip } from "./warpPip"; // 2.0.0: Warp with picture in picture (T15WarpPip)
 import { WarpMusic } from "./warpMusic"; // 2.3.0: Warp with music (T22PiP)
-import { quietClose } from "../resume/quietClose"; // 2.5.0: no Warp for a suspended game closing fully
+import { noWarpFor } from "../resume/quietClose"; // 2.5.0: no Warp for a suspended game closing fully; 3.0.0: nor for any suspended game
 import "./motion.css";
 
 const warpOn = () => coreMarksOn() && eternalSettings().warp;
@@ -173,7 +173,10 @@ const EARLY_WAIT_MS = 4000;
  *  closed the panel (Home showed) and only then closed the game. Call this before the panel closes: Warp's black
  *  cover comes up at once, and the close that follows plays under it. A real game only, and only with Warp on. */
 export function beginWarpClose(id: string) {
-  if (!warpOn() || !isRealGame(gameById(id)) || quietClose(id)) return;
+  if (!warpOn() || !isRealGame(gameById(id))) return;
+  // 3.0.0 (review B4): a suspended game has nothing on screen to hide, whatever closes it (the Control Center's Close
+  // game calls this before closeGame sets the quiet mark, so the mark alone missed it).
+  if (noWarpFor(id)) { api.log("info", `[core:close] no Warp for ${gameById(id)?.name ?? id}: it was suspended`); return; }
   early.dispatchEvent(new CustomEvent(EARLY_EVENT, { detail: { id, cancel: false } }));
 }
 
@@ -209,7 +212,7 @@ export function CoreWarpClose() {
         return;
       }
       // 2.5.0: a suspended game closing fully has nothing on screen to hide: no Warp (resume/quietClose.ts).
-      if (!warpOn() || !isRealGame(gameById(id)) || quietClose(id)) return;
+      if (!warpOn() || !isRealGame(gameById(id)) || noWarpFor(id)) return; // 3.0.0: any suspended game
       setClosing({ id, started: performance.now(), stage: "cover", seen: inStore });
       // Core comes in front of the game, so whatever it shows while it quits stays behind the cover. 2.0.0: only
       // once the black cover has painted (two frames), so Home never shows first.
