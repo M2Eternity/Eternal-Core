@@ -40,6 +40,7 @@ import { useMotionSettings } from "../motion/settingsRows";
 import { controlShowAll, driversReady, useControl, watchControl } from "../control/api"; // Core 2.0.0: Core Control
 import { padFor } from "../control/controls";
 import { openControlPage } from "../control/open";
+import { loadPictures, pickPictures, usePictureStore } from "../control/photos/photos"; // Core 3.0.0
 import { ShortcutsPage } from "../controls/ShortcutsPage"; // Core 2.3.0
 import { shortcutTable } from "../controls/shortcuts";
 import { CONFIRM_MS } from "../controls/map";
@@ -144,6 +145,8 @@ export function useCoreDevices(active: boolean, category: string): { context?: R
   useEmulationSettings((s) => s.statuses);
   useSources((s) => s.list);
   useControl((s) => s.state);
+  usePictureStore((s) => s.pictures); // Core 3.0.0: Controller pictures row
+  usePictureStore((s) => s.problem);
   return { context: controllers ? <YourControllers /> : undefined };
 }
 
@@ -336,13 +339,35 @@ function coreControlRows(): DeviceRow[] {
   rows.push({ kind: "toggle", id: "core-control-menus", label: t("Profiles work in Core's menus"),
     detail: prefs.controlMenus ? t("Your button changes and deadzones move you around Core too") : t("Core's menus read your controllers as they are"),
     value: prefs.controlMenus, set: (on) => { void setEternal({ controlMenus: on }); } });
-  rows.push({ kind: "button", id: "core-control-tester", label: t("Tester"), value: t("Open tester"),
-    detail: t("Runs only while it's open; closing it gives the controller back"), run: () => openControlPage({ tester: true }) });
+  // Core 3.0.0 (board M3Check): the tester became "Check a controller", a list that ticks itself off as you press.
+  rows.push({ kind: "button", id: "core-control-tester", label: t("Check a controller"), value: t("Start"),
+    detail: t("Every button, stick, trigger, rumble and battery, ticked off as you go"), run: () => openControlPage({ tester: true }) });
+  rows.push(...pictureRows(prefs));
   rows.push({ kind: "button", id: "core-control-steam", label: t("Steam's Xbox controller support"), value: t("Automatic"),
     detail: t("Off only while a Core Control game runs, then back on"), run: () => {} });
   rows.push({ kind: "toggle", id: "core-control-show-all", label: t("Show my controllers to every program"),
     detail: prefs.controlShowAll ? t("Nothing is hidden, so Core Control games see your controllers as they are") : t("Core hides them only while a Core Control game runs"),
     value: prefs.controlShowAll, set: (on) => { void setEternal({ controlShowAll: on }); void controlShowAll(on).catch(() => {}); } });
+  return rows;
+}
+
+/** Core 3.0.0 (Mark III plan, "Pictures of the ones you own"): his controller pictures come from one packed file he picks
+ *  here once (src-tauri/src/eternal/pad_pictures.rs). Nothing ships with Core: without it Core shows its drawings. */
+function pictureRows(prefs: Required<EternalSettings>): DeviceRow[] {
+  const pictures = usePictureStore.getState();
+  if (!pictures.loaded) void loadPictures(); // reads once; the store change re-renders Settings
+  const count = pictures.pictures.length;
+  const rows: DeviceRow[] = [{ kind: "button", id: "core-control-pictures", label: t("Controller pictures"),
+    value: count ? t("Change") : t("Choose file"),
+    detail: pictures.problem ? t(pictures.problem) : count ? t("{n} pictures kept on this PC", { n: count }) : t("Core draws your controllers until you pick your pictures file"),
+    description: t("Pick the packed pictures file once. Core keeps a copy and backs it up, so you won't need it again."),
+    run: () => {
+      pickPictures().then((n) => { if (n != null) toast(t("{n} controller pictures kept", { n }), "info"); })
+        .catch((error) => toast(errorText(error), "warn"));
+    } }];
+  if (count) rows.push({ kind: "toggle", id: "core-control-pictures-on", label: t("Use my pictures"),
+    detail: prefs.padPictures ? t("Core Control shows your own controllers") : t("Core Control shows its drawings"),
+    value: prefs.padPictures !== false, set: (on) => { void setEternal({ padPictures: on }); } });
   return rows;
 }
 

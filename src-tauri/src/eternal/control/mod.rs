@@ -191,6 +191,8 @@ fn refresh_settings(runtime: &mut Runtime, now: Instant) {
     runtime.settings_at = Some(now);
     runtime.order = eternal_setting("controlPlayers").and_then(|value| serde_json::from_value(value).ok()).unwrap_or_default();
     let show_all = eternal_setting("controlShowAll").and_then(|value| value.as_bool()).unwrap_or(false);
+    // Core 3.0.0: which controller a shared id is, as he said (Core Control's "Which controller is this?").
+    crate::eternal::pads::set_learned(eternal_setting("padIdentities").as_ref());
     if show_all && !runtime.show_all { release_hiding(runtime); }
     runtime.show_all = show_all;
 }
@@ -293,7 +295,10 @@ fn pad_list(runtime: &mut Runtime, now: Instant, samples: &[PadSample]) -> Vec<L
     order.iter().enumerate().map(|(n, (_, pad, key))| LivePad {
         key: key.clone(), id: pad.id, player: if n < PLAYERS { n as u8 + 1 } else { 0 },
         kind: model::kind_of(pad.vendor, pad.product, &pad.name), name: pad.name.clone(),
-        vendor: pad.vendor, product: pad.product, buttons: pad.buttons, axes: pad.axes,
+        vendor: pad.vendor, product: pad.product,
+        // Core 3.0.0 (review B8): a Steam Controller's "…" is its own button (bit 26), not the capture button.
+        buttons: crate::eternal::pads::report_buttons_wide(crate::eternal::pads::is_steam_controller(pad.vendor, pad.product), pad.buttons),
+        axes: pad.axes,
     }).collect()
 }
 
@@ -545,6 +550,8 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
     if let Ok(mut slot) = LIVE.lock() { slot.pads = live.clone(); slot.updated = Some(Instant::now()); }
 
     let mut outputs = Vec::new();
+    // Core 3.0.0: Check a controller's short rumble on the pad being checked (eternal/pad_check.rs).
+    if let Some((id, low, high)) = crate::eternal::pad_check::take_rumble(now) { outputs.push(PadOutput { id, rumble: Some((low, high)), effect: None }); }
     // Sessions a launch gave up on expire after three minutes, as Aster's own do.
     runtime.sessions.retain(|_, session| session.renderer.is_some() || session.kept
         || now.saturating_duration_since(session.requested_at) < Duration::from_secs(180)

@@ -166,7 +166,7 @@ export function shellButtonKeeper(now: Readonly<Partial<Record<ShellKeeper, bool
 }
 
 /** Not menus: they read every button by design (the tester and a game). Listed so the scan skips them, not as exceptions. */
-export const TAKES_EVERY_BUTTON = ["src/eternal/control/Tester.tsx", "src/eternal/control/ControlWidget.tsx"] as const;
+export const TAKES_EVERY_BUTTON = ["src/eternal/control/check/CheckPage.tsx", "src/eternal/control/ControlWidget.tsx"] as const;
 
 // ---- Pads with fewer buttons (controls.md §3d) --------------------------------------------------------------------------
 

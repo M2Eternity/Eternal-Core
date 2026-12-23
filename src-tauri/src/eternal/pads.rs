@@ -3,10 +3,17 @@
 //! the Steam Controller's own code all name a pad the same way. Also here: Steam's stand-in pad next to a real Steam
 //! Controller (counted once), the Steam Controller's "…" button as a gamepad button of its own, and the `[core:pads]`
 //! line written whenever a controller connects or disconnects.
+//!
+//! Core 3.0.0 (Mark III plan, "The right picture every time"): Core learns each controller's real USB ids. Some 8BitDo
+//! pads come in as a plain Xbox 360 pad (045e:028e, X mode or a 2.4G receiver) or a Switch Pro Controller (057e:2009,
+//! S mode), where no id or name says which one it is. Core Control asks him once ("Which controller is this?") and keeps
+//! the answer in Core's settings (`eternal.padIdentities`, `learned_key` → kind), and an 8BitDo found by its name is
+//! remembered by its ids too (the page writes it), so it's still known when another driver names it differently. `identify` reads those
+//! answers first. `needs_asking` says when to ask.
 
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, RwLock};
 
 const TABLE_JSON: &str = include_str!("../../../src/eternal/pads/kinds.json");
 
@@ -65,8 +72,57 @@ fn described(kind: &str, family: Option<&str>) -> Identity {
     Identity { kind, family, label }
 }
 
-/// The kind, family and plain name of a pad, from its USB ids and the name it reports.
+/// Core 3.0.0: what he told Core a pad is (and 8BitDo pads Core found by name), by `learned_key`.
+static LEARNED: RwLock<Option<HashMap<String, String>>> = RwLock::new(None);
+
+/// Ids a pad can share with another kind of pad: Microsoft's Xbox 360 pad (what 8BitDo pads in X mode and their 2.4G
+/// receivers call themselves), Nintendo's Switch Pro Controller (8BitDo's S mode) and 8BitDo's own vendor id.
+pub const SHARED_IDS: [(u16, u16); 2] = [(0x045e, 0x028e), (0x057e, 0x2009)];
+pub const EIGHTBITDO: u16 = 0x2dc8;
+
+/// The key an answer is kept under: the ids, plus the name for ids many pads share (two 8BitDo pads on X mode both say
+/// 045e:028e, but usually with different names), lower case.
+pub fn learned_key(vendor: u16, product: u16, name: &str) -> String {
+    if SHARED_IDS.contains(&(vendor, product)) { format!("{vendor:04x}:{product:04x}|{}", name.trim().to_ascii_lowercase()) }
+    else { format!("{vendor:04x}:{product:04x}") }
+}
+
+/// Replaces the answers Core knows (Core Control reads them from Core's settings every few seconds).
+pub fn set_learned(value: Option<&serde_json::Value>) {
+    let map: HashMap<String, String> = value.and_then(|value| serde_json::from_value(value.clone()).ok()).unwrap_or_default();
+    let map: HashMap<String, String> = map.into_iter().filter(|(_, kind)| KINDS.contains(&kind.as_str()) && kind != "steam-virtual").collect();
+    if let Ok(mut slot) = LEARNED.write() {
+        if slot.as_ref() != Some(&map) {
+            if !map.is_empty() { crate::log::info(&format!("[core:pads] {} controller(s) known by his answer or by their ids", map.len())); }
+            *slot = Some(map);
+        }
+    }
+}
+
+fn learned(vendor: u16, product: u16, name: &str) -> Option<&'static str> {
+    let key = learned_key(vendor, product, name);
+    let slot = LEARNED.read().ok()?;
+    let kind = slot.as_ref()?.get(&key)?;
+    KINDS.iter().copied().find(|k| *k == kind)
+}
+
+/// True when Core can't tell which of his controllers this is and nobody has said: shared ids with no word in the name
+/// that names a kind, or an 8BitDo whose name names no model.
+pub fn needs_asking(vendor: u16, product: u16, name: &str) -> bool {
+    if learned(vendor, product, name).is_some() { return false; }
+    let found = by_table(vendor, product, name).kind;
+    (SHARED_IDS.contains(&(vendor, product)) && matches!(found, "xbox" | "generic"))
+        || (vendor == EIGHTBITDO && found == "generic")
+}
+
+/// The kind, family and plain name of a pad, from its USB ids and the name it reports (his answer first).
 pub fn identify(vendor: u16, product: u16, name: &str) -> Identity {
+    if let Some(kind) = learned(vendor, product, name) { return described(kind, None); }
+    by_table(vendor, product, name)
+}
+
+/// The shared list alone (kinds.json), without his answers.
+fn by_table(vendor: u16, product: u16, name: &str) -> Identity {
     let (vendor, product, name) = (format!("{vendor:04x}"), format!("{product:04x}"), name.to_ascii_lowercase());
     for rule in &TABLE.rules {
         if !rule_matches(rule, &vendor, &product, &name) { continue; }
@@ -114,6 +170,14 @@ pub fn report_buttons(steam_controller: bool, buttons: u32) -> u32 {
     if !steam_controller { return buttons; }
     let quick = buttons & (1 << MISC1) != 0;
     (buttons & !(1 << MISC1)) | (u32::from(quick) << QUICK_ACCESS_BIT)
+}
+
+/// The same for Core Control's 64-bit samples (Core 3.0.0, review B8: Core Control read the "…" button as the capture
+/// button and never passed it on).
+pub fn report_buttons_wide(steam_controller: bool, buttons: u64) -> u64 {
+    if !steam_controller { return buttons; }
+    let quick = buttons & (1 << MISC1) != 0;
+    (buttons & !(1 << MISC1)) | (u64::from(quick) << QUICK_ACCESS_BIT)
 }
 
 /// SDL's driver from a pad's GUID (byte 14): what the `[core:pads]` line says it came through.
@@ -194,6 +258,29 @@ mod tests {
         assert_eq!(report_buttons(false, misc1 | 1), misc1 | 1);
         assert_eq!(report_buttons(true, 1), 1);
         assert!(QUICK_ACCESS_BIT >= 26 && QUICK_ACCESS_BIT < 32);
+        assert_eq!(report_buttons_wide(true, (1 << 15) | 2), (1 << QUICK_ACCESS_BIT) | 2);
+        assert_eq!(report_buttons_wide(false, 1 << 15), 1 << 15);
+    }
+
+    #[test]
+    fn shared_ids_are_asked_once_then_known() {
+        // Only this test touches the answers (tests run in threads; the others never read a shared id).
+        assert!(needs_asking(0x045e, 0x028e, "Xbox 360 Controller"));
+        assert!(needs_asking(0x057e, 0x2009, "Pro Controller"));
+        assert!(needs_asking(0x2dc8, 0x3106, "8BitDo Receiver"));
+        assert!(!needs_asking(0x045e, 0x0b13, "Xbox Wireless Controller"));
+        assert!(!needs_asking(0x045e, 0x028e, "8BitDo Pro 3"));
+        assert_eq!(learned_key(0x045e, 0x028e, " Xbox 360 Controller "), "045e:028e|xbox 360 controller");
+        assert_eq!(learned_key(0x2dc8, 0x6009, "8BitDo Pro 3"), "2dc8:6009");
+        let answers = serde_json::json!({ "045e:028e|xbox 360 controller": "gamecube", "2dc8:3106": "arcade", "2dc8:9999": "nonsense" });
+        set_learned(Some(&answers));
+        assert_eq!(identify(0x045e, 0x028e, "Xbox 360 Controller").kind, "gamecube");
+        assert_eq!(identify(0x045e, 0x028e, "Xbox 360 Controller").label, "8BitDo GameCube");
+        assert!(!needs_asking(0x045e, 0x028e, "Xbox 360 Controller"));
+        assert_eq!(identify(0x2dc8, 0x3106, "").kind, "arcade");
+        assert_eq!(identify(0x2dc8, 0x9999, "").kind, "generic");
+        set_learned(None);
+        assert_eq!(identify(0x045e, 0x028e, "Xbox 360 Controller").kind, "xbox");
     }
 
     #[test]

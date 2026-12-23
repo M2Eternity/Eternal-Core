@@ -73,7 +73,7 @@ export function shellKeeperNow(): ShellKeeper | undefined {
   const on = (selector: string) => typeof document !== "undefined" && !!document.querySelector(selector);
   return shellButtonKeeper({
     textEntry: registered.has("textEntry") || coreTypingNow(),
-    // Core Control's tester (src/eternal/control/Tester.tsx) reads every button by design.
+    // Core Control's Check a controller page (src/eternal/control/check/CheckPage.tsx, 3.0.0; was the tester) reads every button by design.
     tester: registered.has("tester") || on(".core-ctl-tester"),
     // Warp's close cover (motion/warp.tsx) and Home's intro are short and between screens.
     boot: registered.has("boot") || !!env?.booting() || homeIntroPlaying() || on(".core-warp-close"),

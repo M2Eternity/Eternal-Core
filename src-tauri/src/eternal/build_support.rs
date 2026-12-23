@@ -94,6 +94,7 @@ tauri_build::try_build(
                 "voice_cancel", "voice_model_state", "voice_model_download", "voice_model_cancel", "voice_check", "voice_duck",
                 "core_mic_devices", "core_mic_use",
                 "home_keys_status", "home_keys_restart_steam",
+                "pad_pictures_state", "pad_pictures_pick", "pad_check_save", "pad_check_list", "pad_check_rumble", "wiimote_check_buzz", "wiimote_buzz_set",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

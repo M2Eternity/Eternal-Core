@@ -126,6 +126,9 @@ pub mod tour_report; // Core 2.5.0: Save a tour report (one scrubbed zip in Docu
 pub mod voice_capture; // Core 2.5.0: the mic for one held request (pre-roll, level, 30 s cap)
 pub mod voice_model; // Core 2.5.0: Core's own ears (Parakeet on sherpa-onnx), the pinned model download
 pub mod duck; // Core 2.5.0: other apps' sound drops while he talks and while Jarvis answers
+pub mod pad_pictures; // Core 3.0.0: his own controller pictures, from the one packed file he picks (never in the download)
+pub mod pad_check; // Core 3.0.0: Check a controller's saved results (into the tour report) and its rumble
+pub mod wiimote_ext; // Core 3.0.0: the Nunchuk in Core's menus, "is a Nunchuk in" for the emulation side, the remote's buzz
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1192,7 +1195,9 @@ pub fn init() -> TauriPlugin<Wry> {
             shortcuts::shortcuts_front_game,
             voice::voice_cancel, voice::voice_model_state, voice::voice_model_download, voice::voice_model_cancel, voice::voice_check, voice::voice_duck,
             mic::core_mic_devices, mic::core_mic_use,
-            home_keys::home_keys_status, home_keys::home_keys_restart_steam])
+            home_keys::home_keys_status, home_keys::home_keys_restart_steam,
+            pad_pictures::pad_pictures_state, pad_pictures::pad_pictures_pick, pad_check::pad_check_save, pad_check::pad_check_list,
+            pad_check::pad_check_rumble, wiimote_ext::wiimote_check_buzz, wiimote_ext::wiimote_buzz_set])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

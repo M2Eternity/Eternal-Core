@@ -11,6 +11,10 @@
 // behind it, overGame.ts) instead of under it; the strip of controls is one line that scrolls with focus, the rarer buttons
 // behind "More buttons" (strip.ts), and the panels always start below it; choosing what a button does is the grouped picker
 // (BindingPicker.tsx); callouts only for real remaps; the chip says when hiding the pad failed and when the game is suspended.
+// Core 3.0.0 (Mark III plan, "Each controller, one by one"; boards M3Check, M3Art, M3Backs): his own pictures (photos/), Check a
+// controller in place of the tester (check/), the names printed on his controllers, "Which controller is this?" asked once
+// when Core can't tell (an 8BitDo that came in as a plain Xbox pad), the Wii Remote listed with its battery, Nunchuk and buzz,
+// the DualSense's back buttons, and a line or two on what each controller can and can't do (padNotes.ts).
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useHints, type Hint } from "../../components/Hints";
@@ -30,10 +34,16 @@ import { ControllerDrawing } from "./Drawing";
 import { useLivePads } from "./live";
 import { closeControlPage, useControlPage } from "./open";
 import { RemapList, type ListItem } from "./RemapList";
-import { ControlTester } from "./Tester";
+import { CheckPage } from "./check/CheckPage";
+import { AskPadSheet, useAskPad } from "./identify/AskPad";
+import { COPYABLE, backButtons } from "./backButtons";
+import { padNotes } from "./padNotes";
+import { isWiiKey, wiiLivePad } from "./wiiPads";
+import { useWiimote } from "../devices/wiimote";
+import { core } from "../coreApi";
 import "./control.css";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
-import { batteryOf, changesOf, padTitle, useBatteries } from "./widgetModel";
+import { batteryOf, changesOf, connectionOf, padTitle, useBatteries, useConnections, usePadVariant } from "./widgetModel";
 
 const PRIORITY = Layer.page;
 type Zone = "pads" | "apply" | "profiles" | "strip" | "panel";
@@ -59,7 +69,11 @@ export function ControlPage({ active }: { active: boolean }) {
   const state = useControl((s) => s.state);
   useEffect(() => watchControl(), []);
   const live = useLivePads(active, 80);
-  const pads = live.length ? live : state?.pads ?? [];
+  // Core 3.0.0: the Wii Remotes Core's own reader holds join the list (Dolphin owns them only in Wii games).
+  const remotes = useWiimote((s) => s.remotes);
+  const wiiPressed = useWiimote((s) => s.pressed);
+  const wiiPads = useMemo(() => remotes.map((remote) => wiiLivePad(remote, wiiPressed)), [remotes, wiiPressed]);
+  const pads = [...(live.length ? live : state?.pads ?? []), ...wiiPads];
   const [padKey, setPadKey] = useState<string | null>(options.pad ?? null);
   // Opened again on another controller (hold Start on the widget): show that one (2.1.0).
   useEffect(() => { if (options.pad) setPadKey(options.pad); }, [options]);
@@ -81,10 +95,18 @@ export function ControlPage({ active }: { active: boolean }) {
   const [tester, setTester] = useState(!!options.tester);
   const [picker, setPicker] = useState<null | { control: string; name: string; current: string; apply: (value: string) => void }>(null);
   const recent = useEternal("controlRecent");
+  const wiiBuzz = useEternal("wiimoteBuzz");
+  const backLabels = useEternal("padBackLabels");
+  const [variant, setVariant] = usePadVariant(pad?.key);
+  const connections = useConnections(active);
+  const connection = pad && !isWiiKey(pad.key) ? connectionOf(pad, connections) : null;
+  // 3.0.0: "Which controller is this?" once for a pad Core can't tell (and 8BitDo pads found by name kept by their ids).
+  const ask = useAskPad(pads, pad, active);
   const [expanded, setExpanded] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stripBox = useRef<HTMLDivElement>(null);
-  const strip = useMemo(() => stripOf(def.names, expanded), [def, expanded]);
+  // 3.0.0: the DualSense's back buttons get a chip of their own (they copy other buttons, so they're shown, not remapped).
+  const strip = useMemo(() => [...stripOf(def.names, expanded), ...(kind === "dualsense" ? [{ id: "backkit", label: "Back buttons" }] : [])], [def, expanded, kind]);
   const chipAt = strip[Math.min(focus, strip.length - 1)];
   // On "More buttons" the drawing and the panel keep the control before it.
   const lastReal = useRef("a");
@@ -172,7 +194,27 @@ export function ControlPage({ active }: { active: boolean }) {
     ({ id, label, value: bindingLabel(binding), kind: "bind", bind: binding, apply });
   const rows: Row[] = useMemo(() => {
     if (!profile) return [];
-    if (def.noTuning) return [{ id: "wii", label: t("Dolphin owns this remote"), value: t("Its pointer and motion are set in Dolphin"), kind: "info" }];
+    if (def.noTuning) {
+      // 3.0.0: the remote's own page: battery, the Nunchuk, and the small buzz in Core's menus.
+      const remote = remotes.find((item) => `wiimote:${item.slot}` === pad?.key);
+      return [
+        { id: "wii", label: t("Dolphin owns this remote in Wii games"), value: t("Its pointer and motion are set in Dolphin"), kind: "info" },
+        { id: "wii-battery", label: t("Battery"), value: remote?.battery != null ? `${remote.battery}%` : t("Doesn't say yet"), kind: "info", meter: remote?.battery != null ? remote.battery / 100 : undefined },
+        { id: "wii-nunchuk", label: t("Nunchuk"), value: remote?.nunchuk ? t("Plugged in · stick moves, C is L1, Z is R1") : t("Not plugged in"), kind: "info" },
+        { id: "wii-buzz", label: t("A small buzz in Core's menus"), value: wiiBuzz ? t("On") : t("Off"), kind: "toggle", flip: () => void setEternal({ wiimoteBuzz: !wiiBuzz }) },
+        { id: "wii-try", label: t("Buzz it now"), value: t("A buzzes"), kind: "toggle", flip: () => void core("wiimote_check_buzz").catch(() => {}) },
+      ];
+    }
+    if (control === "backkit") {
+      // 3.0.0 (Mark III plan, DualSense: "Your back button kit"): set on the controller; here only what each one copies.
+      return [
+        { id: "kit", label: t("Set on the controller"), value: t("Core sees the button each one copies"), kind: "info" },
+        ...backButtons(backLabels).map((button): Row => ({ id: `kit-${button.id}`, label: t(button.name), kind: "choice", current: button.copies, options: [...COPYABLE],
+          value: button.copies ? t("Copies {button}", { button: nameOf(def, button.copies) }) : t("Not set"),
+          apply: (value) => void setEternal({ padBackLabels: { ...eternalSettings().padBackLabels, [`dualsense.${button.id}`]: value } }) })),
+      ];
+    }
+    if (control === "extra") return [{ id: "extra", label: t("Seen by Core"), value: t("Check a controller shows it; games can't be given it yet"), kind: "info" }];
     const out: Row[] = [];
     const binding = (id: string, shifted = false) => (shifted ? profile.shift.bindings[id] : undefined) ?? profile.bindings[id] ?? defaultBinding(id);
     const setBinding = (id: string, shifted = false) => (value: string) => void edit((draft) => {
@@ -189,7 +231,8 @@ export function ControlPage({ active }: { active: boolean }) {
       if (profile.shift.button && !isShift) out.push(bindRow("shifted", t("With {button} held", { button: nameOf(def, profile.shift.button) }), binding(id, true), setBinding(id, true)));
     };
     if (isCoreOwned(control)) {
-      out.push({ id: "core", label: t("Core's button"), value: control === "home" ? t("Opens Core, in games too") : control === "capture" ? t("Screenshot, hold to record")
+      out.push({ id: "core", label: t("Core's button"), value: control === "home" ? t("Opens Core, in games too")
+        : control === "capture" && kind === "dualsense" ? t("Mutes your mics, in games too") : control === "capture" ? t("Screenshot, hold to record")
         : t("Passes to the game; with {other}, opens Core's menu", { other: nameOf(def, control === "view" ? "menu" : "view") }), kind: "info" });
     } else if (control === "dpad") {
       for (const dir of ["up", "down", "left", "right"]) out.push(bindRow(dir, t(nameOf(def, dir)), binding(dir), setBinding(dir)));
@@ -244,7 +287,7 @@ export function ControlPage({ active }: { active: boolean }) {
       out.push({ id: "high", label: t("High motor"), kind: "toggle", value: profile.rumble.high ? t("On") : t("Off"), flip: () => void edit((draft) => { draft.rumble.high = !draft.rumble.high; }) });
     } else out.push({ id: "norumble", label: t("Rumble"), kind: "info", value: t("This pad has no rumble") });
     return out;
-  }, [profile, control, def, kind, pad]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [profile, control, def, kind, pad, remotes, wiiBuzz, backLabels]); // eslint-disable-line react-hooks/exhaustive-deps
   const choosable = rows.map((item, n) => [item, n] as const).filter(([item]) => item.kind !== "info");
   const focusedRow = choosable[Math.min(row, choosable.length - 1)]?.[0];
 
@@ -271,10 +314,10 @@ export function ControlPage({ active }: { active: boolean }) {
   });
   const openOptions = () => {
     const items: ListItem[] = [
-      ...pads.filter((item) => item.kind !== "wiimote").map((item) => ({ value: `pad:${item.key}`, label: `${item.player ? `P${item.player} · ` : ""}${t(padFor(item.kind).label)}`, group: t("Controller") })),
+      ...pads.map((item) => ({ value: `pad:${item.key}`, label: `${item.player ? `P${item.player} · ` : ""}${isWiiKey(item.key) ? t("LEGO Wii Remote") : t(padFor(item.kind).label)}`, group: t("Controller") })),
       { value: "new", label: t("New profile from this one"), group: t("Profile") },
       ...(game ? [{ value: "auto", label: t("Back to automatic for {game}", { game: game.name }), group: t("Profile") }] : []),
-      { value: "test", label: t("Test this controller"), group: t("Tools") },
+      { value: "test", label: t("Check this controller"), group: t("Tools") },
     ];
     setList({ title: t("Options"), items, pick: (value) => {
       setList(null);
@@ -321,7 +364,11 @@ export function ControlPage({ active }: { active: boolean }) {
   // L1/R1), Start the page's menu, Y search and hold Y Jarvis like everywhere.
   const [sheet, setSheet] = useState(false);
   const sheetRows: SheetRow[] = [
-    { id: "test", label: t("Test buttons"), sub: t("Every button lights up; hold B to leave"), icon: SHEET_ICONS.play, run: () => setTester(true) },
+    { id: "test", label: t("Check this controller"), sub: t("Every button, stick, trigger, rumble and the battery; hold B to leave"), icon: SHEET_ICONS.play, run: () => setTester(true) },
+    ...(pad && !isWiiKey(pad.key) && ask.canAsk ? [{ id: "which", label: t("Which controller is this?"), sub: t("Tell Core which of yours it is"), icon: SHEET_ICONS.list,
+      run: () => { ask.open(); } }] : []),
+    ...(pad && isWiiKey(pad.key) ? [{ id: "drawn", label: t("Drawn as"), sub: t("A changes it"), icon: SHEET_ICONS.list, value: variant === "lego" ? t("LEGO Wii Remote") : t("Standard Wii Remote"),
+      run: () => { setVariant(variant === "lego" ? "red" : "lego"); return "stay" as const; } }] : []),
     ...(zone === "panel" ? [{ id: "reset", label: t("Back to how it came"), sub: nameOf(def, control), icon: SHEET_ICONS.undo,
       run: () => { resetControl(); toast(t("{control} is back to how it came", { control: nameOf(def, control) }), "info"); } }] : []),
     ...(chips.length > 1 ? [{ id: "profile", label: t("Profile"), sub: t("A changes it"), icon: SHEET_ICONS.list, value: profile?.name ?? t("None"),
@@ -353,9 +400,9 @@ export function ControlPage({ active }: { active: boolean }) {
       }
     }
     return "silent";
-  }, PRIORITY, active && !list && !picker && !tester && !sheet);
+  }, PRIORITY, active && !list && !picker && !tester && !sheet && !ask.shown);
   const hints: Hint[] = [["a", zone === "panel" ? "Change" : zone === "strip" && onMore ? (expanded ? "Fewer" : "More") : "Select"], ["x", "Options"], ["menu", "Menu"], ["b", "Back"]];
-  useHints(hints, PRIORITY, active && !list && !picker && !tester && !sheet);
+  useHints(hints, PRIORITY, active && !list && !picker && !tester && !sheet && !ask.shown);
 
   // The strip is one line: it scrolls so the focused chip shows whole (2.5.0; it wrapped onto a second line under the band).
   useEffect(() => {
@@ -383,11 +430,12 @@ export function ControlPage({ active }: { active: boolean }) {
   return <motion.section className={`core-ctl-page${overGame ? " is-over-game" : ""}`} aria-label={t("Core Control")} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
     <OptionsSheet open={sheet && active} title={t("Options")} context={profile?.name} sections={[{ rows: sheetRows }]} onClose={() => setSheet(false)} />
     {!overGame && <CoreStarfield />}
-    {tester ? <ControlTester padKey={pad?.key} onLeave={() => setTester(false)} /> : <>
+    <AskPadSheet ask={ask} active={active && !tester} />
+    {tester ? <CheckPage padKey={pad?.key} onLeave={() => setTester(false)} /> : <>
       <div className="core-ctl-top">
         <h1>{t("Core Control")}</h1>
         {pads.length > 1 && <PadStrip pads={pads} shown={pad?.key} focused={zone === "pads"} onPick={(key) => { setPadKey(key); setFocus(0); }} />}
-        {pads.length <= 1 && <span className="core-ctl-pill">{pad ? `${pad.player ? `P${pad.player} · ` : ""}${padTitle(def, pad)}` : t("No controller")}</span>}
+        {pads.length <= 1 && <span className="core-ctl-pill">{pad ? `${pad.player ? `P${pad.player} · ` : ""}${isWiiKey(pad.key) ? t("LEGO Wii Remote") : padTitle(def, pad)}` : t("No controller")}</span>}
         {game && <>
           <span className="core-ctl-m">{t("Changes apply to")}</span>
           <span className={`core-ctl-chip${scope === "game" ? " is-on" : ""}${zone === "apply" && scope === "game" ? " is-focused" : ""}`}>{t("{game} only", { game: game.name })}</span>
@@ -402,9 +450,11 @@ export function ControlPage({ active }: { active: boolean }) {
         {scope === "all" && menusToo && <><span className="core-ctl-divider" /><span className="core-ctl-q">{t("Also moves you around Core")}</span></>}
       </div>
       {pad ? <>
-        <div className="core-ctl-readout"><span className="core-ctl-pill is-small"><i className="core-ctl-dot-live" />{t("Read from the pad")} · {summary}</span></div>
+        <div className="core-ctl-readout"><span className="core-ctl-pill is-small"><i className="core-ctl-dot-live" />{t("Read from the pad")} · {summary}</span>
+          {connection && <span className="core-ctl-pill is-small">{connection}</span>}</div>
+        <PadNotesLine kind={kind} vendor={pad.vendor} connection={connection} nunchuk={remotes.find((item) => `wiimote:${item.slot}` === pad.key)?.nunchuk} />
         <div className="core-ctl-stage">
-          <ControllerDrawing pad={def} view={view} lit={lit} focused={zone === "strip" || zone === "panel" ? control : null} width={640} height={380} labels={labels} />
+          <ControllerDrawing pad={def} view={view} lit={lit} focused={zone === "strip" || zone === "panel" ? (control === "backkit" ? "pl" : control) : null} width={640} height={380} labels={labels} variant={variant} />
         </div>
         <div className="core-ctl-strip" ref={stripBox}>
           {strip.map((chip, n) => <span key={chip.id} data-chip={chip.id}
@@ -474,17 +524,20 @@ function curvePath(tune: StickTune): string {
 /** 2.4.0: every connected controller on one strip, in player order, with its number, picture and battery. */
 function PadStrip({ pads, shown, focused, onPick }: { pads: ReturnType<typeof useLivePads>; shown?: string; focused: boolean; onPick: (key: string) => void }) {
   const batteries = useBatteries();
+  const remotes = useWiimote((s) => s.remotes);
   const order = [...pads].sort((a, b) => (a.player || 99) - (b.player || 99));
   return <div className={`core-ctl-pads${focused ? " is-active" : ""}`} role="tablist" aria-label={t("Controllers")}>
     {order.map((entry) => {
       const entryDef = padFor(entry.kind);
-      const battery = batteryOf(entry, batteries);
+      // 3.0.0: a Wii Remote's battery comes from Core's own reader (its last status report).
+      const remote = isWiiKey(entry.key) ? remotes.find((item) => `wiimote:${item.slot}` === entry.key) : undefined;
+      const battery = remote ? { percent: remote.battery, text: remote.battery != null ? `${remote.battery}%` : null } : batteryOf(entry, batteries);
       const on = entry.key === shown;
       return <button key={entry.key} type="button" role="tab" aria-selected={on} tabIndex={-1} onClick={() => onPick(entry.key)}
         className={`core-ctl-padchip${on ? " is-on" : ""}${on && focused ? " is-focused" : ""}`}>
         {entry.player ? <span className="core-ctl-padchip-p">P{entry.player}</span> : null}
-        <span className="core-ctl-padchip-art"><ControllerDrawing pad={entryDef} width={52} height={34} /></span>
-        <span className="core-ctl-padchip-name">{padTitle(entryDef, entry)}</span>
+        <span className="core-ctl-padchip-art"><ControllerDrawing pad={entryDef} width={52} height={34} variant={remote ? "lego" : null} /></span>
+        <span className="core-ctl-padchip-name">{remote ? t("LEGO Wii Remote") : padTitle(entryDef, entry)}{remote?.nunchuk ? <span className="core-ctl-badge-nunchuk">{t("Nunchuk")}</span> : null}</span>
         {battery.text && <span className="core-ctl-padchip-batt">{battery.percent != null && <i><b style={{ width: `${Math.max(4, battery.percent)}%` }} /></i>}{battery.text}</span>}
       </button>;
     })}
@@ -502,4 +555,11 @@ function HideChip({ state }: { state: NonNullable<ReturnType<typeof useControl.g
   if (state.game && state.hidden) return <span className="core-ctl-pill">{t("Real pad hidden while {game} runs", { game })}</span>;
   if (state.game && state.suspended) return <span className="core-ctl-pill is-calm">{t("{game} is suspended", { game })}</span>;
   return <span className="core-ctl-pill">{t("Real pad hidden only while a game runs")}</span>;
+}
+
+/** Core 3.0.0: what this controller can and can't do here (the Pro 3 off D mode, the Arcade's lock, Share over Bluetooth…). */
+function PadNotesLine({ kind, vendor, connection, nunchuk }: { kind: string; vendor: number; connection: string | null; nunchuk?: boolean }) {
+  const notes = padNotes(kind, vendor, connection, { nunchuk });
+  if (!notes.length) return null;
+  return <div className="core-ctl-notes">{notes.map((note) => <span key={note.text} className={note.tone === "warn" ? "is-warn" : undefined}>{t(note.text)}</span>)}</div>;
 }

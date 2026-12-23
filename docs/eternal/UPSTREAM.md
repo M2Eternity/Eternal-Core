@@ -1081,3 +1081,11 @@ Added in 3.0.0 (Home is the shortcut key, build/3.0-controls), each marked `Core
 - `src/input.ts`: `CORE_VIEW_TALK_MS` 600 (was 1000); View + Menu no longer calls `corePipChord` (Ctrl + Shift + P still
   does); a WebView pad's buttons pressed while its Home (button 16) is down go to `chordHeld` and reach no screen.
 
+
+Added in 3.0.0 (every controller, build/3.0-pads), each marked `Core 3.0.0`:
+
+- `src-tauri/src/guide.rs`: one line in `pad_haptic`, `crate::eternal::wiimote_ext::menu_tick()` before the haptic is stored,
+  so the Wii Remote gives its small buzz when Core's menus move (Core's own `wiimote_ext.rs` decides whether and when).
+- `src-tauri/src/pad_battery.rs`: `preferred_power` drops Windows.Gaming.Input's reading when it says exactly 10% while the
+  Bluetooth battery level says more than 20% (`false_ten`, with a test in the existing block). An Xbox pad over Bluetooth
+  read 10% for hours (FOR-ASTER.md 35).

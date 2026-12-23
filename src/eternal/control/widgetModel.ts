@@ -134,5 +134,7 @@ export function usePadVariant(key: string | undefined): [string | null, (variant
     if (variant) next[key] = variant; else delete next[key];
     writeChoice("padArt", next);
   };
-  return [key ? all[key] ?? null : null, set];
+  // Core 3.0.0: his only remote is the LEGO one (Mark III plan: a standard remote keeps a plain drawing), so a remote on the
+  // DolphinBar is the LEGO one until he says otherwise.
+  return [key ? all[key] ?? (key.startsWith("wiimote:") ? "lego" : null) : null, set];
 }

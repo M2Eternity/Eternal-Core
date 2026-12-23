@@ -321,6 +321,10 @@ mod probe {
     }
 
     fn preferred_power(winrt: Option<PadBattery>, bluetooth: Option<u8>, sdl: Option<PadBattery>) -> Option<PadBattery> {
+        // Core 3.0.0 (his 23 Dec log): an Xbox Series pad over Bluetooth read 73% from Windows' Bluetooth battery and a false
+        // 10% from Windows Gaming Input, back and forth. The false one is always exactly 10% (as on the One S above); with
+        // Windows' own Bluetooth reading well above it, the Bluetooth one is the true number.
+        let winrt = winrt.filter(|reading| !false_ten(*reading, bluetooth));
         if let Some(PadBattery::Percent { percent, charging, source }) = winrt {
             let charging = match sdl {
                 Some(PadBattery::Percent { charging, .. }) => charging,
@@ -337,6 +341,12 @@ mod probe {
         }
         if matches!(winrt, Some(PadBattery::Charging { .. })) { return winrt; }
         sdl.or(winrt)
+    }
+
+    /// A WGI reading of exactly 10% while Windows' Bluetooth battery says more than 20%.
+    fn false_ten(reading: PadBattery, bluetooth: Option<u8>) -> bool {
+        matches!(reading, PadBattery::Percent { percent, source: BatterySource::WindowsGamingInput, .. } if (percent - 10.0).abs() < 0.5)
+            && bluetooth.is_some_and(|bluetooth| bluetooth > 20)
     }
 
     fn with_connection_power(power: Option<PadBattery>, wired: bool, xinput: impl FnOnce() -> Option<PadBattery>) -> PadBattery {
@@ -941,6 +951,12 @@ mod probe {
                 winrt_report(BatteryStatus::Discharging, Some(77), Some(100)));
             assert_eq!(preferred_power(None, Some(93), sdl_power(1, 20)), sdl_power(1, 20));
             assert_eq!(preferred_power(None, None, None), None);
+            // Core 3.0.0: an Xbox Series pad's false 10% from WGI gives way to Windows' Bluetooth reading.
+            let false_ten = winrt_report(BatteryStatus::Discharging, Some(10), Some(100));
+            assert_eq!(preferred_power(false_ten, Some(73), None),
+                Some(PadBattery::Percent { percent: 73.0, charging: false, source: BatterySource::WindowsBluetooth }));
+            assert_eq!(preferred_power(false_ten, None, None), false_ten);
+            assert_eq!(preferred_power(false_ten, Some(12), None), false_ten);
         assert_eq!(preferred_power(winrt, None, sdl_power(3, 15)),
             winrt.map(|power| match power { PadBattery::Percent { percent, source, .. } => PadBattery::Percent { percent, charging: true, source }, other => other }));
             let charging = Some(PadBattery::Charging { source: BatterySource::WindowsGamingInput });

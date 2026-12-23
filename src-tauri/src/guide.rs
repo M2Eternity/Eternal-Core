@@ -127,6 +127,7 @@ pub fn pad_haptic(direction: String) {
         // opens and closes, a switch, a success and a launch are felt too.
         "open" => 11, "close" => 12, "menuOpen" => 13, "menuClose" => 14, "toggle" => 15, "success" => 16, "launch" => 17,
         _ => return };
+    crate::eternal::wiimote_ext::menu_tick(); // Core 3.0.0: a Wii Remote in his hand gives a small buzz too
     PAD_HAPTIC.store(cue, std::sync::atomic::Ordering::Release);
 }
 #[cfg(windows)]

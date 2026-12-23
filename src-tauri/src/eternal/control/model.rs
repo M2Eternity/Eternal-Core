@@ -11,10 +11,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// The controls Core reads from a pad, by SDL3's gamepad button index. `lt`/`rt` and `ls`/`rs` are axes.
+/// Core 3.0.0 (review B8): the Steam Controller's "…" button is `misc2`, read on bit 26 (`pads::QUICK_ACCESS_BIT`, where
+/// `mod.rs` moves it from SDL's MISC1), so it is a button of its own that can be remapped, never the capture button.
 pub const BUTTONS: [(&str, u8); 22] = [
     ("a", 0), ("b", 1), ("x", 2), ("y", 3), ("view", 4), ("home", 5), ("menu", 6), ("l3", 7), ("r3", 8),
     ("lb", 9), ("rb", 10), ("up", 11), ("down", 12), ("left", 13), ("right", 14), ("capture", 15),
-    ("r4", 16), ("l4", 17), ("r5", 18), ("l5", 19), ("touchpad", 20), ("misc2", 21),
+    ("r4", 16), ("l4", 17), ("r5", 18), ("l5", 19), ("touchpad", 20), ("misc2", crate::eternal::pads::QUICK_ACCESS_BIT as u8),
 ];
 
 /// Controls that stay Core's in games (tour review, 20 Dec: Core reads only Home, the capture button and
@@ -167,11 +169,15 @@ impl Profile {
         let kind = if KINDS.contains(&kind) { kind } else { "generic" };
         let mut profile = Self { id: format!("default.{kind}"), name: "Default".into(), kind: kind.into(), ..Self::default() };
         match kind {
-            // Leverless: left + right is neutral, as at most tournaments.
-            "arcade" => profile.socd = "neutral".into(),
-            // The GameCube pad's analog shoulders: a light shield, then the click as a full press.
+            // Core 3.0.0 (Mark III plan, 8BitDo Arcade: "Left and right pressed together stays the controller's own job"):
+            // his Arcade settles left + right itself, so Core passes both on as they come. 2.x set neutral here; a profile he
+            // saved keeps what he chose.
+            "arcade" => profile.socd = String::new(),
+            // The GameCube pad's analog shoulders: a half pull is half (a light shield), the full pull is a full pull.
+            // Core 3.0.0 (review B8): no click any more. 2.0.0's click sent LB/RB at 96%, and RB is the button drawn and
+            // printed as Z, so pulling R all the way also pressed Z (and L pressed ZL).
             "gamecube" => for side in ["lt", "rt"] {
-                profile.triggers.insert(side.into(), TriggerTune { soft_pull: 90.0, click_point: 96.0, click: format!("pad:{}", if side == "lt" { "lb" } else { "rb" }), ..TriggerTune::default() });
+                profile.triggers.insert(side.into(), TriggerTune { soft_pull: 90.0, ..TriggerTune::default() });
             },
             _ => {}
         }
@@ -223,6 +229,15 @@ impl Profile {
             tune.speed = finite(tune.speed, 40.0).clamp(1.0, 100.0);
         }
         self.triggers.retain(|name, _| matches!(name.as_str(), "lt" | "rt"));
+        // Core 3.0.0 (review B8): a GameCube profile saved with 2.0.0's built-in click (LB/RB at 96%, so a full R also pressed
+        // Z) gets the full pull back. Only that exact click goes; any other is his.
+        if self.kind == "gamecube" {
+            for (name, old) in [("lt", "pad:lb"), ("rt", "pad:rb")] {
+                if let Some(tune) = self.triggers.get_mut(name) {
+                    if tune.click == old && (tune.click_point - 96.0).abs() < 0.01 { tune.click = "none".into(); tune.click_point = 100.0; }
+                }
+            }
+        }
         for tune in self.triggers.values_mut() {
             tune.deadzone = finite(tune.deadzone, 4.0).clamp(0.0, 40.0);
             tune.soft_pull = finite(tune.soft_pull, 100.0).clamp(tune.deadzone + 5.0, 100.0);
@@ -278,6 +293,46 @@ mod tests {
         assert_eq!(profile.binding("view", false), "pad:view");
         assert_eq!(profile.binding("a", false), "key:32");
         assert!(!profile.bindings.contains_key("home"));
+    }
+
+    #[test]
+    fn a_full_gamecube_pull_never_presses_z() {
+        let fresh = Profile::default_for("gamecube");
+        assert_eq!(fresh.trigger("rt").click, "none");
+        assert_eq!(fresh.trigger("lt").click, "none");
+        assert_eq!(fresh.trigger("rt").soft_pull, 90.0);
+        // A profile kept from 2.x with the old built-in click gets the full pull back; his own clicks stay.
+        let mut old = fresh.clone();
+        old.triggers.insert("rt".into(), TriggerTune { soft_pull: 90.0, click_point: 96.0, click: "pad:rb".into(), ..TriggerTune::default() });
+        old.triggers.insert("lt".into(), TriggerTune { soft_pull: 90.0, click_point: 80.0, click: "pad:lb".into(), ..TriggerTune::default() });
+        old.sanitize();
+        assert_eq!(old.trigger("rt").click, "none");
+        assert_eq!(old.trigger("rt").click_point, 100.0);
+        assert_eq!(old.trigger("lt").click, "pad:lb");
+        // A full pull through the engine: RT at full, no RB (the button printed Z).
+        let mut state = crate::eternal::control::engine::State::default();
+        let input = crate::eternal::control::engine::Input { buttons: 0, axes: [0, 0, 0, 0, 0, 32767] };
+        let (report, _) = crate::eternal::control::engine::map(&fresh, &input, &mut state, std::time::Instant::now());
+        assert_eq!(report.rt, 255);
+        assert_eq!(report.buttons & 0x0200, 0);
+        // And a half pull is about half.
+        let half = crate::eternal::control::engine::Input { buttons: 0, axes: [0, 0, 0, 0, 0, 16384] };
+        let (report, _) = crate::eternal::control::engine::map(&fresh, &half, &mut state, std::time::Instant::now());
+        assert!(report.rt > 120 && report.rt < 160, "{}", report.rt);
+    }
+
+    #[test]
+    fn the_steam_controllers_dots_button_is_its_own() {
+        let (_, bit) = BUTTONS.iter().find(|(name, _)| *name == "misc2").copied().unwrap();
+        assert_eq!(u32::from(bit), crate::eternal::pads::QUICK_ACCESS_BIT);
+        let mut profile = Profile::default_for("steam2026");
+        profile.bindings.insert("misc2".into(), "pad:y".into());
+        profile.sanitize();
+        assert_eq!(profile.binding("misc2", false), "pad:y");
+        let mut state = crate::eternal::control::engine::State::default();
+        let input = crate::eternal::control::engine::Input { buttons: 1u64 << bit, axes: [0; 6] };
+        let (report, _) = crate::eternal::control::engine::map(&profile, &input, &mut state, std::time::Instant::now());
+        assert_eq!(report.buttons & 0x8000, 0x8000);
     }
 
     #[test]

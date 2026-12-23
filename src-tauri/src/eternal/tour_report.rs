@@ -13,6 +13,8 @@
 //! for and hands over: the engine, the mic, the peak level of the last try, how fast it was ready and finished, the last
 //! reason, tries) and mic.rs's mute and recording devices' names. Only those named fields are copied (`voice_block`), so his
 //! words, a transcript or audio can never ride along. Without the ears part it says "voice check unavailable".
+//!
+//! Core 3.0.0: `controller-checks.txt`, the results Check a controller saved (one block per controller and connection).
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -494,6 +496,10 @@ pub async fn core_tour_report(app: AppHandle, health: Option<Value>, music: Opti
         scrubbed += changed_json + changed_text;
         entries.push(("self-checks.json".into(), json));
         entries.push(("self-checks.txt".into(), text));
+        // Core 3.0.0: Check a controller's saved results (pad_check.rs), so he never has to write them down.
+        let (pads, changed_pads) = scrub_text(&super::pad_check::report_text());
+        scrubbed += changed_pads;
+        entries.push(("controller-checks.txt".into(), pads));
         let files = entries.len() + 1;
         let lines: usize = entries.iter().map(|(_, text)| text.lines().count()).sum();
         let about = format!("Core {version} tour report\r\nSaved {saved} on this PC. Core sends it nowhere.\r\n\r\nFiles:\r\n{}\r\n\r\n\
