@@ -467,6 +467,11 @@ function switchMicAndTalk(id: string) {
   });
 }
 
+/** 2.5.0: Select for Jarvis let go because another button joined (selectTalk.ts): close the panel, nothing is asked. */
+export function cancelTalking() {
+  close();
+}
+
 function close(keepVoice = false) {
   asked++;
   listenRun++;

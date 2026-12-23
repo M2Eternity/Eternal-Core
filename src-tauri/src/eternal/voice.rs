@@ -232,7 +232,8 @@ pub(crate) fn start(app: &AppHandle, source: &str) -> Result<(), String> {
     let source: String = source.chars().filter(|c| c.is_ascii_alphabetic()).take(8).collect();
     let engine = if model::usable() { Engine::Core } else { Engine::Windows };
     let mic = super::mic::status();
-    if mic.muted {
+    // 2.5.0: Core's mute covers every mic (mic.rs keeps an atomic copy), not only the default device's own mute.
+    if super::mic::is_muted() || mic.muted {
         crate::log::info(&format!("[core:voice] held {source} while muted: the mic stays closed"));
         finish(app, &turn, engine, Some(Reason::Muted), Some("Your mic is muted".into()));
         return Err("Your mic is muted".into());

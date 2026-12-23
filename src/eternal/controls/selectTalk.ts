@@ -48,8 +48,7 @@ export function cancelSelectTalk() {
   talking = false;
   window.clearInterval(watch);
   void Promise.all([import("./VoicePanel"), import("../search/voice")]).then(([panel, voice]) => {
-    const cancel = (panel as unknown as Record<string, unknown>).cancelTalking;
-    if (typeof cancel === "function") (cancel as () => void)();
+    if (typeof panel.cancelTalking === "function") panel.cancelTalking();
     else voice.cancelListening();
   });
 }
