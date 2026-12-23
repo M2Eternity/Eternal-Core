@@ -52,3 +52,11 @@ export const progressOf = (entry: Pick<ContinueEntry, "position" | "duration">) 
 export function shelfLabel(focusedSuspended: boolean): "Quick Resume" | null {
   return focusedSuspended ? "Quick Resume" : null;
 }
+
+/** 3.1.0 (3.0.0 tour H1, board Tour30Home): how far Home's stage (its art, hero and shelf) slides up while Continue
+ *  watching is up, so the whole shelf sits above the row: the row's top (where its fade starts) less the shelf's bottom,
+ *  both measured from the foot of the screen in px. Never negative: a short row moves nothing. */
+export function stageLift(input: { rowHeight: number; rowBottom: number; shelfBottom: number }): number {
+  const lift = input.rowBottom + input.rowHeight - input.shelfBottom;
+  return Number.isFinite(lift) ? Math.max(0, Math.round(lift)) : 0;
+}

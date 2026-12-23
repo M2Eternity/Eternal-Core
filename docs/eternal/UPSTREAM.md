@@ -1183,3 +1183,14 @@ Added in 3.1.0 (controls, build/3.1-controls), each marked `Core 3.1.0`:
 - `src-tauri/src/launcher.rs`: `display_probe::launching(&game.id)` before `game_for_launch` (read only), and in
   `close_session` the poll goes through `eternal::quiet_close::poll` (30 ms while a suspended game closes quietly).
 - `src-tauri/src/launch_curtain.rs`: in `watch`, after `setup_screen.release()`, `display_probe::handed_over(...)` (read only).
+Added in 3.1.0 (the pages slice of the 3.0.0 tour, build/3.1-pages), each marked `Core 3.1.0`:
+
+- `src/components/GameQuickMenu.tsx`: `menuFocus` starts empty when Core's sheet is in use (`coreItems.sheet`), so the
+  sheet opens on its first row; Aster's own menu still starts on Properties (G1).
+- `src/components/InlineKeyboard.tsx`: an optional `className` prop on the keyboard's panel (Core's search docks it, S1).
+- `src/components/inline-keyboard.css`: a block at the end under `:root:not(.core-aster-mode)` (black keys, no footer room,
+  a short fade); Aster mode is untouched.
+- `src/components/EmulationEnhancements.tsx`: the improvements error is kept (`improvementsIssue`) and an empty main page
+  shows one read-only row saying why (R2, FOR-ASTER.md 42).
+- `src/views/StreamingTab.tsx`: `size="8rem"` on the Ways to watch searching orb in Core's look (V2).
+
