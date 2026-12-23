@@ -210,6 +210,8 @@ mod video_posters;
 mod vdf;
 
 pub use gaming_mode::restore_shell_on_parent_exit;
+/// Core 3.0.0: Setup's uninstall puts Steam's and Game Bar's own Home buttons back as they were (eternal/home_keys.rs).
+pub fn restore_home_keys() { eternal::home_keys::restore_for_uninstall(); }
 #[cfg(windows)]
 pub use shell_mode::recover_desktop_on_exit;
 

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import { keepSoundAwake, pointerFeedback, prepareControlFeedback, setCueHook, sound, soundRevision } from "./sound";
 import { showPointerRipple } from "./pointerRipple";
 import { coreNavigated } from "./eternal/shell/moon"; // Core
-import { coreCaptureButton, corePipChord } from "./eternal/media/inputHooks"; // Core 1.4.0: capture button, picture in picture
+import { coreCaptureButton, corePipChord } from "./eternal/media/inputHooks"; // Core 1.4.0: capture button; picture in picture (Ctrl + Shift + P; 3.0.0: the pad's is Home + Start, read in Rust)
 import { homeIntroPlaying } from "./homeIntro";
 import { focusedLevel, horizontalRepeater, type HorizontalMove } from "./rightStick";
 import { lean } from "./coverLife";
@@ -228,7 +228,7 @@ type CoreChord = (pad: CorePadRef, phase: CoreChordPhase, button: ChordInput | u
 let coreChord: CoreChord | undefined;
 export function setCoreChord(handler: CoreChord) { coreChord = handler; }
 const CORE_VIEW_ALONE_HOLD_MS = 600; // the map's HOLD_MS (src/eternal/controls/map.ts)
-const CORE_VIEW_TALK_MS = 1000; // Core 2.5.0: the map's SELECT_TALK_MS (its CONFIRM_MS), Select held for Jarvis
+const CORE_VIEW_TALK_MS = 600; // Core 3.0.0: the map's SELECT_TALK_MS (its HOLD_MS), Select held for Jarvis (his map: "Hold on its own, 0.6 seconds")
 
 export function setHomeHandler(handler: () => void) {
   onHome = handler;
@@ -1020,7 +1020,7 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
         coreChordLog(`View+Menu chord (gap ${Math.round(performance.now() - (pair.since ?? performance.now()))} ms), ${pair.sent ? "Start already sent" : pair.single === "menu" ? "Start held back" : "View first"}`);
         // Core 2.5.0: a View held for Jarvis lets go when Start joins it.
         if (pair.talking) { pair.talking = false; coreViewAlone?.(corePadRef(pad), "joined", "menu"); }
-        corePipChord();
+        // Core 3.0.0: picture in picture is Home + Start now (read in Rust); View + Start does nothing on Core's screens.
       }
       // Core 2.4.0 (2.3.0 tour: hold Start never reached a widget's full page): View is the only shortcut key now, so Start
       // pressed on its own is sent on press and stays down while held, like any button (after a moment's wait, so View
@@ -1064,6 +1064,14 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
     const chording = !!pair && viewDown && pair.single === "view" && !menuDown && menuPairs.has(pad.index);
     const joined = chording ? new Set<ChordInput>() : undefined;
     coreSpares(pad, joined);
+    // Core 3.0.0: the page never sees Home or what's pressed with it. Rust strips both from its own pads; a WebView pad (no SDL)
+    // reports Home as button 16, so while it's down every button pressed joins the kept set until it's let go.
+    if (pad.index >= 0 && pad.buttons[16]?.pressed) {
+      const keep = chordHeld.get(pad.index) ?? new Set<ChordInput>();
+      for (const [i, action] of BUTTONS) if (i !== 16 && (pad.buttons[i]?.pressed || (pad.buttons[i]?.value ?? 0) > 0.5)) keep.add(action);
+      if (keep.size) chordHeld.set(pad.index, keep);
+      continue;
+    }
     const kept = chordHeld.get(pad.index);
     if (!nativeNavigation.length && playstation) captureDown ||= !!pad.buttons[8]?.pressed; // Core 1.4.0 (2.0.0: per pad)
     guidePadStillConnected ||= browserGuide?.lastPressed.has(pad.index) ?? false;

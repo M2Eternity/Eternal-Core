@@ -892,7 +892,17 @@ mod native {
             let mut keyboard_pad = KeyboardPad::default();
             external_keyboard::start(app.clone());
             let mut keyboard_probe = Instant::now();
-            let mut guide_gesture = super::guide_gesture::GuideGesture::default();
+            // Core 3.0.0: the one reader of Home (eternal/home_keys.rs): a tap, two taps, a hold let go, Home + a button, Home +
+            // a stick over a game, and Select for Jarvis over a game. Replaces Aster's GuideGesture here.
+            let mut home_reader = crate::eternal::home_keys::HomeReader::default();
+            let mut home_sticks = crate::eternal::home_keys::StickReader::default();
+            let mut select_gate = crate::eternal::home_keys::SelectGate::default();
+            let mut home_events: Vec<crate::eternal::home_keys::HomeEvent> = Vec::new();
+            let mut home_ignored = false; // this press dismissed the on-screen keyboard, or input wasn't Core's: it opens nothing
+            let mut home_jarvis = false; // Home + Select: Jarvis listens while both are held
+            let mut home_pip = false; // Home + Start's picture in picture over a game, this frame (pip.rs's own chord)
+            let mut home_paused_said = false;
+            let mut select_ids: Vec<u32> = Vec::new(); // the pads whose Select a tap is given back to (Core Control games)
             let mut volume_hold = super::guide_gesture::VolumeHold::default();
             let mut core_menu_chord = false; // Core 1.4.0: Select + Start over an emulator opens Core's menu
             let mut keyboard_click = None;
@@ -1157,6 +1167,88 @@ mod native {
                         xbox_recipient = (wanted != [0; 4]).then_some(id);
                     }
                 }
+                // Core 3.0.0: Home and Select, read once for every pad together (eternal/home_keys.rs). Core Control's own virtual
+                // pads are left out (they mirror the real pad). View is bit 4 on every pad here: on a PlayStation pad that's its
+                // touchpad press (Create is the emulators' Select and the capture button).
+                let over_game = gameplay && !panel_open;
+                let home_frame = {
+                    let own = crate::eternal::control::own_pads();
+                    let mut frame = crate::eternal::home_keys::Frame::default();
+                    let (mut left_size, mut right_size) = (0i64, 0i64);
+                    for (id, pad) in pads.iter().filter(|(id, _)| !own.contains(id)) {
+                        frame.home |= pressed(pad.handle, SDL_GAMEPAD_BUTTON_GUIDE);
+                        let mut buttons = (0..=20).filter(|&b| b != SDL_GAMEPAD_BUTTON_GUIDE && b != 4 && b != 15)
+                            .fold(0u32, |all, b| all | u32::from(pressed(pad.handle, b)) << b);
+                        let view = if pad.identity.playstation() { pressed(pad.handle, 20) } else { pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK) };
+                        if pad.identity.playstation() { buttons &= !(1 << 20); }
+                        buttons |= u32::from(view) << 4;
+                        frame.buttons |= buttons | crate::eternal::shortcuts::trigger_bits(*id, axis(pad.handle, 4), axis(pad.handle, 5));
+                        let (lx, ly, rx, ry) = (axis(pad.handle, 0), axis(pad.handle, 1), axis(pad.handle, 2), axis(pad.handle, 3));
+                        let (l, r) = (i64::from(lx).pow(2) + i64::from(ly).pow(2), i64::from(rx).pow(2) + i64::from(ry).pow(2));
+                        if l > left_size { left_size = l; frame.left = (lx, ly); }
+                        if r > right_size { right_size = r; frame.right = (rx, ry); }
+                    }
+                    frame
+                };
+                let was_held = home_reader.held();
+                home_events = home_reader.step(now, home_frame);
+                if home_events.contains(&crate::eternal::home_keys::HomeEvent::Down) {
+                    home_ignored = !super::input_available() || external_keyboard::dismiss(&app);
+                    if !over_game { let _ = app.emit_to("main", "core-home", serde_json::json!({ "phase": "down" })); }
+                }
+                let home_held = home_reader.held();
+                let chord = home_reader.chord();
+                let paused = crate::eternal::home_keys::chords_paused();
+                if paused && home_events.contains(&crate::eternal::home_keys::HomeEvent::Chord) {
+                    if !home_paused_said { crate::log::warn("[core:home] Home + a button ignored: Steam's own Home chords are on while Steam runs"); }
+                    home_paused_said = true;
+                    let _ = app.emit_to("main", "core-home", serde_json::json!({ "phase": "paused" }));
+                }
+                if !paused { home_paused_said = false; }
+                // Home + L2 / R2: the volume, one point a press, repeating while held (only a trigger pressed after Home).
+                let trigger = if !home_held || paused { 0 } else if chord & crate::eternal::home_keys::bits::RT != 0 { 1 }
+                    else if chord & crate::eternal::home_keys::bits::LT != 0 { -1 } else { 0 };
+                let points = volume_hold.sample(now, trigger);
+                if points != 0 { crate::volume_watch::nudge(points); }
+                // Home + Select: Jarvis listens while both are held.
+                let jarvis = home_held && !paused && chord & crate::eternal::home_keys::bits::VIEW != 0;
+                if jarvis != home_jarvis {
+                    home_jarvis = jarvis;
+                    crate::log::info(&format!("[core:home] Home + Select: Jarvis {}", if jarvis { "listens" } else { "answers" }));
+                    let _ = app.emit_to("main", "core-jarvis-talk", serde_json::json!({ "phase": if jarvis { "start" } else { "stop" }, "from": "home" }));
+                }
+                // Home + a button: the shortcut table (eternal/shortcuts.rs). Over a game, picture in picture is pip.rs's own.
+                home_pip = !paused && crate::eternal::shortcuts::home_chord(&app, home_held, if home_held { chord } else { home_frame.buttons }, over_game)
+                    .is_some_and(|action| action == "pip" && over_game);
+                // Home + a stick, over a game: the dial and the game's shortcuts (the page calls the ingame worker's actions).
+                if over_game || home_sticks.showing() {
+                    let stick_events = home_sticks.step(now, home_held && over_game && !paused, home_reader.armed(), home_frame.left, home_frame.right);
+                    let front = if stick_events.is_empty() { None } else { crate::eternal::shortcuts::shortcuts_front_game() };
+                    for event in stick_events {
+                        if matches!(event, crate::eternal::home_keys::StickEvent::Fire { .. }) { home_reader.consume(); }
+                        if !matches!(event, crate::eternal::home_keys::StickEvent::Move { .. }) {
+                            crate::log::info(&format!("[core:home] stick {event:?}"));
+                        }
+                        let _ = app.emit_to("main", "core-home-stick", serde_json::json!({ "event": event, "front": front }));
+                    }
+                }
+                // Select over a game: held alone 0.6 s, Jarvis listens until it's let go (in Core the page reads Select itself).
+                let select_down = home_frame.buttons & crate::eternal::home_keys::bits::VIEW != 0;
+                let (talk, game_sees_select) = if over_game && !home_held && !was_held {
+                    select_gate.step(now, select_down, home_frame.buttons & !crate::eternal::home_keys::bits::VIEW != 0)
+                } else { (if select_gate.talking() { select_gate.step(now, false, false).0 } else { None }, select_down) };
+                if let Some(talk) = talk {
+                    use crate::eternal::home_keys::TalkEvent;
+                    let phase = match talk { TalkEvent::Start => "start", TalkEvent::Stop => "stop", TalkEvent::Cancel => "cancel" };
+                    crate::log::info(&format!("[core:jarvis] Select over a game: {phase}"));
+                    let _ = app.emit_to("main", "core-jarvis-talk", serde_json::json!({ "phase": phase, "from": "select" }));
+                }
+                if select_down {
+                    select_ids = pads.iter().filter(|(_, pad)| if pad.identity.playstation() { pressed(pad.handle, 20) } else { pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK) })
+                        .map(|(&id, _)| id).collect();
+                }
+                let home_kept = home_reader.kept();
+                let (left_kept, right_kept) = home_reader.sticks_kept();
                 // Core 2.0.0: Core Control (src/eternal/control) maps the real pads to its virtual ones while a game runs,
                 // and reads them for its tester. It hands back the game's rumble and DualSense trigger effects.
                 // 2.1.0: otherwise only a slow list of who is connected, while its widget or Settings shows it.
@@ -1166,8 +1258,21 @@ mod native {
                         let mut buttons = 0u64;
                         for button in 0..SDL_GAMEPAD_BUTTON_COUNT { buttons |= u64::from(pressed(pad.handle, button)) << button; }
                         let (vendor, product) = pad.identity.hardware().unwrap_or_default();
+                        let mut axes: [i16; 6] = std::array::from_fn(|index| axis(pad.handle, index as c_int));
+                        // Core 3.0.0 (his map: "The game never sees Home or what you press with it, under Core Control"): a Home
+                        // chord's buttons and sticks stay away from the game until they're let go, and Select waits for Jarvis.
+                        if control_engine {
+                            buttons &= !u64::from(home_kept & !(crate::eternal::home_keys::bits::LT | crate::eternal::home_keys::bits::RT | crate::eternal::home_keys::bits::VIEW));
+                            if home_kept & crate::eternal::home_keys::bits::LT != 0 { axes[4] = 0; }
+                            if home_kept & crate::eternal::home_keys::bits::RT != 0 { axes[5] = 0; }
+                            if left_kept || home_held { axes[0] = 0; axes[1] = 0; }
+                            if right_kept || home_held { axes[2] = 0; axes[3] = 0; }
+                            let select_bit = if pad.identity.playstation() { 20 } else { SDL_GAMEPAD_BUTTON_BACK };
+                            if home_held || home_kept & crate::eternal::home_keys::bits::VIEW != 0 || !game_sees_select { buttons &= !(1u64 << select_bit); }
+                            if game_sees_select && !select_down && select_ids.contains(&id) { buttons |= 1u64 << select_bit; } // a tap, given back
+                        }
                         crate::eternal::control::PadSample { id, guid: pad.guid, vendor, product, name: pad.sdl_name.clone().unwrap_or_default(),
-                            buttons, axes: std::array::from_fn(|index| axis(pad.handle, index as c_int)) }
+                            buttons, axes }
                     }).collect();
                     if !control_engine { crate::eternal::control::roster(now, &samples); }
                     else { for out in crate::eternal::control::tick(now, foreground_renderer, panel_open, &samples) {
@@ -1295,16 +1400,8 @@ mod native {
                     guide_previously_down |= pad.guide_down;
                     pad.guide_down = down;
                 }
-                // Andrea, 15 Dec: Home + RT raises the volume and Home + LT lowers it, one point a press, repeating
-                // while held like a keyboard's key. Such a press opens neither the panel nor the window manager.
-                let mut trigger = 0;
-                for pad in pads.values().filter(|pad| pad.guide_down) {
-                    // SDL: axis 4 is the left trigger, 5 the right one, 0 to 32767.
-                    if axis(pad.handle, 5) > 12_000 { trigger = 1; } else if trigger == 0 && axis(pad.handle, 4) > 12_000 { trigger = -1; }
-                }
-                if trigger != 0 { guide_gesture.consume(); }
-                let points = volume_hold.sample(now, trigger);
-                if points != 0 { crate::volume_watch::nudge(points); }
+                // Andrea, 15 Dec: Home + RT raises the volume and Home + LT lowers it. Core 3.0.0: read with every Home chord above
+                // (only a trigger pressed after Home counts, and such a press is never a tap).
                 // Core 1.4.0: the capture button, over games too (eternal/capture.rs). Create on a PlayStation pad (its
                 // MISC1 is the mic mute), Share or Capture (MISC1) on the others.
                 // Core 2.4.0: not on a Steam Controller, whose MISC1 is its "…" button (sent as a button of its own below).
@@ -1329,19 +1426,10 @@ mod native {
                         }
                     }
                 }
-                // Core 1.4.0: View + Menu (touchpad + Options on a PlayStation pad) brings picture in picture back (eternal/pip.rs).
+                // Core 1.4.0: picture in picture over a game is pip.rs's own (Core 3.0.0: Home + Start, read above, not View + Menu).
                 // Core 2.1.0: and while its big view is up over a game, every pad's buttons drive it.
-                crate::eternal::pip::pad(&app, pads.values().any(|pad| pressed(pad.handle, SDL_GAMEPAD_BUTTON_START)
-                    && (pressed(pad.handle, 20) || !pad.identity.playstation() && pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK))),
+                crate::eternal::pip::pad(&app, home_pip,
                     || pads.values().fold(0u32, |all, pad| (0..15).fold(all, |all, button| all | u32::from(pressed(pad.handle, button)) << button)));
-                // Core 2.3.0: View + a button over a game runs the shortcuts set to work "In games" (eternal/shortcuts.rs); with Core's
-                // panel open the page reads them itself.
-                // Core 2.5.0: the triggers count at half way and let go below a third (his 2.4.0 tour: View + R2 skipped three
-                // songs), and Core Control's own virtual pads are left out. Mute your mic (a tap of View + B, on in games) is one of them.
-                if gameplay && !panel_open { crate::eternal::shortcuts::pad(&app, pads.iter().filter(|(id, _)| !own_pads.contains(id)).map(|(&id, pad)| (
-                    if pad.identity.playstation() { pressed(pad.handle, 20) } else { pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK) },
-                    [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19].iter().fold(0u32, |all, &button| all | u32::from(pressed(pad.handle, button)) << button)
-                        | crate::eternal::shortcuts::trigger_bits(id, axis(pad.handle, 4), axis(pad.handle, 5))))); }
                 let youtube_has_input = !panel_open && crate::site_viewer::TvPad::owns_navigation(foreground);
                 // Gameplay suppresses WebView navigation, but not a deliberate hold on the launch screen.
                 curtain_back.update(|| {
@@ -1369,7 +1457,15 @@ mod native {
                     // The TV also reads the raw pad. Do not queue its Back for the main view,
                     // even if the native child closes before the next browser input frame.
                     let main_buttons = crate::site_viewer::TvPad::main_navigation_buttons(&mut pad.youtube_back_held, buttons, youtube_has_input);
-                    navigation_pads.push(NavigationPad::new(id, main_buttons & !(1 << SDL_GAMEPAD_BUTTON_GUIDE), axes, pad.youtube_back_held != 0, panel_ticket));
+                    // Core 3.0.0: the page never sees Home, nor a button or stick pressed with it, until that's let go.
+                    let mut axes: [i16; 6] = axes;
+                    let mut kept_buttons = home_kept & !(crate::eternal::home_keys::bits::LT | crate::eternal::home_keys::bits::RT | crate::eternal::home_keys::bits::VIEW);
+                    if home_kept & crate::eternal::home_keys::bits::VIEW != 0 { kept_buttons |= if pad.identity.playstation() { 1 << 20 } else { 1 << SDL_GAMEPAD_BUTTON_BACK }; }
+                    if home_kept & crate::eternal::home_keys::bits::LT != 0 { axes[4] = 0; }
+                    if home_kept & crate::eternal::home_keys::bits::RT != 0 { axes[5] = 0; }
+                    if left_kept || home_held { axes[0] = 0; axes[1] = 0; }
+                    if right_kept || home_held { axes[2] = 0; axes[3] = 0; }
+                    navigation_pads.push(NavigationPad::new(id, main_buttons & !(1 << SDL_GAMEPAD_BUTTON_GUIDE) & !kept_buttons, axes, pad.youtube_back_held != 0, panel_ticket));
                     pad.edges.sample(buttons, axes).then_some(id)
                 })) };
                 // Publish A and B before the UI can act on this sample. The 120 ms deadline is
@@ -1408,9 +1504,27 @@ mod native {
                     foreground = GetForegroundWindow();
                 }
                 core_menu_chord = chord;
-                let held_ms = guide_gesture.held(now).map_or(0, |held| held.as_millis());
-                if let Some(long) = guide_gesture.sample(now, guide_down, guide_previously_down,
-                    || !input_available || external_keyboard::dismiss(&app)).filter(|_| input_available) {
+                // Core 3.0.0: Home's own steps (eternal/home_keys.rs): a tap or a hold let go opens the panel or the window manager
+                // as it's let go; a press that was a chord opens nothing. The strip shows what the buttons do after 0.6 s.
+                let mut home_open = None;
+                for event in home_events.drain(..) {
+                    use crate::eternal::home_keys::HomeEvent;
+                    match event {
+                        HomeEvent::Tap { held_ms } => home_open = Some((false, held_ms)),
+                        HomeEvent::Windows { held_ms } => home_open = Some((true, held_ms)),
+                        HomeEvent::StripShow | HomeEvent::StripHide if !gameplay => {
+                            let _ = app.emit_to("main", "core-home", serde_json::json!({ "phase": "strip", "show": event == HomeEvent::StripShow }));
+                        }
+                        HomeEvent::Chord => {}
+                        _ => {}
+                    }
+                }
+                if home_open.is_some() && std::mem::take(&mut home_ignored) {
+                    crate::log::info("Home released: the keyboard closed (or input wasn't Core's), nothing opened");
+                    home_open = None;
+                }
+                let held_ms = home_open.map_or(0, |(_, held)| u128::from(held));
+                if let Some(long) = home_open.map(|(long, _)| long).filter(|_| input_available) {
                     let handle = app.clone();
                     // The launch screen is Aster's own window held above everything: it steps
                     // aside first, so the panel or the window manager never opens underneath it.
@@ -1420,7 +1534,7 @@ mod native {
                     }
                     let epoch_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_millis());
                     crate::log::info(&format!("{} held_ms={held_ms} epoch_ms={epoch_ms}",
-                        if long { "Home held: dashboard requested" } else { "Home released: panel requested" }));
+                        if long { "Home held and let go: dashboard requested" } else { "Home released: panel requested" }));
                     let _ = app.run_on_main_thread(move || show(&handle, long, false));
                     foreground = GetForegroundWindow();
                 }

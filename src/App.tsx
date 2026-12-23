@@ -83,6 +83,7 @@ import { Setup } from "./views/Setup";
 import { Steam } from "./views/Steam";
 import { CoreViews } from "./eternal/CoreViews"; // Core: Core's own tabs and pages
 import { CoreControls } from "./eternal/controls/CoreControls"; // Core 2.0.0: L3, R3, Y, hold Y, L2/R2, Home twice; 2.3.0: shortcuts
+import { runShell } from "./eternal/controls/shortcuts"; // Core 3.0.0: a tap of Select opens Jarvis's page
 import { coreSaverChosen } from "./eternal/motion/saver"; // Core
 import { coreMarksOn } from "./eternal/shell/marks"; // Core 2.2.0: View tap
 
@@ -1377,7 +1378,7 @@ export function App() {
   const coreBooting = !loaded || !!setup || !!launching || updateShown || welcomeVisible || introPlaying || emulationLoading;
   const coreShellAvailable = !coreBooting && !textEntry;
   /** Core 2.5.0: Orbit can open from any screen the shell can (Aster's cinema player keeps the pad: full-screen video). */
-  const orbitAvailable = coreShellAvailable && !cinemaPlayerOpen;
+  const orbitAvailable = coreShellAvailable; // Core 3.0.0 (Q1): Orbit opens over a full-screen video too (it moves into the Player widget)
   const guideInputAvailable = loaded && !setup && !welcomeVisible && !introPlaying && !updateShown && !shellGuide && !emulationLoading && !textEntryBlocksHome();
   const mainSurface = useRef<HTMLDivElement>(null);
   const bootSurfaceReady = welcomePhase === "finished" && !startupError && !updateShown && !launching && !ambient &&
@@ -1390,7 +1391,10 @@ export function App() {
   }, [guideInputAvailable]);
 
   const openNavigation = () => {
-    if (!orbitAvailable || navigationOpen || navigationClosing) return; // Core 2.5.0: Orbit from every screen (was navigationAvailable)
+    if (!orbitAvailable || navigationOpen) return; // Core 2.5.0: Orbit from every screen (was navigationAvailable)
+    // Core 3.0.0 (quality bar, "New input always interrupts a move at once"; G-motion.md): L3 while Orbit closes turns the
+    // close round from where it is (AnimatePresence brings the same child back) instead of being ignored for up to 0.47 s.
+    if (navigationClosing) { selectedSection.current = null; setNavigationClosing(false); }
     navigationOnScreen.current = true;
     sound.navigationOpen();
     setNavigationOpen(true);
@@ -1421,7 +1425,7 @@ export function App() {
   // Core 2.0.0: hold L3 goes Home from any screen, Orbit open or not; Settings for a shortcut (src/eternal/controls; 2.3.0: no hold View).
   const coreGoTo = (section: "home" | "settings") => {
     if (navigationOpen) return selectSection(section);
-    if (!navigationAvailable || navigationClosing) return;
+    if (!navigationAvailable) return; // Core 3.0.0: hold L3 goes Home while Orbit is still closing too (it used to be dropped)
     closeMusicStage();
     useStore.setState({
       ...(section === "settings" ? {} : { view: section }),
@@ -1459,6 +1463,8 @@ export function App() {
     // Not over a text keyboard: the navigation took the pad and the keyboard stayed behind on the next screen.
     if (document.querySelector(".aster-inline-keyboard, .aster-text-prompt")) return "silent";
     if (!repeat && !coreMarksOn()) openNavigation(); // Core 2.2.0: a View tap does nothing in Core (L3 is Orbit; 2.3.0: View is the shortcut key)
+    // Core 3.0.0 (his words: "select will be Jarvis button"): a tap of Select on Core's screens opens Jarvis's page.
+    else if (!repeat) runShell("jarvisPage");
     return "silent";
   }, Layer.update - 2, navigationAvailable && !shellGuide, undefined, undefined, true);
 

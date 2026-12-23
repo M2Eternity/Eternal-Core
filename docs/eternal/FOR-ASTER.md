@@ -378,3 +378,12 @@ How to keep this list:
   while one of Aster's windows is in front (the foreground window's process is Aster's); with Explorer's desktop in front
   its own flyout stays the only one.
 - **Where:** src-tauri/src/volume_watch.rs (`pill_source`, `core_in_front`).
+## 34. A Home press can be both a chord and a tap; a trigger held before Home changes the volume
+- **What:** guide.rs's `GuideGesture` treats a Home release as a tap unless a button went down while Home was held, and
+  reads Home + LT/RT from the triggers' level, not from a pull that began after Home. Seen in Core 2.5.0's logs: a trigger
+  already held when Home went down changed the volume, and Home bouncing (released after 25 or 34 ms and pressed again)
+  turned the second half of one press into a tap, so the Control Center opened on top of a chord.
+- **Fix (Core 3.0.0):** buttons and triggers held before Home never count; a release under 35 ms merges into the press; a
+  press that took part in a chord is consumed and never a tap, and a flicker within 150 ms after the chord stays the chord's.
+- **Where:** src-tauri/src/eternal/home_keys.rs (`HomeReader`, with its tests).
+

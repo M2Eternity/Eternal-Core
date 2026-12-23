@@ -8,6 +8,8 @@
 import { corePadState, type Action, type Handler } from "../../input";
 import { browserClock, holdLogLine, runHold, type HoldRun } from "./holdEngine";
 import { HOLD_MS } from "./map";
+import { pressCue } from "./pressCue";
+import "./press-cue.css";
 
 type Origin = Parameters<Handler>[3];
 /** The map's HOLD_MS, under its 2.0.0 name. */
@@ -23,6 +25,8 @@ export function pressOrHold(action: Action, origin: Origin, handlers: {
   if (origin === "interface") { handlers.tap(); return; }
   if (watching.has(action)) return;
   const ms = handlers.ms ?? SHELL_HOLD_MS;
+  // Core 3.0.0: the press shows movement at once; the ring (onStart) or the hold takes over (pressCue.ts).
+  pressCue(action, ms + 60);
   handlers.onStart?.();
   const run = runHold({
     ms, clock: browserClock,

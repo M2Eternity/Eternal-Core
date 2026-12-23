@@ -26,6 +26,7 @@ import { customizingGame, openGameCustomizationPage } from "./game/customize"; /
 import { hdrRows } from "./game/hdr"; // Core 2.1.0: Keep HDR on
 import { quickResumeRows } from "./resume/settingsRows"; // Core 2.1.0: Quick Resume
 import { micRows } from "./system/micRows"; // Core 2.5.0: the controller's mic
+import { runThroughRows } from "./controls/runThroughRow"; // Core 3.0.0: M5
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -216,6 +217,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     const at = asterBackup > 0 && out[asterBackup - 1].kind === "group" ? asterBackup - 1 : asterBackup;
     if (at >= 0) out = [...out.slice(0, at), ...(backupRows(setFlow) as unknown as R[]), ...out.slice(at)];
     else out = [...out, ...(backupRows(setFlow) as unknown as R[])];
+    out = [...out, ...(runThroughRows() as unknown as R[])]; // Core 3.0.0 (M5): the controller run-through
   }
   // Core 1.4.0: Gaming Mode split up. Start-up and the idle pointer go to System, the Home button to Controllers,
   // Steam to Library, the streaming services to Streaming's own home.
