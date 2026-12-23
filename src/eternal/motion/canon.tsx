@@ -3,7 +3,8 @@
 // orb wears a snow cap, a countdown sits on Home ("Christmas in 5 days · New Year in 11") and Holiday picks from
 // the library wait one press down from the shelf. What it never changes: black stays black, crimson stays Core's
 // colour, nothing moves and focus looks the same; everything rests while a game or video is in front.
-import { coreHomeUpFromPicks, registerHomePicks } from "../home/continueWatching";
+import { coreContinueDown } from "../home/continueWatching";
+import { garlandBox, type GarlandBox } from "./garlandRules"; // 3.0.0 (review L6): the garland on the bar, out of every drop's path
 import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
 import { create } from "zustand";
 import { t } from "../../i18n";
@@ -128,21 +129,14 @@ function usePicks() {
   return useMemo(() => look === "christmas" ? holidayPicks(games) : [], [look, games]);
 }
 
-/** Whether Holiday picks have anything to show (Christmas look, Core's marks, picks found). */
-function picksShow(): boolean {
+/** Home's shelf, Down at its edge: opens Holiday picks when there are any (src/views/Home.tsx). */
+export function corePicksDown(): boolean {
   const state = useCanon.getState();
   if (state.look !== "christmas" || !coreMarksOn()) return false;
-  return holidayPicks(useStore.getState().games).length > 0;
-}
-
-/** Home's rows, Down: opens Holiday picks when there are any. 2.5.0: they come after Continue watching
- *  (home/continueWatching.tsx decides the order, src/views/Home.tsx asks it). */
-export function corePicksDown(): boolean {
-  if (!picksShow()) return false;
+  if (!holidayPicks(useStore.getState().games).length) return false;
   useCanon.setState({ picksOpen: true, picksIndex: 0 });
   return true;
 }
-registerHomePicks({ has: picksShow, open: () => { corePicksDown(); } });
 
 // ---- Home: garland, countdown and the picks row (mounted from CoreViews) -----------------------------------------
 
@@ -163,10 +157,9 @@ export function CanonHome({ active }: { active: boolean }) {
     switch (action) {
       case "left": return index > 0 ? useCanon.setState({ picksIndex: index - 1 }) : "edge";
       case "right": return index < picks.length - 1 ? useCanon.setState({ picksIndex: index + 1 }) : "edge";
-      // Core 2.5.0: Up goes back to Continue watching when it shows (the row above), else to the shelf.
-      case "up": if (!repeat) { close(); coreHomeUpFromPicks(); } return;
-      case "b": if (!repeat) close(); return;
-      case "down": return "edge";
+      case "up": case "b": if (!repeat) close(); return;
+      // Core 2.4.0: Down again opens Continue watching, under the picks.
+      case "down": if (!repeat && coreContinueDown()) { close(); return; } return "edge";
       case "a": if (!repeat && picks[index]) { close(); openGameDetails(picks[index].game); } return;
       // Core 2.3.0 (the 22 Dec control rules): X is the pick's game Options (was Start).
       case "x": if (!repeat && picks[index]) openGameMenu(picks[index].game); return; // meaning: options
@@ -183,15 +176,24 @@ export function CanonHome({ active }: { active: boolean }) {
   </>;
 }
 
-/** Where the top bar's time and date block is, measured (2.1.0): the season hangs right under it, exactly as wide. */
-function useClockBox(on: boolean) {
-  const [box, setBox] = useState<{ left: number; top: number; width: number } | null>(null);
+/** Where the top bar's time and date block is, measured (2.1.0): the season hangs right under it, exactly as wide.
+ *  3.0.0 (review L6): the garland (`garland`) goes on the bar to the clock's left instead (garlandRules.ts). */
+function useClockBox(on: boolean, garland = false) {
+  const [box, setBox] = useState<GarlandBox | null>(null);
   useLayoutEffect(() => {
     if (!on) return;
     let last = "";
     const read = () => {
       const rect = document.querySelector<HTMLElement>(".topbar .topbar-clock")?.getBoundingClientRect();
-      const next = rect && rect.width > 0 ? { left: Math.round(rect.left), top: Math.round(rect.bottom), width: Math.round(rect.width) } : null;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      // 3.0.0: the garland keeps clear of the running-game pill beside the clock and of the section tabs.
+      const edge = (selector: string, side: "left" | "right") => {
+        const found = document.querySelector<HTMLElement>(selector)?.getBoundingClientRect();
+        return found && found.width > 0 ? found[side] : null;
+      };
+      const next = garland ? garlandBox(window.innerWidth, rem, rect ?? null,
+          { statusLeft: edge(".topbar .status", "left"), tabsRight: edge(".topbar .section-navigation-slot", "right") })
+        : rect && rect.width > 0 ? { left: Math.round(rect.left), top: Math.round(rect.bottom), width: Math.round(rect.width) } : null;
       const key = JSON.stringify(next);
       if (key !== last) { last = key; setBox(next); }
     };
@@ -203,7 +205,7 @@ function useClockBox(on: boolean) {
     // The clock can be drawn after the season (or move when the date or weather changes): a slow look keeps up.
     const timer = window.setInterval(read, 2000);
     return () => { watch.disconnect(); window.removeEventListener("resize", read); window.clearInterval(timer); };
-  }, [on]);
+  }, [on, garland]);
   return box;
 }
 
@@ -214,10 +216,11 @@ function CanonStrip({ look }: { look?: "christmas" }) {
   const month = new Date().getMonth();
   const winter = events && (month === 11 || month <= 1);
   const kind = look === "christmas" ? "christmas" : winter ? "snow" : null;
-  const box = useClockBox(!!kind);
+  const box = useClockBox(!!kind, kind === "christmas");
   if (!kind || !box) return null;
   const style = { left: box.left, width: box.width, "--core-canon-top": `${box.top}px` } as CSSProperties;
-  if (kind === "christmas") return <div className="core-canon-strip" style={style} aria-hidden="true"><Garland /></div>;
+  // 3.0.0 (review L6, board Tour25Small (b)): on the bar, left of the clock, never where the drop unrolls.
+  if (kind === "christmas") return <div className="core-canon-strip is-garland" style={style} aria-hidden="true"><Garland width={box.width} /></div>;
   return <div className="core-canon-strip is-snow" style={style} aria-hidden="true"><SnowLine /></div>;
 }
 
@@ -289,9 +292,10 @@ function SnowflakeIcon() {
 }
 
 /** Shallow swags under the time and date, crimson and white twisted, small bulbs at the low points that twinkle. */
-function Garland() {
+function Garland({ width: drawn }: { width: number }) {
   // 2.1.0 (T20Header): three shallow swags as wide as the time and date (about 340 px at 1080p), 16 px deep.
-  const swags = 3, width = 340, step = width / swags;
+  // 3.0.0: about one swag per 64 px of the bar it strings along (six at 1080p).
+  const swags = Math.max(3, Math.round(drawn / 64)), width = swags * 64, step = width / swags;
   const path = "M0 3 " + Array.from({ length: swags }, (_, i) => `Q${(step * i + step / 2).toFixed(1)} 13 ${(step * (i + 1)).toFixed(1)} 3`).join(" ");
   return <svg className="core-canon-garland" viewBox={`0 0 ${width} 16`} preserveAspectRatio="none" aria-hidden="true">
     <path d={path} fill="none" stroke="#E0314A" strokeWidth="2" strokeLinecap="round" opacity=".9" />

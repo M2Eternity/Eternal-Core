@@ -112,8 +112,10 @@ export function DropClockHead() {
     <div className="core-drophead-room"><div className="core-drophead-clock" ref={host} aria-hidden="true" /></div>
     <div className="core-drophead-line">
       {parts.length > 0 && <span className="core-drophead-words">{parts.join(" · ")}</span>}
-      <CanonCountdownLine />
     </div>
+    {/* 3.0.0 (2.5.0 tour, review L6, board Tour25Small (b)): the Canon Events countdown on its own line under the date,
+        "Christmas in 2 days · New Year in 9", dot-separated and never cut short (core-activities.css). */}
+    <div className="core-drophead-canon"><CanonCountdownLine /></div>
     {volume && <div className="core-drophead-volume" role="img" aria-label={t("Volume {n}", { n: volume.level })}><VolumeMeter level={volume.level} /></div>}
   </header>;
 }

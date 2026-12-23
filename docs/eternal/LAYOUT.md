@@ -685,3 +685,28 @@ tie), only its `installed` records through a streaming reader that skips every o
 game by install folder, Core's known games, Forge Legacy's own name rules (ported), then the files themselves. Games it can't
 match are logged by name and come back to `src/eternal/forge/legacyImport.ts`, which opens the pick sheet
 (`LegacyLeftovers.tsx`, `forge_legacy_assign`). Settings › Library › "Bring over Forge Legacy's mods again" runs it again.
+## Game slice, 3.0.0 (build/3.0-game; the 2.5.0 tour, boards Tour25GameView and Tour25Small)
+
+These replace the 2.5.0 notes above where they differ.
+
+- **Game page** (review B1, L2): `game/leftOff.tsx` no longer draws a row under the buttons; it keeps the trailers row's first
+  tile words (`LeftOffTileText`), the trailers row's X sheet (`LeftOffSheet`, `openShotOptions`) and `useWalkthroughRow`,
+  which puts Walkthrough in the game's X Options (game/options.tsx, beside DLC and Forge). `game/pageRules.ts`
+  `downIntoLastRow`: Down steps into the trailers row whenever it scrolls the page to its end (views/Details.tsx `movePage`).
+  leftOff.css: the tiles end 72 px above the edge, load black with a small ring (`data-loading` on ShotPicture), and the
+  feature tags are plain text.
+- **Installs** (review B2): Rust waits up to `RECORD_WAIT_SECS` (60) for Steam's record before saying done
+  (eternal/steam_remote.rs `wait_for_record`); the front end then rescans at 3, 10 and 30 s while the library still reads the
+  game as not installed (`game/installCheck.ts` `followUntilInstalled`, called from store.ts `installProgress`). Log prefix
+  `[core:install]`.
+- **Warp** (review B4): `resume/quietClose.ts` `noWarpFor` (suspended now, or its quiet close started); warp.tsx asks it in
+  `beginWarpClose` and the close cover, so no route raises Warp for a suspended game. Log: `[core:close] no Warp for …`.
+- **Home** (review L3): `home/continueWatching.tsx` is 2.4.0's again: the peek at the bottom right, `coreContinueDown`
+  after Holiday picks (`corePicksDown() || coreContinueDown()` in Home.tsx; Down inside the picks opens it too), B or Up
+  sinks it; nothing lifts the shelf or hero (`core-home-cw`, `coreHomeDown`, `homeRowAfter`, `registerHomePicks` are gone).
+- **Activities** (review L6): the drop's countdown is its own line (`.core-drophead-canon`, ClockHeader.tsx); the garland
+  strings along the bar left of the clock (`motion/garlandRules.ts` `garlandBox`, clear of the drop, the status group and the
+  tabs); update rows draw `activities/updateArt.ts` `updateArtSources` through `<Img>` with the store icon as fallback, and
+  wrap to two lines (`.core-update-info`).
+- **Search** (review L5): core-search.css makes the inner text box draw nothing of its own; the outer field carries the cyan
+  ring, also while typing (`.core-search.is-typing`).

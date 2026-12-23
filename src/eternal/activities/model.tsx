@@ -21,6 +21,7 @@ import { coreSteamRowPress } from "../devices/steamInstall";
 import { steamPhase, steamRowPress } from "../devices/steamPhase";
 import { agoText, collapseNotices, coreKeptNotice } from "../shell/notices";
 import { downloadLines, installPhase } from "./downloadRules";
+import { updateArtSources } from "./updateArt"; // 3.0.0 (review L6)
 import { dayKey, dayLabel, rowWhen, type ClockFormat } from "./timeRules";
 import { runCoreNotice } from "../storefront/afterBuy";
 import { runProblemAction } from "../notices/problem"; // Core 3.0.0: A on a problem notice runs its fix
@@ -163,11 +164,13 @@ export function UpdateRow({ game, twoLine, focused }: { game: StoreUpdate; twoLi
   const when = game.scheduledAt ? ` · ${t("Steam scheduled it for {date}", { date: new Intl.DateTimeFormat(language(),
     { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(game.scheduledAt * 1000) })}` : "";
   const hint = !game.actionable && LAUNCHER_HINT[game.source] ? ` · ${t(LAUNCHER_HINT[game.source]!)}` : "";
+  // 3.0.0 (review L6): real art through Core's loader (local covers too), the store's icon as the fallback; never a blank square.
+  const art = updateArtSources(game, gameById(game.id));
   return <>
-    <span className="activity-art" aria-hidden="true">{game.coverUrl
-      ? <img className="activity-art-image" src={game.coverUrl} alt="" /> : storeIcon}
+    <span className="activity-art" aria-hidden="true">{art.length
+      ? <Img className="activity-art-image" srcs={art} fallback={storeIcon} edge={160} cacheLocalCover decodeBeforeReveal /> : storeIcon}
     </span>
-    <span className="activity-row-information">
+    <span className="activity-row-information core-update-info">
       {!twoLine && <span className="core-activity-kind">{t("Update ready")} · {SOURCE_NAME[game.source]}</span>}
       <ActivityTitle title={game.title} still={!focused} />
       {twoLine ? <span className="activity-row-detail">{t("Update ready")} · {SOURCE_NAME[game.source]}{when + hint}</span>

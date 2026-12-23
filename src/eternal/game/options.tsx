@@ -33,6 +33,7 @@ import { size as sizeText } from "../../util";
 import { sheetBox } from "./sheetBox";
 import { useIsSuspended } from "../resume/api";
 import { openQuickResumePage } from "../resume/open";
+import { useWalkthroughRow } from "./leftOff"; // 3.0.0: Walkthrough left the page for this sheet
 import "./options.css";
 import { CURVE, SEC } from "../look/motion";
 
@@ -99,6 +100,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   const sheet = useFiveTiles(game) && (inLibrary || isRommServerGame(game));
   const running = useStore((state) => state.running.some((entry) => entry.id === game.id));
   const suspended = useIsSuspended(game.id); // Core 2.4.0
+  const walkthrough = useWalkthroughRow(inLibrary ? game : null); // 3.0.0 (review L2)
   const none = { first: [], last: [], top: [], mods: [], end: [], sheet: false };
   if (game.kind === "app" || game.site || isSteamUtility(game)) return none;
   const rom = isEmulatedGame(game);
@@ -111,6 +113,8 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
     ...(inLibrary ? [{ id: "core-game-settings", label: t("Game settings"), icon: SETTINGS, sub: t("Performance, launch options, controls"), chevron: true,
       run: () => openCoreGamePage("settings", game) }] : []),
     ...(steam ? [{ id: "core-dlc", label: t("DLC"), icon: DLC, sub: t("Add-ons you own, and the rest"), chevron: true, run: () => openCoreGamePage("dlc", game) }] : []),
+    // 3.0.0 (2.5.0 tour, review L2, board Tour25GameView): Walkthrough, once he has watched one, beside DLC and Forge.
+    ...(walkthrough ? [{ ...walkthrough, run: () => { close(); walkthrough.run(); } }] : []),
     ...(sheet ? [] : forgeRows), // Aster mode: Forge's rows with Core's first ones
     // Core 2.4.0: a suspended game's Options lead to every suspended game (Close all is there).
     ...(suspended ? [{ id: "core-quick-resume", label: t("Quick Resume"), icon: MOON, sub: t("Every suspended game, and Close all"), chevron: true,
@@ -194,8 +198,9 @@ export function coreOptionOrder<I extends Item>(core: ReturnType<typeof useCoreO
   for (const id of coreIds) by.delete(id);
   const settings = core.first.filter((item) => item.id === "core-game-settings") as I[];
   const dlc = core.first.filter((item) => item.id === "core-dlc") as I[];
+  const walkthrough = core.first.filter((item) => item.id === "core-walkthrough") as I[]; // 3.0.0
   const rest = [...pick("favorite"), ...pick("home-pin"), ...pick("emulator"), ...pick("enhancements"), ...pick("properties")];
-  return [...core.top as I[], ...settings, ...look, ...dlc, ...core.mods as I[], ...rest, ...[...by.values()],
+  return [...core.top as I[], ...settings, ...look, ...dlc, ...core.mods as I[], ...walkthrough, ...rest, ...[...by.values()],
     ...core.last as I[], ...core.end as I[]];
 }
 

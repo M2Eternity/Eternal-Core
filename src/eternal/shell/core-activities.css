@@ -256,9 +256,15 @@
 }
 .core-drophead-line:empty { display: none; }
 .core-drophead-words { overflow: hidden; text-overflow: ellipsis; }
-.core-drophead-line .core-clockhead-canon { height: auto; padding: 0; background: none; border-radius: 0; gap: .375rem; font-size: inherit; color: #FF8A9C; }
-.core-drophead-line .core-clockhead-canon-icon .core-canon-flake { width: 1rem; height: 1rem; }
-.core-drophead-line .core-clockhead-canon-next { display: none; }
+/* 3.0.0 (review L6, board Tour25Small (b)): the countdown is its own line under the date: pink, the parts split by a dot,
+   wrapping to a second line rather than ending in "…". */
+.core-drophead-canon { display: flex; align-items: center; min-height: 1.75rem; margin-top: .125rem; }
+.core-drophead-canon:empty { display: none; }
+.core-drophead-canon .core-clockhead-canon { height: auto; min-height: 1.75rem; padding: 0; background: none; border-radius: 0; gap: .375rem .5625rem;
+  flex-wrap: wrap; white-space: normal; overflow: visible; font-size: 1rem; font-weight: 700; line-height: 1.35; color: #FF8A9C; }
+.core-drophead-canon .core-clockhead-canon-icon .core-canon-flake { width: 1rem; height: 1rem; }
+.core-drophead-canon .core-clockhead-canon-main { overflow: visible; text-overflow: clip; white-space: nowrap; }
+.core-drophead-canon .core-clockhead-canon-next { display: inline; flex: none; color: inherit; font-weight: inherit; white-space: nowrap; }
 .core-drophead-volume { display: flex; align-items: center; gap: .75rem; height: 1.75rem; margin-top: .25rem; color: #f4f4f1; font-size: .9375rem; }
 .core-drophead-volume .aster-icon { flex: none; width: 1.125rem; height: 1.125rem; }
 /* The rule under the header, which is also the download bar while anything downloads. */
@@ -301,3 +307,10 @@
 @media (prefers-reduced-motion: reduce) {
   .core-activity-bar[data-installing] > .batch-dialog-bar, :is(.core-clock-progress, .core-drop-progress)[data-installing] > b { animation: none; }
 }
+
+/* 3.0.0 (2.5.0 tour, review L6, board Tour25Small (b)): an update row's title and its detail ("Steam scheduled it for …")
+   wrap to a second line before they're cut; the row grows to fit. */
+.core-update-info .activity-title[data-still], .core-update-info > .activity-row-detail {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere;
+}
+.core-update-info .activity-title[data-still] > span { white-space: normal; } /* Aster's inner line never wraps otherwise */

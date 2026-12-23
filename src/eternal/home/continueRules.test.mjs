@@ -1,7 +1,8 @@
 // Run with: node --experimental-strip-types --test src/eternal/home/continueRules.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { continueList, homeRowAfter, leftText, progressOf, shelfLabel } from "./continueRules.ts";
+import { readFileSync } from "node:fs";
+import { continueList, leftText, progressOf, shelfLabel } from "./continueRules.ts";
 
 const meta = (id, type = "series") => ({ id, type, name: id.toUpperCase() });
 
@@ -35,17 +36,19 @@ test("Home's own row: Quick Resume for a suspended game, no label otherwise (2.5
   assert.equal(shelfLabel(false), null);
 });
 
-test("Home's rows: shelf, Continue watching, then Holiday picks (2.5.0)", () => {
-  const all = { continue: true, picks: true };
-  assert.equal(homeRowAfter("shelf", "down", all), "continue");
-  assert.equal(homeRowAfter("continue", "down", all), "picks");
-  assert.equal(homeRowAfter("picks", "down", all), null);
-  assert.equal(homeRowAfter("picks", "up", all), "continue");
-  assert.equal(homeRowAfter("continue", "up", all), "shelf");
-  assert.equal(homeRowAfter("shelf", "up", all), null);
-  assert.equal(homeRowAfter("shelf", "down", { continue: false, picks: true }), "picks");
-  assert.equal(homeRowAfter("picks", "up", { continue: false, picks: true }), "shelf");
-  assert.equal(homeRowAfter("shelf", "down", { continue: true, picks: false }), "continue");
-  assert.equal(homeRowAfter("continue", "down", { continue: true, picks: false }), null);
-  assert.equal(homeRowAfter("shelf", "down", { continue: false, picks: false }), null);
+// 3.0.0 (2.5.0 tour, review L3): back to 2.4.0's Continue watching: a peek at rest, Holiday picks first, the row rises
+// from the bottom and sinks back, and Home's shelf and hero never move for it.
+test("Continue watching is 2.4.0's again (3.0.0)", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const home = read("../../views/Home.tsx");
+  assert.match(home, /return corePicksDown\(\) \|\| coreContinueDown\(\) \|\| "edge";/);
+  const css = read("./continue.css");
+  assert.match(css, /\.core-cw-peek \{ position: fixed;[^}]*right: 4\.5rem; bottom: (?:1\.4rem|calc\(1\.4rem \+ var\(--core-np-strip-room, 0rem\)\));/);
+  assert.match(css, /@keyframes core-cw-rise/);
+  assert.match(css, /@keyframes core-cw-sink/);
+  assert.doesNotMatch(css, /core-home-cw|--home-shelf-bottom/, "the shelf and the hero never move for it");
+  const row = read("./continueWatching.tsx");
+  assert.match(row, /className="core-cw-peek"/);
+  assert.match(row, /case "up": return close\(\);/);
+  assert.match(read("../motion/canon.tsx"), /case "down": if \(!repeat && coreContinueDown\(\)\) \{ close\(\); return; \} return "edge";/);
 });
