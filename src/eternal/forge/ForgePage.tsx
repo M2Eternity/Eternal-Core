@@ -31,6 +31,7 @@ import { errorText, t } from "../../i18n";
 import { Layer, useInput } from "../../input";
 import { Glyph } from "../../components/Glyph";
 import { useMeanings } from "../controls/useMeanings";
+import { claimSearch } from "../controls/state";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
 import { toast, useStore } from "../../store";
 import type { Game } from "../../types";
@@ -403,6 +404,11 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     search: tab === "browse" ? () => setPopup({ prompt: "search" }) : undefined,
     more: () => setSheet("page"),
   }, PRIORITY, inputOn);
+  // Core 3.0.0 (review B3): Y is Forge's own "Search mods" on every tab, not Core's search: from another tab it goes to Browse
+  // and asks for the words (controls/state.ts claimSearch; Core's Y hands it here while Forge is open).
+  const searchMods = useRef<() => void>(() => {});
+  searchMods.current = () => { if (tab !== "browse") setTab("browse"); setPopup({ prompt: "search" }); };
+  useEffect(() => (inputOn ? claimSearch(() => searchMods.current()) : undefined), [inputOn]);
 
   const hints: Hint[] = [[["lb", "rb"], "Tabs"]];
   if (!view && error && tab !== "browse") hints.push(["a", "Try again"], ["b", "Back"]);
@@ -421,6 +427,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     ["x", "Options"], ["b", picked === null ? "Back" : "Put back"]);
   else if (tab === "updates") hints.push(...(updatable.length ? [["a", "Update"]] as Hint[] : []), ["x", "Options"], ["b", "Back"]);
   else hints.push(...(view?.saves.length ? [["a", "Restore"]] as Hint[] : []), ["x", "Options"], ["b", "Back"]);
+  if (tab !== "browse" && (view || tab === "installed")) hints.splice(hints.length - 1, 0, ["y", "Search mods"]); // B3: Y searches from every tab
   hints.push(["menu", "Forge"]);
   useHints(hints, PRIORITY, inputOn);
 

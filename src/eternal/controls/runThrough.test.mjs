@@ -103,5 +103,13 @@ test("input timing: Orbit reverses on L3 while it closes; holds show movement on
 test("B3: a page with its own search gets Y first; B5: the volume pill draws above the Control Center", () => {
   assert.match(read("src/eternal/controls/state.ts"), /export function claimSearch/);
   assert.match(read("src/eternal/controls/CoreControls.tsx"), /claimedSearch\(\)/);
+  // The join: Forge claims Y on every tab while it has the controller.
+  assert.match(read("src/eternal/forge/ForgePage.tsx"), /claimSearch\(/);
   assert.match(read("src/eternal/controls/press-cue.css"), /\.cc-fullscreen \.core-volume-window[^{]*\{[^}]*z-index:\s*90/);
+});
+
+test("Home + right stick knows the emulators Core didn't start (the front window's exe)", () => {
+  const source = read("src/eternal/controls/shortcuts.ts");
+  const list = source.match(/\/\^\(([a-z0-9|]+)\)\/i\.test\(frontExe/)?.[1].split("|") ?? [];
+  for (const name of ["retroarch", "dolphin", "mame", "bsnes", "redream", "citra", "lime3ds", "mednafen"]) assert.ok(list.includes(name), name);
 });
