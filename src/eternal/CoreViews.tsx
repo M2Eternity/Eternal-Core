@@ -24,6 +24,7 @@ import { useFrozenGamePage } from "./control/overGame"; // Core 2.5.0: Core Cont
 import { NowPlayingStrip } from "./music/strip/NowPlayingStrip"; // Core 2.5.0: the now-playing strip on every page
 import { useStoreRoute } from "./storefront/storeRoute"; // Core 2.5.0: the one Store, Core's own route
 import { LegacyLeftovers } from "./forge/LegacyLeftovers"; // Core 3.0.0 (R3): pick the game for Forge Legacy's leftovers
+import { UninstallAsk } from "./game/uninstallAsk"; // Core 3.1.0 (L2): hold A to uninstall a Steam game, no Steam pop-up
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -73,5 +74,6 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <MicLayer />{/* 2.5.0: "Mic muted" under the clock; tells Rust the controller's mic setting (system/) */}
     <NowPlayingStrip view={view} />{/* 2.5.0: the now-playing strip at the bottom left of every page (music/strip/) */}
     <LegacyLeftovers />{/* 3.0.0: Forge Legacy's games Core couldn't match, one sheet to pick each (forge/) */}
+    <UninstallAsk />{/* 3.1.0: Core's own confirm before Steam uninstalls a game in the background (game/) */}
   </>;
 }

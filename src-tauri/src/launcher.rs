@@ -3390,7 +3390,8 @@ fn matches_exe(t: &Target, exe: Option<&str>, name: &str) -> bool {
 
 fn matches_normalized(t: &Target, path: Option<&str>, name: &str) -> bool {
     // Xbox classics may share emumenu.exe. Only the matched install path identifies one game.
-    t.dir.as_deref().zip(path).is_some_and(|(dir, path)| path.starts_with(dir))
+    // Core 3.1.0 (L3): an uninstaller or cleaner in the game's folder (Bloons' Cleaner-BTD6.exe) isn't the game playing.
+    (t.dir.as_deref().zip(path).is_some_and(|(dir, path)| path.starts_with(dir)) && !crate::eternal::steam_uninstall::is_cleaner(name))
         || (name != "emumenu.exe" && t.exes.iter().any(|exe| exe == name))
 }
 

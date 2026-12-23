@@ -1784,7 +1784,8 @@ export async function uninstall(game: Game) {
   try {
     // Steam takes it from here, with a dialog of its own.
     // Games Aster installed itself, from GOG too, are removed by Aster without opening the store.
-    if (!game.managedInstall && ["steam","itch","battlenet","gog","ea","ubisoft"].includes(game.source)) toast(t("Opening {store} to uninstall {name}", { store: sourceLabel(game), name: game.name }));
+    // Core 3.1.0 (L2): Steam removes its games in the background now (steam_uninstall.rs), so no "Opening Steam".
+    if (!game.managedInstall && ["itch","battlenet","gog","ea","ubisoft"].includes(game.source)) toast(t("Opening {store} to uninstall {name}", { store: sourceLabel(game), name: game.name }));
     else set({ uninstalling: game.id });
     await api.uninstallGame(game.id);
   } catch (e) {

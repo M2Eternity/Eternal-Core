@@ -559,6 +559,25 @@ Added in 3.0.0 (gray-screen hardening, notices, build/3.0-sys), each marked `Cor
   and `aster-exit-page-lost` (76).
 - `src/notifications.ts`: `logShownNotice(entry)` in `notify` (every warning notice reaches aster.log).
 
+Added in 3.1.0 (games, build/3.1-games), each marked `Core 3.1.0`:
+
+- `src-tauri/src/epic_signin.rs`: the sign-in windows are no longer InPrivate (`.incognito(true)` removed, the session
+  stays); every page and step logs `[core:epic]` with host and path only; the page script also returns Epic's error body,
+  and a corrective action (`eternal/epic_steps.rs`) opens Epic's own page for that step in the same window, waits until
+  he leaves it, then goes back to sign-in. New `step_authorization`. Core never accepts or clicks anything there.
+- `src-tauri/src/external_stores.rs`: `link_epic_library` retries up to `epic_steps::MAX_STEPS` times through
+  `step_authorization` when the token exchange asks for a step; Epic's exchange and library read go through
+  `epic_steps::exchange` / `library_read` (logged without tokens).
+- `src-tauri/src/lib.rs`: after `scan_installed` in rescan, one `epic_steps::log_library` line (launcher, Core and owned
+  counts).
+- `src-tauri/src/uninstall.rs`: the `steam` arm calls `eternal::steam_uninstall::start` (Steam uninstalls in the
+  background after Core's own confirm); the old `steam://uninstall` route is `steam_dialog`, the fallback, and follows
+  Steam's dialog window.
+- `src-tauri/src/launcher.rs`: `matches_normalized` doesn't count an uninstaller or cleaner in the game's folder
+  (`steam_uninstall::is_cleaner`) as the game.
+- `src/store.ts`: Steam left out of the "Opening {store} to uninstall" toast (Core shows its own steps).
+- `src/views/Details.tsx`: `useSizeBefore` and a "Download size" hero stat for a Steam game not installed.
+
 ## Known limits
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever

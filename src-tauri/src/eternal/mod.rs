@@ -136,6 +136,10 @@ pub mod wiimote_ext; // Core 3.0.0: the Nunchuk in Core's menus, "is a Nunchuk i
 pub mod display_probe; // Core 3.1.0 (A5): [core:display] lines at launch, hand-over and 5 s later (read only)
 pub mod quiet_close; // Core 3.1.0 (QR1, H2): a suspended game's windows stay under Core while it closes; [core:over] probe
 pub mod steam_desktop; // Core 3.1.0 (A6): Steam's Desktop layout kept quiet while Gaming Mode is on
+pub mod steam_size; // Core 3.1.0 (L1): a Steam game's size before it downloads (appinfo.vdf, then Steam's public info)
+pub mod steam_uninstall; // Core 3.1.0 (L2): Steam uninstalls in the background after Core's own confirm; its dialog only as fallback
+pub mod site_window; // Core 3.1.0 (T2): a shop's Edge window followed as a window; Core forward the moment it closes
+pub mod epic_steps; // Core 3.1.0 (A7): Epic sign-in steps (its own page for a step he must do), [core:epic] lines
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1224,7 +1228,8 @@ pub fn init() -> TauriPlugin<Wry> {
             control::gyro::control_gyro_calibrate, control::gyro::control_gyro_state, control::gyro::control_flick_test,
             control::hud::control_hud_state, control::hud::control_hud_jarvis,
             control::layouts::control_steam_layouts, control::layouts::control_steam_layout_use, control::layouts::control_profile_places,
-            control::layouts::control_profile_export, control::layouts::control_profile_files, control::layouts::control_profile_import])
+            control::layouts::control_profile_export, control::layouts::control_profile_files, control::layouts::control_profile_import,
+            steam_size::steam_size_before])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
