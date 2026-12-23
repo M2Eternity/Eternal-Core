@@ -7,6 +7,7 @@ import { applyCaptureEvent, useCapture, type CaptureEvent } from "./capture";
 import { CaptureToast } from "./CaptureToast";
 import { PipWindow } from "./PipWindow";
 import { MicBadge } from "../system/micBadge"; // Core 2.5.0: the mic-off badge over games (mic.rs)
+import { CoreHud } from "../control/gyro/Hud"; // Core 3.0.0: Jarvis, the radial menu and set names over a game (control/hud.rs)
 
 function CaptureOverlay() {
   useEffect(() => {
@@ -32,5 +33,6 @@ export function coreOverlay(name: string | null) {
   if (name === "core-capture") return <CaptureOverlay />;
   if (name === "core-pip") return <PipWindow />;
   if (name === "core-mic") return <MicBadge />;
+  if (name === "core-hud") return <CoreHud />;
   return null;
 }

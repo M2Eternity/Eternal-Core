@@ -212,6 +212,9 @@ export interface EternalSettings {
   /** Core 2.5.0 (voice item 8): he pressed Not now on the one-time "Let Jarvis hear you" card, so it doesn't show again
    *  (controls/VoicePanel.tsx). Settings › Audio › Core's own listening still offers the download. */
   voiceCardLater?: boolean;
+  /** Core 3.0.0 (M3Jarvis): games whose held Select goes to the game (their Core Control page says so); Jarvis is Home + Select
+   *  there. Read by Rust (control/mod.rs) for the game in front. */
+  selectForGame?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -323,6 +326,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   controlRecent: [],
   jarvisHomeTiles: [],
   voiceCardLater: false,
+  selectForGame: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

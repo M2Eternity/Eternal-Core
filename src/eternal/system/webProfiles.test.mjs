@@ -37,6 +37,7 @@ const MAY_USE_MAIN = new Set([
   "eternal/pip.rs",
   "eternal/perf_overlay.rs",
   "eternal/mic.rs", // Core 2.5.0: the mic-off badge over games (index.html?overlay=core-mic), Core's own page
+  "eternal/control/hud.rs", // Core 3.0.0: Jarvis, the radial menu and set names over a game (index.html?overlay=core-hud), Core's own page
 ]);
 
 test("nothing that clears browsing data can touch the main window's profile", () => {

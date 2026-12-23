@@ -80,7 +80,7 @@ impl PadHud {
             crate::log::info(&format!("[core:trackpad] radial menu {}", if next.radial.is_some() { "open" } else { "closed" }));
         }
         self.shown = next.clone();
-        let (role, size) = if next.radial.is_some() { (Spot::BottomRight, (440.0, 440.0)) } else { (Spot::UnderClock, (420.0, 72.0)) };
+        let (role, size) = if next.radial.is_some() { (Spot::BottomRight, (440.0, 500.0)) } else { (Spot::UnderClock, (420.0, 72.0)) };
         set_last(PAD, serde_json::to_value(&next).unwrap_or_default());
         if next.radial.is_none() && next.note.is_none() { platform::hide(app, PAD); } else { platform::show(app, PAD, role, size, serde_json::to_value(&next).unwrap_or_default()); }
     }
@@ -222,7 +222,7 @@ mod tests {
         let hd = (0, 0, 1920, 1080);
         assert_eq!(place(Spot::TopLeft, hd, (600.0, 168.0)), (48, 48, 600, 168));
         assert_eq!(place(Spot::UnderClock, hd, (420.0, 72.0)), (1920 - 420 - 48, 112, 420, 72));
-        assert_eq!(place(Spot::BottomRight, hd, (440.0, 440.0)), (1920 - 440 - 48, 1080 - 440 - 48, 440, 440));
+        assert_eq!(place(Spot::BottomRight, hd, (440.0, 500.0)), (1920 - 440 - 48, 1080 - 500 - 48, 440, 500));
         let uhd = (0, 0, 3840, 2160);
         assert_eq!(place(Spot::TopLeft, uhd, (600.0, 168.0)), (96, 96, 1200, 336));
     }
