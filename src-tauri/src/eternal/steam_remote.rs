@@ -634,6 +634,12 @@ pub(crate) fn finished(app: &ClientApp) -> bool { app.installed && !app.changing
 /// with no update required.
 pub(crate) fn done_with(app: &ClientApp, record_installed: bool) -> bool { finished(app) && (all_down(app) || record_installed) }
 
+/// Core 3.0.0 (2.5.0 tour, review B2: the game page said Install after the download finished): when Steam's live answer
+/// says done before its record on disk does, the follower waits this long for the record before saying done, since
+/// Aster's library scan reads only the record. The front end rescans again at 3, 10 and 30 s if it still lags
+/// (src/eternal/game/installCheck.ts).
+pub(crate) const RECORD_WAIT_SECS: u64 = 60;
+
 /// Core 2.5.0: Steam's own record on disk says fully installed (StateFlags bit 4) with no update required (bit 2 clear).
 pub(crate) fn flags_installed(flags: u32) -> bool { flags & 4 != 0 && flags & 2 == 0 }
 
@@ -1324,6 +1330,32 @@ mod real {
         }
     }
 
+    /// Core 3.0.0 (review B2): Steam's live answer says done; waits up to RECORD_WAIT_SECS for its record on disk to say
+    /// installed too, so the rescan that follows "done" finds the game installed. Whether the record said so.
+    async fn wait_for_record(appid: u32, id: &str) -> bool {
+        if files_say_installed(appid) {
+            crate::log::info(&format!("[core:install] {id}: Steam's record already says installed"));
+            return true;
+        }
+        crate::log::info(&format!("[core:install] {id}: Steam says installed; waiting up to {RECORD_WAIT_SECS} s for its record on disk ({})",
+            super::super::steam_install::describe_record(appid)));
+        let clock = Instant::now();
+        while clock.elapsed() < Duration::from_secs(RECORD_WAIT_SECS) {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            if cancelled(appid) {
+                crate::log::info(&format!("[core:install] {id}: canceled while waiting for Steam's record"));
+                return false;
+            }
+            if files_say_installed(appid) {
+                crate::log::info(&format!("[core:install] {id}: Steam's record says installed after {} s", clock.elapsed().as_secs()));
+                return true;
+            }
+        }
+        crate::log::warn(&format!("[core:install] {id}: no installed record after {RECORD_WAIT_SECS} s ({}); saying done, the page rescans at 3, 10 and 30 s",
+            super::super::steam_install::describe_record(appid)));
+        false
+    }
+
     /// Core 2.5.0: Steam is closed and nothing is running or suspended: started quietly (-silent; steam_silent.rs keeps
     /// its windows out of sight), at most once every five minutes. Whether it was started now.
     fn start_steam_quietly(id: &str, last: &mut Option<Instant>, app: &AppHandle) -> bool {
@@ -1454,7 +1486,10 @@ mod real {
                 if mine.to_download > 0 { total = mine.to_download; }
                 if finished(&mine) && done_with(&mine, files_say_installed(appid)) {
                     crate::log::info(&format!("{LOG} {id}: Steam says {}", describe_app(&mine)));
-                    finish_installed(&app, &id, appid, "remote", total);
+                    // 3.0.0 (review B2): done only once Steam's record says so too (or a minute has passed).
+                    let recorded = wait_for_record(appid, &id).await;
+                    if cancelled(appid) { break; }
+                    finish_installed(&app, &id, appid, if recorded { "remote, then its files" } else { "remote, record not written yet" }, total);
                     speak(&say, &app, &id, Said::Installed, &mut row);
                     break;
                 }

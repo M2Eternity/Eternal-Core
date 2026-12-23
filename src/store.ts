@@ -26,6 +26,7 @@ import { coreSteamCancel, coreSteamInstall } from "./eternal/devices/steamInstal
 import { saveBeforeClose } from "./eternal/game/closing"; // Core: save before closing an emulator
 import { isParked, updateHold } from "./eternal/resume/parked"; // Core 2.1.0: Quick Resume (a leaf, no imports)
 import { decideSetup, settingsSaySetUp } from "./eternal/setup/setupMark"; // Core 2.4.0: Setup's mark in the settings file (a leaf)
+import { followUntilInstalled } from "./eternal/game/installCheck"; // Core 3.0.0 (review B2): rescans until Steam's record lands
 import { settingsHeld } from "./eternal/system/recovery"; // Core 2.4.0: blank settings ask to restore first
 
 export type View = import("./types").BuiltinTab | `custom:${string}`;
@@ -1855,6 +1856,24 @@ async function installProgress(p: InstallProgress) {
   if (own && own.id !== p.id) {
     set((s) => ({ detailsId: s.detailsId === p.id ? own.id : s.detailsId }));
   }
+  // Core 3.0.0 (review B2): Steam's record can land after "done"; rescans at 3, 10 and 30 s until the library says installed.
+  if (game && !update) void coreFollowInstall(game, completed, freshInstall && !own); // record it there only if not recorded above
+}
+
+/** Core 3.0.0 (review B2, src/eternal/game/installCheck.ts): the library copy of a finished install, if it reads as installed. */
+function coreInstalledCopy(game: Game): Game | undefined {
+  const own = isCatalog(game) ? gamePassGames(get().games, [game])[0] : get().games.find((g) => g.id === game.id) ?? ownCopy(game);
+  return own && !isCatalog(own) && own.installed ? own : undefined;
+}
+async function coreFollowInstall(game: Game, completed: number, record: boolean) {
+  await followUntilInstalled({ id: game.id, name: game.name, installed: () => !!coreInstalledCopy(game), rescan: rescanFresh,
+    log: (line) => api.log("info", line),
+    onInstalled: () => {
+      const own = coreInstalledCopy(game);
+      if (!own) return;
+      if (record) void recordInstalled(own, completed);
+      if (own.id !== game.id) set((s) => ({ detailsId: s.detailsId === game.id ? own.id : s.detailsId }));
+    } });
 }
 
 export function sourceLabel(game: Game) {
