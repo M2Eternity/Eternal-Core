@@ -203,6 +203,9 @@ export interface EternalSettings {
   /** Core 2.5.0: how many rounds of new shortcut defaults (controls/map.ts SHORTCUT_DEFAULT_ROUNDS) his saved table has had
    *  added, so one he takes off stays off. */
   shortcutDefaults?: number;
+  /** Core 2.5.0, Core Control: the last few bindings chosen, newest first, for the picker's Recent group (with the game they
+   *  were chosen for, when there was one). */
+  controlRecent?: { value: string; game?: string | null }[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -311,6 +314,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   musicSource: null,
   controllerMic: true,
   shortcutDefaults: 0,
+  controlRecent: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

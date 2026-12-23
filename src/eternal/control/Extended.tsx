@@ -13,7 +13,7 @@ import { toast } from "../../store";
 import { setEternal, useEternal } from "../settings";
 import { ICONS, ValueTile, XPanel, type PanelHint } from "../controlCenter/xpanel";
 import { newProfile, saveProfile, useControl, watchControl, type Profile } from "./api";
-import { bindingLabel, choices, defaultBinding } from "./bindings";
+import { bindingLabel, choiceGroups, choices, defaultBinding } from "./bindings";
 import { activeControls, isCoreOwned, nameOf, padFor } from "./controls";
 import { ControllerDrawing } from "./Drawing";
 import { useLivePads } from "./live";
@@ -121,7 +121,7 @@ export function ControlExtended({ back, priority, leave }: {
   const canRemap = (id: string) => !!profile && id !== "ls" && id !== "rs" && id !== "dpad" && !isCoreOwned(id);
   const remap = (id: string) => {
     if (!canRemap(id) || !profile) return false;
-    const groups: Record<string, string> = { pad: t("Xbox buttons"), stick: t("Sticks"), key: t("Keyboard"), mouse: t("Mouse"), none: t("Nothing") };
+    const groups = choiceGroups();
     setList({ title: t("{control} sends", { control: nameOf(def, id) }), selected: binding,
       items: choices().map((choice) => ({ value: choice.value, label: choice.label, group: groups[choice.group] })),
       pick: (value) => { setList(null); edit((draft) => { if (value === defaultBinding(id)) delete draft.bindings[id]; else draft.bindings[id] = value; }); } });
@@ -219,7 +219,7 @@ export function ControlExtended({ back, priority, leave }: {
       else if (value.startsWith("first:")) makeFirstPlayer(pads, value.slice(6));
       else if (value.startsWith("later:")) nextPlayerPlace(pads, value.slice(6));
       else if (value.startsWith("variant:")) setVariant(value.slice(8) || null);
-      else if (value === "full") leave(() => openControlPage({ pad: pad?.key ?? null }), false, true);
+      else if (value === "full") leave(() => openControlPage({ pad: pad?.key ?? null, from: "Control Center" }), false, true);
     } };
   };
 

@@ -20,7 +20,7 @@ import { errorText, t } from "../../i18n";
 import { useInput } from "../../input";
 import { toast } from "../../store";
 import { saveProfile, useControl, watchControl, type Profile } from "./api";
-import { bindingLabel, choices, defaultBinding } from "./bindings";
+import { bindingLabel, choiceGroups, choices, defaultBinding } from "./bindings";
 import { openControlPage, rememberWidgetPad } from "./open";
 import { activeControls, isCoreOwned, nameOf, padFor } from "./controls";
 import { ControllerDrawing } from "./Drawing";
@@ -100,7 +100,7 @@ export function ControlWidgetPreview({ active, priority, leave }: {
     ...(variants.length > 1 && drawn ? [{ id: "variant", title: t("Drawing"), sub: t("How this controller is drawn"), value: t(drawn.label), icon: ICONS.palette,
       press: () => { const at = variants.indexOf(drawn); setVariant(variants[(at + 1) % variants.length].id); } }] : []),
     ...(leave ? [{ id: "full", title: t("Open Core Control"), sub: t("Every pad, its profiles and the tester"), icon: ICONS.gear,
-      press: () => leave(() => openControlPage({ pad: pad.key }), false, true) }] : []),
+      press: () => leave(() => openControlPage({ pad: pad.key, from: "Control Center" }), false, true) }] : []),
   ];
   // meaning: pages (the right stick turns between controllers, on the card and inside)
   useWidgetPager("control", active && pads.length > 1 && !action && !list, (direction) => {
@@ -166,7 +166,7 @@ export function ControlWidgetPreview({ active, priority, leave }: {
   };
   const openRemap = (control: string) => {
     if (!profile || control === "ls" || control === "rs") return;
-    const groups: Record<string, string> = { pad: t("Xbox buttons"), stick: t("Sticks"), key: t("Keyboard"), mouse: t("Mouse"), none: t("Nothing") };
+    const groups = choiceGroups();
     setList({ title: t("{control} sends", { control: nameOf(def, control) }), selected: profile.bindings[control] ?? defaultBinding(control),
       items: choices().map((choice) => ({ value: choice.value, label: choice.label, group: groups[choice.group] })),
       pick: (value) => {

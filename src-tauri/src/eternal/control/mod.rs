@@ -60,6 +60,11 @@ const LEASE: Duration = Duration::from_secs(3);
 const ROSTER_EVERY: Duration = Duration::from_millis(500);
 /// A session whose game process has been gone this long, with no launch still running, is over.
 const GONE: Duration = Duration::from_secs(30);
+/// A hide that failed is tried again this much later, at most this many times a session (2.5.0).
+const HIDE_RETRY: Duration = Duration::from_secs(10);
+const HIDE_TRIES: u8 = 3;
+/// How far a stick or trigger must move (of 32767) to count as picking the pad up.
+const IN_USE: u16 = 12_000;
 
 /// One real pad as the controller loop reads it this time round.
 #[derive(Clone, Debug)]
@@ -130,10 +135,17 @@ struct Player {
 struct Runtime {
     sessions: HashMap<String, Session>,
     players: Vec<Player>,
-    /// USB ids hidden by HidHide this session.
+    /// USB ids hidden by HidHide this session (2.5.0: only those HidHide really hid).
     hidden: HashSet<(u16, u16)>,
+    /// USB ids HidHide doesn't list this session: the game sees them as they are, and Core stops asking.
+    unlisted: HashSet<(u16, u16)>,
     hiding: bool,
     hide_failed: Option<String>,
+    /// Failed hides this session, and when the next may be tried (2.5.0: no more than three, ten seconds apart).
+    hide_tries: u8,
+    hide_retry_at: Option<Instant>,
+    /// Core actions a remapped button holds now (2.5.0), so each fires once per press.
+    core_held: std::collections::BTreeSet<String>,
     driver: Option<vpad::Driver>,
     retry_after: Option<Instant>,
     ours: HashSet<u32>,
@@ -355,11 +367,23 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
     {
         let mut runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
         if runtime.sessions.get(&game.id).is_some_and(|old| old.requested_at >= requested_at) { return true; }
+        let fresh = runtime.sessions.is_empty();
         runtime.sessions.insert(game.id.clone(), Session { requested_at, renderer: None, kept: false, launch, name: game.name.clone(), gone_since: None });
         ACTIVE.store(true, Ordering::Release);
         runtime.notice = None;
         runtime.hide_failed = None;
+        if fresh {
+            // A new session: players are given out again from the first press (2.5.0), and HidHide is asked afresh.
+            runtime.players.clear();
+            runtime.unlisted.clear();
+            runtime.hide_tries = 0;
+            runtime.hide_retry_at = None;
+            runtime.core_held.clear();
+        }
+        // 2.5.0 (2.4.0 tour log): the controller loop's late hide waits for this one, so two HidHide clients never meet.
+        runtime.hiding = true;
     }
+    steam::new_session();
     // Steam's Xbox support goes off for this session only (when Steam is closed; else the 20-second check tries again).
     steam::ensure_xbox_support_off();
     // The controller loop reads the pads only while asked: ask, and wait a moment for a fresh reading.
@@ -375,23 +399,71 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
     // for each player before the game starts.
     let ids: Vec<(u16, u16)> = sources.iter().filter(|pad| usable(pad.kind, pad.vendor)).map(|pad| (pad.vendor, pad.product))
         .filter(|ids| !hidden.contains(ids)).collect::<HashSet<_>>().into_iter().collect();
-    let result = if ids.is_empty() { Ok(Vec::new()) } else { hidhide::hide(&ids) };
+    let result = if ids.is_empty() { Ok(hidhide::Hidden::default()) } else { hidhide::hide(&ids) };
     let mut runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
+    runtime.hiding = false;
+    let now = Instant::now();
+    took_hide(&mut runtime, &ids, result, now);
+    // 2.5.0 (2.4.0 tour: "virtual Xbox pad for P1" and "for P2" with one player): one virtual pad now, for whichever pad is
+    // picked up first, so a game that looks for pads only as it starts finds one. Another pad becomes P2 at its first press.
+    let any = sources.iter().any(|pad| usable(pad.kind, pad.vendor) && runtime.hidden.contains(&(pad.vendor, pad.product)));
+    if any {
+        ensure_driver(&mut runtime, now);
+        if runtime.players.is_empty() { runtime.players.push(Player::default()); }
+        plug(&mut runtime, 0, now);
+    }
+    true
+}
+
+/// What a hide (at the game's start or later) leaves behind: the ids really hidden, the ones HidHide doesn't list, and a
+/// failure the page's chip and Activities can say (2.5.0: the chip never says "hidden" after a refusal).
+fn took_hide(runtime: &mut Runtime, asked: &[(u16, u16)], result: Result<hidhide::Hidden, String>, now: Instant) {
     match result {
-        Ok(_) if !ids.is_empty() => { runtime.hidden.extend(ids); hidhide::start_watchdog(); }
-        Ok(_) => {}
+        Ok(hidden) => {
+            let missing: Vec<(u16, u16)> = asked.iter().copied().filter(|ids| !hidden.ids.contains(ids) && !runtime.hidden.contains(ids)).collect();
+            if !missing.is_empty() {
+                let named: Vec<String> = missing.iter().map(|(vendor, product)| format!("{vendor:04x}:{product:04x}")).collect();
+                crate::log::info(&format!("[core] control: HidHide doesn't list {}, so the game sees it as it is", named.join(", ")));
+                runtime.unlisted.extend(missing);
+            }
+            if !hidden.ids.is_empty() { runtime.hidden.extend(hidden.ids); hidhide::start_watchdog(); }
+            if runtime.hide_failed.take().is_some() { runtime.notice = None; }
+        }
+        Err(error) if error.contains("doesn't list") => {
+            crate::log::info(&format!("[core] control: {error}, so the game sees it as it is"));
+            runtime.unlisted.extend(asked.iter().copied());
+        }
         Err(error) => {
-            crate::log::warn(&format!("[core] control: {error}"));
-            runtime.notice = Some("Couldn't hide your controllers, so this game sees them as they are".into());
+            runtime.hide_tries = runtime.hide_tries.saturating_add(1);
+            runtime.hide_retry_at = Some(now + HIDE_RETRY);
+            let left = if runtime.hide_tries < HIDE_TRIES { format!("; trying again in {} s", HIDE_RETRY.as_secs()) } else { "; Core stops trying for this game".into() };
+            crate::log::warn(&format!("[core] control: a controller couldn't be hidden (try {} of {HIDE_TRIES}): {error}{left}", runtime.hide_tries));
+            runtime.notice = Some("Couldn't hide your controller, so this game sees it as it is".into());
             runtime.hide_failed = Some(error);
         }
     }
-    let wanted = sources.iter().filter(|pad| usable(pad.kind, pad.vendor) && runtime.hidden.contains(&(pad.vendor, pad.product))).count().min(PLAYERS);
-    let now = Instant::now();
-    ensure_driver(&mut runtime, now);
-    while runtime.players.len() < wanted { runtime.players.push(Player::default()); }
-    for index in 0..wanted { plug(&mut runtime, index, now); }
-    true
+}
+
+/// Gives each pad picked up this time round a player's slot: the first empty one (P1's, plugged as the game started), else a
+/// new one up to four. Returns the slots given, for the log.
+fn take_players<'a>(players: &mut Vec<Player>, eligible: &[&'a LivePad]) -> Vec<(usize, &'a LivePad)> {
+    let mut given = Vec::new();
+    for pad in eligible.iter().copied() {
+        if players.iter().any(|player| player.key == pad.key) || !in_use(pad) { continue; }
+        let slot = match players.iter().position(|player| player.key.is_empty()) {
+            Some(slot) => slot,
+            None if players.len() < PLAYERS => { players.push(Player::default()); players.len() - 1 }
+            None => continue,
+        };
+        players[slot].key = pad.key.clone();
+        given.push((slot, pad));
+    }
+    given
+}
+
+/// A pad counts as picked up at a press, or a stick or trigger well past its rest (never a resting stick's noise).
+fn in_use(pad: &LivePad) -> bool {
+    pad.buttons != 0 || pad.axes.iter().any(|axis| axis.unsigned_abs() > IN_USE)
 }
 
 /// Pads Core Control maps: not the Wii Remote (Core's own reader and Dolphin own it). Core 2.4.0: the Steam Controller is
@@ -489,23 +561,25 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
         CLEANUP.store(false, Ordering::Release);
         return outputs;
     }
-    if runtime.show_all || runtime.hide_failed.is_some() { return outputs; }
+    // 2.5.0: a failed hide no longer stops every pad: pads that are hidden still get their virtual pad (the 2.4.0 tour's second
+    // session hid the pad later and then gave the game nothing), and the rest reach the game as they are.
+    if runtime.show_all { return outputs; }
 
-    // Pads that joined mid-game: hide them too (off the loop), then give them a virtual pad.
+    // Pads that joined mid-game: hide them too (off the loop), then give them a virtual pad. One hide at a time, never while
+    // the game's start is hiding, and after a failure only every ten seconds, three times a session.
     let unhidden: Vec<(u16, u16)> = live.iter().filter(|pad| pad.player > 0 && usable(pad.kind, pad.vendor))
-        .map(|pad| (pad.vendor, pad.product)).filter(|ids| !runtime.hidden.contains(ids)).collect::<HashSet<_>>().into_iter().collect();
+        .map(|pad| (pad.vendor, pad.product)).filter(|ids| !runtime.hidden.contains(ids) && !runtime.unlisted.contains(ids))
+        .collect::<HashSet<_>>().into_iter().collect();
     // A late Xbox 360 pad would look like ViGEm's own: leave it to the game rather than hide Core's pad.
     let unhidden: Vec<(u16, u16)> = unhidden.into_iter().filter(|ids| *ids != (0x045e, 0x028e) || runtime.driver != Some(vpad::Driver::Vigem)).collect();
-    if !unhidden.is_empty() && !runtime.hiding {
+    let may_try = runtime.hide_tries < HIDE_TRIES && runtime.hide_retry_at.is_none_or(|at| now >= at);
+    if !unhidden.is_empty() && !runtime.hiding && may_try {
         runtime.hiding = true;
         std::thread::Builder::new().name("Core Control hide".into()).spawn(move || {
             let result = hidhide::hide(&unhidden);
             let mut runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
             runtime.hiding = false;
-            match result {
-                Ok(_) => { runtime.hidden.extend(unhidden); hidhide::start_watchdog(); }
-                Err(error) => crate::log::warn(&format!("[core] control: a new controller couldn't be hidden: {error}")),
-            }
+            took_hide(&mut runtime, &unhidden, result, Instant::now());
         }).ok();
     }
 
@@ -524,17 +598,22 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
     }
     ensure_driver(&mut runtime, now);
     let version = PROFILES.load(Ordering::Acquire);
-    let players: Vec<&LivePad> = live.iter().filter(|pad| pad.player > 0 && usable(pad.kind, pad.vendor) && runtime.hidden.contains(&(pad.vendor, pad.product))).collect();
-    let count = players.len().min(PLAYERS);
-    while runtime.players.len() < count { runtime.players.push(Player::default()); }
+    let eligible: Vec<&LivePad> = live.iter().filter(|pad| pad.player > 0 && usable(pad.kind, pad.vendor) && runtime.hidden.contains(&(pad.vendor, pad.product))).collect();
+    // 2.5.0: a pad becomes a player at its first press, in the order they're picked up, so a pad left on the desk (or a second
+    // one charging) never becomes a second virtual pad the game sees. Whichever pad is picked up first takes P1's slot.
+    for (slot, pad) in take_players(&mut runtime.players, &eligible) {
+        crate::log::info(&format!("[core] control: P{} is {} (picked up)", slot + 1, if pad.name.is_empty() { pad.kind } else { pad.name.as_str() }));
+    }
 
     let mut keys_down = std::collections::BTreeSet::new();
+    let mut core_down = std::collections::BTreeSet::new();
     let mut mouse_buttons = 0u8;
     let mut mouse = (0.0f32, 0.0f32);
     let mut wheel = 0;
     let owner = runtime.owner;
     for index in 0..runtime.players.len() {
-        let source = players.get(index).copied();
+        let key = runtime.players[index].key.clone();
+        let source = if key.is_empty() { None } else { eligible.iter().copied().find(|pad| pad.key == key) };
         if source.is_some() { plug(&mut runtime, index, now); }
         let gate = source.and_then(|pad| runtime.gate.get(&pad.id).copied());
         let runtime = &mut *runtime;
@@ -544,7 +623,7 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
             if let Some(pad) = player.pad.as_mut() { let _ = pad.update(engine::Report::default()); }
             continue;
         };
-        if player.key != source.key { player.state = engine::State::default(); player.key = source.key.clone(); player.profile = None; }
+        if player.sdl_id != Some(source.id) { player.state = engine::State::default(); player.profile = None; }
         player.sdl_id = Some(source.id);
         player.kind = source.kind;
         let stale = player.profile.as_ref().is_none_or(|(at, game, _)| *at != version || game.as_ref() != focus.as_ref());
@@ -572,6 +651,7 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
             }
         }
         keys_down.extend(extra.keys);
+        core_down.extend(extra.core);
         mouse_buttons |= extra.mouse_buttons;
         mouse.0 += extra.mouse.0;
         mouse.1 += extra.mouse.1;
@@ -586,7 +666,25 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
         if rumble.is_some() || effect.is_some() { outputs.push(PadOutput { id: source.id, rumble, effect }); }
     }
     if owner.is_some() { runtime.injector.apply(&keys_down, mouse_buttons, mouse, wheel); }
+    // 2.5.0: Core's own actions on a remapped button, once per press and only while the game is in front.
+    if owner.is_none() { core_down.clear(); }
+    let pressed: Vec<String> = core_down.difference(&runtime.core_held).cloned().collect();
+    runtime.core_held = core_down;
+    for action in pressed { core_action(&action); }
     outputs
+}
+
+/// A Core action a button was remapped to (bindings `core:<action>`, the remap list's Core actions).
+fn core_action(action: &str) {
+    let Some(app) = APP.get() else { return };
+    crate::log::info(&format!("[core] control: {action} from a remapped button"));
+    match action {
+        #[cfg(windows)]
+        "panel" | "switcher" => crate::guide::open_panel(app, action == "switcher"),
+        "screenshot" => { let _ = crate::eternal::capture::now(app, "shot", 0); }
+        "record" => { let _ = crate::eternal::capture::now(app, "clip", 0); }
+        _ => {}
+    }
 }
 
 // ——— What the frontend asks ———
@@ -603,6 +701,9 @@ pub struct ControlState {
     pub game: Option<String>,
     pub game_name: Option<String>,
     pub hidden: bool,
+    /// 2.5.0: HidHide refused (the chip says so instead of "hidden"), and the game in front of the list is suspended.
+    pub hide_failed: bool,
+    pub suspended: bool,
     pub notice: Option<String>,
     pub pads: Vec<LivePad>,
 }
@@ -613,15 +714,19 @@ pub async fn control_state() -> ControlState {
         let (vibeshine, vigem) = vpad::installed();
         // Asking keeps the list of pads fresh while something on screen shows it; it never starts the engine (2.1.0).
         let pads = LIVE.lock().map(|mut live| { live.roster = Some(Instant::now()); live.pads.clone() }).unwrap_or_default();
-        let runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
-        let game = runtime.sessions.iter().max_by_key(|(_, session)| session.requested_at).map(|(id, session)| (id.clone(), session.name.clone()));
+        let (game, show_all, hidden, hide_failed, notice) = {
+            let runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
+            let game = runtime.sessions.iter().max_by_key(|(_, session)| session.requested_at).map(|(id, session)| (id.clone(), session.name.clone()));
+            (game, runtime.show_all, !runtime.hidden.is_empty(), runtime.hide_failed.is_some(), runtime.notice.clone())
+        };
+        let suspended = game.as_ref().is_some_and(|(id, _)| crate::eternal::resume::parked(id));
         ControlState {
             driver: vpad::driver(), vibeshine, vigem, hidhide: hidhide::installed(), steam_xbox_off: steam::xbox_support_off(),
-            show_all: runtime.show_all, game: game.as_ref().map(|(id, _)| id.clone()), game_name: game.map(|(_, name)| name),
-            hidden: !runtime.hidden.is_empty(), notice: runtime.notice.clone(), pads,
+            show_all, game: game.as_ref().map(|(id, _)| id.clone()), game_name: game.map(|(_, name)| name),
+            hidden, hide_failed, suspended, notice, pads,
         }
     }).await.unwrap_or_else(|_| ControlState { driver: None, vibeshine: false, vigem: false, hidhide: false, steam_xbox_off: None,
-        show_all: false, game: None, game_name: None, hidden: false, notice: None, pads: Vec::new() })
+        show_all: false, game: None, game_name: None, hidden: false, hide_failed: false, suspended: false, notice: None, pads: Vec::new() })
 }
 
 /// The pads' live state for the tester, the remap page and action mode; asking keeps the controller loop reading for a
@@ -704,5 +809,37 @@ pub async fn control_show_all(on: bool) {
         runtime.injector.release();
         runtime.hidden.clear();
         std::thread::Builder::new().name("Core Control restore".into()).spawn(hidhide::restore).ok();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pad(key: &str, buttons: u64, axes: [i16; 6]) -> LivePad {
+        LivePad { key: key.into(), id: 0, player: 1, kind: "xbox", name: String::new(), vendor: 0x045e, product: 0x0b13, buttons, axes }
+    }
+
+    #[test]
+    fn only_a_pad_in_use_becomes_a_player() {
+        // The 2.4.0 tour: an Xbox pad on the desk and the Steam Controller in hand gave the game P1 and P2.
+        let idle = pad("xbox", 0, [900, -700, 0, 0, 0, 0]);
+        let hand = pad("steam", 1, [0; 6]);
+        let mut players = vec![Player::default()]; // P1's pad, plugged as the game started
+        let given = take_players(&mut players, &[&idle, &hand]);
+        assert_eq!(given.iter().map(|(slot, pad)| (*slot, pad.key.as_str())).collect::<Vec<_>>(), vec![(0, "steam")]);
+        assert_eq!(players.len(), 1);
+        // Picked up later, the other pad becomes P2; already a player, a pad gets nothing new.
+        let lifted = pad("xbox", 0, [0, 20_000, 0, 0, 0, 0]);
+        let given = take_players(&mut players, &[&lifted, &hand]);
+        assert_eq!(given.iter().map(|(slot, pad)| (*slot, pad.key.as_str())).collect::<Vec<_>>(), vec![(1, "xbox")]);
+        assert_eq!(players.iter().map(|player| player.key.as_str()).collect::<Vec<_>>(), vec!["steam", "xbox"]);
+    }
+
+    #[test]
+    fn a_resting_stick_or_trigger_is_not_in_use() {
+        assert!(!in_use(&pad("a", 0, [3000, -3000, 1500, 0, 800, 0])));
+        assert!(in_use(&pad("a", 0, [0, 0, 0, 0, 0, 20_000])));
+        assert!(in_use(&pad("a", 1 << 4, [0; 6])));
     }
 }

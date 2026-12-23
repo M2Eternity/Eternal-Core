@@ -8,7 +8,7 @@ import { t } from "../../i18n";
 import { eternalSettings, setEternal } from "../settings";
 import { asStringRecord, readChoice, useChoice, writeChoice } from "../system/pageChoices"; // Core 2.4.0
 import { chooseProfile, controlProfile, controlProfiles, type LivePad, type Profile } from "./api";
-import { bindingLabel, defaultBinding } from "./bindings";
+import { bindingLabel, isRemap } from "./bindings";
 import { isCoreOwned, nameOf, type Pad } from "./controls";
 
 export type Battery = { percent: number | null; charging: boolean; text: string | null };
@@ -87,12 +87,23 @@ export async function pickProfile(pad: LivePad, game: string | null, id: string)
   return all.find((item) => item.id === id) ?? controlProfile(null, pad.kind);
 }
 
-/** The buttons a profile sends somewhere else, with their new job. */
+/** The controls a profile really sends somewhere else, with their new job. Core 2.5.0 (2.4.0 tour: an "RT RT" callout on a
+ *  trigger nobody had changed): bindings are compared in one spelling, so a binding that only looks different (or a tuning
+ *  change) is no callout; a stick that now works as the mouse, a D-pad or the other stick is. Only controls this pad has. */
 export function changesOf(def: Pad, profile: Profile | null): { id: string; key: string; text: string }[] {
   if (!profile) return [];
-  return Object.entries(profile.bindings)
-    .filter(([control, binding]) => !isCoreOwned(control) && binding !== defaultBinding(control))
+  const has = (control: string) => def.names.some(([id]) => id === control);
+  const out = Object.entries(profile.bindings)
+    .filter(([control, binding]) => has(control) && !isCoreOwned(control) && isRemap(control, binding))
     .map(([control, binding]) => ({ id: control, key: nameOf(def, control), text: bindingLabel(binding) }));
+  for (const stick of ["ls", "rs"] as const) {
+    const tune = profile.sticks[stick];
+    if (!tune || !has(stick)) continue;
+    const text = tune.mode === "mouse" ? t("The mouse") : tune.mode === "dpad" ? t("A D-pad") : tune.mode === "none" ? t("Nothing")
+      : tune.to && tune.to !== stick ? nameOf(def, tune.to) : null;
+    if (text) out.push({ id: stick, key: nameOf(def, stick), text });
+  }
+  return out;
 }
 
 /** Moves a pad one place later in the player order (the last goes back to first), as Settings › Controllers does. */

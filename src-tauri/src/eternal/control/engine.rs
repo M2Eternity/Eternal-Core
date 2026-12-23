@@ -49,6 +49,8 @@ pub struct Extra {
     pub mouse: (f32, f32),
     /// Wheel notches to turn now (positive up).
     pub wheel: i32,
+    /// Core's own actions held (2.5.0, bindings `core:<action>`): mod.rs fires each once per press.
+    pub core: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -127,6 +129,7 @@ fn send(binding: &str, strength: f32, report: &mut Report, extra: &mut Extra, wh
             }
         },
         Some(("key", vk)) => if on { if let Ok(vk) = vk.parse() { extra.keys.insert(vk); } },
+        Some(("core", action)) => if on { extra.core.insert(action.to_owned()); },
         Some(("mouse", to)) => if on {
             match to {
                 "left" => extra.mouse_buttons |= 1, "right" => extra.mouse_buttons |= 2, "middle" => extra.mouse_buttons |= 4,
@@ -313,6 +316,19 @@ mod tests {
         assert_eq!(report.buttons, 0);
         assert!(extra.keys.contains(&32));
         assert_eq!(extra.mouse_buttons, 2);
+    }
+
+    #[test]
+    fn remap_to_a_core_action_and_a_media_key() {
+        let mut profile = Profile::default_for("steam2026");
+        profile.bindings.insert("l4".into(), "core:screenshot".into());
+        profile.bindings.insert("r4".into(), "key:179".into());
+        let mut state = State::default();
+        let (_, extra) = map(&profile, &input(&[17, 16]), &mut state, Instant::now());
+        assert!(extra.core.contains("screenshot"));
+        assert!(extra.keys.contains(&179));
+        let (_, idle) = map(&profile, &input(&[]), &mut state, Instant::now());
+        assert!(idle.core.is_empty());
     }
 
     #[test]
