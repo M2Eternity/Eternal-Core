@@ -78,6 +78,7 @@ tauri_build::try_build(
                 "ytm_ready", "music_self_check",
                 "core_mic_mute_toggle", "core_mic_state", "core_mic_auto", "core_tour_report",
                 "resume_picture",
+                "ha_hub", "ha_home_call", "ha_home_confirm",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

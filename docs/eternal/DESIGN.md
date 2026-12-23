@@ -204,6 +204,13 @@ Two standing rules from Vonn (19 Dec 2026). They apply to every Core change.
      switches: yours suspends first); its extended view is nine value tiles, 3 × 3, with the overlay's levels, corner, look
      and colour in the FPS overlay tile's X sheet. The Player is entered with A (focus on Pause), Speed dial puts the cover
      on the left and six pins 3 × 2 on the right. One FPS overlay switch: Off turns it off for the game in front too.
+   - Jarvis, 2.5.0 (the 2.4.0 tour, signed off 22 Dec, T24Jarvis): the Jarvis tab is a hub on the stars. At the top his
+     ringless mark, his current line in a charcoal bubble with a faint cyan hairline, and one pill, "Home is answering" (green)
+     or "Core on its own" (grey); no model named. L1/R1 Today · Home · Play · Talk as smoked-glass pills. Today: a briefing card
+     beside four value cards, then "Jarvis suggests" (four picks and Surprise me). Home: charcoal tiles four across, a lit icon
+     when on; locks, the garage and the alarm show state only with "A: confirm on your phone". Play: Aster's hero and rail with
+     For you, Something short and Finish one as filters. Talk: Hold Y to talk, Type a question, recent rows with "Home" or "TV"
+     and the time. The widget's buttons never shrink; its second page is six Home tiles three across.
 2. **Anything visually new is mocked up before it's built** (Claude's phone-viewable preview boards since 19 Dec). A new screen, component,
    badge, icon or animation gets a Gemini mock-up first; it's built only from the signed-off joint
    list (Vonn's tour notes, Claude's review and Gemini's mock-ups). Reusing an existing Aster

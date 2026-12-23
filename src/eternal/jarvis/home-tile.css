@@ -1,0 +1,34 @@
+/* Core 2.5.0: a Home tile (HomeTile.tsx), shared by the Jarvis hub and the Control Center widget's Home page. Charcoal, no
+   outline; a light that's on lights its icon; focus is the accent ring with the short white line (the hub sets .is-focused,
+   the widget uses the button's own focus once A has entered the card). */
+.core-hub-icon { flex: none; width: 1.25rem; height: 1.25rem; }
+.core-hub-tile {
+  position: relative; display: grid; grid-template-rows: auto auto auto; align-content: center; gap: .35rem; min-width: 0; height: 7.25rem;
+  padding: 1rem 1.2rem; border-radius: 1.1rem; background: #131315; color: inherit; text-align: left; box-sizing: border-box;
+}
+.core-hub-tile > .core-hub-icon { width: 1.4rem; height: 1.4rem; color: rgb(244 244 241 / .55); }
+.core-hub-tile.is-on > .core-hub-icon { color: #f6c453; }
+.core-hub-tile.is-security > .core-hub-icon { color: rgb(244 244 241 / .7); }
+.core-hub-tile > b { font-size: max(11px, 1.0625rem); font-weight: 660; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-hub-tile > small { font-size: max(10px, .875rem); color: rgb(244 244 241 / .58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-hub-phone {
+  position: absolute; right: .8rem; top: .8rem; padding: .2rem .55rem; border-radius: 999px; background: rgb(224 49 74 / .16);
+  font-size: max(9px, .72rem); font-weight: 700; color: #ffb3bf;
+}
+.core-hub-slider { position: relative; display: block; height: .3rem; margin-top: .2rem; border-radius: 999px; background: #2a2a2e; overflow: hidden; }
+.core-hub-slider > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: var(--ui-accent, #E0314A); transition: width .15s ease-out; }
+.core-hub-tile.is-adjusting > small { color: #fff; font-weight: 700; }
+.core-hub-tile.is-focused, .cc-widget.is-entered .core-hub-tile:focus {
+  outline: none; box-shadow: 0 0 0 3px var(--ui-accent, #E0314A), 0 0 1.4rem color-mix(in srgb, var(--ui-accent, #E0314A) 30%, transparent); background: #1f1f23;
+}
+.core-hub-tile.is-focused::after, .cc-widget.is-entered .core-hub-tile:focus::after {
+  content: ""; position: absolute; left: 50%; bottom: .3rem; width: 1.75rem; height: 2px; translate: -50% 0; border-radius: 999px; background: #fff;
+}
+.cc-widget .core-hub-tile:focus { outline: none; }
+/* In the widget: three across, two down, smaller. */
+.core-hub-tile.is-compact { height: auto; min-height: 0; padding: .6rem .8rem; gap: .15rem; border-radius: .9rem; background: rgb(244 244 241 / .06); }
+.core-hub-tile.is-compact > .core-hub-icon { width: 1.05rem; height: 1.05rem; }
+.core-hub-tile.is-compact > b { font-size: .95rem; }
+.core-hub-tile.is-compact > small { font-size: .8rem; }
+@media (prefers-reduced-motion: reduce) { .core-hub-slider > i { transition: none; } }
+:root[data-animations-off] .core-hub-slider > i { transition: none; }

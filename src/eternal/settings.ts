@@ -206,6 +206,9 @@ export interface EternalSettings {
   /** Core 2.5.0, Core Control: the last few bindings chosen, newest first, for the picker's Recent group (with the game they
    *  were chosen for, when there was one). */
   controlRecent?: { value: string; game?: string | null }[];
+  /** Core 2.5.0: the Jarvis widget's Home page, at most six of the entities he labels "Core" in Home Assistant (ids), in his
+   *  order. Empty: the first six he labelled (jarvis/hubRules.ts widgetTiles). */
+  jarvisHomeTiles?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -315,6 +318,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   controllerMic: true,
   shortcutDefaults: 0,
   controlRecent: [],
+  jarvisHomeTiles: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {
