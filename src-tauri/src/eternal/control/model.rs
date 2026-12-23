@@ -354,12 +354,12 @@ mod tests {
         assert_eq!(old.trigger("lt").click, "pad:lb");
         // A full pull through the engine: RT at full, no RB (the button printed Z).
         let mut state = crate::eternal::control::engine::State::default();
-        let input = crate::eternal::control::engine::Input { buttons: 0, axes: [0, 0, 0, 0, 0, 32767] };
+        let input = crate::eternal::control::engine::Input { buttons: 0, axes: [0, 0, 0, 0, 0, 32767], ..Default::default() };
         let (report, _) = crate::eternal::control::engine::map(&fresh, &input, &mut state, std::time::Instant::now());
         assert_eq!(report.rt, 255);
         assert_eq!(report.buttons & 0x0200, 0);
         // And a half pull is about half.
-        let half = crate::eternal::control::engine::Input { buttons: 0, axes: [0, 0, 0, 0, 0, 16384] };
+        let half = crate::eternal::control::engine::Input { buttons: 0, axes: [0, 0, 0, 0, 0, 16384], ..Default::default() };
         let (report, _) = crate::eternal::control::engine::map(&fresh, &half, &mut state, std::time::Instant::now());
         assert!(report.rt > 120 && report.rt < 160, "{}", report.rt);
     }
@@ -373,7 +373,7 @@ mod tests {
         profile.sanitize();
         assert_eq!(profile.binding("misc2", false), "pad:y");
         let mut state = crate::eternal::control::engine::State::default();
-        let input = crate::eternal::control::engine::Input { buttons: 1u64 << bit, axes: [0; 6] };
+        let input = crate::eternal::control::engine::Input { buttons: 1u64 << bit, axes: [0; 6], ..Default::default() };
         let (report, _) = crate::eternal::control::engine::map(&profile, &input, &mut state, std::time::Instant::now());
         assert_eq!(report.buttons & 0x8000, 0x8000);
     }
