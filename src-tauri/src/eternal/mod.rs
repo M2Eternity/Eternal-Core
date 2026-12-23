@@ -1274,14 +1274,14 @@ pub fn init() -> TauriPlugin<Wry> {
             control::hud::control_hud_state, control::hud::control_hud_jarvis,
             control::layouts::control_steam_layouts, control::layouts::control_steam_layout_use, control::layouts::control_profile_places,
             control::layouts::control_profile_export, control::layouts::control_profile_files, control::layouts::control_profile_import,
-            steam_size::steam_size_before])
-            ytm_page::ytm_playlists, ytm_page::ytm_add_to_playlist, ytm_page::ytm_credits, lyrics::music_lyrics_timed])
+            steam_size::steam_size_before,
+            ytm_page::ytm_playlists, ytm_page::ytm_add_to_playlist, ytm_page::ytm_credits, lyrics::music_lyrics_timed,
             saves::saves_status, saves::saves_turn_on, saves::saves_before_play, saves::saves_after_play, saves::saves_before_resume, saves::saves_choose,
             romm_pair::romm_pair_state, romm_pair::romm_pair, romm_pair::romm_forget_password, romm_pair::romm_unpair,
             emu_keep::emu_versions, emu_keep::emu_go_back, emu_keep::emu_allow_update,
-            ps2_card::ps2_card_state, ps2_card::ps2_card_switch, ps2_card::ps2_card_back])
-            emulation_readiness, emulation_play_check, romm_fetch_bios, disc_state, disc_next])
-            picture::picture_status])
+            ps2_card::ps2_card_state, ps2_card::ps2_card_switch, ps2_card::ps2_card_back,
+            emulation_readiness, emulation_play_check, romm_fetch_bios, disc_state, disc_next,
+            picture::picture_status,
             guitar::guitar_state])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
