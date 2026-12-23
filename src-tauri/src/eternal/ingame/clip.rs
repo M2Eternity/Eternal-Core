@@ -1,5 +1,5 @@
 //! Core 3.0.0: the last 30 seconds as a clip (Home + left stick up in a PC game; board ScLeft). New to Core, so it has its
-//! own switch (Settings › Controllers › Capture, off by default): while it's on and a PC game is in front, Core keeps a
+//! own switch (Settings › Controllers › Capture, off by default): while it's on and a PC game Core launched is in front, Core keeps a
 //! rolling recording of the screen and the game's own sound in short pieces in its own folder, made by the same recorder
 //! as Core's clips (capture.rs, Windows Graphics Capture or DXGI Desktop Duplication, Windows' own H.264 encoder). A
 //! press joins the last pieces into one clip of the last 30 seconds with Core's own ffmpeg (no re-encode) and saves it
@@ -89,6 +89,8 @@ fn watch(app: &AppHandle, serial: u64) {
         match running {
             Some((pid, current)) => {
                 if crate::launch_curtain::live_process_creation(pid).is_none() { stop("the game closed"); continue; }
+                // Core's own screens over the game are never kept: the recording rests until the game is back in front.
+                if crate::eternal::procs::core_in_front() { if current.is_some() { pause("Core is in front"); } continue; }
                 match current {
                     None => resume_piece(),
                     Some(elapsed) if elapsed >= PIECE => rotate(),
@@ -97,7 +99,8 @@ fn watch(app: &AppHandle, serial: u64) {
             }
             None => {
                 let Some(front) = super::front(app) else { continue };
-                if front.emulator.is_some() { continue; }
+                // Only a PC game Core knows it's playing (its own launch): never an emulator, a browser or another app.
+                if front.emulator.is_some() || front.game_id.is_none() { continue; }
                 begin(&front);
             }
         }
@@ -247,7 +250,9 @@ pub(crate) fn save(app: &AppHandle) -> Result<String, Refused> {
         Some(true) => {}
     }
     let pressed = Instant::now();
-    rotate();
+    // The piece being recorded closes (the next one starts first); while resting, the closed pieces are all there is.
+    let recording = BUFFER.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|b| b.current.is_some());
+    if recording { rotate(); }
     let (pieces, game) = {
         let slot = BUFFER.lock().unwrap_or_else(|e| e.into_inner());
         let buffer = slot.as_ref().ok_or_else(|| Refused::Failed("the recording stopped".into()))?;

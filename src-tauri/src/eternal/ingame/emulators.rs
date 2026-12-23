@@ -26,12 +26,19 @@ impl EmuAction {
     }
 }
 
+/// Modifier keys held with a tap.
+pub const SHIFT: u8 = 1;
+pub const CTRL: u8 = 2;
+
 /// How one action reaches the emulator.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Way {
-    /// A key tapped once (a toggle or a one-off: save, load, a fast-forward toggle).
-    Tap { vk: u16, shift: bool },
-    /// A key held down for as long as the stick is (rewind), or, for a toggle, from on until off (PPSSPP's fast-forward).
+    /// A key tapped once, with Shift and/or Ctrl held (a toggle or a one-off: save, load, a fast-forward toggle).
+    Tap { vk: u16, mods: u8 },
+    /// Keys tapped one after the other (MAME: Shift+F7, then the slot's key).
+    Seq(&'static [(u16, u8)]),
+    /// A key held down for as long as the stick is (rewind), or, for a toggle, from on until off (fast-forward in
+    /// emulators whose key only works while held: PPSSPP, Dolphin, Mesen, melonDS, Mednafen).
     Hold { vk: u16 },
     /// A key tapped again every `every_ms` while the stick is held (PPSSPP's rewind steps back one snapshot a press).
     Repeat { vk: u16, every_ms: u64 },
@@ -62,7 +69,8 @@ const fn emu(program: &'static str, name: &'static str, console: &'static str, s
     Emulator { program, name, console, scheme, states, rewind }
 }
 
-/// Every emulator Core recognises in front. Order matters only where one name starts another.
+/// Every emulator Core recognises in front (Mark III item 12: beyond the five with Core's scheme). Order matters only
+/// where one name starts another.
 pub const EMULATORS: &[Emulator] = &[
     emu("retroarch", "RetroArch", "this core", true, true, true),
     emu("duckstation", "DuckStation", "PlayStation", true, true, true),
@@ -70,27 +78,32 @@ pub const EMULATORS: &[Emulator] = &[
     emu("ppsspp", "PPSSPP", "PSP", true, true, true),
     emu("dolphin", "Dolphin", "GameCube and Wii", true, true, false),
     emu("mgba", "mGBA", "Game Boy Advance", false, true, true),
-    emu("rpcs3", "RPCS3", "PlayStation 3", false, true, false),
-    emu("xemu", "xemu", "Xbox", false, true, false),
+    emu("mesen", "Mesen", "NES", false, true, true),
+    emu("snes9x", "Snes9x", "Super Nintendo", false, true, true),
+    emu("bsnes", "bsnes", "Super Nintendo", false, true, true),
+    emu("melonds", "melonDS", "DS", false, true, false),
     emu("azahar", "Azahar", "3DS", false, true, false),
     emu("citra", "Citra", "3DS", false, true, false),
     emu("lime3ds", "Lime3DS", "3DS", false, true, false),
-    emu("melonds", "melonDS", "DS", false, true, false),
+    emu("mednafen", "Mednafen", "this console", false, true, true),
+    emu("mame", "MAME", "arcade", false, true, true),
+    emu("rpcs3", "RPCS3", "PlayStation 3", false, true, false),
+    emu("xemu", "xemu", "Xbox", false, true, false),
+    emu("flycast", "Flycast", "Dreamcast", false, true, true),
+    emu("redream", "Redream", "Dreamcast", false, true, true),
     emu("ryujinx", "Ryujinx", "Switch", false, false, false),
     emu("eden", "Eden", "Switch", false, false, false),
     emu("citron", "Citron", "Switch", false, false, false),
     emu("yuzu", "yuzu", "Switch", false, false, false),
-    emu("flycast", "Flycast", "Dreamcast", false, true, false),
-    emu("redream", "Redream", "Dreamcast", false, true, false),
-    emu("mame", "MAME", "arcade", false, true, false),
-    emu("snes9x", "Snes9x", "Super Nintendo", false, true, true),
-    emu("mesen", "Mesen", "NES", false, true, true),
-    emu("bsnes", "bsnes", "Super Nintendo", false, true, true),
     emu("cemu", "Cemu", "Wii U", false, false, false),
     emu("xenia", "Xenia", "Xbox 360", false, false, false),
     emu("vita3k", "Vita3K", "PS Vita", false, false, false),
     emu("shadps4", "shadPS4", "PlayStation 4", false, false, false),
 ];
+
+/// A game Core launched through an emulator it doesn't know by name: the right stick still belongs to it, and every
+/// shortcut says "not set" rather than guess a key.
+pub const UNKNOWN: Emulator = emu("", "This emulator", "this emulator", false, true, true);
 
 /// The emulator whose program this is (a path or a file name).
 pub fn emulator_of(exe: &str) -> Option<&'static Emulator> {
@@ -98,22 +111,37 @@ pub fn emulator_of(exe: &str) -> Option<&'static Emulator> {
     EMULATORS.iter().find(|emulator| file.starts_with(emulator.program))
 }
 
+/// Whether this program is an emulator Core knows (tests compare it with the page's list).
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn is_emulator(exe: &str) -> bool { emulator_of(exe).is_some() }
+
 // Virtual keys.
 const F1: u16 = 0x70;
 const fn f(n: u16) -> u16 { F1 + n - 1 }
 const TAB: u16 = 0x09;
 const SPACE: u16 = 0x20;
+const BACKSPACE: u16 = 0x08;
 const KEY_R: u16 = 0x52;
+const KEY_C: u16 = 0x43;
+const KEY_V: u16 = 0x56;
+const KEY_Z: u16 = 0x5A;
+const KEY_1: u16 = 0x31;
+/// The key left of 1 on a US keyboard (`), VK_OEM_3.
+const BACKQUOTE: u16 = 0xC0;
+
+const fn tap(vk: u16) -> Way { Way::Tap { vk, mods: 0 } }
+const fn shift(vk: u16) -> Way { Way::Tap { vk, mods: SHIFT } }
+const fn ctrl(vk: u16) -> Way { Way::Tap { vk, mods: CTRL } }
 
 /// Where Core's scheme is written (emulator_hotkeys.rs KEYS): the same keys in every emulator it covers.
 fn scheme_way(emulator: &Emulator, action: EmuAction) -> Way {
     match action {
-        EmuAction::Save => Way::Tap { vk: f(2), shift: false },
-        EmuAction::Load => Way::Tap { vk: f(4), shift: false },
-        // DuckStation's ToggleFastForward, PCSX2's ToggleTurbo and Dolphin's speed limit are toggles; PPSSPP's
-        // Fast-forward only runs while its key is down.
-        EmuAction::FastForward if emulator.program == "ppsspp" => Way::Hold { vk: f(9) },
-        EmuAction::FastForward => Way::Tap { vk: f(9), shift: false },
+        EmuAction::Save => tap(f(2)),
+        EmuAction::Load => tap(f(4)),
+        // DuckStation's ToggleFastForward and PCSX2's ToggleTurbo are toggles; PPSSPP's Fast-forward and Dolphin's
+        // "Disable Emulation Speed Limit" only work while their key is down.
+        EmuAction::FastForward if matches!(emulator.program, "ppsspp" | "dolphin") => Way::Hold { vk: f(9) },
+        EmuAction::FastForward => tap(f(9)),
         EmuAction::Rewind if !emulator.rewind => Way::Cannot,
         // PPSSPP's Rewind goes back one snapshot a press (one a second by default).
         EmuAction::Rewind if emulator.program == "ppsspp" => Way::Repeat { vk: f(3), every_ms: 900 },
@@ -121,32 +149,59 @@ fn scheme_way(emulator: &Emulator, action: EmuAction) -> Way {
     }
 }
 
-/// The emulator's own default keys, only where Core is sure of them (the same defaults emu_save.rs relies on).
+/// MAME asks for a slot after its save and load keys: Core uses slot 1.
+const MAME_SAVE: &[(u16, u8)] = &[(0x76, SHIFT), (KEY_1, 0)];
+const MAME_LOAD: &[(u16, u8)] = &[(0x76, 0), (KEY_1, 0)];
+
+/// The emulator's own default keys, only where Core is sure of them (the same defaults emu_save.rs relies on, and each
+/// emulator's own default hotkey list). Where every slot has its own key, Core uses slot 8, as save before close does,
+/// so the slots the player uses by hand are left alone.
 fn default_way(emulator: &Emulator, action: EmuAction) -> Way {
     use EmuAction::*;
     if !emulator.states && matches!(action, Save | Load) { return Way::Cannot; }
     if action == Rewind && !emulator.rewind { return Way::Cannot; }
     match (emulator.program, action) {
         // RetroArch's defaults: F2 save, F4 load, Space fast-forward on/off, R rewind while held.
-        ("retroarch", Save) => Way::Tap { vk: f(2), shift: false },
-        ("retroarch", Load) => Way::Tap { vk: f(4), shift: false },
-        ("retroarch", FastForward) => Way::Tap { vk: SPACE, shift: false },
+        ("retroarch", Save) => tap(f(2)),
+        ("retroarch", Load) => tap(f(4)),
+        ("retroarch", FastForward) => tap(SPACE),
         ("retroarch", Rewind) => Way::Hold { vk: KEY_R },
         // DuckStation: F2 save and F1 load the selected slot.
-        ("duckstation", Save) => Way::Tap { vk: f(2), shift: false },
-        ("duckstation", Load) => Way::Tap { vk: f(1), shift: false },
+        ("duckstation", Save) => tap(f(2)),
+        ("duckstation", Load) => tap(f(1)),
         // PCSX2: F1 save, F3 load the current slot, Tab turbo on/off.
-        ("pcsx2", Save) => Way::Tap { vk: f(1), shift: false },
-        ("pcsx2", Load) => Way::Tap { vk: f(3), shift: false },
-        ("pcsx2", FastForward) => Way::Tap { vk: TAB, shift: false },
+        ("pcsx2", Save) => tap(f(1)),
+        ("pcsx2", Load) => tap(f(3)),
+        ("pcsx2", FastForward) => tap(TAB),
         // PPSSPP: F2 save, F4 load.
-        ("ppsspp", Save) => Way::Tap { vk: f(2), shift: false },
-        ("ppsspp", Load) => Way::Tap { vk: f(4), shift: false },
-        // Dolphin and mGBA: every slot has its own key; slot 8 (Shift+F8 saves, F8 loads), as save-before-close uses.
-        ("dolphin" | "mgba", Save) => Way::Tap { vk: f(8), shift: true },
-        ("dolphin" | "mgba", Load) => Way::Tap { vk: f(8), shift: false },
-        // Dolphin's Tab turns the speed limit off and on.
-        ("dolphin", FastForward) => Way::Tap { vk: TAB, shift: false },
+        ("ppsspp", Save) => tap(f(2)),
+        ("ppsspp", Load) => tap(f(4)),
+        // Every slot has its own key (Shift+F8 saves slot 8, F8 loads it): Dolphin, mGBA, Mesen, Snes9x, melonDS.
+        ("dolphin" | "mgba" | "mesen" | "snes9x" | "melonds", Save) => shift(f(8)),
+        ("dolphin" | "mgba" | "mesen" | "snes9x" | "melonds", Load) => tap(f(8)),
+        // Dolphin's Tab lifts the speed limit while it's held.
+        ("dolphin", FastForward) => Way::Hold { vk: TAB },
+        // mGBA: Shift+Tab turns fast-forward on and off; ` rewinds while held.
+        ("mgba", FastForward) => shift(TAB),
+        ("mgba", Rewind) => Way::Hold { vk: BACKQUOTE },
+        // Mesen: Tab fast-forwards and Backspace rewinds while held.
+        ("mesen", FastForward) => Way::Hold { vk: TAB },
+        ("mesen", Rewind) => Way::Hold { vk: BACKSPACE },
+        // melonDS: Tab fast-forwards while held.
+        ("melonds", FastForward) => Way::Hold { vk: TAB },
+        // Azahar and the Citra family: Ctrl+C saves to the oldest slot, Ctrl+V loads the newest, Ctrl+Z turns the speed
+        // limit off and on.
+        ("azahar" | "citra" | "lime3ds", Save) => ctrl(KEY_C),
+        ("azahar" | "citra" | "lime3ds", Load) => ctrl(KEY_V),
+        ("azahar" | "citra" | "lime3ds", FastForward) => ctrl(KEY_Z),
+        // Mednafen: F5 saves and F7 loads the selected slot; ` fast-forwards and Backspace rewinds while held.
+        ("mednafen", Save) => tap(f(5)),
+        ("mednafen", Load) => tap(f(7)),
+        ("mednafen", FastForward) => Way::Hold { vk: BACKQUOTE },
+        ("mednafen", Rewind) => Way::Hold { vk: BACKSPACE },
+        // MAME: Shift+F7 saves and F7 loads, each then asking for a slot.
+        ("mame", Save) => Way::Seq(MAME_SAVE),
+        ("mame", Load) => Way::Seq(MAME_LOAD),
         _ => Way::NotSet,
     }
 }
@@ -182,22 +237,37 @@ pub fn unavailable(way: Way, emulator: &Emulator, action: EmuAction) -> Option<&
     }
 }
 
-/// For the log: the key or command, in words ("F2", "Shift+F8", "SAVE_STATE").
+/// For the log and the dial: the key or command, in words ("F2", "Shift+F8", "SAVE_STATE").
 pub fn describe(way: Way) -> String {
     let key = |vk: u16| match vk {
         0x70..=0x87 => format!("F{}", vk - F1 + 1),
         TAB => "Tab".into(),
         SPACE => "Space".into(),
-        0x41..=0x5A => char::from(vk as u8).to_string(),
+        BACKSPACE => "Backspace".into(),
+        BACKQUOTE => "`".into(),
+        0x30..=0x39 | 0x41..=0x5A => char::from(vk as u8).to_string(),
         other => format!("key 0x{other:02X}"),
     };
+    let with = |vk: u16, mods: u8| format!("{}{}{}", if mods & CTRL != 0 { "Ctrl+" } else { "" }, if mods & SHIFT != 0 { "Shift+" } else { "" }, key(vk));
     match way {
-        Way::Tap { vk, shift } => format!("{}{}", if shift { "Shift+" } else { "" }, key(vk)),
+        Way::Tap { vk, mods } => with(vk, mods),
+        Way::Seq(keys) => keys.iter().map(|(vk, mods)| with(*vk, *mods)).collect::<Vec<_>>().join(", then "),
         Way::Hold { vk } => format!("{} held", key(vk)),
         Way::Repeat { vk, every_ms } => format!("{} every {every_ms} ms", key(vk)),
         Way::Retro { command, .. } => format!("RetroArch command {command}"),
         Way::Cannot => "none (it can't)".into(),
         Way::NotSet => "none (key not set)".into(),
+    }
+}
+
+/// The slot a save or load uses, for the dial's second line: the fixed slot where Core picks one, else None (the
+/// emulator's selected slot).
+pub fn slot(way: Way) -> Option<&'static str> {
+    match way {
+        Way::Tap { vk: 0x77, .. } => Some("8"),
+        Way::Seq(_) => Some("1"),
+        Way::Tap { mods: CTRL, .. } => Some("newest"),
+        _ => None,
     }
 }
 
@@ -222,24 +292,69 @@ mod tests {
     fn the_scheme_keys_win_where_written() {
         for program in ["duckstation", "pcsx2", "ppsspp", "dolphin"] {
             let e = by(program);
-            assert_eq!(way(e, EmuAction::Save, true, false), Way::Tap { vk: 0x71, shift: false }, "{program} save");
-            assert_eq!(way(e, EmuAction::Load, true, false), Way::Tap { vk: 0x73, shift: false }, "{program} load");
+            assert_eq!(way(e, EmuAction::Save, true, false), Way::Tap { vk: 0x71, mods: 0 }, "{program} save");
+            assert_eq!(way(e, EmuAction::Load, true, false), Way::Tap { vk: 0x73, mods: 0 }, "{program} load");
         }
-        assert_eq!(way(by("duckstation"), EmuAction::FastForward, true, false), Way::Tap { vk: 0x78, shift: false });
+        assert_eq!(way(by("duckstation"), EmuAction::FastForward, true, false), Way::Tap { vk: 0x78, mods: 0 });
+        assert_eq!(way(by("pcsx2"), EmuAction::FastForward, true, false), Way::Tap { vk: 0x78, mods: 0 });
+        // Held, not tapped: PPSSPP's Fast-forward and Dolphin's speed limit only work while the key is down.
         assert_eq!(way(by("ppsspp"), EmuAction::FastForward, true, false), Way::Hold { vk: 0x78 });
+        assert_eq!(way(by("dolphin"), EmuAction::FastForward, true, false), Way::Hold { vk: 0x78 });
         assert_eq!(way(by("duckstation"), EmuAction::Rewind, true, false), Way::Hold { vk: 0x72 });
         assert!(matches!(way(by("ppsspp"), EmuAction::Rewind, true, false), Way::Repeat { vk: 0x72, .. }));
     }
 
     #[test]
     fn defaults_where_the_scheme_is_not_written() {
-        assert_eq!(way(by("pcsx2"), EmuAction::Save, false, false), Way::Tap { vk: 0x70, shift: false });
-        assert_eq!(way(by("pcsx2"), EmuAction::Load, false, false), Way::Tap { vk: 0x72, shift: false });
-        assert_eq!(way(by("duckstation"), EmuAction::Load, false, false), Way::Tap { vk: 0x70, shift: false });
-        assert_eq!(way(by("dolphin"), EmuAction::Save, false, false), Way::Tap { vk: 0x77, shift: true });
-        assert_eq!(way(by("mgba"), EmuAction::Load, false, false), Way::Tap { vk: 0x77, shift: false });
+        assert_eq!(way(by("pcsx2"), EmuAction::Save, false, false), Way::Tap { vk: 0x70, mods: 0 });
+        assert_eq!(way(by("pcsx2"), EmuAction::Load, false, false), Way::Tap { vk: 0x72, mods: 0 });
+        assert_eq!(way(by("duckstation"), EmuAction::Load, false, false), Way::Tap { vk: 0x70, mods: 0 });
+        assert_eq!(way(by("dolphin"), EmuAction::Save, false, false), Way::Tap { vk: 0x77, mods: SHIFT });
+        assert_eq!(way(by("dolphin"), EmuAction::FastForward, false, false), Way::Hold { vk: 0x09 });
+        assert_eq!(way(by("mgba"), EmuAction::Load, false, false), Way::Tap { vk: 0x77, mods: 0 });
         // Not certain of DuckStation's own fast-forward key: not set, never guessed.
         assert_eq!(way(by("duckstation"), EmuAction::FastForward, false, false), Way::NotSet);
+    }
+
+    #[test]
+    fn emulators_beyond_the_scheme_have_their_own_keys() {
+        // Every slot its own key: slot 8, as save before close uses.
+        for program in ["mesen", "snes9x", "melonds", "mgba"] {
+            assert_eq!(way(by(program), EmuAction::Save, false, false), Way::Tap { vk: 0x77, mods: SHIFT }, "{program} save");
+            assert_eq!(way(by(program), EmuAction::Load, false, false), Way::Tap { vk: 0x77, mods: 0 }, "{program} load");
+            assert_eq!(slot(way(by(program), EmuAction::Save, false, false)), Some("8"));
+        }
+        assert_eq!(way(by("mesen"), EmuAction::Rewind, false, false), Way::Hold { vk: 0x08 });
+        assert_eq!(way(by("mgba"), EmuAction::FastForward, false, false), Way::Tap { vk: 0x09, mods: SHIFT });
+        for program in ["azahar", "citra", "lime3ds"] {
+            assert_eq!(way(by(program), EmuAction::Save, false, false), Way::Tap { vk: 0x43, mods: CTRL }, "{program}");
+            assert_eq!(way(by(program), EmuAction::Load, false, false), Way::Tap { vk: 0x56, mods: CTRL }, "{program}");
+        }
+        assert_eq!(describe(way(by("azahar"), EmuAction::FastForward, false, false)), "Ctrl+Z");
+        assert_eq!(describe(way(by("mame"), EmuAction::Save, false, false)), "Shift+F7, then 1");
+        assert_eq!(describe(way(by("mame"), EmuAction::Load, false, false)), "F7, then 1");
+        assert_eq!(way(by("mednafen"), EmuAction::Save, false, false), Way::Tap { vk: 0x74, mods: 0 });
+        // Known emulators whose keys Core isn't sure of say so; the ones with no states at all say that instead.
+        for program in ["rpcs3", "xemu", "flycast", "redream", "bsnes"] {
+            let e = by(program);
+            assert_eq!(unavailable(way(e, EmuAction::Save, false, false), e, EmuAction::Save), Some("not-set"), "{program}");
+        }
+        for program in ["cemu", "xenia", "vita3k", "ryujinx", "eden", "citron", "yuzu", "shadps4"] {
+            let e = by(program);
+            assert_eq!(unavailable(way(e, EmuAction::Save, false, false), e, EmuAction::Save), Some("no-states"), "{program}");
+        }
+        let unknown = &UNKNOWN;
+        assert_eq!(unavailable(way(unknown, EmuAction::Load, false, false), unknown, EmuAction::Load), Some("not-set"));
+    }
+
+    #[test]
+    fn every_emulator_the_page_names_is_known_here() {
+        // The controls worker's frontGame regex (src/eternal/controls/shortcuts.ts) names these by program.
+        for exe in ["retroarch.exe", "duckstation-qt.exe", "pcsx2-qt.exe", "PPSSPPWindows64.exe", "Dolphin.exe", "Cemu.exe",
+            "Ryujinx.exe", "yuzu.exe", "eden.exe", "citron.exe", "rpcs3.exe", "xemu.exe", "xenia_canary.exe", "azahar.exe",
+            "melonDS.exe", "mGBA.exe", "Mesen.exe", "snes9x-x64.exe", "flycast.exe", "Vita3K.exe", "shadPS4.exe"] {
+            assert!(is_emulator(exe), "{exe}");
+        }
     }
 
     #[test]
@@ -261,7 +376,7 @@ mod tests {
         let ra = by("retroarch");
         assert_eq!(way(ra, EmuAction::Save, true, true), Way::Retro { command: "SAVE_STATE", repeat: false });
         assert_eq!(way(ra, EmuAction::Rewind, true, true), Way::Retro { command: "REWIND", repeat: true });
-        assert_eq!(way(ra, EmuAction::Save, true, false), Way::Tap { vk: 0x71, shift: false });
+        assert_eq!(way(ra, EmuAction::Save, true, false), Way::Tap { vk: 0x71, mods: 0 });
         assert_eq!(describe(way(ra, EmuAction::FastForward, false, false)), "Space");
     }
 

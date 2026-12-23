@@ -1081,3 +1081,8 @@ Added in 3.0.0 (Home is the shortcut key, build/3.0-controls), each marked `Core
 - `src/input.ts`: `CORE_VIEW_TALK_MS` 600 (was 1000); View + Menu no longer calls `corePipChord` (Ctrl + Shift + P still
   does); a WebView pad's buttons pressed while its Home (button 16) is down go to `chordHeld` and reach no screen.
 
+
+Added in 3.0.0 (in-game stick shortcuts, build/3.0-ingame), each marked `Core 3.0.0`:
+
+- `src/main.tsx`: the `overlay=core-ingame` window renders `src/eternal/ingame/Dial.tsx` (the stick shortcuts' dial over
+  games), one branch before the generic `core-…` overlays.

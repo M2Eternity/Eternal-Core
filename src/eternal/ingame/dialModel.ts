@@ -36,6 +36,7 @@ export type IngameContext = {
   admin?: boolean;
   actions: ActionState[];
   fastForward?: boolean;
+  fastForwardAny?: boolean;
   gameMuted?: boolean;
   losslessInstalled?: boolean;
   losslessScaling?: boolean;
@@ -51,6 +52,8 @@ export type Outcome = {
   emulator?: string | null;
   console?: string | null;
   how?: string | null;
+  /** A save or load's slot where Core picks one ("8", "1", "newest"); none for the emulator's selected slot. */
+  slot?: string | null;
   message?: string | null;
 };
 
@@ -85,7 +88,7 @@ export function reasonLines(reason: string | null | undefined, context: IngameCo
     case "anti-cheat": return { title: t("Not in this game"), sub: t("It has anti-cheat") };
     case "admin": return { title: t("Not in this game"), sub: t("It runs as administrator") };
     case "not-installed": return { title: t("Lossless Scaling"), sub: t("Not installed on this PC") };
-    case "clip-off": return { title: t("Turn it on first"), sub: t("Settings, Controllers, Capture") };
+    case "clip-off": return { title: t("Turn it on first"), sub: t("Settings › Controllers › Capture") };
     case "no-game": return { title: t("No game in front"), sub: t("Nothing to do here") };
     case "wrong-stick": return context?.kind === "pc"
       ? { title: t("Use the left stick"), sub: t("It's the one for PC games") }
@@ -94,9 +97,11 @@ export function reasonLines(reason: string | null | undefined, context: IngameCo
   }
 }
 
-/** "Slot 8" where Core uses a fixed slot (Dolphin and mGBA's own keys), otherwise the emulator's selected slot. */
-function slotLine(outcome: Outcome, t: Translate): string {
-  return /F8/.test(outcome.how ?? "") ? t("Slot 8") : t("Selected slot");
+/** The slot line under "Saved" and "Loaded": the slot Core used where it picks one, otherwise the emulator's own. */
+export function slotLine(outcome: Pick<Outcome, "slot">, t: Translate = plain): string {
+  if (outcome.slot === "newest") return t("Your newest save");
+  if (outcome.slot) return t("Slot {slot}", { slot: outcome.slot });
+  return t("The slot you picked");
 }
 
 const capital = (text: string) => text ? text[0].toUpperCase() + text.slice(1) : text;
@@ -116,7 +121,7 @@ export function resultLines(outcome: Outcome, context: IngameContext | null, t: 
     case "pc.gameMute": return on ? { title: t("Game muted"), sub: t("Push again to hear it"), ok: true }
       : { title: t("Game sound on"), sub: t("Push again to mute it"), ok: true };
     case "pc.lossless": return on ? { title: t("Lossless Scaling"), sub: t("On. Push again to stop"), ok: true }
-      : { title: t("Lossless Scaling off"), sub: t("Push again to start it"), ok: true };
+      : { title: t("Lossless Scaling"), sub: t("Off. Push again to start it"), ok: true };
     case "pc.fps": return on ? { title: t("FPS counter on"), sub: t("Push again to hide"), ok: true }
       : { title: t("FPS counter off"), sub: t("Push again to show it"), ok: true };
     default: return { title: t("Done"), sub: "", ok: true };
@@ -140,6 +145,8 @@ export type DialState = {
   knob: [number, number];
   /** The small fast-forward sign that stays while it's on. */
   sign: "ff" | null;
+  /** When the result line goes (ms since 1970): the overlay fades it out itself then, even if no newer state comes. */
+  expires: number | null;
 };
 
 export type DialInput = {
@@ -148,13 +155,15 @@ export type DialInput = {
   context: IngameContext | null;
   x: number;
   y: number;
-  /** The last result, kept two seconds. */
-  result: (Lines & { ok: boolean }) | null;
+  /** The last result, kept two seconds (`until`), or for as long as it's held (rewinding: until null). */
+  result: (Lines & { ok: boolean; until: number | null }) | null;
   ring: number | null;
-  fastForward: boolean;
+  /** The fast-forward sign shows (it's on, and its emulator is the game in front). */
+  sign: boolean;
 };
 
-const KNOB_TRAVEL = 10;
+/** How far the knob moves at a full push, in the dial's pixels at 1080p (the boards show 7 at a light push). */
+const KNOB_TRAVEL = 12;
 
 /** The dial for this moment. */
 export function buildDial(input: DialInput, t: Translate = plain): DialState {
@@ -170,11 +179,13 @@ export function buildDial(input: DialInput, t: Translate = plain): DialState {
   const dir = directionOf(input.x, input.y);
   const magnitude = Math.min(1, Math.hypot(input.x, input.y));
   const angle = Math.atan2(input.y, input.x);
+  // Whole pixels only, so a stick resting still sends nothing new.
   const knob: [number, number] = magnitude < 0.05 ? [0, 0]
     : [Math.round(Math.cos(angle) * magnitude * KNOB_TRAVEL), Math.round(Math.sin(angle) * magnitude * KNOB_TRAVEL)];
-  const base = { panel: input.shown || !!input.result, stick, cells, knob, sign: input.fastForward ? "ff" as const : null };
+  const base = { panel: input.shown || !!input.result, stick, cells, knob, sign: input.sign ? "ff" as const : null, expires: null };
   if (input.result) {
-    return { ...base, lit: dir, tone: input.result.ok ? "done" : "dim", title: input.result.title, sub: input.result.sub, check: input.result.ok, ring: null };
+    return { ...base, lit: dir, tone: input.result.ok ? "done" : "dim", title: input.result.title, sub: input.result.sub, check: input.result.ok,
+      ring: null, expires: input.result.until };
   }
   if (wrong) return { ...base, lit: dir, tone: "dim", ...reasonLines("wrong-stick", context, t), check: false, ring: null };
   if (context?.kind === "none") return { ...base, lit: dir, tone: "dim", ...reasonLines("no-game", context, t), check: false, ring: null };

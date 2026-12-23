@@ -98,11 +98,14 @@ fn show(app: &AppHandle, state: serde_json::Value) {
     let started = std::time::Instant::now();
     let bounds = unsafe {
         let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..MONITORINFO::default() };
-        if GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST), &mut info) == 0 { return; }
+        if GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST), &mut info) == 0 {
+            VISIBLE.store(false, Ordering::Release);
+            return;
+        }
         info.rcMonitor
     };
     let screen = (bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
-    if screen.2 <= 0 || screen.3 <= 0 { return; }
+    if screen.2 <= 0 || screen.3 <= 0 { VISIBLE.store(false, Ordering::Release); return; }
     let (x, y, w, h) = spot(screen, &others());
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {

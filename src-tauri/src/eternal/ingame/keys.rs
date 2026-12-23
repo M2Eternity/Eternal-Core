@@ -47,15 +47,33 @@ pub fn key(vk: u16, down: bool) -> bool {
 pub fn key(_vk: u16, _down: bool) -> bool { false }
 
 const SHIFT: u16 = 0xA0;
+const CONTROL: u16 = 0xA2;
 
-/// A tap, held for a few frames as a person presses (emulators read keys once a frame).
-pub fn tap(vk: u16, shift: bool) -> bool {
-    if shift && !key(SHIFT, true) { return false; }
-    let down = key(vk, true);
+/// A tap, held for a few frames as a person presses (emulators read keys once a frame), with Shift and/or Ctrl
+/// (emulators::SHIFT, emulators::CTRL) held around it. Modifiers always come back up, even if the key failed.
+pub fn tap(vk: u16, mods: u8) -> bool {
+    let shift = mods & super::emulators::SHIFT != 0;
+    let ctrl = mods & super::emulators::CTRL != 0;
+    let mut ok = true;
+    if ctrl { ok &= key(CONTROL, true); }
+    if shift { ok &= key(SHIFT, true); }
+    let down = ok && key(vk, true);
     std::thread::sleep(std::time::Duration::from_millis(90));
-    let up = key(vk, false);
+    let up = !down || key(vk, false);
     if shift { key(SHIFT, false); }
+    if ctrl { key(CONTROL, false); }
     down && up
+}
+
+/// Keys tapped one after the other, a short pause between (MAME's slot prompt opens after its first key).
+pub fn sequence(keys: &[(u16, u8)]) -> bool {
+    let mut all = true;
+    for (index, (vk, mods)) in keys.iter().enumerate() {
+        if index > 0 { std::thread::sleep(std::time::Duration::from_millis(150)); }
+        all &= tap(*vk, *mods);
+        if !all { break; }
+    }
+    all
 }
 
 /// RetroArch answers GET_STATUS on its command port when its network commands are on and a game is loaded.
