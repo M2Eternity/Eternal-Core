@@ -337,10 +337,10 @@ export function CoreMusic({ active, setHomeWaiting, selectedFolderId }: {
         onClose={() => setSheet(null)} />
       <OptionsSheet open={sheet === "playlists"} context={about?.title} title={t("Add to playlist")} sections={[{ rows: playlistRows }]} onClose={() => setSheet("item")} />
       <OptionsSheet open={sheet === "credits"} context={about?.title} title={t("Credits")} sections={[{ rows: creditRows }]} onClose={() => setSheet("item")} />
-      <OptionsSheet open={sheet === "share"} context={about?.title} title={t("Share to phone")}
+      <OptionsSheet open={sheet === "share"} onClose={() => setSheet("item")} context={about?.title} title={t("Share to phone")}
         lead={<div className="cm-share">{shareImage ? <img src={shareImage} alt="" /> : null}
           <p>{shareUrl ? t("Scan it with your phone's camera to open it in YouTube Music.") : t("This one has no page to share.")}</p></div>}
-        sections={[{ rows: [{ id: "done", label: t("Done"), icon: SHEET_ICONS.check, run: () => { setSheet("item"); return "stay" as const; } }] }]} onClose={() => setSheet("item")} />
+        sections={[{ rows: [{ id: "done", label: t("Done"), icon: SHEET_ICONS.check, run: () => { setSheet("item"); return "stay" as const; } }] }]} />
       <OptionsSheet open={sheet === "musicMenu"} context={t("Music")} title={t("Music")} sections={[{ rows: menuRows }]} onClose={() => setSheet(null)} />
     </FocusContext.Provider>
     {account && active && <MusicAccount provider="youtubeMusic" startPairing completion="stay"

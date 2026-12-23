@@ -17,8 +17,9 @@ export function TimedLyrics({ lines, position, playing, className = "", source }
 }) {
   const still = useMotionStill();
   // The song's time between the player's updates: where it was, and when.
+  // Taken afresh only when the player says something new (this component's own redraws keep the clock running).
   const clock = useRef({ ms: position * 1000, at: performance.now(), playing });
-  clock.current = { ms: position * 1000, at: performance.now(), playing };
+  if (clock.current.ms !== position * 1000 || clock.current.playing !== playing) clock.current = { ms: position * 1000, at: performance.now(), playing };
   const [at, setAt] = useState({ line: lineAt(lines, position * 1000), sweep: 0 });
   useEffect(() => {
     let frame = 0;
