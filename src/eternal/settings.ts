@@ -200,6 +200,9 @@ export interface EternalSettings {
   /** Core 2.5.0: Settings › Audio › "Use the controller's mic when plugged in" (a USB DualSense's mic becomes the default
    *  recording device while it's in; system/mic.ts, src-tauri/src/eternal/mic.rs). */
   controllerMic?: boolean;
+  /** Core 2.5.0: how many rounds of new shortcut defaults (controls/map.ts SHORTCUT_DEFAULT_ROUNDS) his saved table has had
+   *  added, so one he takes off stays off. */
+  shortcutDefaults?: number;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -307,6 +310,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   pipCorners: null,
   musicSource: null,
   controllerMic: true,
+  shortcutDefaults: 0,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

@@ -39,7 +39,7 @@ function controller() {
   api.setCoreViewAlone((_pad, phase) => { if (!small) return false; if (phase === "hold") chords.push(["home"]); return true; });
   return {
     events, chords, small: () => { small = true; },
-    at(t, buttons) { time = t; api.setNativeNavigation([{ id: 1, axes: [0, 0, 0, 0, 0, 0], buttons }]); api.poll(t); },
+    at(t, buttons, rt = 0) { time = t; api.setNativeNavigation([{ id: 1, axes: [0, 0, 0, 0, 0, Math.round(rt * 32767)], buttons }]); api.poll(t); },
   };
 }
 
@@ -81,4 +81,35 @@ test("View + Menu is still picture in picture; View + down can be held", () => {
   q.at(0, 0); q.at(10, VIEW); q.at(20, VIEW | DOWN); q.at(1200, VIEW | DOWN); q.at(1300, 0);
   assert.deepEqual(q.chords[0], ["press", "down", "down", true]);
   assert.deepEqual(q.events, []);
+});
+
+// Core 2.5.0 (his 2.4.0 tour): View + R2 skipped three songs, and the 85% view fell back small because a Start slipped out.
+
+test("a trigger resting near half way while View is held joins the chord once", () => {
+  const p = controller();
+  p.at(0, 0); p.at(10, VIEW);
+  // R2 wobbles round the half: in at .55, back to .45 and .4 (above a third), in again at .6, then out below a third.
+  p.at(30, VIEW, .55); p.at(50, VIEW, .45); p.at(70, VIEW, .4); p.at(90, VIEW, .6); p.at(110, VIEW, .45); p.at(130, VIEW, .2);
+  p.at(150, VIEW, .52); p.at(170, VIEW, 0); p.at(200, 0);
+  const presses = p.chords.filter(([phase, button]) => phase === "press" && button === "rt");
+  assert.equal(presses.length, 2); // the wobble is one pull; the second real pull (after letting go below a third) is another
+  assert.deepEqual(p.events, []);
+});
+
+test("Start waits while View could join: View + Menu sends no Start, even 100 ms apart", () => {
+  const p = controller();
+  p.at(0, 0); p.at(10, MENU); p.at(60, MENU); p.at(110, MENU | VIEW); p.at(140, MENU | VIEW); p.at(200, 0); p.at(500, 0);
+  assert.deepEqual(p.chords, [["pip"]]);
+  assert.deepEqual(p.events.filter(([action]) => action === "menu"), []);
+});
+
+test("Start alone still works: a quick tap on release, a hold once it passes the wait", () => {
+  const p = controller();
+  p.at(0, 0); p.at(10, MENU); p.at(70, MENU); p.at(90, 0);
+  assert.deepEqual(p.events, [["menu", false, "press"]]);
+  const q = controller();
+  q.at(0, 0); q.at(10, MENU); q.at(100, MENU); assert.deepEqual(q.events, []);
+  q.at(170, MENU); assert.deepEqual(q.events, [["menu", false, "press"]]);
+  q.at(900, MENU); q.at(950, 0);
+  assert.equal(q.events.filter(([action]) => action === "menu").length, 1);
 });

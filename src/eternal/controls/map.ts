@@ -144,6 +144,24 @@ export const EXCEPTIONS = [
   { scope: "fullScreenVideo", file: "src/eternal/media/MediaViewer.tsx", buttons: ["left", "right", "lb", "rb", "a"], why: "Full-screen video (clips)" },
 ] as const;
 
+/** Core 2.5.0 (his rule, 22 Dec: "Orbit and activities should be openable from ALL pages"): L3 and R3 reach the shell
+ *  (shellButtons.ts) before any screen. Only these keep them: the review's exceptions, signed off 22 Dec 6:25 PM ET. */
+export const SHELL_BUTTON_KEEPERS = [
+  { scope: "textEntry", why: "Typing: the keyboard's Caps Lock (L3) and a field's own use" },
+  { scope: "tester", why: "Core Control's button tester has to test L3 and R3" },
+  { scope: "fullScreenVideo", why: "Full-screen video keeps the whole pad" },
+  { scope: "boot", why: "Boot, setup, the update screen and the launch animation: short, and before or between screens" },
+] as const;
+export type ShellKeeper = typeof SHELL_BUTTON_KEEPERS[number]["scope"];
+/** The words the log uses for a keeper ("R3 kept by typing"). */
+export const KEEPER_WORDS: Readonly<Record<ShellKeeper, string>> = {
+  textEntry: "typing", tester: "the button tester", fullScreenVideo: "full-screen video", boot: "the launch animation",
+};
+/** Pure: who keeps L3 and R3 now, or undefined when they go to Orbit and Activities. Typing first (a field over the tester). */
+export function shellButtonKeeper(now: Readonly<Partial<Record<ShellKeeper, boolean>>>): ShellKeeper | undefined {
+  return SHELL_BUTTON_KEEPERS.find(({ scope }) => now[scope])?.scope;
+}
+
 /** Not menus: they read every button by design (the tester and a game). Listed so the scan skips them, not as exceptions. */
 export const TAKES_EVERY_BUTTON = ["src/eternal/control/Tester.tsx", "src/eternal/control/ControlWidget.tsx"] as const;
 
@@ -175,7 +193,7 @@ export interface Chord { buttons: readonly ChordButton[]; gesture: ChordGesture 
 
 export type ShortcutId =
   | "pip" | "jarvis" | "lastGame" | "screenshot" | "record" | "mute" | "previousTrack" | "nextTrack" | "sleep"
-  | "settings" | "fpsOverlay" | "quickSettings" | "controlCenter" | "activities" | "orbit" | "home" | "playPause";
+  | "settings" | "fpsOverlay" | "quickSettings" | "controlCenter" | "activities" | "orbit" | "home" | "playPause" | "micMute";
 
 export interface ShortcutAction {
   id: ShortcutId;
@@ -186,7 +204,9 @@ export interface ShortcutAction {
   inGames: boolean;
 }
 
-/** The fixed list of what a shortcut can do (Core's actions, not free text). The first nine have defaults (§3b). */
+/** The fixed list of what a shortcut can do (Core's actions, not free text). The first nine have defaults (§3b).
+ *  Core 2.5.0: play or pause gets View + R1 (his yes to the 2.4.0 review's Question 4) and Mute your mic View + L1, which
+ *  works over games (his "Add all three", 22 Dec). */
 export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   { id: "pip", label: "Picture in picture", defaultCombo: "view+menu", inGames: true },
   { id: "jarvis", label: "Talk to Jarvis", defaultCombo: "view+y", inGames: false },
@@ -204,8 +224,41 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   { id: "activities", label: "Activities", inGames: false },
   { id: "orbit", label: "Orbit", inGames: false },
   { id: "home", label: "Home", inGames: false },
-  { id: "playPause", label: "Play or pause music", inGames: false },
+  { id: "playPause", label: "Play or pause", defaultCombo: "view+rb", inGames: false },
+  { id: "micMute", label: "Mute your mic", defaultCombo: "view+lb", inGames: true },
 ];
+/** Core 2.5.0: the defaults added after his table may already be saved; shortcuts.ts adds each once where its combination
+ *  is free (eternal settings' shortcutDefaults counts the rounds already added). */
+export const SHORTCUT_DEFAULT_ROUNDS: readonly (readonly ShortcutId[])[] = [[], ["playPause", "micMute"]];
+
+/** Core 2.5.0 (his 2.4.0 tour: View + R2 skipped three songs): the same shortcut never runs twice within this. */
+export const SHORTCUT_REPEAT_MS = 250;
+/** Pure: a guard that answers true when a shortcut may run now, false when the same one ran under SHORTCUT_REPEAT_MS ago. */
+export function createRepeatGuard(ms: number = SHORTCUT_REPEAT_MS) {
+  const last = new Map<string, number>();
+  return (id: string, now: number): boolean => {
+    const before = last.get(id);
+    if (before !== undefined && now - before < ms) return false;
+    last.set(id, now);
+    return true;
+  };
+}
+
+/** Pure: Core's defaults that a saved table lacks, from the rounds after `done` (only where the action isn't there yet and
+ *  its combination is free). */
+export function missingDefaults(saved: Readonly<Record<string, { action: string; inGames: boolean }>>, done: number):
+  Record<string, { action: ShortcutId; inGames: boolean }> {
+  const out: Record<string, { action: ShortcutId; inGames: boolean }> = {};
+  const actions = new Set(Object.values(saved).map((entry) => entry.action));
+  for (const round of SHORTCUT_DEFAULT_ROUNDS.slice(done + 1)) {
+    for (const id of round) {
+      const action = SHORTCUT_ACTIONS.find((item) => item.id === id);
+      if (!action?.defaultCombo || actions.has(id) || saved[action.defaultCombo] || out[action.defaultCombo]) continue;
+      out[action.defaultCombo] = { action: id, inGames: action.inGames };
+    }
+  }
+  return out;
+}
 
 const CHORD_ORDER: readonly ChordButton[] = ["view", "menu", "a", "b", "x", "y", "lb", "rb", "lt", "rt", "l3", "r3", "up", "down", "left",
   "right", "l4", "l5", "r4", "r5", "p1", "p2", "home", "search"];

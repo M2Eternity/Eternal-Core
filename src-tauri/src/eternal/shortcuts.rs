@@ -112,6 +112,19 @@ impl Reader {
 static TABLE: Mutex<Vec<Shortcut>> = Mutex::new(Vec::new());
 static READER: Mutex<Option<Reader>> = Mutex::new(None);
 
+/// Core 2.5.0 (his 2.4.0 tour: View + R2 skipped three songs): the same shortcut never runs twice within this (map.ts
+/// SHORTCUT_REPEAT_MS; the page keeps the same rule).
+pub const REPEAT: Duration = Duration::from_millis(250);
+static LAST_RUN: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
+
+/// True when `action` may run now; false when it ran under REPEAT ago.
+fn may_run(last: &mut Vec<(String, Instant)>, action: &str, now: Instant) -> bool {
+    last.retain(|(_, at)| now.saturating_duration_since(*at) < REPEAT);
+    if last.iter().any(|(ran, _)| ran == action) { return false; }
+    last.push((action.to_owned(), now));
+    true
+}
+
 /// The page's shortcut table (Settings › Controllers › Shortcuts); only the "In games" ones are kept here.
 pub fn set_table(list: &[Entry]) {
     let kept = in_games(list);
@@ -130,15 +143,42 @@ pub(crate) fn pad(app: &AppHandle, pads: impl Iterator<Item = (bool, u32)>) {
     }
     let mut reader = READER.lock().unwrap_or_else(|e| e.into_inner());
     let action = reader.get_or_insert_with(Reader::default).sample(&table, Instant::now(), view, if view { mask } else { spares });
+    drop(reader);
     if let Some(action) = action {
+        let now = Instant::now();
+        if !may_run(&mut LAST_RUN.lock().unwrap_or_else(|e| e.into_inner()), &action, now) {
+            crate::log::info(&format!("[core:shortcuts] over a game: {action} again within {} ms, not run twice", REPEAT.as_millis()));
+            return;
+        }
+        // The page runs it (Mute your mic too: the page asks the mic command, src/eternal/controls/shortcuts.ts).
         crate::log::info(&format!("[core:shortcuts] over a game: {action}"));
         let _ = app.emit_to("main", "core-shortcut", serde_json::json!({ "action": action }));
     }
 }
 
-/// The page's buttons for SDL's (guide.rs): LT and RT from the triggers' axes.
-pub(crate) fn trigger_bits(left: i16, right: i16) -> u32 {
-    (if left > 12_000 { LT } else { 0 }) | (if right > 12_000 { RT } else { 0 })
+/// Core 2.5.0: a trigger counts once it's half way in (map.ts and input.ts: 0.5) and is let go only below a third, so a
+/// finger resting near the middle is one press, not several (his 2.4.0 tour: View + R2 skipped three songs).
+const TRIGGER_PRESS: i16 = 16_384;
+const TRIGGER_RELEASE: i16 = 10_923;
+static TRIGGERS: Mutex<Vec<(u32, u32)>> = Mutex::new(Vec::new());
+
+/// One pad's LT and RT bits now, from last frame's and the axes (0 to 32767).
+fn trigger_latch(previous: u32, left: i16, right: i16) -> u32 {
+    let one = |bit: u32, value: i16| {
+        let down = if previous & bit != 0 { value >= TRIGGER_RELEASE } else { value >= TRIGGER_PRESS };
+        if down { bit } else { 0 }
+    };
+    one(LT, left) | one(RT, right)
+}
+
+/// The page's buttons for SDL's (guide.rs): LT and RT from the triggers' axes, per pad (SDL id), with the margin above.
+pub(crate) fn trigger_bits(id: u32, left: i16, right: i16) -> u32 {
+    let mut all = TRIGGERS.lock().unwrap_or_else(|e| e.into_inner());
+    let previous = all.iter().find(|(pad, _)| *pad == id).map_or(0, |(_, bits)| *bits);
+    let bits = trigger_latch(previous, left, right);
+    all.retain(|(pad, _)| *pad != id);
+    if bits != 0 { all.push((id, bits)); }
+    bits
 }
 
 /// Mute all sound: Windows' own mute key.
@@ -202,6 +242,44 @@ mod tests {
         let mut reader = Reader::default();
         assert_eq!(reader.sample(&table, Instant::now(), false, 1 << 16).as_deref(), Some("mute"));
         assert_eq!(reader.sample(&table, Instant::now(), false, 1 << 2), None); // X alone is the game's
+    }
+
+    #[test]
+    fn a_trigger_resting_near_half_way_is_one_press() {
+        // In at half, held through .45 and .4, out only below a third; then a second real pull.
+        let mut bits = 0;
+        let mut presses = 0;
+        for value in [0.55, 0.45, 0.4, 0.6, 0.45, 0.2, 0.52, 0.0] {
+            let next = trigger_latch(bits, 0, (value * 32767.0) as i16);
+            if next & RT != 0 && bits & RT == 0 { presses += 1; }
+            bits = next;
+        }
+        assert_eq!(presses, 2);
+        assert_eq!(trigger_latch(0, 16_383, 0), 0);
+        assert_eq!(trigger_latch(0, 16_384, 0), LT);
+        assert_eq!(trigger_latch(LT, 10_923, 0), LT);
+        assert_eq!(trigger_latch(LT, 10_922, 0), 0);
+    }
+
+    #[test]
+    fn the_same_shortcut_runs_once_per_quarter_second() {
+        let t = Instant::now();
+        let mut last = Vec::new();
+        assert!(may_run(&mut last, "nextTrack", t));
+        assert!(!may_run(&mut last, "nextTrack", t + Duration::from_millis(120)));
+        assert!(may_run(&mut last, "previousTrack", t + Duration::from_millis(130)));
+        assert!(may_run(&mut last, "nextTrack", t + REPEAT));
+    }
+
+    #[test]
+    fn mic_mute_works_over_games_by_default() {
+        // Core 2.5.0's defaults as the page sends them (map.ts SHORTCUT_ACTIONS): Mute your mic on View + L1, on in games.
+        let table = in_games(&[entry("view+lb", "micMute", true), entry("view+rb", "playPause", false), entry("view+rt", "nextTrack", false)]);
+        assert_eq!(table.len(), 1);
+        let t = Instant::now();
+        let mut reader = Reader::default();
+        assert_eq!(reader.sample(&table, t, true, 1 << 9).as_deref(), Some("micMute"));
+        assert_eq!(reader.sample(&table, t + Duration::from_millis(40), true, 1 << 10), None); // View + R1: not in games
     }
 
     #[test]

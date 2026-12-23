@@ -40,6 +40,8 @@ interface Entry {
   positionStick?: { current: PositionStick | undefined };
   /** Handles one button and lets the rest through (the shell's View): it never owns the screen. */
   passThrough: boolean;
+  /** Core 2.5.0: raised above the screen that was in front when the shell opened Orbit or Activities over it (coreLiftNext). */
+  lift?: number;
 }
 
 let seq = 0;
@@ -70,8 +72,45 @@ export function useTextEntry(passHome = false) {
 // Andrea, 10 Dec (E58): the shell's View layer sits above every screen but only takes View. Counting it as the
 // top layer stopped the launch-window editor reading the left stick, so pass-through layers are skipped here.
 export function topPriority(): number {
-  return entries.reduce((m, e) => e.passThrough ? m : Math.max(m, e.priority), -1);
+  return entries.reduce((m, e) => e.passThrough ? m : Math.max(m, rankOf(e)), -1);
 }
+/** Core 2.5.0: where a layer really ranks: its priority, plus any lift the shell gave it (coreLiftNext). */
+const rankOf = (entry: Entry) => entry.priority + (entry.lift ?? 0);
+
+// ---- Core 2.5.0: L3 and R3 from every screen (his rule, 22 Dec: "Orbit and activities should be openable from ALL pages") ----
+// The shell's hook (src/eternal/controls/shellButtons.ts) hears L3 and R3 before any screen does, so no page, dialog or layer
+// can swallow them. It answers false only for his exceptions (typing, full-screen video, Core Control's button tester, boot,
+// setup and the launch animation), and then the press goes to the screens as before.
+type CoreShellButtons = (action: "l3" | "r3", repeat: boolean, phase: PadPhase | undefined, origin: InputOrigin) => boolean;
+let coreShellButtons: CoreShellButtons | undefined;
+export function setCoreShellButtons(hook: CoreShellButtons | undefined) { coreShellButtons = hook; }
+/** Core 2.5.0: Orbit (or Activities) opened over a screen that ranks above it (a dialog, the music stage, the Control
+ *  Center) would open behind that screen's buttons. The next layer registered at `priority` within `ms`, and anything it
+ *  opens in turn (priority up to 10 above it), is routed as if it sat just above what's in front now, until it closes.
+ *  Answers how far it will be lifted (0: nothing ranks above it, no lift needed). */
+let coreLift: { base: number; delta: number; until: number; anchor?: Entry } | undefined;
+export function coreLiftNext(priority: number, ms = 1500): number {
+  const above = topPriority();
+  if (above < priority) { coreLift = undefined; return 0; }
+  coreLift = { base: priority, delta: above + 1 - priority, until: performance.now() + ms };
+  return coreLift.delta;
+}
+/** Core 2.5.0: the lift asked for isn't wanted after all (Orbit or the drop didn't open). */
+export function coreLiftCancel() { if (!coreLift?.anchor) coreLift = undefined; }
+function liftOnRegister(entry: Entry) {
+  const lift = coreLift;
+  if (!lift || entry.passThrough) return;
+  if (!lift.anchor && performance.now() > lift.until) { coreLift = undefined; return; }
+  if (entry.priority < lift.base || entry.priority >= lift.base + 10) return;
+  if (!lift.anchor && entry.priority !== lift.base) return;
+  entry.lift = lift.delta;
+  lift.anchor ??= entry;
+}
+function liftOnUnregister(entry: Entry) {
+  if (coreLift?.anchor === entry) coreLift = undefined;
+}
+/** Core 2.5.0: a text field has the keys (typing keeps L3 and R3: the keyboard's Caps Lock, a field's own use). */
+export const coreTypingNow = () => textEntryActive() || focusedEditableField();
 
 export function onLayersChange(cb: () => void): () => void {
   listeners.add(cb);
@@ -129,10 +168,12 @@ export function useInput(handler: Handler, priority: number, active = true, padR
   useEffect(() => {
     if (!active) return;
     const entry: Entry = { seq: ++seq, priority, ref, repeatPad, verticalStick: stick, positionStick, passThrough };
+    liftOnRegister(entry); // Core 2.5.0
     entries.push(entry);
     listeners.forEach((l) => l());
     return () => {
       entries.splice(entries.indexOf(entry), 1);
+      liftOnUnregister(entry); // Core 2.5.0
       listeners.forEach((l) => l());
     };
   }, [active, priority, passThrough]);
@@ -246,6 +287,8 @@ export function dispatch(action: Action, repeat = false, origin: InputOrigin = "
     return;
   }
   if (woken) return;
+  // Core 2.5.0: L3 and R3 reach the shell (Orbit, Activities) before any screen (setCoreShellButtons).
+  if ((action === "l3" || action === "r3") && coreShellButtons?.(action, repeat, phase, origin)) return;
   const feedback = (action === "a" || action === "b") && phase !== "release"
     ? prepareControlFeedback(inputWindow.document.activeElement, action) : undefined;
   const previousCue = soundRevision();
@@ -274,7 +317,7 @@ export function dispatch(action: Action, repeat = false, origin: InputOrigin = "
   } finally { routed = null; }
 }
 
-const orderedEntries = () => [...entries].sort((p, q) => q.priority - p.priority || q.seq - p.seq);
+const orderedEntries = () => [...entries].sort((p, q) => rankOf(q) - rankOf(p) || q.seq - p.seq);
 /** The screen that owns the pad now: held buttons repeat and the stick scrolls only for it. */
 const leadEntry = () => orderedEntries().find((entry) => !entry.passThrough);
 
@@ -309,7 +352,7 @@ export function onHoldOwnerLost(cancel: () => void) {
   return onLayersChange(() => {
     if (!entries.includes(owner)) { cancel(); return; }
     if (owner.passThrough) return;
-    if (entries.some((entry) => !before.has(entry) && !entry.passThrough && entry.priority > owner.priority)) cancel();
+    if (entries.some((entry) => !before.has(entry) && !entry.passThrough && rankOf(entry) > rankOf(owner))) cancel();
   });
 }
 
@@ -508,17 +551,39 @@ export function setNativeNavigation(samples: readonly NativeNavigationSample[]) 
   // navigation actions per frame to avoid replaying the same physical press.
   nativePanelTicket = samples[0]?.panel_ticket;
   nativeYouTubeBackHeld = samples.some(sample => sample.youtube_back_held);
-  nativeNavigation = samples.map(({ id, buttons, axes }) => ({
-    index: -(id + 1),
-    connected: true,
-    mapping: "standard",
-    axes: axes.slice(0, 4).map((axis) => axis / (axis < 0 ? 32768 : 32767)),
-    buttons: SDL_BUTTONS.map((which, index) => {
-      const value = index === 6 || index === 7 ? Math.max(0, axes[index - 2] / 32767)
-        : Number(which >= 0 && (buttons & (1 << which)) !== 0);
-      return { pressed: value > 0.5, value };
-    }),
-  }));
+  const seen = new Set<number>();
+  nativeNavigation = samples.map(({ id, buttons, axes }) => {
+    seen.add(id);
+    return {
+      index: -(id + 1),
+      connected: true,
+      mapping: "standard",
+      axes: axes.slice(0, 4).map((axis) => axis / (axis < 0 ? 32768 : 32767)),
+      buttons: SDL_BUTTONS.map((which, index) => {
+        if (index === 6 || index === 7) {
+          // Core 2.5.0 (his 2.4.0 tour, View + R2 skipped three songs): a trigger counts once it's half way in and is let go
+          // only below a third, so a finger resting near half way is one press, not several.
+          const value = Math.max(0, axes[index - 2] / 32767);
+          return { pressed: coreTrigger(id, index, value), value };
+        }
+        const value = Number(which >= 0 && (buttons & (1 << which)) !== 0);
+        return { pressed: value > 0.5, value };
+      }),
+    };
+  });
+  for (const id of triggersDown.keys()) if (!seen.has(id)) triggersDown.delete(id);
+}
+/** Core 2.5.0: the triggers' margin (count at half, let go below a third), per SDL pad. */
+export const TRIGGER_PRESS = 0.5;
+export const TRIGGER_RELEASE = 1 / 3;
+const triggersDown = new Map<number, number>();
+function coreTrigger(id: number, index: number, value: number) {
+  const bit = 1 << index;
+  const was = ((triggersDown.get(id) ?? 0) & bit) !== 0;
+  const down = was ? value >= TRIGGER_RELEASE : value >= TRIGGER_PRESS;
+  const bits = down ? (triggersDown.get(id) ?? 0) | bit : (triggersDown.get(id) ?? 0) & ~bit;
+  if (bits) triggersDown.set(id, bits); else triggersDown.delete(id);
+  return down;
 }
 
 const VERTICAL_DIRECTIONS = new Set<Action>(["up", "down"]);
@@ -696,8 +761,15 @@ function fallbackGuide(dashboard: boolean) {
   }, 48);
 }
 const menuPairs = new Map<number, { single: Action; chord: boolean; since?: number; held?: boolean; sent?: boolean; with?: Set<ChordInput> }>();
-/** Core 2.4.0: how long Start waits for View before it counts as Start alone (sent on press). */
-const START_CHORD_GRACE_MS = 40;
+/** Core 2.4.0: how long Start waits for View before it counts as Start alone (sent on press).
+ *  Core 2.5.0 (his 2.4.0 tour, the 85% view opened and fell back small): 40 ms let a Start slip out before View joined, and
+ *  Start on Home opens the Control Center, which shrinks the big view. Start is now held back until it's let go, or for
+ *  150 ms, while View could still join it. */
+const START_CHORD_GRACE_MS = 150;
+/** Core 2.5.0: one line per View+Menu chord in aster.log (logInput keeps one line per 2 s, too few for this proof). */
+function coreChordLog(line: string) {
+  void import("./api").then(({ api }) => api.log("info", `[ui] input: ${line}`), () => {});
+}
 /** Core 2.3.0: buttons that were part of a View chord stay away from the screens until they're let go, View or not. */
 const chordHeld = new Map<number, Set<ChordInput>>();
 function corePadRef(pad: NavigationGamepad): CorePadRef {
@@ -937,7 +1009,12 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
       if (!pair) { pair = {single: viewDown ? "view" : "menu", chord: !!chordLatch, since: performance.now()}; menuPairs.set(pad.index, pair); }
       // Andrea, 14 Dec: View and Menu together are no longer Home; the two pressed together do nothing.
       // Core 1.4.0: the two together are picture in picture (src/eternal/media/pipPlayer.ts).
-      if (viewDown && menuDown && !pair.chord) { pair.chord = true; chordLatch = { releasedAt: null }; corePipChord(); }
+      if (viewDown && menuDown && !pair.chord) {
+        pair.chord = true; chordLatch = { releasedAt: null };
+        // Core 2.5.0: the proof on his PC (review, PiP): the gap between the two, and whether a Start went out first.
+        coreChordLog(`View+Menu chord (gap ${Math.round(performance.now() - (pair.since ?? performance.now()))} ms), ${pair.sent ? "Start already sent" : pair.single === "menu" ? "Start held back" : "View first"}`);
+        corePipChord();
+      }
       // Core 2.4.0 (2.3.0 tour: hold Start never reached a widget's full page): View is the only shortcut key now, so Start
       // pressed on its own is sent on press and stays down while held, like any button (after a moment's wait, so View
       // and Start pressed together are still picture in picture). Sent once, it isn't sent again when let go.
