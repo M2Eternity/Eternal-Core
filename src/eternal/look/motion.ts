@@ -1,4 +1,5 @@
 // Core 3.0.0, one motion system (review item M3): the same four speeds and three curves as motion.css, for
+import { useRef } from "react";
 import type React from "react";
 // code that animates from TypeScript (Web Animations, motion/react, timers that wait for a move to end).
 // Built on Aster's tokens: src/design/tokens.css (curves) and src/motion.ts (springs stay Aster's).
@@ -76,3 +77,22 @@ export function fillStyle(fraction: number): React.CSSProperties {
 
 /** The four speeds in seconds, for motion/react transitions. */
 export const SEC = { fast: 0.12, base: 0.2, move: 0.32, slow: 0.6 } as const;
+
+/** Which way a page's tabs just moved: "next" after R1 (or any step later in `order`), "prev" after L1, undefined until the
+ *  first change. Put it on the page as data-core-tab-dir and mark the swapping box data-core-tab-swap (motion.css). */
+export function useTabDirection<T>(value: T, order: readonly T[]): "next" | "prev" | undefined {
+  const previous = useRef(value);
+  const direction = useRef<"next" | "prev" | undefined>(undefined);
+  if (previous.current !== value) {
+    direction.current = tabDirection(order.indexOf(previous.current), order.indexOf(value), order.length);
+    previous.current = value;
+  }
+  return direction.current;
+}
+
+/** The pure part: an index step to a direction (a wrap from the last tab to the first still reads as "next"). */
+export function tabDirection(from: number, to: number, count = 0): "next" | "prev" {
+  if (count > 2 && from === count - 1 && to === 0) return "next";
+  if (count > 2 && from === 0 && to === count - 1) return "prev";
+  return to >= from ? "next" : "prev";
+}

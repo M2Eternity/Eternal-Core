@@ -48,7 +48,7 @@ import { forgetTalk, useTalkList } from "./talk";
 import { speakHome } from "./voice";
 import "./jarvis.css";
 import "./hub.css";
-import { CURVE, SEC } from "../look/motion";
+import { CURVE, SEC, useTabDirection } from "../look/motion";
 
 /** A follow-up within this time continues the same conversation at home (home.ts keeps it); later, the old question is quoted. */
 const FOLLOW_UP_MS = 5 * 60_000;
@@ -473,10 +473,11 @@ export function JarvisTab({ active }: { active: boolean }) {
     ...(section !== "talk" ? [{ id: "forget", label: t("Forget conversations"), sub: t("Clears what's kept on this PC"), icon: SHEET_ICONS.trash, danger: true,
       run: () => { forgetTalk(); say(t("Forgotten, sir.")); } }] : []),
   ];
-  return <main className="core-hub" aria-label={t("Jarvis")} data-section={section}>
+  const tabDir = useTabDirection(section, HUB_SECTIONS); // 3.0.0 (M3): sections slide toward L1/R1, never a cut
+  return <main className="core-hub" aria-label={t("Jarvis")} data-section={section} data-core-tab-dir={tabDir}>
     <HubHeader />
     <SectionBar section={section} />
-    <div className="core-hub-body">
+    <div className="core-hub-body" data-core-tab-swap="">
       {section === "today" && <TodaySection active={free} go={setSection} rows={setRows} />}
       {section === "home" && <HomeSection active={free} rows={setRows} />}
       <div className="core-hub-play-wrap" hidden={section !== "play"}><JarvisPlay active={active && section === "play"} shown={active} /></div>
