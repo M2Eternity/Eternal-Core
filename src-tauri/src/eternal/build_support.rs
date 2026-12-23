@@ -98,6 +98,8 @@ tauri_build::try_build(
                 "store_deal_sources",
                 "ingame_context", "ingame_action", "ingame_log", "ingame_dial", "ingame_dial_state", "ingame_clip_set",
                 "pad_pictures_state", "pad_pictures_pick", "pad_check_save", "pad_check_list", "pad_check_rumble", "wiimote_check_buzz", "wiimote_buzz_set",
+                "control_gyro_calibrate", "control_gyro_state", "control_flick_test", "control_hud_state", "control_hud_jarvis",
+                "control_steam_layouts", "control_steam_layout_use", "control_profile_places", "control_profile_export", "control_profile_files", "control_profile_import",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

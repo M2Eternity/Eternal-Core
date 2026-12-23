@@ -44,6 +44,16 @@ import { core } from "../coreApi";
 import "./control.css";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
 import { batteryOf, changesOf, connectionOf, padTitle, useBatteries, useConnections, usePadVariant } from "./widgetModel";
+// Core 3.0.0 (boards M3Gyro to M3Layouts): gyro, trackpads, kinds of press, rumble feel, button sets and layouts (control/gyro/).
+import { useMeanings } from "../controls/useMeanings";
+import type { LivePadM3, ProfileM3 } from "./gyro/api";
+import { applyInSet, capabilities, effective, isStop, MAX_SETS, motionStops, newSet, SET_KINDS, stopOf, withStops, type PadId } from "./gyro/model";
+import { feelRow, pressRows, stopRows, type RowContext } from "./gyro/rows";
+import { MotionBand } from "./gyro/MotionBand";
+import { CalibrateSheet, MatchSheet, RadialEditor, SetSheet } from "./gyro/Sheets";
+import { LayoutsPage } from "./gyro/Layouts";
+import { SetRow } from "./gyro/SetRow";
+import "./gyro/gyro.css";
 
 const PRIORITY = Layer.page;
 type Zone = "pads" | "apply" | "profiles" | "strip" | "panel";
@@ -53,6 +63,8 @@ type Row = {
   kind: "level" | "choice" | "toggle" | "bind" | "info";
   step?: (direction: -1 | 1) => void; flip?: () => void; options?: string[]; bind?: string; current?: string;
   apply?: (value: string) => void; meter?: number;
+  /** 3.0.0: the name the binding picker shows for this row ("Right trackpad press"). */
+  pickName?: string;
 };
 
 const clone = (profile: Profile): Profile => JSON.parse(JSON.stringify(profile));
@@ -85,7 +97,11 @@ export function ControlPage({ active }: { active: boolean }) {
   const menusToo = useEternal("controlMenus");
   const mode: Mode = (game && games[game.id]) || "core";
   const [scope, setScope] = useState<"game" | "all">(game ? "game" : "all");
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [base, setProfile] = useState<Profile | null>(null);
+  // Core 3.0.0 (M3Sets): the button set on show (0 Gameplay); everything below shows and edits that set.
+  const [setAt, setSetAt] = useState(0);
+  const profile: Profile | null = useMemo(() => (base && setAt ? effective(base as ProfileM3, setAt) : base), [base, setAt]);
+  const [m3, setM3] = useState<null | { sheet: "calibrate" | "match" | "layouts" | "set" } | { sheet: "radial"; pad: PadId }>(null);
   const [saved, setSaved] = useState<Profile[]>([]);
   const [zone, setZone] = useState<Zone>("strip");
   const [focus, setFocus] = useState(0);
@@ -105,8 +121,10 @@ export function ControlPage({ active }: { active: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stripBox = useRef<HTMLDivElement>(null);
+  const split = !!(base as ProfileM3 | null)?.pads?.touchpad?.split;
+  const names = useMemo(() => withStops(def.names, motionStops(kind, split)), [def, kind, split]);
   // 3.0.0: the DualSense's back buttons get a chip of their own (they copy other buttons, so they're shown, not remapped).
-  const strip = useMemo(() => [...stripOf(def.names, expanded), ...(kind === "dualsense" ? [{ id: "backkit", label: "Back buttons" }] : [])], [def, expanded, kind]);
+  const strip = useMemo(() => [...stripOf(names, expanded), ...(kind === "dualsense" ? [{ id: "backkit", label: "Back buttons" }] : [])], [names, expanded, kind]);
   const chipAt = strip[Math.min(focus, strip.length - 1)];
   // On "More buttons" the drawing and the panel keep the control before it.
   const lastReal = useRef("a");
@@ -127,8 +145,8 @@ export function ControlPage({ active }: { active: boolean }) {
 
   /** Makes sure edits land where Changes apply to says, then applies one. */
   const edit = async (change: (draft: Profile) => void) => {
-    if (!profile) return;
-    let target = profile;
+    if (!base) return;
+    let target = base;
     try {
       if (scope === "game" && game && target.id.startsWith("default.")) {
         target = await gameProfile(game.id, game.name, kind);
@@ -136,7 +154,7 @@ export function ControlPage({ active }: { active: boolean }) {
       }
     } catch (error) { toast(errorText(error), "warn"); return; }
     const next = clone(target);
-    change(next);
+    applyInSet(next as ProfileM3, setAt, change); // 3.0.0: into the button set on show, keeping only what differs from Gameplay
     setProfile(next);
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
@@ -192,6 +210,9 @@ export function ControlPage({ active }: { active: boolean }) {
   // ——— The side panel's rows for the focused control ———
   const bindRow = (id: string, label: string, binding: string, apply: (value: string) => void): Row =>
     ({ id, label, value: bindingLabel(binding), kind: "bind", bind: binding, apply });
+  const rowCtx: RowContext | null = profile ? { profile: profile as ProfileM3, kind, edit: (change) => void edit(change as (draft: Profile) => void),
+    nameOf: (id) => nameOf(def, id), openCalibrate: () => setM3({ sheet: "calibrate" }), openMatch: () => setM3({ sheet: "match" }),
+    openRadial: (padId) => setM3({ sheet: "radial", pad: padId }) } : null;
   const rows: Row[] = useMemo(() => {
     if (!profile) return [];
     if (def.noTuning) {
@@ -215,6 +236,7 @@ export function ControlPage({ active }: { active: boolean }) {
       ];
     }
     if (control === "extra") return [{ id: "extra", label: t("Seen by Core"), value: t("Check a controller shows it; games can't be given it yet"), kind: "info" }];
+    if (isStop(control) && rowCtx) return stopRows(rowCtx, stopOf(control)); // 3.0.0: the Gyro and trackpad stops
     const out: Row[] = [];
     const binding = (id: string, shifted = false) => (shifted ? profile.shift.bindings[id] : undefined) ?? profile.bindings[id] ?? defaultBinding(id);
     const setBinding = (id: string, shifted = false) => (value: string) => void edit((draft) => {
@@ -279,12 +301,15 @@ export function ControlPage({ active }: { active: boolean }) {
     } else {
       out.push(bindRow("press", t("Press"), binding(control), setBinding(control)));
       extras(control);
+      // 3.0.0 (M3Press): long, double and other presses (Home and Select stay Core's, so never here).
+      if (rowCtx) out.push(...pressRows(rowCtx, control, def.names.map(([id]) => id).filter((id) => !isCoreOwned(id) && !["ls", "rs", "lt", "rt"].includes(id))));
     }
     if (def.rumble) {
       out.push({ id: "rumble", label: t("Rumble strength"), kind: "level", value: `${profile.rumble.strength}%`, meter: profile.rumble.strength / 150,
         step: (d) => void edit((draft) => { draft.rumble.strength = clamp(draft.rumble.strength + d * 10, 0, 150); }) });
       out.push({ id: "low", label: t("Low motor"), kind: "toggle", value: profile.rumble.low ? t("On") : t("Off"), flip: () => void edit((draft) => { draft.rumble.low = !draft.rumble.low; }) });
       out.push({ id: "high", label: t("High motor"), kind: "toggle", value: profile.rumble.high ? t("On") : t("Off"), flip: () => void edit((draft) => { draft.rumble.high = !draft.rumble.high; }) });
+      if (rowCtx) out.push(feelRow(rowCtx)); // 3.0.0 (M3Press): as sent, crisp, or soft and low
     } else out.push({ id: "norumble", label: t("Rumble"), kind: "info", value: t("This pad has no rumble") });
     return out;
   }, [profile, control, def, kind, pad, remotes, wiiBuzz, backLabels]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -299,7 +324,7 @@ export function ControlPage({ active }: { active: boolean }) {
     const shiftName = profile?.shift.button ? nameOf(def, profile.shift.button) : "";
     const name = item.id === "click" ? t("{control} click", { control: nameOf(def, control) })
       : item.id === "shifted" ? t("{control} with {button} held", { control: nameOf(def, id), button: shiftName }) : nameOf(def, id);
-    setPicker({ control: item.id === "click" ? "none" : id, name, current: item.bind ?? defaultBinding(id),
+    setPicker({ control: item.id === "click" || item.pickName ? "none" : id, name: item.pickName ?? name, current: item.bind ?? defaultBinding(id),
       apply: (value) => {
         item.apply?.(value);
         void setEternal({ controlRecent: remember(eternalSettings().controlRecent, value, game?.name, id) });
@@ -312,6 +337,42 @@ export function ControlPage({ active }: { active: boolean }) {
     if (control === "lt" || control === "rt") { delete draft.triggers[control]; draft.dualsense[control] = "off"; }
     if (draft.shift.button === control) draft.shift.button = "";
   });
+  // ——— Core 3.0.0: button sets (M3Sets) and Select for the game (M3Jarvis) ———
+  const has = (control: string) => def.names.some(([id]) => id === control);
+  const addSet = (which: "menus" | "driving" | "own") => {
+    if (!base) return;
+    const sets = (base as ProfileM3).sets ?? [];
+    const made = newSet(which, has, sets.map((entry) => entry.switch));
+    void edit((draft) => { const d = draft as ProfileM3; d.sets = [...(d.sets ?? []), made]; }).then(() => setSetAt(sets.length + 1));
+    toast(made.switch ? t("{name} added. {button} switches to it", { name: t(made.name), button: nameOf(def, made.switch) }) : t("{name} added. Choose a button to switch to it", { name: t(made.name) }), "info");
+  };
+  /** Changes the set on show itself (its name, picture, switch), never what it holds. */
+  const changeSet = (change: (set: NonNullable<ProfileM3["sets"]>[number]) => void) => {
+    if (!base || setAt < 1) return;
+    const next = clone(base) as ProfileM3;
+    const entry = next.sets?.[setAt - 1];
+    if (!entry) return;
+    change(entry);
+    setProfile(next);
+    saveProfile(next).catch((error) => toast(errorText(error), "warn"));
+  };
+  const removeSet = () => {
+    if (!base || setAt < 1) return;
+    const next = clone(base) as ProfileM3;
+    const gone = next.sets?.[setAt - 1]?.name ?? "";
+    next.sets = (next.sets ?? []).filter((_, n) => n !== setAt - 1);
+    setSetAt(0); setM3(null); setProfile(next);
+    saveProfile(next).then(() => toast(t("{name} removed. Gameplay stays", { name: gone }), "info")).catch((error) => toast(errorText(error), "warn"));
+  };
+  const selectGames = useEternal("selectForGame");
+  const selectToGame = !!game && selectGames.includes(game.id);
+  const toggleSelect = () => {
+    if (!game) return;
+    const list = eternalSettings().selectForGame.filter((id) => id !== game.id);
+    void setEternal({ selectForGame: selectToGame ? list : [...list, game.id] });
+  };
+  useEffect(() => { if (setAt > ((base as ProfileM3 | null)?.sets?.length ?? 0)) setSetAt(0); }, [base, setAt]);
+
   const openOptions = () => {
     const items: ListItem[] = [
       ...pads.map((item) => ({ value: `pad:${item.key}`, label: `${item.player ? `P${item.player} · ` : ""}${isWiiKey(item.key) ? t("LEGO Wii Remote") : t(padFor(item.kind).label)}`, group: t("Controller") })),
@@ -373,6 +434,15 @@ export function ControlPage({ active }: { active: boolean }) {
       run: () => { resetControl(); toast(t("{control} is back to how it came", { control: nameOf(def, control) }), "info"); } }] : []),
     ...(chips.length > 1 ? [{ id: "profile", label: t("Profile"), sub: t("A changes it"), icon: SHEET_ICONS.list, value: profile?.name ?? t("None"),
       run: () => { stepProfile(1); return "stay" as const; } }] : []),
+    // Core 3.0.0: layouts and files (M3Layouts), the gyro's calibration (M3GyroFeel), button sets (M3Sets), Select for the game (M3Jarvis).
+    ...(pad && !def.noTuning ? [{ id: "layouts", label: t("Layouts"), sub: t("Your Steam layouts, and profiles as files"), icon: SHEET_ICONS.list, chevron: true, run: () => setM3({ sheet: "layouts" }) }] : []),
+    ...(pad && capabilities(kind).gyro ? [{ id: "calibrate", label: t("Calibrate the gyro"), sub: t("Only needed if your aim drifts by itself"), icon: SHEET_ICONS.play, run: () => setM3({ sheet: "calibrate" }) }] : []),
+    ...(pad && !def.noTuning && ((base as ProfileM3 | null)?.sets?.length ?? 0) < MAX_SETS ? [{ id: "addset", label: t("Add a set of buttons"), sub: t("For menus, driving, or your own"), icon: SHEET_ICONS.list, chevron: true,
+      run: () => setList({ title: t("Add a set"), items: SET_KINDS.map((entry) => ({ value: entry.id, label: t(entry.name) })), pick: (value) => { setList(null); addSet(value as "menus" | "driving" | "own"); } }) }] : []),
+    ...(setAt > 0 ? [{ id: "editset", label: t("This set: {name}", { name: (base as ProfileM3 | null)?.sets?.[setAt - 1]?.name ?? "" }), sub: t("Name, picture, the button that switches to it"), icon: SHEET_ICONS.list, chevron: true,
+      run: () => setM3({ sheet: "set" }) }] : []),
+    ...(game ? [{ id: "select", label: t("Holding Select"), sub: selectToGame ? t("Goes to {game}. Jarvis is Home + Select here", { game: game.name }) : t("Calls Jarvis, in this game too"),
+      icon: SHEET_ICONS.list, value: selectToGame ? t("The game") : t("Jarvis"), run: () => { toggleSelect(); return "stay" as const; } }] : []),
   ];
   useInput((action) => {
     if (action === "home" || action === "y" || action === "lb" || action === "rb") return false;
@@ -400,9 +470,19 @@ export function ControlPage({ active }: { active: boolean }) {
       }
     }
     return "silent";
-  }, PRIORITY, active && !list && !picker && !tester && !sheet && !ask.shown);
+  }, PRIORITY, active && !list && !picker && !tester && !sheet && !ask.shown && !m3);
+  // Core 3.0.0 (M3Sets): L2 and R2 move between the button sets, as the board's "Set L2 … R2" row says.
+  useMeanings("screen", {
+    subTabs: (side) => {
+      const count = ((base as ProfileM3 | null)?.sets?.length ?? 0) + 1;
+      if (count < 2) return "edge";
+      const next = setAt + side;
+      if (next < 0 || next >= count) return "edge";
+      setSetAt(next);
+    },
+  }, PRIORITY + 1, active && !list && !picker && !tester && !sheet && !ask.shown && !m3);
   const hints: Hint[] = [["a", zone === "panel" ? "Change" : zone === "strip" && onMore ? (expanded ? "Fewer" : "More") : "Select"], ["x", "Options"], ["menu", "Menu"], ["b", "Back"]];
-  useHints(hints, PRIORITY, active && !list && !picker && !tester && !sheet && !ask.shown);
+  useHints(hints, PRIORITY, active && !list && !picker && !tester && !sheet && !ask.shown && !m3);
 
   // The strip is one line: it scrolls so the focused chip shows whole (2.5.0; it wrapped onto a second line under the band).
   useEffect(() => {
@@ -449,6 +529,7 @@ export function ControlPage({ active }: { active: boolean }) {
         {/* 2.1.0: the default profiles move you around Core's menus too (Settings › Controllers). */}
         {scope === "all" && menusToo && <><span className="core-ctl-divider" /><span className="core-ctl-q">{t("Also moves you around Core")}</span></>}
       </div>
+      <SetRow profile={base as ProfileM3 | null} at={setAt} />
       {pad ? <>
         <div className="core-ctl-readout"><span className="core-ctl-pill is-small"><i className="core-ctl-dot-live" />{t("Read from the pad")} · {summary}</span>
           {connection && <span className="core-ctl-pill is-small">{connection}</span>}</div>
@@ -480,8 +561,8 @@ export function ControlPage({ active }: { active: boolean }) {
             <div className="core-ctl-row"><span className="core-ctl-m">{t("Click point")}</span><span>{triggerTune.lt.click === "none" ? t("Off") : `${triggerTune.lt.clickPoint}%`}</span></div>
             <div className="core-ctl-trk is-amber"><i style={{ width: `${triggerTune.lt.click === "none" ? 0 : triggerTune.lt.clickPoint}%` }} /></div></div>
           : <div className="core-ctl-band-col"><div className="core-ctl-sec">{t("Triggers")}</div><div className="core-ctl-q">{kind === "arcade" ? t("Digital buttons: no pull to tune.") : t("Digital: no pull to tune.")}</div></div>}
-          {hasMotion && <div className="core-ctl-band-col is-later"><div className="core-ctl-sec">{t("Gyro and trackpads")}</div>
-            <div className="core-ctl-q">{t("This pad has them. Their settings will sit here once Core reads them itself; Steam Input handles them for now.")}</div></div>}
+          {/* 3.0.0: the gyro, a trackpad or a held button, read live (M3Gyro, M3Trackpads, M3Press). */}
+          <MotionBand control={control} pad={pad as LivePadM3 | undefined} profile={profile as ProfileM3 | null} name={nameOf(def, control)} />
         </div>
         <aside className={`core-ctl-panel${zone === "panel" ? " is-active" : ""}`}>
           <div className="core-ctl-row is-head"><h2>{nameOf(def, control)}</h2><span className="core-ctl-m">{t("Reset: X Options")}</span></div>
@@ -504,6 +585,22 @@ export function ControlPage({ active }: { active: boolean }) {
       <BindingPicker control={picker.control} name={picker.name} current={picker.current} recent={recent} priority={PRIORITY + 5}
         onPick={(value) => { picker.apply(value); setPicker(null); }} onClose={() => setPicker(null)} />
     </motion.div>}</AnimatePresence>
+    {/* Core 3.0.0: calibrating, Match your game, a radial menu, a button set, and Layouts. */}
+    <AnimatePresence>
+      {m3?.sheet === "calibrate" && pad && active && <CalibrateSheet key="calibrate" padKey={pad.key} priority={PRIORITY + 5} onClose={() => setM3(null)} />}
+      {m3?.sheet === "match" && profile && active && <MatchSheet key="match" turn={(profile as ProfileM3).gyro?.turn ?? 1840} priority={PRIORITY + 5}
+        onChange={(turn) => void edit((draft) => { const d = draft as ProfileM3; if (d.gyro) d.gyro = { ...d.gyro, turn }; })} onClose={() => setM3(null)} />}
+      {m3?.sheet === "radial" && profile && active && <RadialEditor key="radial" title={m3.pad === "trackpad_l" ? t("Left trackpad menu") : m3.pad === "trackpad_r" ? t("Right trackpad menu") : t("Touchpad menu")}
+        tune={{ ...((profile as ProfileM3).pads?.[m3.pad] ?? { mode: "radial", speed: 1, roll: "medium", ticks: "light", touch: "none", gyroTouch: false, stickTo: "ls", ways: 4, byTouch: false, picks: [], pickWith: "release", split: false }) }}
+        recent={recent} priority={PRIORITY + 5}
+        onSave={(picks) => void edit((draft) => { const d = draft as ProfileM3; const current = d.pads?.[m3.pad]; if (current) d.pads = { ...d.pads, [m3.pad]: { ...current, picks } }; })}
+        onClose={() => setM3(null)} />}
+      {m3?.sheet === "set" && setAt > 0 && (base as ProfileM3 | null)?.sets?.[setAt - 1] && active && <SetSheet key="set" set={(base as ProfileM3).sets![setAt - 1]} has={has}
+        nameOf={(id) => nameOf(def, id)} taken={((base as ProfileM3).sets ?? []).map((entry) => entry.switch)} priority={PRIORITY + 5}
+        onChange={(change) => changeSet((entry) => Object.assign(entry, change))} onRemove={removeSet} onClose={() => setM3(null)} />}
+      {m3?.sheet === "layouts" && active && <LayoutsPage key="layouts" kind={kind} padLabel={def.label} profile={base} game={game} priority={PRIORITY + 5}
+        onUsed={(used) => { setM3(null); setSetAt(0); setProfile(used); void load(); }} onClose={() => setM3(null)} />}
+    </AnimatePresence>
   </motion.section>;
 }
 

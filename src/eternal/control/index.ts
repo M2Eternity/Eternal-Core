@@ -9,11 +9,13 @@ import { setLearnedPads } from "../pads/identify";
 import { controlShowAll } from "./api";
 import { watchControlRoute } from "./open";
 import { watchMenuProfiles } from "./uiRemap";
+import { watchJarvisOverGame } from "./gyro/jarvisHud"; // Core 3.0.0: Jarvis over a game (board M3Jarvis)
 
 export function watchCoreControl() {
   watchControlRoute();
   if (!isTauri) return;
   watchMenuProfiles();
+  watchJarvisOverGame();
   let sent: boolean | null = null;
   let buzz: boolean | null = null;
   const sync = () => {

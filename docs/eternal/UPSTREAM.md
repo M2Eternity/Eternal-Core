@@ -1150,3 +1150,10 @@ Added in 3.0.0 (every controller, build/3.0-pads), each marked `Core 3.0.0`:
 - `src-tauri/src/pad_battery.rs`: `preferred_power` drops Windows.Gaming.Input's reading when it says exactly 10% while the
   Bluetooth battery level says more than 20% (`false_ten`, with a test in the existing block). An Xbox pad over Bluetooth
   read 10% for hours (FOR-ASTER.md 35).
+
+Added in 3.0.0 (gyro, trackpads and Jarvis over a game, build/3.0-gyro), each marked `Core 3.0.0`:
+
+- `src-tauri/src/guide.rs`: `motion_reader` (src-tauri/src/eternal/control/motion.rs `Reader::new(library)`) made beside SDL's
+  symbols and moved into the controller thread; `motion_reader.forget(handle)` where a pad is closed; the Core Control sample
+  gets `motion: motion_reader.read(pad.handle, control_engine)` (gyro sensor on only while the engine reads live); the Select
+  gate is skipped when `eternal::control::select_for_game()` says the game in front keeps a held Select (its page said so).

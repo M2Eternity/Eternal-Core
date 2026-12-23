@@ -236,6 +236,9 @@ export interface EternalSettings {
   /** Core 3.0.0 (emulation item 17): Settings › Emulation › Wii Remote in Wii games: a remote that's on through the DolphinBar
    *  plays as a real Wii Remote (with its Nunchuk). Off: a controller always plays as the Wii Remote. */
   wiiRealRemote?: boolean;
+  /** Core 3.0.0 (M3Jarvis): games whose held Select goes to the game (their Core Control page says so); Jarvis is Home + Select
+   *  there. Read by Rust (control/mod.rs) for the game in front. */
+  selectForGame?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -356,6 +359,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   hardcoreGames: [],
   consoleIntros: true,
   wiiRealRemote: true,
+  selectForGame: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

@@ -1212,7 +1212,11 @@ pub fn init() -> TauriPlugin<Wry> {
             store_deal_sources,
             ingame::ingame_context, ingame::ingame_action, ingame::ingame_log, ingame::ingame_dial, ingame::ingame_dial_state, ingame::ingame_clip_set,
             pad_pictures::pad_pictures_state, pad_pictures::pad_pictures_pick, pad_check::pad_check_save, pad_check::pad_check_list,
-            pad_check::pad_check_rumble, wiimote_ext::wiimote_check_buzz, wiimote_ext::wiimote_buzz_set])
+            pad_check::pad_check_rumble, wiimote_ext::wiimote_check_buzz, wiimote_ext::wiimote_buzz_set,
+            control::gyro::control_gyro_calibrate, control::gyro::control_gyro_state, control::gyro::control_flick_test,
+            control::hud::control_hud_state, control::hud::control_hud_jarvis,
+            control::layouts::control_steam_layouts, control::layouts::control_steam_layout_use, control::layouts::control_profile_places,
+            control::layouts::control_profile_export, control::layouts::control_profile_files, control::layouts::control_profile_import])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

@@ -71,7 +71,8 @@ type Talk = {
   /** The one-time card: 0 Download, 1 Not now. */
   focus?: 0 | 1;
 };
-const useTalk = create<Talk>(() => ({ phase: "idle", words: "", answer: "", source: "y", started: false }));
+// Core 3.0.0: exported for Jarvis over a game (control/gyro/jarvisHud.ts), which mirrors it in a small window over the game.
+export const useTalk = create<Talk>(() => ({ phase: "idle", words: "", answer: "", source: "y", started: false }));
 
 /** The ears part's new fields on useVoice (search/voice.ts); a build without them reads them as missing. */
 type VoiceExtras = { phase?: VoicePhase; level?: number; mic?: string | null; engine?: "core" | "windows" | null; reason?: VoiceReason; detail?: string | null };

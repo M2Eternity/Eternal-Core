@@ -109,9 +109,11 @@ pub struct Rumble {
     pub strength: f32,
     pub low: bool,
     pub high: bool,
+    /// Core 3.0.0 (M3Press): how it feels: sent (as the game asks), crisp (short, sharp taps) or soft (gentler, for late nights).
+    pub feel: String,
 }
 
-impl Default for Rumble { fn default() -> Self { Self { strength: 100.0, low: true, high: true } } }
+impl Default for Rumble { fn default() -> Self { Self { strength: 100.0, low: true, high: true, feel: "sent".into() } } }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -153,13 +155,22 @@ pub struct Profile {
     pub socd: String,
     pub rumble: Rumble,
     pub dualsense: DualSenseTriggers,
+    /// Core 3.0.0 (M3Gyro): aim by tilting.
+    pub gyro: super::gyro::GyroTune,
+    /// Core 3.0.0 (M3Trackpads): trackpad_l, trackpad_r (Steam Controller, or the DualSense's halves) and touchpad (DualSense).
+    pub pads: BTreeMap<String, super::trackpad::PadTune>,
+    /// Core 3.0.0 (M3Press): long, double and other presses, by button.
+    pub presses: BTreeMap<String, super::press::Presses>,
+    /// Core 3.0.0 (M3Sets): the sets after Gameplay (Menus, Driving, your own).
+    pub sets: Vec<super::sets::ButtonSet>,
 }
 
 impl Default for Profile {
     fn default() -> Self {
         Self { version: 1, id: String::new(), name: String::new(), kind: "generic".into(), game: None, game_name: None,
             bindings: BTreeMap::new(), turbo: BTreeMap::new(), shift: Shift::default(), sticks: BTreeMap::new(),
-            triggers: BTreeMap::new(), socd: String::new(), rumble: Rumble::default(), dualsense: DualSenseTriggers::default() }
+            triggers: BTreeMap::new(), socd: String::new(), rumble: Rumble::default(), dualsense: DualSenseTriggers::default(),
+            gyro: super::gyro::GyroTune::default(), pads: BTreeMap::new(), presses: BTreeMap::new(), sets: Vec::new() }
     }
 }
 
@@ -248,6 +259,38 @@ impl Profile {
         self.rumble.strength = finite(self.rumble.strength, 100.0).clamp(0.0, 150.0);
         for side in [&mut self.dualsense.lt, &mut self.dualsense.rt] {
             if !matches!(side.as_str(), "off" | "light" | "firm" | "click") { *side = "off".into(); }
+        }
+        // Core 3.0.0: gyro, trackpads, presses and button sets.
+        if !matches!(self.rumble.feel.as_str(), "sent" | "crisp" | "soft") { self.rumble.feel = "sent".into(); }
+        self.gyro.sanitize();
+        self.pads.retain(|pad, _| super::trackpad::PADS.contains(&pad.as_str()));
+        for tune in self.pads.values_mut() { tune.sanitize(valid_binding); }
+        let button = |control: &str| BUTTONS.iter().any(|(name, _)| *name == control) && !CORE_OWNED.contains(&control);
+        self.presses.retain(|control, _| button(control));
+        for presses in self.presses.values_mut() { presses.sanitize(valid_binding, button); }
+        self.sets.truncate(super::sets::MAX_SETS);
+        for set in &mut self.sets {
+            set.name = set.name.chars().filter(|ch| !ch.is_control()).take(24).collect();
+            if set.name.trim().is_empty() { set.name = "My set".into(); }
+            set.icon = set.icon.chars().filter(|ch| ch.is_ascii_alphanumeric() || *ch == '-').take(16).collect();
+            if !super::sets::valid_switch(&set.switch) { set.switch.clear(); }
+            set.bindings.retain(|control, binding| known(control) && !CORE_OWNED.contains(&control.as_str()) && valid_binding(binding));
+            // The set's stick and trigger tuning, clamped by the same rules as Gameplay's.
+            let mut tuning = Profile { sticks: std::mem::take(&mut set.sticks), triggers: std::mem::take(&mut set.triggers), ..Profile::default() };
+            tuning.sanitize();
+            set.sticks = tuning.sticks;
+            set.triggers = tuning.triggers;
+            if let Some(gyro) = set.gyro.as_mut() { gyro.sanitize(); }
+            set.pads.retain(|pad, _| super::trackpad::PADS.contains(&pad.as_str()));
+            for tune in set.pads.values_mut() { tune.sanitize(valid_binding); }
+            set.presses.retain(|control, _| button(control));
+            for presses in set.presses.values_mut() { presses.sanitize(valid_binding, button); }
+        }
+        // A switch button belongs to one set alone.
+        let mut seen: Vec<String> = Vec::new();
+        for set in &mut self.sets {
+            if set.switch.is_empty() { continue; }
+            if seen.contains(&set.switch) { set.switch.clear(); } else { seen.push(set.switch.clone()); }
         }
     }
 }

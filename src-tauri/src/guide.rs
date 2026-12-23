@@ -880,6 +880,8 @@ mod native {
             joystick_events(false);
             #[cfg(feature = "qa-virtual-pad")]
             let test_resources = (library as usize, app.state::<crate::store::AppState>().dir().to_path_buf());
+            // Core 3.0.0: Core Control's reader of the gyro and the trackpads (eternal/control/motion.rs), on SDL's own library.
+            let mut motion_reader = crate::eternal::control::motion::Reader::new(library);
             std::thread::spawn(move || {
             #[cfg(feature = "qa-virtual-pad")]
             let mut test_pad = crate::qa_virtual_pad::VirtualPad::attach(test_resources.0 as _, &test_resources.1);
@@ -955,7 +957,7 @@ mod native {
                         let stand_ins = crate::eternal::pads::second_paths_to_skip(&listed.iter().map(|(id, v, p, n, d)| (*id, *v, *p, n.as_str(), *d)).collect::<Vec<_>>());
                         let previous_count = pads.len();
                         pads.retain(|id, pad| {
-                            if ids.contains(id) && !stand_ins.contains(id) { true } else { crate::log::info(&pad.gone_line); close(pad.handle); false }
+                            if ids.contains(id) && !stand_ins.contains(id) { true } else { crate::log::info(&pad.gone_line); motion_reader.forget(pad.handle); close(pad.handle); false }
                         });
                         topology_changed = previous_count != pads.len();
                         for id in ids {
@@ -1235,7 +1237,8 @@ mod native {
                 }
                 // Select over a game: held alone 0.6 s, Jarvis listens until it's let go (in Core the page reads Select itself).
                 let select_down = home_frame.buttons & crate::eternal::home_keys::bits::VIEW != 0;
-                let (talk, game_sees_select) = if over_game && !home_held && !was_held {
+                // Core 3.0.0 (M3Jarvis): a game whose page keeps a held Select for itself gets it (Jarvis is Home + Select there).
+                let (talk, game_sees_select) = if over_game && !home_held && !was_held && !crate::eternal::control::select_for_game() {
                     select_gate.step(now, select_down, home_frame.buttons & !crate::eternal::home_keys::bits::VIEW != 0)
                 } else { (if select_gate.talking() { select_gate.step(now, false, false).0 } else { None }, select_down) };
                 if let Some(talk) = talk {
@@ -1272,8 +1275,10 @@ mod native {
                             if home_held || home_kept & crate::eternal::home_keys::bits::VIEW != 0 || !game_sees_select { buttons &= !(1u64 << select_bit); }
                             if game_sees_select && !select_down && select_ids.contains(&id) { buttons |= 1u64 << select_bit; } // a tap, given back
                         }
+                        // Core 3.0.0: the gyro (its sensor on only while the engine reads live) and the trackpads.
+                        let motion = motion_reader.read(pad.handle, control_engine);
                         crate::eternal::control::PadSample { id, guid: pad.guid, vendor, product, name: pad.sdl_name.clone().unwrap_or_default(),
-                            buttons, axes }
+                            buttons, axes, motion }
                     }).collect();
                     if !control_engine { crate::eternal::control::roster(now, &samples); }
                     else { for out in crate::eternal::control::tick(now, foreground_renderer, panel_open, &samples) {
