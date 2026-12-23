@@ -135,6 +135,7 @@ pub mod pad_check; // Core 3.0.0: Check a controller's saved results (into the t
 pub mod wiimote_ext; // Core 3.0.0: the Nunchuk in Core's menus, "is a Nunchuk in" for the emulation side, the remote's buzz
 pub mod display_probe; // Core 3.1.0 (A5): [core:display] lines at launch, hand-over and 5 s later (read only)
 pub mod quiet_close; // Core 3.1.0 (QR1, H2): a suspended game's windows stay under Core while it closes; [core:over] probe
+pub mod steam_desktop; // Core 3.1.0 (A6): Steam's Desktop layout kept quiet while Gaming Mode is on
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1214,6 +1215,7 @@ pub fn init() -> TauriPlugin<Wry> {
             voice::voice_cancel, voice::voice_model_state, voice::voice_model_download, voice::voice_model_cancel, voice::voice_check, voice::voice_duck,
             mic::core_mic_devices, mic::core_mic_use,
             home_keys::home_keys_status, home_keys::home_keys_restart_steam,
+            steam_desktop::steam_desktop_status, steam_desktop::steam_desktop_restart_steam,
             forge::forge_legacy_assign,
             store_deal_sources,
             ingame::ingame_context, ingame::ingame_action, ingame::ingame_log, ingame::ingame_dial, ingame::ingame_dial_state, ingame::ingame_clip_set,

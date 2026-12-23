@@ -1157,3 +1157,16 @@ Added in 3.0.0 (gyro, trackpads and Jarvis over a game, build/3.0-gyro), each ma
   symbols and moved into the controller thread; `motion_reader.forget(handle)` where a pad is closed; the Core Control sample
   gets `motion: motion_reader.read(pad.handle, control_engine)` (gyro sensor on only while the engine reads live); the Select
   gate is skipped when `eternal::control::select_for_game()` says the game in front keeps a held Select (its page said so).
+
+Added in 3.1.0 (controls, build/3.1-controls), each marked `Core 3.1.0`:
+
+- `src/components/QuickMenu.tsx`: `BatteryChips` (src/eternal/pads/BatteryChips.tsx, `where="cc"`) in place of Aster's
+  `ControllerBatteries` in the Control Center's header; in Aster mode it renders Aster's `ControllerBatteries` itself.
+- `src/App.tsx`: one `if (coreMarksOn()) continue;` in the controller battery notice loop, so Aster's 20% notice shows only in
+  Aster mode (Core's own notices at 15% and 5% come from src/eternal/pads/batteryWatch.ts).
+- `src-tauri/src/guide.rs`: `home_pad` (the kind of the pad whose Home is held, from `eternal::pads::identify`) passed to
+  `eternal::shortcuts::home_chord` and sent with the Home strip's event; over a game, the `shortcutList` action shows the
+  Control Center's window (`show(&handle, false, false)` on the main thread) so the list opens there.
+- `src-tauri/src/launcher.rs`: `display_probe::launching(&game.id)` before `game_for_launch` (read only), and in
+  `close_session` the poll goes through `eternal::quiet_close::poll` (30 ms while a suspended game closes quietly).
+- `src-tauri/src/launch_curtain.rs`: in `watch`, after `setup_screen.release()`, `display_probe::handed_over(...)` (read only).

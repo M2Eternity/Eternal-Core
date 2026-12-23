@@ -752,3 +752,25 @@ Boards M3Gyro, M3GyroFeel, M3Pads, M3Trackpads, M3Radial, M3Sets, M3Press, M3Lay
   `Layouts.tsx`, `SetRow.tsx`), hooked into ControlPage.tsx: the strip's Gyro and trackpad stops after the sticks (`m3:` ids),
   press rows after a button's, rumble feel, the set row with L2/R2 (`subTabs`), Options rows (Layouts, Calibrate the gyro, Add a
   set, This set, Holding Select). Logs: `[core:gyro]`, `[core:trackpad]`, `[core:control]`, `[core:jarvis]`.
+
+## Controls in 3.1.0 (build/3.1-controls)
+
+- **Battery chips (A3)**: `src/eternal/pads/battery.ts` (pure: chip words, 15% and 5% notices once each per charge, re-armed
+  above 25%), `batteryWatch.ts` (pad kinds from `aster-pad-state`, the notices, `[core:pads] battery:` lines),
+  `BatteryChips.tsx` + `battery-chips.css` (outline per kind, P number, percent bar, bolt when charging, plug and Wired for a
+  wired pad, amber under 20%). Shown in the Control Center (QuickMenu.tsx) and the Activities drop (ClockHeader.tsx).
+- **Every shortcut (A4)**: Home + L3 opens one sheet (`controls/ShortcutList.tsx`, the shared OptionsSheet, in the Control
+  Center's window over a game). Pads without stick clicks (`NO_STICK_CLICK` in map.ts and shortcuts.rs,
+  `NO_STICK_CLICK_KINDS` in padButtons.ts: n64, gamecube, wiimote; a test keeps them equal) hold Home + Start
+  (`home+menu@hold`). Rows come from `controls/shortcutList.ts` in the pad's own button names (`controls/padButtons.ts`),
+  dimmed with why where that pad can't. The Home strip's last part says "L3: every shortcut" (or "Hold Start").
+- **Display probe (A5)**: `src-tauri/src/eternal/display_probe.rs`, `[core:display]` at launch, hand-over and 5 s later
+  (resolution, refresh, bit depth, HDR, Windows' VRR switch, the monitor's name). Reads only.
+- **Quiet close (QR1, H2)**: `src-tauri/src/eternal/quiet_close.rs`. While a suspended game closes quietly (resume.rs
+  `before_close`), the game's own windows are pushed under Core every 30 ms (never Core's own z-order or focus), and for the
+  first 2 s every window over Core is logged with `[core:over]`.
+- **Steam's Desktop layout (A6)**: `src-tauri/src/eternal/steam_desktop.rs` (run from home_keys.rs's 20 s check and its
+  uninstall restore), front end `controls/steamDesktop.ts` + `steamDesktopWords.ts`, row "Steam Controller outside games" in
+  Settings › Controllers › Shortcuts. Only his own saved Desktop layout files are changed, only while Steam is closed, his
+  copy kept as `<file>.core-backup`; Steam's templates are never written. Owed list:
+  `%LOCALAPPDATA%\Core\Shortcuts\steam-desktop.json`. Log prefix `[core:steam-desktop]`.
