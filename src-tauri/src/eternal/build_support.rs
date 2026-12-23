@@ -103,6 +103,10 @@ tauri_build::try_build(
                 "control_steam_layouts", "control_steam_layout_use", "control_profile_places", "control_profile_export", "control_profile_files", "control_profile_import",
                 "steam_size_before",
                 "ytm_playlists", "ytm_add_to_playlist", "ytm_credits", "music_lyrics_timed",
+                "saves_status", "saves_turn_on", "saves_before_play", "saves_after_play", "saves_before_resume", "saves_choose",
+                "romm_pair_state", "romm_pair", "romm_forget_password", "romm_unpair",
+                "emu_versions", "emu_go_back", "emu_allow_update",
+                "ps2_card_state", "ps2_card_switch", "ps2_card_back",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

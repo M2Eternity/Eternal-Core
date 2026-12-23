@@ -49,6 +49,7 @@ import { openDownloadsCheck } from "../downloads/check"; // Core 2.4.0
 import { quiet, reportProblem } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 import { refreshSteamDesktop, restartSteamForDesktop, useSteamDesktop } from "../controls/steamDesktop"; // Core 3.1.0 (A6)
 import { steamDesktopRow } from "../controls/steamDesktopWords.ts";
+import { useSaves } from "../saves/api"; // Core 3.1.0: Settings › Emulation's save, pairing and version rows
 
 
 // ——— What Core knows about a controller ———
@@ -154,6 +155,7 @@ export function useCoreDevices(active: boolean, category: string): { context?: R
   useControl((s) => s.state);
   usePictureStore((s) => s.pictures); // Core 3.0.0: Controller pictures row
   usePictureStore((s) => s.problem);
+  useSaves((s) => s.status); useSaves((s) => s.pair); useSaves((s) => s.versions); useSaves((s) => s.ps2); useSaves((s) => s.busy); // Core 3.1.0 (saves/rows.tsx)
   return { context: controllers ? <YourControllers /> : undefined };
 }
 

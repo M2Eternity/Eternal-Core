@@ -810,3 +810,30 @@ Board Tour30Music; the 3.0.0 tour's U1 to U4, F3 and A8 (music part).
   and bar measure. Logs `[core:pip] subtitles carried N of M …` and `[core:pip] window reads N tracks (n subtitles)`.
 - **Main thread (A8)**: `ytm_player::audio_process` (asked 30 times a second by the visualiser's command, which runs on
   the main thread) no longer waits for the player's state lock (`try_lock`, the last answer while busy).
+## Saves that follow you, RomM pairing, emulator versions, the PS2 folder card (3.1.0, build/3.1-saves)
+
+Emulation items 1, 11, 15 and 18 of the Mark III plan. His rules: Core writes only saves to RomM (never ROMs, never deletes
+on the server), only a game's own save files move (never save states), an older save never replaces a newer one without
+asking, a conflict keeps the other copy, sync is off until Settings › Emulation › Saves follow you is on, and turning it on
+makes a `before-sync` restore point first (backup.rs, never pruned).
+
+- Rust, `src-tauri/src/eternal/saves/`: `rules.rs` is every decision, pure and tested with a fake RomM (`decide`, `plan`,
+  `step`, `apply`); `server.rs` speaks RomM 5.5's device sync (register, negotiate, upload with `overwrite=false`, download,
+  complete); `places.rs` says where each emulator keeps a game's save (RetroArch `.srm`, DuckStation's own card, mGBA and
+  melonDS beside the ROM, Dolphin's GCI files) and why the others are left out; `memory.rs` keeps the last synced hash per game
+  in `%LOCALAPPDATA%\Core\Saves\sync.json` (written the settings-safe way); `md5.rs` is RomM's content hash; `mod.rs` runs
+  one sync at a time off the main thread and logs `[core:saves] <title> (<direction>): <why>`. A copy kept in a conflict goes
+  to `%LOCALAPPDATA%\Core\Saves\kept\<title>\`. `saves_target.rs` (under emulators.rs) finds the game's ROM and emulator.
+- When: before play (store.ts, beside Forge's line), after the game stops (Aster's `game-stopped`, `watchSaves`), at
+  suspend (resume.rs `freeze`, push only) and before resume (resume/api.ts asks when RomM's save is newer).
+- The page: `src/eternal/saves/` (`saveWords.ts` pure and node-tested, `api.ts`, `SavesSheet.tsx` on the shared Options
+  sheet, `rows.tsx` for Settings › Emulation). A question while playing opens the sheet; after play it is a notice whose
+  Choose opens the same sheet. No new page.
+- Pairing (item 15): `romm_pair.rs` swaps RomM's 8-digit code for a client token (`romm-token`, held in Credential Manager,
+  vault.rs HELD); `romm.rs authorization()` prefers it over Basic. After pairing works Core offers, once, to forget the
+  password. `rommSignedIn` (coreApi.ts) is the one front-end test for "RomM can sign in".
+- Emulator versions (item 11): `emu_keep.rs` keeps the version an update replaced in `.core-kept\<id>` (the one before goes
+  to the Recycle Bin), puts it back on one press, holds updates after that, and makes an update wait (and says why) when
+  saves are shared with the handheld and the jump is big or unknown. Logs `[core:emu-update]`.
+- PS2 folder card (item 18): `ps2_card.rs` copies each enabled PCSX2 card into `<name> folder.ps2` in PCSX2's folder card
+  format, leaves the card file untouched, and switches PCSX2.ini; going back restores the old names. Logs `[core:ps2-card]`.

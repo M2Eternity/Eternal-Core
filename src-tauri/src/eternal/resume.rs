@@ -659,6 +659,7 @@ fn freeze(app: &AppHandle, id: &str, in_ram: bool, front: bool, checked: bool) -
     if front { core_to_front(app); }
     emit_phase(app, id, &title, "suspended", None, in_ram);
     emit_state(app);
+    super::saves::after_suspend(app, id); // Core 3.1.0 (emulation item 1): the game's own save goes to RomM, in the background
     Ok(shown)
 }
 
