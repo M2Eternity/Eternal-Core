@@ -2634,6 +2634,8 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
         let started = crate::eternal::forge::rom_for_launch(&game.id, &rom); // Core: Forge's patched copy or Riivolution launch file
         (validated, profile.launch_arguments(Path::new(&started)))
     };
+    // Core 3.1.0 (emulation item 4): a file the emulator can't start says why here (src/eternal/rom_check.rs).
+    if !vita { crate::eternal::rom_check::before_launch(&game.id, &profile.preset, platform.as_deref(), &path)?; }
     let extra = if vita { Vec::new() } else {
         crate::launch_arguments::configured(app, game)?.into_iter().map(|arg|
             arg.into_string().map_err(|_| "Invalid launch options")).collect::<Result<Vec<_>, _>>()?
@@ -2722,6 +2724,8 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
             if let Some(layout) = audio {
                 emulator_audio::dolphin_args(&mut args, layout);
             }
+            // Core 3.1.0 (item 10): from a disc list, Dolphin changes discs itself when the game asks (this launch only).
+            crate::eternal::emu_launch::add_dolphin_options(&mut args, &crate::eternal::disc_change::dolphin_options(&path));
             // Core 3.0.0 (item 17, the Nunchuk): the real Wii Remote, for this launch only, when it should play.
             let wii_real = if platform.as_deref() == Some("wii") && !native.has("Wiimote1", "Source") {
                 let disc = crate::rom_signatures::verified_dolphin_disc(&path).map(|(id, _)| id);
@@ -2955,12 +2959,16 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
     crate::log::emulation("INFO", "launch", &game.id, format_args!(
         "command executable={executable:?} rom={rom:?} args={:?}", crate::log::emulator_arguments(&args, &rom)));
     let cwd = Path::new(&executable).parent().and_then(Path::to_str).map(str::to_owned);
+    let executable_for_times = executable.clone();
     let mut updated = game.clone();
     updated.launch = crate::model::Launch::Exe { path: executable, args, cwd };
     // A cold library cache does not reconstruct the selected ROM for the launcher.
     updated.emulated_title_path = Some(rom);
     updated.emulation_platform = platform;
     updated.installed = true;
+    // Core 3.1.0 (items 10 and 14): the start disc for Change disc, and the start time for the tour report.
+    crate::eternal::disc_change::reset(&game.id, &path);
+    crate::eternal::start_times::begin(&game.name, &profile.preset, updated.emulation_platform.as_deref(), Path::new(&executable_for_times));
     updated.size_bytes = fs::metadata(path).ok().map(|meta| meta.len());
     Ok(Some(EmulatorLaunch { game: updated, video_cleanup, _video_launch: video_launch, _native_launch: native_launch,
         #[cfg(windows)]

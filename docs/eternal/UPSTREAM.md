@@ -1221,3 +1221,15 @@ Added in 3.1.0 (the pages slice of the 3.0.0 tour, build/3.1-pages), each marked
   shows one read-only row saying why (R2, FOR-ASTER.md 42).
 - `src/views/StreamingTab.tsx`: `size="8rem"` on the Ways to watch searching orb in Core's look (V2).
 
+Added in 3.1.0 (emulation items 3, 4, 10 and 14, build/3.1-library), each marked `Core 3.1.0`:
+
+- `src-tauri/src/emulators.rs`, `game_for_launch` (three small calls, each its own line, so the other 3.1.0 slices merge
+  beside them): `crate::eternal::rom_check::before_launch(..)?` after the ROM is validated (a file the emulator can't start
+  stops with its reason); `add_dolphin_options(.., &disc_change::dolphin_options(&path))` after Dolphin's audio arguments
+  (Dolphin swaps discs by itself when started from a disc list, this launch only); `disc_change::reset` and
+  `start_times::begin` just before `Ok(Some(EmulatorLaunch {…}))` (the start disc, and the watcher for the start times).
+- `src-tauri/src/eternal/romm_target.rs` (Core's, declared inside emulators.rs): `set_up_for`, `profile_for`, `lack`,
+  `game_setup` and `disc_paths` read Aster's private profile helpers (`has_retroarch_core`, `configured_retroarch_core`,
+  `game_profile`, `numbered_discs`, `disc_formats`).
+- `src/views/Details.tsx`: `usePlayCheck(game)` beside `useRommInstall`, and `withPlayCheck(…, corePlayCheck)` around
+  `actionsFor(…)` (the Play button says why a file can't start, or that a BIOS is missing).
