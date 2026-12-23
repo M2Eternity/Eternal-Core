@@ -113,3 +113,10 @@ test("Home + right stick knows the emulators Core didn't start (the front window
   const list = source.match(/\/\^\(([a-z0-9|]+)\)\/i\.test\(frontExe/)?.[1].split("|") ?? [];
   for (const name of ["retroarch", "dolphin", "mame", "bsnes", "redream", "citra", "lime3ds", "mednafen"]) assert.ok(list.includes(name), name);
 });
+
+test("Q1 (join): going Home or to another page over a video counts as a Core screen up, so the video doesn't grow back", async () => {
+  const over = read("src/eternal/controls/overVideo.ts");
+  assert.match(over, /export function coreScreensUp\([^)]*away\?: boolean; page\?: boolean/);
+  assert.match(over, /movedAway\(leftAt, here\)/);
+  assert.match(read("src/eternal/controls/shellButtons.ts"), /openOverVideo\(line, \{ page: held \}\)/);
+});

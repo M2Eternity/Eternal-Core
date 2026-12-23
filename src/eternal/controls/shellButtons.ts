@@ -118,7 +118,8 @@ async function act(action: "l3" | "r3", held: boolean, from: From) {
   if (!shell) return;
   const line = words(action, held);
   // Core 3.0.0 (Q1): over a playing full-screen video, the video moves into the Player widget first (overVideo.ts).
-  if (shell.fullScreenVideo()) openOverVideo(line);
+  // A held L3 or R3 opens a Core page (Home, all activities): that page counts as a screen up over the video (join fix).
+  if (shell.fullScreenVideo()) openOverVideo(line, { page: held });
   // L3 with Orbit open closes it, wherever Orbit was opened from.
   if (action === "l3" && !held && shell.orbitOpen()) { shell.l3.tap(); log("L3 → Orbit closed"); return; }
   const overDrop = action === "r3" && !held && from.step === "cc"; // the drop opens over the Control Center
