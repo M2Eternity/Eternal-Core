@@ -130,7 +130,7 @@ pub fn read_installed(path: &Path) -> Result<Option<Value>, String> {
     Ok(installed)
 }
 
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct LibraryGame { pub id: String, pub name: String, pub dir: Option<String>, pub appid: Option<u32> }
 
