@@ -80,6 +80,7 @@ tauri_build::try_build(
                 "resume_picture",
                 "ha_hub", "ha_home_call", "ha_home_confirm",
                 "ytm_watch_stream",
+                "buy_on_xbox", "store_owned_now", "store_window_close", "store_rotation_list",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

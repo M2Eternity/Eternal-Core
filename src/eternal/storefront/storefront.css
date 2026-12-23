@@ -252,6 +252,8 @@
 .core-buy-group > span + span { font-size: .875rem; font-weight: 600; color: var(--ui-ink-3); }
 .core-buy-group.is-quiet > span:first-child { color: var(--ui-ink-3); }
 .core-buy-also { padding: 0 .25rem; font-size: 1rem; font-weight: 600; color: var(--ui-ink-2); }
+/* Core 2.5.0: the prices' sources, small, at the sheet's foot (moved off the store page). */
+.core-buy-sources { padding: .25rem .25rem 0; font-size: .8125rem; color: var(--ui-ink-3); }
 
 /* ---- Exclusives (Core 2.1.0, T20Store): games Steam doesn't sell ---- */
 .core-excl-intro { margin: 0 0 .25rem; font-size: 1.125rem; font-weight: 600; color: var(--ui-ink-2); }
