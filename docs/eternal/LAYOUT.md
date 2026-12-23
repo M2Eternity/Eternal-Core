@@ -752,3 +752,39 @@ Boards M3Gyro, M3GyroFeel, M3Pads, M3Trackpads, M3Radial, M3Sets, M3Press, M3Lay
   `Layouts.tsx`, `SetRow.tsx`), hooked into ControlPage.tsx: the strip's Gyro and trackpad stops after the sticks (`m3:` ids),
   press rows after a button's, rumble feel, the set row with L2/R2 (`subTabs`), Options rows (Layouts, Calibrate the gyro, Add a
   set, This set, Holding Select). Logs: `[core:gyro]`, `[core:trackpad]`, `[core:control]`, `[core:jarvis]`.
+## Music in 3.1.0: the song's options, lyrics that follow, radio after a list, PiP's tracks (build/3.1-music)
+
+Board Tour30Music; the 3.0.0 tour's U1 to U4, F3 and A8 (music part).
+- **Art (U1)**: ytm_player.js `coverOf` (the queue entry's picture, then the pair's other version `twinEntryOf`, then
+  navigator.mediaSession's artwork `mediaArtOf`, then the video thumbnail; never a thumbnail for an upload); the read's
+  `artFrom` says which. ytm_player.rs `keep_known` keeps the picture (and album and artist ids) Core had for the same
+  song when a read brings less; `art_line` logs `[core:music] art: page|kept|mediaSession|thumbnail|core|none (<id>)`
+  once per song.
+- **Options (U2)**: `songRows.ts` (pure, tested) plans a song's 13 rows in three groups (This song: Like, Dislike, Save,
+  Add to playlist; Go to: Start radio, album, artist, Credits, Lyrics; More: Share to phone, Sleep timer, Visualiser,
+  Pin) with values and the reason a row is dimmed; `songSheet.tsx` gives them icons and actions (and `collectionSections`
+  for an album, artist or playlist); CoreMusic.tsx builds the sheet for the full player, the bar, an Up next song and any
+  list's song, and the second sheets (Add to playlist: `ytm_playlists`, `ytm_add_to_playlist`, an add only; Credits:
+  `ytm_credits`, the watch page's MPTC tab; Share to phone: a QR of the song's music.youtube.com address). Queue entries
+  carry `albumId`/`artistId` (ytm_player.js `entryOf`). `screenOptions.ts` keeps a screen's rows while a sheet is open.
+  `sleepTimer.ts`: Off, End of song, 15, 30, 60 min (`[core:music] sleep timer: …`). Log per opening:
+  `[core:music] options: <screen> <kind> <n> rows`.
+- **Lyrics (U3)**: `src-tauri/src/eternal/lyrics.rs` `music_lyrics_timed` asks LRCLIB (lrclib.net /api/get, then
+  /api/search; User-Agent "Core (Eternal game shell)"; only title, artist, album and length leave the PC), parses LRC
+  (`parse_lrc`), keeps each answer in `core-lyrics\<v-id|h-hash>.json` (temp file + rename; "none" asked again after a
+  week); logs `[core:music] lyrics: timed|plain|instrumental|none (LRCLIB, …)`. `lyricsSource.ts` `useSongLyrics`: LRCLIB
+  timed, else YouTube Music's plain lyrics (unchanged path), else LRCLIB plain. `TimedLyrics.tsx` + `lyricsTiming.ts`
+  (pure, tested): the lit line at 40% height, past lines dim, each word lit in turn over the line's length (an estimate);
+  only transform and opacity move; still with Reduce Motion or animations off. The full player's side menu uses it, and
+  the Lyrics view (`lyricsView.ts`, the sheet's Lyrics row) draws the song on the left and the lines on the right.
+- **Radio (U4)**: ytm_player.js `radioCheck` (after `arrange` and on each song change): when Core's list has nothing left
+  (`S.tail`) and one song or none follows, `/next` with `RDAMVM<id>` for the last song in Up next, its songs added through
+  `get_queue` like Core's own; never with repeat on, while stopped or during the self-check; once per seed. The entries
+  carry `radio: true` and the full player marks "Radio continues". Logged `[core:music] up next: radio added after <id>
+  (n songs)` from the page's message or a read (`radio_heard`).
+- **PiP tracks (F3)**: `src/eternal/media/mpvRead.ts` reads `track-list`, `chapter-list` and the crop filter's results
+  one property at a time (`…/count`, then `…/N/type|id|lang|title|selected|external|external-filename`; the plugin refuses
+  "node" reads), used by pipPlayer.ts's hand-over and PipWindow.tsx's language pick, Subtitles/Audio buttons, credits jump
+  and bar measure. Logs `[core:pip] subtitles carried N of M …` and `[core:pip] window reads N tracks (n subtitles)`.
+- **Main thread (A8)**: `ytm_player::audio_process` (asked 30 times a second by the visualiser's command, which runs on
+  the main thread) no longer waits for the player's state lock (`try_lock`, the last answer while busy).
