@@ -35,6 +35,7 @@ import { firstSubtitleIn, matchTrack, nextAudio, nextSubtitle, subScaleFor, trac
 import { agreed, cropFromDetect, cropFromVideo, mpvCrop, NO_CROP, sameCrop, shapeOf, type Crop } from "./pipShape";
 import { creditsStart, nextCardFill, nextCardLine } from "../streams/nextUpRules"; // 2.4.0; 2.5.0 the Next card's words
 import "./media.css";
+import { fillStyle } from "../look/motion";
 
 type Mpv = typeof import("tauri-plugin-libmpv-api");
 
@@ -442,12 +443,12 @@ export function PipWindow() {
       <div className="core-pip-big-shade" aria-hidden="true" />
       <div className="core-pip-big-seek">
         <span>{clock(status.position)}</span>
-        <div className="core-pip-big-bar"><b style={{ width: `${share * 100}%` }} /><i style={{ left: `${share * 100}%` }} /></div>
+        <div className="core-pip-big-bar" style={fillStyle(share)}><b /><i /></div>
         <span className="is-muted">{clock(status.duration)}</span>
       </div>
       {volumeShown && <div className="core-pip-big-level" role="status">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /></svg>
-        <span className="core-pip-big-volume"><b style={{ width: `${status.volume}%` }} /></span>
+        <span className="core-pip-big-volume"><b style={fillStyle(status.volume / 100)} /></span>
       </div>}
       <div className="core-pip-big-row">
         <span className="core-pip-big-title">{source.title}</span>

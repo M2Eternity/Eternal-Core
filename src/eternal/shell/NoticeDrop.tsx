@@ -28,6 +28,8 @@ import { useActivitiesPage } from "../activities/open";
 import { NoticeRow } from "../activities/model";
 import { dropBox, dropLine, type ClockRect } from "./dropRules";
 import { coreMoment } from "./moon";
+import { fillStyle } from "../look/motion";
+import { CURVE, SEC } from "../look/motion";
 
 /** Activities' drop-down says when it's open, so a notice joins its list instead of dropping over it. */
 export const useDropState = create<{ activitiesOpen: boolean }>(() => ({ activitiesOpen: false }));
@@ -111,7 +113,7 @@ export function CoreNoticeCard({ notice }: { notice: Notice }) {
 export function VolumeMeter({ level }: { level: number }) {
   return <>
     <AsterIcon name={level === 0 ? "systemMuted" : "systemVolume"} />
-    <span className="core-volume-track"><b style={{ width: `${level}%` }} /></span>
+    <span className="core-volume-track"><b style={fillStyle(level / 100)} /></span>
     <span className="core-volume-level">{level}</span>
   </>;
 }
@@ -176,7 +178,7 @@ export function NoticeDrop() {
   <div className="core-volume-window" ref={pill}>
     <AnimatePresence>{pillShown && <motion.div key="volume" className="core-volume-pill" role="img" aria-label={t("Volume {n}", { n: level })}
       initial={reduced ? { opacity: 0 } : { opacity: 0, y: "-.5rem" }} animate={{ opacity: 1, y: 0 }}
-      exit={reduced ? { opacity: 0 } : { opacity: 0, y: "-.5rem" }} transition={{ duration: reduced ? .1 : .2, ease: [0.2, 0.8, 0.2, 1] }}>
+      exit={reduced ? { opacity: 0 } : { opacity: 0, y: "-.5rem" }} transition={{ duration: reduced ? SEC.fast : SEC.base, ease: CURVE.std }}>
       <VolumeMeter level={level} />
     </motion.div>}</AnimatePresence>
   </div>
@@ -185,7 +187,7 @@ export function NoticeDrop() {
       initial={reduced ? { opacity: 0 } : { clipPath: "inset(0 -2rem 100% -2rem)", y: "-1rem" }}
       animate={reduced ? { opacity: 1 } : { clipPath: "inset(0 -2rem -2rem -2rem)", y: 0 }}
       exit={reduced ? { opacity: 0 } : { clipPath: "inset(0 -2rem 100% -2rem)", y: "-1rem" }}
-      transition={{ duration: reduced ? .12 : .28, ease: [0.2, 0.8, 0.2, 1] }}>
+      transition={{ duration: reduced ? SEC.fast : SEC.move, ease: CURVE.std }}>
       <CoreNoticeCard notice={showing} />
     </motion.div>}</AnimatePresence>
   </div>

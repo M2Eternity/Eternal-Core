@@ -51,6 +51,7 @@ import { useCoreShell } from "../controls/state";
 import { placeUnderClock, useDropState } from "./NoticeDrop";
 import { coreMoment } from "./moon";
 import "./core-activities.css";
+import { SEC, fillStyle } from "../look/motion";
 
 const priority = Layer.modal + 3;
 const ease = [0.2, 0.8, 0.2, 1] as const;
@@ -296,7 +297,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   const host = document.querySelector(".app");
   return <>
     <AnimatePresence>{shown && <motion.div className="section-navigation-scrim activity-scrim core-drop-scrim" aria-hidden="true"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? .16 : .26, ease }} />}</AnimatePresence>
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: SEC.base, ease }} />}</AnimatePresence>
     {drawn && <section id={id} ref={panel} className={`core-drop core-activity-drop${closing ? " is-closing" : reduced ? "" : " is-opening"}`}
       role="dialog" aria-label={label} aria-hidden={closing || undefined}
       onAnimationEnd={(event) => { if (event.target === event.currentTarget && closing) { setDrawn(false); setClosing(false); } }}>
@@ -304,10 +305,10 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
       <span className={`core-drop-progress${bar ? "" : " is-rule"}`} data-paused={bar?.paused || undefined} data-installing={bar?.installing || undefined}
         role={bar ? "progressbar" : "presentation"} aria-label={bar?.title}
         aria-valuemin={bar ? 0 : undefined} aria-valuemax={bar ? 100 : undefined} aria-valuenow={bar ? Math.round(bar.fraction * 100) : undefined}>
-        {bar && <b style={{ width: `${bar.fraction * 100}%` }} />}
+        {bar && <b style={fillStyle(bar.fraction)} />}
       </span>
       <motion.div className="core-drop-body" initial={reduced ? false : { opacity: 0, y: "-.875rem" }} animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: reduced ? 0 : .26, delay: reduced ? 0 : .1, ease }}>
+        transition={{ duration: reduced ? 0 : SEC.base, delay: reduced ? 0 : .1, ease }}>
         {entries.length ? <div ref={list} role="list" aria-label={label} className="activity-list core-activity-list">
           {showing.map((entry) => {
             const fresh = entry.kind === "notice" && entry.notice.at > seenUntil;

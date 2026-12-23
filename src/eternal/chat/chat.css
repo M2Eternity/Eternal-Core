@@ -52,7 +52,7 @@
 :root:not(.core-aster-mode) .app:not(.aster-light) .discord-tab .dc-guilds { background: none; }
 :root:not(.core-aster-mode) .app:not(.aster-light) .discord-tab .dc-scroll-frame > .dc-guild-scroll { gap: 1rem !important; }
 :root:not(.core-aster-mode) .app:not(.aster-light) .discord-tab .dc-guild { width: 4.75rem; height: 4.75rem; border-radius: 50%; }
-:root:not(.core-aster-mode) .app:not(.aster-light) .discord-tab .dc-guild .dc-avatar-face { border-radius: 50%; background: #131315; transition: border-radius .2s ease; }
+:root:not(.core-aster-mode) .app:not(.aster-light) .discord-tab .dc-guild .dc-avatar-face { border-radius: 50%; background: #131315; transition: border-radius var(--core-dur-2) var(--core-ease-out); }
 :root:not(.core-aster-mode) .app:not(.aster-light) .discord-tab .dc-guild[aria-current="true"] .dc-avatar-face { border-radius: 1.375rem; }
 :root:not(.core-aster-mode) .app:not(.aster-light) .discord-tab .dc-guild .dc-avatar-initials { font-size: 1.6875rem; font-weight: 700; }
 :root:not(.core-aster-mode) .app:not(.aster-light) .discord-tab .dc-guild:is(:focus, :focus-visible) .dc-avatar-face { box-shadow: var(--core-ring); }

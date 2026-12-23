@@ -20,6 +20,7 @@ import { placeUnderClock } from "../shell/NoticeDrop";
 import { clipTime, useCapture } from "./capture";
 import { shutterSound } from "./shutter";
 import "./media.css";
+import { SEC } from "../look/motion";
 
 function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now());
@@ -66,7 +67,7 @@ export function CaptureToast({ interactive, onOpen }: { interactive: boolean; on
     : t("Capture didn't work");
   const detail = !toast ? "" : toast.kind === "failed" ? toast.message ?? "" : [t("Media"), toast.game].filter(Boolean).join(" · ");
   const fade = reduced ? { initial: false, animate: { opacity: 1 }, exit: { opacity: 0, transition: { duration: 0 } } }
-    : { initial: { opacity: 0, y: -12 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -8 }, transition: { duration: .22 } };
+    : { initial: { opacity: 0, y: -12 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -8 }, transition: { duration: SEC.base } };
   const clip = toast?.kind === "clip" ? toast : null;
   const chip = since ? "rec" : saving !== null ? "saving" : clip ? `clip-${clip.id}` : null;
   return <div className="core-capture-layer" aria-live="polite">

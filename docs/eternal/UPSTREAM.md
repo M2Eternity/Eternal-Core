@@ -1095,3 +1095,15 @@ Added in 3.0.0 (Home is the shortcut key, build/3.0-controls), each marked `Core
 - `src/input.ts`: `CORE_VIEW_TALK_MS` 600 (was 1000); View + Menu no longer calls `corePipChord` (Ctrl + Shift + P still
   does); a WebView pad's buttons pressed while its Home (button 16) is down go to `chordHeld` and reach no screen.
 
+Added in 3.0.0 (motion, build/3.0-motion; review items M3 and M4), each marked `Core 3.0.0`:
+
+- `src/components/SectionNavigation.tsx`: Orbit's tabs arrive one after another within .12 s in Core's look (transition
+  line only; Aster mode keeps Aster's .35 s stagger). The pill's glide is Core's own (`src/eternal/shell/orbitGlide.ts`).
+- `src/controlCenterTrace.ts`: one `traceMove("controlCenter", …)` line when the Control Center opens (the `[motion]` probe,
+  `src/eternal/look/motionTrace.ts`), and its import.
+- `src/views/Details.tsx`: the "commands not shown after 2 s" probe skips a page that has already closed and reads the
+  frame rate from the frames' own times (`draw_fps`, `longest_gap_ms` in place of `frames_in_500ms`).
+- `src/App.tsx`: `tab-prepared` is marked when the tab's code is in, before the quiet gap (it measured the gap before).
+- Core's own: `src/eternal/look/motion.css` + `motion.ts` (the tokens), `motionLine.ts` + `motionTrace.ts` (the probe),
+  `src-tauri/src/eternal/tour_report.rs` (the tour report's Motion check), `src/eternal/ui/OptionsSheet.tsx` (the one sheet;
+  `src/eternal/controls/OptionsSheet.tsx` is an adapter over it).

@@ -22,7 +22,7 @@
 // black cover comes up before the panel closes (beginWarpClose), so Home never shows between them.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { isTauri } from "../../api";
+import { api, isTauri } from "../../api";
 import { t } from "../../i18n";
 import { gameById, isGame, useStore } from "../../store";
 import type { Game } from "../../types";
@@ -40,6 +40,7 @@ import { WarpMusic } from "./warpMusic"; // 2.3.0: Warp with music (T22PiP)
 import { quietClose } from "../resume/quietClose"; // 2.5.0: no Warp for a suspended game closing fully
 import "./motion.css";
 import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
+import { fillStyle } from "../look/motion";
 
 const warpOn = () => coreMarksOn() && eternalSettings().warp;
 const isRealGame = (game: Game | null | undefined): game is Game => !!game && isGame(game) && !isSteamUtility(game);
@@ -150,7 +151,7 @@ export function CoreWarpLaunch({ phase, message }: { phase: string; message?: st
     {WARP_PIP_HOOK.render?.({ phase, handoff })}
     <WarpMusic root={root} on={on && !notice} handoff={handoff} />
     {!notice && <div className={`core-warp-launch-ui${logo ? " is-placed" : ""}`} data-handoff={handoff || undefined} style={placed}>
-      <div className="core-warp-line"><b style={{ width: `${fill}%` }} /></div>
+      <div className="core-warp-line"><b style={fillStyle(fill / 100)} /></div>
       <div className="core-warp-step" key={words} role="status">{words}</div>
       {covering && <div className="core-warp-ask" key="show"><Glyph b="a" />{t("Show the launcher")}</div>}
       {shown && <div className="core-warp-ask" key="hide"><Glyph b="b" />{t("Hide the launcher")}</div>}
@@ -191,7 +192,10 @@ function afterPaint(then: () => void) {
   requestAnimationFrame(() => requestAnimationFrame(run));
   window.setTimeout(run, 150);
 }
-const MIN_MS = 1500;
+/** 3.0.0 (M3, "Warp's close always takes at least 1.5 s"): the cover stays up only as long as its own entrance needs, the
+ *  black and the stars in and the logo landed (motion.css lands it by .47 s), so a game that quits at once is gone in about
+ *  .6 s plus the return. A game that takes longer to quit keeps the cover up until it has gone, as before. */
+const MIN_MS = 600;
 const RETURN_MS = 650;
 
 export function CoreWarpClose() {
@@ -236,12 +240,16 @@ export function CoreWarpClose() {
   useEffect(() => {
     if (!closing || closing.stage !== "cover") return;
     let timer = 0;
+    let logged = false;
     const check = () => {
       const state = useStore.getState();
       if (state.closing.includes(closing.id)) return;
       // 2.1.0: an early cover (beginWarpClose) stays until the close has started, or lifts if it never does.
       if (!closing.seen && performance.now() - closing.started < EARLY_WAIT_MS) return;
       const left = performance.now() - closing.started;
+      // 3.0.0: one line per close, so his log shows the cover's own floor never holds a quick quit back.
+      if (isTauri && !logged) api.log("info", `[core:warp] close: game gone after ${Math.round(left)} ms, cover lifts in ${Math.round(Math.max(0, MIN_MS - left))} ms`);
+      logged = true;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         const tile = document.querySelector<HTMLElement>(`.cover[data-id="${CSS.escape(closing.id)}"]`)?.getBoundingClientRect();

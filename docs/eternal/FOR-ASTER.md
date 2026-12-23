@@ -410,3 +410,14 @@ How to keep this list:
 - **Fix (Core 3.0.0):** such a start, with no desktop and no launcher, arms the recovery helper and the live-shell flag
   through `take_over_empty_session()` (which never stops an Explorer that is there).
 - **Where:** src-tauri/src/gaming_mode.rs (`start`), shell_mode/live.rs.
+## 34. The game page's "commands not shown after 2 s" warning fires for a page that has already closed
+- **What:** the E90 probe in `src/views/Details.tsx` reads the command list's style two seconds after the page opens. When
+  the page has already gone, the element is detached, its style reads empty (`opacity= transform=`) and the warning fires
+  anyway. Its `frames_in_500ms` counts animation-frame callbacks capped at 60, which reads like a frame rate and isn't one.
+- **Fix (Core 3.0.0):** skip a detached list; read the frame rate and the longest gap from the frames' own timestamps.
+- **Where:** src/views/Details.tsx (the `probeId` effect).
+## 35. `tab-prepared` timings always read about 350 ms
+- **What:** in `useWarmTabs` (src/App.tsx) the `tab-prepared` mark is written inside the 350 ms gap timer, so every line
+  measures the gap itself, not the time to load the tab's code.
+- **Fix (Core 3.0.0):** mark when the code has loaded, then wait the gap.
+- **Where:** src/App.tsx (`useWarmTabs`).

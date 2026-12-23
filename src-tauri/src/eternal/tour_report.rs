@@ -372,6 +372,134 @@ fn read_text(path: &Path) -> Option<String> {
     Some(if start > 0 { text.split_once('\n').map_or(text.clone(), |(_, rest)| rest.to_owned()) } else { text })
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The Motion check (Core 3.0.0, review item M4, "a speed target, checked before each release"). The page writes one
+// `[motion]` line per move on this PC (src/eternal/look/motionLine.ts): kind, page, press_ms, first_ms, fps, worst_ms and
+// more. This sums them per page and kind against the signed-off targets. Pure, tested below.
+
+/// Frames a second during a move: the median move must reach this.
+const MOTION_FPS: f64 = 110.0;
+/// No gap between two frames of a move longer than this.
+const MOTION_GAP_MS: f64 = 25.0;
+/// From the press to the first movement (median).
+const MOTION_PRESS_MS: f64 = 50.0;
+/// The Control Center's own press target (G-motion: Home and the Control Center, 100 ms).
+const MOTION_PRESS_CC_MS: f64 = 100.0;
+/// To a page's first frame (median).
+const MOTION_FIRST_MS: f64 = 100.0;
+
+/// One `[motion]` line's numbers that the check reads.
+#[derive(Default, Clone, Debug, PartialEq)]
+pub struct MotionMove {
+    pub kind: String,
+    pub page: String,
+    pub press: Option<f64>,
+    pub first: Option<f64>,
+    pub fps: Option<f64>,
+    pub worst: Option<f64>,
+}
+
+/// Every `[motion]` line in a log, in order. Other lines, and lines with no kind, are skipped.
+pub fn motion_moves(text: &str) -> Vec<MotionMove> {
+    const MARK: &str = "[motion] ";
+    text.lines().filter_map(|line| {
+        let at = line.find(MARK)?;
+        let mut found = MotionMove::default();
+        for part in line[at + MARK.len()..].split_whitespace() {
+            let Some((key, value)) = part.split_once('=') else { continue };
+            let number = value.parse::<f64>().ok().filter(|number| number.is_finite() && *number >= 0.0);
+            match key {
+                "kind" => found.kind = value.chars().take(24).collect(),
+                "page" => found.page = value.chars().take(40).collect(),
+                "press_ms" => found.press = number,
+                "first_ms" => found.first = number,
+                "fps" => found.fps = number,
+                "worst_ms" => found.worst = number,
+                _ => {}
+            }
+        }
+        if found.kind.is_empty() { return None; }
+        if found.page.is_empty() { found.page = "unknown".into(); }
+        Some(found)
+    }).collect()
+}
+
+fn sorted(values: impl Iterator<Item = f64>) -> Vec<f64> {
+    let mut list: Vec<f64> = values.collect();
+    list.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    list
+}
+
+/// The middle value (the mean of the two middle ones for an even count).
+pub fn median(values: &[f64]) -> Option<f64> {
+    let list = sorted(values.iter().copied());
+    let n = list.len();
+    if n == 0 { return None; }
+    Some(if n % 2 == 1 { list[n / 2] } else { (list[n / 2 - 1] + list[n / 2]) / 2.0 })
+}
+
+/// The 90th percentile, nearest rank.
+pub fn p90(values: &[f64]) -> Option<f64> {
+    let list = sorted(values.iter().copied());
+    if list.is_empty() { return None; }
+    let rank = ((list.len() as f64) * 0.9).ceil() as usize;
+    Some(list[rank.clamp(1, list.len()) - 1])
+}
+
+/// The "Motion check" section of the tour report, from every `[motion]` line in the logs.
+pub fn motion_check(moves: &[MotionMove]) -> String {
+    let mut lines = vec!["Motion check (every move Core logged on this PC, per page):".to_owned()];
+    lines.push(format!("  Targets: {MOTION_FPS:.0} frames a second or more during a move, no gap between frames over {MOTION_GAP_MS:.0} ms, \
+        {MOTION_PRESS_MS:.0} ms or less from the press to the first movement (the Control Center {MOTION_PRESS_CC_MS:.0} ms), \
+        {MOTION_FIRST_MS:.0} ms or less to a page's first frame."));
+    if moves.is_empty() {
+        lines.push("  No [motion] lines in these logs: nothing moved while they were written, or Core is older than 3.0.0.".into());
+        return lines.join("\r\n") + "\r\n";
+    }
+    let mut groups: std::collections::BTreeMap<(String, String), Vec<&MotionMove>> = std::collections::BTreeMap::new();
+    for found in moves { groups.entry((found.page.clone(), found.kind.clone())).or_default().push(found); }
+    let pages = groups.keys().map(|(page, _)| page.as_str()).collect::<std::collections::BTreeSet<_>>().len();
+    let mut rows = Vec::new();
+    let mut short = 0;
+    for ((page, kind), list) in &groups {
+        let fps: Vec<f64> = list.iter().filter_map(|found| found.fps).collect();
+        let worst: Vec<f64> = list.iter().filter_map(|found| found.worst).collect();
+        let press: Vec<f64> = list.iter().filter_map(|found| found.press).collect();
+        let first: Vec<f64> = list.iter().filter_map(|found| found.first).collect();
+        let press_target = if kind == "controlCenter" { MOTION_PRESS_CC_MS } else { MOTION_PRESS_MS };
+        let mut misses = Vec::new();
+        let mut parts = Vec::new();
+        if let Some(middle) = median(&fps) {
+            let lowest = fps.iter().copied().fold(f64::INFINITY, f64::min);
+            parts.push(format!("{middle:.0} fps (lowest {lowest:.0})"));
+            if middle < MOTION_FPS { misses.push(format!("fps under {MOTION_FPS:.0}")); }
+        }
+        if let Some(middle) = median(&worst) {
+            let most = worst.iter().copied().fold(0.0, f64::max);
+            parts.push(format!("longest gap {middle:.0} ms (worst {most:.0})"));
+            if most > MOTION_GAP_MS { misses.push(format!("a gap over {MOTION_GAP_MS:.0} ms")); }
+        }
+        if let (Some(middle), Some(high)) = (median(&press), p90(&press)) {
+            parts.push(format!("press {middle:.0} ms (p90 {high:.0})"));
+            if middle > press_target { misses.push(format!("press over {press_target:.0} ms")); }
+        }
+        if kind == "page" {
+            if let Some(middle) = median(&first) {
+                parts.push(format!("first frame {middle:.0} ms"));
+                if middle > MOTION_FIRST_MS { misses.push(format!("first frame over {MOTION_FIRST_MS:.0} ms")); }
+            }
+        }
+        let verdict = if misses.is_empty() { "pass".to_owned() } else { short += 1; format!("FALLS SHORT: {}", misses.join(", ")) };
+        let count = list.len();
+        rows.push(format!("  {page}, {kind} ({count} move{}): {} · {verdict}", if count == 1 { "" } else { "s" }, parts.join(" · ")));
+    }
+    let total = groups.len();
+    lines.push(format!("  {} moves on {pages} page{}: {} pass, {short} fall short.", moves.len(), if pages == 1 { "" } else { "s" }, total - short));
+    lines.push(String::new());
+    lines.extend(rows);
+    lines.join("\r\n") + "\r\n"
+}
+
 /// The self-checks as readable lines (the same facts as the JSON).
 fn checks_text(checks: &Value) -> String {
     let mut lines = vec![format!("Core tour report self-checks, {}", checks["saved"].as_str().unwrap_or(""))];
@@ -482,15 +610,18 @@ pub async fn core_tour_report(app: AppHandle, health: Option<Value>, music: Opti
             .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
             .filter_map(|entry| entry.file_name().into_string().ok()).collect()).unwrap_or_default();
         // The log's own line comes first, so this report's aster.log says it was made.
+        let mut moves = Vec::new();
         for name in log_files(&names) {
             let Some(text) = read_text(&logs.join(&name)) else { continue };
+            // 3.0.0 (M4): the Motion check reads the page's [motion] lines from Core's own logs.
+            if name.to_ascii_lowercase().starts_with("aster") { moves.extend(motion_moves(&text)); }
             let (clean, changed) = scrub_text(&text);
             scrubbed += changed;
             entries.push((name, clean));
         }
         let json = serde_json::to_string_pretty(&checks).unwrap_or_else(|_| "{}".into());
         let (json, changed_json) = scrub_text(&json);
-        let (text, changed_text) = scrub_text(&checks_text(&checks));
+        let (text, changed_text) = scrub_text(&format!("{}\r\n{}", checks_text(&checks), motion_check(&moves)));
         scrubbed += changed_json + changed_text;
         entries.push(("self-checks.json".into(), json));
         entries.push(("self-checks.txt".into(), text));
@@ -622,6 +753,52 @@ mod tests {
         assert_eq!(block["check"], "voice check unavailable");
         assert!(voice_text(&block).join("\n").contains("voice check unavailable"));
         assert_eq!(voice_block(Some(&json!(null)), &crate::eternal::mic::MicReport::default())["check"], "voice check unavailable");
+    }
+
+    #[test]
+    fn motion_lines_are_read_and_others_skipped() {
+        let log = "1797 INFO  [ui] [motion] kind=sheet page=library press_ms=38 first_ms=12 frames=40 dur_ms=330 fps=118 hz=120 worst_ms=18 over_17ms=1 over_25ms=0\n\
+            1797 INFO  [ui] startup web tab-first-open steam elapsed_ms=861130 duration_ms=47 outcome=ok\n\
+            1798 INFO  [ui] [motion] kind=controlCenter page=home press_ms=- first_ms=9 frames=60 dur_ms=700 fps=74 worst_ms=158\n\
+            1798 INFO  [ui] [motion] page=home fps=120\n";
+        let moves = motion_moves(log);
+        assert_eq!(moves.len(), 2);
+        assert_eq!(moves[0], MotionMove { kind: "sheet".into(), page: "library".into(), press: Some(38.0), first: Some(12.0), fps: Some(118.0), worst: Some(18.0) });
+        assert_eq!(moves[1].press, None, "a move no press started has no press time");
+        assert_eq!(moves[1].kind, "controlCenter");
+    }
+
+    #[test]
+    fn median_and_p90() {
+        assert_eq!(median(&[]), None);
+        assert_eq!(median(&[3.0, 1.0, 2.0]), Some(2.0));
+        assert_eq!(median(&[4.0, 1.0, 2.0, 3.0]), Some(2.5));
+        assert_eq!(p90(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]), Some(9.0));
+        assert_eq!(p90(&[5.0]), Some(5.0));
+    }
+
+    #[test]
+    fn the_motion_check_sums_per_page_against_the_targets() {
+        let line = |kind: &str, page: &str, press: &str, first: u32, fps: u32, worst: u32| format!(
+            "INFO  [ui] [motion] kind={kind} page={page} press_ms={press} first_ms={first} frames=40 dur_ms=330 fps={fps} hz=120 worst_ms={worst} over_17ms=0 over_25ms=0");
+        let log = [
+            line("page", "home", "31", 60, 118, 12), line("page", "home", "40", 70, 116, 19),
+            line("controlCenter", "home", "147", 9, 74, 158), line("controlCenter", "home", "91", 9, 80, 40),
+            line("sheet", "library", "-", 5, 119, 9),
+        ].join("\n");
+        let text = motion_check(&motion_moves(&log));
+        assert!(text.contains("5 moves on 2 pages: 2 pass, 1 fall short."), "{text}");
+        assert!(text.contains("  home, page (2 moves): 117 fps (lowest 116) · longest gap 16 ms (worst 19) · press 36 ms (p90 40) · first frame 65 ms · pass"), "{text}");
+        assert!(text.contains("  home, controlCenter (2 moves): 77 fps (lowest 74) · longest gap 99 ms (worst 158) · press 119 ms (p90 147) · FALLS SHORT: fps under 110, a gap over 25 ms, press over 100 ms"), "{text}");
+        // No press: no press figure and no press verdict; a sheet has no first-frame target.
+        assert!(text.contains("  library, sheet (1 move): 119 fps (lowest 119) · longest gap 9 ms (worst 9) · pass"), "{text}");
+    }
+
+    #[test]
+    fn the_motion_check_says_when_nothing_was_logged() {
+        let text = motion_check(&motion_moves("INFO  [ui] nothing to see\n"));
+        assert!(text.starts_with("Motion check"));
+        assert!(text.contains("No [motion] lines in these logs"));
     }
 
     #[test]

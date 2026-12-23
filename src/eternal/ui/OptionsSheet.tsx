@@ -8,7 +8,9 @@
 // sheet too (controlCenter/options.tsx adapts their rows). For them it draws in the Control Center's own window (`host`)
 // and over it, a row can be one of a list of choices (`chosen`: a radio, "Showing" beside the one in use), L2/R2 jump to
 // the list's ends, and `onClosed` says when the slide out has finished.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+// Core 3.0.0 (M3, "one options sheet"): this is the only sheet. controls/OptionsSheet.tsx (Activities, Shortcuts) is a thin
+// adapter over it, and every sheet slides the same way (sheetSlide). X closes it as well as B.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useHints, type Hint } from "../../components/Hints";
@@ -19,9 +21,22 @@ import { HoldRing } from "../hold";
 import { CONFIRM_MS } from "../controls/map";
 import { useMeanings } from "../controls/useMeanings";
 import "./options-sheet.css";
+import { CURVE, SEC } from "../look/motion";
+import { traceMove } from "../look/motionTrace";
 
-/** The shell's own buttons pass through an open sheet (Orbit, Activities, search and Jarvis, View's shortcuts). */
-const SHELL_PASS: ReadonlySet<Action> = new Set<Action>(["l3", "r3", "y", "search", "view"]);
+/** The shell's own buttons pass through an open sheet (Orbit, Activities, search and Jarvis, View's shortcuts, Home). */
+const SHELL_PASS: ReadonlySet<Action> = new Set<Action>(["l3", "r3", "y", "search", "view", "home"]);
+
+/** 3.0.0 (M3, "one options sheet"): the one slide every sheet uses, the game page's included (game/options.tsx
+ *  coreSheetMotion has the same numbers). In from the right on the travel speed and ease-out, out on the base speed and
+ *  ease-in; Reduce Motion keeps a short fade and no travel. A press while it moves reverses it from where it is. */
+export function sheetSlide(reduced: boolean) {
+  return reduced
+    ? { initial: { opacity: 0 }, animate: { opacity: 1, transition: { duration: SEC.fast, ease: CURVE.out } },
+      exit: { opacity: 0, transition: { duration: SEC.fast, ease: CURVE.in } } }
+    : { initial: { x: "100%", opacity: 0 }, animate: { x: 0, opacity: 1, transition: { duration: SEC.move, ease: CURVE.out } },
+      exit: { x: "100%", opacity: 0, transition: { duration: SEC.base, ease: CURVE.in } } };
+}
 
 export type SheetRow = {
   id: string;
@@ -103,13 +118,14 @@ export function OptionsSheet({ open, title, context, sections, onClose, note, pr
   /** 2.4.0: called once the sheet has slid out after `open` turned false. */
   onClosed?: () => void;
 }) {
-  const reduced = useReducedMotion();
-  return createPortal(<AnimatePresence onExitComplete={onClosed}>{open && <motion.div key="sheet" className={`core-sheet-layer${host ? " is-hosted" : ""}`}
-    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? .12 : .2, ease }}>
+  const reduced = !!useReducedMotion();
+  const layer = useRef<HTMLDivElement>(null);
+  // M4: one [motion] line per opening (frames during the slide, press to first movement), only on his PC.
+  useLayoutEffect(() => { if (open) traceMove("sheet", { el: layer.current, view: host?.defaultView ?? undefined }); }, [open, host]);
+  return createPortal(<AnimatePresence onExitComplete={onClosed}>{open && <motion.div key="sheet" ref={layer} className={`core-sheet-layer${host ? " is-hosted" : ""}`}
+    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? SEC.fast : SEC.base, ease }}>
     <div className="core-sheet-scrim" onClick={onClose} aria-hidden="true" />
-    <motion.section className="core-sheet" role="dialog" aria-label={title ?? t("Options")}
-      initial={reduced ? false : { x: "3.5rem", opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={reduced ? { opacity: 0 } : { x: "3.5rem", opacity: 0 }}
-      transition={{ duration: reduced ? 0 : .26, ease }}>
+    <motion.section className="core-sheet" role="dialog" aria-label={title ?? t("Options")} {...sheetSlide(reduced)}>
       <SheetBody title={title} context={context} sections={sections} onClose={onClose} note={note} priority={priority} initialId={initialId} lead={lead} />
     </motion.section>
   </motion.div>}</AnimatePresence>, (host ?? document).body);
@@ -141,6 +157,8 @@ function SheetBody({ title, context, sections, onClose, note, priority, initialI
   useInput((action) => {
     if (action === "up") return step(-1);
     if (action === "down") return step(1);
+    // X opened the sheet, so X closes it again (3.0.0: the Activities sheet did; now every sheet does).
+    if (action === "x") { onClose(); return "silent"; }
     return SHELL_PASS.has(action) ? false : "silent";
   }, priority, true);
   // L2/R2: the first and the last row that can be picked (2.4.0, as the widgets' sheet did).

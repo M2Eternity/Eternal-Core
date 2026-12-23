@@ -938,13 +938,25 @@ export function Details() {
     if (!probeId) return;
     const timer = window.setTimeout(() => {
       const list = actionList.current;
-      if (!list) return;
+      // Core 3.0.0 (M4): a page that has already closed (or is leaving) isn't a fault: no line. Its style read empty
+      // values (opacity= transform=), which is what made 2.5.0's warning a false alarm.
+      if (!list || !list.isConnected) return;
       const style = getComputedStyle(list);
       if (Number(style.opacity) > .95 && list.childElementCount > 0) return;
-      let frames = 0;
-      const count = () => { frames++; if (frames < 60) requestAnimationFrame(count); };
+      const opacity = style.opacity, transform = style.transform, animation = `${style.animationName}/${style.animationPlayState}`;
+      // How the page is drawing right now, read over half a second from the frames' own times: frames a second and the
+      // longest gap. (2.5.0's frames_in_500ms counted callbacks capped at 60, which read as a frame rate and wasn't one.)
+      const times: number[] = [];
+      const count = (now: number) => { times.push(now); if (now - times[0] < 500) requestAnimationFrame(count); };
       requestAnimationFrame(count);
-      window.setTimeout(() => api.log("warn", `[ui] details page: commands not shown after 2 s, opacity=${style.opacity} transform=${style.transform} commands=${list.childElementCount} animation=${style.animationName}/${style.animationPlayState} frames_in_500ms=${frames} hidden=${document.hidden} focus=${document.hasFocus()}`), 500);
+      window.setTimeout(() => {
+        if (!list.isConnected) return;
+        const span = times.length > 1 ? times[times.length - 1] - times[0] : 0;
+        const fps = span > 0 ? Math.round(((times.length - 1) * 1000) / span) : 0;
+        let worst = 0;
+        for (let i = 1; i < times.length; i++) worst = Math.max(worst, times[i] - times[i - 1]);
+        api.log("warn", `[ui] details page: commands not shown after 2 s, opacity=${opacity} transform=${transform} commands=${list.childElementCount} animation=${animation} draw_fps=${fps} longest_gap_ms=${Math.round(worst)} hidden=${document.hidden} focus=${document.hasFocus()}`);
+      }, 600);
     }, 2000);
     return () => window.clearTimeout(timer);
   }, [probeId]);

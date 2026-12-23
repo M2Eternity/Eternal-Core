@@ -14,9 +14,9 @@
   gap: .375rem; pointer-events: none; }
 .core-wdots.is-inline { position: static; display: inline-flex; }
 .core-wdots i { display: block; flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: rgb(244 244 241 / .3);
-  transition: width .22s cubic-bezier(.2,.8,.25,1), background-color .22s ease, border-radius .22s ease; }
-.core-wdots i.is-on { width: 1.375rem; border-radius: .25rem; background: var(--ui-accent, #E0314A); }
-@media (prefers-reduced-motion: reduce) { .core-wdots i { transition: none; } }
+  transition: background-color var(--core-dur-2) var(--core-ease-out); }
+.core-wdots i.is-on { width: 1.375rem; border-radius: .25rem; background: var(--ui-accent, #E0314A); animation: core-dot-on var(--core-dur-2) var(--core-ease-std); }
+@media (prefers-reduced-motion: reduce) { .core-wdots i { transition: none; } .core-wdots i.is-on { animation: none; } }
 
 /* ---- 2. The options sheet: since 2.4.0 Core's one sheet (ui/OptionsSheet.tsx, options-sheet.css). ---- */
 
@@ -48,10 +48,10 @@
 .core-sd23-cover.is-empty b { display: block; margin-top: .625rem; font-size: 1rem; font-weight: 700; }
 .core-sd23-cover.is-empty small { display: block; margin-top: .2rem; color: rgb(244 244 241 / .55); font-size: .84rem; font-weight: 600; }
 .core-sd23-cover.is-empty .core-xi { width: 2.125rem; height: 2.125rem; color: rgb(244 244 241 / .4); }
-.core-sd23-cover.is-in { animation: core-sd23-cover .34s cubic-bezier(.2,.8,.25,1) both; }
+.core-sd23-cover.is-in { animation: core-sd23-cover var(--core-dur-3) var(--core-ease-std) both; }
 @keyframes core-sd23-cover { from { transform: translateX(4.5rem) scale(1.22); transform-origin: 0 0; } to { transform: none; } }
 .core-sd23-pins { position: absolute; left: 15.375rem; top: 4.875rem; display: grid; grid-template-columns: repeat(3, 5.9375rem); grid-auto-rows: 5.9375rem; gap: .5rem; }
-.core-sd23-pins.is-in { animation: core-sd23-pins .34s cubic-bezier(.2,.8,.25,1) both; }
+.core-sd23-pins.is-in { animation: core-sd23-pins var(--core-dur-3) var(--core-ease-std) both; }
 @keyframes core-sd23-pins { from { opacity: 0; transform: translateX(2.5rem); } to { opacity: 1; transform: none; } }
 .core-sd23-pin { position: relative; display: block; width: 5.9375rem; height: 5.9375rem; padding: 0; border: 0; border-radius: .75rem; overflow: visible;
   background: #1d1e22; color: #f4f4f1; font: inherit; text-align: start; cursor: pointer; }
@@ -69,7 +69,7 @@
 .core-sd23-pin:focus::after { opacity: 1; }
 .core-sd23-last { position: absolute; left: 1.375rem; right: 1.375rem; top: 19.625rem; color: rgb(244 244 241 / .55); font-size: .9375rem; font-weight: 650;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (prefers-reduced-motion: reduce) { :is(.core-sd23-cover, .core-sd23-pins).is-in { animation: core-slot-in .2s ease-out both; } }
+@media (prefers-reduced-motion: reduce) { :is(.core-sd23-cover, .core-sd23-pins).is-in { animation: core-slot-in var(--core-dur-2) var(--core-ease-out) both; } }
 
 /* The Player's three icons are buttons now (A enters, then A presses): the focused one takes the ring. */
 .core-p22-tri > button { display: grid; place-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; pointer-events: auto;
@@ -80,13 +80,13 @@
 .core-media-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; background: #0b0b0c; }
 .core-media-thumb.is-clip > .aster-icon { position: absolute; }
 .core-np-panel [data-core-focus="overlay"] .core-vt-label { padding-right: 1.5rem; }
-.core-p22-tri > button { width: 2.75rem; height: 2.75rem; color: #f4f4f1; transition: color .15s ease; }
+.core-p22-tri > button { width: 2.75rem; height: 2.75rem; color: #f4f4f1; transition: color var(--core-dur-1) var(--core-ease-out); }
 .core-p22-tri > button.is-lit { color: var(--ui-accent, #E0314A); }
 
 /* ---- Core 2.4.0 (his 2.3.0 tour; board T23QuickResume) ---- */
 /* The game slot's title follows the page (slotTitle.tsx) and cross-fades as the pages turn. */
 .core-slot-title { display: inline-block; }
-.core-slot-title.is-fading { animation: core-slot-title-in .26s ease-out both; }
+.core-slot-title.is-fading { animation: core-slot-title-in var(--core-dur-2) var(--core-ease-out) both; }
 @keyframes core-slot-title-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .core-slot-title.is-fading { animation: none; } }
 :root[data-animations-off] .core-slot-title.is-fading { animation: none; }

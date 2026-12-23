@@ -26,6 +26,7 @@ import { searchPlaceholder } from "./placeholder"; // 2.4.0
 import { GROUPS, localGames, music, settings, storeGames, watch, type Found, type GroupId } from "./sources";
 import { cancelListening, startListening, stopListening, useVoice } from "./voice";
 import "./core-search.css";
+import { SEC } from "../look/motion";
 
 type Zone = "keys" | "bar" | "chips" | "results";
 const HOLD_MS = 600; // Core 2.3.0: the controls map's one hold length (map.ts HOLD_MS)
@@ -358,7 +359,7 @@ export function CoreSearch() {
 
   const nothing = !empty && !busy && counts.all === 0;
   return <AnimatePresence>{open && <motion.div key="core-search" className={`core-search${zone === "keys" && !voice.listening ? " is-typing" : ""}`} role="dialog" aria-modal="true" aria-label={t("Search")}
-    initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}>
+    initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: SEC.base }}>
     <div className="core-s-bar">
       <AsterSearchField className={`core-s-field${zone === "bar" && barAt === 0 ? " is-focused" : ""}`} ref={input} value={voice.listening ? voice.words : query} maxLength={60}
         focused={zone === "keys" || (zone === "bar" && barAt === 0)} aria-label={t("Search")} placeholder={t(placeholder)}

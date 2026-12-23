@@ -41,6 +41,7 @@ import { useMeanings } from "../controls/useMeanings";
 import "../../views/tonight.css";
 import "./jarvis.css";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
+import { CURVE, SEC } from "../look/motion";
 
 const TITLES: Record<TonightReason, () => string> = {
   resume: () => t("You are playing it"),
@@ -397,8 +398,8 @@ export function JarvisPlay({ active, shown = active }: { active: boolean; shown?
   // ones come in from the right the same way. Only transform and opacity move; with reduced motion they fade.
   const card = {
     in: { opacity: 0, x: reduced ? 0 : 56 },
-    rest: { opacity: 1, x: 0, transition: { duration: reduced ? .2 : .38, ease: [.16, 1, .3, 1] as const } },
-    out: { opacity: 0, x: reduced ? 0 : -40, transition: { duration: reduced ? .16 : .18, ease: [.4, 0, 1, 1] as const } },
+    rest: { opacity: 1, x: 0, transition: { duration: reduced ? SEC.base : SEC.move, ease: CURVE.out } },
+    out: { opacity: 0, x: reduced ? 0 : -40, transition: { duration: SEC.base, ease: CURVE.in } },
   };
   const reelGame = landed;
   const heroKey = onSurprise ? `${SURPRISE}:${landed?.id ?? "waiting"}` : game?.id ?? "none";
@@ -412,7 +413,7 @@ export function JarvisPlay({ active, shown = active }: { active: boolean; shown?
       {/* Only the lines about the game change with the selection: the outgoing ones fade under the incoming. */}
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={heroKey} className="tonight-pick" initial={{ opacity: 0, y: reduced ? 0 : 10 }} animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0 }} transition={{ duration: .24, ease }}>
+          exit={{ opacity: 0 }} transition={{ duration: SEC.base, ease }}>
           {/* 2.1.0 (T20Jarvis): "Surprise me" is said once, as the title on the die; after the roll, "The die picked". */}
           {onSurprise ? <>
             {landed && <p className="tonight-reason">{t("The die picked")}</p>}

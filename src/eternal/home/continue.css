@@ -3,7 +3,7 @@
 /* The first row's label, like the Quick Resume widget's title: beside the focused tile, over the rest of the row. */
 .home .core-shelf-label { position: absolute; left: 14.8rem; top: 2.6rem; display: flex; align-items: center; gap: .6rem; z-index: 2;
   font-size: .95rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2, rgb(244 244 241 / .72));
-  pointer-events: none; transition: opacity .2s ease; }
+  pointer-events: none; transition: opacity var(--core-dur-2) var(--core-ease-out); }
 .home.has-square-shelf .core-shelf-label { left: 18.6rem; top: 0; }
 .home .core-shelf-label.is-quiet { opacity: .45; }
 .core-shelf-label-line { width: 1.6rem; height: .19rem; border-radius: 999px; background: var(--core-crimson, #E0314A); }
@@ -26,7 +26,7 @@
 :root.core-home-cw .home .hero-logo { max-height: min(11rem, 22vh); }
 /* --core-np-strip-room: the room a bottom strip (music's now-playing strip) asks for on :root; 0 when there is none. */
 .core-cw { position: fixed; z-index: 24; left: var(--pad-x, 6.5rem); right: 0; bottom: calc(4.6rem + var(--core-np-strip-room, 0rem)); pointer-events: none;
-  animation: core-cw-fade-in .32s ease both; transition: opacity 1.6s var(--ease, ease), translate 1.6s var(--ease, ease); }
+  animation: core-cw-fade-in var(--core-dur-3) var(--core-ease-out) both; transition: opacity 1.6s var(--core-ease-out), translate 1.6s var(--core-ease-out); }
 .core-cw.is-open { pointer-events: auto; }
 .core-cw[data-reduced] { animation: none; }
 .app.is-ambient ~ .core-cw, .app.is-ambient .core-cw { opacity: 0; translate: 0 3rem; }
@@ -36,7 +36,7 @@
 .core-cw-head h2 { margin: 0; font-size: .95rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2, rgb(244 244 241 / .72)); }
 .core-cw-head span { font-size: .9rem; font-weight: 600; color: rgb(244 244 241 / .45); }
 .core-cw-row { overflow: hidden; padding: .4rem .4rem .9rem; margin: -.4rem -.4rem -.9rem; }
-.core-cw-track { display: flex; gap: 1rem; transition: translate .28s cubic-bezier(.2, .8, .2, 1); }
+.core-cw-track { display: flex; gap: 1rem; transition: translate var(--core-dur-3) var(--core-ease-std); }
 .core-cw-card { all: unset; position: relative; flex: none; width: 15.625rem; cursor: pointer; }
 .core-cw-art { position: relative; display: block; width: 15.625rem; height: 6.875rem; border-radius: .75rem; overflow: hidden; background: #131315; }
 .core-cw-art img { width: 100%; height: 100%; object-fit: cover; }
