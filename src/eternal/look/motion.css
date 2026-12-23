@@ -1,0 +1,52 @@
+/* Core 3.0.0, one motion system (review item M3). The only durations and curves Core's own CSS uses.
+   Built on Aster's tokens (src/design/tokens.css): its out, standard and in curves, and four of its speeds.
+
+   --core-dur-1  120ms  fast: press, colour, the focus ring fading in
+   --core-dur-2  200ms  base: fades, exits, a tab crossfade, a sheet closing
+   --core-dur-3  320ms  move: anything that travels (sheets opening, the drop, focus glide, tab folds, tile to page)
+   --core-dur-4  600ms  slow: notices settling, logo moments
+   Page entry keeps Aster's own 360ms (--ui-dur-screen).
+
+   --core-ease-out  entries and focus (settles)
+   --core-ease-std  moves between two places, and reversals
+   --core-ease-in   exits
+
+   Rules: animate transform and opacity only (bars use scaleX, never width); nothing blurred moves.
+   Distances that travel are written calc(<distance> * var(--core-travel)), so Reduce Motion keeps the fade
+   and drops the travel, the way Aster's own pages do (styles.css: transform none, short fades). */
+:root {
+  --core-dur-1: 120ms;
+  --core-dur-2: 200ms;
+  --core-dur-3: 320ms;
+  --core-dur-4: 600ms;
+  --core-ease-out: var(--ui-ease-out, cubic-bezier(.16, 1, .3, 1));
+  --core-ease-std: var(--ui-ease-standard, cubic-bezier(.2, .8, .2, 1));
+  --core-ease-in: var(--ui-ease-in, cubic-bezier(.4, 0, 1, 1));
+  /* 1 while things travel; 0 under Reduce Motion (multiply slide distances by it). */
+  --core-travel: 1;
+}
+
+/* Windows' "Animation effects" off reaches the page as prefers-reduced-motion, as Aster reads it
+   (shell/marks.ts). Travel goes, fades stay short; nothing is cut to zero, so transitionend still fires. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --core-dur-3: 160ms;
+    --core-dur-4: 200ms;
+    --core-travel: 0;
+  }
+}
+
+/* Shared one-shot moves, so pages don't each draw their own. */
+@keyframes core-tab-in-right { from { opacity: 0; transform: translate3d(calc(1.5rem * var(--core-travel)), 0, 0); } }
+@keyframes core-tab-in-left { from { opacity: 0; transform: translate3d(calc(-1.5rem * var(--core-travel)), 0, 0); } }
+@keyframes core-tab-in { from { opacity: 0; } }
+@keyframes core-fade-in { from { opacity: 0; } }
+@keyframes core-fade-out { to { opacity: 0; } }
+
+/* A tab's body inside a page (Jarvis hub, Forge, Core Control): a 200ms crossfade that slides 1.5rem toward
+   the shoulder button that was pressed. Set data-core-tab-dir="next" | "prev" on the body and change its key. */
+.core-tab-body { animation: core-tab-in var(--core-dur-2) var(--core-ease-out) both; }
+.core-tab-body[data-core-tab-dir="next"] { animation-name: core-tab-in-right; }
+.core-tab-body[data-core-tab-dir="prev"] { animation-name: core-tab-in-left; }
+/* While a game or video holds the animations (shell/hold.ts), nothing replays. */
+:root.core-anim-hold .core-tab-body { animation: none; }
