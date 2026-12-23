@@ -1088,9 +1088,11 @@ mod native {
                     let mut buttons = 0u64;
                     for button in 0..SDL_GAMEPAD_BUTTON_COUNT { buttons |= u64::from(pressed(pad.handle, button)) << button; }
                     let mut sticks = 0u64;
+                    let guitar = pad.identity.guitar();
                     for index in 0..6 {
                         let value = axis(pad.handle, index);
-                        held |= value.unsigned_abs() >= 3000;
+                        // Core 3.0.0: a guitar's whammy rests full left; whammy and tilt don't count as a held control.
+                        held |= value.unsigned_abs() >= 3000 && !(guitar && matches!(index, 2 | 3));
                         sticks = sticks.rotate_left(11) ^ u64::from(value as u16);
                     }
                     held |= buttons != 0;
@@ -1468,6 +1470,8 @@ mod native {
                     let main_buttons = crate::site_viewer::TvPad::main_navigation_buttons(&mut pad.youtube_back_held, buttons, youtube_has_input);
                     // Core 3.0.0: the page never sees Home, nor a button or stick pressed with it, until that's let go.
                     let mut axes: [i16; 6] = axes;
+                    // Core 3.0.0: a guitar's whammy and tilt (the right stick) never move Core's menus.
+                    if pad.identity.guitar() { crate::eternal::pads::rest_guitar_axes(&mut axes); }
                     let mut kept_buttons = home_kept & !(crate::eternal::home_keys::bits::LT | crate::eternal::home_keys::bits::RT | crate::eternal::home_keys::bits::VIEW);
                     if home_kept & crate::eternal::home_keys::bits::VIEW != 0 { kept_buttons |= if pad.identity.playstation() { 1 << 20 } else { 1 << SDL_GAMEPAD_BUTTON_BACK }; }
                     if home_kept & crate::eternal::home_keys::bits::LT != 0 { axes[4] = 0; }

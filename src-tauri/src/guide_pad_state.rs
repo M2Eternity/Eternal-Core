@@ -65,6 +65,10 @@ impl PadIdentity {
     pub(crate) fn xbox(&self) -> bool { self.family == "xbox" && !self.steam_controller() }
     /// Core 2.4.0: a real Steam Controller (not Steam's stand-in): its MISC1 is the "…" button, not a capture button.
     pub(crate) fn steam_controller(&self) -> bool { self.model == Some("core-steam-controller") }
+    /// Core 3.0.0: a guitar; its whammy and tilt never move Core's menus or count as holding the pad.
+    pub(crate) fn guitar(&self) -> bool {
+        crate::eternal::pads::is_guitar(self.vendor_id.unwrap_or(0), self.product_id.unwrap_or(0), self.name.as_deref().unwrap_or_default())
+    }
 
     #[cfg(windows)]
     pub(super) fn physical_dualsense(&self) -> bool {

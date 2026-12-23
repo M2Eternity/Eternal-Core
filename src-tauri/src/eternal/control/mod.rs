@@ -494,8 +494,11 @@ fn take_players<'a>(players: &mut Vec<Player>, eligible: &[&'a LivePad]) -> Vec<
 }
 
 /// A pad counts as picked up at a press, or a stick or trigger well past its rest (never a resting stick's noise).
+/// Core 3.0.0: a guitar's whammy (resting full left) and tilt don't count, so a guitar on its stand never takes player 1.
 fn in_use(pad: &LivePad) -> bool {
-    pad.buttons != 0 || pad.axes.iter().any(|axis| axis.unsigned_abs() > IN_USE)
+    let mut axes = pad.axes;
+    if crate::eternal::pads::is_guitar(pad.vendor, pad.product, &pad.name) { crate::eternal::pads::rest_guitar_axes(&mut axes); }
+    pad.buttons != 0 || axes.iter().any(|axis| axis.unsigned_abs() > IN_USE)
 }
 
 /// Pads Core Control maps: not the Wii Remote (Core's own reader and Dolphin own it). Core 2.4.0: the Steam Controller is
@@ -883,6 +886,17 @@ mod tests {
 
     fn pad(key: &str, buttons: u64, axes: [i16; 6]) -> LivePad {
         LivePad { key: key.into(), id: 0, player: 1, kind: "xbox", name: String::new(), vendor: 0x045e, product: 0x0b13, buttons, axes, motion: Default::default() }
+    }
+
+    #[test]
+    fn a_resting_guitar_is_not_in_use() {
+        let mut guitar = pad("guitar", 0, [0, 0, -32768, 14000, 0, 0]);
+        guitar.vendor = 0x0351; guitar.product = 0x2000;
+        assert!(!in_use(&guitar));
+        guitar.buttons = 1;
+        assert!(in_use(&guitar));
+        // An ordinary pad's right stick still counts.
+        assert!(in_use(&pad("xbox", 0, [0, 0, -32768, 0, 0, 0])));
     }
 
     #[test]

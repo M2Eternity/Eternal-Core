@@ -134,6 +134,16 @@ fn by_table(vendor: u16, product: u16, name: &str) -> Identity {
 }
 
 /// A Steam Controller of either generation (not Steam's stand-in pad).
+/// Core 3.0.0 (Vonn, 23 Dec, "Lock them in"): a guitar such as the CRKD Gibson Les Paul (Xbox) shows up as an Xbox-style
+/// pad with its whammy bar on the right stick's X (resting full left) and its tilt on the right stick's Y. Core's menus
+/// and the choice of player 1 leave those two axes alone. Known by CRKD's ids, or "guitar" in its name.
+pub fn is_guitar(vendor: u16, product: u16, name: &str) -> bool {
+    matches!((vendor, product), (0x0351, 0x2000) | (0x0351, 0x1000) | (0x3651, 0x1000)) || name.to_ascii_lowercase().contains("guitar")
+}
+
+/// Core 3.0.0: a guitar's whammy and tilt (SDL's right stick, axes 2 and 3) read as resting.
+pub fn rest_guitar_axes(axes: &mut [i16; 6]) { axes[2] = 0; axes[3] = 0; }
+
 pub fn is_steam_controller(vendor: u16, product: u16) -> bool { matches!(identify(vendor, product, "").kind, "steam" | "steam2026") }
 
 /// Steam Input's stand-in pad (28de:11ff, or its name over XInput).
@@ -289,5 +299,17 @@ mod tests {
         assert_eq!(line, "[core:pads] connected Steam Controller 28de:1304 kind=steam2026 family=steam via=hidapi");
         assert!(change_line(false, "", 0x045e, 0x0b13, "gameinput").starts_with("[core:pads] disconnected Xbox Series 045e:0b13 kind=xbox"));
         assert_eq!(driver_name(b'g'), "gameinput");
+    }
+
+    #[test]
+    fn guitars_known_by_id_or_name() {
+        assert!(is_guitar(0x0351, 0x2000, "Controller (Xbox One For Windows)"));
+        assert!(is_guitar(0x3651, 0x1000, ""));
+        assert!(is_guitar(0x1430, 0x0001, "Guitar Hero Xplorer"));
+        assert!(!is_guitar(0x045e, 0x0b13, "Xbox Wireless Controller"));
+        assert!(!is_guitar(0x0351, 0x9999, "Nitro Deck"));
+        let mut axes = [100, 200, -32768, 9000, 0, 0];
+        rest_guitar_axes(&mut axes);
+        assert_eq!(axes, [100, 200, 0, 0, 0, 0]);
     }
 }
