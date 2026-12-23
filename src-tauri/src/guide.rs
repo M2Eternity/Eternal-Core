@@ -1243,7 +1243,7 @@ mod native {
                 // Core 3.0.0 (M3Jarvis): a game whose page keeps a held Select for itself gets it (Jarvis is Home + Select there).
                 let (talk, game_sees_select) = if over_game && !home_held && !was_held && !crate::eternal::control::select_for_game() {
                     select_gate.step(now, select_down, home_frame.buttons & !crate::eternal::home_keys::bits::VIEW != 0)
-                } else { (if select_gate.talking() { select_gate.step(now, false, false).0 } else { None }, select_down) };
+                } else { (select_gate.pause(), select_down) };
                 if let Some(talk) = talk {
                     use crate::eternal::home_keys::TalkEvent;
                     let phase = match talk { TalkEvent::Start => "start", TalkEvent::Stop => "stop", TalkEvent::Cancel => "cancel" };

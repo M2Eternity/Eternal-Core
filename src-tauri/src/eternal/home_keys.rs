@@ -706,6 +706,14 @@ pub struct SelectGate {
 impl SelectGate {
     pub fn talking(&self) -> bool { self.talking }
 
+    /// A frame the gate doesn't read (Core in front, Home held, a game that keeps Select): the press it saw ends here, with no
+    /// tap for the game, and a talk under way stops. Without this a Select let go meanwhile was never seen, and the next press
+    /// over a game began from the old press's time (Jarvis at once) or still counted as joined.
+    pub fn pause(&mut self) -> Option<TalkEvent> {
+        (self.since, self.joined, self.pulse_until) = (None, false, None);
+        std::mem::take(&mut self.talking).then_some(TalkEvent::Stop)
+    }
+
     /// One frame: Select down, and whether another button is down with it. Returns what Jarvis should do, and whether the
     /// game sees Select now (only used when Core decides what the game sees).
     pub fn step(&mut self, now: Instant, select: bool, others: bool) -> (Option<TalkEvent>, bool) {
@@ -945,5 +953,30 @@ mod tests {
         assert_eq!(out.iter().map(|(_, game)| *game).collect::<Vec<_>>(), vec![false, true, true, false]);
         let late = select(&[(0, true, false), (700, true, false), (800, true, true)]);
         assert_eq!(late.iter().filter_map(|(talk, _)| *talk).collect::<Vec<_>>(), vec![TalkEvent::Start, TalkEvent::Cancel]);
+    }
+
+    #[test]
+    fn a_press_let_go_while_the_gate_was_paused_never_carries_over() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut gate = SelectGate::default();
+        assert_eq!(gate.step(at(0), true, false), (None, false));
+        // Core comes to the front; Select is let go there.
+        assert_eq!(gate.pause(), None);
+        // Seconds later, over the game again: a fresh press, no Jarvis at once.
+        assert_eq!(gate.step(at(5000), true, false), (None, false));
+        assert_eq!(gate.step(at(5100), true, false), (None, false));
+        // A joined press let go elsewhere doesn't hand Select to the game on the next one either.
+        let mut gate = SelectGate::default();
+        gate.step(at(0), true, false);
+        gate.step(at(50), true, true);
+        gate.pause();
+        assert_eq!(gate.step(at(3000), true, false), (None, false));
+        // A talk under way stops.
+        let mut gate = SelectGate::default();
+        gate.step(at(0), true, false);
+        assert_eq!(gate.step(at(700), true, false).0, Some(TalkEvent::Start));
+        assert_eq!(gate.pause(), Some(TalkEvent::Stop));
+        assert!(!gate.talking());
     }
 }
