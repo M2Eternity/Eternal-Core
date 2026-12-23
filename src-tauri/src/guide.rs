@@ -1221,7 +1221,10 @@ mod native {
                     let _ = app.emit_to("main", "core-jarvis-talk", serde_json::json!({ "phase": if jarvis { "start" } else { "stop" }, "from": "home" }));
                 }
                 // Home + a button: the shortcut table (eternal/shortcuts.rs). Over a game, picture in picture is pip.rs's own.
-                home_pip = !paused && crate::eternal::shortcuts::home_chord(&app, home_held, if home_held { chord } else { home_frame.buttons }, over_game)
+                // While Steam's own chords pause Home + a button, a back button alone still runs its shortcut.
+                let (chord_home, chord_buttons) = if paused { (false, if home_held { 0 } else { home_frame.buttons }) }
+                    else { (home_held, if home_held { chord } else { home_frame.buttons }) };
+                home_pip = crate::eternal::shortcuts::home_chord(&app, chord_home, chord_buttons, over_game)
                     .is_some_and(|action| action == "pip" && over_game);
                 // Home + a stick, over a game: the dial and the game's shortcuts (the page calls the ingame worker's actions).
                 if over_game || home_sticks.showing() {

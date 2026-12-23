@@ -75,9 +75,11 @@ fn parse(entry: &Entry) -> Option<Shortcut> {
 /// action), so that tap waits for the let-go as it does in Core: holding View + B in a game then mutes nothing, rather than
 /// muting the mic at the press.
 fn in_games(list: &[Entry]) -> Vec<Shortcut> {
-    let mut kept: Vec<Shortcut> = list.iter().filter(|entry| entry.in_games && entry.action != "pip").filter_map(parse).collect();
+    // Core 3.0.0: picture in picture is in it too: home_chord hands "pip" over a game back to guide.rs for pip.rs (2.5.0
+    // read View + Menu itself and left it out; with Home + Start read only here, leaving it out lost the chord over games).
+    let mut kept: Vec<Shortcut> = list.iter().filter(|entry| entry.in_games).filter_map(parse).collect();
     let taps: Vec<(bool, u32)> = kept.iter().filter(|s| s.gesture == Gesture::Tap).map(|s| (s.home, s.mask)).collect();
-    for entry in list.iter().filter(|entry| !entry.in_games && entry.action != "pip") {
+    for entry in list.iter().filter(|entry| !entry.in_games) {
         let Some(mut held) = parse(entry) else { continue };
         if held.gesture == Gesture::Tap || !taps.contains(&(held.home, held.mask)) { continue; }
         held.action = String::new();
@@ -175,8 +177,8 @@ fn may_run(last: &mut Vec<(String, Instant)>, action: &str, now: Instant) -> boo
     true
 }
 
-/// The page's shortcut table (Settings › Controllers › Shortcuts). Picture in picture over a game stays pip.rs's own
-/// (guide.rs hands it the chord), so it's left out of the game table.
+/// The page's shortcut table (Settings › Controllers › Shortcuts). Picture in picture over a game is pip.rs's own:
+/// home_chord returns it to guide.rs, which hands it to pip.rs, rather than telling the page.
 pub fn set_table(list: &[Entry]) {
     let core: Vec<Shortcut> = list.iter().filter_map(parse).collect();
     let game = in_games(list);
@@ -402,7 +404,7 @@ mod tests {
     #[test]
     fn fires_only_shortcuts_set_to_work_in_games() {
         let table = in_games(&[entry("home+x", "lastGame", false), entry("home+y", "jarvis", true), entry("home+menu", "pip", true)]);
-        assert_eq!(table.len(), 1);
+        assert_eq!(table.len(), 2);
         let t = Instant::now();
         let mut reader = Reader::default();
         assert_eq!(reader.sample(&table, t, true, 1 << 2), None); // View + X: not in games
@@ -490,8 +492,9 @@ mod tests {
         // Home + L1 has no hold: the previous song at once.
         let mut reader = Reader::default();
         assert_eq!(reader.sample(&table, t, true, LB).as_deref(), Some("previousTrack"));
-        // Picture in picture over a game stays pip.rs's own.
-        assert!(table.iter().all(|s| s.action != "pip"));
+        // Picture in picture over a game: Home + Start is read here and handed to pip.rs (guide.rs's home_pip).
+        let mut reader = Reader::default();
+        assert_eq!(reader.sample(&table, t, true, 1 << 6).as_deref(), Some("pip"));
         // The triggers, Select, R3 and the D-pad are never a Home shortcut's buttons (the volume, Jarvis, mouse mode, the house).
         for reserved in [1u32 << 26, 1 << 27, 1 << 4, 1 << 8, 1 << 11, 1 << 14] { assert_ne!(reserved & RESERVED, 0); }
         assert_eq!(B & RESERVED, 0);

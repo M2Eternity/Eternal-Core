@@ -86,9 +86,10 @@ static BIG_PAD: std::sync::LazyLock<std::sync::Mutex<BigPad>> = std::sync::LazyL
 /// pad itself when Core is in front).
 pub(crate) fn pad(app: &AppHandle, chord: bool, buttons: impl FnOnce() -> u32) {
     if CHORD.swap(chord, Ordering::AcqRel) != chord && chord {
-        // Over an emulator with Core's shortcut scheme, View + Menu is Select + Start: Core's in-game menu has it.
-        if is_open() && !super::procs::core_in_front() && !crate::emulators::core_hotkeys::menu_chord_applies(app) {
-            crate::log::info("pip: View + Menu over the game");
+        // Core 3.0.0: Home + Start (guide.rs's home_pip). 2.5.0's View + Menu was an emulator's Select + Start, kept for Core's
+        // in-game menu there; Home + Start is never that, so it works over emulators too.
+        if is_open() && !super::procs::core_in_front() {
+            crate::log::info("pip: Home + Start over the game");
             let _ = app.emit_to("main", "core-pip-chord", ());
         }
     }
