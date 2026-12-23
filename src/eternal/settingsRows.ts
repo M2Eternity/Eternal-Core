@@ -4,7 +4,7 @@
 import { t } from "../i18n";
 import { useServiceLinks } from "../serviceLinks";
 import { eternalSettings, setEternal, type EternalSettings } from "./settings";
-import { useCoreSecrets } from "./coreApi";
+import { rommSignedIn, useCoreSecrets } from "./coreApi";
 import { downloadRommPlatform, useRomm } from "./romm";
 import { shellLookRows, shellTabRows } from "./shell/settingsRows";
 
@@ -29,6 +29,7 @@ import { micRows } from "./system/micRows"; // Core 2.5.0: the controller's mic
 import { runThroughRows } from "./controls/runThroughRow"; // Core 3.0.0: M5
 import { forgeLegacyRows } from "./forge/legacyImport"; // Core 3.0.0 (R3): bring Forge Legacy's mods over again
 import { emuFixRows } from "./emulation/emuFixes"; // Core 3.0.0: the small emulation fixes
+import { emulatorVersionRows, pairRows, ps2Rows, saveRows } from "./saves/rows"; // Core 3.1.0: saves, pairing, versions, PS2 card
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -100,7 +101,7 @@ function rommRows(setFlow: (flow: string) => void): CoreRow[] {
   const secrets = useCoreSecrets.getState().set;
   const url = eternalSettings().rommUrl;
   const { platforms, error, progress } = useRomm.getState();
-  const signedIn = !!url && secrets.includes("romm-username") && secrets.includes("romm-password");
+  const signedIn = !!url && rommSignedIn(secrets); // 3.1.0: or paired by code
   const playable = platforms.filter((platform) => platform.console);
   const rows: CoreRow[] = [
     { kind: "group", label: "RomM" },
@@ -108,6 +109,7 @@ function rommRows(setFlow: (flow: string) => void): CoreRow[] {
     { kind: "button", id: "core-romm-username", label: t("Username"), value: secrets.includes("romm-username") ? t("Saved") : undefined, run: () => setFlow("core:romm-username") },
     { kind: "button", id: "core-romm-password", label: t("Password"), value: secrets.includes("romm-password") ? t("Saved") : undefined, run: () => setFlow("core:romm-password") },
   ];
+  rows.push(...pairRows(setFlow)); // Core 3.1.0 (item 15): pair by code, then forget the password
   if (signedIn && error) rows.push({ kind: "button", id: "core-romm-status", label: t("Connection"), value: error, run: () => {} });
   if (signedIn && playable.length) rows.push({
     kind: "button", id: "core-romm-download", label: t("Download a console's games"),
@@ -259,6 +261,10 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     out = out.filter((row) => row.id !== "emulation-textures-manage" && row.id !== "emulation-textures-download");
   }
   if (category === "emulation") out = [...out, ...(emuFixRows() as unknown as R[])]; // Core 3.0.0: startup screens, Wii Remote in Wii games
+  if (category === "emulation") { // Core 3.1.0: Saves follow you, the PS2 card, each installed emulator's last version (saves/rows.tsx)
+    out = [...out, ...(saveRows() as unknown as R[]), ...(ps2Rows() as unknown as R[])];
+    for (const [after, add] of emulatorVersionRows()) if (out.some((row) => row.id === after)) insert(after, add as CoreRow[]);
+  }
   if (category === "cinema") insert("shoulder-seek", stremioNextRows(setFlow)); // Core 2.0.0: next episode, preferred source
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "video" && coreMarksOn()) out = [...out, ...(hdrRows() as unknown as R[])]; // 2.1.0: Keep HDR on

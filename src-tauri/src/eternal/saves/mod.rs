@@ -206,8 +206,12 @@ fn question_line(question: Question) -> &'static str {
     }
 }
 
+/// One sync at a time: a quit, a suspend and his answer never work on the same save at once.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
 /// One sync of one game, blocking (run it with spawn_blocking). `pick`: his answer to a question.
 fn run(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>) -> Answer {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let prefs = prefs(app);
     if !prefs.on { return answer(id, "skip", "", "save syncing is off"); }
     let memory_now = memory::get();

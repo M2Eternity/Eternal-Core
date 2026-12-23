@@ -25,6 +25,8 @@ import { LiveTvFlow, isLiveTvFlow } from "./livetv/providers"; // Core 2.0.0
 import { LgtvAddressFlow } from "./motion/lgtvFlow"; // Core 2.0.0
 import { PreferredSourcesManager } from "./streams/PreferredSources"; // Core 2.0.0: Settings › Stremio › Preferred source
 import { STEAMGRID_FLOW, SteamGridKeyFlow } from "./game/steamGridKey"; // Core 2.5.0
+import { PAIR_FLOW, PairFlow } from "./saves/rows"; // Core 3.1.0: RomM pairing by code
+import { refreshSaves } from "./saves/api"; // Core 3.1.0
 
 export const CORE_FLOWS = ["core:itad-key", "core:ggdeals-key", "core:romm-url", "core:romm-username", "core:romm-password", "core:club-name",
   "core:livetv-playlist", "core:livetv-guide",
@@ -44,6 +46,7 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
   useEffect(() => { // Core 1.4.0: emulators found on this PC, the shortcuts' state, My sources
     if (active && category === "emulation") { void refreshFoundEmulators(); void applyEmulatorShortcuts(false); void refreshSources(); }
   }, [active, category]);
+  useEffect(() => { if (active && category === "emulation") void refreshSaves(); }, [active, category]); // Core 3.1.0: saves, versions, PS2 card
   useEffect(() => { // Core 1.4.0: System's Health and Backup rows, the Home Assistant page
     if (active && category === "system") { void refreshBackups(); if (!useHealth.getState().checkedAt) void checkHealth(); }
     if (active && category === "homeAssistant") { void refreshCoreSecrets(); void refreshHaStatus(); }
@@ -52,6 +55,7 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
   if (flow?.startsWith("core:devices:")) return <CoreDeviceFlow flow={flow} onClose={onClose} />;
   if (flow === "core:library-tabs") return <LibraryTabsManager onClose={onClose} />; // 1.4.0
   if (flow === STEAMGRID_FLOW) return <SteamGridKeyFlow onClose={onClose} />; // Core 2.5.0: Box art's SteamGridDB key
+  if (flow === PAIR_FLOW) return <PairFlow onClose={onClose} />; // Core 3.1.0: the 8 digits from RomM's page
   if (flow?.startsWith("core:emulation:")) return <><CoreSourceFlow flow={flow} onClose={onClose} /><CoreEmulatorFlow flow={flow} onClose={onClose} /></>;
   if (flow?.startsWith("core:sys:") || flow?.startsWith("core:ha-")) return <SystemFlow flow={flow} onClose={onClose} />;
   if (flow === "core:media:folder") return <CaptureFolderFlow onClose={onClose} />; // Core 1.4.0

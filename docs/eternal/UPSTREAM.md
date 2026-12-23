@@ -559,6 +559,15 @@ Added in 3.0.0 (gray-screen hardening, notices, build/3.0-sys), each marked `Cor
   and `aster-exit-page-lost` (76).
 - `src/notifications.ts`: `logShownNotice(entry)` in `notify` (every warning notice reaches aster.log).
 
+Added in 3.1.0 (saves, pairing, emulator versions, build/3.1-saves), each marked `Core 3.1.0`:
+
+- `src/store.ts`: one line after Forge's in the launch path, `saves.savesBeforePlay(game)` (src/eternal/saves/api.ts); it
+  always lets the game start.
+- `src-tauri/src/emulators.rs`: `#[path = "eternal/saves_target.rs"] pub(crate) mod core_saves;` beside `core_romm`.
+- `src-tauri/src/emulator_portable.rs`: `INSTALL` and `replace_installed` are `pub(crate)`; `replace_installed` hands the
+  previous version to `eternal::emu_keep::keep_previous` instead of recycling it; `update_in_background` asks
+  `emu_keep::may_update` before an update and tells `emu_keep::updated` after one.
+
 ## Known limits
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever

@@ -239,6 +239,10 @@ export interface EternalSettings {
   /** Core 3.0.0 (M3Jarvis): games whose held Select goes to the game (their Core Control page says so); Jarvis is Home + Select
    *  there. Read by Rust (control/mod.rs) for the game in front. */
   selectForGame?: string[];
+  /** Core 3.1.0 (emulation item 1): Settings › Emulation › Saves follow you. Each game's own save goes between this PC and
+   *  RomM before play and after quit (src-tauri/src/eternal/saves/). Off until he turns it on; turning it on makes the
+   *  restore point of every emulator's saves first. Read by Rust. */
+  saveSync?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -360,6 +364,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   consoleIntros: true,
   wiiRealRemote: true,
   selectForGame: [],
+  saveSync: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

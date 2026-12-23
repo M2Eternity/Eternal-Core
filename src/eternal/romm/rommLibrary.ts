@@ -21,7 +21,7 @@ import { emulatorPresets } from "../../emulator";
 import { errorText, t } from "../../i18n";
 import { refreshLibrary, toast, useStore } from "../../store";
 import type { Details, Game, InstallProgress } from "../../types";
-import { core, refreshCoreSecrets, useCoreSecrets } from "../coreApi";
+import { core, refreshCoreSecrets, rommSignedIn, useCoreSecrets } from "../coreApi";
 import { eternalSettings, useEternal } from "../settings";
 import { catalogIdOf, knownArt, knownExtraArt, requestArt } from "./rommArt";
 import { supplyCoreDetails } from "../game/detailsHook";
@@ -59,7 +59,7 @@ export const useRommLibrary = create<{ games: ServerGame[]; tiles: Game[]; insta
 
 function ready() {
   const secrets = useCoreSecrets.getState().set;
-  return !!eternalSettings().rommUrl && secrets.includes("romm-username") && secrets.includes("romm-password");
+  return !!eternalSettings().rommUrl && rommSignedIn(secrets); // 3.1.0: or paired by code
 }
 
 function tileOf(game: ServerGame): Game {
