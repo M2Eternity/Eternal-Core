@@ -108,6 +108,7 @@ tauri_build::try_build(
                 "emu_versions", "emu_go_back", "emu_allow_update",
                 "ps2_card_state", "ps2_card_switch", "ps2_card_back",
                 "emulation_readiness", "emulation_play_check", "romm_fetch_bios", "disc_state", "disc_next",
+                "picture_status",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

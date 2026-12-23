@@ -866,3 +866,25 @@ deletes there, and BIOS files come only from his own RomM's firmware.
 - `src-tauri/src/eternal/start_times.rs`: at each emulated launch a watcher logs `[core:start] emulator=… console=…
   window_ms=… first_frame_ms=… game="…"` (the frame only when PresentMon's capture is already running); the tour report's
   self-checks.txt gets a "Start times" section per emulator and game. Nothing in Core's screens shows or promises a time.
+## Pictures for the TV, less delay, black frames (3.1.0, build/3.1-picture)
+
+Emulation items 7, 19 and 21 share one page and one set of launch settings: `src-tauri/src/eternal/picture.rs` (pure rules with
+their tests, the TV's mode, the DuckStation session, the add-on's ini, the `picture_status` command) and
+`src/eternal/emulation/picture.tsx` with the pure `pictureModel.ts` (node-tested in `picture.test.mjs`). His choices are
+`eternal.picture` in Core's settings: `all`, `profiles`, `games` (Made for this TV, Console look, Black frames; the game wins,
+then its profile, then all consoles), `runAhead` (one switch per console, SNES and older), `trial` (PS2, PS3), `hardcorePick`
+and `flashWarned`.
+
+- Made for this TV: Joey's rule (the smallest whole-number scale that fills the screen) against the console's weight and the
+  graphics card's tier, handed to Aster's own video modules as a render target (`tuned`). RetroArch's consoles get whole-number
+  output steps instead.
+- Console look: tube-era consoles a CRT (Sony Megatron's HDR CRT with Windows HDR on, CRT-Easymode otherwise), Game Boy, Color
+  and Advance their own screen, from the shaders RetroArch ships; DuckStation's tube look is Aster's CRT switch.
+- Less delay: RetroArch run-ahead, one frame and a second instance, only with a core that can (`RUN_AHEAD_CORES`).
+- Black frames: off by default. `black_frames` is the review's table: 120 Hz for the game (switched and put back), VRR and frame
+  delay off, never with Lossless Scaling's frame generation, a 50 Hz game or while streaming, his pick with hardcore on in
+  RetroArch. RetroArch's own setting, DuckStation's shipped `BlackFrameInsertion` effect (journaled, put back after), PS2 and
+  PS3 only as a trial through an already installed BFI Presenter (a `BFIPresenter.ini` Core writes beside the emulator and
+  takes away). Rows: Settings › Emulation › Emulation graphics (all consoles), the emulator's settings page (one profile, one
+  game) and Now Playing's Black frames tile. Logs: `[core:picture]`.
+
