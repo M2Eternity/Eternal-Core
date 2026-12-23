@@ -1045,3 +1045,13 @@ Added in 2.5.0 (Music, build/2.5-music), each marked `Core 2.5.0`:
   `refreshKey`), so the visualiser's buttons show what happened.
 - `src-tauri/src/youtube_audio.rs`: `resolve_youtube_video` (one video's picture and sound, no account), for picture in
   picture's "Watch" of a video podcast episode.
+
+Added in 2.5.0 (voice, build/2.5-voice-ears), each marked `Core 2.5.0`:
+
+- `src/components/AsterCredits.tsx`: one line in "Bundled software" (sherpa-onnx, ONNX Runtime, the downloaded Parakeet
+  model with its CC BY 4.0 note).
+- `src-tauri/tauri.conf.json`: six resource lines (the listening engine's three DLLs to `voice\`, their two licences and
+  the model's notice).
+- `src-tauri/Cargo.toml`: `sherpa-onnx` (shared), `bzip2`, `tar` in the Windows dependencies.
+- `.cargo/config.toml` (new, Core's own): `SHERPA_ONNX_LIB_DIR` for the sherpa-onnx build.
+- `src/translations.test.mjs`: three proper names for the credits line (ONNX Runtime, Parakeet, sherpa-onnx).

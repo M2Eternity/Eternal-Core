@@ -122,6 +122,9 @@ pub mod steam_check; // Core 2.4.0: the Downloads check, every step from this PC
 pub mod steam_echo; // Core 2.4.x: Steam's Desktop layout copy of a Steam Controller press is dropped in Core's menus
 pub mod mic; // Core 2.5.0: the controller's mic when plugged in, and the mic mute shortcut
 pub mod tour_report; // Core 2.5.0: Save a tour report (one scrubbed zip in Documents\Core tour reports)
+pub mod voice_capture; // Core 2.5.0: the mic for one held request (pre-roll, level, 30 s cap)
+pub mod voice_model; // Core 2.5.0: Core's own ears (Parakeet on sherpa-onnx), the pinned model download
+pub mod duck; // Core 2.5.0: other apps' sound drops while he talks and while Jarvis answers
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1073,10 +1076,12 @@ fn pip_dock(app: AppHandle, label: String, rect: pip::CssRect, view: pip::CssSiz
 #[tauri::command]
 fn pip_big(app: AppHandle, on: bool, aspect: Option<f64>, ms: Option<u32>) -> Result<(), String> { pip::set_big(&app, on, aspect, ms.unwrap_or(0)) }
 
-/// Hold Y in Search: Windows listens until `voice_stop`.
+/// Hold Y (Jarvis) or Y in Search: listens until `voice_stop` (Core 2.5.0: Core's own ears or Windows' service, voice.rs).
+/// `source`: "y", "view" or "search". Returns once the mic is really open, or with the reason it can't listen.
 #[tauri::command]
-async fn voice_start(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || voice::start(&app)).await.map_err(|error| error.to_string())?
+async fn voice_start(app: AppHandle, source: Option<String>) -> Result<(), String> {
+    let source = source.unwrap_or_else(|| "y".into());
+    tauri::async_runtime::spawn_blocking(move || voice::start(&app, &source)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -1182,7 +1187,8 @@ pub fn init() -> TauriPlugin<Wry> {
             resume::resume_picture,
             ha_hub, ha_home_call, ha_home_confirm,
             ytm_page::ytm_watch_stream,
-            buy_on_xbox, store_owned_now, store_window_close, store_rotation_list])
+            buy_on_xbox, store_owned_now, store_window_close, store_rotation_list,
+            voice::voice_cancel, voice::voice_model_state, voice::voice_model_download, voice::voice_model_cancel, voice::voice_check, voice::voice_duck])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
@@ -1191,6 +1197,7 @@ pub fn init() -> TauriPlugin<Wry> {
             club::warm_up(app); // Core 2.2.0: the club's data is read a minute after Core starts
             power_guard::init(app); // Core 2.2.0: Windows' own shutdown screen names a suspended game
             mic::start(app); // Core 2.5.0: the controller's mic when plugged in, the mic mute and its badge over games
+            voice::init(app); // Core 2.5.0: where Core's own ears are, and levels a previous run left lowered
             Ok(())
         })
         .build()
