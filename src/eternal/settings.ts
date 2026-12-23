@@ -209,6 +209,9 @@ export interface EternalSettings {
   /** Core 2.5.0: the Jarvis widget's Home page, at most six of the entities he labels "Core" in Home Assistant (ids), in his
    *  order. Empty: the first six he labelled (jarvis/hubRules.ts widgetTiles). */
   jarvisHomeTiles?: string[];
+  /** Core 2.5.0 (voice item 8): he pressed Not now on the one-time "Let Jarvis hear you" card, so it doesn't show again
+   *  (controls/VoicePanel.tsx). Settings › Audio › Core's own listening still offers the download. */
+  voiceCardLater?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -319,6 +322,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   shortcutDefaults: 0,
   controlRecent: [],
   jarvisHomeTiles: [],
+  voiceCardLater: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

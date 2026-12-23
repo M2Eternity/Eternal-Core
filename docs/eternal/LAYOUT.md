@@ -442,7 +442,7 @@ uploads and YouTube Music episodes, with YouTube Music's own queue as Up next.
   communications default when it differs). While muted, a new default is muted too; unmute clears every device Core muted; a
   mute made elsewhere is followed. The `core-mic` event drives the red "Mic muted" pill under the clock
   (`system/MicLayer.tsx`, mounted in CoreViews); over any other program's window the click-through `core-mic-badge` window
-  (index.html?overlay=core-mic, `system/micBadge.tsx`) sits top centre while muted.
+  (index.html?overlay=core-mic, `system/micBadge.tsx`) sits top right while muted (the board's "Mic muted" pill since build/2.5-voice-ui).
 ## Control Center, FPS overlay, picture in picture and Stremio (2.5.0)
 
 - **FPS overlay** (src-tauri/src/eternal/perf_overlay.rs): shown and hidden with Win32 alike (`SetWindowPos … SWP_SHOWWINDOW`,
@@ -554,3 +554,35 @@ One Orbit tab, Store (`view: "store"`), replaces Steam, Xbox Store and Game Pass
   Core's silent download; `steam://install/<id>` from the page is caught and starts the same download. A DLC turns its
   switch on. Xbox buys in Core's window (Xbox profile), Edge if that fails. Free games say Get. Logs: `[core] buy: …`.
 - **DLC button** opens Core's DLC page: bundles first, owned marked, A opens Buy for that DLC.
+
+## Voice: the panel, mute for every mic, commands, spoken answers, voice check (2.5.0, build/2.5-voice-ui)
+
+The voice review's items 3 (panel side) to 8, his "Add all eight" (22 Dec); board VoicePanel and VoiceInGame's "Mic muted". The
+ears part (build/2.5-voice-ears) owns the engine (`voice.rs`, `search/voice.ts`); the two keep to `voice25/contract.md`.
+- **The hold-Y panel** (`controls/VoicePanel.tsx`, `voice-panel.css`): follows `useVoice.phase` (guarded for a build without it):
+  "One moment, sir." with the thinking arc while the mic opens, a soft tick (`sound.ts`'s `cue`, so Core's interface-sounds
+  setting rules it) and "Listening" once it's open, live level bars from `level`, the mic's name from `mic`. When it hears nothing:
+  the ears part's `reason` and `detail` ("I hear silence from this mic."), A switches to another mic (the DualSense first;
+  mic.rs `core_mic_devices` / `core_mic_use`, Windows' default recording device) and listens, X opens Settings › Audio's mic row.
+  A watchdog stops it 12 s after the button is let go, so it never sticks. `startTalking(button?: "y" | "view" | () => boolean)`:
+  "view" is for Select-for-Jarvis (the controls part). The rules are pure in `voice/panelRules.ts` (`panelRules.test.mjs`).
+- **Muted**: holding Y (or Select) while muted shows "You're muted, sir." (the line names his own mic mute shortcut from the
+  Shortcuts table), never opens the mic; A unmutes and listens (while A is held, or 6 s after a tap).
+- **Commands on the PC** (`voice/commands.ts`, pure, `commands.test.mjs`): open/play/start/launch a game or app (number words and
+  digits, Roman numerals and spoken years match both ways), resume/switch to (Quick Resume), close (always waits for A), pause /
+  play / next / previous (the music engine, `music/player.ts`), volume N / up / down (`api.setVolume`), mute/unmute me, take a
+  screenshot (`capture_now`, after the panel has gone), search for X, open a few Settings pages. Opening waits 2 s (B cancels, A
+  opens now); a game that isn't installed opens its page, never a download. Locks, doors, the garage and the alarm are refused
+  with the same rule as home (`homeRules.ts` `securityAsk`). Commands aren't added to Talk's memory. Log:
+  `[core:voice] command: open game (matched on the PC)` (the kind, never the words).
+- **Spoken answers** (`jarvis/voice.ts`): every line Core says goes through `speakHome` (home's voice through Home Assistant) when
+  home can be reached, text only otherwise; `voice_duck { on }` (the ears part) lowers other apps while he speaks.
+- **Mute for every mic** (`src-tauri/src/eternal/mic.rs`): the mute covers every active recording device and a mic that arrives
+  while muted is muted at the next look (2 s); `rules::mute_step` / `unmute_list` / `remember` are pure and tested; `is_muted()`
+  and `default_capture_name()` are the contract's helpers. The badge over games is the board's pill (`rules::badge_rect`: 160 × 46
+  at 1080p, 64 px from the right, 56 px down; `system/micBadge.tsx`). Log: `[core:mic] muted N capture devices`.
+- **Voice check** (`tour_report.rs` `voice_block`): the page hands over `voice_check` (`system/tourReport.ts`); only its named
+  numbers and reasons are copied, with mic.rs's `report()` (mute, device names). Without the ears part: "voice check unavailable".
+- **Core's own listening**: the one-time card (first hold of Y while `voice_model_state` is "none" with a size; Download calls
+  `voice_model_download`, Not now sets `eternal.voiceCardLater`) and Settings › Audio › Core's own listening
+  (`system/micRows.tsx`, live from `voice/model.ts`). No Remove: no permanent deletes.

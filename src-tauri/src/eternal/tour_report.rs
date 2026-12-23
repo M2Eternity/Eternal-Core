@@ -8,6 +8,11 @@
 //! anything that reads as a token, cookie or JWT, `key=`, `token=`, `password` values, Authorization and Cookie
 //! headers, and the query string (and fragment) of every web address. The log gets one line:
 //! `[core:report] tour report saved (N files, N lines scrubbed)`.
+//!
+//! Core 2.5.0, voice item 8: a "voice" block in the self-checks, from the ears part's `voice_check` (which the page asks
+//! for and hands over: the engine, the mic, the peak level of the last try, how fast it was ready and finished, the last
+//! reason, tries) and mic.rs's mute and recording devices' names. Only those named fields are copied (`voice_block`), so his
+//! words, a transcript or audio can never ride along. Without the ears part it says "voice check unavailable".
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -304,6 +309,61 @@ fn local_now() -> (u16, u16, u16, u16, u16, u16) {
     (date.year() as u16, date.month() as u16, date.day() as u16, date.hour() as u16, date.minute() as u16, date.second() as u16)
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The voice check (pure, tested below).
+
+/// The ears part's `voice_check` fields that are copied, and how: numbers and short reasons only, never words.
+const VOICE_NUMBERS: [&str; 5] = ["micLevelPeak", "readyMs", "lastFinishMs", "tries", "okTries"];
+const VOICE_TEXTS: [&str; 4] = ["engine", "mic", "lastReason", "modelState"];
+
+fn short_text(value: &Value) -> Value {
+    match value.as_str() {
+        Some(text) => Value::String(text.chars().filter(|c| !c.is_control()).take(80).collect()),
+        None => Value::Null,
+    }
+}
+
+/// The self-checks' "voice" block: the named fields of `voice_check` (anything else it holds is left out), and the mute
+/// and the recording devices' names from mic.rs.
+pub fn voice_block(voice: Option<&Value>, mic: &super::mic::MicReport) -> Value {
+    let mic_part = json!({ "muted": mic.muted, "default": mic.default, "devices": mic.devices.iter().take(16).collect::<Vec<_>>(),
+        "mutedDevices": mic.muted_devices });
+    let Some(check) = voice.filter(|value| value.is_object()) else {
+        return json!({ "check": "voice check unavailable", "mute": mic_part });
+    };
+    let mut out = serde_json::Map::new();
+    for key in VOICE_NUMBERS {
+        out.insert(key.into(), check.get(key).filter(|value| value.is_number()).cloned().unwrap_or(Value::Null));
+    }
+    for key in VOICE_TEXTS {
+        out.insert(key.into(), check.get(key).map(short_text).unwrap_or(Value::Null));
+    }
+    json!({ "check": Value::Object(out), "mute": mic_part })
+}
+
+/// The voice block as readable lines.
+fn voice_text(voice: &Value) -> Vec<String> {
+    let mut lines = vec!["Voice check:".to_owned()];
+    match &voice["check"] {
+        Value::Object(check) => {
+            let show = |key: &str| match check.get(key) { Some(Value::Null) | None => "-".to_owned(), Some(Value::String(text)) => text.clone(),
+                Some(other) => other.to_string() };
+            lines.push(format!("  engine: {}, mic: {}, model: {}", show("engine"), show("mic"), show("modelState")));
+            lines.push(format!("  last try: level peak {}, ready in {} ms, finished in {} ms, reason {}", show("micLevelPeak"), show("readyMs"),
+                show("lastFinishMs"), show("lastReason")));
+            lines.push(format!("  tries this session: {} ({} with words)", show("tries"), show("okTries")));
+        }
+        other => lines.push(format!("  {}", other.as_str().unwrap_or("voice check unavailable"))),
+    }
+    let mute = &voice["mute"];
+    lines.push(format!("  mute: {} ({} of the recording devices muted)", if mute["muted"].as_bool() == Some(true) { "on" } else { "off" },
+        mute["mutedDevices"].as_u64().unwrap_or(0)));
+    lines.push(format!("  default mic: {}", mute["default"].as_str().unwrap_or("none")));
+    let devices: Vec<&str> = mute["devices"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    lines.push(format!("  recording devices: {}", if devices.is_empty() { "none".to_owned() } else { devices.join(", ") }));
+    lines
+}
+
 fn read_text(path: &Path) -> Option<String> {
     let bytes = std::fs::read(path).ok()?;
     let start = bytes.len().saturating_sub(MAX_FILE_BYTES);
@@ -341,10 +401,14 @@ fn checks_text(checks: &Value) -> String {
         lines.push(format!("  [{}] {}: {}", step["state"].as_str().unwrap_or("?"), step["title"].as_str().unwrap_or(""), step["detail"].as_str().unwrap_or("")));
     }
     if let Some(error) = checks["music"]["error"].as_str() { lines.push(format!("  (didn't run: {error})")); }
+    if checks.get("voice").is_some() {
+        lines.push(String::new());
+        lines.extend(voice_text(&checks["voice"]));
+    }
     lines.join("\r\n") + "\r\n"
 }
 
-async fn self_checks(app: &AppHandle, health: Option<Value>, music: Option<Value>, saved: &str) -> Value {
+async fn self_checks(app: &AppHandle, health: Option<Value>, music: Option<Value>, voice: Option<Value>, saved: &str) -> Value {
     let windows = match tokio::time::timeout(Duration::from_secs(30), super::health::check()).await {
         Ok(read) => serde_json::to_value(read).unwrap_or(Value::Null),
         Err(_) => json!({ "error": "no answer in 30 s" }),
@@ -366,8 +430,10 @@ async fn self_checks(app: &AppHandle, health: Option<Value>, music: Option<Value
     let health = health.and_then(|value| value.as_array().cloned()).map(|rows| rows.into_iter().take(200).map(|row| json!({
         "id": row["id"], "group": row["group"], "state": row["state"], "title": row["title"], "detail": row["detail"],
     })).collect::<Vec<_>>()).unwrap_or_default();
+    let mic = tauri::async_runtime::spawn_blocking(super::mic::report).await.unwrap_or_default();
+    let voice = voice_block(voice.as_ref(), &mic);
     json!({ "saved": saved, "version": app.package_info().version.to_string(), "health": health, "windows": windows,
-        "downloads": downloads, "music": music })
+        "downloads": downloads, "music": music, "voice": voice })
 }
 
 fn write_zip(target: &Path, entries: &[(String, String)]) -> Result<(), String> {
@@ -390,13 +456,14 @@ fn write_zip(target: &Path, entries: &[(String, String)]) -> Result<(), String> 
 }
 
 /// Saves the report. `health`: the Health page's rows ({ id, group, state, title, detail }); `music`: the Music
-/// self-check's last full run ({ at, steps }), if the page has one.
+/// self-check's last full run ({ at, steps }), if the page has one; `voice`: the ears part's `voice_check` (2.5.0), when this
+/// build has it (only its named number and reason fields are kept).
 #[tauri::command]
-pub async fn core_tour_report(app: AppHandle, health: Option<Value>, music: Option<Value>) -> Result<TourReport, String> {
+pub async fn core_tour_report(app: AppHandle, health: Option<Value>, music: Option<Value>, voice: Option<Value>) -> Result<TourReport, String> {
     crate::log::info("[core:report] tour report: gathering the logs and self-checks");
     let now = local_now();
     let saved = format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", now.0, now.1, now.2, now.3, now.4, now.5);
-    let checks = self_checks(&app, health, music, &saved).await;
+    let checks = self_checks(&app, health, music, voice, &saved).await;
     let documents = app.path().document_dir().map_err(|_| "Couldn't find your Documents folder".to_owned())?;
     let folder = documents.join(FOLDER);
     let version = app.package_info().version.to_string();
@@ -519,6 +586,42 @@ mod tests {
         let (again, more) = scrub_text(&text);
         assert_eq!(again, text);
         assert_eq!(more, 0);
+    }
+
+    #[test]
+    fn the_voice_block_never_carries_words() {
+        let mic = crate::eternal::mic::MicReport { muted: true, default: Some("Microphone (DJI Mic 3)".into()),
+            devices: vec!["Microphone (DJI Mic 3)".into(), "Headset Microphone (DualSense Wireless Controller)".into()], muted_devices: 2 };
+        // Whatever the check holds, only the named numbers and reasons are copied.
+        let check = json!({ "engine": "core", "mic": "Microphone (DJI Mic 3)", "micLevelPeak": 0.42, "readyMs": 180, "lastFinishMs": 340,
+            "lastReason": "silence", "tries": 4, "okTries": 3, "modelState": "ready",
+            "text": "open persona three", "words": "open persona three", "transcript": "x", "audio": "UklGR" });
+        let block = voice_block(Some(&check), &mic);
+        let flat = block.to_string();
+        for banned in ["\"text\"", "\"words\"", "\"transcript\"", "\"audio\"", "persona", "UklGR"] {
+            assert!(!flat.contains(banned), "{banned} leaked into {flat}");
+        }
+        assert_eq!(block["check"]["engine"], "core");
+        assert_eq!(block["check"]["readyMs"], 180);
+        assert_eq!(block["check"]["lastReason"], "silence");
+        assert_eq!(block["mute"]["muted"], true);
+        assert_eq!(block["mute"]["mutedDevices"], 2);
+        // A field of the wrong kind is dropped, not passed on.
+        let odd = voice_block(Some(&json!({ "readyMs": "say something", "engine": 5 })), &mic);
+        assert_eq!(odd["check"]["readyMs"], Value::Null);
+        assert_eq!(odd["check"]["engine"], Value::Null);
+        // The readable lines say the same.
+        let text = voice_text(&block).join("\n");
+        assert!(text.contains("engine: core") && text.contains("reason silence") && text.contains("mute: on (2 of"));
+        assert!(!text.contains("persona"));
+    }
+
+    #[test]
+    fn without_the_ears_part_it_says_so() {
+        let block = voice_block(None, &crate::eternal::mic::MicReport::default());
+        assert_eq!(block["check"], "voice check unavailable");
+        assert!(voice_text(&block).join("\n").contains("voice check unavailable"));
+        assert_eq!(voice_block(Some(&json!(null)), &crate::eternal::mic::MicReport::default())["check"], "voice check unavailable");
     }
 
     #[test]
