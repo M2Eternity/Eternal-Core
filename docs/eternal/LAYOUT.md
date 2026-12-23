@@ -710,3 +710,17 @@ These replace the 2.5.0 notes above where they differ.
   wrap to two lines (`.core-update-info`).
 - **Search** (review L5): core-search.css makes the inner text box draw nothing of its own; the outer field carries the cyan
   ring, also while typing (`.core-search.is-typing`).
+## In-game stick shortcuts (3.0.0, build/3.0-ingame)
+
+- The controls worker reads Home and the sticks (src-tauri/src/eternal/home_keys.rs `StickReader`) and calls
+  `src/eternal/ingame/actions.ts`: `showDial(stick, game)`, `moveDial(x, y)`, `hideDial()`, `runIngameAction(id, phase)`.
+  Nothing in `ingame/` reads a pad.
+- `actions.ts` works out what the dial shows (`dialModel.ts`, pure, tested) and sends it to its own overlay window
+  (`src-tauri/src/eternal/ingame/dial.rs`, page `Dial.tsx`, label `core-ingame`): never the main window.
+- Rust (`src-tauri/src/eternal/ingame/`): `mod.rs` runs the eight actions and logs each as `[core:ingame]`;
+  `emulators.rs` is the key table for every emulator Core knows (Core's scheme keys where written, else each emulator's
+  own defaults where certain, else "not set"); `keys.rs` presses keys (Core's input mark) and talks to RetroArch's port;
+  `clip.rs` keeps the last 30 seconds (Settings › Controllers › Capture switch, off by default, `[core:clip]` logs its
+  frame cost); `dial.rs` places the dial bottom right, above the FPS counter or picture in picture.
+- Anti-cheat (signed off 22 Dec): no key is ever sent to an anti-cheat game, so only Lossless Scaling is dimmed there; the
+  clip, the game's sound and the FPS counter send no key and keep working.

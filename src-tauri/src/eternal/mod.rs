@@ -128,6 +128,7 @@ pub mod voice_model; // Core 2.5.0: Core's own ears (Parakeet on sherpa-onnx), t
 pub mod duck; // Core 2.5.0: other apps' sound drops while he talks and while Jarvis answers
 pub mod gray_guard; // Core 3.0.0: a crashed page reloads or Core restarts (76); an empty Gaming Mode session is taken over (R2)
 pub mod deal_sources; // Core 3.0.0 (L9): Steam's featured picks and CheapShark's top deals for the Deal of the day
+pub mod ingame; // Core 3.0.0: Home + a stick in a game (emulator keys, the last 30 s clip, game mute, Lossless Scaling) and the dial
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1204,7 +1205,8 @@ pub fn init() -> TauriPlugin<Wry> {
             mic::core_mic_devices, mic::core_mic_use,
             home_keys::home_keys_status, home_keys::home_keys_restart_steam,
             forge::forge_legacy_assign,
-            store_deal_sources])
+            store_deal_sources,
+            ingame::ingame_context, ingame::ingame_action, ingame::ingame_log, ingame::ingame_dial, ingame::ingame_dial_state, ingame::ingame_clip_set])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

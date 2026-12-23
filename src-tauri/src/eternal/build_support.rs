@@ -96,6 +96,7 @@ tauri_build::try_build(
                 "home_keys_status", "home_keys_restart_steam",
                 "forge_legacy_assign",
                 "store_deal_sources",
+                "ingame_context", "ingame_action", "ingame_log", "ingame_dial", "ingame_dial_state", "ingame_clip_set",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

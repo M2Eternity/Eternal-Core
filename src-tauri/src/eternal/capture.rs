@@ -1015,6 +1015,30 @@ mod win {
     }
 }
 
+// ---- Core 3.0.0: the rolling recording behind Home + left stick up (eternal/ingame/clip.rs) -----------------------------
+
+/// The last 30 seconds as a clip reuses this file's recorder for its pieces, and keeps the finished clip like any other
+/// capture (the index Media reads, the asset scope). The pieces themselves live in Core's own buffer folder.
+pub(crate) mod rolling {
+    use super::*;
+
+    pub(crate) struct Piece(win::Session);
+
+    impl Piece {
+        pub(crate) fn start(monitor: isize, pid: u32, path: &Path) -> Result<Self, String> { win::Session::start(monitor, pid, path).map(Piece) }
+        /// Pictures recorded, how, and the first problem on the way.
+        pub(crate) fn finish(self) -> Result<(u64, &'static str, Option<String>), String> {
+            self.0.finish().map(|finished| (finished.frames, finished.how, finished.problem))
+        }
+    }
+
+    /// Where the clip of `game` goes: beside Core's other captures, named as they are.
+    pub(crate) fn clip_path(game: &str) -> Result<PathBuf, String> { next_path(game, "mp4") }
+
+    /// A finished clip joins Core's captures (Media's list) and the page may show it.
+    pub(crate) fn keep(app: &AppHandle, path: &Path, game: &str) { remember(path, game); allow(app, path); }
+}
+
 // ---- The overlay above games: the toast and the REC pill ---------------------------------------------------------
 
 pub(crate) mod overlay {

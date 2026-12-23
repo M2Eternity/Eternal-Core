@@ -1124,3 +1124,8 @@ Added in 3.0.0 (pages, build/3.0-pages), each marked `Core 3.0.0`:
   in the shoulder branch of the input handler).
 - `src/locales/core.ts` (Core's own catalog for strings in Aster's files): the Emulation tab's empty Installed line, which
   Aster's `src/views/Library.tsx` shows through `coreEmptyLine`.
+
+Added in 3.0.0 (in-game stick shortcuts, build/3.0-ingame), each marked `Core 3.0.0`:
+
+- `src/main.tsx`: the `overlay=core-ingame` window renders `src/eternal/ingame/Dial.tsx` (the stick shortcuts' dial over
+  games), one branch before the generic `core-…` overlays.

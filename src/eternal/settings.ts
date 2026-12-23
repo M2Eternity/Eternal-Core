@@ -215,6 +215,9 @@ export interface EternalSettings {
   /** Core 3.0.0 (Tour25Apps, X › Move to section): apps he moved to another section by hand (app id → section). Unset: the
    *  section Core picks from the app's name (apps/appsRules.ts sectionOf). */
   appSections?: Record<string, string>;
+  /** Core 3.0.0: keep the last 30 seconds ready while a PC game plays, for Home + left stick up (ingame/clip.rs). Off by
+   *  default: it records all the time, so it has its own switch (Settings › Controllers › Capture). */
+  clipLast30?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -327,6 +330,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   jarvisHomeTiles: [],
   voiceCardLater: false,
   appSections: {},
+  clipLast30: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {
