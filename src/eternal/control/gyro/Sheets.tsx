@@ -8,8 +8,8 @@ import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { useHints } from "../../../components/Hints";
 import { t } from "../../../i18n";
+import { reportProblem } from "../../notices/problem";
 import { useInput } from "../../../input";
-import { toast } from "../../../store";
 import { useMeanings } from "../../controls/useMeanings";
 import { bindingLabel } from "../bindings";
 import { BindingPicker } from "../BindingPicker";
@@ -68,7 +68,12 @@ export function MatchSheet({ turn, priority, onChange, onClose }: { turn: number
   useInput((action) => {
     if (action === "home") return false; // Orbit and Activities (L3, R3) come first everywhere (shellButtons.ts)
     if (action === "left" || action === "right") { step(action === "left" ? -1 : 1); return; }
-    if (action === "a") { void flickTest(value).then(() => setQueued(true)).catch(() => toast(t("Core couldn't line up the turn"), "warn")); return; }
+    if (action === "a") {
+      const tryTurn = () => flickTest(value).then(() => setQueued(true));
+      void tryTurn().catch((error) => reportProblem({ area: "gyro", what: t("Core couldn't line up the turn"),
+        why: t("The game's window didn't take the test turn"), action: { label: t("Try again"), run: tryTurn }, error }));
+      return;
+    }
     if (action === "b") { onClose(); return; }
     return "silent";
   }, priority);

@@ -19,6 +19,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useHints, type Hint } from "../../components/Hints";
 import { errorText, t } from "../../i18n";
+import { reportProblem } from "../notices/problem";
 import { Layer, useInput, type Action } from "../../input";
 import { toast } from "../../store";
 import { CoreStarfield } from "../Starfield";
@@ -354,7 +355,7 @@ export function ControlPage({ active }: { active: boolean }) {
     if (!entry) return;
     change(entry);
     setProfile(next);
-    saveProfile(next).catch((error) => toast(errorText(error), "warn"));
+    saveProfile(next).catch((error) => setNotSaved(next, error));
   };
   const removeSet = () => {
     if (!base || setAt < 1) return;
@@ -362,8 +363,13 @@ export function ControlPage({ active }: { active: boolean }) {
     const gone = next.sets?.[setAt - 1]?.name ?? "";
     next.sets = (next.sets ?? []).filter((_, n) => n !== setAt - 1);
     setSetAt(0); setM3(null); setProfile(next);
-    saveProfile(next).then(() => toast(t("{name} removed. Gameplay stays", { name: gone }), "info")).catch((error) => toast(errorText(error), "warn"));
+    saveProfile(next).then(() => toast(t("{name} removed. Gameplay stays", { name: gone }), "info")).catch((error) => setNotSaved(next, error));
   };
+  /** 3.0.0 (M6): a button set change that didn't reach the profile file says so, with Try again (notices/problem.ts). */
+  function setNotSaved(next: Profile, error: unknown) {
+    reportProblem({ area: "control", what: t("The button set wasn't saved"), why: t("Core couldn't write this profile just now"),
+      action: { label: t("Try again"), run: () => saveProfile(next) }, error });
+  }
   const selectGames = useEternal("selectForGame");
   const selectToGame = !!game && selectGames.includes(game.id);
   const toggleSelect = () => {

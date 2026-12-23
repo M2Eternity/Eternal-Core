@@ -46,7 +46,7 @@ import { ShortcutsPage } from "../controls/ShortcutsPage"; // Core 2.3.0
 import { shortcutTable } from "../controls/shortcuts";
 import { CONFIRM_MS } from "../controls/map";
 import { openDownloadsCheck } from "../downloads/check"; // Core 2.4.0
-import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
+import { quiet, reportProblem } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 
 // ——— What Core knows about a controller ———
@@ -365,8 +365,9 @@ function pictureRows(prefs: Required<EternalSettings>): DeviceRow[] {
     detail: pictures.problem ? t(pictures.problem) : count ? t("{n} pictures kept on this PC", { n: count }) : t("Core draws your controllers until you pick your pictures file"),
     description: t("Pick the packed pictures file once. Core keeps a copy and backs it up, so you won't need it again."),
     run: () => {
-      pickPictures().then((n) => { if (n != null) toast(t("{n} controller pictures kept", { n }), "info"); })
-        .catch((error) => toast(errorText(error), "warn"));
+      const pick = () => pickPictures().then((n) => { if (n != null) toast(t("{n} controller pictures kept", { n }), "info"); });
+      pick().catch((error) => reportProblem({ area: "pads", what: t("Your controller pictures weren't kept"), why: errorText(error),
+        action: { label: t("Try again"), run: pick }, error }));
     } }];
   if (count) rows.push({ kind: "toggle", id: "core-control-pictures-on", label: t("Use my pictures"),
     detail: prefs.padPictures ? t("Core Control shows your own controllers") : t("Core Control shows its drawings"),

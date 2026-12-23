@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { useHints } from "../../../components/Hints";
 import { errorText, t } from "../../../i18n";
+import { reportProblem } from "../../notices/problem";
 import { useInput } from "../../../input";
 import { toast, useStore } from "../../../store";
 import { useMeanings } from "../../controls/useMeanings";
@@ -80,7 +81,12 @@ export function LayoutsPage({ kind, padLabel, profile, game, priority, onUsed, o
       } else {
         onUsed(target.profile);
       }
-    } catch (error) { toast(errorText(error), "warn"); }
+    } catch (error) {
+      // 3.0.0 (M6): what didn't happen, and one way to try again (notices/problem.ts).
+      const what = target.kind === "send" ? t("The profile wasn't saved there") : target.kind === "file" ? t("That profile file wasn't brought in")
+        : target.kind === "steam" ? t("The Steam layout wasn't brought over") : t("That profile wasn't used");
+      reportProblem({ area: "control", what, why: errorText(error), action: { label: t("Try again"), run: () => use(target, asProfile) }, error });
+    }
   };
 
   useInput((action) => {

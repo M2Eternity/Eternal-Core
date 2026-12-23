@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useHints } from "../../../components/Hints";
 import { t } from "../../../i18n";
+import { reportProblem } from "../../notices/problem";
 import { Layer, useInput } from "../../../input";
 import { toast } from "../../../store";
 import { core } from "../../coreApi";
@@ -139,7 +140,10 @@ export function CheckPage({ padKey, onLeave }: { padKey?: string | null; onLeave
       await core("pad_check_save", { entry });
       setSaved(true);
       toast(t("Saved. It goes in your next tour report."), "info");
-    } catch (error) { toast(t("The check wasn't saved: {why}", { why: error instanceof Error ? error.message : String(error) }), "warn"); }
+    } catch (error) {
+      reportProblem({ area: "control", what: t("The check wasn't saved"), why: t("Core couldn't write it into the tour report's folder"),
+        action: { label: t("Try again"), run: () => core("pad_check_save", { entry }).then(() => setSaved(true)) }, error });
+    }
   };
   useEffect(() => {
     const now = performance.now();
