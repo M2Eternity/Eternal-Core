@@ -166,7 +166,7 @@ export async function askJarvis(words: string, local: () => string): Promise<Ans
 export function rememberExchange(asked: string, answer: Answer) {
   const at = Date.now();
   useJarvisLast.setState({ last: { asked, answer: answer.text, from: answer.from, why: answer.why, at } });
-  // Core 2.5.0: the hub's Talk keeps it too, on this PC only and never logged (talk.ts).
+  // Core 2.5.0: the hub's Talk keeps it too, in memory for this run only and never logged (talk.ts).
   keepTalk({ asked, answer: answer.text, from: answer.from, at });
 }
 

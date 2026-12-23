@@ -535,7 +535,7 @@ function FirstTimeCard({ focus }: { focus: 0 | 1 }) {
       <JarvisCore size="5.25rem" expression="rest" />
       <div>
         <div className="core-voice-card-title">{t("Let Jarvis hear you")}</div>
-        <div className="core-voice-card-sub">{t("Your words stay on this PC")}</div>
+        <div className="core-voice-card-sub">{t("Listening happens on this PC")}</div>
       </div>
     </div>
     <div className="core-voice-card-size">{t(cardSizeLine(sizeMb))}</div>

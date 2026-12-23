@@ -629,6 +629,11 @@ pub(crate) fn steam_is_downloading(app: Option<&ClientApp>, queue_active: Option
 /// came true and the watcher never ended.
 pub(crate) fn finished(app: &ClientApp) -> bool { app.installed && !app.changing }
 
+/// Core 2.5.0 (whole-build review): an installed game waiting in Steam's queue for an UPDATE also says installed and not
+/// changing. So the watcher ends only when, besides that, every byte is down or Steam's record on disk says installed
+/// with no update required.
+pub(crate) fn done_with(app: &ClientApp, record_installed: bool) -> bool { finished(app) && (all_down(app) || record_installed) }
+
 /// Core 2.5.0: Steam's own record on disk says fully installed (StateFlags bit 4) with no update required (bit 2 clear).
 pub(crate) fn flags_installed(flags: u32) -> bool { flags & 4 != 0 && flags & 2 == 0 }
 
@@ -1447,7 +1452,7 @@ mod real {
                 };
                 missing = 0;
                 if mine.to_download > 0 { total = mine.to_download; }
-                if finished(&mine) {
+                if finished(&mine) && done_with(&mine, files_say_installed(appid)) {
                     crate::log::info(&format!("{LOG} {id}: Steam says {}", describe_app(&mine)));
                     finish_installed(&app, &id, appid, "remote", total);
                     speak(&say, &app, &id, Said::Installed, &mut row);
@@ -1999,6 +2004,10 @@ mod tests {
         let among_us = ClientApp { appid: 945_360, installed: true, changing: false, downloaded: 693_574_192, to_download: 693_574_192,
             queue_position: -1, ..Default::default() };
         assert!(finished(&among_us));
+        assert!(done_with(&among_us, false), "every byte down: done even before the record is read");
+        let update_queued = ClientApp { downloaded: 0, ..among_us.clone() };
+        assert!(!done_with(&update_queued, false), "installed, waiting for an update: not done");
+        assert!(done_with(&update_queued, true), "the record says installed with no update required");
         assert_eq!(live_of(&among_us, false), None);
         // 2.4.0's test never came true for this shape: that was the missed finish.
         assert!(!(among_us.installed && !among_us.changing && among_us.to_download == 0));

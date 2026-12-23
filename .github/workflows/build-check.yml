@@ -232,9 +232,11 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "dumpbin could not read $($exe.Name)" }
             $at = $text.IndexOf('delay load imports')
             $normal = if ($at -ge 0) { $text.Substring(0, $at) } else { $text }
-            if ($normal.Contains('sherpa-onnx-c-api.dll')) { throw "$($exe.Name) loads sherpa-onnx-c-api.dll at start: Core would not start without it" }
-            $state = if ($at -ge 0 -and $text.Substring($at).Contains('sherpa-onnx-c-api.dll')) { 'delay-loaded' } else { 'not imported' }
-            Write-Host "$($exe.Name): sherpa-onnx-c-api.dll $state"
+            foreach ($dll in @('sherpa-onnx-c-api.dll', 'onnxruntime.dll')) {
+              if ($normal.Contains($dll)) { throw "$($exe.Name) loads $dll at start: Core would not start without it" }
+              $state = if ($at -ge 0 -and $text.Substring($at).Contains($dll)) { 'delay-loaded' } else { 'not imported' }
+              Write-Host "$($exe.Name): $dll $state"
+            }
           }
 
       - name: Brand the installer as Core

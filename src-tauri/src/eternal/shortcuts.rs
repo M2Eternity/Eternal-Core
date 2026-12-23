@@ -322,7 +322,7 @@ pub(crate) fn mic_lights(now: Instant, pads: &[u32]) -> Vec<(u32, bool)> {
     let mut state = MIC_LIGHT.lock().unwrap_or_else(|e| e.into_inner());
     if state.0.is_none_or(|read| now.saturating_duration_since(read) >= Duration::from_millis(250)) {
         state.0 = Some(now);
-        state.1 = crate::eternal::mic::status().muted;
+        state.1 = crate::eternal::mic::is_muted(); // the atomic copy: never waits on the mic watcher's lock
     }
     let muted = state.1;
     let changes = mic_light_plan(muted, &mut state.2, pads);

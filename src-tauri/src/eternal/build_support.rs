@@ -10,6 +10,9 @@ tauri_build::try_build(
             // and its test executables start without it; Core loads it by full path from its install folder on first use.
             if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
                 println!("cargo:rustc-link-arg=/DELAYLOAD:sherpa-onnx-c-api.dll");
+                // 2.5.0 (whole-build review): sherpa-onnx-sys also links onnxruntime; if an import of it ever stays it must
+                // be delay-loaded too, since it lives in voice\ beside sherpa (a warning LNK4199 if nothing imports it).
+                println!("cargo:rustc-link-arg=/DELAYLOAD:onnxruntime.dll");
                 println!("cargo:rustc-link-arg=delayimp.lib");
             }
             println!("cargo:rerun-if-env-changed=CORE_TEST_MANIFEST");

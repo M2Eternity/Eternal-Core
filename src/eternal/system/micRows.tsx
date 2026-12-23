@@ -19,7 +19,7 @@ function ListeningValue() {
 export function micRows() {
   const listening = {
     kind: "button" as const, id: "core-voice-model", label: t("Core's own listening"),
-    detail: t("Jarvis understands you on this PC. Your words stay here and nothing is sent to Microsoft. Until it's downloaded, voice works as before."),
+    detail: t("Jarvis understands you on this PC, and nothing is sent to Microsoft. Core keeps no recording or transcript. Until it's downloaded, voice works as before."),
     value: <ListeningValue />,
     run: () => {
       const state = useVoiceModel.getState().model?.state;

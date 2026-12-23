@@ -213,6 +213,9 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 /// Core's mute, readable without the lock (the ears part asks before it opens the mic).
 static MUTED: AtomicBool = AtomicBool::new(false);
 static BADGE_SHOWN: AtomicBool = AtomicBool::new(false);
+/// 2.5.0: bumped by every mute toggle; a look whose snapshot is older than the last toggle doesn't "follow" the mute
+/// (its picture of the mics predates his press and would undo it).
+static TOGGLES: AtomicU64 = AtomicU64::new(0);
 static BADGE_TURN: AtomicU64 = AtomicU64::new(0);
 
 fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> T {
@@ -291,8 +294,10 @@ pub fn set_auto(on: bool) {
 pub fn status() -> MicStatus { with_state(|state| state.status.clone()) }
 
 fn look(app: &AppHandle) {
+    let toggles_before = TOGGLES.load(Ordering::SeqCst);
     let Some(seen) = platform::snapshot() else { return };
     with_state(|state| {
+        let toggled_since = TOGGLES.load(Ordering::SeqCst) != toggles_before;
         let pad = seen.pad.as_ref().map(|(id, _)| id.as_str());
         let (next, step) = rules::switch_step(&state.switching, pad, &seen.defaults, &state.before, &seen.available, state.enabled);
         state.switching = next;
@@ -330,7 +335,8 @@ fn look(app: &AppHandle) {
         // The mute covers every recording device, and follows a mute made elsewhere on the default.
         let default = defaults[0].clone();
         let states = seen.mutes();
-        match rules::mute_step(state.muted, state.before[0].as_deref(), default.as_deref(), &states) {
+        let step = if toggled_since { MuteStep::Nothing } else { rules::mute_step(state.muted, state.before[0].as_deref(), default.as_deref(), &states) };
+        match step {
             MuteStep::Nothing => {}
             MuteStep::Mute(ids) => {
                 let done: Vec<String> = ids.iter().filter(|id| platform::set_mute(id, true).is_ok()).cloned().collect();
@@ -377,6 +383,7 @@ fn toggle_now(app: &AppHandle) -> Result<MicStatus, String> {
     let seen = platform::snapshot().ok_or("The microphone isn't available")?;
     let default = seen.defaults[0].clone().ok_or("There's no microphone")?;
     with_state(|state| {
+        TOGGLES.fetch_add(1, Ordering::SeqCst);
         if state.muted {
             let ids = rules::unmute_list(&state.muted_ids, &seen.defaults, &seen.available);
             let back = ids.iter().filter(|id| platform::set_mute(id, false).is_ok()).count();

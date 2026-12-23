@@ -16,16 +16,10 @@ const log = (line: string) => { void import("../../api").then(({ api }) => api.l
 /** True while a View hold is talking to Jarvis (until View is let go or another button joins). */
 export const selectTalking = () => talking;
 
-/** Whether the running startTalking takes a button ("y" | "view"), as the voice contract has it, or a held() test. */
-function takesButton(start: (...args: never[]) => unknown): boolean {
-  return /\bview\b/.test(Function.prototype.toString.call(start));
-}
-
 async function talkWithView() {
   const panel = await import("./VoicePanel");
   if (!talking) return; // another button joined while the panel loaded
-  const start = panel.startTalking as unknown as (arg?: unknown) => void;
-  start(takesButton(panel.startTalking) ? "view" : () => corePadState("view") === "down");
+  panel.startTalking("view");
 }
 
 /** View has been held alone for 1 s on Core's own screen: Jarvis listens until it's let go. */

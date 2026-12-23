@@ -139,6 +139,25 @@ static TURNS: AtomicU64 = AtomicU64::new(0);
 static CURRENT: Mutex<Option<Arc<Turn>>> = Mutex::new(None);
 
 fn current() -> Option<Arc<Turn>> { CURRENT.lock().unwrap_or_else(|e| e.into_inner()).clone() }
+/// 2.5.0: a stop (or cancel, `true`) that reached Rust before its request did: the page sends `voice_stop` at once on a
+/// quick release, and that sync command can overtake the async `voice_start`. The next request takes it if it is fresh.
+static EARLY_STOP: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+const EARLY_STOP_FRESH: Duration = Duration::from_secs(2);
+
+fn take_early_stop(now: Instant) -> Option<bool> {
+    let mut early = EARLY_STOP.lock().unwrap_or_else(|e| e.into_inner());
+    match early.take() {
+        Some((at, cancel)) if now.duration_since(at) <= EARLY_STOP_FRESH => Some(cancel),
+        _ => None,
+    }
+}
+
+fn note_early_stop(cancel: bool) {
+    let mut early = EARLY_STOP.lock().unwrap_or_else(|e| e.into_inner());
+    // A cancel outranks a stop asked in the same moment.
+    let cancel = cancel || early.as_ref().is_some_and(|(at, was)| *was && at.elapsed() <= EARLY_STOP_FRESH);
+    *early = Some((Instant::now(), cancel));
+}
 
 /// The voice check's numbers for this run (never words or audio).
 #[derive(Serialize, Clone, Debug, Default)]
@@ -228,6 +247,10 @@ pub(crate) fn start(app: &AppHandle, source: &str) -> Result<(), String> {
     let id = TURNS.fetch_add(1, Ordering::SeqCst) + 1;
     let turn = Arc::new(Turn::new(id));
     *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(turn.clone());
+    if let Some(cancel) = take_early_stop(Instant::now()) {
+        crate::log::info(&format!("[core:voice] the button was let go before listening began: {}", if cancel { "cancelled" } else { "stopping once the mic is open" }));
+        turn.request_stop(cancel);
+    }
     stats(|s| { s.tries += 1; s.peak = None; s.ready_ms = None; });
     let source: String = source.chars().filter(|c| c.is_ascii_alphabetic()).take(8).collect();
     let engine = if model::usable() { Engine::Core } else { Engine::Windows };
@@ -261,12 +284,12 @@ pub(crate) fn start(app: &AppHandle, source: &str) -> Result<(), String> {
 
 /// Stops listening; what was heard is recognised and arrives, then "done". Works in every state, before "ready" too.
 pub(crate) fn stop() {
-    if let Some(turn) = current() { turn.request_stop(false); }
+    match current() { Some(turn) => turn.request_stop(false), None => note_early_stop(false) }
 }
 
 /// Stops listening and throws the words away.
 pub(crate) fn cancel() {
-    if let Some(turn) = current() { turn.request_stop(true); }
+    match current() { Some(turn) => turn.request_stop(true), None => note_early_stop(true) }
 }
 
 fn open_detail(failure: OpenFailure, mic: Option<&str>) -> (Reason, String) {
@@ -555,6 +578,18 @@ pub fn init(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_early_stop_is_taken_only_while_fresh() {
+        note_early_stop(false);
+        assert_eq!(take_early_stop(Instant::now()), Some(false));
+        assert_eq!(take_early_stop(Instant::now()), None, "taken once");
+        note_early_stop(true);
+        note_early_stop(false);
+        assert_eq!(take_early_stop(Instant::now()), Some(true), "a cancel outranks a stop in the same moment");
+        note_early_stop(false);
+        assert_eq!(take_early_stop(Instant::now() + Duration::from_secs(3)), None, "stale after 2 s");
+    }
 
     #[test]
     fn a_stop_before_ready_is_never_lost() {
