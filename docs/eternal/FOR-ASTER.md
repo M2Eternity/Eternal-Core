@@ -421,3 +421,14 @@ How to keep this list:
   measures the gap itself, not the time to load the tab's code.
 - **Fix (Core 3.0.0):** mark when the code has loaded, then wait the gap.
 - **Where:** src/App.tsx (`useWarmTabs`).
+## 35. GameCube triggers in Dolphin have no half press
+- **What:** the GameCube profile Aster writes (`src-tauri/src/dolphin_pads.rs`, `MAPPING`) puts `Triggers/L-Analog` and
+  `Triggers/R-Analog` on `Thumb L` / `Thumb R` (the stick presses). The trigger itself is only on the digital `Triggers/L`
+  and `R`, which Dolphin fires past its threshold and then reports as a full analog press, so a light pull never reaches the
+  game (Super Mario Sunshine's spray while walking, Luigi's Mansion's vacuum strength) and a stick press counts as a
+  full trigger.
+- **Fix (Core 3.0.0):** `Triggers/L-Analog = \`Trigger L\`` and `Triggers/R-Analog = \`Trigger R\``: the analog half follows
+  the pull and the click still fires past Dolphin's 90% threshold. The previous mapping is accepted as Aster's own in
+  `eligible`, so existing ports and the saved "Aster Controller Profile" are brought up to date and a player's own
+  mapping is left alone.
+- **Where:** src-tauri/src/dolphin_pads.rs (`MAPPING`, `previous_mapping`, `eligible`, `prepare`), with a test.

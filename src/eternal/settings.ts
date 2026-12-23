@@ -218,6 +218,15 @@ export interface EternalSettings {
   /** Core 3.0.0: keep the last 30 seconds ready while a PC game plays, for Home + left stick up (ingame/clip.rs). Off by
    *  default: it records all the time, so it has its own switch (Settings › Controllers › Capture). */
   clipLast30?: boolean;
+  /** Core 3.0.0 (emulation item 6): the games whose hardcore achievements switch is on (game ids). Every other game plays
+   *  without hardcore, so loading a state and rewinding work (src-tauri/src/eternal/emu_launch.rs). */
+  hardcoreGames?: string[];
+  /** Core 3.0.0 (emulation item 9): Settings › Emulation › Console startup screens: PS2's BIOS screen, and GameCube's when
+   *  his own IPL.bin is in Dolphin's folder. Off: games start straight away. */
+  consoleIntros?: boolean;
+  /** Core 3.0.0 (emulation item 17): Settings › Emulation › Wii Remote in Wii games: a remote that's on through the DolphinBar
+   *  plays as a real Wii Remote (with its Nunchuk). Off: a controller always plays as the Wii Remote. */
+  wiiRealRemote?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -331,6 +340,9 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   voiceCardLater: false,
   appSections: {},
   clipLast30: false,
+  hardcoreGames: [],
+  consoleIntros: true,
+  wiiRealRemote: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

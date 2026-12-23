@@ -20,6 +20,11 @@
 //! its slot, and lists one row per remote that's on. A remote that goes quiet is asked again; one that doesn't answer is
 //! gone from the list within five seconds (`Liveness`).
 //!
+//! Core 3.0.0 (item 17 and the Nunchuk): a Wii game that plays with the real remote first asks this reader which remotes are
+//! on and whether each has a Nunchuk (`remotes_now`), then has it let go of every remote before Dolphin is started
+//! (`hand_over_to_dolphin`), instead of up to a second after Dolphin appears. Dolphin then owns the remote, its pointer,
+//! motion, rumble and Nunchuk, until it closes. With reading off in Settings, the bar is asked once at the launch.
+//!
 //! Report layout from WiiBrew (Wiimote/Protocol): output 0x11 player lights, 0x12 report mode,
 //! 0x15 status request; input 0x20 status, 0x30..0x37 data, all with the core buttons in bytes 1-2.
 
@@ -48,6 +53,40 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 static STATUS: Mutex<Status> = Mutex::new(Status::Off);
 /// Core 2.4.0: the remotes Core holds now, one per answering slot of the bar.
 static REMOTES: Mutex<Vec<RemoteInfo>> = Mutex::new(Vec::new());
+
+/// Core 3.0.0: set just before a Wii game starts with the real remote, so every reader lets go at once and the watcher
+/// asks no slot until Dolphin has started (then the Dolphin process check takes over) or the launch is long gone.
+static HANDOVER: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+const HANDOVER_FOR: std::time::Duration = std::time::Duration::from_secs(30);
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn handing_over() -> bool {
+    HANDOVER.lock().map(|at| at.is_some_and(|at| at.elapsed() < HANDOVER_FOR)).unwrap_or(false)
+}
+
+/// The remotes on the bar now, with their Nunchuks: what the reader holds, or, with reading off, one question to each
+/// slot (an empty slot never answers). Empty while Dolphin already runs.
+pub fn remotes_now() -> Vec<RemoteInfo> {
+    let status = *STATUS.lock().unwrap_or_else(|e| e.into_inner());
+    match status {
+        Status::Connected | Status::Searching if ENABLED.load(Ordering::SeqCst) => REMOTES.lock().map(|r| r.clone()).unwrap_or_default(),
+        Status::Dolphin => Vec::new(),
+        _ => platform::probe(),
+    }
+}
+
+/// Before Dolphin starts with the real remote: every reader lets go now (each checks between reads, at most 100 ms
+/// apart), and this waits for them, up to 800 ms. Nothing is asked of the remotes again until Dolphin has closed.
+pub fn hand_over_to_dolphin() {
+    if let Ok(mut at) = HANDOVER.lock() { *at = Some(std::time::Instant::now()); }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(800);
+    while std::time::Instant::now() < deadline {
+        if REMOTES.lock().map(|r| r.is_empty()).unwrap_or(true) { break; }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let left = REMOTES.lock().map(|r| r.len()).unwrap_or(0);
+    crate::log::info(&format!("[core:wii] handed the remote to Dolphin{}", if left == 0 { String::new() } else { format!(" ({left} still letting go)") }));
+}
 
 /// One remote on the bar: its slot (1 to 4), its battery (0 to 100, from its last status report) and whether a
 /// Nunchuk (or another extension) is plugged in.
@@ -360,7 +399,25 @@ mod platform {
         None
     }
 
-    fn dolphin() -> bool { crate::eternal::procs::running("Dolphin.exe") }
+    /// Dolphin runs, or is about to (Core 3.0.0: `hand_over_to_dolphin`). Once it runs, its process alone decides.
+    fn dolphin() -> bool {
+        if crate::eternal::procs::running("Dolphin.exe") {
+            if let Ok(mut at) = HANDOVER.lock() { *at = None; }
+            return true;
+        }
+        handing_over()
+    }
+
+    /// Core 3.0.0: one question to each of the bar's slots at once, for a Wii launch while Core isn't reading remotes.
+    pub(super) fn probe() -> Vec<RemoteInfo> {
+        if crate::eternal::procs::running("Dolphin.exe") { return Vec::new(); }
+        let asks: Vec<_> = slots_in_order(remote_paths()).into_iter().map(|(slot, path)| std::thread::spawn(move || {
+            ask(&path).map(|(remote, info)| { drop(remote); RemoteInfo { slot, battery: info.map(|(battery, _)| battery), nunchuk: info.is_some_and(|(_, nunchuk)| nunchuk) } })
+        })).collect();
+        let found: Vec<RemoteInfo> = asks.into_iter().filter_map(|ask| ask.join().ok().flatten()).collect();
+        crate::log::info(&format!("[core:wii] asked the bar: remotes on {:?}", found.iter().map(|remote| (remote.slot, remote.nunchuk)).collect::<Vec<_>>()));
+        found
+    }
 
     /// The buttons every held remote has down, by slot: what Core sees is all of them together, so two remotes pressing
     /// and letting go of the same button never confuse a screen.
@@ -475,6 +532,8 @@ mod platform {
         const A: u16 = 0x08 << 8;
         loop {
             if !ENABLED.load(Ordering::SeqCst) { break; }
+            // Core 3.0.0: a Wii game is starting with the real remote: let go now, before Dolphin looks for it.
+            if handing_over() { crate::log::info(&format!("[core] wii remote: a Wii game is starting, handing slot {slot} over")); break; }
             if POINTER_CHANGED.swap(false, Ordering::SeqCst) { remote.setup(slot_light(slot)); pointer = Pointer::default(); }
             let now = Instant::now();
             if now.duration_since(checked) >= Duration::from_secs(1) {
@@ -518,6 +577,7 @@ mod platform {
 #[cfg(not(windows))]
 mod platform {
     pub(super) fn run(_app: tauri::AppHandle) {}
+    pub(super) fn probe() -> Vec<super::RemoteInfo> { Vec::new() }
 }
 
 #[cfg(test)]
