@@ -8,7 +8,7 @@
 // then slides the row up from the bottom, B or Up sinks it back, and the shelf and hero never move. 2.5.0's always-on row
 // (bbed32c, board T24Home) is gone; its log line stays.
 import { api } from "../../api";
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { readCinemaAccount, readCinemaHistory } from "../../cinemaState";
 import { useHints } from "../../components/Hints";
@@ -21,7 +21,7 @@ import { useReducedMotionSetting } from "../shell/marks";
 import { useMeanings } from "../controls/useMeanings";
 import { OptionsSheet, SHEET_ICONS } from "../ui/OptionsSheet";
 import { setEternal, useEternal } from "../settings";
-import { continueList, leftText, progressOf, type ContinueEntry, type WatchAccount, type WatchHistory } from "./continueRules";
+import { continueList, leftText, progressOf, stageLift, type ContinueEntry, type WatchAccount, type WatchHistory } from "./continueRules";
 import "./continue.css";
 
 const useRow = create<{ open: boolean; index: number; list: ContinueEntry[] }>(() => ({ open: false, index: 0, list: [] }));
@@ -100,6 +100,23 @@ export function HomeContinue({ active }: { active: boolean }) {
     else if (shown) setClosing(true);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const visible = open || shown;
+  // 3.1.0 (3.0.0 tour H1, board Tour30Home): while the row is up, Home's art, hero and shelf slide up together by the
+  // row's height (home/continue.css reads --core-cw-lift under .core-cw-up), so the games are never under the row; B or Up
+  // slides them back as the row sinks.
+  const rowRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const row = rowRef.current;
+    if (!open || !row) { root.classList.remove("core-cw-up"); return; }
+    const shelf = document.querySelector<HTMLElement>(".home .shelf");
+    const rowBottom = parseFloat(getComputedStyle(row).bottom) || 0;
+    const shelfBottom = shelf ? parseFloat(getComputedStyle(shelf).bottom) || 0 : 0;
+    const lift = stageLift({ rowHeight: row.offsetHeight, rowBottom, shelfBottom });
+    root.style.setProperty("--core-cw-lift", `${lift}px`);
+    root.classList.add("core-cw-up");
+    api.log("info", `[core:home] continue watching up: Home's stage lifted ${lift} px (row ${row.offsetHeight} px from ${Math.round(rowBottom)} px, shelf ended ${Math.round(shelfBottom)} px up)`);
+  }, [open, list.length]);
+  useEffect(() => () => document.documentElement.classList.remove("core-cw-up"), []);
   const cards = useMemo(() => list.map((entry, position) => {
     const series = entry.meta.type === "series";
     return <button key={`${entry.meta.type}:${entry.meta.id}`} type="button" className={`core-cw-card${position === index ? " is-focused" : ""}`}
@@ -115,7 +132,7 @@ export function HomeContinue({ active }: { active: boolean }) {
   if (!enabled || !onHome || !list.length) return null;
   return <>
     {!visible && <div className="core-cw-peek" aria-hidden="true">{t("Continue watching")}<span className="core-cw-peek-arrow">▾</span></div>}
-    {visible && <section className={`core-cw${closing && !open ? " is-closing" : ""}`} data-reduced={reduced || undefined} aria-label={t("Continue watching")}
+    {visible && <section ref={rowRef} className={`core-cw${closing && !open ? " is-closing" : ""}`} data-reduced={reduced || undefined} aria-label={t("Continue watching")}
       inert={!open} onAnimationEnd={(event) => {
         if (event.target === event.currentTarget && closing && !open) { setShown(false); setClosing(false); }
       }}>

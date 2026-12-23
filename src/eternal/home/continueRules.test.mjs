@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { continueList, leftText, progressOf, shelfLabel } from "./continueRules.ts";
+import { continueList, leftText, progressOf, shelfLabel, stageLift } from "./continueRules.ts";
 
 const meta = (id, type = "series") => ({ id, type, name: id.toUpperCase() });
 
@@ -46,9 +46,27 @@ test("Continue watching is 2.4.0's again (3.0.0)", () => {
   assert.match(css, /\.core-cw-peek \{ position: fixed;[^}]*right: 4\.5rem; bottom: (?:1\.4rem|calc\(1\.4rem \+ var\(--core-np-strip-room, 0rem\)\));/);
   assert.match(css, /@keyframes core-cw-rise/);
   assert.match(css, /@keyframes core-cw-sink/);
-  assert.doesNotMatch(css, /core-home-cw|--home-shelf-bottom/, "the shelf and the hero never move for it");
+  assert.doesNotMatch(css, /core-home-cw|--home-shelf-bottom/, "2.5.0's always-on layout stays gone");
   const row = read("./continueWatching.tsx");
   assert.match(row, /className="core-cw-peek"/);
   assert.match(row, /case "up": return close\(\);/);
   assert.match(read("../motion/canon.tsx"), /case "down": if \(!repeat && coreContinueDown\(\)\) \{ close\(\); return; \} return "edge";/);
+});
+
+// 3.1.0 (3.0.0 tour H1, board Tour30Home): the row rose over the shelf and cut the games. Now Home's art, hero and shelf
+// slide up together by the row's height while it is up, so the shelf ends where the row starts.
+test("Continue watching lifts Home's stage instead of covering the games (3.1.0 H1)", () => {
+  assert.equal(stageLift({ rowHeight: 333, rowBottom: 0, shelfBottom: 44 }), 289);
+  assert.equal(stageLift({ rowHeight: 333, rowBottom: 92, shelfBottom: 92 }), 333);
+  assert.equal(stageLift({ rowHeight: 20, rowBottom: 0, shelfBottom: 44 }), 0);
+  assert.equal(stageLift({ rowHeight: NaN, rowBottom: 0, shelfBottom: 44 }), 0);
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const css = read("./continue.css");
+  assert.match(css, /:root\.core-cw-up:not\(\.core-aster-mode\) \.home > :is\(\.hero-layer, \.shelf\)/);
+  assert.match(css, /translate: 0 calc\(-1 \* var\(--core-cw-lift, 0px\)\)/);
+  assert.match(css, /translate var\(--core-dur-3\) var\(--core-ease-std\)/);
+  assert.ok(!css.includes(":has("), "no :has()");
+  const row = read("./continueWatching.tsx");
+  assert.match(row, /root\.classList\.add\("core-cw-up"\)/);
+  assert.match(row, /\[core:home\] continue watching up: Home's stage lifted/);
 });
