@@ -53,7 +53,7 @@ import { useCoreHold } from "../shell/hold";
 import { avoidBox, cornerFor, type Box, type Context } from "./pipPlace"; // Core 2.4.0
 import { PipSeriesCopy, PIP_START_GRACE_MS, type PipEpisodeSource } from "./pipSeries";
 import type { PipCorner, PipSize, PipState } from "./pip";
-import { BIG_IDLE_MS, BIG_ROW, bigMayFade, bigRowEnabled, pressActsWhileFaded, settleBigFocus, stepBigFocus, type BigButton, type BigRowState } from "./pipBigRow";
+import { BIG_IDLE_MS, BIG_ROW, bigMayFade, bigRowEnabled, pressActsWhileFaded, settleBigFocus, stepBigFocus, XBOX_BIG_LABELS, type BigButton, type BigPadLabels, type BigRowState } from "./pipBigRow";
 import { CONFIRM_MS } from "../controls/map";
 import { COUNTDOWN_SECONDS, PRESS_COUNTDOWN_SECONDS, nextUpPlan } from "../streams/nextUpRules"; // 2.4.0; 2.5.0 the pressed countdown
 import { autoplayFor } from "../streams/showPrefs"; // 2.4.0
@@ -339,7 +339,7 @@ export async function setBig(on: boolean) {
   big = on;
   if (on) bigAt = performance.now();
   const ms = reducedMotion() ? 0 : 280;
-  void emitToPip("core-pip-command", { cmd: "big", on, accent: accent(), corner: place.corner }).catch(() => {});
+  void emitToPip("core-pip-command", { cmd: "big", on, accent: accent(), corner: place.corner, pad: padLabels }).catch(() => {});
   // 2.3.0: the row's focus starts on Pause; the controls fade after 10 s.
   bigHolding = false; bWoke = false;
   if (on) { bigFocus = "play"; sendFocus(); wakeBig(); } else { window.clearTimeout(idleTimer); bigFaded = false; }
@@ -354,6 +354,15 @@ export async function setBig(on: boolean) {
   publish();
 }
 export const pipBig = () => big;
+
+/** Core 3.0.0 (2.5.0 tour P1): the big view's hint line names the buttons of the pad in his hands. PipBigInput.tsx (in the
+ *  main window, which hears the pad) hands them over; the window gets them with "big", and again if he picks up another pad. */
+let padLabels: BigPadLabels = XBOX_BIG_LABELS;
+export function setPipPadLabels(labels: BigPadLabels) {
+  if (labels.a === padLabels.a && labels.b === padLabels.b && labels.lb === padLabels.lb && labels.rb === padLabels.rb) return;
+  padLabels = labels;
+  if (active && big) void emitToPip("core-pip-command", { cmd: "pad", pad: labels }).catch(() => {});
+}
 
 /** The last word from the window before it goes: where the video got to. */
 async function finalReport(): Promise<Report | null> {
@@ -1039,7 +1048,7 @@ export function watchPip() {
     void listen("core-pip-ready", () => {
       if (!active) return;
       void emitToPip("core-pip-source", active.source).catch(() => {});
-      if (big) void emitToPip("core-pip-command", { cmd: "big", on: true, accent: accent(), corner: place.corner }).catch(() => {});
+      if (big) void emitToPip("core-pip-command", { cmd: "big", on: true, accent: accent(), corner: place.corner, pad: padLabels }).catch(() => {});
     }, { target: "main" });
     // Its page found the picture's shape: the window takes it.
     void listen<{ aspect?: number; crop?: string }>("core-pip-shape", ({ payload }) => {

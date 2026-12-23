@@ -1118,3 +1118,9 @@ Added in 3.0.0 (game slice, build/3.0-game), each marked `Core 3.0.0`:
 - `src/store.ts`: `installProgress` ends by calling `coreFollowInstall` (rescans at 3, 10 and 30 s while a finished install
   still reads as not installed, src/eternal/game/installCheck.ts); `coreInstalledCopy` and `coreFollowInstall` are new
   functions under it. One import.
+Added in 3.0.0 (pages, build/3.0-pages), each marked `Core 3.0.0`:
+
+- `src/views/DiscordTab.tsx`: in Core's look, L1/R1 stop at the first and last section instead of wrapping round (one line
+  in the shoulder branch of the input handler).
+- `src/locales/core.ts` (Core's own catalog for strings in Aster's files): the Emulation tab's empty Installed line, which
+  Aster's `src/views/Library.tsx` shows through `coreEmptyLine`.

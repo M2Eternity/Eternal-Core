@@ -34,6 +34,7 @@ import type { PipSource } from "./pipPlayer";
 import { firstSubtitleIn, matchTrack, nextAudio, nextSubtitle, subScaleFor, trackState, type PipTrack } from "./pipTracks";
 import { agreed, cropFromDetect, cropFromVideo, mpvCrop, NO_CROP, sameCrop, shapeOf, type Crop } from "./pipShape";
 import { creditsStart, nextCardFill, nextCardLine } from "../streams/nextUpRules"; // 2.4.0; 2.5.0 the Next card's words
+import { bigHintLine, XBOX_BIG_LABELS, type BigPadLabels } from "./pipBigRow"; // 3.0.0: the hint line from the pad in his hands
 import "./media.css";
 import { fillStyle } from "../look/motion";
 
@@ -64,7 +65,7 @@ const CORNER_WORDS: Record<string, string> = { "top-left": "Top left", "top-righ
 /** 2.5.0: `total` is the countdown's length (5 s after a press of Next, 10 s at an episode's end); `pressed` a press began it. */
 type NextCard = { show: boolean; title: string; code: string; left: number; starting: boolean; failed?: boolean; total?: number; pressed?: boolean };
 type Command = { cmd: string; by?: number; level?: number; on?: boolean; accent?: string; button?: string; corner?: string; source?: PipSource;
-  ms?: number; enabled?: string[] } & Partial<NextCard>;
+  ms?: number; enabled?: string[]; pad?: BigPadLabels } & Partial<NextCard>;
 
 const nameOf = (lang: string) => { try { return playbackLanguageName(lang); } catch { return lang; } };
 const sameLanguage = (a: string, b: string) => a.toLowerCase() === b.toLowerCase() || nameOf(a).toLowerCase() === nameOf(b).toLowerCase();
@@ -87,7 +88,9 @@ function RowControl({ id, label, focus, lit, big, small, children }: {
 }) {
   const off = focus.enabled.length > 0 && !focus.enabled.includes(id);
   const cls = `core-pip-big-btn${big ? " is-play" : ""}${small ? " is-small" : ""}${focus.button === id ? " is-focus" : ""}${lit === id ? " is-lit" : ""}${off ? " is-off" : ""}`;
-  return <span className={cls} aria-label={label} aria-disabled={off || undefined} aria-current={focus.button === id || undefined}>{children}</span>;
+  // 3.0.0 (2.5.0 tour P1): each button's name sits under its icon (the row was icons only).
+  return <span className={cls} aria-label={label} aria-disabled={off || undefined} aria-current={focus.button === id || undefined}>{children}
+    <span className="core-pip-big-name" aria-hidden="true">{label}</span></span>;
 }
 
 export function PipWindow() {
@@ -107,6 +110,8 @@ export function PipWindow() {
   const [dark, setDark] = useState<{ on: boolean; ms: number }>({ on: false, ms: 0 });
   /** 2.3.0: the row's focus and what can be pressed, the fade, the hold-B ring and a moment of the volume. */
   const [focus, setFocus] = useState<{ button: string; enabled: string[] }>({ button: "play", enabled: [] });
+  /** 3.0.0 (2.5.0 tour P1): the buttons' names on the controller in his hands, from Core's main window (PipBigInput.tsx). */
+  const [padLabels, setPadLabels] = useState<BigPadLabels>(XBOX_BIG_LABELS);
   const [idle, setIdle] = useState(false);
   // 2.4.0 (2.3.0 tour, PiP): a thin progress line along the bottom edge, shown with the controls: in the corner while
   // paused and for a few seconds after any press; it fades with them.
@@ -320,7 +325,7 @@ export function PipWindow() {
       stop = await listen<Command>("core-pip-command", async ({ payload }) => {
         const player = video.current;
         const api = mpv.current;
-        if (!["focus", "idle", "ring", "report", "stop", "sleep", "wake"].includes(payload.cmd)) setNudged(Date.now());
+        if (!["focus", "idle", "ring", "report", "stop", "sleep", "wake", "pad"].includes(payload.cmd)) setNudged(Date.now());
         if (payload.cmd === "play-pause") {
           if (player) { if (player.paused) void player.play().catch(() => {}); else player.pause(); }
           else if (api) await api.command("cycle", ["pause"]).catch(() => {});
@@ -343,8 +348,11 @@ export function PipWindow() {
         } else if (payload.cmd === "big") {
           setBig(!!payload.on);
           if (payload.accent) setAccent(payload.accent);
+          if (payload.pad) setPadLabels(payload.pad);
           setIdle(false);
           setRing({ on: false, ms: 1000 });
+        } else if (payload.cmd === "pad" && payload.pad) {
+          setPadLabels(payload.pad);
         } else if (payload.cmd === "focus" && payload.button) {
           setFocus({ button: payload.button, enabled: payload.enabled ?? [] });
         } else if (payload.cmd === "idle") {
@@ -439,7 +447,7 @@ export function PipWindow() {
         default={!!source.wish?.sub && index === (source.subtitles ?? []).findIndex((item) => item.lang === source.wish?.sub?.lang)} />)}
     </video>}
     {big && <div className={`core-pip-big${idle ? " is-idle" : ""}`} role="group" aria-label={t("Video controls")}>
-      <div className="core-pip-big-hint">{t("◀ ▶ choose · Ⓐ press · LB RB 10 s · ▲ ▼ volume · Ⓑ to its corner · hold Ⓑ close")}</div>
+      <div className="core-pip-big-hint">{bigHintLine(padLabels, (phrase, vars) => t(phrase, vars))}</div>
       <div className="core-pip-big-shade" aria-hidden="true" />
       <div className="core-pip-big-seek">
         <span>{clock(status.position)}</span>

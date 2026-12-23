@@ -29,12 +29,12 @@ import { setSteamPhase, steamPhase, steamRowPress, whenPending, whenStale } from
 // 2.4.0 (2.3.0 tour, T23Activities): one wording per kind, the game's name as the notice's title and its cover beside it
 // (../activities/downloadNotice.ts), never the name in the middle of a sentence.
 const SAY = {
-  off: "Needs Let Core run Steam updates (Settings › Gaming Mode › Steam)",
+  off: "Needs Let Core run Steam updates (Settings › Library › Steam)",
   unreachable: "Steam didn't answer. Press its row to try again",
   needs_you: "Steam needs you. A on its row brings Steam up",
   failed: "Steam couldn't start it{detail}",
   gave_up: "Steam never took it. Press Download to try again",
-  unsupported: "Steam won't start it quietly. Restart Steam in Settings › Gaming Mode › Steam",
+  unsupported: "Steam won't start it quietly. Check downloads in Settings › Library › Steam says why",
   // 2.3.0
   sign_in: "Needs Core's Steam sign-in. A on its row goes there",
   restarting: "Restarting Steam quietly to start it",

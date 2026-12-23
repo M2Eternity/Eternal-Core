@@ -1,7 +1,7 @@
 // Run with: node --test src/eternal/jarvis/hubRules.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addTalk, carOf, HUB_SECTIONS, isOn, localDay, nextSection, readTalk, sliderOf, statusPill, stepLevel, TALK_KEEP, tileValue,
+import { addTalk, carOf, homeGrid, todayCardsLayout, HUB_SECTIONS, isOn, localDay, nextSection, readTalk, sliderOf, statusPill, stepLevel, TALK_KEEP, tileValue,
   toggleWidgetTile, widgetTiles, WIDGET_TILES } from "./hubRules.ts";
 
 const entity = (id, state, more = {}) => ({ id, name: id, domain: id.split(".")[0], state, kind: "toggle", deviceClass: null, unit: null,
@@ -84,4 +84,25 @@ test("the page and the widget turn the day over at his midnight", () => {
   const evening = Date.UTC(2026, 11, 23, 0, 0); // 22 Dec, 7 PM ET
   assert.notEqual(localDay(late, ny), localDay(early, ny));
   assert.equal(localDay(late, ny), localDay(evening, ny));
+});
+
+test("Home's tiles fill the page; fewer tiles get bigger (3.0.0, Tour25Jarvis)", () => {
+  assert.deepEqual(homeGrid(12), { cols: 4, rows: 3 });
+  assert.deepEqual(homeGrid(20), { cols: 4, rows: 3 });
+  assert.deepEqual(homeGrid(8), { cols: 4, rows: 2 });
+  assert.deepEqual(homeGrid(6), { cols: 3, rows: 2 });
+  assert.deepEqual(homeGrid(4), { cols: 2, rows: 2 });
+  assert.deepEqual(homeGrid(2), { cols: 2, rows: 1 });
+  assert.deepEqual(homeGrid(0), { cols: 1, rows: 1 });
+  for (let n = 1; n <= 12; n++) {
+    const { cols, rows } = homeGrid(n);
+    assert.ok(cols * rows >= n, `${n} tiles fit`);
+    assert.ok(cols * rows - n < cols, `${n} tiles leave no empty row`);
+  }
+});
+
+test("Today's cards never leave a hole", () => {
+  assert.equal(todayCardsLayout(0), "none");
+  assert.equal(todayCardsLayout(3), "three");
+  assert.equal(todayCardsLayout(4), "four");
 });

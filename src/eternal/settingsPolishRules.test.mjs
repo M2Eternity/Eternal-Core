@@ -26,7 +26,7 @@ test("grouping keeps every category once, headings on the first of each group", 
   const shown = [["appearance"], ["video"], ["library"], ["music"], ["system"], ["mystery"]];
   const out = groupCategories(shown);
   assert.deepEqual(out.map((entry) => entry.category[0]), ["appearance", "video", "library", "music", "system", "mystery"]);
-  assert.deepEqual(out.map((entry) => entry.heading ?? null), ["Core", null, "Games", "Music", "System", null]);
+  assert.deepEqual(out.map((entry) => entry.heading ?? null), ["Look and sound", null, "Games", "Music", "System", null]);
 });
 
 // Core 2.5.0 (2.4.0 tour, photos 9486 and 9487).

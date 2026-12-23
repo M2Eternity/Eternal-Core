@@ -14,7 +14,7 @@
 // Today and Talk always show, even on a new PC with no games and no Home Assistant.
 // App.tsx mounts this as the For You tab (one Core hook, docs/eternal/UPSTREAM.md).
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useHints, type Hint } from "../../components/Hints";
 import { Img } from "../../components/Img";
 import { InlineKeyboard } from "../../components/InlineKeyboard";
@@ -36,7 +36,7 @@ import { isTool } from "../utilities";
 import { useJarvisLine } from "./api";
 import { askJarvis, rememberExchange, useJarvisLast } from "./home";
 import { pressTile, refreshHub, setTileLevel, useHomeHub } from "./homeHub";
-import { carOf, HUB_LABELS, HUB_SECTIONS, nextSection, sliderOf, statusPill, stepLevel, talkFrom,
+import { carOf, homeGrid, HUB_LABELS, HUB_SECTIONS, nextSection, sliderOf, statusPill, stepLevel, talkFrom, todayCardsLayout,
   type HubEntity, type HubSection, type TalkEntry } from "./hubRules";
 import { HomeTile, Icon, type HubIcon } from "./HomeTile";
 import { JarvisCore } from "./marks";
@@ -257,33 +257,37 @@ function TodaySection({ active, go, rows }: { active: boolean; go: (section: Hub
   });
   rows([{ id: "refresh", label: t("Read the house again"), icon: SHEET_ICONS.refresh, run: () => { void refreshHub(true); } }]);
   const focus = (id: string) => active && focused === id ? " is-focused" : "";
+  // 3.0.0 (2.5.0 tour L7, Tour25Jarvis): the tab fills the page like Play. The briefing (45%) and the value cards (55%) grow into
+  // the space, then five picks with their art run down to 48 px from the bottom. No cards: the briefing spans the page.
+  const layout = todayCardsLayout(cards.length);
   return <div ref={box} className="core-hub-today">
-    <div className="core-hub-brief-row">
+    <div className={`core-hub-brief-row is-${layout}`}>
       <section className="core-hub-card core-hub-briefing">
-        <h3 className="core-hub-cap"><Icon name="spark" />{t("Briefing")}</h3>
-        <ul>{briefing.map((line) => <li key={line}>{line}</li>)}</ul>
+        <h3 className="core-hub-cap">{t("Briefing")}</h3>
+        <ul>{briefing.map((line) => <li key={line}><Icon name="spark" /><span>{line}</span></li>)}</ul>
       </section>
-      <div className={`core-hub-cards is-${Math.max(1, cards.length)}`}>
+      {layout !== "none" && <div className={`core-hub-cards is-${layout}`}>
         {cards.map((card) => <button key={card.id} type="button" data-hub-item={`card:${card.id}`} className={`core-hub-card core-hub-value${focus(`card:${card.id}`)}`}
           onClick={card.run}>
           <span className="core-hub-cap"><Icon name={card.icon} />{card.label}</span>
           <strong>{card.value}</strong>
           {card.detail && <small>{card.detail}</small>}
         </button>)}
-      </div>
+      </div>}
     </div>
     <h3 className="core-hub-rowcap">{t("Jarvis suggests")}</h3>
     <div className="core-hub-picks">
       {picks.map((pick) => {
         const hours = hltbCached(pick.game)?.main;
+        const art = pick.game.art.hero.length ? pick.game.art.hero : pick.game.art.cover;
         return <button key={pick.game.id} type="button" data-hub-item={`pick:${pick.game.id}`} className={`core-hub-pick${focus(`pick:${pick.game.id}`)}`}
           onClick={() => openGameDetails(pick.game)}>
-          <span className="core-hub-art">{(pick.game.art.hero.length || pick.game.art.cover.length) > 0 && <Img srcs={pick.game.art.hero.length ? pick.game.art.hero : pick.game.art.cover} />}</span>
+          <span className="core-hub-art" aria-hidden="true">{art.length > 0 && <Img srcs={art} />}</span>
           <span className="core-hub-pick-text"><b>{pick.game.name}</b><small>{hours ? t("About {hours} to beat", { hours: formatHours(hours) }) : pick.game.lastPlayed ? t("In your library") : t("Not started yet")}</small></span>
         </button>;
       })}
       <button type="button" data-hub-item="surprise" className={`core-hub-pick is-surprise${focus("surprise")}`} onClick={surprise}>
-        <span className="core-hub-art"><Icon name="die" /></span>
+        <span className="core-hub-die" aria-hidden="true"><Icon name="die" /></span>
         <span className="core-hub-pick-text"><b>{t("Surprise me")}</b><small>{t("Roll the die")}</small></span>
       </button>
     </div>
@@ -292,8 +296,14 @@ function TodaySection({ active, go, rows }: { active: boolean; go: (section: Hub
 
 // ---- Home --------------------------------------------------------------------------------------------------------------
 
-function HomeEmpty({ children, action }: { children: ReactNode; action?: ReactNode }) {
-  return <div className="core-hub-empty"><p>{children}</p>{action}</div>;
+/** 3.0.0 (Tour25Jarvis, "an empty state"): set-up and empty messages sit centred on the whole page, not in a half-width box. */
+function HomeEmpty({ title, icon = "bulb", children, action }: { title?: string; icon?: HubIcon; children: ReactNode; action?: ReactNode }) {
+  return <div className="core-hub-empty">
+    <span className="core-hub-empty-ring" aria-hidden="true"><Icon name={icon} /></span>
+    {title && <h3>{title}</h3>}
+    <p>{children}</p>
+    {action}
+  </div>;
 }
 
 function HomeSection({ active, rows }: { active: boolean; rows: (list: SheetRow[]) => void }) {
@@ -337,21 +347,26 @@ function HomeSection({ active, rows }: { active: boolean; rows: (list: SheetRow[
       value: current.level != null ? `${current.level}${slider.unit}` : undefined, icon: SHEET_ICONS.sliders, run: () => openSlider(current) }] : []),
     { id: "refresh", label: t("Read the house again"), icon: SHEET_ICONS.refresh, run: () => { void refreshHub(true); } },
   ]);
-  const note = <p className="core-hub-note">{t("Only what you label Core in Home Assistant. A switches a light or a scene. Locks, the garage and the alarm only show their state here; A asks your phone.")}</p>;
-  if (!configured) return <div ref={box} className="core-hub-home"><HomeEmpty action={<button type="button" data-hub-item="settings"
-    className={`core-hub-btn${active && focused === "settings" ? " is-focused" : ""}`} onClick={openJarvisSettings}>{t("Set up Home Assistant")}</button>}>
-    {t("Home Assistant isn't set up in Core yet. Its address and token go in Settings › Home Assistant.")}</HomeEmpty></div>;
-  if (!hub) return <div ref={box} className="core-hub-home"><HomeEmpty>{error ? t("Home Assistant didn't answer: {why}", { why: error }) : t("Asking the house…")}</HomeEmpty></div>;
-  if (!entities.length) return <div ref={box} className="core-hub-home"><HomeEmpty>
+  const note = t("Locks, the garage and the alarm only ever show their state here; A asks your phone.");
+  const settingsButton = (label: string) => <button type="button" data-hub-item="settings"
+    className={`core-hub-btn is-big${active && focused === "settings" ? " is-focused" : ""}`} onClick={openJarvisSettings}>{label}</button>;
+  if (!configured) return <div ref={box} className="core-hub-home"><HomeEmpty title={t("Home Assistant isn't set up yet")} icon="scene"
+    action={settingsButton(t("Set up Home Assistant"))}>
+    {t("Its address and token go in Settings › Home Assistant. Then the lights and scenes you label Core show here.")}</HomeEmpty></div>;
+  if (!hub) return <div ref={box} className="core-hub-home">{error
+    ? <HomeEmpty title={t("The house didn't answer")} icon="sensor" action={settingsButton(t("Check Home Assistant"))}>{t("Home Assistant said: {why}", { why: error })}</HomeEmpty>
+    : <HomeEmpty icon="sensor">{t("Asking the house…")}</HomeEmpty>}</div>;
+  if (!entities.length) return <div ref={box} className="core-hub-home"><HomeEmpty title={t("No home tiles yet")} action={settingsButton(t("Show me how"))}>
     {hub.label ? t("Nothing carries the Core label yet, sir. Add it to a light or a scene in Home Assistant and it shows here.")
-      : t("In Home Assistant, make a label called Core and give it to the lights, scenes, TV and rooms you want here.")}</HomeEmpty>{note}</div>;
+      : t("In Home Assistant, make a label called Core and give it to the lights, scenes, TV and rooms you want here.")} {note}</HomeEmpty></div>;
+  // 3.0.0 (Tour25Jarvis): the tiles fill the page, four across and three down in view; fewer tiles get bigger (homeGrid).
+  const grid = homeGrid(entities.length);
   return <div ref={box} className="core-hub-home">
-    <div className={`core-hub-tiles${loading ? " is-loading" : ""}`}>
+    <div className={`core-hub-tiles${loading ? " is-loading" : ""}`} style={{ "--hub-cols": grid.cols, "--hub-rows": grid.rows } as CSSProperties}>
       {entities.map((entity) => <HomeTile key={entity.id} entity={entity} focused={active && focused === `tile:${entity.id}`}
         adjust={adjust?.id === entity.id ? adjust.value : null}
         onPress={() => entity.kind === "climate" ? openSlider(entity) : void pressTile(entity)} />)}
     </div>
-    {note}
   </div>;
 }
 
@@ -413,26 +428,34 @@ function TalkSection({ active, rows, typing, setTyping }: {
     void askTyped(quoted);
   };
   const focus = (id: string) => active && !typing && focused === id ? " is-focused" : "";
+  // 3.0.0 (Tour25Jarvis): two big ways in share the width, then Recent runs down to 48 px from the bottom.
   return <div ref={box} className="core-hub-talk">
     <div className="core-hub-talk-actions">
-      <button type="button" data-hub-item="hold" className={`core-hub-btn${focus("hold")}`}><Icon name="mic" />{t("Hold Y to talk")}</button>
-      <button type="button" data-hub-item="type" className={`core-hub-btn${focus("type")}`} onClick={() => type(null)}><Icon name="keys" />{t("Type a question")}</button>
+      <button type="button" data-hub-item="hold" className={`core-hub-way is-voice${focus("hold")}`}>
+        <span className="core-hub-way-mark" aria-hidden="true"><Icon name="mic" /></span>
+        <span><b>{t("Hold Y to talk")}</b><small>{t("Your controller's mic, or the room")}</small></span>
+      </button>
+      <button type="button" data-hub-item="type" className={`core-hub-way${focus("type")}`} onClick={() => type(null)}>
+        <span className="core-hub-way-mark" aria-hidden="true"><Icon name="keys" /></span>
+        <span><b>{t("Type a question")}</b><small>{t("Opens the keyboard")}</small></span>
+      </button>
     </div>
     {typing && <div className="core-hub-typing">
       {about && <small>{t("Following on from \"{asked}\"", { asked: about.asked })}</small>}
       <input ref={field} className="core-hub-field" value={text} onChange={(event) => setText(event.target.value)} placeholder={t("Ask Jarvis…")} />
       <InlineKeyboard field={field} value={text} onChange={setText} maxLength={300} onConfirm={send} onCancel={() => setTyping(false)} restoreOnCancel={false} />
     </div>}
-    <h3 className="core-hub-rowcap">{t("Recent")}</h3>
+    <div className="core-hub-recent-head">
+      <h3 className="core-hub-rowcap">{t("Recent")}</h3>
+      <small>{t("Kept on this PC only, never logged · X › Forget conversations")}</small>
+    </div>
     {list.length ? <div className="core-hub-talk-list">
       {list.map((entry) => <button key={entry.at} type="button" data-hub-item={`talk:${entry.at}`} className={`core-hub-talkrow${focus(`talk:${entry.at}`)}`}
         onClick={() => type(entry)}>
-        <Icon name="talk" />
         <span><b>{t("You")}: {entry.asked}</b><small>{entry.answer}</small></span>
         <em>{t(talkFrom(entry))} · {clock(entry.at)}</em>
       </button>)}
-    </div> : <p className="core-hub-note">{t("Nothing asked yet. Hold Y anywhere in Core, or type a question here.")}</p>}
-    <p className="core-hub-note">{t("Kept on this PC only, never logged. A carries one on. X › Forget conversations clears them.")}</p>
+    </div> : <p className="core-hub-talk-empty">{t("Nothing asked yet. Hold Y anywhere in Core, or type a question here.")}</p>}
   </div>;
 }
 

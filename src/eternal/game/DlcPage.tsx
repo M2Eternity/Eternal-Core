@@ -126,7 +126,7 @@ export function DlcPage({ game, onClose }: { game: Game; onClose: () => void }) 
   const rows = [...bundleRows, ...ownedRows, ...otherRows];
   const note = error ? error
     : !list ? null
-    : list.steam === "off" && !store ? t("Turn on Let Core run Steam updates (Settings › Gaming Mode › Steam) to see what you own and switch it here.")
+    : list.steam === "off" && !store ? t("Turn on Let Core run Steam updates (Settings › Library › Steam) to see what you own and switch it here.")
     : list.steam === "unreachable" && !store ? t("Steam isn't answering just now, so what you own isn't marked. Restarting Steam usually helps.")
     : !rows.length ? t("{name} has no DLC on Steam.", { name: live.name }) : null;
 
