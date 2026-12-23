@@ -10,13 +10,20 @@ export const GARLAND = { widthRem: 24, gapRem: 1.5, minLeftRem: 4, heightRem: 1,
 
 export type GarlandBox = { left: number; top: number; width: number };
 
-/** Where the garland goes: on the bar, its right end 24 px left of both the clock and the drop's left edge, at the clock's
- *  height. Null when there is no clock or not enough room for a short garland (a narrow window). */
-export function garlandBox(screen: number, rem: number, clock: ClockRect | null | undefined): GarlandBox | null {
+/** What else sits on the bar: the left edge of the status group the clock belongs to (the running-game pill sits there,
+ *  left of the clock) and the right edge of the section tabs. The garland stays between them. */
+export type GarlandRoom = { statusLeft?: number | null; tabsRight?: number | null };
+
+/** Where the garland goes: on the bar, its right end 24 px left of the clock, the status group beside it and the drop's
+ *  left edge, at the clock's height, never over the section tabs. Null when there is no clock or not enough room for a
+ *  short garland (a narrow window, or a long row of tabs). */
+export function garlandBox(screen: number, rem: number, clock: ClockRect | null | undefined, room: GarlandRoom = {}): GarlandBox | null {
   if (!clock || clock.width <= 0) return null;
   const drop = dropBox(screen, rem, clock);
-  const right = Math.min(clock.left, drop.left) - GARLAND.gapRem * rem;
-  const left = Math.max(GARLAND.minLeftRem * rem, right - GARLAND.widthRem * rem);
+  const status = room.statusLeft != null && room.statusLeft > 0 ? room.statusLeft : clock.left;
+  const right = Math.min(clock.left, status, drop.left) - GARLAND.gapRem * rem;
+  const floor = Math.max(GARLAND.minLeftRem * rem, room.tabsRight != null && room.tabsRight > 0 ? room.tabsRight + GARLAND.gapRem * rem : 0);
+  const left = Math.max(floor, right - GARLAND.widthRem * rem);
   const width = Math.round(right - left);
   if (width < 8 * rem) return null;
   return { left: Math.round(left), top: Math.round(clock.top + GARLAND.dropRem * rem), width };

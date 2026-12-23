@@ -27,6 +27,14 @@ test("on his TV's 1280 px page it still clears the drop", () => {
   assert.ok(box.left + box.width <= drop.left - rem, "clear of the drop's left edge");
 });
 
+test("it keeps clear of the running-game pill left of the clock and of the section tabs", () => {
+  const box = garlandBox(1920, 16, clock, { statusLeft: 1300, tabsRight: 1000 });
+  assert.ok(box);
+  assert.equal(box.left + box.width, 1300 - 24, "ends 24 px left of the status group");
+  assert.ok(box.left >= 1000 + 24, "never over the tabs");
+  assert.equal(garlandBox(1920, 16, clock, { statusLeft: 1300, tabsRight: 1200 }), null, "no room: no garland");
+});
+
 test("no clock, or no room: no garland", () => {
   assert.equal(garlandBox(1920, 16, null), null);
   assert.equal(garlandBox(700, 16, { left: 300, right: 640, width: 340, top: 20, bottom: 76 }), null);

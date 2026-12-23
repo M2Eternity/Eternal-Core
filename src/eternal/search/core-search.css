@@ -125,3 +125,7 @@
 .core-search .core-s-bar .core-s-field input.prompt-input.is-focused {
   border: 0; outline: none; box-shadow: none !important; border-radius: inherit; background: transparent; height: 100%; box-sizing: border-box;
 }
+/* While typing, focus is in the text box (zone "keys"), so the outer field carries the cyan ring then too. */
+.core-search.is-typing .core-s-bar .core-s-field .setup-input-field { box-shadow: 0 0 0 3px var(--core-s-cyan), 0 0 1.375rem color-mix(in srgb, var(--core-s-cyan) 35%, transparent); }
+/* Board Tour25Small (a): the field and the mic beside it are black, so the cyan ring is the only colour. */
+.core-search .core-s-bar .core-s-field .setup-input-field, .core-search .core-s-bar .core-s-mic:not(.is-live) { background: #000; }

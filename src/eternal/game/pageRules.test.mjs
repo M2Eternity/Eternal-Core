@@ -31,7 +31,7 @@ test("the game page uses the rule and draws no card row under its buttons", () =
 
 test("the trailers row keeps about 72 px under it, tiles load black, tags are plain text", () => {
   const css = source("./leftOff.css");
-  assert.match(css, /--shots-footer: 4\.5rem/);
+  assert.match(css, /--shots-footer: max\(0rem, calc\(4\.5rem - var\(--shot-padding\)\)\)/, 'tiles end 72 px above the edge');
   assert.match(css, /\.details \.shot \{[^}]*background: #000/);
   assert.match(css, /\.details-tags span \{[^}]*background: none/);
   assert.doesNotMatch(css, /\.core-leftoff-card/);

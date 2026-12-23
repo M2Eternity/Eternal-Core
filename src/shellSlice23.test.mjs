@@ -31,10 +31,11 @@ test("Options slides in from the right in 300 ms on Core's curve, out in 200 ms,
   assert.match(options, /duration: reduced \? 0 : \.2, ease: "easeIn"/);
   assert.match(read("./components/GameQuickMenu.tsx"), /coreSheetMotion\(!!reduced\)/);
   assert.match(read("./eternal/game/options.css"), /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
-  // 2.4.0 (build/2.4-blank): X is Options for the focused row (a card of the row under the buttons, the trailers row), else the game's.
+  // 2.4.0 (build/2.4-blank): X is Options for the focused row (the trailers row), else the game's.
+  // 3.0.0 (review L2): the row of cards under the buttons is gone, so no "core" zone any more.
   const details = read("./views/Details.tsx");
   const x = details.slice(details.indexOf('case "x":'), details.indexOf('case "lt":'));
-  assert.match(x, /zone === "core"\) return openCardOptions\(/);
+  assert.doesNotMatch(x, /zone === "core"/);
   assert.match(x, /zone === "shots" && game\)/);
   assert.match(x, /if \(coreFive && game\) return openGameMenu\(game\);/);
 });

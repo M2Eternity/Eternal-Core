@@ -33,7 +33,7 @@ export async function followUntilInstalled(check: InstallCheck): Promise<number 
   following.add(id);
   const wait = check.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   try {
-    log(`[core:install] ${name}: Steam said done but the library still reads it as not installed; looking again at ${RESCAN_AFTER_S.join(", ")} s`);
+    log(`[core:install] ${name}: the download finished but the library still reads it as not installed (the launcher's record may lag); looking again at ${RESCAN_AFTER_S.join(", ")} s`);
     let at = 0;
     for (const second of RESCAN_AFTER_S) {
       await wait((second - at) * 1000);
@@ -47,7 +47,7 @@ export async function followUntilInstalled(check: InstallCheck): Promise<number 
       }
       log(`[core:install] ${name}: still not installed at the ${second} s rescan`);
     }
-    log(`[core:install] ${name}: not installed after ${at} s of rescans; Steam's record for it may not be written yet`);
+    log(`[core:install] ${name}: not installed after ${at} s of rescans; the launcher's record for it may not be written yet (Steam: the game's appmanifest)`);
     return null;
   } finally {
     following.delete(id);

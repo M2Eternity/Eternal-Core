@@ -1064,3 +1064,14 @@ Added in 2.5.0 (voice, build/2.5-voice-ears), each marked `Core 2.5.0`:
 - `src-tauri/Cargo.toml`: `sherpa-onnx` (shared), `bzip2`, `tar` in the Windows dependencies.
 - `.cargo/config.toml` (new, Core's own): `SHERPA_ONNX_LIB_DIR` for the sherpa-onnx build.
 - `src/translations.test.mjs`: three proper names for the credits line (ONNX Runtime, Parakeet, sherpa-onnx).
+Added in 3.0.0 (game slice, build/3.0-game), each marked `Core 3.0.0`:
+
+- `src/views/Details.tsx`: the 2.4.0 "core" zone is gone (`useLeftOffCards`, `<LeftOffRow>`, `openCardOptions` and their
+  left/right/A/X cases); `<LeftOffSheet />` sits where the row was; `movePage` asks `downIntoLastRow(...)`
+  (src/eternal/game/pageRules.ts) so Down always reaches the trailers row; ShotPicture sets `data-loading` while its picture
+  loads. The leftOff.tsx import line changed and one import was added.
+- `src/views/Home.tsx`: Down at the shelf is `corePicksDown() || coreContinueDown() || "edge"` again (2.4.0's), with its two
+  imports, in place of 2.5.0's `coreHomeDown()`.
+- `src/store.ts`: `installProgress` ends by calling `coreFollowInstall` (rescans at 3, 10 and 30 s while a finished install
+  still reads as not installed, src/eternal/game/installCheck.ts); `coreInstalledCopy` and `coreFollowInstall` are new
+  functions under it. One import.

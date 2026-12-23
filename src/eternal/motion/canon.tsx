@@ -186,7 +186,13 @@ function useClockBox(on: boolean, garland = false) {
     const read = () => {
       const rect = document.querySelector<HTMLElement>(".topbar .topbar-clock")?.getBoundingClientRect();
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const next = garland ? garlandBox(window.innerWidth, rem, rect ?? null)
+      // 3.0.0: the garland keeps clear of the running-game pill beside the clock and of the section tabs.
+      const edge = (selector: string, side: "left" | "right") => {
+        const found = document.querySelector<HTMLElement>(selector)?.getBoundingClientRect();
+        return found && found.width > 0 ? found[side] : null;
+      };
+      const next = garland ? garlandBox(window.innerWidth, rem, rect ?? null,
+          { statusLeft: edge(".topbar .status", "left"), tabsRight: edge(".topbar .section-navigation-slot", "right") })
         : rect && rect.width > 0 ? { left: Math.round(rect.left), top: Math.round(rect.bottom), width: Math.round(rect.width) } : null;
       const key = JSON.stringify(next);
       if (key !== last) { last = key; setBox(next); }

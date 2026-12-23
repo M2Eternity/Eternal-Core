@@ -731,7 +731,7 @@ export function Details() {
     // Core 3.0.0 (review B1): the trailers row is the page's last row, so a Down that scrolls to the page's end (or is
     // already there) steps into it even when it sits closer than 6% to the bottom. 2.5.0 left it 48 px clear and Down
     // landed on nothing.
-    const lastRow = coreFive && media.length > 0 && downIntoLastRow({ direction, zone, at, target, end });
+    const lastRow = media.length > 0 && downIntoLastRow({ direction, zone, at, target, end });
     const next = direction > 0
       ? shotsVisible || lastRow ? "shots" : actionsVisible && zone === "actions" ? "actions" : "reading"
       : actionsVisible ? "actions" : shotsVisible && zone === "shots" ? "shots" : "reading";

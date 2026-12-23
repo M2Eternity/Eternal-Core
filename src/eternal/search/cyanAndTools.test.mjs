@@ -31,4 +31,5 @@ test("the search bar is one cyan field: the text box inside draws nothing of its
   assert.match(tail, /\.core-s-field input\.prompt-input\.is-focused \{/);
   const rule = tail.slice(tail.indexOf("{"), tail.indexOf("}"));
   for (const part of ["border: 0", "outline: none", "box-shadow: none !important", "border-radius: inherit", "background: transparent"]) assert.ok(rule.includes(part), part);
+  assert.match(tail, /\.core-search\.is-typing \.core-s-bar \.core-s-field \.setup-input-field \{ box-shadow: 0 0 0 3px var\(--core-s-cyan\)/, "the outer field shows focus while typing");
 });

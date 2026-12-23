@@ -42,7 +42,6 @@ import { CoreCardHeading } from "../eternal/controlCenter/heading"; // Core
 import { searchFromCenter, useWidgetReorderHold, widgetBusy, widgetInside } from "../eternal/controlCenter/controls"; // Core 2.0.0: hold A reorders, Y searches
 import { ExtendedWidget, openWidgetFullPage, useWidgetStartHold } from "../eternal/controlCenter/extended"; // Core 2.0.0: Start extends, hold Start the full page
 import { beginWarpClose } from "../eternal/motion/warp"; // Core 2.1.0: Close game draws Warp's cover first
-import { isParked } from "../eternal/resume/parked"; // Core 3.0.0 (review B4): never for a suspended game
 import { turnWidgetPage, useWidgetHasPages } from "../eternal/controlCenter/pager"; // Core 2.0.0: the right stick turns one widget's pages
 import { coreActivityTitle } from "../eternal/controlCenter/titles"; // Core 2.1.0: Quick Resume / Now Playing
 import { takeWidgetFocus } from "../eternal/controlCenter/focusRequest"; // Core 2.5.0: open on the widget asked for
@@ -432,7 +431,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   const coreCloseOn = !!coreClose && !closeYoutube && !widget && at === "actions" && items[i]?.id === "close" && centerPresent; // Core 2.3.0
   const coreCloseHold = useHoldToCloseFully({ game: coreClose ? closeTarget : null, active: coreCloseOn, priority: CENTER_PRIORITY + 1,
     onTap: () => { const item = items[i]; if (item) activate(item); }, where: "the Control Center",
-    before: (run) => { if (closeTarget && !isParked(closeTarget.id)) beginWarpClose(closeTarget.id); leave(run, false); } });
+    before: (run) => { if (closeTarget) beginWarpClose(closeTarget.id); leave(run, false); } });
   const enteredHere = !!focusedWidget && entered === focusedWidget && at === "widgets" && !draftOrder && !widget; // Core
   useEffect(() => { // Core: moving to another card, a page, the reorder mode or an opened widget leaves the widget
     if (entered && (entered !== focusedWidget || at !== "widgets" || draftOrder || widget)) setEntered(null);
@@ -559,7 +558,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
       leave(undefined, false);
       return;
     }
-    if (item.id === "close" && closeTarget && !isParked(closeTarget.id)) beginWarpClose(closeTarget.id); // Core 2.1.0: Warp's black cover before the panel closes; 3.0.0: not for a suspended game
+    if (item.id === "close" && closeTarget) beginWarpClose(closeTarget.id); // Core 2.1.0: Warp's black cover before the panel closes
     leave(item.run, item.restore ?? true, item.showMain);
   };
   const restoreWidget = (order: WidgetId[], id: WidgetId | undefined) => {

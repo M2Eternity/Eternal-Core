@@ -48,9 +48,9 @@ test("Warp skips any suspended game, before any close has marked it", () => {
   endQuietClose("steam:1091500");
 });
 
-test("the Control Center's Close game raises no cover for a suspended game", () => {
+test("the Control Center's Close game goes through beginWarpClose, which leaves a suspended game alone and says so", () => {
   const menu = read("../../components/QuickMenu.tsx");
-  const calls = menu.match(/beginWarpClose\(closeTarget\.id\)/g) ?? [];
-  assert.equal(calls.length, 2);
-  assert.equal((menu.match(/closeTarget && !isParked\(closeTarget\.id\)\) beginWarpClose/g) ?? []).length, 2);
+  assert.equal((menu.match(/beginWarpClose\(closeTarget\.id\)/g) ?? []).length, 2);
+  const warp = read("../motion/warp.tsx");
+  assert.match(warp, /if \(noWarpFor\(id\)\) \{ api\.log\("info", `\[core:close\] no Warp for/);
 });

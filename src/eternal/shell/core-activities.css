@@ -311,3 +311,4 @@
 .core-update-info .activity-title[data-still], .core-update-info > .activity-row-detail {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere;
 }
+.core-update-info .activity-title[data-still] > span { white-space: normal; } /* Aster's inner line never wraps otherwise */

@@ -10,9 +10,10 @@
 .shot.is-core-leftoff { opacity: 1; }
 
 /* 2.5.0: the trailers row is taller now the footer is gone: up to 240 px (was 144) at 1080p. Aster mode keeps Aster's.
-   3.0.0 (review B1): 72 px clear under it (2.5.0's 48 px put it out of Down's reach; views/Details.tsx movePage also steps
-   into it now whenever Down reaches the page's end). */
-:root:not(.core-aster-mode) .details .shots { --shots-footer: 4.5rem; min-block-size: calc(9rem + 2 * var(--shot-padding) + var(--shots-footer)); }
+   3.0.0 (review B1, board Tour25GameView): the tiles end 72 px (4.5rem) above the screen edge, the rail's own padding (room
+   for the focus scale) counted in. Reaching the row no longer depends on this room: views/Details.tsx movePage steps into
+   it whenever Down reaches the page's end (eternal/game/pageRules.ts). */
+:root:not(.core-aster-mode) .details .shots { --shots-footer: max(0rem, calc(4.5rem - var(--shot-padding))); min-block-size: calc(9rem + 2 * var(--shot-padding) + var(--shots-footer)); }
 :root:not(.core-aster-mode) .details .shot { block-size: clamp(6.2rem, calc(100cqh - 2 * var(--shot-padding)), 15rem); }
 
 /* 3.0.0 (review L2, board Tour25GameView): no grey on the page. A tile still loading is black with a hairline and a small
