@@ -1157,3 +1157,12 @@ Added in 3.0.0 (gyro, trackpads and Jarvis over a game, build/3.0-gyro), each ma
   symbols and moved into the controller thread; `motion_reader.forget(handle)` where a pad is closed; the Core Control sample
   gets `motion: motion_reader.read(pad.handle, control_engine)` (gyro sensor on only while the engine reads live); the Select
   gate is skipped when `eternal::control::select_for_game()` says the game in front keeps a held Select (its page said so).
+
+Added in 3.1.0 (his CRKD Gibson guitar, build/3.1-guitar), each marked `Core 3.1.0`:
+
+- `src-tauri/src/guide.rs`: where a pad opens, one `[core:guitar]` line for a guitar (`eternal::guitar::connect_line`: the names
+  Windows and SDL give it, its ids, driver and how it's connected); in the controller loop, `eternal::guitar::observe(...)` for a
+  guitar (its whammy's rest is read once as it connects).
+- `src-tauri/src/emulators.rs`: in the PCSX2 branch of `game_for_launch`, after `pcsx2_video::prepare`, one call
+  `crate::eternal::guitar::prepare_pcsx2(...)` (its settings copied out first, so the lock isn't held while the disc is read):
+  Guitar Hero II only, port 1 becomes PCSX2's guitar through Core's own input profile.

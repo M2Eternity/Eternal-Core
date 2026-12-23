@@ -239,6 +239,9 @@ export interface EternalSettings {
   /** Core 3.0.0 (M3Jarvis): games whose held Select goes to the game (their Core Control page says so); Jarvis is Home + Select
    *  there. Read by Rust (control/mod.rs) for the game in front. */
   selectForGame?: string[];
+  /** Core 3.1.0 (M31Guitar): his guitar's whammy and tilt, for Guitar Hero II only (`gh2`) or every guitar game (`all`), and
+   *  which of the two the page edits (`scope`). Read by Rust (eternal/guitar.rs) when Guitar Hero II starts. */
+  guitar?: import("./control/guitar/guitarModel").GuitarSettings;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -360,6 +363,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   consoleIntros: true,
   wiiRealRemote: true,
   selectForGame: [],
+  guitar: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {

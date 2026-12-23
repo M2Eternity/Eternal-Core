@@ -133,6 +133,7 @@ pub mod emu_launch; // Core 3.0.0: the small emulation fixes (real Wii Remote an
 pub mod pad_pictures; // Core 3.0.0: his own controller pictures, from the one packed file he picks (never in the download)
 pub mod pad_check; // Core 3.0.0: Check a controller's saved results (into the tour report) and its rumble
 pub mod wiimote_ext; // Core 3.0.0: the Nunchuk in Core's menus, "is a Nunchuk in" for the emulation side, the remote's buzz
+pub mod guitar; // Core 3.1.0: his CRKD Gibson guitar (Guitar Hero II in PCSX2, what Windows calls it, dial on 9)
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1220,7 +1221,8 @@ pub fn init() -> TauriPlugin<Wry> {
             control::gyro::control_gyro_calibrate, control::gyro::control_gyro_state, control::gyro::control_flick_test,
             control::hud::control_hud_state, control::hud::control_hud_jarvis,
             control::layouts::control_steam_layouts, control::layouts::control_steam_layout_use, control::layouts::control_profile_places,
-            control::layouts::control_profile_export, control::layouts::control_profile_files, control::layouts::control_profile_import])
+            control::layouts::control_profile_export, control::layouts::control_profile_files, control::layouts::control_profile_import,
+            guitar::guitar_state])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

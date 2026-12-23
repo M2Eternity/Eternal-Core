@@ -993,6 +993,11 @@ mod native {
                             let via = crate::eternal::pads::driver_name(driver);
                             crate::log::info(&format!("{}{}", crate::eternal::pads::change_line(true, &label, vendor, product, via),
                                 xinput_slot.map(|slot| format!(" xinput={slot}")).unwrap_or_default()));
+                            // Core 3.1.0: what Windows calls his guitar, by cable, its receiver or Bluetooth.
+                            if identity.guitar() {
+                                let path = pad_path.map(|read| read(*id)).filter(|path| !path.is_null()).map(|path| CStr::from_ptr(path).to_string_lossy().into_owned());
+                                crate::log::info(&crate::eternal::guitar::connect_line(&label, sdl_name.as_deref(), vendor, product, via, xinput_slot, path.as_deref()));
+                            }
                             let gone_line = crate::eternal::pads::change_line(false, &label, vendor, product, via);
                             pads.insert(*id, LivePad { gone_line, handle, guide_down: false, identity, xinput_slot, edges: PadEdges::default(), guid, sdl_name, youtube_back_held: 0, light: 0 });
                             topology_changed = true;
@@ -1089,6 +1094,8 @@ mod native {
                     for button in 0..SDL_GAMEPAD_BUTTON_COUNT { buttons |= u64::from(pressed(pad.handle, button)) << button; }
                     let mut sticks = 0u64;
                     let guitar = pad.identity.guitar();
+                    // Core 3.1.0: where the guitar's whammy rests, read once as it connects (Guitar Hero II reads it by that).
+                    if guitar { crate::eternal::guitar::observe(pad.guid, axis(pad.handle, 2), buttons); }
                     for index in 0..6 {
                         let value = axis(pad.handle, index);
                         // Core 3.0.0: a guitar's whammy rests full left; whammy and tilt don't count as a held control.

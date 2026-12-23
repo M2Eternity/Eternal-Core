@@ -752,3 +752,27 @@ Boards M3Gyro, M3GyroFeel, M3Pads, M3Trackpads, M3Radial, M3Sets, M3Press, M3Lay
   `Layouts.tsx`, `SetRow.tsx`), hooked into ControlPage.tsx: the strip's Gyro and trackpad stops after the sticks (`m3:` ids),
   press rows after a button's, rumble feel, the set row with L2/R2 (`subTabs`), Options rows (Layouts, Calibrate the gyro, Add a
   set, This set, Holding Select). Logs: `[core:gyro]`, `[core:trackpad]`, `[core:control]`, `[core:jarvis]`.
+
+## His guitar (3.1.0, build/3.1-guitar)
+
+Boards M31Guitar and M31GuitarParts (signed off 23 Dec); Mark III plan, "Your CRKD Gibson guitar".
+
+- Which pad it is: kind `guitar` in `src/eternal/pads/kinds.json` (CRKD's ids 0351:2000, 0351:1000, 3651:1000, or "guitar" in its
+  name), label "CRKD Gibson guitar". `pads::is_guitar` stays the quick check guide.rs makes every frame (3.0.0's guard: whammy
+  and tilt, SDL's right stick, never move Core's menus or count as holding the pad).
+- `src-tauri/src/eternal/guitar.rs`: Guitar Hero II (serials SLUS-21447, SLES-54442 and both demos, read from the disc with
+  `rom_signatures::verified_pcsx2_identity`) gets PCSX2's own guitar on port 1 (`Type = Guitar`, PadGuitar.cpp's keys: Up/Down
+  strum, Select, Start, Green/Red/Yellow/Blue/Orange, Whammy as a half axis, Tilt, `Deadzone`, `AxisScale`) through one input
+  profile Core writes, `inputprofiles/Core Guitar.ini`, named in that game's own `gamesettings/<serial>_<CRC>.ini`
+  (`[EmuCore] InputProfileName`). No other game's file is touched; a profile he picked for the game stays; with no guitar
+  connected Core's name comes out again. The whammy binding follows where it rests (`FullRightX` full left, `+RightX` middle).
+  Also the `[core:guitar]` connect line, the whammy's rest, and the dial-on-9 check (Raw Input keyboards with CRKD's vendor id,
+  every 4 s, event `core-guitar-keyboard`; the notice is `src/eternal/control/guitar/keyboard.ts`). Command `guitar_state`.
+- Core Control (`control/mod.rs`): Guitar Hero II, Clone Hero and YARG run "direct" while a guitar is connected (nothing
+  wrapped or hidden); with Core Control chosen for them anyway the guitar still isn't hidden (`hides`); and the guitar never
+  becomes a player in any game (`plays`).
+- Core's menus: the guitar keeps its own buttons (`menuMap.ts keepsOwnButtons`, uiRemap.ts): green A, red B, yellow Y, blue X,
+  orange LB, strum up and down (`guitarModel.ts GUITAR_MENU`, tested against input.ts).
+- The page: `src/eternal/control/guitar/` (`GuitarPage.tsx` shown by ControlPage.tsx for kind `guitar`, `guitarModel.ts` pure and
+  node-tested, `guitar.css`), the plain drawing `control/pads/guitar.ts`. Whammy and tilt are kept in `eternal.guitar`
+  (`{ scope, gh2, all }`, percent), read by guitar.rs at launch. His pictures pack may hold `gtr`, `gtrb`, `gtre` (photos/).
