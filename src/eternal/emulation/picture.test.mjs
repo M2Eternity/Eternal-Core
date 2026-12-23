@@ -132,6 +132,6 @@ test("the launch path takes the picture through small separate calls", () => {
   assert.match(emulators, /crate::eternal::picture::presenter\(&picture, binary\)/);
   assert.match(emulators, /picture\.take_screen\(\)/);
   const plugin = read("../../../src-tauri/src/eternal/mod.rs");
-  assert.match(plugin, /picture::picture_status\]/);
+  assert.match(plugin, /picture::picture_status[,\]]/);
   assert.match(read("../../../src-tauri/src/eternal/build_support.rs"), /"picture_status",/);
 });
