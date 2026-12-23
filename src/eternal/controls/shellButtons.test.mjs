@@ -207,6 +207,8 @@ const ALLOWED = {
   "src/eternal/shell/CoreActivities.tsx": "old pass-through, and R3 closing the drop (the hook toggles it first)",
   "src/eternal/activities/ActivitiesPage.tsx": "old pass-through",
   "src/eternal/controlCenter/bluetoothPanel.tsx": "old pass-through",
+  "src/eternal/control/BindingPicker.tsx": "pass-through (return false), Core Control's picker leaves L3/R3 to the hook",
+  "src/eternal/control/RemapList.tsx": "pass-through (return false), Core Control's list leaves L3/R3 to the hook",
   "src/eternal/devices/wiimote.ts": "sends L3 (View on a Wii Remote), which the hook then takes",
   "src/components/Glyph.tsx": "draws the stick glyphs; binds nothing",
 };

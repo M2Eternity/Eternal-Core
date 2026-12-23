@@ -10,7 +10,7 @@ import { useNotifications } from "../../notifications";
 import { useEternal } from "../settings";
 import { useActivitiesPage } from "../activities/open";
 import { placeUnderClock, useDropState } from "../shell/NoticeDrop";
-import { centredLeft } from "../shell/dropRules";
+import { hungLeft } from "../shell/dropRules";
 import { useReducedMotionSetting } from "../shell/marks";
 import { tellMicAuto, useMic, watchMic } from "./mic";
 import { MicOffIcon } from "./micBadge";
@@ -28,15 +28,16 @@ export function MicLayer() {
   const box = useRef<HTMLDivElement>(null);
   const shown = muted && !dropOpen && !pageOpen;
 
-  // Centred on the time and date, like the notices and the volume pill; measured again as the clock moves.
+  // Under the time and date, like the notices and the volume pill; measured again as the clock moves.
   useLayoutEffect(() => {
     if (!shown) return;
     const place = () => {
       placeUnderClock(document);
       const node = box.current;
       if (!node) return;
-      const center = parseFloat(document.documentElement.style.getPropertyValue("--core-drop-center")) || window.innerWidth - 12 * 16;
-      node.style.left = `${centredLeft(window.innerWidth, center, node.getBoundingClientRect().width || 160)}px`;
+      // 2.5.0: hung from the same right edge as the notices and the volume pill (dropRules), 12 px under the clock.
+      const fromRight = parseFloat(document.documentElement.style.getPropertyValue("--core-drop-right")) || 8;
+      node.style.left = `${hungLeft(window.innerWidth - fromRight, node.getBoundingClientRect().width || 160)}px`;
     };
     place();
     const timer = window.setInterval(place, 1000);

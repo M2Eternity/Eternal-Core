@@ -364,13 +364,13 @@ How to keep this list:
   "installing". With Steam's Remote Downloads figures, installed and not changing means finished whatever the byte
   counts say (Steam keeps bytes_to_download at the total after it ends).
 - **Where:** src-tauri/src/library/steam.rs `transfer_phase`; Core's own watcher in src-tauri/src/eternal/steam_remote.rs.
-## 31. An analog trigger resting near half way counts as several presses
+## 32. An analog trigger resting near half way counts as several presses
 - **What:** `setNativeNavigation` in `src/input.ts` turns SDL's trigger axis into a button with `pressed: value > 0.5` and
   nothing else, so a finger resting near the middle crosses the line again and again; each crossing is a new LT/RT press
   (a held trigger in a list, or a chord, repeats). Seen on a Steam Controller in Core's 2.4.0 tour.
 - **Fix (Core 2.5.0):** a margin per pad and trigger: it counts once it reaches 0.5 and is let go only below a third.
 - **Where:** src/input.ts (`coreTrigger`, called from `setNativeNavigation`).
-## 31. Home + LT / RT changes the volume with nothing on screen in desktop mode
+## 33. Home + LT / RT changes the volume with nothing on screen in desktop mode
 - **What:** `src-tauri/src/volume_watch.rs` emits `aster-volume` only while Aster is the shell with Explorer away. A pad
   nudge (Home + LT / RT) sets the level through the audio API, which never brings up Windows' own flyout, so in desktop
   mode the level changes with no sign of it anywhere.

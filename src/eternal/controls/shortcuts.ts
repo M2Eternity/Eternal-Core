@@ -95,9 +95,12 @@ export async function runShortcut(id: ShortcutId, where: "core" | "game" = "core
         catch (error) { log(`micMute: Core's mic command didn't answer (${error instanceof Error ? error.message : String(error)}); nothing changed`); }
         return;
       }
-      // Play or pause (2.5.0 default View + R1, his yes to the 2.4.0 review's Question 4) goes through the music source's own
-      // toggle, the same path as the music engine's player controls.
+      // Play or pause (2.5.0 default View + R1, his yes to the 2.4.0 review's Question 4): the music engine's own action, which
+      // plays or pauses YouTube Music, a file or a podcast; when nothing is loaded it falls through to the source toggle.
       case "previousTrack": case "nextTrack": case "playPause": {
+        if (id === "playPause") { const { musicPlayPause } = await import("../music/player"); if (musicPlayPause()) return; }
+        // 2.5.0: an episode in picture in picture takes Next (the next episode) before the music does.
+        if (id === "nextTrack") { const { pipTakesNextTrack } = await import("../media/pipPlayer"); if (pipTakesNextTrack()) return; }
         const [{ playerControl }, { useMusic }, { usePodcastPlayer }] = await Promise.all([import("../music/source"), import("../../music"),
           import("../music/podcastPlayer")]);
         const podcast = usePodcastPlayer.getState(), music = useMusic.getState();

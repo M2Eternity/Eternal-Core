@@ -90,8 +90,14 @@ export function NowPlayingStrip({ view }: { view: string }) {
     if (was.current === shown) return;
     was.current = shown;
     document.documentElement.classList.toggle("core-strip-on", shown);
+    // 2.5.0: Home's Continue watching row and shelf rise by the strip's room (home/continue.css).
+    if (shown) document.documentElement.style.setProperty("--core-np-strip-room", "6.75rem");
+    else document.documentElement.style.removeProperty("--core-np-strip-room");
   }, [shown]);
-  useEffect(() => () => document.documentElement.classList.remove("core-strip-on"), []);
+  useEffect(() => () => {
+    document.documentElement.classList.remove("core-strip-on");
+    document.documentElement.style.removeProperty("--core-np-strip-room");
+  }, []);
   if (!current) return null;
   const pct = current.duration > 0 ? Math.min(100, Math.max(0, (current.position / current.duration) * 100)) : 0;
   const line = stripLine({ notice: current.notice, loading: current.state === "loading", next: queue[0]?.title ?? null, episode },

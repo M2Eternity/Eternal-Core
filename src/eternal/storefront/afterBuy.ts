@@ -13,12 +13,13 @@
 // Downloads started outside Core get their row too: Rust follows Steam's records every 15 seconds
 // (src-tauri/src/eternal/library_watch.rs) and says "core-download-found"; a game the library doesn't have yet brings a
 // rescan. The wishlist is read again whenever the store window closes (a Wishlist press there changes it).
-import { api, isTauri } from "../../api";
+import { isTauri } from "../../api";
 import { t } from "../../i18n";
 import { notify, type Notice } from "../../notifications";
 import { gameById, gameNoticeMedia, rescan, startInstall, useStore } from "../../store";
 import type { Game } from "../../types";
 import { core } from "../coreApi";
+import { coreLog } from "../downloads/log";
 import { refreshWishlist } from "../wishlist";
 import { OWNED_EVERY_MS, watchOver } from "./storeRules";
 
@@ -45,7 +46,7 @@ const pending = new Map<string, Purchase>();
 const finished = new Set<number>();
 let timer: number | undefined;
 
-const say = (line: string) => api.log("info", `[core] buy: ${line}`);
+const say = (line: string) => coreLog("info", `[core] buy: ${line}`);
 const inLibrary = (id: string) => useStore.getState().games.some((game) => game.id === id && !game.hidden);
 const keyOf = (entry: { appid: number; package?: number }) => entry.package ? `sub:${entry.package}` : `app:${entry.appid}`;
 
