@@ -473,7 +473,7 @@ export function JarvisTab({ active }: { active: boolean }) {
     ...(section !== "talk" ? [{ id: "forget", label: t("Forget conversations"), sub: t("Clears what's kept on this PC"), icon: SHEET_ICONS.trash, danger: true,
       run: () => { forgetTalk(); say(t("Forgotten, sir.")); } }] : []),
   ];
-  const tabDir = useTabDirection(section, HUB_SECTIONS); // 3.0.0 (M3): sections slide toward L1/R1, never a cut
+  const tabDir = useTabDirection(section, HUB_SECTIONS, "jarvis"); // 3.0.0 (M3): sections slide toward L1/R1, never a cut
   return <main className="core-hub" aria-label={t("Jarvis")} data-section={section} data-core-tab-dir={tabDir}>
     <HubHeader />
     <SectionBar section={section} />

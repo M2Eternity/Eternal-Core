@@ -297,7 +297,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   const host = document.querySelector(".app");
   return <>
     <AnimatePresence>{shown && <motion.div className="section-navigation-scrim activity-scrim core-drop-scrim" aria-hidden="true"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? SEC.base : SEC.base, ease }} />}</AnimatePresence>
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: SEC.base, ease }} />}</AnimatePresence>
     {drawn && <section id={id} ref={panel} className={`core-drop core-activity-drop${closing ? " is-closing" : reduced ? "" : " is-opening"}`}
       role="dialog" aria-label={label} aria-hidden={closing || undefined}
       onAnimationEnd={(event) => { if (event.target === event.currentTarget && closing) { setDrawn(false); setClosing(false); } }}>

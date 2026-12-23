@@ -29,7 +29,7 @@ export function useCoreTabBar(track: RefObject<HTMLElement | null>, value: strin
     const first = !glide.dataset.placed;
     glide.dataset.placed = "";
     setReady(true);
-    let stop = glidePill(glide, tab, reduced, first);
+    let stop = glidePill(glide, tab, reduced, first, "tab"); // 3.0.0 (M4): a [motion] kind=tab line
     const centre = (instant: boolean) => {
       const left = centredScroll(tab.offsetLeft, tab.offsetWidth, row.clientWidth, row.scrollWidth);
       glideScroll(row, left, instant);

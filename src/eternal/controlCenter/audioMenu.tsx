@@ -25,9 +25,9 @@ import { MixerLabel, PipMixerLabel, useMixerGames, usePipMixerRow } from "../med
 import { BluetoothTile, CORE_BLUETOOTH_PIN, bluetoothOffered, rememberPins, withBluetoothPin } from "./bluetooth"; // 2.2.0
 import { BluetoothPanelHost, openBluetoothPanel } from "./bluetoothPanel"; // 2.3.0
 import { CoreExtraTile, isExtraPin, outputControl, rememberQuickPins, withProposedPins, type ExtraPin } from "./quickExtras"; // 2.3.0
+import { CURVE, SEC } from "../look/motion";
 
 const STEP = 2;
-import { CURVE, SEC } from "../look/motion";
 export type CoreAudioKind = "sound" | "mic";
 export const CORE_AUDIO_PINS = { sound: "core-sound", mic: "core-mic" } as const;
 /** 2.2.0: the Bluetooth tile joins Sound and Microphone through the same door (bluetooth.tsx); 2.3.0: so do the new tiles

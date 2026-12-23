@@ -208,14 +208,14 @@
   font-size: 2.6rem;
   font-weight: 300;
   letter-spacing: .3em;
-  animation: core-warp-logo .55s var(--core-ease-std) .45s both;
+  animation: core-warp-logo var(--core-dur-3) var(--core-ease-out) .15s both; /* 3.0.0: lands by .47 s (Warp's floor is .6 s now) */
   transition: transform .65s var(--core-ease-std), opacity .65s var(--core-ease-out);
 }
 .core-warp-close-logo img { display: block; max-width: 34rem; max-height: 9.5rem; object-fit: contain; }
 @keyframes core-warp-logo { from { opacity: 0; scale: 1.06; } to { opacity: 1; scale: 1; } }
-.core-warp-close .core-warp-line { left: 50%; top: calc(44% + 6.5rem); translate: -50% 0; opacity: 0; animation: core-warp-in var(--core-dur-3) var(--core-ease-out) .7s both; }
-.core-warp-close .core-warp-step { left: 50%; top: calc(44% + 7.9rem); translate: -50% 0; opacity: 0; animation: core-warp-in var(--core-dur-3) var(--core-ease-out) .75s both; }
-.core-warp-line.is-closing > b { transform: scaleX(1); animation: core-warp-empty 3.4s var(--core-ease-out) .9s both; transition: none; }
+.core-warp-close .core-warp-line { left: 50%; top: calc(44% + 6.5rem); translate: -50% 0; opacity: 0; animation: core-warp-in var(--core-dur-3) var(--core-ease-out) .3s both; }
+.core-warp-close .core-warp-step { left: 50%; top: calc(44% + 7.9rem); translate: -50% 0; opacity: 0; animation: core-warp-in var(--core-dur-3) var(--core-ease-out) .35s both; }
+.core-warp-line.is-closing > b { transform: scaleX(1); animation: core-warp-empty 3.4s var(--core-ease-out) .5s both; transition: none; }
 @keyframes core-warp-empty { from { transform: scaleX(1); } to { transform: scaleX(.16); } }
 .core-warp-close[data-stage="return"] { opacity: 0; }
 .core-warp-close[data-stage="return"] .core-warp-line > b { transform: scaleX(0); animation: none; transition: transform var(--core-dur-3) var(--core-ease-out); }

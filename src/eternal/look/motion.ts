@@ -1,5 +1,5 @@
 // Core 3.0.0, one motion system (review item M3): the same four speeds and three curves as motion.css, for
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type React from "react";
 // code that animates from TypeScript (Web Animations, motion/react, timers that wait for a move to end).
 // Built on Aster's tokens: src/design/tokens.css (curves) and src/motion.ts (springs stay Aster's).
@@ -80,13 +80,19 @@ export const SEC = { fast: 0.12, base: 0.2, move: 0.32, slow: 0.6 } as const;
 
 /** Which way a page's tabs just moved: "next" after R1 (or any step later in `order`), "prev" after L1, undefined until the
  *  first change. Put it on the page as data-core-tab-dir and mark the swapping box data-core-tab-swap (motion.css). */
-export function useTabDirection<T>(value: T, order: readonly T[]): "next" | "prev" | undefined {
+export function useTabDirection<T>(value: T, order: readonly T[], page?: string): "next" | "prev" | undefined {
   const previous = useRef(value);
   const direction = useRef<"next" | "prev" | undefined>(undefined);
   if (previous.current !== value) {
     direction.current = tabDirection(order.indexOf(previous.current), order.indexOf(value), order.length);
     previous.current = value;
   }
+  // M4: a [motion] kind=tab line for each change (not the first draw). Loaded on use, so this file stays free of the app.
+  const drawn = useRef(false);
+  useLayoutEffect(() => {
+    if (!drawn.current) { drawn.current = true; return; }
+    void import("./motionTrace").then(({ traceMove }) => traceMove("tab", { page, what: String(value) })).catch(() => {});
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   return direction.current;
 }
 

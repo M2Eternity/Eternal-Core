@@ -147,7 +147,10 @@ function useWarmTabs(ready: boolean) {
           // the app, a tab that was not prepared opens as fast as one that was (News 117 ms, Music 118 ms),
           // while every hidden tab held its pictures and data in memory, and pictures elsewhere stopped loading.
           if (MOUNT_AHEAD) startTransition(() => setWarm((previous) => new Set(previous).add(id)));
-          timer = window.setTimeout(() => { startupMark(`tab-prepared ${id}`, started, "ok"); step(); }, WARM_GAP_MS);
+          // Core 3.0.0 (M4): marked when the code is in, before the quiet gap; 2.5.0 marked after it, so every line read
+          // about 350 ms (the gap itself) and measured nothing.
+          startupMark(`tab-prepared ${id}`, started, "ok");
+          timer = window.setTimeout(step, WARM_GAP_MS);
         });
       }, { timeout: 4000 });
     };

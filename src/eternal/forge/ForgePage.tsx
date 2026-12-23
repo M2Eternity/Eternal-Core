@@ -714,7 +714,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   const prompt = popup && typeof popup === "object" && "prompt" in popup ? popup.prompt : null;
   const fomodJob = popup && typeof popup === "object" && "fomod" in popup ? popup.fomod : null;
 
-  const tabDir = useTabDirection(tab, tabs); // 3.0.0 (M3): tabs slide toward L1/R1, never a cut
+  const tabDir = useTabDirection(tab, tabs, "forge"); // 3.0.0 (M3): tabs slide toward L1/R1, never a cut
   return <motion.section className="core-forge-page" data-core-tab-dir={tabDir} aria-label={t("Forge: {name}", { name: game.name })} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: SEC.base }}>
     {header}
     <div className="core-forge-body" data-core-tab-swap="">

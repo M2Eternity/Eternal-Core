@@ -1064,3 +1064,16 @@ Added in 2.5.0 (voice, build/2.5-voice-ears), each marked `Core 2.5.0`:
 - `src-tauri/Cargo.toml`: `sherpa-onnx` (shared), `bzip2`, `tar` in the Windows dependencies.
 - `.cargo/config.toml` (new, Core's own): `SHERPA_ONNX_LIB_DIR` for the sherpa-onnx build.
 - `src/translations.test.mjs`: three proper names for the credits line (ONNX Runtime, Parakeet, sherpa-onnx).
+
+Added in 3.0.0 (motion, build/3.0-motion; review items M3 and M4), each marked `Core 3.0.0`:
+
+- `src/components/SectionNavigation.tsx`: Orbit's tabs arrive one after another within .12 s in Core's look (transition
+  line only; Aster mode keeps Aster's .35 s stagger). The pill's glide is Core's own (`src/eternal/shell/orbitGlide.ts`).
+- `src/controlCenterTrace.ts`: one `traceMove("controlCenter", …)` line when the Control Center opens (the `[motion]` probe,
+  `src/eternal/look/motionTrace.ts`), and its import.
+- `src/views/Details.tsx`: the "commands not shown after 2 s" probe skips a page that has already closed and reads the
+  frame rate from the frames' own times (`draw_fps`, `longest_gap_ms` in place of `frames_in_500ms`).
+- `src/App.tsx`: `tab-prepared` is marked when the tab's code is in, before the quiet gap (it measured the gap before).
+- Core's own: `src/eternal/look/motion.css` + `motion.ts` (the tokens), `motionLine.ts` + `motionTrace.ts` (the probe),
+  `src-tauri/src/eternal/tour_report.rs` (the tour report's Motion check), `src/eternal/ui/OptionsSheet.tsx` (the one sheet;
+  `src/eternal/controls/OptionsSheet.tsx` is an adapter over it).

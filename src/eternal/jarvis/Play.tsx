@@ -399,7 +399,7 @@ export function JarvisPlay({ active, shown = active }: { active: boolean; shown?
   const card = {
     in: { opacity: 0, x: reduced ? 0 : 56 },
     rest: { opacity: 1, x: 0, transition: { duration: reduced ? SEC.base : SEC.move, ease: CURVE.out } },
-    out: { opacity: 0, x: reduced ? 0 : -40, transition: { duration: reduced ? SEC.base : SEC.base, ease: CURVE.in } },
+    out: { opacity: 0, x: reduced ? 0 : -40, transition: { duration: SEC.base, ease: CURVE.in } },
   };
   const reelGame = landed;
   const heroKey = onSurprise ? `${SURPRISE}:${landed?.id ?? "waiting"}` : game?.id ?? "none";

@@ -71,6 +71,11 @@ export function glideScroll(row: HTMLElement, left: number, reduced: boolean) {
 // A new press while a move runs starts the next move from where things are drawn now.
 
 const EASE_OUT = "cubic-bezier(.16, 1, .3, 1)";
+
+/** M4: a [motion] line for the move (look/motionTrace.ts). Loaded on use, so node's tests of this file stay free of the app. */
+function trace(kind: "orbit" | "tab", what: "open" | "move", el: Element) {
+  void import("../look/motionTrace").then(({ traceMove }) => traceMove(kind, { what, el })).catch(() => {});
+}
 const lastX = new WeakMap<HTMLElement, number>();
 const slides = new WeakMap<HTMLElement, Animation>();
 const pillMoves = new WeakMap<HTMLElement, Animation>();
@@ -119,7 +124,7 @@ function drawnPill(pill: HTMLElement): { left: number; width: number } | null {
 
 /** The pill: placed once at the tab's size, gliding from wherever it was drawn when the focus moved. The layout is
  *  written once per move and the frames in between are the compositor's. The row's other tabs slide (flipRow). */
-export function glidePill(pill: HTMLElement, tab: HTMLElement, reduced: boolean, first: boolean) {
+export function glidePill(pill: HTMLElement, tab: HTMLElement, reduced: boolean, first: boolean, kind: "orbit" | "tab" = "orbit") {
   const row = pill.parentElement;
   const instant = reduced || first;
   const from = instant ? null : drawnPill(pill);
@@ -150,6 +155,7 @@ export function glidePill(pill: HTMLElement, tab: HTMLElement, reduced: boolean,
     ], { duration: GLIDE_MS, easing: EASE_OUT });
     pillMoves.set(pill, animation);
     animation.onfinish = () => { if (pillMoves.get(pill) === animation) pillMoves.delete(pill); };
-  }
+    trace(kind, "move", row ?? pill);
+  } else if (first && !reduced && kind === "orbit") trace(kind, "open", row ?? pill); // Orbit's tabs arriving
   return () => {};
 }

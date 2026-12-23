@@ -105,3 +105,7 @@ watchSteamKeys();
 import { watchSteamTypes } from "./steamTypes";
 watchSteamTypes((listener) => useStore.subscribe((state, previous) => { if (state.games !== previous.games) listener(state.games); }),
   useStore.getState().games, () => useStore.setState((state) => ({ games: [...state.games] })));
+// Core 3.0.0 (M4): one [motion] line per page opening on his PC (look/motionTrace.ts; sheets, Orbit, tabs and the Control
+// Center trace their own moves).
+import { watchMotionTrace } from "./look/motionTrace";
+watchMotionTrace();
