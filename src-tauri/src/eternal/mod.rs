@@ -13,6 +13,12 @@ pub(crate) mod store;
 pub mod steam_controller;
 pub mod itad;
 pub mod romm;
+pub mod romm_files; // Core 3.1.0 (emulation item 3): games of several files, resumable checked downloads, disc lists, updates and DLC
+pub mod romm_bios; // Core 3.1.0 (item 4): BIOS files from his own RomM's firmware
+pub mod rom_check; // Core 3.1.0 (item 4): why a file won't start (encrypted 3DS, Xbox not XISO, a zip the emulator can't open)
+pub mod readiness; // Core 3.1.0 (item 4): each console ready, or the one thing it's missing
+pub mod disc_change; // Core 3.1.0 (item 10): Change disc while playing
+pub mod start_times; // Core 3.1.0 (item 14): each emulator's start time, for the tour report
 pub mod livetv;
 pub mod direct_download;
 pub mod store_window;
@@ -359,6 +365,36 @@ fn romm_cancel(rom: u64) { romm::cancel(rom) }
 
 #[tauri::command]
 fn romm_clear_finished() { romm::clear_finished() }
+
+/// Core 3.1.0 (item 4): each console's state for Settings › Emulation's Consoles rows.
+#[tauri::command]
+async fn emulation_readiness(app: AppHandle, consoles: Vec<String>) -> Vec<readiness::ConsoleReady> {
+    readiness::consoles(&app, consoles).await
+}
+
+/// Core 3.1.0 (item 4): what the game page's Play button says before a press.
+#[tauri::command]
+async fn emulation_play_check(app: AppHandle, id: String) -> readiness::PlayCheck {
+    readiness::play_check(&app, &id).await
+}
+
+/// Core 3.1.0 (item 4): the console's BIOS files from his RomM, one press.
+#[tauri::command]
+async fn romm_fetch_bios(app: AppHandle, address: String, console: String) -> Result<romm_bios::BiosFetch, String> {
+    romm_bios::fetch(app, address, console).await
+}
+
+/// Core 3.1.0 (item 10): the running game's discs, for Change disc.
+#[tauri::command]
+async fn disc_state(app: AppHandle, id: String) -> Option<disc_change::DiscState> {
+    tauri::async_runtime::spawn_blocking(move || disc_change::state(&app, &id)).await.ok().flatten()
+}
+
+/// Core 3.1.0 (item 10): the next disc in.
+#[tauri::command]
+async fn disc_next(app: AppHandle, id: String) -> Result<disc_change::DiscState, String> {
+    tauri::async_runtime::spawn_blocking(move || disc_change::change(&app, &id)).await.map_err(|error| error.to_string())?
+}
 
 /// Core 1.2.0 Live TV: the channels and the guide's state (src/eternal/livetv.rs).
 #[tauri::command]
@@ -1220,7 +1256,8 @@ pub fn init() -> TauriPlugin<Wry> {
             control::gyro::control_gyro_calibrate, control::gyro::control_gyro_state, control::gyro::control_flick_test,
             control::hud::control_hud_state, control::hud::control_hud_jarvis,
             control::layouts::control_steam_layouts, control::layouts::control_steam_layout_use, control::layouts::control_profile_places,
-            control::layouts::control_profile_export, control::layouts::control_profile_files, control::layouts::control_profile_import])
+            control::layouts::control_profile_export, control::layouts::control_profile_files, control::layouts::control_profile_import,
+            emulation_readiness, emulation_play_check, romm_fetch_bios, disc_state, disc_next])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

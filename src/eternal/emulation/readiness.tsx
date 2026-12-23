@@ -1,0 +1,143 @@
+// Core 3.1.0 (Mark III plan, emulation item 4, "ready to play, before you press Play"; signed off 23 Dec 2026):
+// - Settings › Emulation › Consoles: one row per console that has games here or on his RomM, DS always, each "Ready"
+//   or the one thing it's missing (src-tauri/src/eternal/readiness.rs). A on a row fixes that one thing: sets up the
+//   missing emulator with Core's own installer, opens the setup for RetroArch's core, or brings the BIOS from his own
+//   RomM (romm_bios.rs, never a public collection).
+// - The game page's Play button says why a file won't start (an encrypted 3DS game, an Xbox disc that isn't an XISO, a
+//   zip the emulator can't open) and stops there, or that a BIOS is missing (rom_check.rs). No new page.
+import { useEffect } from "react";
+import { create } from "zustand";
+import { isTauri } from "../../api";
+import { discoverEmulators, emulatorPresets, installEmulator, canInstallEmulator, createEmulatorProfile, persistEmulatorProfiles } from "../../emulator";
+import { errorText, t } from "../../i18n";
+import { toast, useStore } from "../../store";
+import type { Game } from "../../types";
+import { core, useCoreSecrets } from "../coreApi";
+import { eternalSettings } from "../settings";
+import { useRommLibrary } from "../romm/rommLibrary";
+import { shortConsole } from "../romm/rommLibrary";
+import { quiet } from "../notices/problem";
+import { stateLabel, consolesToCheck, playLabel, type ReadyState } from "./readinessRules";
+
+export type ConsoleReady = { console: string; name: string; state: ReadyState; line: string; emulator: string | null; profileId: string | null };
+export type PlayCheck = { blocking: boolean; note: string | null; line: string | null };
+
+export const useReadiness = create<{ list: ConsoleReady[] | null; busy: string | null; checks: Record<string, PlayCheck> }>(
+  () => ({ list: null, busy: null, checks: {} }));
+
+/** The consoles to check: games installed here, games on his RomM, and DS. */
+function consoles(): string[] {
+  const here = useStore.getState().games.filter((game) => game.installed && !game.hidden).map((game) => game.emulationPlatform);
+  const server = useRommLibrary.getState().games.map((game) => game.console);
+  return consolesToCheck([...here, ...server]);
+}
+
+export async function refreshReadiness() {
+  if (!isTauri) return;
+  try { useReadiness.setState({ list: await core<ConsoleReady[]>("emulation_readiness", { consoles: consoles() }) }); }
+  catch (error) { quiet("emulation", "the consoles' readiness wasn't read")(error); }
+}
+
+const presetName = (preset: string) => emulatorPresets.find((entry) => entry.id === preset)?.name ?? preset;
+
+/** One press: Core's own installer, then the emulator becomes a set-up emulator (RetroArch then opens the setup for its core). */
+async function setUpEmulator(preset: string, setFlow: (flow: string) => void) {
+  if (!canInstallEmulator(preset)) {
+    toast(t("Core can't install {name} by itself. Set it up in Settings › Emulation", { name: presetName(preset) }), "warn");
+    return;
+  }
+  useReadiness.setState({ busy: preset });
+  try {
+    await installEmulator(preset, false);
+    const found = (await discoverEmulators()).emulators.find((entry) => entry.preset === preset);
+    if (preset === "retroarch" || !found) {
+      setFlow("emulationLibrarySetup");
+      return;
+    }
+    const template = emulatorPresets.find((entry) => entry.id === preset);
+    if (template) {
+      const key = (path: string) => path.replace(/\//g, "\\").toLowerCase();
+      await persistEmulatorProfiles((list) => list.some((entry) => key(entry.executable) === key(found.executable)) ? list
+        : [...list, { ...createEmulatorProfile(template), executable: found.executable, ...(found.romFolders[0] ? { folder: found.romFolders[0] } : {}) }]);
+    }
+    toast(t("{name} is set up. Its games show after the next library refresh.", { name: presetName(preset) }), "good");
+  } catch (error) {
+    toast(errorText(error), "warn");
+  } finally {
+    useReadiness.setState({ busy: null });
+    void refreshReadiness();
+  }
+}
+
+async function biosFromRomm(entry: ConsoleReady) {
+  const url = eternalSettings().rommUrl;
+  const secrets = useCoreSecrets.getState().set;
+  if (!url || !secrets.includes("romm-username")) {
+    toast(t("Put {console}'s BIOS in the BIOS folder (Settings › Emulation), or connect your RomM", { console: shortConsole(entry.name) }), "warn");
+    return;
+  }
+  useReadiness.setState({ busy: entry.console });
+  try {
+    const result = await core<{ line: string; failed: number }>("romm_fetch_bios", { address: url, console: entry.console });
+    toast(result.line, result.failed ? "warn" : "good");
+  } catch (error) {
+    toast(errorText(error), "warn");
+  } finally {
+    useReadiness.setState({ busy: null });
+    void refreshReadiness();
+  }
+}
+
+type Row = { kind: "button" | "group"; id?: string; label: string; detail?: string; value?: string; run?: () => void };
+
+/** Settings › Emulation › Consoles, after the other emulation rows. */
+export function readinessRows(setFlow: (flow: string) => void): Row[] {
+  const { list, busy } = useReadiness.getState();
+  if (!list?.length) return [];
+  return [
+    { kind: "group", label: t("Consoles") },
+    ...list.map((entry): Row => ({
+      kind: "button", id: "core-ready-" + entry.console, label: shortConsole(entry.name),
+      value: busy && (busy === entry.console || busy === entry.emulator) ? t("Working on it…") : t(stateLabel(entry.state)),
+      detail: entry.state === "ready" ? undefined : entry.line,
+      run: () => {
+        if (busy) return;
+        if (entry.state === "emulator" && entry.emulator) void setUpEmulator(entry.emulator, setFlow);
+        else if (entry.state === "core") setFlow("emulationLibrarySetup");
+        else if (entry.state === "bios") void biosFromRomm(entry);
+      },
+    })),
+  ];
+}
+
+/** The game page: the Play check for an installed emulated game (asked once per page visit). */
+export function usePlayCheck(game: Game | null | undefined): PlayCheck | undefined {
+  const id = game && game.installed && game.emulationPlatform && game.id.startsWith("custom:") ? game.id : null;
+  const check = useReadiness((state) => id ? state.checks[id] : undefined);
+  useEffect(() => {
+    if (!id || !isTauri) return;
+    let live = true;
+    void core<PlayCheck>("emulation_play_check", { id }).then((found) => {
+      if (live) useReadiness.setState((state) => ({ checks: { ...state.checks, [id]: found } }));
+    }).catch(quiet("emulation", "the Play check didn't run"));
+    return () => { live = false; };
+  }, [id]);
+  return check;
+}
+
+type PlayAction = { id: string; label: string; run: () => void };
+
+/** The Play button with the check: "Play · Can't start" stops with the reason; "Play · BIOS missing" says so and plays. */
+export function withPlayCheck<A extends PlayAction>(actions: A[], check: PlayCheck | undefined): A[] {
+  if (!check?.line) return actions;
+  return actions.map((action) => {
+    if (action.id !== "play" || action.label !== t("Play")) return action;
+    const line = check.line!;
+    return { ...action, label: playLabel(t("Play"), check.note ? t(check.note) : null),
+      run: () => {
+        if (check.blocking) { toast(line, "warn"); return; }
+        toast(line, "warn");
+        action.run();
+      } };
+  });
+}

@@ -752,3 +752,33 @@ Boards M3Gyro, M3GyroFeel, M3Pads, M3Trackpads, M3Radial, M3Sets, M3Press, M3Lay
   `Layouts.tsx`, `SetRow.tsx`), hooked into ControlPage.tsx: the strip's Gyro and trackpad stops after the sticks (`m3:` ids),
   press rows after a button's, rumble feel, the set row with L2/R2 (`subTabs`), Options rows (Layouts, Calibrate the gyro, Add a
   set, This set, Holding Select). Logs: `[core:gyro]`, `[core:trackpad]`, `[core:control]`, `[core:jarvis]`.
+
+## Your whole RomM library, ready to play, disc change, start times (3.1.0, build/3.1-library)
+
+Emulation items 3, 4, 10 and 14 of the Mark III plan. Core only reads from RomM (downloads); it never uploads, renames or
+deletes there, and BIOS files come only from his own RomM's firmware.
+
+- `src-tauri/src/eternal/romm_files.rs`: games RomM keeps as several files (`files`, `has_multiple_files`). Each file is
+  downloaded on its own (`/api/roms/{id}/content/{name}?file_ids={file}`) through a `.part` file that resumes after a break
+  (HTTP Range, three tries in a row and again at the next Install), then checked against RomM's SHA-1 (else CRC32): a miss
+  downloads it once more, a second miss stops and says so. Single-file games use the same `fetch` (romm.rs `download_with`).
+  The game lands in `<console folder>\<game folder>\`; a multi-disc game gets a disc list (`<game>.m3u`) where the console's
+  emulator reads one (romm_target.rs decides, as for any file), RomM's own list is kept when the server has one, and PS2's
+  numbered discs stay as they are (Aster's scan makes them one game; Game settings › Disc picks one). Updates and DLC go to
+  `.core-extras\` (Aster's scan skips dot folders), then to Xenia's content folder, Cemu's mlc01 or RPCS3's `--installpkg`
+  (Core's managed RPCS3 only, hidden, while closed); Eden and Azahar install theirs from their own menus, and the notice
+  says so. `.core-romm.json` beside the game records the ROM, its disc list and its updates and DLC.
+- `src-tauri/src/eternal/readiness.rs` (`emulation_readiness`, `emulation_play_check`): each console "Ready" or the one thing
+  missing: an emulator, RetroArch's core, or a required BIOS that Aster's own check (`check_emulator_bios`) doesn't find or
+  doesn't verify. `romm_bios.rs` (`romm_fetch_bios`): the console's firmware from his RomM into Core's BIOS folder, hash
+  checked, then the BIOS folder sweep hands it to every emulator. `rom_check.rs`: why a file won't start (an encrypted 3DS
+  game, an Xbox disc that isn't an XISO, a zip the emulator can't open, a DS header that doesn't check out); checked on the
+  game page and again at launch. Front end: `src/eternal/emulation/readiness.tsx` (Settings › Emulation › Consoles rows,
+  the game page's Play button), rules in `readinessRules.ts`.
+- `src-tauri/src/eternal/disc_change.rs` (`disc_state`, `disc_next`): Change disc in Now Playing's options and Core's
+  in-game menu (`src/eternal/emulation/discs.tsx`). RetroArch through its command port, DuckStation through its own Switch
+  to Next Disc shortcut (Page Down, written by Core's shortcut scheme), Dolphin by itself when started from a disc list
+  (`AutoDiscChange` for that launch); PCSX2 and the rest say how in their own menu.
+- `src-tauri/src/eternal/start_times.rs`: at each emulated launch a watcher logs `[core:start] emulator=… console=…
+  window_ms=… first_frame_ms=… game="…"` (the frame only when PresentMon's capture is already running); the tour report's
+  self-checks.txt gets a "Start times" section per emulator and game. Nothing in Core's screens shows or promises a time.

@@ -31,6 +31,7 @@ import { setSteamIgnoresWiimote, setSteamRemoteControl, refreshSteamTools, useSt
 import { useWiimote, type WiimoteRemote } from "./wiimote";
 import { identify } from "../pads/identify.ts"; // Core 2.4.0: the one list of which controller is which
 import { useEmulationSettings } from "../emulation/emulators";
+import { useReadiness } from "../emulation/readiness";
 import { useSources } from "../emulation/sources";
 import { Switch } from "./Overlay";
 import { amdRows, refreshAmdDriver, useAmdDriver } from "./amd";
@@ -147,6 +148,8 @@ export function useCoreDevices(active: boolean, category: string): { context?: R
   useEmulationSettings((s) => s.found); // Core 1.4.0: Settings › Emulation's found emulators and shortcuts
   useEmulationSettings((s) => s.statuses);
   useSources((s) => s.list);
+  useReadiness((s) => s.list); // Core 3.1.0 (emulation item 4): Settings › Emulation › Consoles
+  useReadiness((s) => s.busy);
   useControl((s) => s.state);
   usePictureStore((s) => s.pictures); // Core 3.0.0: Controller pictures row
   usePictureStore((s) => s.problem);

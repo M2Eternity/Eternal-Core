@@ -29,6 +29,7 @@ import { micRows } from "./system/micRows"; // Core 2.5.0: the controller's mic
 import { runThroughRows } from "./controls/runThroughRow"; // Core 3.0.0: M5
 import { forgeLegacyRows } from "./forge/legacyImport"; // Core 3.0.0 (R3): bring Forge Legacy's mods over again
 import { emuFixRows } from "./emulation/emuFixes"; // Core 3.0.0: the small emulation fixes
+import { readinessRows } from "./emulation/readiness"; // Core 3.1.0: Consoles, ready or what each lacks
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -259,6 +260,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     out = out.filter((row) => row.id !== "emulation-textures-manage" && row.id !== "emulation-textures-download");
   }
   if (category === "emulation") out = [...out, ...(emuFixRows() as unknown as R[])]; // Core 3.0.0: startup screens, Wii Remote in Wii games
+  if (category === "emulation") out = [...out, ...(readinessRows(setFlow) as unknown as R[])]; // Core 3.1.0 (item 4): each console ready, or what it lacks
   if (category === "cinema") insert("shoulder-seek", stremioNextRows(setFlow)); // Core 2.0.0: next episode, preferred source
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "video" && coreMarksOn()) out = [...out, ...(hdrRows() as unknown as R[])]; // 2.1.0: Keep HDR on

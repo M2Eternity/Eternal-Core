@@ -15,6 +15,9 @@
 //! words, a transcript or audio can never ride along. Without the ears part it says "voice check unavailable".
 //!
 //! Core 3.0.0: `controller-checks.txt`, the results Check a controller saved (one block per controller and connection).
+//!
+//! Core 3.1.0 (emulation item 14): a "Start times" section in self-checks.txt, each emulator's launches per game, from the
+//! `[core:start]` lines (start_times.rs). Measured only.
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -613,17 +616,18 @@ pub async fn core_tour_report(app: AppHandle, health: Option<Value>, music: Opti
             .filter_map(|entry| entry.file_name().into_string().ok()).collect()).unwrap_or_default();
         // The log's own line comes first, so this report's aster.log says it was made.
         let mut moves = Vec::new();
+        let mut starts = Vec::new(); // Core 3.1.0 (emulation item 14): each emulator's start time (start_times.rs)
         for name in log_files(&names) {
             let Some(text) = read_text(&logs.join(&name)) else { continue };
             // 3.0.0 (M4): the Motion check reads the page's [motion] lines from Core's own logs.
-            if name.to_ascii_lowercase().starts_with("aster") { moves.extend(motion_moves(&text)); }
+            if name.to_ascii_lowercase().starts_with("aster") { moves.extend(motion_moves(&text)); starts.extend(super::start_times::parse(&text)); }
             let (clean, changed) = scrub_text(&text);
             scrubbed += changed;
             entries.push((name, clean));
         }
         let json = serde_json::to_string_pretty(&checks).unwrap_or_else(|_| "{}".into());
         let (json, changed_json) = scrub_text(&json);
-        let (text, changed_text) = scrub_text(&format!("{}\r\n{}", checks_text(&checks), motion_check(&moves)));
+        let (text, changed_text) = scrub_text(&format!("{}\r\n{}\r\n{}", checks_text(&checks), motion_check(&moves), super::start_times::section(&starts)));
         scrubbed += changed_json + changed_text;
         entries.push(("self-checks.json".into(), json));
         entries.push(("self-checks.txt".into(), text));

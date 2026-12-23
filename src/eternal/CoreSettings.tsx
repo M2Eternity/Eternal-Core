@@ -15,6 +15,7 @@ import { pairDevice, refreshVibepollo } from "./streaming/vibepollo";
 import { CoreDeviceFlow } from "./devices/controllers";
 import { LibraryTabsManager } from "./libraryTabs";
 import { CoreEmulatorFlow, applyEmulatorShortcuts, refreshFoundEmulators } from "./emulation/emulators";
+import { refreshReadiness } from "./emulation/readiness"; // Core 3.1.0 (emulation item 4)
 import { CoreSourceFlow, refreshSources } from "./emulation/sources";
 import { SystemFlow } from "./system/SystemFlows"; // Core 1.4.0
 import { refreshBackups } from "./system/backup";
@@ -42,7 +43,7 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
   useEffect(() => { if (active && category === "cinema") void refreshCoreSecrets(); }, [active, category]);
   useEffect(() => { if (active && category === "emulation") void refreshCoreSecrets().then(refreshRommPlatforms); }, [active, category]);
   useEffect(() => { // Core 1.4.0: emulators found on this PC, the shortcuts' state, My sources
-    if (active && category === "emulation") { void refreshFoundEmulators(); void applyEmulatorShortcuts(false); void refreshSources(); }
+    if (active && category === "emulation") { void refreshFoundEmulators(); void applyEmulatorShortcuts(false); void refreshSources(); void refreshReadiness(); }
   }, [active, category]);
   useEffect(() => { // Core 1.4.0: System's Health and Backup rows, the Home Assistant page
     if (active && category === "system") { void refreshBackups(); if (!useHealth.getState().checkedAt) void checkHealth(); }
