@@ -31,6 +31,8 @@ import {
 import { tileRows as rowsOfTiles } from "./cc22";
 import { SLOT_TITLES, slotTitleKind } from "./slotTitle";
 import { ICONS, ValuePill, ValueTile, XPanel, XRow, agoText, sizeText, tierFill, useFocusGrid, useKeepInView } from "./xpanel";
+import { frameRateLine } from "./cc25";
+import "./widgets25.css";
 import { closeHints, useHoldToCloseFully } from "../resume/closeFully"; // 2.3.0: hold A on a Close row closes fully
 
 type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
@@ -206,12 +208,11 @@ function useFpsHistory(fps: number | null | undefined) {
 }
 
 function Graph({ values }: { values: number[] }) {
-  if (values.length < 2) return <svg className="core-np-graph" viewBox="0 0 682 58" aria-hidden="true" />;
-  const max = Math.max(...values, 30) * 1.1;
-  const points = values.map((value, at) => `${(at * 682 / (values.length - 1)).toFixed(1)},${(58 - value / max * 54).toFixed(1)}`);
-  const d = `M${points.join(" L")}`;
+  // 2.5.0 (his 2.4.0 tour, own review): scaled around the middle value and drawn as a line only (cc25.ts), so a steady
+  // 60 fps is a calm line, not a filled band that reads as a progress bar.
+  const d = frameRateLine(values);
+  if (!d) return <svg className="core-np-graph" viewBox="0 0 682 58" aria-hidden="true" />;
   return <svg className="core-np-graph" viewBox="0 0 682 58" preserveAspectRatio="none" aria-hidden="true">
-    <path d={`${d} L682 58 L0 58 Z`} fill="rgb(244 244 241 / .07)" />
     <path d={d} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
   </svg>;
 }
@@ -280,6 +281,9 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
     return "grid";
   } });
   const right = useKeepInView(focus);
+  // 2.5.0 (his 2.4.0 tour, "can't see what's under Suspend"): the left column scrolls to its focused row too, so nothing
+  // the grid can reach is ever clipped at the panel's foot.
+  const leftCol = useKeepInView(focus);
   // X: options (the FPS overlay tile's own, or this game's).
   useMeanings("extended", { options: () => { setSheet(tiles.find((tile) => tile.id === focus)?.options ? "overlay" : "game"); return "silent"; } },
     priority + 1, !sheet);
@@ -301,16 +305,19 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
     {sheet === "game" && <WidgetOptionsSheet title={game.name} meta={t("Now Playing")} anchor={anchor} priority={priority + 5} onClose={() => setSheet(null)}
       rows={nowPlayingRows(game, verdict, overlay, leave, () => leave(() => {}, true))} />}
     <div className="core-xp-split core-np-x">
-      <div className="core-xp-col">
-        <div className="core-hero" style={{ height: "14.625rem" }}>
+      <div className="core-xp-col core-np-left" ref={leftCol}>
+        {/* 2.5.0 (board T24ControlCenter): a shorter top that fits at 1280 × 720. The session and its start on one line,
+            the total time on its own line under it (it was cut: "10 hours 26 minutes i"), the achievement bar at the foot. */}
+        <div className="core-hero is-np25">
           {art(game).length > 0 && <Img srcs={art(game)} />}
           <div className="core-hero-copy is-np"><div className="core-hero-name">{game.name}</div>
-            <div className="core-hero-line"><span><span className="core-livedot" />{t("{clock} this session", { clock: sessionClock(seconds) })}</span>
-              {game.playtimeMinutes > 0 && <span>{t("{time} in all", { time: playtime(game.playtimeMinutes) })}</span>}</div>
-            {started && <div className="core-hero-sub">{t("Started {time}", { time: started })}</div>}</div>
+            <div className="core-hero-line"><span><span className="core-livedot" />{started
+              ? t("{clock} this session · Started {time}", { clock: sessionClock(seconds), time: started })
+              : t("{clock} this session", { clock: sessionClock(seconds) })}</span></div>
+            {game.playtimeMinutes > 0 && <div className="core-hero-sub">{t("{time} in all", { time: playtime(game.playtimeMinutes) })}</div>}</div>
           <div className="core-hero-foot">
             {counts.total > 0 ? <>
-              <span>{t("{n} / {total} achievements", { n: counts.unlocked, total: counts.total })}</span>
+              <span>{t("{n} of {total} achievements", { n: counts.unlocked, total: counts.total })}</span>
               <span className="core-bar is-thick" style={{ flex: 1 }}><i style={{ width: `${Math.round(share * 100)}%`, background: tierFill(share) }} /></span>
               <span style={{ fontSize: ".94rem" }}>{Math.round(share * 100)}%</span>
             </> : <span style={{ opacity: .72 }}>{t("No achievements to count")}</span>}

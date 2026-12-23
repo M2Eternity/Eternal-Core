@@ -117,6 +117,15 @@ export function chooseOverlayLevel(choice: OverlayChoice) {
     .catch(() => toast(t("Could not save settings"), "warn"));
 }
 
+/** Core 2.5.0: the level the overlay comes back at (A on the FPS tile while it's Off): the game in front's own level when
+ *  it has one, otherwise the widget's, otherwise the default. */
+export function lastOverlayLevel(): OverlayLevel {
+  const saved = useStore.getState().settings?.aster?.corePerfOverlay;
+  const game = gameInFront();
+  const own = game ? saved?.games?.[game] : undefined;
+  return known(LEVELS, own && own !== "off" ? own : saved?.level, DEFAULT_LOOK.level);
+}
+
 /** One game's own overlay choice; undefined when it follows the widget. */
 export const useGameOverlay = (game?: string | null) =>
   useStore((state) => game ? state.settings?.aster?.corePerfOverlay?.games?.[game] : undefined);

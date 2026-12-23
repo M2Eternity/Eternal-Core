@@ -9,13 +9,17 @@ import { useEffect, useMemo, useState } from "react";
 import type { CinemaDownload, CinemaDownloadRequest } from "../../cinemaState";
 import { language, t } from "../../i18n";
 import { toast } from "../../store";
-import { getTitleMetadata, type Manifest, type Meta, type Stream, type Video } from "../../stremio";
+import { getStreams, getTitleMetadata, type Manifest, type Meta, type Stream, type Video } from "../../stremio";
 import { mediaLanguageTag } from "../../views/cinemaStreamDetails";
 import { episodeOrder } from "../media/pipEpisodes";
 import { useEternal } from "../settings";
 import { OptionsSheet, SHEET_ICONS, type SheetRow, type SheetSection } from "../ui/OptionsSheet";
-import { nextChoice } from "./downloadRules";
-import { queueBest } from "./queueBest";
+import { directOrder, nextChoice, notDirect } from "./downloadRules";
+import { queueBest, queueStream } from "./queueBest";
+import { directLink } from "../directDownload";
+import { streamInfo, type StreamInfo } from "./streamInfo";
+import { qualityWord } from "./WaysHero";
+import "./title-sheet25.css";
 import { setShowPrefs, useShowPrefs } from "./showPrefs";
 import { nextSource, showAutoplay } from "./showRules";
 import { loadStreamAddons, useSourceRanker, useStreamAddons } from "./sourcePrefs";
@@ -57,7 +61,7 @@ const subtitleLabel = (tag: string) => {
 };
 
 export function TitleSheet({ open, host, onClose }: { open: boolean; host: TitleSheetHost; onClose: () => void }) {
-  const [view, setView] = useState<"episode" | "title">(host.episode ? "episode" : "title");
+  const [view, setView] = useState<"episode" | "title" | "versions">(host.episode ? "episode" : "title");
   const [meta, setMeta] = useState<Meta>(host.meta);
   const own = useShowPrefs(host.meta.id);
   const globalAuto = useEternal("autoPlayNext");
@@ -142,20 +146,83 @@ export function TitleSheet({ open, host, onClose }: { open: boolean; host: Title
     { title: t("Watching"), rows: rows.watching.map(row) },
     { rows: rows.library.map(row) },
   ];
+  // 2.5.0 (his 2.4.0 tour, "options menu when clicking on just episode is half empty"): the episode's sheet is complete on its
+  // own. Its picture, title and a two-line summary at the top, then Play, Play from the start, Download this episode, Pick a
+  // version (its ways looked up when opened, the same list as Start's Options), Subtitles, Mark watched up to here, Autoplay
+  // for this show and Preferred source, each showing its current value, then Whole show ›.
   const episode = host.episode;
+  const [ways, setWays] = useState<{ id: string; loading: boolean; streams: Stream[]; infos: StreamInfo[] } | null>(null);
+  useEffect(() => { if (!open) setWays(null); }, [open]);
+  const lookUpWays = (video: Video) => {
+    if (ways?.id === video.id && (ways.loading || ways.streams.length)) return;
+    setWays({ id: video.id, loading: true, streams: [], infos: [] });
+    const locale = language();
+    const done = (streams: Stream[]) => setWays((now) => now?.id === video.id ? { id: video.id, loading: false, streams, infos: streams.map((stream) => streamInfo(stream, locale)) } : now);
+    let latest: Stream[] = [];
+    const cap = window.setTimeout(() => done(latest), 12_000);
+    void getStreams(host.addons, host.meta.type, video.id, (arrived) => { latest = arrived; })
+      .then((all) => { window.clearTimeout(cap); done(all.length ? all : latest); }, () => { window.clearTimeout(cap); done(latest); });
+  };
+  const wayFacts = useMemo(() => (ways?.streams ?? []).map((stream, index) => ({ direct: !!directLink(stream), height: ways!.infos[index]?.height,
+    sizeBytes: ways!.infos[index]?.sizeBytes, rank: ranker(stream.provider) })), [ways, ranker]);
+  const versionOrder = directOrder(wayFacts);
+  const versionsValue = !ways || ways.id !== episode?.id ? undefined : ways.loading ? t("Looking…") : versionOrder.length ? String(versionOrder.length) : t("None");
+  const resumeHere = !!episode && host.resume?.video?.id === episode.id;
+  const after = episode ? episodes[episodes.findIndex((video) => video.id === episode.id) + 1] : undefined;
   const episodeSections: SheetSection[] = episode ? [
     { rows: [
-      { id: "ep-play", label: t("Play {code}", { code: code(episode) }), sub: episode.title || episode.name, icon: SHEET_ICONS.play, run: () => host.play(episode, false, meta) },
-      { id: "ep-start", label: t("Play from the start"), icon: SHEET_ICONS.undo, run: () => host.play(episode, true, meta) },
-      { id: "ep-download", label: t("Download this episode"), icon: SHEET_ICONS.download, run: () => download([episode]) },
-      { id: "ep-watched", label: t("Mark watched up to here"), icon: SHEET_ICONS.check,
-        run: () => watched(episodes[episodes.findIndex((video) => video.id === episode.id) + 1]) },
+      { id: "ep-play", label: resumeHere ? t("Resume {code}", { code: code(episode) }) : t("Play {code}", { code: code(episode) }),
+        sub: resumeHere ? host.resume?.line : episode.title || episode.name, icon: SHEET_ICONS.play, run: () => host.play(episode, false, meta) },
+      { id: "ep-start", label: t("Play from the start"), sub: code(episode) || undefined, icon: SHEET_ICONS.undo, run: () => host.play(episode, true, meta) },
+    ] },
+    { title: t("Download"), rows: [
+      { id: "ep-download", label: t("Download this episode"), sub: host.folder ? t("Best match, direct link") : t("Pick a download folder first"),
+        icon: SHEET_ICONS.download, value: host.folder ? t("Best match") : t("Choose"), run: () => download([episode]) },
+      { id: "ep-versions", label: t("Pick a version"), sub: versionsValue === undefined ? t("Looks up this episode's ways") : t("Direct links, by quality and size"),
+        icon: SHEET_ICONS.list, value: versionsValue, chevron: true, run: () => { lookUpWays(episode); setView("versions"); return "stay"; } },
+      { id: "ep-subs", label: t("Subtitles"), sub: t("Saved beside downloads"), icon: SHEET_ICONS.subtitles, value: subtitleLabel(subChoices.includes(subs) ? subs : "off"),
+        run: () => { const next = nextChoice(subChoices, subChoices.includes(subs) ? subs : "off"); setSubs(next); localStorage.setItem(SUBS_KEY, next); return "stay"; } },
+    ] },
+    { title: t("Watching"), rows: [
+      { id: "ep-watched", label: t("Mark watched up to here"), sub: after ? t("Continue watching moves on to {code}", { code: code(after) }) : t("The last one out"),
+        icon: SHEET_ICONS.check, run: () => watched(after) },
+      { id: "ep-autoplay", label: t("Autoplay for this show"), sub: own?.autoplay === undefined ? t("As in Settings") : undefined, icon: SHEET_ICONS.play,
+        value: autoplay ? t("On") : t("Off"), run: () => { void setShowPrefs(host.meta.id, { autoplay: !autoplay }); return "stay"; } },
+      { id: "ep-source", label: t("Preferred source"), sub: own?.source ? t("For this show only") : t("As in Settings"), icon: SHEET_ICONS.sort,
+        value: own?.source ?? t("Any"), disabled: !addonNames.length,
+        run: () => { void setShowPrefs(host.meta.id, { source: nextSource(addonNames, own?.source) }); return "stay"; } },
     ] },
     { rows: [{ id: "whole", label: t("Whole show"), sub: host.meta.name, icon: SHEET_ICONS.library, chevron: true, run: () => { setView("title"); return "stay"; } }] },
   ] : [];
+  const summary = episode ? (episode.overview || episode.description || "").trim() : "";
+  const episodeLead = episode ? <div className="core-ep-lead">
+    <span className="core-ep-lead-art">{episode.thumbnail ? <img src={episode.thumbnail} alt="" /> : null}</span>
+    <span className="core-ep-lead-copy">
+      <strong>{[code(episode), episode.title || episode.name].filter(Boolean).join(" · ")}</strong>
+      {summary && <small>{summary}</small>}
+    </span>
+  </div> : null;
+  const versionRows: SheetRow[] = versionOrder.map((index) => {
+    const info = ways!.infos[index];
+    return { id: `v${index}`, label: [qualityWord(info), info.picture[0]].filter(Boolean).join(" · ") || t("A version"), sub: [info.provider, info.size].filter(Boolean).join(" · "),
+      icon: SHEET_ICONS.download, run: () => withFolder(() => {
+        const stream = ways!.streams[index];
+        if (!stream || !episode) return;
+        void queueStream({ addons: host.addons, type: host.meta.type, id: host.meta.id, ranker, subtitles: subs,
+          request: (way, video) => host.request(way, video, meta), add: host.add }, stream, episode, [])
+          .catch(() => toast(t("That one can't be downloaded."), "warn", "stremio"));
+      }) };
+  });
+  const torrents = notDirect(wayFacts);
 
   return <>
-    <OptionsSheet open={open && view === "episode" && !!episode} context={`${host.meta.name} · ${code(episode)}`} onClose={close} sections={episodeSections} />
+    <OptionsSheet open={open && view === "episode" && !!episode} context={`${host.meta.name} · ${code(episode)}`} onClose={close} sections={episodeSections}
+      lead={episodeLead} />
+    <OptionsSheet open={open && view === "versions" && !!episode} title={t("Pick a version")}
+      context={[code(episode), ways?.loading ? t("Looking up its ways…") : t("{n} direct links", { n: versionOrder.length })].filter(Boolean).join(" · ")}
+      onClose={() => setView("episode")} sections={[{ rows: versionRows }]}
+      note={ways?.loading ? t("Asking your add-ons…") : !versionOrder.length ? t("None of this episode's ways is a direct link.")
+        : torrents ? (torrents === 1 ? t("1 more way is a torrent only, so it isn't listed.") : t("{n} more ways are torrents only, so they aren't listed.", { n: torrents })) : undefined} />
     <OptionsSheet open={open && view === "title"} context={`${host.meta.name} · ${series ? t("Whole show") : t("Movie")}`}
       onClose={() => (episode ? setView("episode") : close())} sections={sections}
       note={waiting ? t("Looking up the episodes…") : t("Downloads use direct links only.")} />

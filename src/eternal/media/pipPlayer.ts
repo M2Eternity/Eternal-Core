@@ -47,6 +47,7 @@ import { setVideoAudible } from "../music/queueHold";
 import { reducedMotion } from "../motion/common";
 import { pipUpNext, waitForNextInPip } from "../streams/pipNext";
 import { setPipChordHandler } from "./inputHooks";
+import { carriableSubtitle, carrySubtitles } from "./pipTracks"; // 2.5.0
 import { eternalSettings, setEternal } from "../settings";
 import { useCoreHold } from "../shell/hold";
 import { avoidBox, cornerFor, type Box, type Context } from "./pipPlace"; // Core 2.4.0
@@ -54,7 +55,7 @@ import { PipSeriesCopy, PIP_START_GRACE_MS, type PipEpisodeSource } from "./pipS
 import type { PipCorner, PipSize, PipState } from "./pip";
 import { BIG_IDLE_MS, BIG_ROW, bigMayFade, bigRowEnabled, pressActsWhileFaded, settleBigFocus, stepBigFocus, type BigButton, type BigRowState } from "./pipBigRow";
 import { CONFIRM_MS } from "../controls/map";
-import { COUNTDOWN_SECONDS, nextUpPlan } from "../streams/nextUpRules"; // 2.4.0
+import { COUNTDOWN_SECONDS, PRESS_COUNTDOWN_SECONDS, nextUpPlan } from "../streams/nextUpRules"; // 2.4.0; 2.5.0 the pressed countdown
 import { autoplayFor } from "../streams/showPrefs"; // 2.4.0
 import "./media.css"; // 2.0.0: the Player card's slot (.core-pip-dock) lives in the main window
 
@@ -208,28 +209,29 @@ async function playingMpv(): Promise<PipSource | null> {
 }
 
 type MpvTrackNode = { type?: string; lang?: string; title?: string; selected?: boolean; external?: boolean; "external-filename"?: string };
-const httpsOnly = (url: string | undefined) => { try { return !!url && new URL(url).protocol === "https:"; } catch { return false; } };
 
-/** 2.2.0: the add-on subtitles Streaming's player added, and the subtitle and audio track chosen there. */
+/** 2.2.0: the add-on subtitles Streaming's player added, and the subtitle and audio track chosen there. 2.5.0 (his 2.4.0
+ *  tour, "PIP subtitles don't work"): every one it had goes along, the local streaming server's plain address included
+ *  (pipTracks.ts carrySubtitles); 2.4.0 kept secure addresses only, so the first episode lost its add-on subtitles. */
 async function mpvTracks(): Promise<{ subtitles?: PipSubtitle[]; wish?: PipWish }> {
   try {
     const libmpv = await import("tauri-plugin-libmpv-api");
     const list = await libmpv.getProperty<unknown>("track-list", "node");
     if (!Array.isArray(list)) return {};
     const tracks = list as MpvTrackNode[];
-    const subtitles = tracks.filter((track) => track.type === "sub" && track.external && httpsOnly(track["external-filename"]))
-      .map((track) => ({ url: track["external-filename"]!, lang: track.lang, title: track.title }));
+    const carried = carrySubtitles(tracks);
+    if (carried.total) api.log("info", `Core pip: subtitles carried ${carried.kept.length} of ${carried.total}${carried.dropped.length ? ` (dropped: ${carried.dropped.join(", ")})` : ""}`);
     const sub = tracks.find((track) => track.type === "sub" && track.selected);
     const audio = tracks.find((track) => track.type === "audio" && track.selected);
     const hasSubs = tracks.some((track) => track.type === "sub");
-    return { subtitles, wish: { sub: sub ? { lang: sub.lang, title: sub.title } : hasSubs ? null : undefined,
+    return { subtitles: carried.kept, wish: { sub: sub ? { lang: sub.lang, title: sub.title } : hasSubs ? null : undefined,
       audio: audio ? { lang: audio.lang, title: audio.title } : undefined } };
   } catch { return {}; }
 }
 
 /** 2.2.0: a web video's own subtitle tracks (<track> elements) and the one showing. */
 function htmlTracks(element: HTMLVideoElement): { subtitles?: PipSubtitle[]; wish?: PipWish } {
-  const subtitles = [...element.querySelectorAll("track")].filter((track) => httpsOnly(track.src) && /^(subtitles|captions)$/.test(track.kind || "subtitles"))
+  const subtitles = [...element.querySelectorAll("track")].filter((track) => carriableSubtitle(track.src) && /^(subtitles|captions)$/.test(track.kind || "subtitles"))
     .map((track) => ({ url: track.src, lang: track.srclang || undefined, title: track.label || undefined }));
   const showing = [...element.textTracks].find((track) => track.mode === "showing");
   return { subtitles, wish: { sub: showing ? { lang: showing.language || undefined, title: showing.label || undefined } : subtitles.length ? null : undefined } };
@@ -298,10 +300,15 @@ export async function togglePip() {
   } finally { busy = false; }
 }
 
+/** 2.5.0: when the big view last opened; an overlay change this soon after is ignored. */
+let bigAt = -Infinity;
+const BIG_KEEP_MS = 600;
+
 /** 2.1.0 (T20Pip): grow to about 85% of the screen with its controls, or shrink back where it belongs. */
 export async function setBig(on: boolean) {
   if (!active || big === on) return;
   big = on;
+  if (on) bigAt = performance.now();
   const ms = reducedMotion() ? 0 : 280;
   void emitToPip("core-pip-command", { cmd: "big", on, accent: accent(), corner: place.corner }).catch(() => {});
   // 2.3.0: the row's focus starts on Pause; the controls fade after 10 s.
@@ -560,8 +567,12 @@ function watchDock() {
   };
   useStore.subscribe((state, previous) => {
     if (state.overlay === previous.overlay) return;
-    // The Control Center opened: the big view makes way for it.
-    if (state.overlay === "menu" && big) void setBig(false);
+    // The Control Center opened: the big view makes way for it. 2.5.0 (his 2.4.0 tour, "85% view opens big, then goes back
+    // small"): not in its first 600 ms, so a stray Start from the View + Menu chord can't undo the big view.
+    if (state.overlay === "menu" && big) {
+      if (performance.now() - bigAt < BIG_KEEP_MS) api.log("info", "Core pip: big view kept (overlay change ignored)");
+      else void setBig(false);
+    }
     follow();
     window.setTimeout(follow, 400);
     window.setTimeout(follow, 1200);
@@ -575,7 +586,8 @@ function watchDock() {
 const COUNTDOWN_S = COUNTDOWN_SECONDS;
 /** How long the next episode may take to start before picture in picture gives up on it. */
 const NEXT_WAIT_MS = 120_000;
-type NextCard = { phase: "idle" | "count" | "starting"; left: number; at: number; dismissed: boolean; timer?: number };
+/** 2.5.0: `pressed`, a press of Next started this countdown (5 s, on the wall clock); `tick` runs it. */
+type NextCard = { phase: "idle" | "count" | "starting"; left: number; at: number; dismissed: boolean; timer?: number; pressed?: boolean; tick?: number };
 let nextCard: NextCard = { phase: "idle", left: COUNTDOWN_S, at: 0, dismissed: false };
 
 /** What comes next: picture in picture's own copy of the series (2.2.0), or Streaming's word while its player is up. */
@@ -591,15 +603,71 @@ function currentUp(): Up | undefined {
   return up ? { show: up.show, title: up.title, code: up.code, auto: up.auto, prepare: up.prepare } : undefined;
 }
 
-/** For the Player card: whether a next episode can follow, and what it is. */
-function upNextState(): { hasNext: boolean; upNext?: { title: string; detail?: string }[] } {
+/** For the Player card: whether a next episode can follow, and what follows. 2.5.0 (his 2.4.0 tour, "should show more than
+ *  just 1 up next"): the next five episodes from picture in picture's own copy of the series (code, title, picture),
+ *  else the one Streaming knows; `nextIn` while a countdown runs, so the Player's B cancels it first. */
+let upNextSaid = "";
+function upNextState(): { hasNext: boolean; upNext?: { id?: string; title: string; detail?: string; art?: string }[]; nextIn?: number } {
   const up = currentUp();
-  return up ? { hasNext: true, upNext: [{ title: up.title, detail: up.code || undefined }] } : { hasNext: false };
+  if (!up) return { hasNext: false };
+  type Row = { id?: string; title: string; art?: string };
+  const list: Row[] = active?.own?.upcoming(5).map((episode) => ({ id: episode.id, title: episode.code ? `${episode.code} · ${episode.title}` : episode.title,
+    art: episode.art })) ?? [{ title: up.code ? `${up.code} · ${up.title}` : up.title }];
+  const said = `${list.length}|${list[0]?.id ?? list[0]?.title}`;
+  if (said !== upNextSaid) { upNextSaid = said; api.log("info", `Core pip: up next list n=${list.length}`); }
+  return { hasNext: true, upNext: list, ...(nextCard.phase === "count" && nextCard.pressed ? { nextIn: Math.ceil(nextCard.left) } : {}) };
 }
 
 function resetNext() {
   if (nextCard.timer) window.clearTimeout(nextCard.timer);
+  if (nextCard.tick) window.clearInterval(nextCard.tick);
   nextCard = { phase: "idle", left: COUNTDOWN_S, at: 0, dismissed: false };
+}
+
+/** 2.5.0 (his 2.4.0 tour: "Next episode shortcut should play a 5 second countdown and not say it is finding the next
+ *  episode"): a press of Next counts down 5 s on the Next card ("S22 · E6 · Playing in 5 s") while the sources are looked
+ *  up, then plays it. Next again (A) plays it now; B cancels. */
+function startPressCountdown(where: string) {
+  const up = currentUp();
+  if (!active?.series || !up || nextCard.phase === "starting") return;
+  if (nextCard.phase === "count") { void playNextInPip(); return; }
+  resetNext();
+  const started = performance.now();
+  nextCard = { phase: "count", left: PRESS_COUNTDOWN_SECONDS, at: started, dismissed: false, pressed: true };
+  api.log("info", `Core pip: next by press, ${PRESS_COUNTDOWN_SECONDS} s countdown (${where})`);
+  const own = active.own;
+  if (own) {
+    void own.sources().then((list) => api.log("info", `Core pip: sources ready in ${Math.round(performance.now() - started)} ms (${list.length} to try)`),
+      () => api.log("warn", `Core pip: sources didn't come back after ${Math.round(performance.now() - started)} ms`));
+  } else up.prepare();
+  let shown = PRESS_COUNTDOWN_SECONDS;
+  nextCard.tick = window.setInterval(() => {
+    if (!active || nextCard.phase !== "count" || !nextCard.pressed) { window.clearInterval(nextCard.tick); return; }
+    nextCard.left = Math.max(0, PRESS_COUNTDOWN_SECONDS - (performance.now() - started) / 1000);
+    if (nextCard.left <= 0) { window.clearInterval(nextCard.tick); void playNextInPip(); return; }
+    const whole = Math.ceil(nextCard.left);
+    if (whole !== shown) { shown = whole; showNext(); publish(); }
+  }, 200);
+  showNext();
+  publish();
+}
+
+/** B while a pressed countdown runs: no next episode after all. Answers whether there was one to cancel. */
+function cancelPressCountdown(): boolean {
+  if (nextCard.phase !== "count" || !nextCard.pressed) return false;
+  api.log("info", "Core pip: next countdown cancelled");
+  resetNext();
+  showNext();
+  publish();
+  return true;
+}
+
+/** 2.5.0: View + R2 (Next track) while picture in picture holds a show starts the same countdown. Answers whether picture
+ *  in picture took the press (the shortcut then leaves the music alone). */
+export function pipTakesNextTrack(): boolean {
+  if (!active?.series || !currentUp()) return false;
+  startPressCountdown("Next track");
+  return true;
 }
 
 function showNext(failed = false) {
@@ -608,13 +676,16 @@ function showNext(failed = false) {
   // 2.3.0: in the big view the card brings the controls back and puts the focus on Next, so A plays it.
   if (big && shown && nextCard.phase === "count" && bigFocus !== "next") { bigFocus = settleBigFocus("next", rowState()); wakeBig(); }
   void emitToPip("core-pip-command", { cmd: "next", show: shown, title: up?.title ?? "", code: up?.code ?? "",
-    left: Math.max(0, Math.ceil(nextCard.left)), starting: nextCard.phase === "starting", failed, accent: accent() }).catch(() => {});
+    left: Math.max(0, Math.ceil(nextCard.left)), starting: nextCard.phase === "starting", failed, accent: accent(),
+    total: nextCard.pressed ? PRESS_COUNTDOWN_SECONDS : COUNTDOWN_S, pressed: !!nextCard.pressed }).catch(() => {});
 }
 
 /** Each report from the window: near the end of a series' episode the Next card comes up and counts down. Returns
  *  whether the next episode is on its way (the window then stays open at the end). */
 function followNext(report: Report) {
   if (!active?.series) return false;
+  // 2.5.0: a countdown he started with Next runs on its own clock; the episode's end doesn't touch it.
+  if (nextCard.pressed && nextCard.phase !== "idle") return true;
   const up = currentUp();
   if (!up?.auto || nextCard.dismissed) return false;
   if (nextCard.phase === "starting") return true;
@@ -644,6 +715,7 @@ function followNext(report: Report) {
 async function playNextInPip() {
   const was = active;
   if (!was || nextCard.phase === "starting" || !currentUp()) return;
+  if (nextCard.tick) window.clearInterval(nextCard.tick);
   nextCard.phase = "starting";
   showNext();
   api.log("info", "Core pip: the next episode, in picture in picture");
@@ -782,7 +854,7 @@ function volume(level: number) {
   void emitToPip("core-pip-command", { cmd: "volume", level: next }).catch(() => {});
 }
 
-function command(cmd: string, level?: number) {
+function command(cmd: string, level?: number, id?: string) {
   switch (cmd) {
     case "volume": if (typeof level === "number") volume(level); return;
     case "report": return publish();
@@ -794,8 +866,18 @@ function command(cmd: string, level?: number) {
     case "close": return void closePip();
     case "full": return void backToFullScreen();
     case "big": return void setBig(!big);
-    // build/2.1-cc's Player extended view: Next plays the next episode of the series now.
-    case "next": if (active?.series && currentUp()) void playNextInPip(); return;
+    // build/2.1-cc's Player extended view. 2.5.0: Next starts the 5-second countdown; Next again (A) plays it now.
+    case "next": if (active?.series && currentUp()) startPressCountdown("Player"); return;
+    case "next-cancel": cancelPressCountdown(); return;
+    // 2.5.0: A on an Up next row: that episode, through the same countdown.
+    case "next-to": {
+      if (!id || !active?.own || nextCard.phase === "starting") return;
+      if (!active.own.chooseNext(id)) return;
+      resetNext();
+      publish();
+      startPressCountdown("Up next row");
+      return;
+    }
     // 2.2.0: the Player's Subtitles and Audio buttons move each to the next track.
     case "subtitles": return void emitToPip("core-pip-command", { cmd: "sub-next" }).catch(() => {});
     case "audio": return void emitToPip("core-pip-command", { cmd: "audio-next" }).catch(() => {});
@@ -862,7 +944,7 @@ function pressBig(button: BigButton) {
     case "forward": return command("forward-10");
     case "subtitles": return command("subtitles");
     case "audio": return command("audio");
-    case "next": if (active?.series && currentUp()) void playNextInPip(); return;
+    case "next": if (active?.series && currentUp()) startPressCountdown("big view"); return; // 2.5.0: the countdown; again plays now
     case "corner":
       void move({ corner: CORNERS[(CORNERS.indexOf(place.corner) + 1) % CORNERS.length] });
       return void emitToPip("core-pip-command", { cmd: "corner", corner: place.corner }).catch(() => {});
@@ -902,6 +984,7 @@ export function pipBigButton(button: string) {
     case "b":
       ring(false);
       if (bWoke) { bWoke = false; return; }
+      if (cancelPressCountdown()) return; // 2.5.0: B cancels a pressed countdown before it shrinks the video
       return void setBig(false);
     case "hold-b": ring(false); bWoke = false; return void closePip(); // meaning: closeThis
   }
@@ -911,8 +994,8 @@ export function pipBigButton(button: string) {
 export function watchPip() {
   setPipChordHandler(() => void togglePip());
   window.addEventListener("core:pip-command", (event) => {
-    const detail = (event as CustomEvent<{ cmd?: string; level?: number }>).detail;
-    if (typeof detail?.cmd === "string") command(detail.cmd, detail.level);
+    const detail = (event as CustomEvent<{ cmd?: string; level?: number; id?: string }>).detail;
+    if (typeof detail?.cmd === "string") command(detail.cmd, detail.level, typeof detail.id === "string" ? detail.id : undefined);
   });
   if (!isTauri) return;
   watchDock();

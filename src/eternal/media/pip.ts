@@ -23,7 +23,8 @@
 // and size as values (for the card's "Top right" / "Medium"), and whether the big view is up. Two more commands:
 //        "big"   grow to about 85% of the screen with its controls, or shrink back (View + Menu does the same)
 //        "full"  back to full screen in Core at the same second
-//        "next"  the series' next episode, now (when hasNext)
+//        "next"  the series' next episode (when hasNext); 2.5.0: a 5-second countdown first, "next" again plays it now,
+//                "next-cancel" stops the countdown, "next-to" (with `id`) counts down to that Up next episode
 //
 // 2.2.0: the state carries `subtitles` and `audio` (what is set now), and two more commands move them on:
 //        "subtitles"  the next subtitle track (Off, then each one in turn)
@@ -52,7 +53,9 @@ export type PipState = {
   source?: string;
   /** 2.1.0: a series in Streaming has a next episode (the "next" command plays it now), and what it is. */
   hasNext?: boolean;
-  upNext?: { title: string; detail?: string; art?: string }[];
+  /** 2.5.0: `id`, the episode's own (A on its row jumps to it); `nextIn`, seconds left on a countdown Next started. */
+  upNext?: { id?: string; title: string; detail?: string; art?: string }[];
+  nextIn?: number;
   /** 2.2.0: the subtitle showing ("English"; null: off; undefined: the video has none to switch) and the audio track. The
    *  "subtitles" and "audio" commands move each to the next one. */
   subtitles?: string | null;

@@ -15,14 +15,14 @@ import { setCoreGameSettings, setGamePrefs, useCoreGameSettings, useGamePref } f
 import { addOptiScaler, configureOpti, removeOptiScaler, useOptiState, writeProfile } from "../perf/menus";
 import {
   COLOURS, COLOUR_NAMES, LEVEL_NAMES, LOSSLESS_DEFAULT, OPTI_DEFAULT, POSITIONS, POSITION_NAMES, STYLES, STYLE_NAMES,
-  chooseOverlayLevel, saveLosslessChoice, saveOptiChoice, setOverlayLook, useLosslessChoice, useOptiChoice, useOverlayChoice, useOverlayLook,
+  chooseOverlayLevel, lastOverlayLevel, saveLosslessChoice, saveOptiChoice, setOverlayLook, useLosslessChoice, useOptiChoice, useOverlayChoice, useOverlayLook,
   type LosslessChoice, type OptiChoice,
 } from "../perf/state";
 import { gameForProgram } from "../media/mixerApps";
 import type { MixerApp } from "./audio";
 import { ICONS } from "./xpanel";
 import type { SheetRow } from "./options";
-import type { OverlayChoice } from "../perf/overlayRules";
+import { overlayStep, overlayToggle, type OverlayChoice } from "../perf/overlayRules";
 
 export type QuickTile = {
   id: string; label: string; value: string; icon: ReactNode; disabled?: boolean; note?: string;
@@ -31,6 +31,8 @@ export type QuickTile = {
   step?: (direction: -1 | 1) => void;
   /** 2.3.0: X on the tile opens its options sheet. */
   options?: boolean;
+  /** 2.5.0: nothing to set on this PC or for this game (a dead tile), so it isn't drawn. */
+  hidden?: boolean;
 };
 
 const cycle = <T,>(list: readonly T[], current: T) => list[(list.indexOf(current) + 1) % list.length];
@@ -89,12 +91,19 @@ export function useNowPlayingTiles(game: Game): QuickTile[] {
   const volume = useGameVolume(game);
   const skipLaunchers = useGamePref("skipLaunchers");
 
-  // FPS overlay: Off, then the levels. 2.3.0: one switch (overlayRules.ts): the tile reads what the overlay really shows,
-  // and its Off turns it off for the game in front too. X on the tile opens its options (levels, corner, look, colour).
+  // FPS overlay. 2.3.0: one switch (overlayRules.ts): the tile reads what the overlay really shows, and its Off turns it off
+  // for the game in front too. X on the tile opens its options (levels, corner, look, colour). 2.5.0 (his 2.4.0 tour: three
+  // flashes over the game to reach Off): A toggles Off and the last level; L2/R2 step the level, and while it's Off they
+  // only change the level it comes back at, so nothing flashes over the game.
   const overlay: QuickTile = {
     id: "overlay", label: "FPS overlay", icon: ICONS.gauge, value: t(choice === "off" ? "Off" : LEVEL_NAMES[choice]),
     options: true,
-    press: () => chooseOverlayLevel(nextOverlayChoice(choice)),
+    press: () => chooseOverlayLevel(overlayToggle(choice, lastOverlayLevel())),
+    step: (direction) => {
+      const next = overlayStep(choice === "off" ? lastOverlayLevel() : choice, direction);
+      if (!next) return;
+      if (choice === "off") setOverlayLook("level", next); else chooseOverlayLevel(next);
+    },
   };
 
   // Frame generation: Lossless Scaling's profile for this game (Off takes the game off Lossless Scaling's list).
@@ -138,7 +147,7 @@ export function useNowPlayingTiles(game: Game): QuickTile[] {
     },
   };
   const quality: QuickTile = {
-    id: "quality", label: "Upscaling quality", icon: ICONS.scale, disabled: !state?.installed,
+    id: "quality", label: "Upscaling quality", icon: ICONS.scale, disabled: !state?.installed, hidden: !state?.installed,
     value: state?.installed ? t(QUALITY_NAMES[optiChoice.quality]) : "–",
     press: () => {
       if (!state?.installed) return;
@@ -156,7 +165,7 @@ export function useNowPlayingTiles(game: Game): QuickTile[] {
     id: "limit", label: "Frame-rate limit", icon: ICONS.cap,
     value: capOn ? chillMax.scale.text(chillMax.value) : t("Off"), note: t("Radeon Chill, for every game"),
     press: () => chill.set(!chill.value), step: (direction) => { if (capOn) chillMax.adjust(direction); },
-  } : { id: "limit", label: "Frame-rate limit", icon: ICONS.cap, value: t("Not yet"), disabled: true,
+  } : { id: "limit", label: "Frame-rate limit", icon: ICONS.cap, value: t("Not yet"), disabled: true, hidden: true,
     note: t("Core can't cap a game's frame rate on this PC yet"), press: () => {} };
 
   // HDR while this game runs (Game settings' own choice; it takes effect at the game's next start).
@@ -189,14 +198,13 @@ export function useNowPlayingTiles(game: Game): QuickTile[] {
   };
 
   // 2.3.0 (T22QuickResume): nine tiles, 3 × 3, that fit; the overlay's corner, look and colour moved into its X sheet.
-  return [overlay, frameGen, upscaling, quality, limit, hdr, control, gameVolume, skip];
+  // 2.5.0 (his 2.4.0 tour, own review): a tile that can only say "Not yet" or a dash is left out and the grid closes up:
+  // Upscaling quality only while OptiScaler is in the game's folder, Frame-rate limit only where Radeon Chill is offered.
+  return shownTiles([overlay, frameGen, upscaling, quality, limit, hdr, control, gameVolume, skip]);
 }
 
-/** The overlay tile's next value on A: Off, then each level, then Off again (1.4.0's middle level only while it's in use). */
-export function nextOverlayChoice(choice: OverlayChoice): OverlayChoice {
-  const order: OverlayChoice[] = ["off", "fps", "graph", ...(choice === "compact" ? ["compact" as const] : []), "full"];
-  return order[(order.indexOf(choice) + 1) % order.length];
-}
+/** The tiles worth showing: those that can only say "Not yet" or a dash are left out (their `hidden`). */
+export const shownTiles = (tiles: QuickTile[]) => tiles.filter((tile) => !tile.hidden);
 
 /** The FPS overlay's options (X on its tile, T22QuickResume): the levels as a list where moving only moves the focus and
  *  A picks one, so a trip past Full to Off never turns it back on; then Corner, Look and Colour. */

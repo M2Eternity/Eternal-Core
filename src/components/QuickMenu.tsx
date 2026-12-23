@@ -35,7 +35,6 @@ import { CORE_WIDGETS, widgetSpan } from "../eternal/controlCenter/ids"; // Core
 import { PinnedPerformance, usePerformanceHints } from "../eternal/controlCenter/performance"; // Core
 import { meaningOf } from "../eternal/controls/map"; // Core 2.3.0: the controls map
 
-import { LOSSLESS_ICON, useLosslessQuickItem } from "../eternal/lossless/lossless"; // Core: Lossless Scaling
 import { CORE_EMULATOR_ICONS, useCoreEmulatorMenuItems } from "../eternal/emulation/emulators"; // Core 1.4.0: emulator rows
 import { useCorePowerButton, useCoreRestartButton } from "../eternal/controlCenter/power"; // Core: press sleeps, hold powers off
 import { coreMarksOn } from "../eternal/shell/marks"; // Core
@@ -45,7 +44,8 @@ import { ExtendedWidget, openWidgetFullPage, useWidgetStartHold } from "../etern
 import { beginWarpClose } from "../eternal/motion/warp"; // Core 2.1.0: Close game draws Warp's cover first
 import { turnWidgetPage, useWidgetHasPages } from "../eternal/controlCenter/pager"; // Core 2.0.0: the right stick turns one widget's pages
 import { coreActivityTitle } from "../eternal/controlCenter/titles"; // Core 2.1.0: Quick Resume / Now Playing
-import { SlotTitle } from "../eternal/controlCenter/slotTitle"; // Core 2.4.0: Quick Resume / Recently played follow the page
+import { takeWidgetFocus } from "../eternal/controlCenter/focusRequest"; // Core 2.5.0: open on the widget asked for
+import { SlotTitle, useSlotEntered } from "../eternal/controlCenter/slotTitle"; // Core 2.4.0: Quick Resume / Recently played follow the page; 2.5.0: A lifts its card
 import { useCoreMarks } from "../eternal/shell/marks"; // Core 2.4.0: no hint line on the grid
 import { useCoreCloseGame } from "../eternal/controlCenter/closeGame"; // Core 2.1.0: Close game suspends when it can
 import { closeHints, useHoldToCloseFully } from "../eternal/resume/closeFully"; // Core 2.3.0: hold A on Close game closes fully
@@ -70,7 +70,6 @@ const ICONS: Record<string, React.ReactNode> = {
   quit: <path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" />,
   volume: <><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></>,
   muted: <><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></>,
-  "core-lossless": LOSSLESS_ICON, // Core: Lossless Scaling
   ...CORE_EMULATOR_ICONS, // Core 1.4.0: Save state, Load state… (src/eternal/emulation/emulators.tsx)
   brightness: <><circle cx="12" cy="12" r="3.6" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>,
 };
@@ -313,6 +312,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   // Core (Vonn, 19 Dec): a widget's own buttons take focus only once A enters it; until then the D-pad
   // moves card to card. B leaves back to the card. News and Your games keep Aster's own A to browse.
   const [entered, setEntered] = useState<WidgetId | null>(null);
+  const slotEntered = useSlotEntered(); // Core 2.5.0: Quick Resume entered with A (slot.tsx)
   const [cardHasControls, setCardHasControls] = useState(false);
   const [zone, setZone] = useState<Zone>("widgets");
   const unavailable = widget && !enabledWidgets.includes(widget);
@@ -400,7 +400,6 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
   useCloseReasonLog(closeTarget?.id ?? null, sessionGames); // Core: the log says what made Close appear
   const coreClose = useCoreCloseGame(closeTarget ?? null); // Core 2.1.0
   const closeYoutube = youtubeOpen && (!youtubeBackground || !closeTarget);
-  const coreLossless = useLosslessQuickItem(closeYoutube ? null : resumeGame); // Core: Lossless Scaling
   const coreEmulator = useCoreEmulatorMenuItems(closeYoutube ? null : resumeGame); // Core 1.4.0: the emulator's own actions
   const items: (Item & { restore?: boolean; showMain?: boolean })[] = [
     ...(resumeGame && !closeYoutube ? [{ id: "resume", label: t("Resume running game"), restore: false, run: () => void resumeGameWindow(resumeGame.id) }] : []),
@@ -410,7 +409,6 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
       // (2.8 s of refused attempts, then «Could not return to the game») only to close it right after.
       closeTarget ? [{ id: "close", label: coreClose?.label ?? (isGame(closeTarget) ? t("Close game") : t("Close app")), danger: true, confirm: true, restore: false,
         run: coreClose?.run ?? (() => closeRunning(closeTarget.id)) }] : []), // Core 2.1.0: suspends when it can (closeGame.ts)
-    ...coreLossless, // Core: src/eternal/lossless
     { id: "settings", label: t("Settings"), restore: false, showMain: true, run: () => useStore.setState({ view: "settings", detailsId: null }) },
     ...(install ? [{ id: "install", label: installLabel(install), restore: false, showMain: true, run: () => useStore.setState({ detailsId: install.id }) }] : []),
     ...(mode?.canSwitch ? [{
@@ -570,6 +568,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     setPage(targetPage);
     setWidgetIndex(Math.max(0, id ? (previous[targetPage]?.indexOf(id) ?? 0) : 0));
   };
+  // Core 2.5.0: a screen that opened the Control Center for a reason lands on its widget (PiP from Stremio: the Player card).
+  useLayoutEffect(() => { const id = takeWidgetFocus(); if (id && fullOrder.includes(id as WidgetId)) restoreWidget(fullOrder, id as WidgetId); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const choosePage = (next: number, entryIndex?: number) => {
     const target = pages[next];
     if (!target) return "edge" as const;
@@ -875,7 +875,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
                   layout={!reducedMotion && draftOrder ? "position" : false}
                   animate={{ scale: !reducedMotion && draftOrder && n === wi ? 1.028 : 1, y: draftOrder && n === wi ? -lift : 0 }}
                   transition={{ layout: widgetMove, scale: widgetMove, y: widgetMove }}
-                  className={`cc-widget cc-widget-${id} ${at === "widgets" && n === wi && (draftOrder || (widgetFocus?.id === id && widgetFocus.part === "card")) ? "is-focused" : ""}${draftOrder && n === wi ? " is-picked" : ""}${paging && inside.id === id ? " is-inside" : ""}${entered === id || (paging && inside.id === id) ? " is-entered" : ""}${reorderHold.holding && !draftOrder && n === wi ? " core-reorder-holding" : ""}`}
+                  className={`cc-widget cc-widget-${id} ${at === "widgets" && n === wi && (draftOrder || (widgetFocus?.id === id && widgetFocus.part === "card")) ? "is-focused" : ""}${draftOrder && n === wi ? " is-picked" : ""}${paging && inside.id === id ? " is-inside" : ""}${entered === id || (paging && inside.id === id) || (id === "activity" && slotEntered) ? " is-entered" : ""}${reorderHold.holding && !draftOrder && n === wi ? " core-reorder-holding" : ""}`}
                   onFocus={(event) => {
                     if (draftOrder) return;
                     const control = event.target.dataset.ccWidgetControl;

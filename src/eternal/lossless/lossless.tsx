@@ -80,15 +80,8 @@ export function useLosslessProperty(game: Game, eligible: boolean) {
   }];
 }
 
-/** The Control Center's Lossless Scaling button, while a game runs and Lossless Scaling is installed. */
-export function useLosslessQuickItem(game: Game | null | undefined) {
-  const installed = useLossless((s) => s.installed);
-  const scalingGame = useLossless((s) => s.scalingGame);
-  if (!game || !installed || isTool(game)) return [];
-  const scaling = scalingGame === game.id;
-  return [{ id: "core-lossless", icon: "core-lossless", label: scaling ? t("Stop scaling") : t("Scale with Lossless Scaling"),
-    run: () => toggleLossless(game.id) }];
-}
+// 2.5.0 (his 2.4.0 tour): the Control Center's Lossless Scaling button is gone, a third copy of frame generation; the
+// Now Playing tile (perfTiles.tsx) and the game's page keep it.
 
 export const LOSSLESS_ICON = <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5M9 12h6" />;
 
