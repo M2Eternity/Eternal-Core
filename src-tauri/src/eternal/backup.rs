@@ -154,12 +154,22 @@ fn folder_bytes(path: &Path) -> u64 {
 
 /// Copies a folder (no links), stopping once `budget` bytes are used. Never removes anything.
 fn copy_tree(from: &Path, to: &Path, budget: &mut u64) -> std::io::Result<()> {
+    copy_tree_where(from, to, budget, Path::new(""), &|_: &Path| true)
+}
+
+/// Core 3.0.0: the same, leaving out the folders `keep` turns down (by their path inside the copied folder), such as the
+/// installed games beside 3DS saves.
+fn copy_tree_where(from: &Path, to: &Path, budget: &mut u64, inside: &Path, keep: &dyn Fn(&Path) -> bool) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)?.flatten() {
         let Ok(kind) = entry.file_type() else { continue };
         if kind.is_symlink() { continue; }
         let target = to.join(entry.file_name());
-        if kind.is_dir() { let _ = copy_tree(&entry.path(), &target, budget); continue; }
+        if kind.is_dir() {
+            let relative = inside.join(entry.file_name());
+            if keep(&relative) { let _ = copy_tree_where(&entry.path(), &target, budget, &relative, keep); }
+            continue;
+        }
         let size = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
         if size > *budget { continue; }
         // A file the emulator holds open is skipped, not fatal.
@@ -405,13 +415,53 @@ fn emulator_folders(preset: &str) -> (&'static [&'static str], &'static [&'stati
         "mednafen" => (&["sav", "mcs"], &[]),
         "vita3k" => (&[r"ux0\user\00\savedata"], &[]),
         "flycast" => (&["data"], &[]),
+        // Core 3.0.0 (Vonn's emulation review, item 2): Switch, 3DS and Xbox 360 saves too. Eden and Azahar keep theirs in
+        // the portable `user` folder beside the program, Xenia in `content` (or Documents\Xenia when not portable).
+        "eden" => (&[r"user\nand\user\save"], &[]),
+        "azahar" => (&[r"user\sdmc\Nintendo 3DS", r"user\states"], &[]),
+        "xenia" => (&["content"], &[r"Xenia\content"]),
         _ => (&[], &[]),
     }
+}
+
+/// Core 3.0.0: where an emulator that isn't portable keeps its saves in roaming AppData.
+fn appdata_folders(preset: &str) -> &'static [&'static str] {
+    match preset {
+        "eden" => &[r"eden\nand\user\save"],
+        "azahar" => &[r"Azahar\sdmc\Nintendo 3DS", r"Azahar\states"],
+        _ => &[],
+    }
+}
+
+/// Core 3.0.0: what a copy leaves out, by the path inside a copied folder. 3DS: the installed games and their updates
+/// (each title's `content` folder) stay out, its `data` (the save) and extra data go in. Xbox 360: only saved games
+/// (content type 00000001) and the profile (00010000), not installed games, updates or downloadable content.
+fn keeps(preset: &str, relative: &Path) -> bool {
+    let parts: Vec<String> = relative.components().map(|part| part.as_os_str().to_string_lossy().to_ascii_lowercase()).collect();
+    match preset {
+        "azahar" => !(parts.last().is_some_and(|last| last == "content") && parts.iter().any(|part| part == "title")),
+        "xenia" => parts.len() != 3 || matches!(parts[2].as_str(), "00000001" | "00010000"),
+        _ => true,
+    }
+}
+
+/// Core 3.0.0: the original Xbox keeps every save inside its hard disk image, named in xemu's settings (`sys.files.hdd_path`,
+/// beside the program when portable, else in AppData). The image is copied whole.
+fn xemu_hdd(program: &Path) -> Option<PathBuf> {
+    let base = program.parent()?;
+    let portable = base.join("xemu.toml");
+    let settings = if portable.is_file() { portable } else { PathBuf::from(std::env::var_os("APPDATA")?).join(r"xemu\xemu\xemu.toml") };
+    let text = std::fs::read_to_string(settings).ok()?;
+    let document = text.parse::<toml_edit::DocumentMut>().ok()?;
+    let value = document.get("sys")?.get("files")?.get("hdd_path")?.as_str()?.trim().to_owned();
+    if value.is_empty() { return None; }
+    Some(base.join(value)).filter(|path| path.is_file())
 }
 
 fn copy_emulators(point_dir: &Path, emulators: &[EmulatorPlace]) -> Vec<String> {
     let mut budget = EMULATOR_BUDGET;
     let documents = std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("Documents"));
+    let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
     let mut done = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for place in emulators.iter().take(40) {
@@ -420,16 +470,37 @@ fn copy_emulators(point_dir: &Path, emulators: &[EmulatorPlace]) -> Vec<String> 
         let program = PathBuf::from(&place.executable);
         let Some(base) = program.parent().filter(|_| program.is_absolute()) else { continue };
         let mut copied = false;
+        let keep = |relative: &Path| keeps(&place.preset, relative);
+        let target = point_dir.join("emulators").join(&place.preset);
         for relative in beside {
             let from = base.join(relative);
-            if from.is_dir() && copy_tree(&from, &point_dir.join("emulators").join(&place.preset).join("beside").join(relative), &mut budget).is_ok() { copied = true; }
+            if from.is_dir() && copy_tree_where(&from, &target.join("beside").join(relative), &mut budget, Path::new(""), &keep).is_ok() { copied = true; }
         }
         if let Some(documents) = &documents {
             for relative in in_documents {
                 let from = documents.join(relative);
-                if from.is_dir() && copy_tree(&from, &point_dir.join("emulators").join(&place.preset).join("documents").join(relative), &mut budget).is_ok() { copied = true; }
+                if from.is_dir() && copy_tree_where(&from, &target.join("documents").join(relative), &mut budget, Path::new(""), &keep).is_ok() { copied = true; }
             }
         }
+        if let Some(appdata) = &appdata {
+            for relative in appdata_folders(&place.preset) {
+                let from = appdata.join(relative);
+                if from.is_dir() && copy_tree_where(&from, &target.join("appdata").join(relative), &mut budget, Path::new(""), &keep).is_ok() { copied = true; }
+            }
+        }
+        if place.preset == "xemu" {
+            if let Some((disk, name)) = xemu_hdd(&program).and_then(|disk| disk.file_name().map(|name| (disk.clone(), name.to_owned()))) {
+                let size = std::fs::metadata(&disk).map(|meta| meta.len()).unwrap_or(u64::MAX);
+                let into = target.join("hdd");
+                if size <= budget && std::fs::create_dir_all(&into).is_ok() && std::fs::copy(&disk, into.join(name)).is_ok() {
+                    budget -= size;
+                    copied = true;
+                } else {
+                    crate::log::warn(&format!("[core] backup: the Xbox hard disk image wasn't copied ({} MB, {} MB left in this point, or xemu has it open)", size / 1_048_576, budget / 1_048_576));
+                }
+            }
+        }
+        crate::log::info(&format!("[core] backup: {} saves {}", place.preset, if copied { "copied" } else { "not found" }));
         if copied { done.push(place.preset.clone()); }
     }
     done
@@ -451,6 +522,20 @@ fn restore_emulator(point_dir: &Path, place: &EmulatorPlace) -> Result<(), Strin
         for relative in in_documents {
             let from = source.join("documents").join(relative);
             if from.is_dir() { copy_tree(&from, &documents.join(relative), &mut budget).map_err(|_| "Couldn't put the saves back")?; }
+        }
+    }
+    // Core 3.0.0: AppData saves (Switch, 3DS) and the Xbox hard disk image.
+    if let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) {
+        for relative in appdata_folders(&place.preset) {
+            let from = source.join("appdata").join(relative);
+            if from.is_dir() { copy_tree(&from, &appdata.join(relative), &mut budget).map_err(|_| "Couldn't put the saves back")?; }
+        }
+    }
+    if place.preset == "xemu" {
+        let kept = std::fs::read_dir(source.join("hdd")).into_iter().flatten().flatten().map(|entry| entry.path()).find(|path| path.is_file());
+        if let Some(kept) = kept {
+            let disk = xemu_hdd(&program).ok_or("xemu's hard disk image isn't set in its settings")?;
+            std::fs::copy(&kept, &disk).map_err(|_| "Couldn't put the Xbox hard disk back. Is xemu still open?")?;
         }
     }
     Ok(())
@@ -602,6 +687,42 @@ mod tests {
         assert!(kept.pointer("/aster/eternal/apiToken").is_none());
         assert_eq!(kept.pointer("/aster/eternal/rommUrl"), Some(&Value::from("http://x")));
         assert_eq!(kept.pointer("/aster/theme"), Some(&Value::from("dark")));
+    }
+
+    #[test]
+    fn switch_3ds_xbox_and_xbox_360_saves_are_copied_without_installed_games() {
+        // Every emulator the plan names has somewhere to look.
+        for preset in ["eden", "azahar", "xenia"] { assert!(!emulator_folders(preset).0.is_empty(), "{preset}"); }
+        assert!(!appdata_folders("eden").is_empty() && !appdata_folders("azahar").is_empty());
+        // 3DS: a title's save data goes in, its installed content stays out.
+        assert!(keeps("azahar", Path::new(r"id0/id1/title/00040000/00055d00/data")));
+        assert!(!keeps("azahar", Path::new(r"id0/id1/title/00040000/00055d00/content")));
+        assert!(keeps("azahar", Path::new(r"id0/id1/extdata/00000000/00055d00")));
+        // Xbox 360: saved games and the profile, not installed games, updates or DLC.
+        assert!(keeps("xenia", Path::new("E03000001234ABCD/4D5307E6/00000001")));
+        assert!(keeps("xenia", Path::new("E03000001234ABCD/FFFE07D1/00010000")));
+        assert!(!keeps("xenia", Path::new("0000000000000000/4D5307E6/000B0000")));
+        assert!(!keeps("xenia", Path::new("0000000000000000/4D5307E6/00000002")));
+        assert!(keeps("xenia", Path::new("E03000001234ABCD/4D5307E6")));
+
+        let root = std::env::temp_dir().join(format!("core-backup-{}", std::process::id()));
+        let from = root.join("from");
+        std::fs::create_dir_all(from.join("id0/title/00040000/1/data")).unwrap();
+        std::fs::create_dir_all(from.join("id0/title/00040000/1/content")).unwrap();
+        std::fs::write(from.join("id0/title/00040000/1/data/save.bin"), b"save").unwrap();
+        std::fs::write(from.join("id0/title/00040000/1/content/game.app"), b"game").unwrap();
+        let mut budget = u64::MAX;
+        copy_tree_where(&from, &root.join("to"), &mut budget, Path::new(""), &|relative: &Path| keeps("azahar", relative)).unwrap();
+        assert!(root.join("to/id0/title/00040000/1/data/save.bin").is_file());
+        assert!(!root.join("to/id0/title/00040000/1/content").exists());
+
+        // The original Xbox: the hard disk image named in a portable xemu.toml.
+        let xemu = root.join("xemu");
+        std::fs::create_dir_all(&xemu).unwrap();
+        std::fs::write(xemu.join("xemu.toml"), "[sys.files]\nhdd_path = 'xbox_hdd.qcow2'\n").unwrap();
+        std::fs::write(xemu.join("xbox_hdd.qcow2"), b"disk").unwrap();
+        assert_eq!(xemu_hdd(&xemu.join("xemu.exe")), Some(xemu.join("xbox_hdd.qcow2")));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

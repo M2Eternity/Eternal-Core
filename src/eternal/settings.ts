@@ -212,6 +212,15 @@ export interface EternalSettings {
   /** Core 2.5.0 (voice item 8): he pressed Not now on the one-time "Let Jarvis hear you" card, so it doesn't show again
    *  (controls/VoicePanel.tsx). Settings › Audio › Core's own listening still offers the download. */
   voiceCardLater?: boolean;
+  /** Core 3.0.0 (emulation item 6): the games whose hardcore achievements switch is on (game ids). Every other game plays
+   *  without hardcore, so loading a state and rewinding work (src-tauri/src/eternal/emu_launch.rs). */
+  hardcoreGames?: string[];
+  /** Core 3.0.0 (emulation item 9): Settings › Emulation › Console startup screens: PS2's BIOS screen, and GameCube's when
+   *  his own IPL.bin is in Dolphin's folder. Off: games start straight away. */
+  consoleIntros?: boolean;
+  /** Core 3.0.0 (emulation item 17): Settings › Emulation › Wii Remote in Wii games: a remote that's on through the DolphinBar
+   *  plays as a real Wii Remote (with its Nunchuk). Off: a controller always plays as the Wii Remote. */
+  wiiRealRemote?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -323,6 +332,9 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   controlRecent: [],
   jarvisHomeTiles: [],
   voiceCardLater: false,
+  hardcoreGames: [],
+  consoleIntros: true,
+  wiiRealRemote: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

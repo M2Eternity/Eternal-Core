@@ -126,6 +126,7 @@ pub mod tour_report; // Core 2.5.0: Save a tour report (one scrubbed zip in Docu
 pub mod voice_capture; // Core 2.5.0: the mic for one held request (pre-roll, level, 30 s cap)
 pub mod voice_model; // Core 2.5.0: Core's own ears (Parakeet on sherpa-onnx), the pinned model download
 pub mod duck; // Core 2.5.0: other apps' sound drops while he talks and while Jarvis answers
+pub mod emu_launch; // Core 3.0.0: the small emulation fixes (real Wii Remote and Nunchuk, hardcore per game, startup screens)
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";

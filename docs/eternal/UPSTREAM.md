@@ -1081,3 +1081,16 @@ Added in 3.0.0 (Home is the shortcut key, build/3.0-controls), each marked `Core
 - `src/input.ts`: `CORE_VIEW_TALK_MS` 600 (was 1000); View + Menu no longer calls `corePipChord` (Ctrl + Shift + P still
   does); a WebView pad's buttons pressed while its Home (button 16) is down go to `chordHeld` and reach no screen.
 
+
+Added in 3.0.0 (the small emulation fixes, build/3.0-emu), each marked `Core 3.0.0`:
+
+- `src-tauri/src/emulators.rs` (`game_for_launch`): hardcore comes from the game's switch (`eternal::emu_launch::hardcore_wanted`)
+  and still never with a cheat it forbids; for a managed Dolphin, a Wii launch asks `emu_launch::prepare_wii` for this
+  launch's real-remote options and passes how many remotes are real to `dolphin_pads::prepare_wii`; a GameCube launch adds
+  `Dolphin.Core.SkipIPL=False` when `emu_launch::gc_ipl` finds his IPL.bin; a managed PCSX2 gets `-slowboot` from
+  `emu_launch::ps2_intro_arg` (after `pcsx2_video::prepare`).
+- `src-tauri/src/dolphin_pads.rs`: the GameCube profile's `Triggers/L-Analog` and `R-Analog` read the triggers (were the
+  stick presses); `eligible` also accepts the mapping from before (`previous_mapping`), and Aster's old profile file is
+  written again. `prepare_wii` takes `real` and leaves Remote 1 to `real` alone. Aster's own fix is FOR-ASTER.md 35.
+- `src-tauri/src/emulator_retro_login.rs`: a `Value::Hardcore` row for every emulator (RetroArch, DuckStation, PCSX2,
+  Flycast, Dolphin, PPSSPP); `apply` (sign-in) writes hardcore off; `apply_for_game` writes it per game.

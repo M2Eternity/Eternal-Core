@@ -24,6 +24,7 @@ import { addOptiScaler, configureOpti, optiRowText, removeOptiScaler, useOptiSta
 import { OPTI_DEFAULT, saveGameOverlay, saveOptiChoice, useGameOverlay, useOptiChoice, type GameOverlay, type OptiChoice } from "../perf/state";
 import { SettingsPopup } from "../../components/SettingsPopup";
 import { setCoreGameSettings, useCoreGameSettings, useGamePref, type CoreGameSettings } from "./prefs";
+import { useHardcoreRows } from "../emulation/emuFixes"; // Core 3.0.0
 
 const toggle = (on: boolean) => <span aria-hidden="true" className={`switch${on ? " on" : ""}`}><span /></span>;
 
@@ -56,6 +57,7 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   const optiChoice = useOptiChoice(live.id);
   const [optiBusy, setOptiBusy] = useState(false);
   const overlay = useGameOverlay(live.id);
+  const hardcore = useHardcoreRows(live, rom && live.installed); // Core 3.0.0: hardcore achievements, one switch per game
 
   useEffect(() => {
     let active = true;
@@ -145,6 +147,7 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   const emulator: PanelRow[] = rom && live.installed ? [
     { id: "emulation", label: t("Emulator and ROM file"), detail: t("Which emulator runs this game, and its file"), run: () => setPopin("emulation") },
     ...(ownEmulatorSettings ? [{ id: "emulator", label: t("Emulator settings"), detail: t("The emulator's own settings, for this game alone"), run: () => setPopin("emulator") }] : []),
+    ...hardcore,
   ] : [];
   const section = (title: string, rows: PanelRow[]) => rows.map((row, index) => index === 0 ? { ...row, sectionTitle: title } : row);
   const rows = [...section(t("Performance"), performance), ...section(t("Launch"), launch), ...section(t("Controls"), controls), ...section(t("Emulator"), emulator)];
