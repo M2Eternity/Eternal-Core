@@ -12,11 +12,17 @@
 // curtain and the theme music, the one you're changing lit), X's Options gain Apply to the whole series and Back to
 // default for the whole page, and the last change can be undone (Undo, first in X's Options). A picture copied from this
 // PC can't come back once replaced (Core sets it aside in its media bin), so undo skips it and says so.
+// Core 2.5.0 (2.4.0 tour, "order for doesn't make sense … Game theme preview doesn't play anything"): one order everywhere,
+// Artwork (the tile and Home), Launch curtain, Theme music, and each column carries its own preview at its top, so the two
+// can't drift apart again. The preview restarted on every redraw (its stop and failure callbacks were new each time and
+// sat in GameThemePreview's effect); they're stable now. Resting on a Theme music tile for 0.6 s (Home's own dwell) plays a
+// few seconds of the track, which stops when you leave; X › Preview the track still plays it on demand. The log says
+// "[core:customize] theme preview playing …" or why it didn't.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../../api";
 import { ArtPicker } from "../../components/ArtPicker";
 import { GameMediaSettings } from "../../components/GameMediaSettings";
-import { GameThemePreview } from "../../components/GameTheme";
+import { GameThemePreview, HOME_THEME_DWELL_MS } from "../../components/GameTheme";
 import { GameWorkspace } from "../../components/GameWorkspace";
 import { useHints, type Hint } from "../../components/Hints";
 import { Img } from "../../components/Img";
@@ -53,6 +59,10 @@ const VOLUMES = [20, 40, 50, 60, 80, 100];
 const STARTS = [0, 5, 10, 20, 30];
 const CLOSE_DELAYS = [500, 1000, 1700, 3000, 5000];
 const seconds = (ms: number) => t("{n} s", { n: Number((ms / 1000).toFixed(1)) });
+/** 2.5.0: resting on a Theme music tile plays this much of the track. */
+const PREVIEW_MS = 8000;
+/** The track's name for the log: its title or file name, never a web address's query. */
+const trackName = (track: GameTrack) => (track.title || track.src.split(/[?#]/)[0].split(/[\\/]/).pop() || "a track").slice(0, 80);
 
 /** The curtain choices tied to a game's own art; Apply to the whole series leaves the other games' own. */
 const OWN_CURTAIN = ["background", "backgroundX", "backgroundY", "zoom", "logoX", "logoY"];
@@ -221,16 +231,16 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
       const volume = theme.volume ?? 50;
       const start = theme.start ?? 0;
       out.push(
-        { id: "theme-on", column: 1, label: t("Theme music"), icon: NOTE, value: theme.enabled === false ? t("Off") : t("On"), changed: theme.enabled === false,
+        { id: "theme-on", column: 2, label: t("Theme music"), icon: NOTE, value: theme.enabled === false ? t("Off") : t("On"), changed: theme.enabled === false,
           press: () => saveTheme({ enabled: theme.enabled === false }), reset: theme.enabled === false ? () => saveTheme({ enabled: true }) : undefined, preview: true },
-        { id: "theme-track", column: 1, label: t("Track"), icon: NOTE, value: track, press: () => openSub({ kind: "theme" }), preview: true },
-        { id: "theme-volume", column: 1, label: t("Volume"), icon: VOLUME, value: `${volume}%`, changed: volume !== 50,
+        { id: "theme-track", column: 2, label: t("Track"), icon: NOTE, value: track, press: () => openSub({ kind: "theme" }), preview: true },
+        { id: "theme-volume", column: 2, label: t("Volume"), icon: VOLUME, value: `${volume}%`, changed: volume !== 50,
           press: () => saveTheme({ volume: cycleValue(VOLUMES, volume) }), reset: volume !== 50 ? () => saveTheme({ volume: 50 }) : undefined, preview: true },
-        { id: "theme-start", column: 1, label: t("Starts at"), icon: CLOCK, value: start ? t("{n} s in", { n: start }) : t("The beginning"), changed: !!start,
+        { id: "theme-start", column: 2, label: t("Starts at"), icon: CLOCK, value: start ? t("{n} s in", { n: start }) : t("The beginning"), changed: !!start,
           press: () => saveTheme({ start: cycleValue(STARTS, start) }), reset: start ? () => saveTheme({ start: 0 }) : undefined, preview: true },
       );
     } else {
-      out.push({ id: "theme-track", column: 1, label: t("Track"), icon: NOTE, value: track, detail: t("Pick one on this PC or find it on YouTube"),
+      out.push({ id: "theme-track", column: 2, label: t("Track"), icon: NOTE, value: track, detail: t("Pick one on this PC or find it on YouTube"),
         press: () => openSub({ kind: "theme" }) });
     }
     // Launch curtain.
@@ -239,13 +249,13 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
     const delay = curtain?.finishDelay ?? 1700;
     const sound = curtain?.track ? curtain.track.title || t("A sound") : t("None");
     out.push(
-      { id: "curtain-on", column: 2, label: t("Launch curtain"), icon: CURTAIN, value: shown ? t("On") : t("Off"), changed: !shown,
+      { id: "curtain-on", column: 1, label: t("Launch curtain"), icon: CURTAIN, value: shown ? t("On") : t("Off"), changed: !shown,
         press: () => saveCurtain({ hidden: shown }), reset: !shown ? () => saveCurtain({ hidden: false }) : undefined },
-      { id: "curtain-logo", column: 2, label: t("Game logo"), icon: EYE, value: logo ? t("Shown") : t("Hidden"), changed: !logo,
+      { id: "curtain-logo", column: 1, label: t("Game logo"), icon: EYE, value: logo ? t("Shown") : t("Hidden"), changed: !logo,
         press: () => saveCurtain({ showLogo: !logo }), reset: !logo ? () => saveCurtain({ showLogo: true }) : undefined },
-      { id: "curtain-delay", column: 2, label: t("Lifts after"), icon: CLOCK, value: seconds(delay), changed: delay !== 1700,
+      { id: "curtain-delay", column: 1, label: t("Lifts after"), icon: CLOCK, value: seconds(delay), changed: delay !== 1700,
         press: () => saveCurtain({ finishDelay: cycleValue(CLOSE_DELAYS, delay) }), reset: delay !== 1700 ? () => saveCurtain({ finishDelay: undefined }) : undefined },
-      { id: "curtain-more", column: 2, label: t("Background and sound"), icon: SLIDERS,
+      { id: "curtain-more", column: 1, label: t("Background and sound"), icon: SLIDERS,
         value: [curtain?.background ? t("Your background") : t("The game's art"), sound !== t("None") ? sound : null].filter(Boolean).join(" · "),
         press: () => openSub({ kind: "curtain" }) },
     );
@@ -296,6 +306,33 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
         run: () => { toast(t("Hold A to put the whole page back"), "info"); return "stay"; }, forGood: backToDefault, forGoodLabel: "put it all back" }
     : { id: "default", label: t("Back to default"), sub: t("The whole page, as it came"), icon: SHEET_ICONS.refresh, run: backToDefault });
   useEffect(() => { if (sub) setPreview(false); }, [sub]);
+  // 2.5.0: resting on a Theme music tile plays a few seconds of the track; leaving it stops it.
+  const onThemeTile = !!theme && !!current?.preview && theme.enabled !== false;
+  useEffect(() => {
+    if (!onThemeTile || !active) { setPreview(false); return; }
+    const timer = window.setTimeout(() => setPreview(true), HOME_THEME_DWELL_MS);
+    return () => window.clearTimeout(timer);
+  }, [onThemeTile, active]);
+  useEffect(() => {
+    if (!preview) return;
+    const timer = window.setTimeout(() => setPreview(false), PREVIEW_MS);
+    // The log's proof: the first sound that starts while the preview is asked for.
+    let said = false;
+    const playing = (event: Event) => {
+      if (said || !(event.target instanceof HTMLAudioElement) || !theme) return;
+      said = true;
+      api.log("info", `[core:customize] theme preview playing ${trackName(theme)}`);
+    };
+    document.addEventListener("playing", playing, true);
+    return () => { window.clearTimeout(timer); document.removeEventListener("playing", playing, true); };
+  }, [preview]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Stable, so the preview's effect (GameThemePreview) doesn't stop and claim again on every redraw.
+  const stopPreview = useCallback(() => setPreview(false), []);
+  const previewFailed = useCallback(() => {
+    setPreview(false);
+    api.log("warn", "[core:customize] theme preview failed: the track wouldn't load or another sound holds the preview");
+    toast(t("Could not play this track"), "warn");
+  }, []);
 
   if (sub?.kind === "art") return <ArtPicker game={live} onClose={closeSub} initialKind={sub.slot}
     draft={sub.slot === "cover" ? coreArtworkDraft(live) : undefined} />;
@@ -331,30 +368,32 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
 
   return <GameWorkspace game={live} title={t("Customization")} className="core-cz-workspace">
     <div className="core-cz-scroll" ref={scroller}>
-    <p className="core-cz-intro">{t("Everything you can change for this game, on one page. Each value changes when you press it.")}</p>
-    <CustomizePreview game={live} focused={current?.id ?? ""} theme={theme} curtain={curtain} playing={preview} undo={undo?.label} />
+    <p className="core-cz-intro">{t("Everything you can change for this game, on one page. Each value changes when you press it.")}
+      {undo && <span className="core-cz-undo">{t("Options › Undo puts back {what}", { what: undo.label })}</span>}</p>
     <div className="core-cz">
       <section className="core-cz-col">
+        <CustomizePreview part="art" game={live} focused={current?.id ?? ""} theme={theme} curtain={curtain} playing={preview} />
         <h2 className="core-cz-head">{t("Artwork")}<span>{status(0)}</span></h2>
         <div className="core-cz-list">{columns[0].map(({ row, index }) => tile(row, index))}</div>
       </section>
       <section className="core-cz-col">
-        <h2 className="core-cz-head">{t("Game theme")}<span>{theme ? status(1) : t("None yet")}</span></h2>
-        <div className={`core-cz-grid${theme ? "" : " is-one"}`}>{columns[1].map(({ row, index }) => tile(row, index))}</div>
-        <div className="core-cz-note">{IMAGE}<span>{t("Plays on the game's page, quietly under the trailers")}</span></div>
-        {theme && <p className="core-cz-quiet">{t("Options on a theme tile plays a few seconds of the track here.")}</p>}
+        <CustomizePreview part="curtain" game={live} focused={current?.id ?? ""} theme={theme} curtain={curtain} playing={preview} />
+        <h2 className="core-cz-head">{t("Launch curtain")}<span>{status(1)}</span></h2>
+        <div className="core-cz-grid">{columns[1].map(({ row, index }) => tile(row, index))}</div>
       </section>
       <section className="core-cz-col">
-        <h2 className="core-cz-head">{t("Launch curtain")}<span>{status(2)}</span></h2>
-        <div className="core-cz-grid">{columns[2].map(({ row, index }) => tile(row, index))}</div>
+        <CustomizePreview part="music" game={live} focused={current?.id ?? ""} theme={theme} curtain={curtain} playing={preview} />
+        <h2 className="core-cz-head">{t("Theme music")}<span>{theme ? status(2) : t("None yet")}</span></h2>
+        <div className={`core-cz-grid${theme ? "" : " is-one"}`}>{columns[2].map(({ row, index }) => tile(row, index))}</div>
+        <div className="core-cz-note">{IMAGE}<span>{t("Plays on the game's page, quietly under the trailers")}</span></div>
+        {theme && <p className="core-cz-quiet">{t("Rest on a tile here and a few seconds of the track play.")}</p>}
       </section>
     </div>
     </div>
     <OptionsSheet open={sheet} context={current ? `${live.name} · ${current.label}` : live.name}
       sections={pageRows.length ? [{ rows: sheetRows }, { title: t("This page"), rows: pageRows }] : [{ rows: sheetRows }]}
       onClose={() => setSheet(false)} />
-    {preview && theme && <GameThemePreview track={theme} active={active} onStop={() => setPreview(false)}
-      onFailure={() => { setPreview(false); toast(t("Could not play this track"), "warn"); }} />}
+    {preview && theme && <GameThemePreview track={theme} active={active} onStop={stopPreview} onFailure={previewFailed} />}
   </GameWorkspace>;
 }
 
@@ -367,10 +406,11 @@ function frameOf(id: string): "tile" | "hero" | "curtain" | "music" | "" {
   return "";
 }
 
-/** Core 2.4.0: the whole result in one strip, as it will look: the library tile, the Home hero, the launch curtain (16:9)
- *  and the theme music. It follows every change at once; the frame the focused tile changes is lit. */
-function CustomizePreview({ game, focused, theme, curtain, playing, undo }: {
-  game: Game; focused: string; theme?: GameTrack; curtain?: CurtainSettings; playing: boolean; undo?: string;
+/** Core 2.4.0: the result as it will look: the library tile, the Home hero, the launch curtain (16:9) and the theme music.
+ *  It follows every change at once; the frame the focused tile changes is lit. 2.5.0: each column draws its own part at
+ *  its top (`part`), in the columns' order. */
+function CustomizePreview({ part, game, focused, theme, curtain, playing }: {
+  part: "art" | "curtain" | "music"; game: Game; focused: string; theme?: GameTrack; curtain?: CurtainSettings; playing: boolean;
 }) {
   const lit = frameOf(focused);
   const frame = (name: string) => `core-cz-frame is-${name}${lit === name ? " is-lit" : ""}`;
@@ -378,7 +418,7 @@ function CustomizePreview({ game, focused, theme, curtain, playing, undo }: {
   const logo = game.art.logo.length > 0;
   const track = theme ? theme.title || theme.src.split(/[\\/]/).pop() || t("A track") : "";
   const music = !theme ? t("No theme music") : theme.enabled === false ? t("Off") : `${theme.volume ?? 50}% · ${theme.start ? t("{n} s in", { n: theme.start }) : t("from the start")}`;
-  return <section className="core-cz-strip" aria-label={t("Preview")}>
+  if (part === "art") return <div className="core-cz-strip is-art" aria-label={t("Preview")}>
     <figure className={frame("tile")}>
       <span className="core-cz-frame-box"><Img srcs={[...game.art.cover, ...(game.art.squareCover ?? [])]} className="core-cz-frame-img" lazy /></span>
       <figcaption>{t("Tile")}</figcaption>
@@ -391,6 +431,8 @@ function CustomizePreview({ game, focused, theme, curtain, playing, undo }: {
       </span>
       <figcaption>{t("Home")}</figcaption>
     </figure>
+  </div>;
+  if (part === "curtain") return <div className="core-cz-strip" aria-label={t("Preview")}>
     <figure className={`${frame("curtain")}${curtain?.hidden ? " is-off" : ""}`}>
       <span className="core-cz-frame-box">
         {curtainArt.length > 0 && <Img srcs={curtainArt} className="core-cz-frame-img is-dim" lazy />}
@@ -400,15 +442,16 @@ function CustomizePreview({ game, focused, theme, curtain, playing, undo }: {
       </span>
       <figcaption>{t("Launch curtain")}</figcaption>
     </figure>
+  </div>;
+  return <div className="core-cz-strip" aria-label={t("Preview")}>
     <figure className={`${frame("music")}${playing ? " is-playing" : ""}`}>
       <span className="core-cz-frame-box core-cz-frame-music">
         <span className="core-cz-eq" aria-hidden="true"><i /><i /><i /></span>
         <b>{track || t("None yet")}</b>
         <span>{music}</span>
-        {theme && <span className="core-cz-frame-hint">{playing ? t("Playing here") : t("Options › Preview the track")}</span>}
+        {theme && <span className="core-cz-frame-hint">{playing ? t("Playing here") : t("Rest here to hear it")}</span>}
       </span>
       <figcaption>{t("Theme music")}</figcaption>
     </figure>
-    {undo && <span className="core-cz-undo">{t("Options › Undo puts back {what}", { what: undo })}</span>}
-  </section>;
+  </div>;
 }

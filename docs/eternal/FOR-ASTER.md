@@ -370,3 +370,11 @@ How to keep this list:
   (a held trigger in a list, or a chord, repeats). Seen on a Steam Controller in Core's 2.4.0 tour.
 - **Fix (Core 2.5.0):** a margin per pad and trigger: it counts once it reaches 0.5 and is let go only below a third.
 - **Where:** src/input.ts (`coreTrigger`, called from `setNativeNavigation`).
+## 31. Home + LT / RT changes the volume with nothing on screen in desktop mode
+- **What:** `src-tauri/src/volume_watch.rs` emits `aster-volume` only while Aster is the shell with Explorer away. A pad
+  nudge (Home + LT / RT) sets the level through the audio API, which never brings up Windows' own flyout, so in desktop
+  mode the level changes with no sign of it anywhere.
+- **Fix (Core 2.5.0):** emit for every pad nudge and Aster's own keys in either mode, and for a change made elsewhere
+  while one of Aster's windows is in front (the foreground window's process is Aster's); with Explorer's desktop in front
+  its own flyout stays the only one.
+- **Where:** src-tauri/src/volume_watch.rs (`pill_source`, `core_in_front`).

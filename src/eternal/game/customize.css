@@ -92,3 +92,13 @@
 @keyframes core-cz-eq { from { height: 25%; } to { height: 100%; } }
 @media (prefers-reduced-motion: reduce) { .core-cz-frame.is-playing .core-cz-eq i { animation: none; height: 80%; } }
 .core-cz-undo { position: absolute; right: 0; top: -1.75rem; font-size: .875rem; font-weight: 600; color: rgb(244 244 241 / .55); }
+
+/* 2.5.0 (Vonn's 2.4.0 tour, "examples are one order then settings are different"): one order everywhere, Artwork, Launch
+   curtain, Theme music, and each column carries its own preview at its top: the tile and Home over Artwork, the curtain
+   over Launch curtain, the music over Theme music. Every frame is 12 rem tall so the three columns' tops line up. */
+.core-cz-col > .core-cz-strip { display: flex; align-items: flex-end; gap: 1rem; max-width: none; margin: 0 0 1.25rem; }
+.core-cz-col > .core-cz-strip .core-cz-frame-box { height: 12rem; }
+.core-cz-col > .core-cz-strip :is(.core-cz-frame.is-hero, .core-cz-frame.is-curtain) .core-cz-frame-box { height: 12rem; width: auto; aspect-ratio: 16 / 9; }
+.core-cz-col > .core-cz-strip .core-cz-frame.is-music { flex: 1; }
+.core-cz-col > .core-cz-strip .core-cz-frame.is-tile { flex: none; }
+.core-cz-intro .core-cz-undo { position: static; margin-left: 1rem; }

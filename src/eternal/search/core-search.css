@@ -98,3 +98,20 @@
 .core-s-listening-hint { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; font-weight: 650; color: rgb(244 244 241 / .6); }
 .core-s-listening-error { font-size: 1rem; font-weight: 600; line-height: 1.45; color: rgb(244 244 241 / .85); }
 @media (prefers-reduced-motion: reduce) { .core-s-wave i, .core-s-mic.is-live { animation: none; } .core-s-wave i { transform: scaleY(.6); } }
+
+/* 2.5.0 (Vonn's 2.4.0 tour: "search bar should always match Jarvis color"): the search field is Jarvis's, so it's always
+   in his cyan: a thin cyan edge at rest, the full ring when focused, a cyan mic and voice bars, and his answer card edged
+   in cyan. Results keep Core's crimson focus. */
+.core-search { --core-s-cyan: var(--core-jarvis-cyan, #3FD0E0); }
+.core-s-bar .core-s-field .setup-input-field { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--core-s-cyan) 55%, transparent); }
+.core-s-bar .core-s-field.is-focused .setup-input-field { box-shadow: 0 0 0 3px var(--core-s-cyan), 0 0 1.375rem color-mix(in srgb, var(--core-s-cyan) 35%, transparent); }
+.core-s-bar .core-s-field input { caret-color: var(--core-s-cyan); }
+.core-s-mic { color: var(--core-s-cyan); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--core-s-cyan) 55%, transparent); }
+.core-s-mic.is-focused { box-shadow: 0 0 0 3px var(--core-s-cyan), 0 0 1.375rem color-mix(in srgb, var(--core-s-cyan) 35%, transparent); }
+.core-s-mic.is-live { background: var(--core-s-cyan); color: #00161a; animation-name: core-s-ring-cyan; }
+@keyframes core-s-ring-cyan { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--core-jarvis-cyan, #3FD0E0) 55%, transparent); } 100% { box-shadow: 0 0 0 .875rem transparent; } }
+.core-s-wave i { background: var(--core-s-cyan); }
+.core-s-listening { box-shadow: 0 1.5rem 3.5rem rgb(0 0 0 / .6), inset 0 0 0 1.5px color-mix(in srgb, var(--core-s-cyan) 45%, transparent); }
+.core-s-jarvis { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--core-s-cyan) 45%, transparent); }
+.core-s-jarvis.is-focused { box-shadow: 0 0 0 3px var(--core-s-cyan), 0 0 1.375rem color-mix(in srgb, var(--core-s-cyan) 35%, transparent); }
+@media (prefers-reduced-motion: reduce) { .core-s-mic.is-live { animation: none; } }

@@ -39,6 +39,7 @@ export function CoreClockProgress() {
   const percent = Math.round(bar.fraction * 100);
   const name = bar.count > 1 ? t("{n} downloads", { n: bar.count }) : bar.title;
   return <span className="core-clock-progress" data-paused={bar.paused || undefined} data-ending={!live || undefined}
+    data-installing={live?.installing || undefined}
     data-label={activitiesOpen || undefined} role="progressbar" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
     <b style={{ width: `${bar.fraction * 100}%` }} />
   </span>;

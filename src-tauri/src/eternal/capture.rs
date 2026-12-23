@@ -36,6 +36,8 @@ pub(crate) const OVERLAY: &str = "core-capture";
 const HOLD: Duration = Duration::from_millis(600);
 const LONGEST_CLIP: Duration = Duration::from_secs(30 * 60);
 const TOAST: Duration = Duration::from_millis(4600);
+/// 2.5.0: how long the overlay stays up for a screenshot's flash when nothing else needs it.
+const SHUTTER: Duration = Duration::from_millis(700);
 /// 2.1.0: after a clip is saved, presses wait this long (the hold that stopped it is still being let go).
 const AFTER_SAVE: Duration = Duration::from_millis(1500);
 /// 2.1.0: a finished clip smaller than this has no picture in it.
@@ -44,7 +46,9 @@ const EMPTY_CLIP: u64 = 64 * 1024;
 #[derive(Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureEvent {
-    /// "shot", "recording", "saving" (2.1.0: stopped, the file is being written), "clip", "failed".
+    /// "shot", "recording", "saving" (2.1.0: stopped, the file is being written), "clip", "failed"; 2.5.0: "shutter" (the
+    /// instant cue of a screenshot: the white edge flash and the shutter sound, drawn only in the overlay window, which
+    /// Windows leaves out of every capture).
     pub kind: &'static str,
     pub path: Option<String>,
     pub game: Option<String>,
@@ -280,9 +284,18 @@ static SHOOTING: AtomicBool = AtomicBool::new(false);
 
 fn screenshot(app: &AppHandle, xbox: bool) {
     if SHOOTING.swap(true, Ordering::AcqRel) { return; }
+    // 2.5.0 (2.4.0 tour, "screenshot/video indication is poor"): the cue comes at once, before the picture is even taken.
+    // It's drawn in the overlay window only, which Windows leaves out of captures, so the flash is never in the picture.
+    let pressed = Instant::now();
     let target = target();
+    overlay::shutter(app, target.over_game);
+    let cue_ms = pressed.elapsed().as_millis();
     let result = next_path(&target.game, "png").and_then(|path| win::shot(target.monitor, &path).map(|()| path));
     SHOOTING.store(false, Ordering::Release);
+    match &result {
+        Ok(_) => crate::log::info(&format!("[core:capture] shot cue shown in {cue_ms} ms, saved in {} ms", pressed.elapsed().as_millis())),
+        Err(_) => crate::log::info(&format!("[core:capture] shot cue shown in {cue_ms} ms, not saved")),
+    }
     match result {
         Ok(path) => {
             remember(&path, &target.game);
@@ -963,6 +976,23 @@ pub(crate) mod overlay {
             std::thread::sleep(TOAST);
             if SHOWN.load(Ordering::Relaxed) != shown { return; }
             *LAST.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            if !recording() { place(&app, false); }
+        });
+    }
+
+    /// 2.5.0: a screenshot's instant cue. The overlay comes up (over a game or over Core) just long enough for the flash;
+    /// the saved card follows in whichever window shows it. Never replayed to a page that loads later.
+    /// The shutter sound plays in the window in front: the overlay over a game, Core's own page otherwise.
+    pub(crate) fn shutter(app: &AppHandle, over_game: bool) {
+        let shown = SHOWN.fetch_add(1, Ordering::Relaxed) + 1;
+        place(app, true);
+        let event = CaptureEvent { kind: "shutter", started_at: Some(unix_ms()), over_game, ..Default::default() };
+        let _ = app.emit_to(OVERLAY, EVENT, &event);
+        let _ = app.emit_to("main", EVENT, &event);
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(SHUTTER);
+            if SHOWN.load(Ordering::Relaxed) != shown { return; }
             if !recording() { place(&app, false); }
         });
     }

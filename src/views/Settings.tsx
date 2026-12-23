@@ -2,7 +2,7 @@ import { coreCategories, coreCategoryRoute, coreSettingsRows } from "../eternal/
 import { useCoreStreaming } from "../eternal/streaming/useCoreStreaming"; // Core 1.4.0
 import { useCoreMarks } from "../eternal/shell/marks";
 import { CoreSettings } from "../eternal/CoreSettings";
-import { CoreCategoryHeading, CoreCategoryLine, CoreSettingsSearch, coreCategoryOrder, coreRowEnd } from "../eternal/settingsPolish"; // Core 2.4.0
+import { CoreCategoryHeading, CoreCategoryLine, coreCategoryOrder, coreRowEnd } from "../eternal/settingsPolish"; // Core 2.4.0
 import { CORE_WIDGETS, CORE_WIDGET_TITLES } from "../eternal/controlCenter/ids"; // Core: Core's own widgets
 import { withCoreTitles } from "../eternal/controlCenter/titles"; // Core 2.0.0: the Player
 
@@ -1257,7 +1257,7 @@ export function Settings({ active }: { active: boolean }) {
         setCategory(settingsGuide[guide.index - 1].category);
       }} />}
     <main className="settings aster-settings" data-automatic-accent={(prefs?.accent ?? DEFAULT_ACCENT) === ""} aria-labelledby="aster-settings-title">
-      <h1 className="page-title" id="aster-settings-title">{t(accountsPage ? "Accounts" : "Settings")}{!accountsPage && <CoreSettingsSearch query={searchQuery} onOpen={() => setSearchPrompt(true)} />}</h1>
+      <h1 className="page-title" id="aster-settings-title">{t(accountsPage ? "Accounts" : "Settings")}</h1>
       {searchPrompt && <TextPrompt title={t("Search settings")} hint={t("Settings")} initial={searchQuery ?? ""} maxLength={60}
         onDone={(value) => {
           setSearchPrompt(false);

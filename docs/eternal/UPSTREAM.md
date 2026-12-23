@@ -994,3 +994,13 @@ marked `Core`:
 - `src-tauri/src/guide.rs`: `own_pads` (Core Control's own virtual pads, `eternal::control::own_pads()`) left out of Home,
   the page's navigation pads and the over-game shortcuts; `shortcuts::trigger_bits` takes the pad's SDL id (its margin).
 - `src-tauri/src/eternal/control/mod.rs` (Core's own): `OWN` / `own_pads()`, filled in `pad_list` from `runtime.ours`.
+Added in 2.5.0 (shell and Activities, build/2.5-shell), each marked `Core 2.5.0` or `2.5.0`:
+
+- `src-tauri/src/volume_watch.rs`: the level is emitted for every pad nudge and Core's own keys in either mode, and for a
+  change made elsewhere while Core is the shell with Explorer away or one of Core's windows is in front (`pill_source`,
+  `core_in_front`); outside those the thread reads nothing and forgets the last level. One `[core:volume] N (source) → pill`
+  line per burst. A test for `pill_source`.
+- `src/views/Settings.tsx`: the title no longer holds `<CoreSettingsSearch>` (removed from src/eternal/settingsPolish.tsx);
+  one import shorter.
+- `src/components/NoticeToast.tsx` is no longer drawn by Core's drop (src/eternal/shell/NoticeDrop.tsx draws its own card);
+  Aster's banners still show in Aster mode, untouched.
