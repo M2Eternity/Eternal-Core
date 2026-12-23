@@ -50,6 +50,7 @@ export function GameSavesPage({ game }: { game: Game }) {
   const loading = useSaveScreens((state) => state.loading === `history:${game.id}`);
   const live = useStore((state) => state.games.find((entry) => entry.id === game.id)) ?? game;
   const suspended = useIsSuspended(game.id);
+  const reduced = useReducedMotion(); // M31Motion "Going back to a save": the In use mark drops to the save you chose
   const [focus, setFocus] = useState(0);
   const [options, setOptions] = useState(false);
   const [going, setGoing] = useState(false);
@@ -129,7 +130,8 @@ export function GameSavesPage({ game }: { game: Game }) {
               onClick={() => setFocus(index)} aria-label={`${whenFull(entry.at, now, t)}, ${entry.from}`}>
               <span className="core-sv-entry-icon"><DeviceIcon kind={kindOf(entry.from, entry.kind)} />
                 {on && hold.holding && <span className="core-sv-hold"><HoldRing state={hold} /></span>}</span>
-              <span className="core-sv-entry-text"><b>{whenFull(entry.at, now, t)}{entry.inUse && <span className="core-sv-pill">{t("In use")}</span>}</b>
+              <span className="core-sv-entry-text"><b>{whenFull(entry.at, now, t)}{entry.inUse && <motion.span layoutId={`core-sv-inuse-${game.id}`} className="core-sv-pill"
+                transition={{ duration: reduced ? 0 : SEC.move, ease: CURVE.spring }}>{t("In use")}</motion.span>}</b>
                 <small>{entrySub(entry, t)}</small></span>
               <span className="core-sv-entry-size">{sizeWords(entry.size)}</span>
             </div>;
