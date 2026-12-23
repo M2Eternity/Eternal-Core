@@ -383,3 +383,12 @@ export function prefetchItem(item: MusicItem | null | undefined) {
   if (!isTauri) return;
   highlight(videoIdOf(item));
 }
+
+/** 3.1.0 (U2, the sleep timer's "End of song"): which song plays now, whichever player has it (null: nothing). */
+export function nowPlayingKey(): string | null {
+  const source = activeSource();
+  if (source === "youtubeMusic") return useYtmPlayer.getState().now?.videoId ?? null;
+  if (source === "local") { const music = useMusic.getState(); return music.queue[music.index]?.path ?? null; }
+  if (source === "podcast") return usePodcastPlayer.getState().episode?.id ?? null;
+  return null;
+}

@@ -68,8 +68,9 @@
 :root:not(.core-aster-mode) .aster-tab-page:where(:not(.has-playerbar, .is-embedded, .cinema-page)) { bottom: var(--core-page-bottom); }
 :root:not(.core-aster-mode) .power-settings-panel > .aster-tab-page { bottom: auto; }
 :root:not(.core-aster-mode) .aster-streaming-player.is-expanded .aster-tab-page { bottom: 0; }
-/* Music: the list runs to the edge and fades (not with the player bar, which covers the foot itself). */
-:root:not(.core-aster-mode) .aster-tab-page.core-music14:not(.has-playerbar) .cm-scroll {
+/* Music: the list runs to the edge and fades (not with the player bar, which covers the foot itself). 3.1.0: nor on the
+   full player, whose side menu, glow and Lyrics view reach past the list's box (a mask cut their edges off). */
+:root:not(.core-aster-mode) .aster-tab-page.core-music14:not(.has-playerbar, .is-player) .cm-scroll {
   margin-bottom: calc(-1 * var(--core-page-bottom)); padding-bottom: calc(var(--core-page-end) + var(--core-page-strip));
   scroll-padding-bottom: calc(var(--core-page-fade) + var(--core-page-strip)); mask-image: var(--core-page-mask);
 }
