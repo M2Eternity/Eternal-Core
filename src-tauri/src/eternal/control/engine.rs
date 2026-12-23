@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 pub struct Input {
     pub buttons: u64,
     pub axes: [i16; 6],
+    /// Core 3.0.0: the gyro and the trackpads (motion.rs), calibrated.
+    pub motion: super::motion::Motion,
 }
 
 impl Input {
@@ -51,6 +53,13 @@ pub struct Extra {
     pub wheel: i32,
     /// Core's own actions held (2.5.0, bindings `core:<action>`): mod.rs fires each once per press.
     pub core: BTreeSet<String>,
+    /// Core 3.0.0: a small tick to play on the controller (trackpads; 1 light, 2 strong).
+    pub tick: u8,
+    /// Core 3.0.0: the radial menu while it shows (its picks, the one under the thumb), and a pick just used.
+    pub radial: Option<(Vec<(String, String)>, Option<usize>)>,
+    pub picked: Option<String>,
+    /// Core 3.0.0: the button set just switched to (its name shows for two seconds).
+    pub set_changed: Option<String>,
 }
 
 #[derive(Default)]
@@ -63,6 +72,9 @@ pub struct State {
     was: u64,
     /// Wheel bindings repeat while held.
     wheel_next: [Option<Instant>; 2],
+    /// Core 3.0.0: the button set in use, and the gyro, trackpads and kinds of press (advanced.rs).
+    pub sets: super::sets::SetState,
+    advanced: super::advanced::AdvancedState,
 }
 
 const CONTROL_NAMES: [&str; 26] = [
@@ -155,6 +167,16 @@ pub fn map(profile: &Profile, input: &Input, state: &mut State, now: Instant) ->
     let mut report = Report::default();
     let mut extra = Extra::default();
     let mut wheel_held = [false; 2];
+    // Core 3.0.0 (M3Sets): the set in use changes the profile, and the buttons that switch sets never reach the game.
+    extra.set_changed = state.sets.step(profile, input.buttons);
+    let switches = super::sets::switch_mask(profile);
+    let in_set;
+    let profile = if state.sets.active > 0 { in_set = super::sets::effective(profile, state.sets.active); &in_set } else { profile };
+    // Core 3.0.0: trackpads, gyro, flick stick and kinds of press; the buttons they answer for are left to them.
+    let advanced = state.advanced.step(profile, input, now);
+    let mut quiet_input = *input;
+    quiet_input.buttons &= !(switches | advanced.quiet);
+    let input = &quiet_input;
     let shift_index = BUTTONS.iter().find(|(name, _)| *name == profile.shift.button).map(|(_, index)| *index);
     let shifted = shift_index.is_some_and(|index| input.pressed(index));
 
@@ -192,6 +214,7 @@ pub fn map(profile: &Profile, input: &Input, state: &mut State, now: Instant) ->
 
     // Sticks: as a stick (either one), as the mouse, as a D-pad, or nothing.
     for (name, axes) in [("ls", (0usize, 1usize)), ("rs", (2usize, 3usize))] {
+        if name == "rs" && advanced.right_stick_taken { continue; } // flick stick turns you with it instead
         let tune = profile.stick(name);
         let (x, y) = shape_stick(input.axes[axes.0], input.axes[axes.1], &tune);
         match tune.mode.as_str() {
@@ -216,6 +239,20 @@ pub fn map(profile: &Profile, input: &Input, state: &mut State, now: Instant) ->
             _ => {}
         }
     }
+
+    // Core 3.0.0: what the trackpads, the gyro and the kinds of press send.
+    for (to, (x, y)) in &advanced.sticks {
+        let (ax, ay) = if to == "rs" { (&mut report.rx, &mut report.ry) } else { (&mut report.lx, &mut report.ly) };
+        if to_axis(*x).unsigned_abs() > ax.unsigned_abs() { *ax = to_axis(*x); }
+        if to_axis(*y).unsigned_abs() > ay.unsigned_abs() { *ay = to_axis(*y); }
+    }
+    for binding in &advanced.held { send(binding, 1.0, &mut report, &mut extra, &mut wheel_held); }
+    extra.mouse.0 += advanced.mouse.0;
+    extra.mouse.1 += advanced.mouse.1;
+    extra.wheel += advanced.wheel;
+    extra.tick = advanced.tick;
+    extra.radial = advanced.radial;
+    extra.picked = advanced.picked;
 
     // Left and right together (and up and down) on a leverless stick.
     report.buttons = socd(&profile.socd, report.buttons, state);
@@ -294,7 +331,7 @@ mod tests {
     use super::*;
 
     fn input(buttons: &[u8]) -> Input {
-        Input { buttons: buttons.iter().fold(0, |all, index| all | 1 << index), axes: [0; 6] }
+        Input { buttons: buttons.iter().fold(0, |all, index| all | 1 << index), axes: [0; 6], ..Input::default() }
     }
 
     #[test]
@@ -374,7 +411,7 @@ mod tests {
         assert_eq!(shape_trigger(10000, &TriggerTune { as_button: true, ..tune.clone() }), 0.0);
         let profile = Profile::default_for("gamecube");
         let mut state = State::default();
-        let pad = Input { buttons: 0, axes: [0, 0, 0, 0, 32767, 0] };
+        let pad = Input { buttons: 0, axes: [0, 0, 0, 0, 32767, 0], ..Input::default() };
         let (report, _) = map(&profile, &pad, &mut state, Instant::now());
         assert_eq!(report.lt, 255);
         assert_eq!(report.buttons & 0x0100, 0x0100, "the GameCube click sends LB");

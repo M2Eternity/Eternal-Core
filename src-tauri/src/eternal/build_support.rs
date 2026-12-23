@@ -94,6 +94,8 @@ tauri_build::try_build(
                 "voice_cancel", "voice_model_state", "voice_model_download", "voice_model_cancel", "voice_check", "voice_duck",
                 "core_mic_devices", "core_mic_use",
                 "home_keys_status", "home_keys_restart_steam",
+                "control_gyro_calibrate", "control_gyro_state", "control_flick_test", "control_hud_state", "control_hud_jarvis",
+                "control_steam_layouts", "control_steam_layout_use", "control_profile_places", "control_profile_export", "control_profile_files", "control_profile_import",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

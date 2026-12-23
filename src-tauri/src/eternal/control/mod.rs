@@ -26,6 +26,15 @@ pub mod model;
 pub mod steam;
 pub mod store;
 pub mod vpad;
+// Core 3.0.0 (boards M3Gyro to M3Jarvis): gyro, trackpads, kinds of press, button sets, layouts, and the windows over a game.
+pub mod advanced;
+pub mod gyro;
+pub mod hud;
+pub mod layouts;
+pub mod motion;
+pub mod press;
+pub mod sets;
+pub mod trackpad;
 
 use crate::audio_devices::GameProcess;
 use model::Profile;
@@ -49,6 +58,11 @@ static LIVE: Mutex<Live> = Mutex::new(Live { pads: Vec::new(), lease: None, upda
 static OWN: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 /// Core 2.5.0: Core Control's own virtual pads, as SDL ids (empty when none are plugged in).
 pub fn own_pads() -> Vec<u32> { OWN.lock().map(|own| own.clone()).unwrap_or_default() }
+
+/// Core 3.0.0 (M3Jarvis): the game in front keeps a held Select for itself (its page said so), so Jarvis is Home + Select there.
+static SELECT_TO_GAME: AtomicBool = AtomicBool::new(false);
+/// guide.rs's question before it lets a held Select call Jarvis over a game.
+pub fn select_for_game() -> bool { SELECT_TO_GAME.load(Ordering::Acquire) }
 
 /// Most players Core Control gives virtual pads to.
 const PLAYERS: usize = 4;
@@ -76,6 +90,8 @@ pub struct PadSample {
     pub name: String,
     pub buttons: u64,
     pub axes: [i16; 6],
+    /// Core 3.0.0: the gyro and the trackpads (motion.rs), as SDL reads them.
+    pub motion: motion::Motion,
 }
 
 /// What the loop should do to a real pad.
@@ -100,6 +116,8 @@ pub struct LivePad {
     pub product: u16,
     pub buttons: u64,
     pub axes: [i16; 6],
+    /// Core 3.0.0: the gyro and the trackpads, for the page's live readouts (empty in the slow list).
+    pub motion: motion::Motion,
 }
 
 /// `lease`: the tester or remap page asked for live pads (runs the engine's loop); `roster`: something on screen
@@ -129,6 +147,10 @@ struct Player {
     /// The game's rumble as last played on the real pad, renewed while it lasts.
     rumble: (u16, u16),
     rumble_at: Option<Instant>,
+    /// Core 3.0.0: the game's own rumble (after the profile's strength), how it feels (M3Press), and a trackpad tick playing.
+    game_rumble: (u16, u16),
+    feel: press::Feel,
+    tick_until: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -159,6 +181,9 @@ struct Runtime {
     show_all: bool,
     settings_at: Option<Instant>,
     notice: Option<String>,
+    /// Core 3.0.0: game ids whose held Select goes to the game (M3Jarvis), and what the windows over the game last showed.
+    select_games: Vec<String>,
+    hud: hud::PadHud,
 }
 
 fn hex(guid: &[u8; 16]) -> String { guid.iter().map(|byte| format!("{byte:02x}")).collect() }
@@ -190,6 +215,8 @@ fn refresh_settings(runtime: &mut Runtime, now: Instant) {
     if runtime.settings_at.is_some_and(|at| now.duration_since(at) < Duration::from_secs(2)) { return; }
     runtime.settings_at = Some(now);
     runtime.order = eternal_setting("controlPlayers").and_then(|value| serde_json::from_value(value).ok()).unwrap_or_default();
+    // Core 3.0.0 (M3Jarvis): games that keep a held Select for themselves (Jarvis is then Home + Select there).
+    runtime.select_games = eternal_setting("selectForGame").and_then(|value| serde_json::from_value(value).ok()).unwrap_or_default();
     let show_all = eternal_setting("controlShowAll").and_then(|value| value.as_bool()).unwrap_or(false);
     if show_all && !runtime.show_all { release_hiding(runtime); }
     runtime.show_all = show_all;
@@ -270,7 +297,7 @@ pub fn roster(now: Instant, samples: &[PadSample]) {
     let mut runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
     refresh_settings(&mut runtime, now);
     let mut live = pad_list(&mut runtime, now, samples);
-    for pad in &mut live { pad.buttons = 0; pad.axes = [0; 6]; }
+    for pad in &mut live { pad.buttons = 0; pad.axes = [0; 6]; pad.motion = motion::Motion::default(); }
     if let Ok(mut slot) = LIVE.lock() { slot.pads = live; slot.updated = Some(Instant::now()); }
 }
 
@@ -293,7 +320,7 @@ fn pad_list(runtime: &mut Runtime, now: Instant, samples: &[PadSample]) -> Vec<L
     order.iter().enumerate().map(|(n, (_, pad, key))| LivePad {
         key: key.clone(), id: pad.id, player: if n < PLAYERS { n as u8 + 1 } else { 0 },
         kind: model::kind_of(pad.vendor, pad.product, &pad.name), name: pad.name.clone(),
-        vendor: pad.vendor, product: pad.product, buttons: pad.buttons, axes: pad.axes,
+        vendor: pad.vendor, product: pad.product, buttons: pad.buttons, axes: pad.axes, motion: pad.motion,
     }).collect()
 }
 
@@ -520,6 +547,8 @@ fn teardown(runtime: &mut Runtime) {
     for player in &mut runtime.players { player.pad = None; }
     runtime.owner = None;
     runtime.gate.clear();
+    // Core 3.0.0: nothing of Core Control's stays over the desktop once the game has gone.
+    if let Some(app) = APP.get() { runtime.hud.show(app, hud::Frame::default(), Instant::now()); }
     release_hiding(runtime);
     ACTIVE.store(false, Ordering::Release);
     // Steam's Xbox support back as it was (off the caller's thread: it reads and writes Steam's settings file).
@@ -543,6 +572,8 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
     // Core's own virtual pads show up as new Xbox pads right after they're plugged in: never read them back.
     let live = pad_list(&mut runtime, now, samples);
     if let Ok(mut slot) = LIVE.lock() { slot.pads = live.clone(); slot.updated = Some(Instant::now()); }
+    // Core 3.0.0: the gyro's live readout and a running calibration see every pad (the page, the tester and games).
+    for pad in &live { gyro::observe(now, &pad.key, pad.motion.gyro); }
 
     let mut outputs = Vec::new();
     // Sessions a launch gave up on expire after three minutes, as Aster's own do.
@@ -550,6 +581,7 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
         || now.saturating_duration_since(session.requested_at) < Duration::from_secs(180)
         || session.launch.as_ref().is_some_and(|launch| launch.strong_count() != 0));
     if runtime.sessions.is_empty() {
+        SELECT_TO_GAME.store(false, Ordering::Release);
         if ACTIVE.load(Ordering::Acquire) { teardown(&mut runtime); }
         // Trigger resistance goes back to normal once no Core Control game runs.
         for player in &mut runtime.players {
@@ -588,6 +620,8 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
     let front = foreground.filter(|front| !panel_open && !super::pip::big() && runtime.sessions.values().any(|session| session.renderer == Some(*front)));
     let focus: Option<String> = foreground.and_then(|front| runtime.sessions.iter().find(|(_, session)| session.renderer == Some(front)).map(|(id, _)| id.clone()))
         .or_else(|| runtime.sessions.iter().max_by_key(|(_, session)| session.requested_at).map(|(id, _)| id.clone()));
+    // Core 3.0.0 (M3Jarvis): the game in front keeps a held Select for itself when its page says so (guide.rs asks).
+    SELECT_TO_GAME.store(front.is_some() && focus.as_ref().is_some_and(|id| runtime.select_games.contains(id)), Ordering::Release);
     if front != runtime.owner {
         runtime.injector.release();
         runtime.gate.clear();
@@ -611,6 +645,7 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
     let mut mouse = (0.0f32, 0.0f32);
     let mut wheel = 0;
     let owner = runtime.owner;
+    let mut hud_frame = hud::Frame::default();
     for index in 0..runtime.players.len() {
         let key = runtime.players[index].key.clone();
         let source = if key.is_empty() { None } else { eligible.iter().copied().find(|pad| pad.key == key) };
@@ -629,7 +664,11 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
         let stale = player.profile.as_ref().is_none_or(|(at, game, _)| *at != version || game.as_ref() != focus.as_ref());
         if stale { player.profile = Some((version, focus.clone(), store::resolve(focus.as_deref(), source.kind))); }
         let profile = &player.profile.as_ref().expect("just set").2;
-        let mut input = engine::Input { buttons: source.buttons, axes: source.axes };
+        // Core 3.0.0: the gyro without the controller's resting drift, and the 2026 Steam Controller's grip sensors.
+        let mut motion = source.motion;
+        if let Some(raw) = motion.gyro { motion.gyro = Some(gyro::calibrated(raw, gyro::bias_of(&source.key))); }
+        motion.grip = (source.kind == "steam2026").then_some(source.buttons & motion::GRIP_BITS != 0);
+        let mut input = engine::Input { buttons: source.buttons, axes: source.axes, motion };
         if let Some((held, mut axes)) = gate {
             // Whatever was held as the game came to the front stays muted until let go.
             let still = held & input.buttons;
@@ -642,7 +681,10 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
             }
             runtime.gate.insert(source.id, (still, axes));
         }
-        let (report, extra) = if owner.is_some() { engine::map(profile, &input, &mut player.state, now) } else { (engine::Report::default(), engine::Extra::default()) };
+        let (report, mut extra) = if owner.is_some() { engine::map(profile, &input, &mut player.state, now) } else { (engine::Report::default(), engine::Extra::default()) };
+        // Core 3.0.0: flick stick's "Match your game" turn, once the game is in front again.
+        extra.mouse.0 += gyro::test_turn(now, owner.is_some() && index == 0);
+        hud_frame.take(&extra);
         if let Some(pad) = player.pad.as_mut() {
             if let Err(error) = pad.update(report) {
                 crate::log::warn(&format!("[core] control: P{} pad interrupted: {error}", index + 1));
@@ -657,15 +699,31 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
         mouse.1 += extra.mouse.1;
         wheel += extra.wheel;
         let fresh = player.pad.as_mut().and_then(|pad| pad.feedback()).map(|(low, high)| if owner.is_some() { engine::rumble(profile, low, high) } else { (0, 0) });
-        // A lasting vibration is played again every two seconds (SDL's rumble runs for three).
-        let renew = fresh.is_none() && player.rumble != (0, 0) && player.rumble_at.is_some_and(|at| now.duration_since(at) >= Duration::from_secs(2));
-        let rumble = if owner.is_none() && player.rumble != (0, 0) { Some((0, 0)) } else if renew { Some(player.rumble) } else { fresh };
+        // Core 3.0.0 (M3Press): how the game's rumble feels, and the trackpads' small ticks when nothing else is playing.
+        if let Some(value) = fresh { player.game_rumble = value; }
+        let rumble = if owner.is_none() {
+            player.game_rumble = (0, 0);
+            player.tick_until = None;
+            (player.rumble != (0, 0)).then_some((0, 0))
+        } else {
+            let mut want = player.feel.apply(&profile.rumble.feel, player.game_rumble, now);
+            if extra.tick > 0 && want == (0, 0) && player.tick_until.is_none() { player.tick_until = Some(now + hud::TICK); }
+            match player.tick_until {
+                Some(until) if now < until && want == (0, 0) => want = hud::tick_strength(extra.tick.max(1)),
+                _ => player.tick_until = None,
+            }
+            // A lasting vibration is played again every two seconds (SDL's rumble runs for three).
+            let renew = want != (0, 0) && player.rumble_at.is_some_and(|at| now.duration_since(at) >= Duration::from_secs(2));
+            (want != player.rumble || renew || fresh.is_some()).then_some(want)
+        };
         if let Some(value) = rumble { player.rumble = value; player.rumble_at = Some(now); }
         let effect = (source.kind == "dualsense").then(|| engine::dualsense_effect(profile)).filter(|state| player.effect.as_ref() != Some(state));
         if let Some(state) = effect { player.effect = Some(state); }
         if rumble.is_some() || effect.is_some() { outputs.push(PadOutput { id: source.id, rumble, effect }); }
     }
     if owner.is_some() { runtime.injector.apply(&keys_down, mouse_buttons, mouse, wheel); }
+    // Core 3.0.0: the radial menu, a pick's name and a button set's name over the game (hud.rs), only while it's in front.
+    if let Some(app) = APP.get() { runtime.hud.show(app, if owner.is_some() { hud_frame } else { hud::Frame::default() }, now); }
     // 2.5.0: Core's own actions on a remapped button, once per press and only while the game is in front.
     if owner.is_none() { core_down.clear(); }
     let pressed: Vec<String> = core_down.difference(&runtime.core_held).cloned().collect();
@@ -817,7 +875,7 @@ mod tests {
     use super::*;
 
     fn pad(key: &str, buttons: u64, axes: [i16; 6]) -> LivePad {
-        LivePad { key: key.into(), id: 0, player: 1, kind: "xbox", name: String::new(), vendor: 0x045e, product: 0x0b13, buttons, axes }
+        LivePad { key: key.into(), id: 0, player: 1, kind: "xbox", name: String::new(), vendor: 0x045e, product: 0x0b13, buttons, axes, motion: Default::default() }
     }
 
     #[test]
