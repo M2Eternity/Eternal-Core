@@ -29,7 +29,8 @@ import { useLayoutChanges } from "../layoutChanges";
 import { installLabel, lastPlayed, playedTime } from "../util";
 import { HltbStat, useEternalHome } from "../eternal/home";
 import { HomeSuspendedTag, useSuspendedAt, useSuspendedIds } from "../eternal/home/suspended"; // Core 2.2.0
-import { coreHomeDown } from "../eternal/home/continueWatching"; // Core 2.5.0: Continue watching, then Holiday picks
+import { corePicksDown } from "../eternal/motion/canon"; // Core
+import { coreContinueDown } from "../eternal/home/continueWatching"; // Core 2.4.0; 3.0.0: back to 2.4.0's peek and rise (review L3)
 import { CoreShelfLabel, useQuickResumeFirst } from "../eternal/home/shelfLabel"; // Core 2.4.0
 
 
@@ -349,7 +350,7 @@ export function Home({ active }: { active: boolean }) {
           setBtn(0);
           return setZone("hub");
         case "down":
-          return coreHomeDown() || "edge"; // Core 2.5.0: Continue watching (src/eternal/home/continueWatching.tsx), then Holiday picks
+          return corePicksDown() || coreContinueDown() || "edge"; // Core: Holiday picks (src/eternal/motion/canon.tsx), then Continue watching (2.4.0; 3.0.0 review L3: 2.4.0's order again)
         case "a":
           if (!game) return openLibrary();
           // Core 2.3.0 (2.2.0 tour): a suspended game opens its page too (moon, "Suspended · 12 min ago", A Resume).

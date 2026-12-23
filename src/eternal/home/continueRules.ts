@@ -52,15 +52,3 @@ export const progressOf = (entry: Pick<ContinueEntry, "position" | "duration">) 
 export function shelfLabel(focusedSuspended: boolean): "Quick Resume" | null {
   return focusedSuspended ? "Quick Resume" : null;
 }
-
-/** Core 2.5.0 (2.4.0 tour, "Continue watching with no way in"): what Down and Up do between Home's rows. The shelf, then
- *  Continue watching (when it has titles), then Holiday picks (while they show). Returns the row to focus, or null for
- *  "nothing further that way" (the edge). */
-export type HomeRow = "shelf" | "continue" | "picks";
-export function homeRowAfter(from: HomeRow, way: "down" | "up", has: { continue: boolean; picks: boolean }): HomeRow | null {
-  const order: HomeRow[] = ["shelf", ...(has.continue ? ["continue" as const] : []), ...(has.picks ? ["picks" as const] : [])];
-  const at = order.indexOf(from);
-  if (at < 0) return way === "up" ? "shelf" : null;
-  const next = order[at + (way === "down" ? 1 : -1)];
-  return next ?? null;
-}
