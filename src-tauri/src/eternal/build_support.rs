@@ -110,6 +110,8 @@ tauri_build::try_build(
                 "emulation_readiness", "emulation_play_check", "romm_fetch_bios", "disc_state", "disc_next",
                 "picture_status",
                 "guitar_state",
+                "saves_history", "saves_go_back", "saves_overview", "handhelds_list",
+                "romm_pair_start", "romm_pair_poll", "romm_pair_cancel",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

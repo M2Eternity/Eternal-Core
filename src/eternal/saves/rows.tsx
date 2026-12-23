@@ -9,6 +9,7 @@ import { emulatorPresets } from "../../emulator";
 import { eternalSettings } from "../settings";
 import { TextPrompt } from "../../components/TextPrompt";
 import { allowUpdate, answerWaiting, forgetPassword, goBack, offerToUnpair, pairWithCode, ps2FolderCard, setSaveSync, useSaves, whenWords } from "./api";
+import { openAllSaves, openHandhelds, openPair } from "./screens"; // Core 3.1.0: the signed-off pages (M31Saves, M31Handhelds, M31Pair)
 import { statusLine, versionRow, type SaveQuestion } from "./saveWords";
 
 type Row =
@@ -31,6 +32,11 @@ export function saveRows(): Row[] {
         : t("Each game's own save goes between this PC and RomM, so your handheld picks it up. Turning it on backs up every emulator's saves first."),
       value: on, set: (value) => void setSaveSync(value) },
   ];
+  // Core 3.1.0 (boards M31Saves, M31Handhelds): every game's save, and the handhelds, each a page of its own.
+  rows.push({ kind: "button", id: "core-saves-page", label: t("Saves"),
+    detail: games.length ? t("Every game's save, and one press to go back") : t("Each game's saves show here once they travel"), run: () => openAllSaves() });
+  rows.push({ kind: "button", id: "core-handhelds-page", label: t("Handhelds"),
+    detail: t("Which handhelds sync, when each last saved, and streaming to them"), run: () => openHandhelds() });
   if (!on) return rows;
   for (const game of games.filter((entry) => entry.pending && entry.pending !== "newer-than-suspended").slice(0, 5)) {
     rows.push({ kind: "button", id: `core-saves-wait-${game.id}`, label: game.title, value: t("Choose"),
@@ -44,10 +50,13 @@ export function saveRows(): Row[] {
 export function pairRows(setFlow: (flow: string) => void): Row[] {
   if (!eternalSettings().rommUrl) return [];
   const pair = useSaves.getState().pair;
-  const rows: Row[] = [{ kind: "button", id: "core-romm-pair", label: t("Pair with a code"),
+  // Core 3.1.0 (board M31Pair): "Connect to RomM" opens the page that shows RomM's code and QR code; the 8 digits from RomM's
+  // own page stay one press away there (and here through PAIR_FLOW for a RomM without pairing on the TV).
+  void setFlow;
+  const rows: Row[] = [{ kind: "button", id: "core-romm-pair", label: t("Connect to RomM"),
     detail: pair?.paired ? t("Core signs in with the pairing. Press to forget it on this PC.")
-      : t("In RomM's page, make a client token for Core and press Pair. Type the 8 digits here. No password needed."),
-    value: pair?.paired ? t("Paired") : undefined, run: () => (pair?.paired ? offerToUnpair() : setFlow(PAIR_FLOW)) }];
+      : t("Scan a code with your phone and approve it in RomM. No password kept on this PC."),
+    value: pair?.paired ? t("Paired") : undefined, run: () => (pair?.paired ? offerToUnpair() : openPair()) }];
   if (pair?.paired && pair.passwordStored) rows.push({ kind: "button", id: "core-romm-forget-password", label: t("Forget the stored password"),
     detail: t("The pairing signs in now, so the password can leave this PC."), run: () => void forgetPassword() });
   return rows;

@@ -16,6 +16,8 @@ import { coreLog } from "../downloads/log";
 import { reportProblem } from "../notices/problem";
 import { eternalSettings, setEternal } from "../settings";
 import { askWords, type SaveAnswer, type SavePick } from "./saveWords";
+import { questionScreen } from "./savesModel"; // Core 3.1.0: which signed-off screen a question gets (M31TwoSaves, M31Travel)
+import { askOnScreen, endTravel, offlineNotice, sentNotice, showTravel, type Progress } from "./screens";
 
 export type SaveStatus = { backupPoint: string | null; registered: boolean;
   games: { id: string; title: string; last: string; lastAt: number; pending: string | null }[] };
@@ -52,8 +54,11 @@ export async function refreshSaves() {
   useSaves.setState({ status, pair, versions, ps2 });
 }
 
-/** Opens the sheet for a question and answers his pick ("later" for B). */
-export function askFor(answer: SaveAnswer): Promise<SavePick> {
+/** Opens the sheet for a question and answers his pick ("later" for B). Core 3.1.0: the signed-off screens take the
+ *  questions they draw (two saves on cards, the first-time check, a suspended game behind); the sheet keeps the rest. */
+export function askFor(answer: SaveAnswer): Promise<SavePick | "check"> {
+  const screen = questionScreen(answer.question, answer.rommAt, answer.pcAt);
+  if (screen !== "sheet") return askOnScreen(answer, screen);
   const words = askWords(answer, whenWords, t);
   if (!words) return Promise.resolve("later");
   return new Promise((resolve) => {
@@ -66,8 +71,14 @@ export function askFor(answer: SaveAnswer): Promise<SavePick> {
   });
 }
 
-async function choose(id: string, pick: SavePick): Promise<SaveAnswer | null> {
+async function choose(id: string, pick: SavePick | "check"): Promise<SaveAnswer | null> {
   if (pick === "later" || pick === "resume") { log(`${id}: decided later, nothing changed`); return null; }
+  if (pick === "check") { // Core 3.1.0: "Check again" (the first time for a game): RomM is asked once more.
+    log(`${id}: checking RomM again`);
+    const again = await core<SaveAnswer>("saves_before_play", { id }).catch(() => null);
+    if (again) settle(again, false);
+    return again;
+  }
   const answer = await core<SaveAnswer>("saves_choose", { id, pick: pick === "close-and-load" ? "server" : pick }).catch((error) => {
     reportProblem({ area: "saves", what: t("The save choice didn't go through"), why: t("Nothing was replaced on either side."), error });
     return null;
@@ -85,22 +96,33 @@ function settle(answer: SaveAnswer, playing: boolean) {
   } else if (answer.state === "failed") {
     reportProblem({ area: "saves", gameId: answer.id, what: t("{game}'s save didn't sync", { game: answer.title || t("A game") }),
       why: t("Nothing was replaced, and Core tries again next time."), error: answer.line });
+  } else if (answer.state === "done" && answer.line.startsWith("sent this PC's save")) {
+    sentNotice(answer); // Core 3.1.0 (M31Travel): the save went up, said once under the clock
   }
 }
 
 /** Before an emulated game starts: a newer save comes down, or he answers a question. Always lets the game start. */
 export async function savesBeforePlay(game: Game): Promise<boolean> {
   if (!isTauri || !eternalSettings().saveSync || !game.emulationPlatform) return true;
-  const slow = window.setTimeout(() => toast(t("Checking {game}'s save on RomM", { game: game.name }), "info"), 1500);
+  // Core 3.1.0 (board M31Travel): the launch screen shows the save on its way, only while one really comes down; Rust waits
+  // up to 20 seconds, then the game starts anyway with this TV's save ("late").
+  let stop: (() => void) | undefined;
+  void import("@tauri-apps/api/event").then(({ listen }) => listen<Progress>("core-saves-progress", ({ payload }) => {
+    if (payload?.id === game.id) showTravel(game, payload);
+  })).then((unlisten) => { stop = unlisten; });
   let answer: SaveAnswer;
   try { answer = await core<SaveAnswer>("saves_before_play", { id: game.id }); }
-  catch (error) { log(`${game.name}: before play didn't run: ${errorText(error)}`); return true; }
-  finally { window.clearTimeout(slow); }
-  if (answer.state === "ask") {
+  catch (error) { log(`${game.name}: before play didn't run: ${errorText(error)}`); stop?.(); await endTravel(game.id); return true; }
+  stop?.();
+  await endTravel(game.id);
+  for (let round = 0; answer.state === "ask" && round < 3; round++) {
     const pick = await askFor(answer);
-    await choose(game.id, pick);
-  } else if (answer.state === "failed") {
-    toast(t("RomM didn't answer, so {game} starts with this PC's save", { game: game.name }), "info");
+    if (pick !== "check") { await choose(game.id, pick); break; }
+    log(`${game.name}: checking RomM again before play`);
+    answer = await core<SaveAnswer>("saves_before_play", { id: game.id }).catch(() => ({ ...answer, state: "failed" as const }));
+  }
+  if (answer.state === "failed" || answer.state === "late") {
+    offlineNotice(game);
     log(`${game.name}: started with this PC's save (${answer.line})`);
   }
   return true;

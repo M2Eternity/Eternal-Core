@@ -9,12 +9,14 @@ export type SavePick = "server" | "local" | "send" | "later" | "resume" | "close
 /** Rust's saves::Answer. */
 export type SaveAnswer = {
   id: string;
-  state: "skip" | "done" | "ask" | "failed";
+  state: "skip" | "done" | "ask" | "failed" | "late";
   question: SaveQuestion | null;
   title: string;
   line: string;
   rommAt: number | null;
   pcAt: number | null;
+  /** Core 3.1.0: where RomM's save came from ("Thor"), when RomM's record says. */
+  from?: string | null;
 };
 
 export type AskRow = { pick: SavePick; label: string; sub: string };

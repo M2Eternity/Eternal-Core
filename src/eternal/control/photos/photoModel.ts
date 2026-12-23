@@ -25,6 +25,10 @@ export const SETS: Readonly<Record<string, Partial<Record<View, string>>>> = {
   wiimote: { front: "legof", back: "legob" },
   // Core 3.1.0: his CRKD Gibson guitar, when the pack has it (front, back, and the lower edge as its "top" picture).
   guitar: { front: "gtr", back: "gtrb", top: "gtre" },
+  // Core 3.1.0 (board M31Handhelds): his Thor (open, and its lid closed) and Portal (front and back), when the pack has them.
+  // Only the Handhelds page and the save screens show them; everyone else sees the plain drawings (saves/handheldArt.tsx).
+  thor: { front: "thor", top: "thorlid" },
+  portal: { front: "portal", back: "portalback" },
 };
 
 /** The pictures a pad gets: its set, or none (a Wii Remote drawn as the red one keeps the drawing). */
