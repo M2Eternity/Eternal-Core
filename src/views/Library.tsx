@@ -5,7 +5,7 @@ import { useCoreVr } from "../eternal/vr";
 import { coreEmulationCollections, useCoreTabDraft, useCoreTabMover } from "../eternal/emulation/tabs";
 import { consoleShortName } from "../eternal/emulation/consoleShort"; // Core 2.4.0
 import { CoreStoreFilter, coreStoreStep } from "../eternal/libraryStores";
-import { CoreLibraryCount, useBarLead } from "../eternal/shell/libraryBar"; import { useCoreMarks } from "../eternal/shell/marks"; // Core 2.3.0: the bar moves like Orbit
+import { CoreLibraryCount, useBarLead, useGridSlide } from "../eternal/shell/libraryBar"; import { useCoreMarks } from "../eternal/shell/marks"; // Core 2.3.0: the bar moves like Orbit
 import { installRommGame, isRommServerGame, useRommInstall, useRommServerTiles } from "../eternal/romm/rommLibrary";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -282,6 +282,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   const columnsLayout = useLibraryRows(tiles.length, i, page, rowAspect, active && !tileAspects, !!reduced);
   const justified = useJustifiedRows(tileAspects, i, page, active, !!reduced);
   const { grid, scroller, positioning, onScroll } = tileAspects ? justified : columnsLayout;
+  useGridSlide(grid, filterPage, f, filters.length, coreBar && !reduced); // Core 3.1.0 (M3): L1/R1's grid slides in from that side
   const { start, end } = tileAspects ? justified : columnsLayout;
   const tileHeight = tileAspects ? justified.target : columnsLayout.tileHeight;
   // For the preloads: about one row's worth of boxes.

@@ -240,8 +240,9 @@
 
 /* ===== What floats over every page: dark glass in black ===== */
 /* The drop, a notice, the volume pill: black glass with the outline, readable over a game, never the gunmetal slab. No
-   blur on the drop (it unrolls with a clip, and a blur under a moving clip costs frames). */
-:root:not(.core-aster-mode) .core-activity-drop { background: rgb(0 0 0 / .9); box-shadow: 0 1.875rem 5rem rgb(0 0 0 / .6), var(--core-frame-outline); }
+   blur on the drop (it unrolls with a clip, and a blur under a moving clip costs frames). 3.1.0 (M4): the drop's fill and
+   edge are layers of its own (core-activities.css), so they're given here as values. */
+:root:not(.core-aster-mode) .core-activity-drop { --core-drop-bg: rgb(0 0 0 / .9); --core-drop-edge: 0 1.875rem 5rem rgb(0 0 0 / .6), var(--core-frame-outline); }
 :root:not(.core-aster-mode) .core-notice-card { background: var(--core-float-bg); box-shadow: var(--core-float-shadow), var(--core-frame-outline); }
 :root:not(.core-aster-mode) .core-volume-pill { background: var(--core-float-bg); box-shadow: 0 .75rem 2rem rgb(0 0 0 / .45), var(--core-frame-outline); }
 /* The music strip already blurs what's under it: black glass, the outline. */

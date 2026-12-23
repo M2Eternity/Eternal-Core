@@ -1107,6 +1107,7 @@ Added in 3.0.0 (motion, build/3.0-motion; review items M3 and M4), each marked `
 - Core's own: `src/eternal/look/motion.css` + `motion.ts` (the tokens), `motionLine.ts` + `motionTrace.ts` (the probe),
   `src-tauri/src/eternal/tour_report.rs` (the tour report's Motion check), `src/eternal/ui/OptionsSheet.tsx` (the one sheet;
   `src/eternal/controls/OptionsSheet.tsx` is an adapter over it).
+
 Added in 3.0.0 (game slice, build/3.0-game), each marked `Core 3.0.0`:
 
 - `src/views/Details.tsx`: the 2.4.0 "core" zone is gone (`useLeftOffCards`, `<LeftOffRow>`, `openCardOptions` and their
@@ -1157,3 +1158,16 @@ Added in 3.0.0 (gyro, trackpads and Jarvis over a game, build/3.0-gyro), each ma
   symbols and moved into the controller thread; `motion_reader.forget(handle)` where a pad is closed; the Core Control sample
   gets `motion: motion_reader.read(pad.handle, control_engine)` (gyro sensor on only while the engine reads live); the Select
   gate is skipped when `eternal::control::select_for_game()` says the game in front keeps a held Select (its page said so).
+
+Added in 3.1.0 (motion, build/3.1-motion; 3.0.0 tour review items M1 to M5), each marked `Core 3.1.0`:
+
+- `src/components/SectionNavigation.tsx`: the pill effect (glide and measure only) places the pill through
+  `pillOff`/`glidePill` (orbitGlide.ts decides the first placement; no 450 ms ignore window), a second span
+  `core-glide-line` beside the pill, and the tabs' arrival in Core's look: 30 ms apart up to .24 s (`staggerMs`) with a
+  scale from .9 on `SPRING_POP` (Aster mode keeps Aster's .35 s stagger, no scale). Button handling untouched.
+- `src/views/Library.tsx`: one `useGridSlide(grid, filterPage, f, filters.length, coreBar && !reduced)` line: the grid of a
+  new collection slides in from the side of the shoulder pressed (and takes the place of the page fade for that change).
+- Core's own: `src/eternal/shell/orbitGlide.ts`, `libraryBar.tsx`/`.css`, `libraryBarRules.ts` (`rowsOf`), `orbit.css`,
+  `core-activities.css` + `CoreActivities.tsx` (the drop), `look/motion.css` + `motion.ts` (pop, spring, stagger),
+  `look/motionLine.ts` + `motionTrace.ts` (kind=drop), `look/frame.css` (the drop's look as values),
+  `controls/shellButtons.ts` (R3 with the drop open logs "R3 → Activities closed"), `tour_report.rs` (the glide check).

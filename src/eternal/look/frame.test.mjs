@@ -142,7 +142,8 @@ test("the groups listed in the review go black with the outline; focus keeps the
 test("what floats keeps a dark glass, in black", () => {
   for (const float of [".core-activity-drop", ".core-notice-card", ".core-volume-pill", ".core-strip"]) {
     const b = all.filter(([sel]) => selectors(sel).some((s) => s.endsWith(float))).map(([, x]) => x).join("\n");
-    assert.match(b, /background: (rgb\(0 0 0 \/ \.\d+\)|var\(--core-float-bg\))/, float);
+    // 3.1.0 (M4): the drop's fill is a layer of its own, so frame.css gives it as --core-drop-bg.
+    assert.match(b, /(background|--core-drop-bg): (rgb\(0 0 0 \/ \.\d+\)|var\(--core-float-bg\))/, float);
     assert.match(b, /--core-frame-outline/, float);
   }
 });
