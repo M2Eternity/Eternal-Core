@@ -212,6 +212,9 @@ export interface EternalSettings {
   /** Core 2.5.0 (voice item 8): he pressed Not now on the one-time "Let Jarvis hear you" card, so it doesn't show again
    *  (controls/VoicePanel.tsx). Settings › Audio › Core's own listening still offers the download. */
   voiceCardLater?: boolean;
+  /** Core 3.0.0 (Tour25Apps, X › Move to section): apps he moved to another section by hand (app id → section). Unset: the
+   *  section Core picks from the app's name (apps/appsRules.ts sectionOf). */
+  appSections?: Record<string, string>;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -323,6 +326,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   controlRecent: [],
   jarvisHomeTiles: [],
   voiceCardLater: false,
+  appSections: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {
