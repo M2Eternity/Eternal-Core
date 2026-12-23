@@ -1247,3 +1247,11 @@ Added in 3.1.0 (emulation items 3, 4, 10 and 14, build/3.1-library), each marked
   `game_profile`, `numbered_discs`, `disc_formats`).
 - `src/views/Details.tsx`: `usePlayCheck(game)` beside `useRommInstall`, and `withPlayCheck(…, corePlayCheck)` around
   `actionsFor(…)` (the Play button says why a file can't start, or that a BIOS is missing).
+Added in 3.1.0 (his CRKD Gibson guitar, build/3.1-guitar), each marked `Core 3.1.0`:
+
+- `src-tauri/src/guide.rs`: where a pad opens, one `[core:guitar]` line for a guitar (`eternal::guitar::connect_line`: the names
+  Windows and SDL give it, its ids, driver and how it's connected); in the controller loop, `eternal::guitar::observe(...)` for a
+  guitar (its whammy's rest is read once as it connects).
+- `src-tauri/src/emulators.rs`: in the PCSX2 branch of `game_for_launch`, after `pcsx2_video::prepare`, one call
+  `crate::eternal::guitar::prepare_pcsx2(...)` (its settings copied out first, so the lock isn't held while the disc is read):
+  Guitar Hero II only, port 1 becomes PCSX2's guitar through Core's own input profile.

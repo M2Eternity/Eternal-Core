@@ -152,6 +152,7 @@ pub mod romm_pair; // Core 3.1.0 (item 15): pair with RomM by code; the token st
 pub mod emu_keep; // Core 3.1.0 (item 11): the last emulator version kept, one press back, updates that wait for shared saves
 pub mod ps2_card; // Core 3.1.0 (item 18): PCSX2's folder memory card, copied from his card (the card file kept untouched)
 pub mod picture; // Core 3.1.0: emulation items 7, 19, 21 (pictures for the TV, run-ahead, black frames)
+pub mod guitar; // Core 3.1.0: his CRKD Gibson guitar (Guitar Hero II in PCSX2, what Windows calls it, dial on 9)
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1281,6 +1282,7 @@ pub fn init() -> TauriPlugin<Wry> {
             ps2_card::ps2_card_state, ps2_card::ps2_card_switch, ps2_card::ps2_card_back])
             emulation_readiness, emulation_play_check, romm_fetch_bios, disc_state, disc_next])
             picture::picture_status])
+            guitar::guitar_state])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

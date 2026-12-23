@@ -55,14 +55,14 @@ import { useSaves } from "../saves/api"; // Core 3.1.0: Settings › Emulation's
 
 // ——— What Core knows about a controller ———
 
-type Kind = "dualsense" | "xbox" | "steam" | "steam2026" | "nintendo" | "8bitdo-nintendo" | "8bitdo-arcade" | "8bitdo" | "wiimote" | "other";
+type Kind = "dualsense" | "xbox" | "steam" | "steam2026" | "nintendo" | "8bitdo-nintendo" | "8bitdo-arcade" | "8bitdo" | "wiimote" | "guitar" | "other";
 
 /** Core 2.4.0: from the one shared list (../pads/kinds.json, which Rust and Core Control read too), mapped to how this
  *  screen groups pads. */
 function kindOf(c: Pick<ConnectedController, "vendorId" | "productId" | "name">): Kind {
   const who = identify(c.vendorId, c.productId, c.name);
   switch (who.kind) {
-    case "dualsense": case "xbox": case "steam": case "steam2026": case "wiimote": return who.kind;
+    case "dualsense": case "xbox": case "steam": case "steam2026": case "wiimote": case "guitar": return who.kind;
     case "n64": case "gamecube": return "8bitdo-nintendo";
     case "arcade": return "8bitdo-arcade";
     case "pro3": return "8bitdo";
@@ -72,7 +72,7 @@ function kindOf(c: Pick<ConnectedController, "vendorId" | "productId" | "name">)
 }
 
 const FRIENDLY: Partial<Record<Kind, string>> = {
-  dualsense: "DualSense", steam: "Steam Controller", steam2026: "Steam Controller", wiimote: "Wii Remote",
+  dualsense: "DualSense", steam: "Steam Controller", steam2026: "Steam Controller", wiimote: "Wii Remote", guitar: "CRKD Gibson guitar",
 };
 
 const TREATMENT: Record<Kind, string> = {
@@ -85,6 +85,7 @@ const TREATMENT: Record<Kind, string> = {
   "8bitdo-arcade": "Works like an Xbox pad; best for fighting games.",
   "8bitdo": "Works like an Xbox pad.",
   wiimote: "Through the DolphinBar in mode 4, one row per remote that's on: Core uses them to move around and hands them to Dolphin while Dolphin runs.",
+  guitar: "Strum and frets move around Core. Guitar Hero II, Clone Hero and YARG play it as a guitar. Slider on PC, dial on 1.",
   other: "Works like an Xbox pad.",
 };
 
@@ -99,6 +100,7 @@ const YOURS: [string, string][] = [
   ["8BitDo GameCube · Spice Orange", "Nintendo layout, best in Emulation"],
   ["LEGO Wii Remote", "DolphinBar mode 4: moves around Core, Dolphin's while Dolphin runs"],
   ["Red Wii Remote + Nunchuk", "DolphinBar mode 4, beside the LEGO remote"],
+  ["CRKD Gibson guitar · Black Tribal", "A guitar in Guitar Hero II, Clone Hero and YARG"],
 ];
 
 const nameOf = (c: ConnectedController) => FRIENDLY[kindOf(c)] ?? (c.name || t("Controller"));

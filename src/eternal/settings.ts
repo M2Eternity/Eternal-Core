@@ -247,6 +247,9 @@ export interface EternalSettings {
   /** Core 3.1.0 (emulation items 7, 19, 21): Emulation graphics' Core rows (Made for this TV, Console look, Black frames, Less
    *  delay), for all consoles, one profile and one game (emulation/pictureModel.ts; read at launch by eternal/picture.rs). */
   picture?: PictureSettings;
+  /** Core 3.1.0 (M31Guitar): his guitar's whammy and tilt, for Guitar Hero II only (`gh2`) or every guitar game (`all`), and
+   *  which of the two the page edits (`scope`). Read by Rust (eternal/guitar.rs) when Guitar Hero II starts. */
+  guitar?: import("./control/guitar/guitarModel").GuitarSettings;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -370,6 +373,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   selectForGame: [],
   saveSync: false,
   picture: {},
+  guitar: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {

@@ -2815,6 +2815,9 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
     } else if profile.preset == "pcsx2" {
         let filter = profile.pcsx2_texture_filter.as_ref().and_then(serde_json::Value::as_u64);
         (video_launch, video_cleanup) = pcsx2_video::prepare(binary, supplied, graphics, per_game, render_target, audio, filter.filter(|_| !native.has("EmuCore/GS", "filter")), &native)?;
+        // Core 3.1.0: Guitar Hero II plays his guitar (PCSX2's guitar on port 1), for that game only.
+        let guitar = crate::eternal::guitar::settings_of(&state.user.lock().unwrap().settings);
+        crate::eternal::guitar::prepare_pcsx2(binary, Path::new(&rom), &game.name, guitar.as_ref());
         // Core 3.0.0 (item 9): the PS2 startup screen for this launch, unless switched off.
         if pcsx2_video::managed(binary).is_some() {
             let intros = crate::eternal::emu_launch::intros_on(&state.user.lock().unwrap().settings);
