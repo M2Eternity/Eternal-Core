@@ -110,6 +110,7 @@ tauri_build::try_build(
                 "emulation_readiness", "emulation_play_check", "romm_fetch_bios", "disc_state", "disc_next",
                 "picture_status",
                 "guitar_state",
+                "ps4_setup", "ps4_modules", "romm_collections",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

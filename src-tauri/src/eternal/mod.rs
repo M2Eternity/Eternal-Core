@@ -152,6 +152,7 @@ pub mod romm_pair; // Core 3.1.0 (item 15): pair with RomM by code; the token st
 pub mod emu_keep; // Core 3.1.0 (item 11): the last emulator version kept, one press back, updates that wait for shared saves
 pub mod ps2_card; // Core 3.1.0 (item 18): PCSX2's folder memory card, copied from his card (the card file kept untouched)
 pub mod picture; // Core 3.1.0: emulation items 7, 19, 21 (pictures for the TV, run-ahead, black frames)
+pub mod ps4; // Core 3.1.0: PS4 through shadPS4 ("Add PS4 to 3.1.0")
 pub mod guitar; // Core 3.1.0: his CRKD Gibson guitar (Guitar Hero II in PCSX2, what Windows calls it, dial on 9)
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
@@ -406,10 +407,16 @@ async fn disc_state(app: AppHandle, id: String) -> Option<disc_change::DiscState
     tauri::async_runtime::spawn_blocking(move || disc_change::state(&app, &id)).await.ok().flatten()
 }
 
-/// Core 3.1.0 (item 10): the next disc in.
+/// Core 3.1.0 (item 10): the next disc in, or the disc he chose in Activities (board M31Disc).
 #[tauri::command]
-async fn disc_next(app: AppHandle, id: String) -> Result<disc_change::DiscState, String> {
-    tauri::async_runtime::spawn_blocking(move || disc_change::change(&app, &id)).await.map_err(|error| error.to_string())?
+async fn disc_next(app: AppHandle, id: String, disc: Option<usize>) -> Result<disc_change::DiscState, String> {
+    tauri::async_runtime::spawn_blocking(move || disc_change::change(&app, &id, disc)).await.map_err(|error| error.to_string())?
+}
+
+/// Core 3.1.0 (board M31Console): his own RomM collections, for the From RomM chips on a console's page.
+#[tauri::command]
+async fn romm_collections(address: String) -> Result<Vec<romm::Collection>, String> {
+    romm::collections(&address).await
 }
 
 /// Core 1.2.0 Live TV: the channels and the guide's state (src/eternal/livetv.rs).
@@ -1283,6 +1290,8 @@ pub fn init() -> TauriPlugin<Wry> {
             emulation_readiness, emulation_play_check, romm_fetch_bios, disc_state, disc_next,
             picture::picture_status,
             guitar::guitar_state])
+            guitar::guitar_state,
+            ps4::ps4_setup, ps4::ps4_modules, romm_collections])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

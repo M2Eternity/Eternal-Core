@@ -29,5 +29,6 @@ test("the rows fix the one thing missing, and BIOS comes only from his RomM", ()
 
 test("a file that can't start stops the press with its reason", () => {
   const rows = source("./readiness.tsx");
-  assert.match(rows, /if \(check\.blocking\) \{ toast\(line, "warn"\); return; \}/);
+  // 3.1.0 second wave (board M31Ready): the sheet says why, with Try anyway, instead of a passing toast.
+  assert.match(rows, /if \(check\.blocking\) \{ useReadiness\.setState\(\{ blocked: \{ line, play: action\.run \} \}\); return; \}/);
 });

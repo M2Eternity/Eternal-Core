@@ -49,7 +49,7 @@ fn emulator_label(preset: &str) -> &str {
         "retroarch" => "RetroArch", "melonds" => "melonDS", "duckstation" => "DuckStation", "pcsx2" => "PCSX2", "rpcs3" => "RPCS3",
         "dolphin" => "Dolphin", "cemu" => "Cemu", "azahar" => "Azahar", "eden" => "Eden", "ppsspp" => "PPSSPP", "xemu" => "xemu",
         "xenia" => "Xenia", "flycast" => "Flycast", "vita3k" => "Vita3K", "mgba" => "mGBA", "mesen" => "Mesen", "mednafen" => "Mednafen",
-        "mame" => "MAME", "snes9x" => "Snes9x", "mupen64plus" => "Mupen64Plus", _ => preset,
+        "mame" => "MAME", "snes9x" => "Snes9x", "mupen64plus" => "Mupen64Plus", "shadps4" => "shadPS4", _ => preset,
     }
 }
 
@@ -67,6 +67,14 @@ pub(crate) fn verdict(lack: &Lack, gaps: &[BiosGap], romm: bool) -> (&'static st
                 ("bios", if romm { format!("{what}. A brings it from your RomM") } else { what })
             }
         },
+    }
+}
+
+/// Core 3.1.0: PS4 is ready once shadPS4 is set up and its firmware modules are in its sys_modules folder.
+fn ps4_verdict(executable: &str) -> (&'static str, String) {
+    match super::ps4::module_gap(&super::ps4::modules(std::path::Path::new(executable))) {
+        None => ("ready", "Ready".into()),
+        Some(line) => ("bios", line),
     }
 }
 
@@ -101,11 +109,16 @@ pub async fn consoles(app: &AppHandle, consoles: Vec<String>) -> Vec<ConsoleRead
         let Some(found) = crate::emulation_catalog::console_by_id(&console) else { continue };
         let Some(lacking) = lack(&settings, found.id) else { continue };
         let gaps = match &lacking {
+            // Core 3.1.0: PS4's firmware modules are shadPS4's own folder, not Aster's BIOS check (eternal/ps4.rs).
+            Lack::Nothing { .. } if found.id == "ps4" => Vec::new(),
             Lack::Nothing { preset, executable, bios_folder, arguments, core, .. } =>
                 bios_status(preset, executable, bios_folder.clone(), found.id, core.clone(), arguments).await.map(|status| bios_gaps(&status)).unwrap_or_default(),
             _ => Vec::new(),
         };
-        let (state, line) = verdict(&lacking, &gaps, romm);
+        let (state, line) = match (&lacking, found.id) {
+            (Lack::Nothing { executable, .. }, "ps4") => ps4_verdict(executable),
+            _ => verdict(&lacking, &gaps, romm),
+        };
         log_changed(found.id, &line);
         out.push(ConsoleReady {
             console: found.id.to_string(), name: found.name.to_string(), state, line,
@@ -141,6 +154,13 @@ pub async fn play_check(app: &AppHandle, game_id: &str) -> PlayCheck {
         return PlayCheck { blocking: true, note: Some("Can't start".into()), line: Some(reason) };
     }
     let Some(platform) = setup.platform.as_deref() else { return PlayCheck::default() };
+    if platform == "ps4" {
+        // Core 3.1.0: plays without its modules only if the game needs none of them; say so and let it try.
+        return match ps4_verdict(&setup.executable) {
+            ("ready", _) => PlayCheck::default(),
+            (_, line) => { log_changed(&format!("{game_id} modules"), &line); PlayCheck { blocking: false, note: Some("Modules missing".into()), line: Some(line) } }
+        };
+    }
     let gaps = bios_status(&setup.preset, &setup.executable, setup.bios_folder.clone(), platform, setup.core.clone(), &setup.arguments).await
         .map(|status| bios_gaps(&status)).unwrap_or_default();
     let lacking = Lack::Nothing { id: setup.profile_id, preset: setup.preset, executable: setup.executable, name: String::new(),

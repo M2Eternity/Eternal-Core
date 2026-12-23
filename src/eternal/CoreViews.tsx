@@ -1,5 +1,7 @@
 // Core's own screens, mounted by one hook in src/App.tsx (marked `Core:`): the tabs Core adds to Orbit
 // (src/eternal/tabs.ts) and the pages Core opens over any tab (Achievements, and Buy over a store game's page).
+import { DiscPicker } from "./emulation/discs"; // Core 3.1.0 (board M31Disc)
+import { PlayBlockedSheet } from "./emulation/readiness"; // Core 3.1.0 (board M31Ready)
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { AnimatePresence } from "motion/react";
 import { useAchievementsPage } from "./achievements/open";
@@ -77,5 +79,7 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <LegacyLeftovers />{/* 3.0.0: Forge Legacy's games Core couldn't match, one sheet to pick each (forge/) */}
     <UninstallAsk />{/* 3.1.0: Core's own confirm before Steam uninstalls a game in the background (game/) */}
     <SavesSheet />{/* 3.1.0: which save to keep, the first sync of a game, forgetting RomM's password (saves/) */}
+    <PlayBlockedSheet />{/* 3.1.0: why a file won't start, and Try anyway (emulation/readiness.tsx, board M31Ready) */}
+    <DiscPicker />{/* 3.1.0: the discs of the game you're playing, from Activities or Now Playing (emulation/) */}
   </>;
 }

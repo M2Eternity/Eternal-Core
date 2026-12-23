@@ -9,6 +9,8 @@ export type PictureSettings = {
   all?: PictureChoice;
   profiles?: Record<string, PictureChoice>;
   games?: Record<string, PictureChoice>;
+  /** 3.1.0 (board M31Graphics): one console's own picture (console id → choices), between a game's and its emulator profile's. */
+  consoles?: Record<string, PictureChoice>;
   /** Run-ahead, one switch per console (console id → on). */
   runAhead?: Record<string, boolean>;
   /** The PS2 and PS3 black frames rows for all their games, trials ("ps2", "ps3"). */
@@ -38,15 +40,21 @@ export const RUN_AHEAD_CONSOLES: readonly { id: string; name: string; on: boolea
 ];
 
 /** The value one scope shows without its own choice: what it would follow. */
+/** 3.1.0 (M31Graphics): a console's own page, without a game or a profile. */
+const consoleOnly = (scope: PictureScope) => !scope.game && !scope.profile && !!scope.console;
+
 export function inheritedValue(p: PictureSettings, key: PictureKey, scope: PictureScope): boolean {
+  const machine = scope.console ? p.consoles?.[scope.console]?.[key] : undefined;
   if (key === "blackFrames") {
-    // Black frames are set for all consoles or one game; PS2 and PS3 follow their own trial row instead.
+    // Black frames are set for all consoles, one console or one game; PS2 and PS3 follow their own trial row instead.
+    if (consoleOnly(scope)) return isTrialConsole(scope.console) ? p.trial?.[scope.console!] ?? false : p.all?.blackFrames ?? PICTURE_DEFAULTS.blackFrames;
     if (!scope.game) return PICTURE_DEFAULTS.blackFrames;
+    if (machine !== undefined) return machine;
     if (isTrialConsole(scope.console)) return p.trial?.[scope.console!] ?? false;
     return p.all?.blackFrames ?? PICTURE_DEFAULTS.blackFrames;
   }
-  if (scope.game) return (scope.profile ? p.profiles?.[scope.profile]?.[key] : undefined) ?? p.all?.[key] ?? PICTURE_DEFAULTS[key];
-  if (scope.profile) return p.all?.[key] ?? PICTURE_DEFAULTS[key];
+  if (scope.game) return machine ?? (scope.profile ? p.profiles?.[scope.profile]?.[key] : undefined) ?? p.all?.[key] ?? PICTURE_DEFAULTS[key];
+  if (scope.profile || consoleOnly(scope)) return p.all?.[key] ?? PICTURE_DEFAULTS[key];
   return PICTURE_DEFAULTS[key];
 }
 
@@ -54,6 +62,7 @@ export function inheritedValue(p: PictureSettings, key: PictureKey, scope: Pictu
 export function ownValue(p: PictureSettings, key: PictureKey, scope: PictureScope): boolean | undefined {
   if (scope.game) return p.games?.[scope.game]?.[key];
   if (scope.profile) return key === "blackFrames" ? undefined : p.profiles?.[scope.profile]?.[key];
+  if (consoleOnly(scope)) return p.consoles?.[scope.console!]?.[key];
   return p.all?.[key];
 }
 
@@ -79,6 +88,7 @@ export function toggled(p: PictureSettings, key: PictureKey, scope: PictureScope
   };
   if (scope.game) return { ...p, games: keyed(p.games, scope.game) };
   if (scope.profile) return { ...p, profiles: keyed(p.profiles, scope.profile) };
+  if (consoleOnly(scope)) return { ...p, consoles: keyed(p.consoles, scope.console!) };
   const all = write(p.all);
   const out = { ...p };
   if (all) out.all = all; else delete out.all;
@@ -105,6 +115,7 @@ export function withPick(p: PictureSettings, game: string, pick: HardcorePick | 
 /** Turning black frames on somewhere for the first time shows the flashing warning once. */
 export function blackFramesTurnedOn(before: PictureSettings, after: PictureSettings): boolean {
   const any = (p: PictureSettings) => !!p.all?.blackFrames || Object.values(p.games ?? {}).some((choice) => choice.blackFrames)
+    || Object.values(p.consoles ?? {}).some((choice) => choice.blackFrames)
     || Object.values(p.trial ?? {}).some(Boolean);
   return !any(before) && any(after);
 }

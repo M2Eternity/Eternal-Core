@@ -107,23 +107,30 @@ fn emulator_in_front(executable: &str) -> bool {
     false
 }
 
-/// Puts the next disc in (round to disc 1 after the last). Blocking: run off the main thread.
-pub(crate) fn change(app: &AppHandle, game_id: &str) -> Result<DiscState, String> {
+/// How many steps, and which way, from the disc in to `target` (pure, tested): forward is "next".
+pub(crate) fn steps_to(current: usize, target: usize) -> (bool, usize) {
+    if target >= current { (true, target - current) } else { (false, current - target) }
+}
+
+/// Puts the next disc in (round to disc 1 after the last), or disc `pick` (board M31Disc: the disc he chose in
+/// Activities). Blocking: run off the main thread.
+pub(crate) fn change(app: &AppHandle, game_id: &str, pick: Option<usize>) -> Result<DiscState, String> {
     let setup = {
         let state = app.state::<crate::store::AppState>();
         let user = state.user.lock().map_err(|_| "busy")?;
         crate::emulators::core_romm::game_setup(&user, game_id).ok_or("This game isn't an emulated game Core knows")?
     };
     let before = state(app, game_id).ok_or("This game has one disc")?;
-    let target = next_disc(before.current, before.discs);
+    let target = pick.map_or_else(|| next_disc(before.current, before.discs), |disc| disc.clamp(1, before.discs));
+    // Round to the first disc after the last: back as many times as it takes.
+    let (forward, steps) = steps_to(before.current, target);
+    if steps == 0 { return Ok(before); }
     match before.way {
         "retroarch" => {
             retroarch("DISK_EJECT_TOGGLE")?;
             std::thread::sleep(std::time::Duration::from_millis(400));
-            // Round to the first disc: back as many times as it takes.
-            let steps = if target == 1 { before.discs - 1 } else { 1 };
             for _ in 0..steps {
-                retroarch(if target == 1 { "DISK_PREV" } else { "DISK_NEXT" })?;
+                retroarch(if forward { "DISK_NEXT" } else { "DISK_PREV" })?;
                 std::thread::sleep(std::time::Duration::from_millis(150));
             }
             std::thread::sleep(std::time::Duration::from_millis(250));
@@ -132,7 +139,7 @@ pub(crate) fn change(app: &AppHandle, game_id: &str) -> Result<DiscState, String
         "duckstation" => {
             if !emulator_in_front(&setup.executable) { return Err("DuckStation isn't in front".into()); }
             // Page Down: Switch to Next Disc; Page Up: Previous (Core's shortcut scheme writes both).
-            let (key, steps) = if target == 1 { (0x21u16, before.discs - 1) } else { (0x22u16, 1) };
+            let key = if forward { 0x22u16 } else { 0x21u16 };
             for _ in 0..steps { press(key); std::thread::sleep(std::time::Duration::from_millis(250)); }
         }
         _ => return Err(before.line),
@@ -154,6 +161,13 @@ mod tests {
         assert_eq!(way("duckstation", false).0, "none");
         assert!(way("pcsx2", false).1.contains("Change Disc"));
         assert_eq!(way("flycast", true).0, "none");
+    }
+
+    #[test]
+    fn steps_to_the_chosen_disc() {
+        assert_eq!(steps_to(1, 3), (true, 2));
+        assert_eq!(steps_to(3, 1), (false, 2));
+        assert_eq!(steps_to(2, 2), (true, 0));
     }
 
     #[test]

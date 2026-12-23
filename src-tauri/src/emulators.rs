@@ -69,6 +69,7 @@ const DETECTABLE: &[Preset] = &[
     Preset { id: "azahar", executables: &["azahar.exe"], systems: &["3ds"] },
     Preset { id: "eden", executables: &["eden.exe"], systems: &["switch"] },
     Preset { id: "vita3k", executables: &["vita3k.exe"], systems: &["vita", "psvita"] },
+    Preset { id: "shadps4", executables: &["shadPS4.exe"], systems: &["ps4"] }, // Core 3.1.0
     Preset { id: "pcsx2", executables: &["pcsx2.exe", "pcsx2-qt.exe", "pcsx2-qtx64.exe", "pcsx2-qtx64-avx2.exe", "pcsx2-qtx64-sse4.exe"], systems: &["ps2"] },
     Preset { id: "rpcs3", executables: &["rpcs3.exe"], systems: &["ps3"] },
     Preset { id: "ppsspp", executables: &["ppssppwindows64.exe", "ppssppwindows.exe", "ppssppwindowsarm64.exe", "ppsspp.exe"], systems: &["psp"] },
@@ -180,6 +181,7 @@ fn discover(
             roms.extend(rpcs3_roots.iter().map(|path| path.join("dev_hdd0/game")));
         }
         roms.push(folder.join("roms"));
+        if preset.id == "shadps4" { roms.extend(crate::eternal::ps4::known_game_folders(&executable)); } // Core 3.1.0: shadPS4's own game folders
         for root in rom_roots {
             roms.extend(preset.systems.iter().map(|name| root.join(name)));
         }
@@ -1264,6 +1266,16 @@ fn scan(root: &str, profile: &Profile, require_executable: bool) -> Result<Scan,
                 continue;
             }
         }
+        // Core 3.1.0: shadPS4 plays PS4 game folders (eternal/ps4.rs); their files are never games of their own.
+        if profile.preset == "shadps4" {
+            if let Some((eboot, name, _)) = crate::eternal::ps4::folder_game(&dir) {
+                if let Some(eboot) = contained(&eboot, &root) {
+                    if roms.len() == MAX_FILES { truncated = true; break; }
+                    roms.push(Rom { path: crate::library::real_path(&eboot.to_string_lossy()), name });
+                    continue;
+                }
+            }
+        }
         let Ok(entries) = fs::read_dir(&dir) else { continue };
         for entry in entries.flatten() {
             seen += 1;
@@ -1276,6 +1288,8 @@ fn scan(root: &str, profile: &Profile, require_executable: bool) -> Result<Scan,
                 if let Some(rom) = contained(&path, &root).and_then(|path| rom_discovery::ps3_iso(&path)) {
                     roms.push(rom);
                 }
+            } else if profile.preset == "shadps4" {
+                // Core 3.1.0: only whole PS4 game folders (above), never a loose .bin.
             } else if profile.kind == "files" && (extensions.contains(&extension(&path))
                 || (gba_archives && extension(&path) == "zip"))
             {

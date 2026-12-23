@@ -213,6 +213,17 @@ pub(crate) fn package(preset: &str) -> Option<Package> {
             },
             executable: "mednafen.exe",
         },
+        // Core 3.1.0 ("Add PS4 to 3.1.0"): shadPS4's official Windows release (github.com/shadps4-emu/shadPS4), the SDL build;
+        // newer releases come through `github_release` below with GitHub's own SHA-256.
+        "shadps4" => Package {
+            id: "shadps4",
+            source: DownloadSource {
+                url: "https://github.com/shadps4-emu/shadPS4/releases/download/v.0.21.0/shadps4-win64-sdl-0.21.0.zip",
+                sha256: "95295b8f109663f70c2dac685e6232aa97be1353f6ed0a5d5e0c5dd24a797d88",
+                bytes: 31_725_856,
+            },
+            executable: "shadPS4.exe",
+        },
         "mame" => Package {
             id: "mame",
             source: DownloadSource {
@@ -599,7 +610,7 @@ const PACKAGE_MARK: &str = ".aster-package";
 const UPDATE_RECEIPT: &str = ".aster-update-source";
 /// Every emulator Aster installs itself, in `package()`.
 const PORTABLE: &[&str] = &["flycast", "xemu", "ppsspp", "xenia", "pcsx2", "rpcs3", "retroarch", "dolphin", "cemu",
-    "azahar", "eden", "vita3k", "duckstation", "mednafen", "mame"];
+    "azahar", "eden", "vita3k", "duckstation", "mednafen", "mame", "shadps4"];
 const BUSY: &str = "The emulator is open";
 
 fn remove_downloads(id: &str, paths: impl Iterator<Item = PathBuf>) {
@@ -630,7 +641,7 @@ fn build_contents(stage: &Path, package: &Package, archive: File, cores: Option<
     };
     let data_directory = match package.id {
         "rpcs3" | "cemu" | "vita3k" => Some("portable"),
-        "azahar" | "eden" => Some("user"),
+        "azahar" | "eden" | "shadps4" => Some("user"), // Core 3.1.0: shadPS4 keeps its data in `user` when it's there
         _ => None,
     };
     if let Some(directory) = data_directory {
@@ -887,6 +898,7 @@ fn github_release(id: &str) -> Option<(&'static str, fn(&str) -> bool)> {
         "azahar" => ("azahar-emu/azahar", |name| name.starts_with("azahar-windows-mxe-") && name.ends_with(".zip")),
         "vita3k" => ("Vita3K/Vita3K-builds", |name| name.starts_with("vita3k-") && name.ends_with("-windows-x86_64.7z")),
         "duckstation" => ("stenzek/duckstation", |name| name == "duckstation-windows-x64-release.zip"),
+        "shadps4" => ("shadps4-emu/shadPS4", |name| name.starts_with("shadps4-win64-sdl-") && name.ends_with(".zip")), // Core 3.1.0
         _ => return None,
     })
 }

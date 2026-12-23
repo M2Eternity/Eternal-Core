@@ -1255,3 +1255,20 @@ Added in 3.1.0 (his CRKD Gibson guitar, build/3.1-guitar), each marked `Core 3.1
 - `src-tauri/src/emulators.rs`: in the PCSX2 branch of `game_for_launch`, after `pcsx2_video::prepare`, one call
   `crate::eternal::guitar::prepare_pcsx2(...)` (its settings copied out first, so the lock isn't held while the disc is read):
   Guitar Hero II only, port 1 becomes PCSX2's guitar through Core's own input profile.
+
+Added in 3.1.0 (consoles and PS4, build/3.1-consoles), each marked `Core 3.1.0`:
+
+- `src/views/Library.tsx`: imports from `eternal/emulation/consolePage`; `useConsolePickKey()` beside `useCoreTabDraft` and in
+  the collections memo's dependencies; `<CoreConsoleBloom>` just before `{header}`; `<CoreConsolePage>` as the first child of
+  `.grid-scroll`; Up at the grid's first row (both the plain and the justified grid) asks `coreConsoleUp()` first.
+- `src/components/EmulationConsoleMark.tsx`: `ps4: "Sony PlayStation 4"` in the names, and PS4 left out of the wordmarks
+  (no wordmark file; its LaunchBox-style mark is `public/emulation-console-marks/launchbox/ps4.png`, Core's own drawing).
+- `src/emulator.ts`: the `shadps4` preset (`-f true -g {rom}`, kind files) and `shadps4` in the portable presets.
+- `src-tauri/src/emulation_catalog.rs`: the `ps4` console (no extensions, emulator `shadps4`, no BIOS list: its firmware
+  modules are checked by eternal/ps4.rs).
+- `src-tauri/src/rom_discovery.rs`: a `ps4_folder` helper, and one PS4 check in each Directory arm (guided scan after PS3;
+  the catalog walk before Vita), both through `eternal::ps4::folder_game`.
+- `src-tauri/src/emulators.rs`: `scan` reads a shadPS4 folder per game (`ps4::folder_game`), DETECTABLE gains `shadps4`
+  (`shadPS4.exe`, ps4), and `discover` adds shadPS4's own game folders.
+- `src-tauri/src/emulator_portable.rs`: the `shadps4` package (v.0.21.0, pinned), `shadps4` in PORTABLE, its data folder
+  `user`, and its GitHub release asset (`shadps4-win64-sdl-*.zip`).
