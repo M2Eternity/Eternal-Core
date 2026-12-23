@@ -1157,3 +1157,15 @@ Added in 3.0.0 (gyro, trackpads and Jarvis over a game, build/3.0-gyro), each ma
   symbols and moved into the controller thread; `motion_reader.forget(handle)` where a pad is closed; the Core Control sample
   gets `motion: motion_reader.read(pad.handle, control_engine)` (gyro sensor on only while the engine reads live); the Select
   gate is skipped when `eternal::control::select_for_game()` says the game in front keeps a held Select (its page said so).
+
+Added in 3.1.0 (the pages slice of the 3.0.0 tour, build/3.1-pages), each marked `Core 3.1.0`:
+
+- `src/components/GameQuickMenu.tsx`: `menuFocus` starts empty when Core's sheet is in use (`coreItems.sheet`), so the
+  sheet opens on its first row; Aster's own menu still starts on Properties (G1).
+- `src/components/InlineKeyboard.tsx`: an optional `className` prop on the keyboard's panel (Core's search docks it, S1).
+- `src/components/inline-keyboard.css`: a block at the end under `:root:not(.core-aster-mode)` (black keys, no footer room,
+  a short fade); Aster mode is untouched.
+- `src/components/EmulationEnhancements.tsx`: the improvements error is kept (`improvementsIssue`) and an empty main page
+  shows one read-only row saying why (R2, FOR-ASTER.md 42).
+- `src/views/StreamingTab.tsx`: `size="8rem"` on the Ways to watch searching orb in Core's look (V2).
+
