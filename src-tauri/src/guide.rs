@@ -1176,12 +1176,18 @@ mod native {
                 // pads are left out (they mirror the real pad). View is bit 4 on every pad here: on a PlayStation pad that's its
                 // touchpad press (Create is the emulators' Select and the capture button).
                 let over_game = gameplay && !panel_open;
+                let mut home_pad: Option<&'static str> = None; // Core 3.1.0: the kind of the pad that holds Home
                 let home_frame = {
                     let own = crate::eternal::control::own_pads();
                     let mut frame = crate::eternal::home_keys::Frame::default();
                     let (mut left_size, mut right_size) = (0i64, 0i64);
                     for (id, pad) in pads.iter().filter(|(id, _)| !own.contains(id)) {
-                        frame.home |= pressed(pad.handle, SDL_GAMEPAD_BUTTON_GUIDE);
+                        let guide = pressed(pad.handle, SDL_GAMEPAD_BUTTON_GUIDE);
+                        frame.home |= guide;
+                        if guide && home_pad.is_none() {
+                            let (vendor, product) = pad.identity.hardware().unwrap_or_default();
+                            home_pad = Some(crate::eternal::pads::identify(vendor, product, pad.sdl_name.as_deref().unwrap_or_default()).kind);
+                        }
                         let mut buttons = (0..=20).filter(|&b| b != SDL_GAMEPAD_BUTTON_GUIDE && b != 4 && b != 15)
                             .fold(0u32, |all, b| all | u32::from(pressed(pad.handle, b)) << b);
                         let view = if pad.identity.playstation() { pressed(pad.handle, 20) } else { pressed(pad.handle, SDL_GAMEPAD_BUTTON_BACK) };
@@ -1226,8 +1232,14 @@ mod native {
                 // While Steam's own chords pause Home + a button, a back button alone still runs its shortcut.
                 let (chord_home, chord_buttons) = if paused { (false, if home_held { 0 } else { home_frame.buttons }) }
                     else { (home_held, if home_held { chord } else { home_frame.buttons }) };
-                home_pip = crate::eternal::shortcuts::home_chord(&app, chord_home, chord_buttons, over_game)
-                    .is_some_and(|action| action == "pip" && over_game);
+                let home_action = crate::eternal::shortcuts::home_chord(&app, chord_home, chord_buttons, over_game, home_pad);
+                home_pip = home_action.as_deref() == Some("pip") && over_game;
+                // Core 3.1.0 (A4): the shortcut list over a game shows in the Control Center's own window, as the Control Center does.
+                if over_game && home_action.as_deref() == Some(crate::eternal::shortcuts::LIST_ACTION) && super::input_available() {
+                    crate::log::info("[core:shortcuts] over a game: the Control Center opens for the shortcut list");
+                    let handle = app.clone();
+                    let _ = app.run_on_main_thread(move || show(&handle, false, false));
+                }
                 // Home + a stick, over a game: the dial and the game's shortcuts (the page calls the ingame worker's actions).
                 if over_game || home_sticks.showing() {
                     let stick_events = home_sticks.step(now, home_held && over_game && !paused, home_reader.armed(), home_frame.left, home_frame.right);
@@ -1526,7 +1538,7 @@ mod native {
                         HomeEvent::Tap { held_ms } => home_open = Some((false, held_ms)),
                         HomeEvent::Windows { held_ms } => home_open = Some((true, held_ms)),
                         HomeEvent::StripShow | HomeEvent::StripHide if !gameplay => {
-                            let _ = app.emit_to("main", "core-home", serde_json::json!({ "phase": "strip", "show": event == HomeEvent::StripShow }));
+                            let _ = app.emit_to("main", "core-home", serde_json::json!({ "phase": "strip", "show": event == HomeEvent::StripShow, "pad": home_pad }));
                         }
                         HomeEvent::Chord => {}
                         _ => {}

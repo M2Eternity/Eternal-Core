@@ -94,6 +94,7 @@ tauri_build::try_build(
                 "voice_cancel", "voice_model_state", "voice_model_download", "voice_model_cancel", "voice_check", "voice_duck",
                 "core_mic_devices", "core_mic_use",
                 "home_keys_status", "home_keys_restart_steam",
+                "steam_desktop_status", "steam_desktop_restart_steam",
                 "forge_legacy_assign",
                 "store_deal_sources",
                 "ingame_context", "ingame_action", "ingame_log", "ingame_dial", "ingame_dial_state", "ingame_clip_set",
