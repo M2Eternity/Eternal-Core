@@ -17,13 +17,13 @@ use std::time::Duration;
 
 pub const SLOT: &str = "default";
 
-fn client() -> reqwest::Client {
+pub(super) fn client() -> reqwest::Client {
     reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(60))
         .user_agent("Core (Eternal)").build().unwrap_or_default()
 }
 
 /// RomM's HTTP status as a plain reason for the log and the row (never a body, which could echo a request).
-fn refused(what: &str, status: u16) -> String {
+pub(super) fn refused(what: &str, status: u16) -> String {
     match status {
         401 | 403 => format!("RomM refused {what} (sign-in or permission); pair Core again with a token that can read and write saves"),
         404 => format!("RomM doesn't know {what} (RomM 5.5 or newer is needed)"),

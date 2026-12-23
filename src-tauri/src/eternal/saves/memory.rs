@@ -28,6 +28,39 @@ pub struct Game {
     /// The last thing that happened, for the Settings row ("Brought RomM's save down", time).
     pub last: String,
     pub last_at: i64,
+    /// Core 3.1.0 (the Saves page): the saves this PC sent, oldest first, at most SENT_KEPT: its hash, when, and how long
+    /// that session ran here. How the page tells "This TV · after 1 h 45 min" apart from a handheld's save.
+    pub sent: Vec<SentSave>,
+    /// When the game last started here (unix seconds), to measure the session.
+    pub started_at: i64,
+    /// Where the save in use came from, in words ("This TV", "Thor"), and when it was written there. None: not known.
+    pub from: Option<String>,
+    pub from_at: i64,
+}
+
+/// One save this PC sent to RomM.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SentSave {
+    pub hash: String,
+    pub at: i64,
+    /// Seconds played in the session that wrote it (0: not known).
+    pub played: i64,
+}
+
+pub const SENT_KEPT: usize = 40;
+
+impl Game {
+    /// Notes a save this PC sent, keeping the newest SENT_KEPT.
+    pub fn note_sent(&mut self, hash: &str, at: i64) {
+        let played = if self.started_at > 0 && at > self.started_at && at - self.started_at < 24 * 3600 { at - self.started_at } else { 0 };
+        self.sent.retain(|entry| entry.hash != hash);
+        self.sent.push(SentSave { hash: hash.to_owned(), at, played });
+        let extra = self.sent.len().saturating_sub(SENT_KEPT);
+        self.sent.drain(..extra);
+    }
+    /// What this PC knows of a save it sent, by hash.
+    pub fn sent_save(&self, hash: &str) -> Option<&SentSave> { self.sent.iter().rev().find(|entry| entry.hash == hash) }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -124,6 +157,20 @@ mod tests {
         more.games.insert("custom:emu-2".into(), Game::default());
         assert!(may_replace(&full, &more));
         assert!(may_replace(&Memory::default(), &full));
+    }
+
+    #[test]
+    fn sent_saves_keep_the_newest_and_the_session() {
+        let mut game = Game { started_at: 1_000, ..Game::default() };
+        game.note_sent("aa", 1_000 + 6_300);
+        assert_eq!(game.sent_save("aa").map(|sent| sent.played), Some(6_300));
+        for n in 0..SENT_KEPT + 5 { game.note_sent(&format!("h{n}"), 9_000 + n as i64); }
+        assert_eq!(game.sent.len(), SENT_KEPT);
+        assert!(game.sent_save("aa").is_none() && game.sent_save("h0").is_none());
+        // A session longer than a day isn't believed (Core was left open).
+        let mut long = Game { started_at: 10, ..Game::default() };
+        long.note_sent("bb", 10 + 30 * 3600);
+        assert_eq!(long.sent_save("bb").map(|sent| sent.played), Some(0));
     }
 
     #[test]

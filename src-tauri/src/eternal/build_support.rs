@@ -111,6 +111,8 @@ tauri_build::try_build(
                 "picture_status",
                 "guitar_state",
                 "ps4_setup", "ps4_modules", "romm_collections",
+                "saves_history", "saves_go_back", "saves_overview", "handhelds_list",
+                "romm_pair_start", "romm_pair_poll", "romm_pair_cancel",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

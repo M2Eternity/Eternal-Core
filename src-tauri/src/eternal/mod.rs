@@ -1292,6 +1292,9 @@ pub fn init() -> TauriPlugin<Wry> {
             guitar::guitar_state])
             guitar::guitar_state,
             ps4::ps4_setup, ps4::ps4_modules, romm_collections])
+            guitar::guitar_state,
+            saves::saves_history, saves::saves_go_back, saves::saves_overview, saves::handhelds::handhelds_list,
+            romm_pair::romm_pair_start, romm_pair::romm_pair_poll, romm_pair::romm_pair_cancel])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

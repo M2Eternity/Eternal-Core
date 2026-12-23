@@ -15,6 +15,8 @@ pub mod memory;
 pub mod places;
 pub mod rules;
 pub mod server;
+pub mod history; // Core 3.1.0: the Saves page, where a save came from, going back (boards M31Saves, M31Travel)
+pub mod handhelds; // Core 3.1.0: the Handhelds page (board M31Handhelds)
 
 use rules::{LocalView, Outcome, Phase, Pick, Question, Sent, ServerView};
 use serde::Serialize;
@@ -42,6 +44,8 @@ pub struct Answer {
     /// When RomM's save was stored and when this PC's was written (unix seconds), for the question's rows.
     pub romm_at: Option<i64>,
     pub pc_at: Option<i64>,
+    /// Core 3.1.0: where RomM's save came from, in the screens' words ("Thor"), when RomM's record says (history.rs).
+    pub from: Option<String>,
 }
 
 fn answer(id: &str, state: &'static str, title: &str, line: impl Into<String>) -> Answer {
@@ -94,7 +98,35 @@ fn target(app: &AppHandle, id: &str, address: &str) -> Result<Target, (String, S
 
 // ---- This PC's side ----
 
-struct Disk { path: PathBuf, kept: PathBuf }
+struct Disk { id: String, path: PathBuf, kept: PathBuf }
+
+/// Core 3.1.0 (board M31Travel, "Up to 20 seconds of waiting, then the game starts anyway with the save on this TV"):
+/// games whose launch stopped waiting for RomM. Their late download never writes over the save the game opened: the check
+/// and the write happen under this one lock, so either the save landed before the game started or it waits for next time.
+static GAVE_UP: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// How long a launch waits for a newer save.
+pub const WAIT_BEFORE_PLAY: std::time::Duration = std::time::Duration::from_secs(20);
+
+fn give_up(id: &str) {
+    let mut list = GAVE_UP.lock().unwrap_or_else(|e| e.into_inner());
+    if !list.iter().any(|entry| entry == id) { list.push(id.to_owned()); }
+}
+
+fn gave_up_done(id: &str) { GAVE_UP.lock().unwrap_or_else(|e| e.into_inner()).retain(|entry| entry != id); }
+
+/// Core 3.1.0: the games syncing right now, for the Saves list's "Sending".
+static SYNCING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+struct Syncing(String);
+impl Syncing {
+    fn start(id: &str) -> Syncing { SYNCING.lock().unwrap_or_else(|e| e.into_inner()).push(id.to_owned()); Syncing(id.to_owned()) }
+}
+impl Drop for Syncing {
+    fn drop(&mut self) {
+        let mut list = SYNCING.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(at) = list.iter().position(|entry| *entry == self.0) { list.remove(at); }
+    }
+}
 
 impl Disk {
     fn kept_folder(title: &str) -> PathBuf {
@@ -115,6 +147,10 @@ impl rules::Local for Disk {
         Some((bytes.clone(), LocalView { hash: md5::hex(&bytes), modified: modified(&meta) }))
     }
     fn write(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let gave_up = GAVE_UP.lock().unwrap_or_else(|e| e.into_inner());
+        if gave_up.iter().any(|entry| *entry == self.id) {
+            return Err("the game already started with this PC's save, so RomM's waits for next time".into());
+        }
         let parent = self.path.parent().ok_or("no folder for the save")?;
         std::fs::create_dir_all(parent).map_err(|error| format!("couldn't make the save folder ({error})"))?;
         let name = self.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
@@ -135,18 +171,42 @@ impl rules::Local for Disk {
 
 // ---- RomM's side ----
 
-struct Romm { session: server::Session, rom_id: u64, file_name: String, emulator: String, size: u64, sync: Option<u64>, done: u32, failed: u32 }
+struct Romm { session: server::Session, rom_id: u64, file_name: String, emulator: String, size: u64, sync: Option<u64>, done: u32, failed: u32,
+    /// Core 3.1.0: the launch screen's progress (before play only): the page hears `core-saves-progress` while a save comes down.
+    progress: Option<(AppHandle, String)>,
+    /// RomM's last answer for this game, and where its save came from once Core asked (history.rs).
+    last: Option<ServerView>,
+    came_from: Option<(String, &'static str)>,
+    own: Option<String> }
+
+/// Core 3.1.0 (boards M31Travel, M31Motion "A save travels"): what the launch screen shows. Sent only while a save really
+/// moves: "fetching" before the download, "arrived" after it.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress { pub id: String, pub stage: &'static str, pub from: Option<String>, pub kind: Option<&'static str>, pub at: Option<i64>, pub pc_at: Option<i64> }
 
 impl rules::Remote for Romm {
     fn negotiate(&mut self, local: Option<&LocalView>) -> Result<ServerView, String> {
         let listed = server::Listed { rom_id: self.rom_id, file_name: &self.file_name, emulator: &self.emulator, view: local, size: self.size };
         let (view, sync) = tauri::async_runtime::block_on(server::negotiate(&self.session, &listed))?;
+        self.last = Some(view.clone());
         if let Some(old) = self.sync.replace(sync.unwrap_or_default()).filter(|old| *old != 0) {
             tauri::async_runtime::block_on(server::complete(&self.session, old, self.done, self.failed));
         }
         Ok(view)
     }
     fn download(&mut self, save_id: u64) -> Result<Vec<u8>, String> {
+        if let Some((app, id)) = self.progress.clone() {
+            self.came_from = tauri::async_runtime::block_on(history::came_from(&self.session, self.own.as_deref(), save_id));
+            let at = self.last.as_ref().and_then(|view| view.updated_at);
+            let (from, kind) = self.came_from.clone().map_or((None, None), |(name, kind)| (Some(name), Some(kind)));
+            let _ = app.emit_to("main", "core-saves-progress", Progress { id: id.clone(), stage: "fetching", from: from.clone(), kind, at, pc_at: None });
+            let result = tauri::async_runtime::block_on(server::download(&self.session, save_id, self.sync.filter(|id| *id != 0)));
+            if result.is_ok() { self.done += 1 } else { self.failed += 1 }
+            let stage = if result.is_ok() { "arrived" } else { "stopped" };
+            let _ = app.emit_to("main", "core-saves-progress", Progress { id, stage, from, kind, at, pc_at: None });
+            return result;
+        }
         let result = tauri::async_runtime::block_on(server::download(&self.session, save_id, self.sync.filter(|id| *id != 0)));
         if result.is_ok() { self.done += 1 } else { self.failed += 1 }
         result
@@ -212,6 +272,13 @@ static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 /// One sync of one game, blocking (run it with spawn_blocking). `pick`: his answer to a question.
 fn run(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>) -> Answer {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let _syncing = Syncing::start(id);
+    let answer_now = run_locked(app, id, phase, pick);
+    if phase == Phase::BeforePlay { gave_up_done(id); }
+    answer_now
+}
+
+fn run_locked(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>) -> Answer {
     let prefs = prefs(app);
     if !prefs.on { return answer(id, "skip", "", "save syncing is off"); }
     let memory_now = memory::get();
@@ -240,7 +307,9 @@ fn run(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>) -> Answer {
     let learned = record.file.as_deref().map(PathBuf::from)
         .or_else(|| (phase == Phase::AfterPlay).then(|| learn(id, &target)).flatten());
     let mut path = places::save_file(target.kind, &target.program, &target.rom, learned.as_deref(), None);
-    let mut remote = Romm { session, rom_id: target.rom_id, file_name: String::new(), emulator: target.preset.clone(), size: 0, sync: None, done: 0, failed: 0 };
+    let progress = (phase == Phase::BeforePlay && pick.is_none()).then(|| (app.clone(), id.to_owned()));
+    let mut remote = Romm { session, rom_id: target.rom_id, file_name: String::new(), emulator: target.preset.clone(), size: 0, sync: None, done: 0, failed: 0,
+        progress, last: None, came_from: None, own: memory_now.device_id.clone() };
     if path.is_none() {
         // The rule can't name the file yet: RomM's own name for its save, if it has one.
         let server_name = rules::Remote::negotiate(&mut remote, None).ok().and_then(|view| view.file_name);
@@ -252,13 +321,18 @@ fn run(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>) -> Answer {
     };
     remote.file_name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     remote.size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
-    let mut disk = Disk { path: path.clone(), kept: Disk::kept_folder(&target.title) };
+    let mut disk = Disk { id: id.to_owned(), path: path.clone(), kept: Disk::kept_folder(&target.title) };
     let mut known = rules::Known { baseline: record.baseline.clone(), baseline_at: record.baseline_at, chosen: record.chosen };
     let outcome = match pick {
         Some(pick) => rules::apply(pick, &mut known, &mut remote, &mut disk),
         None => rules::step(phase, &mut known, &mut remote, &mut disk),
     };
     let server_view = if matches!(outcome, Outcome::Asked(_)) { rules::Remote::negotiate(&mut remote, rules::Local::read(&mut disk).map(|(_, view)| view).as_ref()).ok() } else { None };
+    // Core 3.1.0: where RomM's save came from, for the question's card ("The Thor") and the Saves page.
+    let asked_from = server_view.as_ref().and_then(|view| view.save_id)
+        .and_then(|save_id| tauri::async_runtime::block_on(history::came_from(&remote.session, remote.own.as_deref(), save_id)));
+    let came_from = remote.came_from.clone();
+    let server_at = remote.last.as_ref().and_then(|view| view.updated_at);
     drop(remote);
     let pc_at = std::fs::metadata(&path).ok().map(|meta| modified(&meta));
     let now = crate::model::now();
@@ -290,10 +364,24 @@ fn run(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>) -> Answer {
         }
         game.last = line.clone();
         game.last_at = now;
+        // Core 3.1.0: the session's start, the saves this PC sent, and where the save in use came from (the Saves page).
+        if phase == Phase::BeforePlay && pick.is_none() { game.started_at = now; }
+        match &outcome {
+            Outcome::Uploaded(_) => {
+                if let Some(hash) = known.baseline.clone() { game.note_sent(&hash, now); }
+                game.from = Some("This TV".into());
+                game.from_at = pc_at.unwrap_or(now);
+            }
+            Outcome::Downloaded(_) => {
+                game.from = came_from.as_ref().map(|(name, _)| name.clone());
+                game.from_at = server_at.unwrap_or(now);
+            }
+            _ => {}
+        }
     });
     Answer {
         id: id.to_owned(), state, question: question.map(Question::id), title, line,
-        romm_at: server_view.and_then(|view| view.updated_at), pc_at,
+        romm_at: server_view.and_then(|view| view.updated_at), pc_at, from: asked_from.map(|(name, _)| name),
     }
 }
 
@@ -308,7 +396,7 @@ pub fn after_suspend(app: &AppHandle, id: &str) {
     let (app, id) = (app.clone(), id.to_owned());
     tauri::async_runtime::spawn(async move {
         let answer = run_off_thread(app.clone(), id, Phase::AfterPlay, None).await;
-        if answer.state == "ask" || answer.state == "failed" { let _ = app.emit_to("main", "core-saves-answer", &answer); }
+        if answer.state == "ask" || answer.state == "failed" || answer.line.starts_with("sent this PC's save") { let _ = app.emit_to("main", "core-saves-answer", &answer); }
     });
 }
 
@@ -367,8 +455,22 @@ pub async fn saves_turn_on(app: AppHandle) -> Result<Status, String> {
     }).await.map_err(|_| "Couldn't make the restore point".to_owned())?
 }
 
+/// Before a game starts. Core 3.1.0 (board M31Travel): waits up to WAIT_BEFORE_PLAY for RomM, then answers "late" and the
+/// game starts with this PC's save; the sync may finish in the background but can no longer write the save (GAVE_UP).
 #[tauri::command]
-pub async fn saves_before_play(app: AppHandle, id: String) -> Answer { run_off_thread(app, id, Phase::BeforePlay, None).await }
+pub async fn saves_before_play(app: AppHandle, id: String) -> Answer {
+    let task = tauri::async_runtime::spawn_blocking({ let (app, id) = (app.clone(), id.clone()); move || run(&app, &id, Phase::BeforePlay, None) });
+    match tokio::time::timeout(WAIT_BEFORE_PLAY, task).await {
+        Ok(Ok(answer)) => answer,
+        Ok(Err(_)) => answer(&id, "failed", "", "the sync stopped unexpectedly"),
+        Err(_) => {
+            give_up(&id);
+            let title = memory::get().games.get(&id).map(|game| game.title.clone()).unwrap_or_default();
+            warn(&format!("{title} (before play): RomM didn't answer within {} s; the game starts with this PC's save", WAIT_BEFORE_PLAY.as_secs()));
+            answer(&id, "late", &title, "RomM didn't answer in time")
+        }
+    }
+}
 
 #[tauri::command]
 pub async fn saves_after_play(app: AppHandle, id: String) -> Answer { run_off_thread(app, id, Phase::AfterPlay, None).await }
@@ -385,4 +487,44 @@ pub async fn saves_choose(app: AppHandle, id: String, pick: String) -> Result<An
         return Ok(answer(&id, "done", "", "decided later"));
     }
     Ok(run_off_thread(app, id, Phase::BeforePlay, Some(pick)).await)
+}
+
+// ---- Core 3.1.0: the Saves page and the Handhelds page (history.rs, handhelds.rs) ----
+
+/// A game's file, its RomM id, its save on this PC and its kept folder, or why it doesn't sync.
+fn place_of(app: &AppHandle, id: &str, address: &str) -> Result<history::Place, (String, String)> {
+    let target = target(app, id, address)?;
+    let record = memory::get().games.get(id).cloned().unwrap_or_default();
+    let learned = record.file.as_deref().map(PathBuf::from);
+    let file = places::save_file(target.kind, &target.program, &target.rom, learned.as_deref(), None);
+    Ok(history::Place { kept: Disk::kept_folder(&target.title), title: target.title, rom_id: target.rom_id, file })
+}
+
+/// Works on a game's save file with the same rules (and the same one-at-a-time lock) as a sync.
+fn with_save_file<T>(id: &str, path: &Path, kept: &Path, work: impl FnOnce(&mut Disk) -> Result<T, String>) -> Result<T, String> {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut disk = Disk { id: id.to_owned(), path: path.to_owned(), kept: kept.to_owned() };
+    work(&mut disk)
+}
+
+#[tauri::command]
+pub async fn saves_history(app: AppHandle, id: String) -> history::History {
+    let fallback = id.clone();
+    tauri::async_runtime::spawn_blocking(move || history::history(&app, &id)).await
+        .unwrap_or_else(|_| history::History { id: fallback, ..history::History::default() })
+}
+
+/// Hold A on a save (the page asked first that the game is closed).
+#[tauri::command]
+pub async fn saves_go_back(app: AppHandle, id: String, key: String, from: String, at: i64) -> history::WentBack {
+    tauri::async_runtime::spawn_blocking(move || history::go_back(&app, &id, &key, &from, at)).await
+        .unwrap_or_else(|_| history::WentBack { state: "failed", line: "Going back stopped unexpectedly; nothing changed".into(), answer: None })
+}
+
+#[tauri::command]
+pub async fn saves_overview() -> Vec<history::GameRow> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let sending = SYNCING.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        history::overview(&sending)
+    }).await.unwrap_or_default()
 }

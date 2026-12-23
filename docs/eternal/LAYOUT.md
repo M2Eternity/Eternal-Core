@@ -965,3 +965,30 @@ Boards M31Console, M31Ready, M31Disc, M31Updates, M31Graphics and the console mo
   (`ps4_setup`) picks a game folder and tells shadPS4 with `--add-game-folder` (hidden, 10 s at most). Readiness: shadPS4
   found, and its 34 firmware modules in `sys_modules` (`ps4_modules`), which come from his own PS4. Launch: `-f true -g
   {rom}` with the eboot, so shadps4_trophies.rs keeps reading the game from the arguments. No PS4 save syncing.
+## The save screens (3.1.0 second wave, build/3.1-savescreens)
+
+Boards M31Saves, M31Travel, M31TwoSaves, M31Handhelds, M31Pair and the save moments of M31Motion (signed off 23 Dec), on the
+saves engine above. His rules hold: Core writes only saves to RomM, never deletes on the server, never puts an older save over a
+newer one without asking, backs up before the first sync, and syncs nothing until Saves follow you is on.
+
+- Rust: `saves/history.rs` (a game's saves: RomM's list for its file plus Core's kept copies; where each came from: "This TV"
+  when its hash is one this PC sent, memory.rs `sent`, else the device whose `device_syncs` entry is within 10 minutes of the
+  save's time, else "Your server", never a guess; going back: the save in use kept first, the chosen one written, then sent up
+  as the newest with `Pick::UseLocal`; the Saves list's status words). `saves/handhelds.rs` (RomM's `/api/devices` without this
+  PC, each handheld's last saves, games still to pick up, games waiting for a choice; read only). `saves/mod.rs`: the launch
+  waits `WAIT_BEFORE_PLAY` (20 s) for RomM, then answers "late" and the game starts with this TV's save; a late download can't
+  write over it (`GAVE_UP`, checked under the same lock as the write). Progress events `core-saves-progress` ("fetching",
+  "arrived") only while a save really comes down. `romm_pair.rs`: pairing that starts on the TV (RomM's device authorization,
+  `/api/auth/device/init` and `/token`; the device code never leaves Rust; scopes never include changing or deleting games); a
+  RomM without it (404) keeps the 8-digit code. Commands: `saves_history`, `saves_go_back`, `saves_overview`,
+  `handhelds_list`, `romm_pair_start`, `romm_pair_poll`, `romm_pair_cancel`.
+- Front end, `src/eternal/saves/`: `screens.ts` (the one store: page, question, launch line; notices), `SaveScreens.tsx`
+  (mounted once in CoreViews), `SavesPage.tsx` (a game's saves, hold A 1 s with the ring to go back; every game's save),
+  `HandheldsPage.tsx` (both handhelds, one opened, the PIN for streaming through Vibepollo's `pairDevice`), `PairPage.tsx`
+  (QR code of RomM's own approval page, the short code, a countdown), `SaveQuestion.tsx` (two saves on cards, the first-time
+  check, a suspended game behind), `SaveTravel.tsx` (the launch screen's "Getting your save from the Thor"), `handheldArt.tsx`
+  (his signed-off Thor and Portal icons drawn large, This TV and server in the same style; his picture pack's `thor`, `thorlid`,
+  `portal`, `portalback` replace them, control/photos/photoModel.ts SETS), `savesModel.ts` (pure words, node-tested in
+  `savesModel.test.mjs`). The options sheet (SavesSheet) keeps the first send of a game and the pairing offers.
+- Where they open: Settings › Emulation › Saves and › Handhelds (rows in saves/rows.tsx), Connect to RomM (the RomM group's row),
+  a ROM's Options › Saves (game/options.tsx).
