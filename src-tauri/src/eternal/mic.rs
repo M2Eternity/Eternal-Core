@@ -15,6 +15,14 @@
 //! badge window (`core-mic-badge`, index.html?overlay=core-mic) stays on top while muted.
 //!
 //! Every switch and every mute change is logged under `[core:mic]` (device names only).
+//!
+//! Core 2.5.0, voice item 5 ("Mute that covers every mic", his "Add all eight", 22 Dec): the mute covers EVERY active
+//! recording device, not only the defaults, and stays on when mics switch: a mic that arrives while muted (the DualSense
+//! plugged in, the DJI's receiver) is muted at the next look, before or as it becomes the default. `is_muted()` tells the
+//! ears part (voice.rs) not to open the mic; `core_mic_devices` / `core_mic_use` let the hold-Y panel offer another mic when
+//! one hears nothing; `report()` gives the tour report the mute state and the devices' names. The badge over games is the
+//! board's "Mic muted" pill (VoiceInGame): 160 × 46 at 1080p, 64 px in from the right and 56 px down. Log:
+//! `[core:mic] muted N capture devices`.
 
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -112,24 +120,57 @@ pub mod rules {
         }
     }
 
-    #[derive(Clone, Copy, Debug, PartialEq)]
+    #[derive(Clone, Debug, PartialEq)]
     pub enum MuteStep {
         Nothing,
-        /// Core's mute is on and a new device became the default: mute it too.
-        MuteNew,
+        /// Core's mute is on and these recording devices are live (a new mic, one that became the default): mute them.
+        Mute(Vec<String>),
         /// Someone else muted or unmuted the default: follow.
         Adopt(bool),
     }
 
-    /// One look at the mute. `muted`: Core's state; `last_default`: the default the previous look saw.
-    pub fn mute_step(muted: bool, last_default: Option<&str>, default: Option<&str>, default_muted: Option<bool>) -> MuteStep {
-        let Some(default) = default else { return MuteStep::Nothing };
-        match (muted, default_muted) {
-            (true, Some(false)) if !same(last_default, Some(default)) => MuteStep::MuteNew,
-            (true, Some(false)) => MuteStep::Adopt(false),
-            (false, Some(true)) => MuteStep::Adopt(true),
-            _ => MuteStep::Nothing,
+    /// One look at the mute (2.5.0: every recording device). `muted`: Core's state; `last_default`: the default the previous
+    /// look saw; `devices`: every active recording device and whether it's muted (None: Windows didn't say).
+    pub fn mute_step(muted: bool, last_default: Option<&str>, default: Option<&str>, devices: &[(String, Option<bool>)]) -> MuteStep {
+        let state_of = |id: &str| devices.iter().find(|(known, _)| known.eq_ignore_ascii_case(id)).and_then(|(_, state)| *state);
+        let default_muted = default.and_then(state_of);
+        if !muted {
+            return if default_muted == Some(true) { MuteStep::Adopt(true) } else { MuteStep::Nothing };
         }
+        // The same default, unmuted outside Core (Windows, the Control Center's Microphone menu): follow.
+        if let Some(default) = default {
+            if default_muted == Some(false) && same(last_default, Some(default)) { return MuteStep::Adopt(false); }
+        }
+        let live: Vec<String> = devices.iter().filter(|(_, state)| *state == Some(false)).map(|(id, _)| id.clone()).collect();
+        if live.is_empty() { MuteStep::Nothing } else { MuteStep::Mute(live) }
+    }
+
+    /// What unmuting clears: every device Core muted, and the defaults (the mics in use), those still there, each once.
+    pub fn unmute_list(muted_ids: &[String], defaults: &Roles, available: &[String]) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for id in muted_ids.iter().chain(defaults.iter().flatten()) {
+            if available.iter().any(|known| known.eq_ignore_ascii_case(id)) && !out.iter().any(|known| known.eq_ignore_ascii_case(id)) {
+                out.push(id.clone());
+            }
+        }
+        out
+    }
+
+    /// Adds `ids` to the devices Core muted, each once.
+    pub fn remember(muted_ids: &mut Vec<String>, ids: &[String]) {
+        for id in ids {
+            if !muted_ids.iter().any(|known| known.eq_ignore_ascii_case(id)) { muted_ids.push(id.clone()); }
+        }
+    }
+
+    /// The badge over games (board VoiceInGame, "Mic muted"): 160 × 46 at 1080p, 64 px in from the right edge, 56 px down,
+    /// scaled to the screen. `screen`: left, top, width, height. Answers x, y, width, height.
+    pub fn badge_rect(screen: (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
+        let (left, top, width, height) = screen;
+        let scale = f64::from(height.max(1)) / 1080.0;
+        let w = (160.0 * scale).round() as i32;
+        let h = (46.0 * scale).round() as i32;
+        (left + width - (64.0 * scale).round() as i32 - w, top + (56.0 * scale).round() as i32, w, h)
     }
 
     /// The USB vendor and product in a device id ("…USB#VID_054C&PID_0CE6&MI_00#…", any case).
@@ -169,12 +210,51 @@ struct State {
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 static STARTED: AtomicBool = AtomicBool::new(false);
+/// Core's mute, readable without the lock (the ears part asks before it opens the mic).
+static MUTED: AtomicBool = AtomicBool::new(false);
 static BADGE_SHOWN: AtomicBool = AtomicBool::new(false);
 static BADGE_TURN: AtomicU64 = AtomicU64::new(0);
 
 fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> T {
     let mut guard = STATE.lock().unwrap_or_else(|poison| poison.into_inner());
-    work(guard.get_or_insert_with(State::default))
+    let state = guard.get_or_insert_with(State::default);
+    let out = work(state);
+    MUTED.store(state.muted, Ordering::Relaxed);
+    out
+}
+
+/// Core 2.5.0 (the voice contract): true while Core's mute is on (every mic). The ears part calls it in `voice_start` and,
+/// if true, finishes at once with reason "muted" without opening the mic.
+pub fn is_muted() -> bool { MUTED.load(Ordering::Relaxed) }
+
+/// Core 2.5.0 (the voice contract): the friendly name of the default recording device, if there is one.
+pub fn default_capture_name() -> Option<String> {
+    let seen = platform::snapshot()?;
+    let id = seen.defaults[0].clone()?;
+    Some(seen.name_of(Some(&id)))
+}
+
+/// For the tour report: the mute, the default mic's name and every recording device's name (names only, never ids).
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MicReport {
+    pub muted: bool,
+    pub default: Option<String>,
+    pub devices: Vec<String>,
+    /// How many of them are muted right now.
+    pub muted_devices: usize,
+}
+
+pub fn report() -> MicReport {
+    let muted = is_muted();
+    let Some(seen) = platform::snapshot() else { return MicReport { muted, ..MicReport::default() } };
+    let devices = seen.devices();
+    MicReport {
+        muted,
+        default: seen.defaults[0].as_deref().map(|id| seen.name_of(Some(id))),
+        muted_devices: devices.iter().filter(|(_, _, state)| *state == Some(true)).count(),
+        devices: devices.into_iter().map(|(_, name, _)| name).collect(),
+    }
 }
 
 fn publish(app: &AppHandle, state: &mut State, status: MicStatus) {
@@ -247,23 +327,37 @@ fn look(app: &AppHandle) {
                 seen.name_of(picked.as_deref()))),
             Step::Forget => crate::log::info("[core:mic] the controller's mic was unplugged (it wasn't Core's choice, nothing to put back)"),
         }
-        // The mute follows the default device.
+        // The mute covers every recording device, and follows a mute made elsewhere on the default.
         let default = defaults[0].clone();
-        let default_muted = if default == seen.defaults[0] { seen.default_muted } else { platform::is_muted(default.as_deref()) };
-        match rules::mute_step(state.muted, state.before[0].as_deref(), default.as_deref(), default_muted) {
+        let states = seen.mutes();
+        match rules::mute_step(state.muted, state.before[0].as_deref(), default.as_deref(), &states) {
             MuteStep::Nothing => {}
-            MuteStep::MuteNew => {
-                for id in unique(&[default.clone(), defaults[2].clone()]) {
-                    if platform::set_mute(&id, true).is_ok() && !state.muted_ids.iter().any(|known| known.eq_ignore_ascii_case(&id)) {
-                        state.muted_ids.push(id.clone());
-                    }
+            MuteStep::Mute(ids) => {
+                let done: Vec<String> = ids.iter().filter(|id| platform::set_mute(id, true).is_ok()).cloned().collect();
+                rules::remember(&mut state.muted_ids, &done);
+                if !done.is_empty() {
+                    let names: Vec<String> = done.iter().map(|id| seen.name_of(Some(id))).collect();
+                    crate::log::info(&format!("[core:mic] muted {} capture devices (a mic that came in while muted: {}); the default is {}",
+                        done.len(), names.join(", "), seen.name_of(default.as_deref())));
                 }
-                crate::log::info(&format!("[core:mic] the default mic changed to {} while muted: muted it too", seen.name_of(default.as_deref())));
             }
-            MuteStep::Adopt(muted) => {
-                state.muted = muted;
-                if muted { state.muted_ids = default.iter().cloned().collect(); } else { state.muted_ids.clear(); }
-                crate::log::info(&format!("[core:mic] {} was {} outside Core; following it", seen.name_of(default.as_deref()), if muted { "muted" } else { "unmuted" }));
+            MuteStep::Adopt(true) => {
+                state.muted = true;
+                state.muted_ids = default.iter().cloned().collect();
+                // One mute for every mic: the others follow now.
+                let live: Vec<String> = states.iter().filter(|(_, muted)| *muted == Some(false)).map(|(id, _)| id.clone()).collect();
+                let done: Vec<String> = live.iter().filter(|id| platform::set_mute(id, true).is_ok()).cloned().collect();
+                rules::remember(&mut state.muted_ids, &done);
+                crate::log::info(&format!("[core:mic] {} was muted outside Core; following it: muted {} capture devices",
+                    seen.name_of(default.as_deref()), done.len() + 1));
+            }
+            MuteStep::Adopt(false) => {
+                state.muted = false;
+                let others = rules::unmute_list(&state.muted_ids, &[None, None, None], &seen.available);
+                let back = others.iter().filter(|id| platform::set_mute(id, false).is_ok()).count();
+                state.muted_ids.clear();
+                crate::log::info(&format!("[core:mic] {} was unmuted outside Core; following it: unmuted {back} other capture devices",
+                    seen.name_of(default.as_deref())));
             }
         }
         state.before = defaults.clone();
@@ -276,15 +370,7 @@ fn look(app: &AppHandle) {
     });
 }
 
-fn unique(ids: &[Option<String>]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for id in ids.iter().flatten() {
-        if !out.iter().any(|known| known.eq_ignore_ascii_case(id)) { out.push(id.clone()); }
-    }
-    out
-}
-
-/// Mutes or unmutes the default recording device; the answer is the new state.
+/// Mutes (every recording device, 2.5.0) or unmutes; the answer is the new state.
 fn toggle_now(app: &AppHandle) -> Result<MicStatus, String> {
     #[cfg(windows)]
     let _com = platform::Com::join();
@@ -292,20 +378,23 @@ fn toggle_now(app: &AppHandle) -> Result<MicStatus, String> {
     let default = seen.defaults[0].clone().ok_or("There's no microphone")?;
     with_state(|state| {
         if state.muted {
-            let mut ids = unique(&[Some(default.clone()), seen.defaults[2].clone()]);
-            for id in &state.muted_ids { if !ids.iter().any(|known| known.eq_ignore_ascii_case(id)) { ids.push(id.clone()); } }
-            for id in ids.iter().filter(|id| seen.available.iter().any(|a| a.eq_ignore_ascii_case(id))) { let _ = platform::set_mute(id, false); }
+            let ids = rules::unmute_list(&state.muted_ids, &seen.defaults, &seen.available);
+            let back = ids.iter().filter(|id| platform::set_mute(id, false).is_ok()).count();
             state.muted = false;
             state.muted_ids.clear();
-            crate::log::info(&format!("[core:mic] unmuted {}", seen.name_of(Some(&default))));
+            crate::log::info(&format!("[core:mic] unmuted {back} capture devices (the default is {})", seen.name_of(Some(&default))));
         } else {
+            // 2.5.0: every recording device, not only the defaults, so a mic that switches in stays quiet too.
             platform::set_mute(&default, true).map_err(|_| "Couldn't mute the microphone".to_owned())?;
-            state.muted_ids = vec![default.clone()];
-            if let Some(comms) = seen.defaults[2].clone().filter(|id| !id.eq_ignore_ascii_case(&default)) {
-                if platform::set_mute(&comms, true).is_ok() { state.muted_ids.push(comms); }
+            let mut done = vec![default.clone()];
+            for (id, muted) in seen.mutes() {
+                if id.eq_ignore_ascii_case(&default) || muted == Some(true) { continue; }
+                if platform::set_mute(&id, true).is_ok() { done.push(id); }
             }
+            state.muted_ids.clear();
+            rules::remember(&mut state.muted_ids, &done);
             state.muted = true;
-            crate::log::info(&format!("[core:mic] muted {}", seen.name_of(Some(&default))));
+            crate::log::info(&format!("[core:mic] muted {} capture devices (the default is {})", done.len(), seen.name_of(Some(&default))));
         }
         state.before = seen.defaults.clone();
         let status = MicStatus { muted: state.muted, device: Some(seen.name_of(Some(&default))), controller: state.status.controller };
@@ -338,6 +427,45 @@ pub fn core_mic_state() -> MicStatus { status() }
 
 #[tauri::command]
 pub fn core_mic_auto(on: bool) { set_auto(on); }
+
+/// A recording device for the hold-Y panel's "Use the DualSense" (names and ids only).
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct MicDevice {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+    pub controller: bool,
+    pub muted: bool,
+}
+
+/// Core 2.5.0: every active recording device, the default marked, the controller's mic marked.
+#[tauri::command]
+pub async fn core_mic_devices() -> Vec<MicDevice> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let Some(seen) = platform::snapshot() else { return Vec::new() };
+        let pad = seen.pad.as_ref().map(|(id, _)| id.clone());
+        seen.devices().into_iter().map(|(id, name, muted)| MicDevice {
+            is_default: rules::same(seen.defaults[0].as_deref(), Some(&id)),
+            controller: rules::same(pad.as_deref(), Some(&id)),
+            muted: muted == Some(true),
+            id, name,
+        }).collect()
+    }).await.unwrap_or_default()
+}
+
+/// Core 2.5.0: makes a recording device the default for every role, as picking it in Windows would (the panel's "Use the
+/// DualSense" when the mic in use hears nothing). The sound output is never touched.
+#[tauri::command]
+pub async fn core_mic_use(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let seen = platform::snapshot().ok_or("The microphone isn't available")?;
+        if !seen.available.iter().any(|known| known.eq_ignore_ascii_case(&id)) { return Err("That microphone is gone".to_owned()); }
+        platform::set_default(&id, &[0, 1, 2]).map_err(|error| format!("Windows didn't switch the microphone ({error})"))?;
+        crate::log::info(&format!("[core:mic] {} picked from Jarvis's panel: it's the default recording device now", seen.name_of(Some(&id))));
+        Ok(())
+    }).await.map_err(|_| "Couldn't switch the microphone".to_owned())?
+}
 
 /// The badge over games: shown while muted and another program's window is in front.
 fn badge(app: &AppHandle, show: bool) {
@@ -395,12 +523,19 @@ mod platform {
         /// The controller's mic (id, name), when one is in.
         pub pad: Option<(String, String)>,
         pub defaults: Roles,
-        pub default_muted: Option<bool>,
         pub available: Vec<String>,
         names: Vec<(String, String)>,
+        /// Every active recording device's mute (None: Windows didn't say).
+        mutes: Vec<(String, Option<bool>)>,
     }
 
     impl Snapshot {
+        pub fn mutes(&self) -> Vec<(String, Option<bool>)> { self.mutes.clone() }
+        /// (id, name, muted) for every active recording device.
+        pub fn devices(&self) -> Vec<(String, String, Option<bool>)> {
+            self.names.iter().map(|(id, name)| (id.clone(), name.clone(),
+                self.mutes.iter().find(|(known, _)| known == id).and_then(|(_, state)| *state))).collect()
+        }
         pub fn name_of(&self, id: Option<&str>) -> String {
             let Some(id) = id else { return "no microphone".into() };
             self.names.iter().find(|(known, _)| known.eq_ignore_ascii_case(id)).map(|(_, name)| name.clone())
@@ -460,6 +595,7 @@ mod platform {
         let _com = Com::join();
         let list = enumerator()?;
         let mut names = Vec::new();
+        let mut mutes = Vec::new();
         let mut pad = None;
         unsafe {
             let collection = list.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE).ok()?;
@@ -471,19 +607,13 @@ mod platform {
                     |vendor, product| crate::eternal::pads::identify(vendor, product, "").kind == "dualsense") {
                     pad = Some((id.clone(), label.clone()));
                 }
+                mutes.push((id.clone(), muted(&item)));
                 names.push((id, label));
             }
         }
         let defaults: Roles = ROLES.map(|role| unsafe { list.GetDefaultAudioEndpoint(eCapture, role) }.ok().and_then(|device| device_id(&device)));
-        let default_muted = unsafe { list.GetDefaultAudioEndpoint(eCapture, eConsole) }.ok().and_then(|device| muted(&device));
         let available = names.iter().map(|(id, _)| id.clone()).collect();
-        Some(Snapshot { pad, defaults, default_muted, available, names })
-    }
-
-    pub fn is_muted(id: Option<&str>) -> Option<bool> {
-        let _com = Com::join();
-        let list = enumerator()?;
-        muted(&device(&list, id?)?)
+        Some(Snapshot { pad, defaults, available, names, mutes })
     }
 
     /// Makes `id` the default recording device for the given roles (0 console, 1 multimedia, 2 communications).
@@ -521,8 +651,8 @@ mod platform {
         pid != 0 && pid != std::process::id()
     }
 
-    /// Shows or hides the badge: a small, see-through, click-through window that never takes focus, top centre of the
-    /// screen the front window is on (64 × 64 at 1080p, scaled to the screen).
+    /// Shows or hides the badge: a small, see-through, click-through window that never takes focus, at the top right of the
+    /// screen the front window is on (2.5.0: the board's 160 × 46 pill at 1080p, scaled to the screen; `rules::badge_rect`).
     pub fn badge(app: &AppHandle, show: bool, turn: u64) {
         use tauri::{WebviewUrl, WebviewWindowBuilder};
         use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
@@ -542,9 +672,8 @@ mod platform {
             };
             let (width, height) = (bounds.right - bounds.left, bounds.bottom - bounds.top);
             if width <= 0 || height <= 0 { return; }
-            let scale = f64::from(height) / 1080.0;
-            let size = (64.0 * scale).round() as i32;
-            let (x, y) = (bounds.left + (width - size) / 2, bounds.top + (20.0 * scale).round() as i32);
+            // 2.5.0: the board's "Mic muted" pill, top right, clear of a game's own corner text.
+            let (x, y, w, h) = rules::badge_rect((bounds.left, bounds.top, width, height));
             let window = handle.get_webview_window(BADGE).or_else(|| {
                 let mut builder = WebviewWindowBuilder::new(&handle, BADGE, WebviewUrl::App("index.html?overlay=core-mic".into()))
                     .title("Core").visible(false).focused(false).focusable(false).decorations(false)
@@ -562,7 +691,7 @@ mod platform {
             let placed = window.hwnd().is_ok_and(|hwnd| unsafe {
                 let style = GetWindowLongPtrW(hwnd.0, GWL_EXSTYLE);
                 SetWindowLongPtrW(hwnd.0, GWL_EXSTYLE, style | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT) as isize);
-                SetWindowPos(hwnd.0, HWND_TOPMOST, x, y, size, size, SWP_NOACTIVATE | SWP_SHOWWINDOW) != 0
+                SetWindowPos(hwnd.0, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW) != 0
             });
             if placed { crate::log::info("[core:mic] badge over games: shown"); }
         });
@@ -573,10 +702,13 @@ mod platform {
 mod platform {
     use super::rules::Roles;
     use tauri::AppHandle;
-    pub struct Snapshot { pub pad: Option<(String, String)>, pub defaults: Roles, pub default_muted: Option<bool>, pub available: Vec<String> }
-    impl Snapshot { pub fn name_of(&self, _: Option<&str>) -> String { String::new() } }
+    pub struct Snapshot { pub pad: Option<(String, String)>, pub defaults: Roles, pub available: Vec<String> }
+    impl Snapshot {
+        pub fn name_of(&self, _: Option<&str>) -> String { String::new() }
+        pub fn mutes(&self) -> Vec<(String, Option<bool>)> { Vec::new() }
+        pub fn devices(&self) -> Vec<(String, String, Option<bool>)> { Vec::new() }
+    }
     pub fn snapshot() -> Option<Snapshot> { None }
-    pub fn is_muted(_: Option<&str>) -> Option<bool> { None }
     pub fn set_default(_: &str, _: &[usize]) -> Result<(), String> { Err("not on this system".into()) }
     pub fn set_mute(_: &str, _: bool) -> Result<(), String> { Err("not on this system".into()) }
     pub fn other_window_in_front() -> bool { false }
@@ -650,17 +782,57 @@ mod tests {
         assert_eq!(step, Step::Restore { roles: roles("usb", "usb", "usb") });
     }
 
+    fn states(list: &[(&str, Option<bool>)]) -> Vec<(String, Option<bool>)> { list.iter().map(|(id, state)| (id.to_string(), *state)).collect() }
+
     #[test]
     fn mute_follows_the_default() {
-        // Muted, and a new default arrives unmuted: mute it too.
-        assert_eq!(mute_step(true, Some("usb"), Some("ds"), Some(false)), MuteStep::MuteNew);
-        // Muted, same device, someone unmuted it outside Core: follow.
-        assert_eq!(mute_step(true, Some("usb"), Some("usb"), Some(false)), MuteStep::Adopt(false));
         // Not muted, the default is muted (Windows, the Control Center): follow.
-        assert_eq!(mute_step(false, Some("usb"), Some("usb"), Some(true)), MuteStep::Adopt(true));
-        assert_eq!(mute_step(true, Some("usb"), Some("usb"), Some(true)), MuteStep::Nothing);
-        assert_eq!(mute_step(false, Some("usb"), Some("usb"), Some(false)), MuteStep::Nothing);
-        assert_eq!(mute_step(true, Some("usb"), None, None), MuteStep::Nothing);
+        assert_eq!(mute_step(false, Some("usb"), Some("usb"), &states(&[("usb", Some(true))])), MuteStep::Adopt(true));
+        assert_eq!(mute_step(false, Some("usb"), Some("usb"), &states(&[("usb", Some(false)), ("ds", Some(true))])), MuteStep::Nothing);
+        // Muted, same default, someone unmuted it outside Core: follow.
+        assert_eq!(mute_step(true, Some("usb"), Some("usb"), &states(&[("usb", Some(false))])), MuteStep::Adopt(false));
+        assert_eq!(mute_step(true, Some("usb"), Some("usb"), &states(&[("usb", Some(true))])), MuteStep::Nothing);
+        assert_eq!(mute_step(true, Some("usb"), None, &[]), MuteStep::Nothing);
+    }
+
+    #[test]
+    fn mute_covers_every_endpoint() {
+        // Muted, and the DualSense comes in (Windows made it the default): it's muted at once, with any other live mic.
+        let seen = states(&[("usb", Some(true)), ("ds", Some(false)), ("headset", Some(true))]);
+        assert_eq!(mute_step(true, Some("usb"), Some("ds"), &seen), MuteStep::Mute(vec!["ds".into()]));
+        // Muted, a new mic that isn't the default: muted too (not only defaults).
+        let seen = states(&[("usb", Some(true)), ("dji", Some(false)), ("ds", Some(false))]);
+        assert_eq!(mute_step(true, Some("usb"), Some("usb"), &seen), MuteStep::Mute(vec!["dji".into(), "ds".into()]));
+        // A device Windows can't read is left alone.
+        assert_eq!(mute_step(true, Some("usb"), Some("usb"), &states(&[("usb", Some(true)), ("odd", None)])), MuteStep::Nothing);
+    }
+
+    #[test]
+    fn unmute_clears_what_core_muted_and_the_defaults() {
+        let mut muted = vec!["usb".to_string()];
+        remember(&mut muted, &["DS".to_string(), "usb".to_string(), "dji".to_string()]);
+        assert_eq!(muted, vec!["usb", "DS", "dji"]);
+        // dji has gone; the defaults (ds, headset) are in use; each once, case aside.
+        let back = unmute_list(&muted, &roles("ds", "ds", "headset"), &all(&["usb", "ds", "headset"]));
+        assert_eq!(back, vec!["usb", "DS", "headset"]);
+    }
+
+    #[test]
+    fn the_badge_sits_top_right() {
+        // 1080p: 160 × 46, 64 px from the right edge, 56 px down.
+        assert_eq!(badge_rect((0, 0, 1920, 1080)), (1696, 56, 160, 46));
+        // 4K, a second screen to the right.
+        assert_eq!(badge_rect((1920, 0, 3840, 2160)), (1920 + 3840 - 128 - 320, 112, 320, 92));
+        // 720p.
+        assert_eq!(badge_rect((0, 0, 1280, 720)), (1280 - 43 - 107, 37, 107, 31));
+    }
+
+    #[test]
+    fn is_muted_mirrors_cores_mute() {
+        super::with_state(|state| state.muted = true);
+        assert!(super::is_muted());
+        super::with_state(|state| state.muted = false);
+        assert!(!super::is_muted());
     }
 
     #[test]

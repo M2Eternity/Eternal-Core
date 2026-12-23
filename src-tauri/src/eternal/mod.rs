@@ -1189,7 +1189,8 @@ pub fn init() -> TauriPlugin<Wry> {
             ytm_page::ytm_watch_stream,
             buy_on_xbox, store_owned_now, store_window_close, store_rotation_list,
             shortcuts::shortcuts_front_game,
-            voice::voice_cancel, voice::voice_model_state, voice::voice_model_download, voice::voice_model_cancel, voice::voice_check, voice::voice_duck])
+            voice::voice_cancel, voice::voice_model_state, voice::voice_model_download, voice::voice_model_cancel, voice::voice_check, voice::voice_duck,
+            mic::core_mic_devices, mic::core_mic_use])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

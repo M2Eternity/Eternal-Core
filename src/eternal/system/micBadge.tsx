@@ -15,8 +15,9 @@ export function MicOffIcon({ className }: { className?: string }) {
   </svg>;
 }
 
-/** The badge itself: a red disc with the icon, filling its small window. */
+/** The badge itself: since 2.5.0 the board's "Mic muted" sign (VoiceInGame): a red pill with the icon and the words, filling its
+ *  small window (160 × 46 at 1080p; Rust places it). Sized from the window, so it reads the same on any screen. */
 export function MicBadge() {
   useEffect(() => { document.documentElement.classList.add("core-mic-badge-window"); }, []);
-  return <div className="core-mic-badge" role="img" aria-label={t("Mic muted")}><MicOffIcon /></div>;
+  return <div className="core-mic-badge" role="img" aria-label={t("Mic muted")}><MicOffIcon /><span>{t("Mic muted")}</span></div>;
 }

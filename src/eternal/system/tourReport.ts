@@ -3,6 +3,7 @@
 // (src-tauri/src/eternal/tour_report.rs) adds Windows' own reads, the Downloads check and, without a last Music run, a
 // light one that plays nothing, then zips aster.log, its older copies, control-center-input.log and the self-checks,
 // every line scrubbed, into Documents\Core tour reports\. Core sends it nowhere.
+// 2.5.0 (voice item 8): the ears part's voice check goes in too (numbers and reasons only; Rust keeps only those fields).
 import { create } from "zustand";
 import { t } from "../../i18n";
 import { toast } from "../../store";
@@ -23,8 +24,10 @@ export async function saveTourReport(): Promise<TourReport | null> {
     const rows = await checkHealth().catch(() => []);
     const health = rows.map(({ id, group, state, title, detail }) => ({ id, group, state, title, detail }));
     const music = useMusicCheck.getState();
+    // A build without the ears part has no voice check: Rust then writes "voice check unavailable".
+    const voice = await core<unknown>("voice_check").catch(() => null);
     const report = await core<TourReport>("core_tour_report", {
-      health, music: music.at && music.steps.length ? { at: new Date(music.at).toISOString(), steps: music.steps } : null,
+      health, music: music.at && music.steps.length ? { at: new Date(music.at).toISOString(), steps: music.steps } : null, voice,
     });
     useTourReport.setState({ saved: report.path });
     toast(t("Saved to {path}", { path: report.path }), "good");

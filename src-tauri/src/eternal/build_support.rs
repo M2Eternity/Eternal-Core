@@ -89,6 +89,7 @@ tauri_build::try_build(
                 "buy_on_xbox", "store_owned_now", "store_window_close", "store_rotation_list",
                 "shortcuts_front_game",
                 "voice_cancel", "voice_model_state", "voice_model_download", "voice_model_cancel", "voice_check", "voice_duck",
+                "core_mic_devices", "core_mic_use",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
