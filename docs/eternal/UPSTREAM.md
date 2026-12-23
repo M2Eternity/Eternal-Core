@@ -1013,3 +1013,16 @@ Added in 2.5.0 (Control Center, FPS overlay, picture in picture and Stremio, bui
   focusRequest.ts) as the Control Center opens and lands on that widget through `restoreWidget` (PiP from Stremio asks
   for the Player card).
 - `src/views/StreamingTab.tsx`: the sources' `AsterSearching` has no caption in Core's look (`core ? undefined : ...`).
+Added in 2.5.0 (the game pages, build/2.5-pages), each marked `Core 2.5.0`:
+
+- `src/views/Home.tsx`: the Suspended tag is `<HomeSuspendedTag plain />` (rose text like Running); Down at the shelf is
+  `coreHomeDown() || "edge"` (Continue watching, then Holiday picks; src/eternal/home/continueWatching.tsx), replacing the
+  2.4.0 `corePicksDown() || coreContinueDown()` pair. One import changed.
+- `src/heroHandoff.ts`: both directions line the store line up on the first tag Home and the page both show
+  (`handoffPair`, src/eternal/home/handoffRules.ts); a store name Home hides fades at the start going back, and comes in
+  after the glide going to the page. One import.
+- `src/views/Details.tsx`: `useLeftOffPicture(...)` beside the media list; Quick Resume's picture is the trailers row's
+  first item (`coreLeftOff`, `coreLead` offsets the trailers' indexes for their titles and screenshots), drawn with
+  `is-core-leftoff` and `<LeftOffTileText>` (src/eternal/game/leftOff.tsx). The import line for leftOff.tsx changed.
+- `src-tauri/src/eternal/capture.rs` and `resume.rs` are Core's own: `resume_picture` (a window capture just before Quick
+  Resume freezes a game) and `platform::freeze`'s `picture` callback.

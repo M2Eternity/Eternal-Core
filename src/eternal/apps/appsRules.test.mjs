@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsIn, isStoreApp, sectionOf, shownSections, togglePin } from "./appsRules.ts";
+import { appsIn, firstRowShown, gridStep, isStoreApp, sectionOf, shownSections, togglePin } from "./appsRules.ts";
 
 test("apps land in their section", () => {
   assert.equal(sectionOf({ name: "Netflix" }), "media");
@@ -44,4 +44,19 @@ test("only sections with apps show, Recent always", () => {
 test("pins toggle without doubles", () => {
   assert.deepEqual(togglePin(["a"], "b"), ["a", "b"]);
   assert.deepEqual(togglePin(["a", "b"], "a"), ["b"]);
+});
+
+test("the grid moves by rows of six and keeps two rows in view (2.5.0)", () => {
+  assert.equal(gridStep(0, 9, 6, "right"), 1);
+  assert.equal(gridStep(5, 9, 6, "right"), "edge");
+  assert.equal(gridStep(4, 9, 6, "down"), 8);
+  assert.equal(gridStep(8, 9, 6, "up"), 2);
+  assert.equal(gridStep(2, 9, 6, "up"), "edge");
+  assert.equal(gridStep(7, 9, 6, "down"), "edge");
+  assert.equal(gridStep(0, 0, 6, "down"), "edge");
+  assert.equal(firstRowShown(0, 9), 0);
+  assert.equal(firstRowShown(8, 9), 0);
+  assert.equal(firstRowShown(13, 20), 1);
+  assert.equal(firstRowShown(19, 20), 2);
+  assert.equal(firstRowShown(2, 20), 0);
 });

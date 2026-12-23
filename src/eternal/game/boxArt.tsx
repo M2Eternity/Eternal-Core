@@ -18,9 +18,16 @@
 // Core 2.4.0 (2.3.0 tour): every tile takes the shape of the art it shows (coreTileAspect): portrait only where clean art
 // is shown, the console's own box shape for a scan, so a square DS box no longer floats in blurred bars in a tall tile.
 // Clean art is looked up by the plain English title, then RomM's file name (plainTitle.ts).
+// Core 2.5.0 (2.4.0 tour, his yes to Question 2): his own free SteamGridDB key can be typed into Core (Settings ›
+// Customization › Box art, kept in Windows' Credential Manager as "steamgriddb-key"; Artwork's own key still counts). With
+// a key, scans found before it are asked again and clean art replaces them wherever SteamGridDB has it; without one
+// nothing changes. Nothing is cropped or painted over. The log says "[core:boxart] clean art for N of M (SteamGridDB key:
+// yes|no)" (cleanArtRules.ts), never the key.
 import { useEffect, type ReactNode } from "react";
 import { create } from "zustand";
-import { isTauri, toSrc } from "../../api";
+import { api, isTauri, toSrc } from "../../api";
+import { useCoreSecrets } from "../coreApi";
+import { cleanCount, cleanLine, isBoxScan, needsAsk, type CleanEntry } from "./cleanArtRules";
 import { useStore } from "../../store";
 import type { Game } from "../../types";
 import { artKey } from "../romm/rommArt";
@@ -31,8 +38,25 @@ import { shapeOf } from "./tileShape";
 import "./boxArt.css";
 
 const KEY = "core.boxart.clean.v2"; // 2.1.0: v2 asks again for every miss (libretro boxes need no key)
-const MISS_MS = 24 * 3600 * 1000;
-type Saved = Record<string, { url: string; at: number }>;
+type Saved = Record<string, CleanEntry>;
+
+/** 2.5.0: a SteamGridDB key is set, Core's own (Credential Manager) or Artwork's. */
+export function hasSteamGridKey(): boolean {
+  return useCoreSecrets.getState().set.includes("steamgriddb-key") || !!useStore.getState().settings?.steamgriddbKey?.trim();
+}
+
+// 2.5.0: one summary line a while after the lookups settle, again only when the count changes.
+const seen = new Set<string>();
+let summaryTimer = 0;
+let lastLine = "";
+function summarize() {
+  window.clearTimeout(summaryTimer);
+  summaryTimer = window.setTimeout(() => {
+    if (working) return summarize();
+    const line = cleanLine(cleanCount(seen, saved), hasSteamGridKey());
+    if (line !== lastLine) { lastLine = line; api.log("info", line); }
+  }, 8000);
+}
 
 function load(): Saved {
   try { return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Saved; } catch { return {}; }
@@ -50,10 +74,15 @@ function persist() {
 const queue: { key: string; titles: string[]; console: string }[] = [];
 const asked = new Set<string>();
 let working = false;
+// 2.5.0: a key just added: tiles asked about this session may be asked again (their scans can become clean art).
+useCoreSecrets.subscribe((state, before) => {
+  if (state.set.includes("steamgriddb-key") !== before.set.includes("steamgriddb-key")) { asked.clear(); lastLine = ""; }
+});
 
 function request(key: string, titles: string[], console: string) {
-  const entry = saved[key];
-  if (entry && (entry.url || Date.now() - entry.at < MISS_MS)) return;
+  seen.add(key);
+  summarize();
+  if (!needsAsk(saved[key], hasSteamGridKey(), Date.now())) return;
   if (asked.has(key)) return;
   asked.add(key);
   queue.push({ key, titles, console });
@@ -75,7 +104,7 @@ async function work() {
         if (found && !isBox(found)) { url = found; break; }
         url ??= found; // a whole box from an earlier try stays, unless clean art turns up
       }
-      saved[key] = { url: url ?? "", at: Date.now() };
+      saved[key] = { url: url ?? "", at: Date.now(), keyed: hasSteamGridKey() };
       if (url) useClean.setState((state) => ({ found: { ...state.found, [key]: url } }));
       else misses.push(title);
     } catch (error) {
@@ -96,7 +125,7 @@ async function work() {
  * 2.1.0: only with a SteamGridDB key; without one the tiles are whole boxes, in each console's own box shape. */
 export function coreBoxPortrait(): boolean {
   const settings = useStore.getState().settings;
-  return !settings?.aster?.eternal?.asterMode && gamePref("boxArtStyle") === "clean" && !!settings?.steamgriddbKey?.trim();
+  return !settings?.aster?.eternal?.asterMode && gamePref("boxArtStyle") === "clean" && hasSteamGridKey();
 }
 
 // 2.4.0: the shape each tile's picture really has, noted when it loads (Cover.tsx) and kept, so a tile whose art doesn't
@@ -132,7 +161,7 @@ export function useCleanArtVersion(): string {
 }
 
 /** A libretro front box (a whole scan) rather than clean art. */
-const isBox = (url: string) => url.startsWith("https://thumbnails.libretro.com/");
+const isBox = isBoxScan;
 
 // Core 2.0.0 (1.4.0 tour): the real console banner, cropped once per console and box art region from an official front
 // box scan (src-tauri/src/eternal/boxart.rs, cached as a PNG) and laid over the clean art. 2.1.0: only strips whose edge
@@ -170,7 +199,8 @@ export function useCoreBoxArt(game: Game, enabled: boolean): CoreBoxArt {
   const key = `${platform}|${artKey(game.name)}`;
   const found = useClean((state) => on ? state.found[key] : undefined);
   const real = useBanners((state) => on ? state.ready[platform] : undefined);
-  useEffect(() => { if (on && isTauri) { request(key, artTitles(game.name, alternateTitle(game.id)), platform); askBanners(); } }, [on, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const keyed = useCoreSecrets((state) => state.set.includes("steamgriddb-key")); // 2.5.0: a new key asks again
+  useEffect(() => { if (on && isTauri) { request(key, artTitles(game.name, alternateTitle(game.id)), platform); askBanners(); } }, [on, key, keyed]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!on) return OFF;
   const cleanArt = !!found && !isBox(found);
   return {

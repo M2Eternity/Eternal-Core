@@ -3,7 +3,8 @@ import { CoreAchievementsStat, TimeToBeatStat, coreGameActions, timeToBeat, useH
 import { useCompletedOn } from "../eternal/game/complete";
 import { coreIconRow, useFiveTiles } from "../eternal/game/GameTiles"; // Core 2.1.0: 1.4.0's icon row with Forge and Controller
 import { coreSuspendedActions, SuspendedPageTag, useCoreSuspendedPage } from "../eternal/game/suspendedPage"; import { closeHints, closeWithQuickResume, useHoldToCloseFully } from "../eternal/resume/closeFully"; // Core 2.3.0
-import { LeftOffRow, openCardOptions, openShotOptions, useLeftOffCards } from "../eternal/game/leftOff"; // Core 2.4.0: where you left off, DLC and Forge as a row
+import { LeftOffRow, LeftOffTileText, leftOffWords, openCardOptions, openShotOptions, useLeftOffCards } from "../eternal/game/leftOff"; // Core 2.4.0: the row under the buttons; 2.5.0: where you left off leads the trailers
+import { useLeftOffPicture } from "../eternal/resume/lastShot"; // Core 2.5.0: Quick Resume's picture
 import { gamePageOwnsInput } from "../eternal/shell/overPage"; import { useCoreOverPage } from "../eternal/shell/overPageHook"; // Core 2.2.0
 import { coreStoreActions, StorePriceCard, useStorePage } from "../eternal/storefront/details";
 import { isEmulatedGame } from "./libraryView";
@@ -649,7 +650,11 @@ export function Details() {
   useScrollFocus(actionList, [detailsId, focusedAction, actions.length, actionLayout].join(":"), { axis: "x", enabled: focusedAction !== null });
   const videos = showTrailers ? gameTrailers(info, trailerPreference) : [];
   const screenshots = info?.screenshots ?? [];
-  const media: Media[] = [...videos.map((v) => ({ kind: "video" as const, ...v })), ...screenshots.map((url) => ({ kind: "image" as const, url }))];
+  // Core 2.5.0: Quick Resume's picture of where he left off is the first tile, in front of the primary trailer.
+  const coreLeftOff = useLeftOffPicture(coreFive && game && !isCatalog(game) && !isStoreItem(game) && game.kind !== "app" ? game.id : null, 960);
+  const coreLead = coreLeftOff ? 1 : 0;
+  const media: Media[] = [...(coreLeftOff ? [{ kind: "image" as const, url: coreLeftOff.src }] : []), // Core 2.5.0
+    ...videos.map((v) => ({ kind: "video" as const, ...v })), ...screenshots.map((url) => ({ kind: "image" as const, url }))];
   const shotIndex = shotId === null ? -1 : media.findIndex((item) => mediaKey(item) === shotId);
   const previousShot = lastShot.current;
   const si = shotIndex >= 0 ? shotIndex
@@ -1092,13 +1097,14 @@ export function Details() {
               <button type="button"
                 key={mediaKey(item)}
                 data-media-kind={item.kind}
-                aria-label={item.kind === "video" ? item.title?.trim() || `${t("Trailers")} ${n + 1}` : `${t("Screenshots")} ${n - videos.length + 1}`}
+                aria-label={coreLeftOff && n === 0 ? Object.values(leftOffWords(coreLeftOff)).join(" · ") /* Core 2.5.0 */
+                  : item.kind === "video" ? item.title?.trim() || `${t("Trailers")} ${n - coreLead + 1}` : `${t("Screenshots")} ${n - coreLead - videos.length + 1}`}
                 onFocus={(event) => {
                   lastShotFocus.current = { node: event.currentTarget, scope: mediaScope };
                   setZone("shots");
                   setShotId(mediaKey(item));
                 }}
-                className={`shot ${zone === "shots" && n === si ? "is-focused" : ""}`}
+                className={`shot ${zone === "shots" && n === si ? "is-focused" : ""}${coreLeftOff && n === 0 ? " is-core-leftoff" : ""}`}
                 onClick={() => {
                   setZone("shots");
                   setShotId(mediaKey(item));
@@ -1107,8 +1113,8 @@ export function Details() {
               >
                 <ShotPicture key={`${game.id}|${associationRevision}|${item.url}|${item.kind === "video" ? item.thumb ?? "" : ""}`} item={item}
                   gameId={game.id} present={present} focused={zone === "shots" && n === si && !fullscreenOverlay}
-                  screenshot={item.kind === "video" ? screenshots[n] : undefined}
-                  title={item.kind === "video" ? item.title?.trim() || `${t("Trailers")} ${n + 1}` : ""}
+                  screenshot={item.kind === "video" ? screenshots[n - coreLead] : undefined}
+                  title={item.kind === "video" ? item.title?.trim() || `${t("Trailers")} ${n - coreLead + 1}` : ""}
                   fallbackTitle={item.kind === "video" && trailerIdentity(item.url) !== activeTrailerId} />
                 {item.kind === "video" && (
                   <span className="shot-play">
@@ -1117,6 +1123,7 @@ export function Details() {
                 )}
                 {item.kind === "video" && trailerIdentity(item.url) === activeTrailerId &&
                   <span className="shot-primary-trailer">{t("Primary trailer")}</span>}
+                {coreLeftOff && n === 0 && <LeftOffTileText picture={coreLeftOff} />}{/* Core 2.5.0 */}
               </button>
             ))}
           </div>

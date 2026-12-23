@@ -37,3 +37,17 @@ export function heldText(bytes: number): string {
 export function newestFirst<T extends { suspendedAt: number }>(games: readonly T[]): T[] {
   return [...games].sort((a, b) => b.suspendedAt - a.suspendedAt);
 }
+
+/** Core 2.5.0 (2.4.0 tour, "it should screenshot where you suspended in quick resume"): which picture shows "where you
+ *  left off". Quick Resume's own picture (taken just before suspending, resume.rs) while the game is suspended and the
+ *  picture is from this suspend; otherwise the newer of that picture ("Where you stopped", kept after a close) and his
+ *  newest screenshot of the game. Null when there is neither. */
+export type LeftOffKind = "suspended" | "stopped" | "screenshot";
+export const PICTURE_SLACK_MS = 60_000;
+export function leftOffChoice(picture: { at: number } | null, shot: { at: number } | null, suspendedAt: number | null):
+  { from: "picture" | "shot"; kind: LeftOffKind } | null {
+  if (picture && suspendedAt != null && picture.at >= suspendedAt - PICTURE_SLACK_MS) return { from: "picture", kind: "suspended" };
+  if (picture && (!shot || picture.at >= shot.at)) return { from: "picture", kind: "stopped" };
+  if (shot) return { from: "shot", kind: "screenshot" };
+  return null;
+}

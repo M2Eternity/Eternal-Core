@@ -417,6 +417,25 @@ fn stop_clip(app: &AppHandle) {
     SAVING.store(false, Ordering::Release);
 }
 
+// ---- Quick Resume's picture (2.5.0) ---------------------------------------------------------------------------
+
+/// Core 2.5.0 (2.4.0 tour, "it should screenshot where you suspended in quick resume"): a picture of a game's own window
+/// just before Quick Resume freezes it, for the game page's "Where you left off", the Resume screen and the Quick Resume
+/// page. Taken like a screenshot (16-bit and tone mapped on an HDR screen) but of the game's window only, so Core's own
+/// panels over it never show; kept where resume.rs puts it, never in the captures folder or Media's list. A game in
+/// exclusive full screen gives no window picture: then the screen's picture, only while the game is the window in front.
+/// Says how it was taken.
+pub(crate) fn resume_picture(window: isize, pids: &[u32], path: &Path) -> Result<&'static str, String> {
+    match win::window_shot(window, path) {
+        Ok(how) => Ok(how),
+        Err(window_error) => {
+            let front = super::procs::foreground_pid().is_some_and(|pid| pids.contains(&pid));
+            if !front { return Err(format!("{window_error}; the game wasn't in front for a picture of the screen")); }
+            win::shot(win::screen_of(window), path).map(|()| "the screen, the game in front")
+        }
+    }
+}
+
 // Core 2.4.0: HDR screenshots tone mapped to SDR (his 2.3.0 tour, "blown out, too bright"); kept beside this file so the
 // shared module list in mod.rs doesn't change.
 #[path = "capture_hdr.rs"]
@@ -547,6 +566,42 @@ mod win {
             Err(Wgc::NoPicture(message)) => dxgi::shot(handle, path, hdr).map_err(|_| message),
             Err(Wgc::Failed(message)) => Err(message),
         }
+    }
+
+    /// 2.5.0: the screen a window is on (for the HDR check and the fallback picture).
+    pub(super) fn screen_of(window: isize) -> isize {
+        use windows_sys::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
+        unsafe { MonitorFromWindow(window as windows_sys::Win32::Foundation::HWND, MONITOR_DEFAULTTONEAREST) as isize }
+    }
+
+    /// 2.5.0: one picture of a window through Windows Graphics Capture (Quick Resume's picture). 2.5 s for the first
+    /// frame: suspending shouldn't wait on a window that never draws.
+    pub(super) fn window_shot(window: isize, path: &Path) -> Result<&'static str, String> {
+        if window == 0 { return Err("its window wasn't found".into()); }
+        let white = hdr::screen_light(screen_of(window)).filter(|light| light.hdr).map(|light| light.white_nits);
+        let color = if white.is_some() { ColorFormat::Rgba16F } else { ColorFormat::Bgra8 };
+        for plain in [false, true] {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            let item = windows_capture::window::Window::from_raw_hwnd(window as *mut std::ffi::c_void);
+            let settings = Settings::new(item,
+                if plain { CursorCaptureSettings::Default } else { CursorCaptureSettings::WithoutCursor },
+                if plain { DrawBorderSettings::Default } else { DrawBorderSettings::WithoutBorder },
+                SecondaryWindowSettings::Default, MinimumUpdateIntervalSettings::Default, DirtyRegionSettings::Default,
+                color, (path.to_owned(), white, sender));
+            let control = match Shot::start_free_threaded(settings) {
+                Ok(control) => control,
+                Err(error) => { if plain { return Err(format!("Windows wouldn't capture its window ({error:?})")); } continue; }
+            };
+            let result = receiver.recv_timeout(Duration::from_millis(2500));
+            let _ = control.stop();
+            return match result {
+                Ok(Ok(())) if path.is_file() => Ok(if white.is_some() { "its window, HDR tone mapped" } else { "its window" }),
+                Ok(Ok(())) => Err("the picture didn't save".into()),
+                Ok(Err(error)) => Err(format!("the picture didn't save ({error})")),
+                Err(_) => Err("its window gave no picture in time (exclusive full screen, or protected)".into()),
+            };
+        }
+        Err("Windows wouldn't capture its window".into())
     }
 
     // -- a clip, with the game's own sound
@@ -939,6 +994,8 @@ mod win {
 mod win {
     use std::path::Path;
     pub(super) fn shot(_: isize, _: &Path) -> Result<(), String> { Err("Capture needs Windows".into()) }
+    pub(super) fn screen_of(_: isize) -> isize { 0 }
+    pub(super) fn window_shot(_: isize, _: &Path) -> Result<&'static str, String> { Err("Capture needs Windows".into()) }
     pub(super) struct Session;
     pub(in super::super) struct Finished { pub frames: u64, pub how: &'static str, pub problem: Option<String> }
     impl Session {

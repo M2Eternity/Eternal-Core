@@ -1,33 +1,29 @@
-// Core 2.4.0 (2.3.0 tour, "Pages you left blank": Game view): a row on the game's page, under its buttons, with where you
-// left off (his last screenshot of the game, the latest achievement, the walkthrough part he reached) and DLC and Forge as
-// cards of their own, so they're no longer only in Options. Down from the buttons comes here (views/Details.tsx zone
-// "core"); A opens the card, X is the card's Options. Only what's known shows: a game never captured, with no unlocks,
-// no walkthrough watched, no DLC and nothing to mod has no row at all. Nothing is fetched to draw it but the walkthrough's
-// chapter names, and only for a walkthrough he already watched (guides.ts keeps them).
+// Core 2.4.0 (2.3.0 tour, "Pages you left blank": Game view): a row on the game's page, under its buttons. Down from the
+// buttons comes here (views/Details.tsx zone "core"); A opens the card, X is the card's Options. Only what's known shows.
+// 2.5.0 (2.4.0 tour, his correction of 22 Dec, board T24GameView): the DLC and Forge boxes are gone (DLC stays in X
+// Options, Forge on its tile and in Options), and "Where you left off" is no longer a card here: Quick Resume's picture
+// (resume/lastShot.ts `useLeftOffPicture`) leads the trailers row, in front of the primary trailer, in the same tile
+// shape (`LeftOffTileText`). Latest achievement and Walkthrough stay, as two slim cards. Nothing is fetched to draw it but
+// the walkthrough's chapter names, and only for a walkthrough he already watched (guides.ts keeps them).
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
 import { create } from "zustand";
 import { t } from "../../i18n";
 import { useStore } from "../../store";
 import type { Game } from "../../types";
-import { Img } from "../../components/Img";
 import { useAchievementLists, whenText } from "../achievements/data";
 import { openAchievementsPage } from "../achievements/open";
 import { chaptersOf, guideProgress, saveGuideProgress, type GuideChapter } from "../guides/guides";
-import { openMediaPage } from "../media/open";
-import { forgeable, useForgeTiles, refreshTile } from "../forge/api";
-import { openForge, FORGE_ICON } from "../forge/tile";
-import { useLastScreenshot } from "../resume/lastShot";
-import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
-import { openCoreGamePage } from "./pages";
+import type { LeftOff } from "../resume/lastShot";
 import { agoText } from "../resume/api";
+import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
 import "./leftOff.css";
 
 export type RowCard = { id: string; label: string; title: string; sub?: string; art?: string[]; icon?: ReactNode; run: () => void; options: SheetRow[] };
 
 const svg = (d: ReactNode) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const TROPHY = svg(<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3" />);
-const PLAY = svg(<><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m10 9 5 3-5 3Z" /></>);
-const DLC = svg(<path d="M9 4h4a1 1 0 0 1 1 1v1.5a1.5 1.5 0 0 0 3 0V5a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v4h-1.5a1.5 1.5 0 0 0 0 3H20v4a1 1 0 0 1-1 1h-4v-1.5a1.5 1.5 0 0 0-3 0V17H8a1 1 0 0 1-1-1v-3.5H5.5a1.5 1.5 0 0 1 0-3H7V5a1 1 0 0 1 1-1z" />);
+const BOOK = svg(<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 22H20v-4" />);
+const MOON = svg(<path d="M17 3.5A8.5 8.5 0 1 0 20.5 15 7 7 0 0 1 17 3.5z" />);
 
 /** The X sheet for a card, shown by the row itself. */
 const useCardSheet = create<{ card: RowCard | null }>(() => ({ card: null }));
@@ -56,27 +52,19 @@ function useWalkthroughPart(game: Game | null): { video: string; index: number; 
   return { video: progress.video, index, chapter: chapters[index] ?? null };
 }
 
-/** The cards for this game's row, in their order: screenshot, achievement, walkthrough, DLC, Forge. */
+/** The cards for this game's row, in their order: the latest achievement, the walkthrough part. */
 export function useLeftOffCards(game: Game | null, enabled: boolean, gameMenu: () => void): RowCard[] {
   const on = enabled && !!game && game.kind !== "app";
-  const shot = useLastScreenshot(on ? game?.id : null, 640);
   const unlock = useLatestUnlock(on ? game : null);
   const part = useWalkthroughPart(on ? game : null);
-  const tile = useForgeTiles((state) => on && game ? state.byId[game.id] : undefined);
-  useEffect(() => { if (on && game && forgeable(game)) void refreshTile(game); }, [on, game?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return useMemo(() => {
     if (!on || !game) return [];
     const more: SheetRow = { id: "game", label: t("Game options"), icon: SHEET_ICONS.sliders, chevron: true, run: gameMenu };
     const cards: RowCard[] = [];
-    if (shot) {
-      const open = () => openMediaPage(shot.path);
-      cards.push({ id: "shot", label: t("Where you left off"), title: t("Your last screenshot"), sub: agoText(shot.at), art: [shot.src], run: open,
-        options: [{ id: "open", label: t("Open in Media"), icon: SHEET_ICONS.image, chevron: true, run: open }, more] });
-    }
     if (unlock) {
       const open = () => openAchievementsPage(game.id);
       cards.push({ id: "achievement", label: t("Latest achievement"), title: unlock.name, sub: whenText(unlock.unlockedAt ?? null) || undefined,
-        art: unlock.icon ? [unlock.icon] : undefined, icon: TROPHY, run: open,
+        icon: TROPHY, run: open,
         options: [{ id: "open", label: t("All achievements"), icon: SHEET_ICONS.star, chevron: true, run: open }, more] });
     }
     if (part) {
@@ -85,26 +73,31 @@ export function useLeftOffCards(game: Game | null, enabled: boolean, gameMenu: (
         useStore.setState({ youtubeSiteOpen: true, youtubeSiteBackground: false, youtubeSiteVideo: part.video, overlay: null });
       };
       cards.push({ id: "walkthrough", label: t("Walkthrough"), title: part.chapter ? part.chapter.title : t("Part {n}", { n: part.index + 1 }),
-        sub: part.chapter ? t("Part {n}", { n: part.index + 1 }) : undefined, icon: PLAY, run: watch,
+        sub: part.chapter ? t("Part {n}", { n: part.index + 1 }) : undefined, icon: BOOK, run: watch,
         options: [{ id: "watch", label: t("Watch from here"), icon: SHEET_ICONS.play, run: watch }, more] });
     }
-    const steam = game.source === "steam" && (game.steamAppId ?? Number(game.sourceId)) > 0;
-    if (steam) {
-      const open = () => openCoreGamePage("dlc", game);
-      cards.push({ id: "dlc", label: t("DLC"), title: t("Add-ons"), sub: t("What you own, and the rest"), icon: DLC, run: open,
-        options: [{ id: "open", label: t("Open DLC"), icon: SHEET_ICONS.list, chevron: true, run: open }, more] });
-    }
-    if (forgeable(game)) {
-      const summary = tile?.summary;
-      const open = () => openForge(game);
-      const sub = summary ? [t("{on} of {n} mods on", { on: summary.modsOn, n: summary.total }), summary.updates > 0 ? t("{n} updates", { n: summary.updates }) : ""].filter(Boolean).join(" · ")
-        : t("No mods yet");
-      cards.push({ id: "forge", label: t("Forge"), title: summary?.profile || (tile?.antiCheat ? t("Vanilla") : t("Mods")), sub, icon: svg(FORGE_ICON), run: open,
-        options: [{ id: "open", label: t("Open Forge"), icon: SHEET_ICONS.sliders, chevron: true, run: open },
-          { id: "browse", label: t("Find mods"), icon: SHEET_ICONS.download, chevron: true, run: () => openForge(game, "browse") }, more] });
-    }
     return cards;
-  }, [on, game, shot, unlock, part, tile, gameMenu]);
+  }, [on, game, unlock, part, gameMenu]);
+}
+
+/** The words on the trailers row's first tile: "Where you left off · Suspended 4:28 PM", "Where you stopped · 2 h ago",
+ *  or, with no picture of Quick Resume's, "Where you left off · Your last screenshot, yesterday". */
+export function leftOffWords(picture: Pick<LeftOff, "kind" | "at">): { label: string; title: string } {
+  if (picture.kind === "suspended") {
+    const time = new Date(picture.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    return { label: t("Where you left off"), title: t("Suspended {time}", { time }) };
+  }
+  if (picture.kind === "stopped") return { label: t("Where you stopped"), title: agoText(picture.at) };
+  return { label: t("Where you left off"), title: t("Your last screenshot, {when}", { when: agoText(picture.at) }) };
+}
+
+/** Drawn over the trailers row's first tile (views/Details.tsx), as the board's "Where you left off · Suspended 4:28 PM". */
+export function LeftOffTileText({ picture }: { picture: LeftOff }) {
+  const words = leftOffWords(picture);
+  return <span className="core-leftoff-tile" aria-hidden="true">
+    <span className="core-leftoff-tile-label">{picture.kind === "suspended" && MOON}{words.label}</span>
+    <span className="core-leftoff-tile-title">{words.title}</span>
+  </span>;
 }
 
 export function LeftOffRow({ cards, focused, rowRef, onPick }: { cards: RowCard[]; focused: number | null; rowRef: RefObject<HTMLDivElement | null>;
@@ -113,17 +106,15 @@ export function LeftOffRow({ cards, focused, rowRef, onPick }: { cards: RowCard[
   const options = <OptionsSheet open={!!sheet} context={sheet ? `${sheet.label} · ${sheet.title}` : ""} sections={[{ rows: sheet?.options ?? [] }]}
     onClose={() => useCardSheet.setState({ card: null })} />;
   if (!cards.length) return options;
-  const leftOff = cards.filter((card) => card.id === "shot" || card.id === "achievement" || card.id === "walkthrough").length;
   return <>
-    <div ref={rowRef} className="core-leftoff" role="list" aria-label={t("Where you left off")}>
+    <div ref={rowRef} className="core-leftoff" role="list" aria-label={t("Where you are in it")}>
       {cards.map((card, index) => <button key={card.id} type="button" role="listitem"
-        className={`core-leftoff-card is-${card.id}${index === focused ? " is-focused" : ""}${index === leftOff && index > 0 ? " is-gap" : ""}`}
+        className={`core-leftoff-card is-${card.id}${index === focused ? " is-focused" : ""}`}
         onClick={() => { onPick(index); card.run(); }}>
-        <span className={`core-leftoff-art${card.art ? "" : " is-icon"}`}>{card.art ? <Img srcs={card.art} /> : card.icon}</span>
+        <span className="core-leftoff-icon">{card.icon}</span>
         <span className="core-leftoff-text">
           <span className="core-leftoff-label">{card.label}</span>
-          <span className="core-leftoff-title">{card.title}</span>
-          {card.sub && <span className="core-leftoff-sub">{card.sub}</span>}
+          <span className="core-leftoff-title">{card.title}{card.sub && <span className="core-leftoff-sub"> · {card.sub}</span>}</span>
         </span>
       </button>)}
     </div>

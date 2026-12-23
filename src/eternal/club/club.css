@@ -251,3 +251,21 @@
 .core-club-pickrow-art.has-shape { align-self: center; }
 .core-club-crown-cover { width: fit-content; max-width: 100%; }
 .core-club-crown-cover > .core-club-art.has-shape { width: fit-content; }
+
+/* 2.5.0 (2.4.0 tour: 2.4.0 freed only the width, so wide boxes shrank and tall ones were squeezed): each spot takes its
+   picture's own shape (--core-art-r, set by Art once it loads) inside the spot's largest box, --core-art-mw wide by
+   --core-art-mh tall, and the rows grow to fit. The art sits on the spot's left edge. */
+.core-club-art { --core-art-mw: 100%; --core-art-mh: 18.75rem; }
+.core-club-lead-art { --core-art-mh: 28rem; }
+.core-club-pickrow-art { --core-art-mw: 12rem; --core-art-mh: 8.5rem; }
+.core-club-tile-art { --core-art-mh: 18.75rem; }
+.core-club-vote-art { --core-art-mw: 4.5rem; --core-art-mh: 3.5rem; }
+.core-club-pick-art { --core-art-mw: 29.375rem; --core-art-mh: 40rem; }
+.core-club-crown-cover > .core-club-art { --core-art-mh: min(26.25rem, 40vh); }
+.core-club-art.has-shape { display: block; flex: none; justify-self: start; align-self: flex-start; background: none;
+  width: min(var(--core-art-mw), calc(var(--core-art-mh) * var(--core-art-r, .75))); max-width: 100%; height: auto; aspect-ratio: var(--core-art-r, .75); }
+.core-club-art.has-shape img { display: block; width: 100%; height: 100%; object-fit: contain; background: none; }
+.core-club-pickrow-art.has-shape { align-self: center; }
+.core-club-crown-cover { height: auto; }
+.core-club-now-rows { grid-template-rows: repeat(4, minmax(min-content, 1fr)); }
+.core-club-vote-row { grid-template-columns: auto minmax(0, 1fr) auto; }

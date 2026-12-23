@@ -18,7 +18,7 @@ import { useEternal } from "../settings";
 import { useCoreMarks, useReducedMotionSetting } from "../motion/common";
 import { WarpField } from "../motion/WarpField";
 import { agoText, useResume } from "./api";
-import { freshenCaptures, useLastScreenshot } from "./lastShot";
+import { freshenCaptures, useLeftOffPicture } from "./lastShot";
 import "../motion/motion.css";
 import "./resume.css";
 
@@ -36,7 +36,7 @@ export function CoreWarpResume() {
   const shownAt = useRef(0);
   const suspendedCount = useResume((state) => state.suspended.length);
   useEffect(() => { if (suspendedCount && marks && warp) freshenCaptures(); }, [suspendedCount, marks, warp]);
-  const shot = useLastScreenshot(resuming?.id ?? null, 1280);
+  const shot = useLeftOffPicture(resuming?.id ?? null, 1280); // 2.5.0: Quick Resume's own picture first
 
   useEffect(() => {
     if (!resuming) return;

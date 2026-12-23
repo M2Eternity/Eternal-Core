@@ -51,3 +51,26 @@ export function shownSections(counts: Partial<Record<AppSection, number>>): AppS
 export function togglePin(pins: readonly string[], id: string): string[] {
   return pins.includes(id) ? pins.filter((entry) => entry !== id) : [...pins, id];
 }
+
+/** Core 2.5.0 (board T24Apps): the grid. Six across, two rows in view. */
+export const GRID_COLS = 6;
+export const GRID_ROWS = 2;
+
+/** The next place in the grid, `cols` across, read left to right; left and right stop at a row's ends, Down from a row
+ *  over a short last row lands on its last place. "edge" when there's nowhere to go that way. */
+export function gridStep(at: number, count: number, cols: number, move: "up" | "down" | "left" | "right"): number | "edge" {
+  if (count <= 0) return "edge";
+  const row = Math.floor(at / cols);
+  const lastRow = Math.floor((count - 1) / cols);
+  if (move === "up") return row > 0 ? at - cols : "edge";
+  if (move === "down") return row < lastRow ? Math.min(at + cols, count - 1) : "edge";
+  const next = at + (move === "left" ? -1 : 1);
+  return next < 0 || next >= count || Math.floor(next / cols) !== row ? "edge" : next;
+}
+
+/** The first row in view: the two rows hold the focused one (a long section slides a row at a time). */
+export function firstRowShown(at: number, count: number, cols = GRID_COLS, rows = GRID_ROWS): number {
+  const lastRow = Math.max(0, Math.floor((count - 1) / cols));
+  const row = Math.floor(Math.max(0, at) / cols);
+  return Math.max(0, Math.min(row - rows + 1 < 0 ? 0 : row - rows + 1, lastRow - rows + 1));
+}

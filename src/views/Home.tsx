@@ -29,8 +29,7 @@ import { useLayoutChanges } from "../layoutChanges";
 import { installLabel, lastPlayed, playedTime } from "../util";
 import { HltbStat, useEternalHome } from "../eternal/home";
 import { HomeSuspendedTag, useSuspendedAt, useSuspendedIds } from "../eternal/home/suspended"; // Core 2.2.0
-import { corePicksDown } from "../eternal/motion/canon"; // Core
-import { coreContinueDown } from "../eternal/home/continueWatching"; // Core 2.4.0
+import { coreHomeDown } from "../eternal/home/continueWatching"; // Core 2.5.0: Continue watching, then Holiday picks
 import { CoreShelfLabel, useQuickResumeFirst } from "../eternal/home/shelfLabel"; // Core 2.4.0
 
 
@@ -89,7 +88,7 @@ function Hero({ game, running, zone, btn, armed, onPress }: { game: Game; runnin
         {game.tags?.includes("new") && <span className="hero-eyebrow-tag">{t("New")}</span>}
         {core.homeGenres && info?.genres?.slice(0, 3).map((g) => <span key={g} className="hero-eyebrow-tag">{g}</span>)}
         {running && !suspendedAt && <span className="live"><span className="live-dot" />{t("Running")}</span>}
-        {suspendedAt && <HomeSuspendedTag at={suspendedAt} />}
+        {suspendedAt && <HomeSuspendedTag at={suspendedAt} plain />}
       </motion.div>
       <motion.div className="hero-title" variants={item}>
         <Img srcs={game.art.logo} className="hero-logo" trim fallback={<GameName name={game.name} />} />
@@ -350,7 +349,7 @@ export function Home({ active }: { active: boolean }) {
           setBtn(0);
           return setZone("hub");
         case "down":
-          return corePicksDown() || coreContinueDown() || "edge"; // Core: Holiday picks (src/eternal/motion/canon.tsx), then Continue watching (2.4.0)
+          return coreHomeDown() || "edge"; // Core 2.5.0: Continue watching (src/eternal/home/continueWatching.tsx), then Holiday picks
         case "a":
           if (!game) return openLibrary();
           // Core 2.3.0 (2.2.0 tour): a suspended game opens its page too (moon, "Suspended · 12 min ago", A Resume).

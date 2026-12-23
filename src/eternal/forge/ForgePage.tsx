@@ -12,6 +12,11 @@
 // the name only on the tab you're on; shell/libraryBar.tsx), Browse's tiles carry the mod's picture at 16:9 (through Core's
 // picture cache, a calm initial when there's none or it fails), and a clash opens as two mods side by side: which files
 // each wins, with Swap on the focused file and "win them all" in X's Options.
+// Core 2.5.0 (2.4.0 tour, board T24Forge): the tab bar has its own class (it had borrowed the progress bar's, 5 px tall),
+// laid out like the Library's with L1 and R1 beside it; the header's pills sit under the title; Browse's sites are small
+// chips on L2/R2; a game with no mods opens on Browse; From your phone is Browse's last tile (and stays in X and Start);
+// the Nexus Mods key card shows only on Nexus Mods while there's no key; what has focus is marked for picture in picture
+// to keep clear of (data-core-pip-avoid, media/pipPlayer.ts).
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActionConfirmation } from "../../components/ActionConfirmation";
@@ -24,7 +29,7 @@ import { api } from "../../api";
 import { useScrollFocus } from "../../hooks";
 import { errorText, t } from "../../i18n";
 import { Layer, useInput } from "../../input";
-import { FilterRibbon } from "../../components/FilterRibbon";
+import { Glyph } from "../../components/Glyph";
 import { useMeanings } from "../controls/useMeanings";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
 import { toast, useStore } from "../../store";
@@ -34,7 +39,7 @@ import { forge, gameRef, refreshOverview, refreshTile, sizeText, sourceName, use
   type BrowseAnswer, type ForgeTab, type GameRef, type GameView, type Job, type Listing, type ModView, type NexusStatus, type Plugin } from "./api";
 import { useForgeJobs, useForgeQuickClose, watchJobs } from "./background";
 import { FomodWizard } from "./FomodWizard";
-import { appendListings, gridMove, listMove, nearEnd, shownTab, swapped } from "./nav";
+import { appendListings, browseSlots, gridMove, listMove, nearEnd, openingTab, shownTab, swapped } from "./nav";
 import { PhoneCode } from "./PhoneCode";
 import { agoText, FORGE_ICON } from "./tile";
 import { Img } from "../../components/Img";
@@ -139,6 +144,16 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     void forge.legacy().then((state) => { if (state.found && !state.done) setPopup((current) => current ?? "legacy"); }).catch(() => {});
   }, []);
 
+  // 2.5.0: with no tab asked for, a game with no mods opens on Browse (once, when its mods are first known).
+  const asked = useForgePage((state) => state.asked ?? null);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!view || opened.current) return;
+    opened.current = true;
+    const first = openingTab(asked, view.mods.length + jobs.length, "browse");
+    if (first && first !== wantedTab) useForgePage.setState({ tab: first });
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const tabs: ForgeTab[] = rom ? ["installed", "browse", "saves"] : view?.mods.length || view?.bethesda ? ["installed", "browse", "order", "updates", "saves"] : ["installed", "browse", "updates", "saves"];
   // The tab is kept between games: a ROM opened after a PC game's Load order shows Installed, not an empty Load order.
   const tab = view ? shownTab(wantedTab, tabs, "installed") : wantedTab;
@@ -211,7 +226,9 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   const updatable = mods.filter((entry) => entry.update);
   const orderList = view?.bethesda ? (plugins ?? view.plugins).map((plugin) => plugin.name) : (order ?? mods.map((entry) => entry.id));
   const listings = browse?.items ?? [];
-  const browseCount = listings.length + 1 + (nexus?.key ? 0 : 1);
+  // 2.5.0: the key card only on Nexus Mods while there's no key; From your phone last.
+  const slots = browseSlots(listings.length, !nexus?.key && source === "nexus");
+  const browseCount = slots.count;
   const count = tab === "installed" ? installedRows.length : tab === "browse" ? browseCount : tab === "order" ? orderList.length
     : tab === "updates" ? updatable.length : (view?.saves.length ?? 0);
   const at = Math.max(0, Math.min(focus, count - 1));
@@ -300,11 +317,9 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     if (!view && error && tab !== "browse") { setError(""); void reload(); return; }
     if (side !== null) return swapWinner();
     if (tab === "browse") {
-      const keyCard = nexus?.key ? -1 : 0;
-      const phoneCard = nexus?.key ? 0 : 1;
-      if (at === keyCard) return setPopup("key");
-      if (at === phoneCard) return setPopup("phone");
-      const listing = listings[at - phoneCard - 1];
+      if (at === slots.key) return setPopup("key");
+      if (at === slots.phone) return setPopup("phone");
+      const listing = listings[slots.listing(at)];
       if (listing) void install(listing);
       return;
     }
@@ -397,7 +412,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
       if (focusedMod && modClashes.length) hints.push(["dpadx", "Clashes"]);
       hints.push(["x", "Options"], ["b", "Back"]);
     }
-  } else if (tab === "browse") hints.push(["a", "Get"], [["lt", "rt"], "Sources"], ["x", "Options"], ["y", "Search"], ["b", "Back"]);
+  } else if (tab === "browse") hints.push(["a", "Get"], [["lt", "rt"], "Stores"], ["x", "Options"], ["y", "Search"], ["b", "Back"]);
   else if (tab === "order") hints.push(...(picked === null ? [["a", "On or off · hold: move"]] as Hint[] : [["a", "Put down"]] as Hint[]),
     ["x", "Options"], ["b", picked === null ? "Back" : "Put back"]);
   else if (tab === "updates") hints.push(...(updatable.length ? [["a", "Update"]] as Hint[] : []), ["x", "Options"], ["b", "Back"]);
@@ -471,8 +486,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     if (focusedMod) itemRows.push({ id: "remove", label: t("Remove"), sub: t("Off in every profile; its files go to the Recycle Bin"), icon: SHEET_ICONS.trash, danger: true,
       run: () => setPopup("remove") });
   } else if (tab === "browse") {
-    const phoneCard = nexus?.key ? 0 : 1;
-    const listing = listings[at - phoneCard - 1];
+    const listing = listings[slots.listing(at)];
     if (listing) {
       itemRows.push({ id: "get", label: t("Get {name}", { name: listing.name }), sub: [sourceName(listing.source), listing.author].filter(Boolean).join(" · "), icon: SHEET_ICONS.download,
         run: () => void install(listing) });
@@ -506,26 +520,27 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   const marks = useCoreMarks();
   const barTrack = useRef<HTMLDivElement>(null);
   const bar = useCoreTabBar(barTrack, tab, marks);
+  const pills = <span className="core-forge-pills">
+    {rom && view && <span className="core-forge-pill">{(game.emulationPlatform ?? "").toUpperCase() || t("ROM")}</span>}
+    {view && view.profiles.length > 0 && <span className="core-forge-pill"><Svg>{PAD}</Svg>{t("Profile: {name}", { name: view.active })}</span>}
+    {view && !rom && <span className="core-forge-pill"><Svg>{BACK}</Svg>{t("Last known good · {when}", { when: agoText(view.lastGood) })}</span>}
+  </span>;
   const header = <>
     <CoreStarfield />
     <header className="core-forge-head">
-      <span className="core-forge-title">{game.name}</span>
-      {marks ? <nav className="filter-rail core-forge-bar" data-core-bar="" aria-label={t("Forge")}>
+      <div className="core-forge-titles"><span className="core-forge-title">{game.name}</span>{pills}</div>
+      {marks ? <div className="core-forge-tabrow"><Glyph b="lb" /><nav className="filter-rail core-forge-tabbar" data-core-bar="" aria-label={t("Forge")}>
         <div className="filter-track" role="tablist" ref={barTrack}>{bar.pill}
           {tabs.map((id) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`filter${tab === id ? " is-active" : ""}`} tabIndex={-1}
             onClick={() => setTab(id)}>
             <Svg size={2}>{TAB_ICONS[id]}</Svg><span className="core-bar-name"><span>{t(TABS[id])}</span></span>
             {id === "updates" && updatable.length > 0 && <span className="core-forge-dot is-tab" />}
+            {id === "installed" && view && <span className="core-forge-tabcount">{view.mods.length}</span>}
           </button>)}
         </div>
-      </nav>
+      </nav><Glyph b="rb" /></div>
       : <nav className="core-forge-tabs">{tabs.map((id) => <span key={id} className={`core-pill core-forge-tab${tab === id ? " is-active" : ""}`}>
         {t(TABS[id])}{id === "updates" && updatable.length > 0 && <span className="core-forge-dot is-inline" />}</span>)}</nav>}
-      <span className="core-forge-pills">
-        {rom && view && <span className="core-forge-pill">{(game.emulationPlatform ?? "").toUpperCase() || t("ROM")}</span>}
-        {view && view.profiles.length > 0 && <span className="core-forge-pill"><Svg>{PAD}</Svg>{t("Profile: {name}", { name: view.active })}</span>}
-        {view && !rom && <span className="core-forge-pill"><Svg>{BACK}</Svg>{t("Last known good · {when}", { when: agoText(view.lastGood) })}</span>}
-      </span>
     </header>
   </>;
 
@@ -539,28 +554,28 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     <div className="core-forge-list" ref={listRef}>
       {!view && !error && <div className="core-forge-empty">{t("Opening Forge…")}</div>}
       {error && <div className="core-forge-empty">{error}{!view && <span>{t("A tries again.")}</span>}</div>}
-      {view && !installedRows.length && <div className="core-forge-empty">{t("No mods yet. Browse has some, or send one from your phone.")}<span>{t("RB for Browse.")}</span></div>}
+      {view && !installedRows.length && <div className="core-forge-empty">{t("No mods yet. Browse has some, or send one from your phone.")}<span>{t("Browse is one tab to the right.")}</span></div>}
       {rom && installedRows.some((row) => row.kind === "mod" && row.mod.place === "rom-patch") && <div className="core-forge-sec">{t("ROM patches")}</div>}
       {installedRows.map((row, index) => {
         const focused = index === at && side === null;
-        if (row.kind === "job") return <div key={row.job.id} className={`core-forge-row${focused ? " is-focused" : ""}`}>
+        if (row.kind === "job") return <div key={row.job.id} className={`core-forge-row${focused ? " is-focused" : ""}`} data-core-pip-avoid={focused ? "" : undefined}>
           <span className="core-forge-spin" aria-hidden="true" />
           <div className="core-forge-row-text"><div className="core-forge-ell">{row.job.name}</div><div className="core-forge-meta">{jobLine(row.job)}</div></div>
           {row.job.state === "downloading" && row.job.total ? <span className="core-forge-bar"><i style={{ width: `${Math.min(100, row.job.received * 100 / row.job.total)}%` }} /></span> : null}
         </div>;
-        if (row.kind === "framework") return <div key={row.id} className={`core-forge-row${focused ? " is-focused" : ""}`}>
+        if (row.kind === "framework") return <div key={row.id} className={`core-forge-row${focused ? " is-focused" : ""}`} data-core-pip-avoid={focused ? "" : undefined}>
           <span className="core-forge-ico"><Svg>{FORGE_ICON}</Svg></span>
           <div className="core-forge-row-text"><div className="core-forge-ell">{t("{name} isn't installed", { name: row.name })}</div>
             <div className="core-forge-meta">{t("Most mods for this game need it · {from}", { from: row.from })}</div></div>
           <span className="core-forge-badge is-amber">{t("Install")}</span>
         </div>;
-        if (row.kind === "emulator") return <div key="emulator" className={`core-forge-row${focused ? " is-focused" : ""}`}>
+        if (row.kind === "emulator") return <div key="emulator" className={`core-forge-row${focused ? " is-focused" : ""}`} data-core-pip-avoid={focused ? "" : undefined}>
           <span className="core-forge-ico"><Svg>{PAD}</Svg></span>
           <div className="core-forge-row-text"><div className="core-forge-ell">{t("Texture pack, codes and patches")}</div>
             <div className="core-forge-meta">{t("The emulator's own: texture packs, Gecko and pnach codes, widescreen patches")}</div></div>
         </div>;
         const entry = row.mod;
-        return <div key={entry.id} className={`core-forge-row${focused ? " is-focused" : ""}${picked === index ? " is-picked" : ""}`}>
+        return <div key={entry.id} className={`core-forge-row${focused ? " is-focused" : ""}${picked === index ? " is-picked" : ""}`} data-core-pip-avoid={focused ? "" : undefined}>
           <span className={`core-forge-tog${entry.on ? " on" : ""}`} aria-hidden="true" />
           <div className="core-forge-row-text"><div className="core-forge-ell">{entry.name}</div>
             <div className="core-forge-meta">{[entry.category, sourceName(entry.source), entry.place === "rom-patch" ? entry.patch?.format || t("Patch") : null,
@@ -613,7 +628,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
         {modClashes.length > 0 && <>
           <div className="core-forge-sec">{t("Clashes")}</div>
           <div className="core-forge-clashes" ref={clashRef}>{modClashes.map((clash, index) => <div key={clash.rel}
-            className={`core-forge-row is-small${side === index ? " is-focused" : ""}`}>
+            className={`core-forge-row is-small${side === index ? " is-focused" : ""}`} data-core-pip-avoid={side === index ? "" : undefined}>
             <span className={`core-forge-vs-tick${clash.winner === focusedMod.id ? " is-on" : ""}`} aria-hidden="true" />
             <span className="core-forge-ell" style={{ flex: 1 }}>{clash.rel.replace(/\//g, "\\")}</span>
             <span className={`core-forge-vs-tick${clash.winner !== focusedMod.id ? " is-on" : ""}`} aria-hidden="true" />
@@ -625,25 +640,26 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     </aside>
   </div>;
 
-  const keyCard = !nexus?.key;
   const browseBody = <div className="core-forge-browse">
     <div className="core-forge-browse-bar">
+      {/* 2.5.0: the sites as small chips on L2/R2 (was the Library's headline-size filter row). */}
+      <div className="core-forge-chips" role="tablist" aria-label={t("Sources")}>
+        <Glyph b="lt" />
+        {SOURCES.map(([id, label]) => <button key={id ?? "all"} type="button" role="tab" aria-selected={source === id} tabIndex={-1}
+          className={`core-forge-chip${source === id ? " is-active" : ""}`}
+          onClick={() => { setSource(id); setFocus(0); void runBrowse(query, id); }}>{t(label)}</button>)}
+        <Glyph b="rt" />
+      </div>
       <span className="core-forge-pill is-search">{query ? t("“{q}”", { q: query }) : t("Search mods")}</span>
-      <FilterRibbon showAll buttons={["lt", "rt"]} label={t("Sources")} value={source ?? "all"}
-        items={SOURCES.map(([id, label]) => ({ id: id ?? "all", label: t(label) }))}
-        onSelect={(id) => { const next = id === "all" ? null : id; setSource(next); setFocus(0); void runBrowse(query, next); }} />
       {browse?.sources.filter((entry) => !entry.ok && entry.note).map((entry) => <span key={entry.id} className="core-forge-meta">{entry.name}: {entry.note}</span>)}
     </div>
     <div className="core-forge-grid" ref={gridRef}>
-      {keyCard && <div className={`core-forge-card-tile is-key${at === 0 ? " is-focused" : ""}`}>
+      {slots.key >= 0 && <div className={`core-forge-card-tile is-key${at === slots.key ? " is-focused" : ""}`} data-core-pip-avoid={at === slots.key ? "" : undefined}>
         <span className="core-forge-ico is-big"><Svg size={1.6}>{PHONE}</Svg></span><strong>{t("Add your Nexus Mods key")}</strong>
         <small>{t("Scan with your phone and paste it there. Downloads from Nexus need it.")}</small></div>}
-      <div className={`core-forge-card-tile is-key${at === (keyCard ? 1 : 0) ? " is-focused" : ""}`}>
-        <span className="core-forge-ico is-big"><Svg size={1.6}>{PHONE}</Svg></span><strong>{t("From your phone")}</strong>
-        <small>{t("Patreon, Discord or a link: drop the file on your phone.")}</small></div>
       {listings.map((listing, index) => {
-        const cardIndex = index + (keyCard ? 2 : 1);
-        return <div key={`${listing.source}:${listing.id}`} className={`core-forge-card-tile${cardIndex === at ? " is-focused" : ""}`}>
+        const cardIndex = index + (slots.key >= 0 ? 1 : 0);
+        return <div key={`${listing.source}:${listing.id}`} className={`core-forge-card-tile${cardIndex === at ? " is-focused" : ""}`} data-core-pip-avoid={cardIndex === at ? "" : undefined}>
           <span className="core-forge-pic">{listing.image
             ? <Img srcs={[thumbSrc(listing.image, 480)]} lazy fallback={<span className="core-forge-pic-none">{listing.name.slice(0, 2).toUpperCase()}</span>} />
             : <span className="core-forge-pic-none">{listing.name.slice(0, 2).toUpperCase()}</span>}</span>
@@ -652,6 +668,9 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
           <small>{t("{n} downloads", { n: listing.downloads.toLocaleString() })}</small>
         </div>;
       })}
+      <div className={`core-forge-card-tile is-key is-phone${at === slots.phone ? " is-focused" : ""}`} data-core-pip-avoid={at === slots.phone ? "" : undefined}>
+        <span className="core-forge-ico is-big"><Svg size={1.6}>{PHONE}</Svg></span><strong>{t("From your phone")}</strong>
+        <small>{t("Patreon, Discord or a link: drop the file on your phone.")}</small></div>
       {browsing && <div className="core-forge-empty">{listings.length ? t("Asking for more…") : t("Asking the mod sites…")}</div>}
       {!browsing && browse && !listings.length && <div className="core-forge-empty">{query ? t("Nothing for “{q}”.", { q: query }) : t("No mods found for this game on these sites.")}</div>}
     </div>
@@ -664,7 +683,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     {orderList.map((id, index) => {
       const plugin = view?.bethesda ? (plugins ?? view.plugins).find((entry) => entry.name === id) : undefined;
       const entry = view?.bethesda ? undefined : mods.find((m) => m.id === id);
-      return <div key={id} className={`core-forge-row is-small${index === at ? " is-focused" : ""}${picked === index ? " is-picked" : ""}`}>
+      return <div key={id} className={`core-forge-row is-small${index === at ? " is-focused" : ""}${picked === index ? " is-picked" : ""}`} data-core-pip-avoid={index === at ? "" : undefined}>
         <span className="core-forge-num">{index + 1}</span>
         {plugin && <span className={`core-forge-tog${plugin.on ? " on" : ""}`} aria-hidden="true" />}
         <span className="core-forge-ell" style={{ flex: 1 }}>{plugin ? plugin.name : entry?.name ?? id}</span>
@@ -675,7 +694,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   </div>;
 
   const updatesBody = <div className="core-forge-list is-wide" ref={listRef}>
-    {updatable.map((entry, index) => <div key={entry.id} className={`core-forge-row${index === at ? " is-focused" : ""}`}>
+    {updatable.map((entry, index) => <div key={entry.id} className={`core-forge-row${index === at ? " is-focused" : ""}`} data-core-pip-avoid={index === at ? "" : undefined}>
       <div className="core-forge-row-text"><div className="core-forge-ell">{entry.name}</div><div className="core-forge-meta">{t("{from} → {to} · {source}", { from: entry.version || "?", to: entry.update ?? "", source: sourceName(entry.source) })}</div></div>
       <span className="core-forge-badge is-red">{t("Update")}</span>
     </div>)}
@@ -684,7 +703,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
 
   const savesBody = <div className="core-forge-list is-wide" ref={listRef}>
     <p className="core-forge-note">{t("Before Forge changes this game's mods, it copies the saves. The newest 10 copies are kept.")}</p>
-    {(view?.saves ?? []).map((copy, index) => <div key={copy.id} className={`core-forge-row${index === at ? " is-focused" : ""}`}>
+    {(view?.saves ?? []).map((copy, index) => <div key={copy.id} className={`core-forge-row${index === at ? " is-focused" : ""}`} data-core-pip-avoid={index === at ? "" : undefined}>
       <div className="core-forge-row-text"><div className="core-forge-ell">{new Date(copy.at * 1000).toLocaleString()}</div>
         <div className="core-forge-meta">{t("{n} files · {size} · {why}", { n: copy.files, size: sizeText(copy.bytes), why: copy.why })}</div></div>
     </div>)}

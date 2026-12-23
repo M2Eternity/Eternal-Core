@@ -3,7 +3,7 @@
 // orb wears a snow cap, a countdown sits on Home ("Christmas in 5 days · New Year in 11") and Holiday picks from
 // the library wait one press down from the shelf. What it never changes: black stays black, crimson stays Core's
 // colour, nothing moves and focus looks the same; everything rests while a game or video is in front.
-import { coreContinueDown } from "../home/continueWatching";
+import { coreHomeUpFromPicks, registerHomePicks } from "../home/continueWatching";
 import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
 import { create } from "zustand";
 import { t } from "../../i18n";
@@ -128,14 +128,21 @@ function usePicks() {
   return useMemo(() => look === "christmas" ? holidayPicks(games) : [], [look, games]);
 }
 
-/** Home's shelf, Down at its edge: opens Holiday picks when there are any (src/views/Home.tsx). */
-export function corePicksDown(): boolean {
+/** Whether Holiday picks have anything to show (Christmas look, Core's marks, picks found). */
+function picksShow(): boolean {
   const state = useCanon.getState();
   if (state.look !== "christmas" || !coreMarksOn()) return false;
-  if (!holidayPicks(useStore.getState().games).length) return false;
+  return holidayPicks(useStore.getState().games).length > 0;
+}
+
+/** Home's rows, Down: opens Holiday picks when there are any. 2.5.0: they come after Continue watching
+ *  (home/continueWatching.tsx decides the order, src/views/Home.tsx asks it). */
+export function corePicksDown(): boolean {
+  if (!picksShow()) return false;
   useCanon.setState({ picksOpen: true, picksIndex: 0 });
   return true;
 }
+registerHomePicks({ has: picksShow, open: () => { corePicksDown(); } });
 
 // ---- Home: garland, countdown and the picks row (mounted from CoreViews) -----------------------------------------
 
@@ -156,9 +163,10 @@ export function CanonHome({ active }: { active: boolean }) {
     switch (action) {
       case "left": return index > 0 ? useCanon.setState({ picksIndex: index - 1 }) : "edge";
       case "right": return index < picks.length - 1 ? useCanon.setState({ picksIndex: index + 1 }) : "edge";
-      case "up": case "b": if (!repeat) close(); return;
-      // Core 2.4.0: Down again opens Continue watching, under the picks.
-      case "down": if (!repeat && coreContinueDown()) { close(); return; } return "edge";
+      // Core 2.5.0: Up goes back to Continue watching when it shows (the row above), else to the shelf.
+      case "up": if (!repeat) { close(); coreHomeUpFromPicks(); } return;
+      case "b": if (!repeat) close(); return;
+      case "down": return "edge";
       case "a": if (!repeat && picks[index]) { close(); openGameDetails(picks[index].game); } return;
       // Core 2.3.0 (the 22 Dec control rules): X is the pick's game Options (was Start).
       case "x": if (!repeat && picks[index]) openGameMenu(picks[index].game); return; // meaning: options

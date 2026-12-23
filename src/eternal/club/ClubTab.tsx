@@ -35,13 +35,17 @@ const moves = new Set<Action>(["up", "down", "left", "right"]);
 // 2.4.0 (2.3.0 tour, "game art should be free to be whatever size it needs", board T23Club): every art spot keeps its height
 // and its width follows the picture once it loads (its own shape), so a wide SNES box stays wide and a Genesis box
 // tall: no crop, no black bars. Rows line up on the art's left edge.
+// 2.5.0 (2.4.0 tour, "game art should be free to be whatever size it needs"): the spot takes the picture's own shape inside
+// the spot's largest box (club.css: --core-art-mw by --core-art-mh), so wide boxes stay wide, tall ones tall, and rows
+// grow to fit; nothing cropped, no bars.
 function Art({ src, title, inLibrary, className = "" }: { src?: string | null; title: string; inLibrary?: boolean; className?: string }) {
   const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const shaped = !!src && !failed && loaded;
-  return <span className={`core-club-art ${inLibrary ? "is-owned" : ""} ${className}${shaped ? " has-shape" : ""}`}>
+  const [ratio, setRatio] = useState<number | null>(null);
+  const shaped = !!src && !failed && !!ratio;
+  return <span className={`core-club-art ${inLibrary ? "is-owned" : ""} ${className}${shaped ? " has-shape" : ""}`}
+    style={shaped ? { "--core-art-r": ratio.toFixed(4) } as CSSProperties : undefined}>
     {src && !failed ? <img src={src} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)}
-      onLoad={(event) => setLoaded(event.currentTarget.naturalHeight > 0)} />
+      onLoad={(event) => { const { naturalWidth: w, naturalHeight: h } = event.currentTarget; setRatio(w > 0 && h > 0 ? w / h : null); }} />
       : <span className="core-club-art-initials" aria-hidden="true">{initials(title)}</span>}
   </span>;
 }

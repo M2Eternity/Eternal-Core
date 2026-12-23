@@ -44,8 +44,12 @@ pub fn set_region(choice: &str) -> Result<(), String> {
 /// Core 2.1.0 (2.0.0 tour: "Core box art still horrible"): without a key, or when SteamGridDB has nothing, the free
 /// libretro box-art library's front box for the box art region (`thumbnails.libretro.com`), a whole, squarely cut scan
 /// with the console's own banner on it. The frontend tells the two apart by the address (src/eternal/game/boxArt.tsx).
+///
+/// Core 2.5.0 (2.4.0 tour, his yes to Question 2): the key is his own, typed into Core and kept in Windows' Credential
+/// Manager ("steamgriddb-key", vault.rs); Artwork's own key (Aster's settings) still counts when that one isn't set. The
+/// key is never logged.
 pub async fn clean(app: &AppHandle, title: &str, console: &str) -> Result<Option<String>, String> {
-    let key = app.state::<crate::store::AppState>().user.lock().map_err(|_| "busy")?.settings.steamgriddb_key.trim().to_owned();
+    let key = steamgriddb_key(app)?;
     if !key.is_empty() {
         let choices = crate::art::emulation_art_choices(&key, "cover", title, console).await;
         let found = choices.ok().and_then(|choices| choices.into_iter()
@@ -55,6 +59,12 @@ pub async fn clean(app: &AppHandle, title: &str, console: &str) -> Result<Option
         if found.is_some() { return Ok(found); }
     }
     Ok(libretro::front_box(title, console, &region()).await)
+}
+
+/// Core 2.5.0: Core's own SteamGridDB key (Credential Manager), else Artwork's. Empty when neither is set.
+fn steamgriddb_key(app: &AppHandle) -> Result<String, String> {
+    if let Some(key) = super::vault::get("steamgriddb-key").map(|key| key.trim().to_owned()).filter(|key| !key.is_empty()) { return Ok(key); }
+    Ok(app.state::<crate::store::AppState>().user.lock().map_err(|_| "busy")?.settings.steamgriddb_key.trim().to_owned())
 }
 
 mod libretro {

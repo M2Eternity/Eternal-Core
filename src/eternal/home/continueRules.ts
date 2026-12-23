@@ -46,8 +46,21 @@ export function leftText(entry: Pick<ContinueEntry, "position" | "duration">): {
 export const progressOf = (entry: Pick<ContinueEntry, "position" | "duration">) =>
   entry.duration > 0 ? Math.min(1, Math.max(0, entry.position / entry.duration)) : 0;
 
-/** Core 2.4.0: Home's first row is labelled like the Quick Resume widget: "Quick Resume" while the focused tile is a
- *  suspended game, "Recently played" for the rest of it. */
-export function shelfLabel(focusedSuspended: boolean): "Quick Resume" | "Recently played" {
-  return focusedSuspended ? "Quick Resume" : "Recently played";
+/** Core 2.4.0: Home's first row is labelled like the Quick Resume widget. 2.5.0 (2.4.0 tour, his correction of 22 Dec):
+ *  Home's own row says only "Quick Resume", and only while the focused tile is a suspended game; any other game shows
+ *  no label. The Control Center's Quick Resume widget keeps its own words (controlCenter/cc24.ts, unchanged). */
+export function shelfLabel(focusedSuspended: boolean): "Quick Resume" | null {
+  return focusedSuspended ? "Quick Resume" : null;
+}
+
+/** Core 2.5.0 (2.4.0 tour, "Continue watching with no way in"): what Down and Up do between Home's rows. The shelf, then
+ *  Continue watching (when it has titles), then Holiday picks (while they show). Returns the row to focus, or null for
+ *  "nothing further that way" (the edge). */
+export type HomeRow = "shelf" | "continue" | "picks";
+export function homeRowAfter(from: HomeRow, way: "down" | "up", has: { continue: boolean; picks: boolean }): HomeRow | null {
+  const order: HomeRow[] = ["shelf", ...(has.continue ? ["continue" as const] : []), ...(has.picks ? ["picks" as const] : [])];
+  const at = order.indexOf(from);
+  if (at < 0) return way === "up" ? "shelf" : null;
+  const next = order[at + (way === "down" ? 1 : -1)];
+  return next ?? null;
 }

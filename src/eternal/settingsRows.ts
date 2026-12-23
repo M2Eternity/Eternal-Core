@@ -157,11 +157,11 @@ export function coreCategoryRoute<T extends string>(category: T): T {
 
 /** 2.0.0: Customization, in Core: Aster's Artwork rows, then Game themes, then the launch (Warp, the launch sound's
  *  volume lives with the themes, closing launchers) and box art for emulated games. Each row leaves its old home. */
-function artworkAndThemes<R extends AnyRow>(artwork: R[], themes: R[]): R[] {
+function artworkAndThemes<R extends AnyRow>(artwork: R[], themes: R[], setFlow?: (flow: string) => void): R[] {
   const group = (label: string) => ({ kind: "group", label } as unknown as R);
   const warp = withMotionRows("appearance", [] as R[]).filter((row) => row.id === "core-warp");
   const launchers = withMotionRows("gaming", [] as R[]).filter((row) => row.id === "core-close-launchers");
-  const boxArt = (gameEmulationRows() as unknown as R[]).filter((row) => row.id?.startsWith("core-boxart"));
+  const boxArt = (gameEmulationRows(setFlow) as unknown as R[]).filter((row) => row.id?.startsWith("core-boxart")); // 2.5.0: setFlow for the key
   return [
     ...artwork,
     ...(themes.length ? [group(t("Game themes")), ...themes] : []),
@@ -230,10 +230,10 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     value: libraryTabsLabel(eternalSettings() as never) || undefined, run: () => setFlow("core:library-tabs") }] satisfies CoreRow[] as unknown as R[])];
 
   out = withMotionRows(category, out, setFlow); // 1.4.0: screensaver, Warp, Canon Events, LG TV, sleep, launchers (motion/settingsRows.ts)
-  if (category === "emulation") out = [...out, ...(gameEmulationRows() as unknown as R[])]; // 1.4.0: box art, save before closing
+  if (category === "emulation") out = [...out, ...(gameEmulationRows(setFlow) as unknown as R[])]; // 1.4.0: box art, save before closing
   // 2.0.0: Customization gathers its rows from Game themes, General (Warp), Gaming Mode (launchers) and Emulation (box art).
   if (coreMarksOn()) {
-    if (category === "artwork" && all) out = artworkAndThemes(out, all.gameThemes ?? []);
+    if (category === "artwork" && all) out = artworkAndThemes(out, all.gameThemes ?? [], setFlow);
     if (category === "artwork") out = [...(gameCustomizationRows() as unknown as R[]), ...out]; // 2.1.0: opened from a game's Options
     if (category === "appearance") out = out.filter((row) => row.id !== "core-warp");
     if (category === "emulation") {

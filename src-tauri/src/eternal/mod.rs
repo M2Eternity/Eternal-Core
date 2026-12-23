@@ -1136,7 +1136,8 @@ pub fn init() -> TauriPlugin<Wry> {
             music_library::music_library_saved, music_library::music_library_refresh, music_library::music_library_counts,
             ytm_page::ytm_collection, ytm_page::ytm_search,
             ytm_prefetch::ytm_ready, music_check::music_self_check,
-            mic::core_mic_mute_toggle, mic::core_mic_state, mic::core_mic_auto, tour_report::core_tour_report])
+            mic::core_mic_mute_toggle, mic::core_mic_state, mic::core_mic_auto, tour_report::core_tour_report,
+            resume::resume_picture])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
