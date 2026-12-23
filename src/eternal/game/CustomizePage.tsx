@@ -18,6 +18,9 @@
 // sat in GameThemePreview's effect); they're stable now. Resting on a Theme music tile for 0.6 s (Home's own dwell) plays a
 // few seconds of the track, which stops when you leave; X › Preview the track still plays it on demand. The log says
 // "[core:customize] theme preview playing …" or why it didn't.
+// 3.0.0 (2.5.0 tour, review L4 "feels like text is repeated", board Tour25Small (c)): no caption over the Launch curtain and
+// Theme music previews (their headings sit right under them), the on/off tiles read Shown and Plays, the music preview
+// drops the volume and start the tiles already show, and one help line stays (under the tiles).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../../api";
 import { ArtPicker } from "../../components/ArtPicker";
@@ -52,7 +55,6 @@ const VOLUME = ICON("M4 9v6h4l5 4V5L8 9H4Zm12.5-.5a5 5 0 0 1 0 7");
 const CLOCK = ICON("M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z");
 const CURTAIN = ICON("M4 6h16v12H4zM10 9l5 3-5 3Z");
 const EYE = ICON("M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z");
-const IMAGE = ICON("M3 5h18v14H3zM7 15l3-3 3 3 3-5 5 6M8 9h.01");
 const SLIDERS = ICON("M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4");
 
 const VOLUMES = [20, 40, 50, 60, 80, 100];
@@ -231,7 +233,7 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
       const volume = theme.volume ?? 50;
       const start = theme.start ?? 0;
       out.push(
-        { id: "theme-on", column: 2, label: t("Theme music"), icon: NOTE, value: theme.enabled === false ? t("Off") : t("On"), changed: theme.enabled === false,
+        { id: "theme-on", column: 2, label: t("Plays"), /* 3.0.0 (review L4): the heading already says Theme music */ icon: NOTE, value: theme.enabled === false ? t("Off") : t("On"), changed: theme.enabled === false,
           press: () => saveTheme({ enabled: theme.enabled === false }), reset: theme.enabled === false ? () => saveTheme({ enabled: true }) : undefined, preview: true },
         { id: "theme-track", column: 2, label: t("Track"), icon: NOTE, value: track, press: () => openSub({ kind: "theme" }), preview: true },
         { id: "theme-volume", column: 2, label: t("Volume"), icon: VOLUME, value: `${volume}%`, changed: volume !== 50,
@@ -249,7 +251,7 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
     const delay = curtain?.finishDelay ?? 1700;
     const sound = curtain?.track ? curtain.track.title || t("A sound") : t("None");
     out.push(
-      { id: "curtain-on", column: 1, label: t("Launch curtain"), icon: CURTAIN, value: shown ? t("On") : t("Off"), changed: !shown,
+      { id: "curtain-on", column: 1, label: t("Shown"), /* 3.0.0 (review L4) */ icon: CURTAIN, value: shown ? t("On") : t("Off"), changed: !shown,
         press: () => saveCurtain({ hidden: shown }), reset: !shown ? () => saveCurtain({ hidden: false }) : undefined },
       { id: "curtain-logo", column: 1, label: t("Game logo"), icon: EYE, value: logo ? t("Shown") : t("Hidden"), changed: !logo,
         press: () => saveCurtain({ showLogo: !logo }), reset: !logo ? () => saveCurtain({ showLogo: true }) : undefined },
@@ -385,7 +387,7 @@ export function CustomizePage({ game, onClose }: { game: Game; onClose: () => vo
         <CustomizePreview part="music" game={live} focused={current?.id ?? ""} theme={theme} curtain={curtain} playing={preview} />
         <h2 className="core-cz-head">{t("Theme music")}<span>{theme ? status(2) : t("None yet")}</span></h2>
         <div className={`core-cz-grid${theme ? "" : " is-one"}`}>{columns[2].map(({ row, index }) => tile(row, index))}</div>
-        <div className="core-cz-note">{IMAGE}<span>{t("Plays on the game's page, quietly under the trailers")}</span></div>
+        <div className="core-cz-note">{NOTE}<span>{t("Plays on the game's page, quietly under the trailers")}</span></div>
         {theme && <p className="core-cz-quiet">{t("Rest on a tile here and a few seconds of the track play.")}</p>}
       </section>
     </div>
@@ -417,7 +419,8 @@ function CustomizePreview({ part, game, focused, theme, curtain, playing }: {
   const curtainArt = [curtain?.background, game.art.launchBackground, ...game.art.hero].filter((src): src is string => !!src);
   const logo = game.art.logo.length > 0;
   const track = theme ? theme.title || theme.src.split(/[\\/]/).pop() || t("A track") : "";
-  const music = !theme ? t("No theme music") : theme.enabled === false ? t("Off") : `${theme.volume ?? 50}% · ${theme.start ? t("{n} s in", { n: theme.start }) : t("from the start")}`;
+  // 3.0.0 (review L4): the Volume and Starts at tiles under it say those already; the preview says only whether it's off.
+  const music = !theme ? t("No theme music") : theme.enabled === false ? t("Off") : "";
   if (part === "art") return <div className="core-cz-strip is-art" aria-label={t("Preview")}>
     <figure className={frame("tile")}>
       <span className="core-cz-frame-box"><Img srcs={[...game.art.cover, ...(game.art.squareCover ?? [])]} className="core-cz-frame-img" lazy /></span>
@@ -440,7 +443,6 @@ function CustomizePreview({ part, game, focused, theme, curtain, playing }: {
         <span className="core-cz-frame-line" aria-hidden="true"><b /></span>
         {curtain?.hidden && <span className="core-cz-frame-chip">{t("Off: the game starts on its own")}</span>}
       </span>
-      <figcaption>{t("Launch curtain")}</figcaption>
     </figure>
   </div>;
   return <div className="core-cz-strip" aria-label={t("Preview")}>
@@ -448,10 +450,9 @@ function CustomizePreview({ part, game, focused, theme, curtain, playing }: {
       <span className="core-cz-frame-box core-cz-frame-music">
         <span className="core-cz-eq" aria-hidden="true"><i /><i /><i /></span>
         <b>{track || t("None yet")}</b>
-        <span>{music}</span>
-        {theme && <span className="core-cz-frame-hint">{playing ? t("Playing here") : t("Rest here to hear it")}</span>}
+        {music && <span>{music}</span>}
+        {playing && <span className="core-cz-frame-hint">{t("Playing here")}</span>}{/* 3.0.0: one help line, under the tiles */}
       </span>
-      <figcaption>{t("Theme music")}</figcaption>
     </figure>
   </div>;
 }

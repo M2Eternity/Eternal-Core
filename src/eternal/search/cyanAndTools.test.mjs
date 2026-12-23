@@ -23,3 +23,12 @@ test("tools (Lossless Scaling, launchers, Steam's applications) are never Recent
   assert.match(read("./jarvis.ts"), /!isTool\(entry\) && !!entry\.lastPlayed/);
   assert.match(read("../utilities.ts"), /lossless scaling/, "Lossless Scaling is a tool by name too");
 });
+
+// 3.0.0 (2.5.0 tour, review L5): the inner text box draws no grey border, corners or crimson ring of its own.
+test("the search bar is one cyan field: the text box inside draws nothing of its own", () => {
+  const css = read("./core-search.css");
+  const tail = css.slice(css.indexOf("/* 3.0.0"));
+  assert.match(tail, /\.core-s-field input\.prompt-input\.is-focused \{/);
+  const rule = tail.slice(tail.indexOf("{"), tail.indexOf("}"));
+  for (const part of ["border: 0", "outline: none", "box-shadow: none !important", "border-radius: inherit", "background: transparent"]) assert.ok(rule.includes(part), part);
+});

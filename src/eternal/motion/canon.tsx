@@ -4,6 +4,7 @@
 // the library wait one press down from the shelf. What it never changes: black stays black, crimson stays Core's
 // colour, nothing moves and focus looks the same; everything rests while a game or video is in front.
 import { coreContinueDown } from "../home/continueWatching";
+import { garlandBox, type GarlandBox } from "./garlandRules"; // 3.0.0 (review L6): the garland on the bar, out of every drop's path
 import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
 import { create } from "zustand";
 import { t } from "../../i18n";
@@ -175,15 +176,18 @@ export function CanonHome({ active }: { active: boolean }) {
   </>;
 }
 
-/** Where the top bar's time and date block is, measured (2.1.0): the season hangs right under it, exactly as wide. */
-function useClockBox(on: boolean) {
-  const [box, setBox] = useState<{ left: number; top: number; width: number } | null>(null);
+/** Where the top bar's time and date block is, measured (2.1.0): the season hangs right under it, exactly as wide.
+ *  3.0.0 (review L6): the garland (`garland`) goes on the bar to the clock's left instead (garlandRules.ts). */
+function useClockBox(on: boolean, garland = false) {
+  const [box, setBox] = useState<GarlandBox | null>(null);
   useLayoutEffect(() => {
     if (!on) return;
     let last = "";
     const read = () => {
       const rect = document.querySelector<HTMLElement>(".topbar .topbar-clock")?.getBoundingClientRect();
-      const next = rect && rect.width > 0 ? { left: Math.round(rect.left), top: Math.round(rect.bottom), width: Math.round(rect.width) } : null;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const next = garland ? garlandBox(window.innerWidth, rem, rect ?? null)
+        : rect && rect.width > 0 ? { left: Math.round(rect.left), top: Math.round(rect.bottom), width: Math.round(rect.width) } : null;
       const key = JSON.stringify(next);
       if (key !== last) { last = key; setBox(next); }
     };
@@ -195,7 +199,7 @@ function useClockBox(on: boolean) {
     // The clock can be drawn after the season (or move when the date or weather changes): a slow look keeps up.
     const timer = window.setInterval(read, 2000);
     return () => { watch.disconnect(); window.removeEventListener("resize", read); window.clearInterval(timer); };
-  }, [on]);
+  }, [on, garland]);
   return box;
 }
 
@@ -206,10 +210,11 @@ function CanonStrip({ look }: { look?: "christmas" }) {
   const month = new Date().getMonth();
   const winter = events && (month === 11 || month <= 1);
   const kind = look === "christmas" ? "christmas" : winter ? "snow" : null;
-  const box = useClockBox(!!kind);
+  const box = useClockBox(!!kind, kind === "christmas");
   if (!kind || !box) return null;
   const style = { left: box.left, width: box.width, "--core-canon-top": `${box.top}px` } as CSSProperties;
-  if (kind === "christmas") return <div className="core-canon-strip" style={style} aria-hidden="true"><Garland /></div>;
+  // 3.0.0 (review L6, board Tour25Small (b)): on the bar, left of the clock, never where the drop unrolls.
+  if (kind === "christmas") return <div className="core-canon-strip is-garland" style={style} aria-hidden="true"><Garland width={box.width} /></div>;
   return <div className="core-canon-strip is-snow" style={style} aria-hidden="true"><SnowLine /></div>;
 }
 
@@ -281,9 +286,10 @@ function SnowflakeIcon() {
 }
 
 /** Shallow swags under the time and date, crimson and white twisted, small bulbs at the low points that twinkle. */
-function Garland() {
+function Garland({ width: drawn }: { width: number }) {
   // 2.1.0 (T20Header): three shallow swags as wide as the time and date (about 340 px at 1080p), 16 px deep.
-  const swags = 3, width = 340, step = width / swags;
+  // 3.0.0: about one swag per 64 px of the bar it strings along (six at 1080p).
+  const swags = Math.max(3, Math.round(drawn / 64)), width = swags * 64, step = width / swags;
   const path = "M0 3 " + Array.from({ length: swags }, (_, i) => `Q${(step * i + step / 2).toFixed(1)} 13 ${(step * (i + 1)).toFixed(1)} 3`).join(" ");
   return <svg className="core-canon-garland" viewBox={`0 0 ${width} 16`} preserveAspectRatio="none" aria-hidden="true">
     <path d={path} fill="none" stroke="#E0314A" strokeWidth="2" strokeLinecap="round" opacity=".9" />

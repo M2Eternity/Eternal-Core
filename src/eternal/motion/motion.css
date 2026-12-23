@@ -361,6 +361,9 @@
   pointer-events: none;
 }
 .core-canon-strip.is-snow { top: calc(var(--core-canon-top, 4.5rem) + .25rem); height: 1.5rem; }
+/* 3.0.0 (review L6): the garland strings along the bar, level with the clock and left of it (canon.tsx, garlandRules.ts),
+   under the bar's own layer so a drop, notice or the volume pill never passes over or under it mid-animation. */
+.core-canon-strip.is-garland { top: var(--core-canon-top, 1.5rem); height: 1rem; }
 .core-canon-flakefall { animation: core-canon-flakefall 6s ease-in infinite; }
 .core-canon-flakefall.f1 { animation-delay: -1.5s; } .core-canon-flakefall.f2 { animation-delay: -3s; } .core-canon-flakefall.f3 { animation-delay: -4.5s; }
 @keyframes core-canon-flakefall { 0% { translate: 0 -10px; opacity: 0; } 15% { opacity: .8; } 100% { translate: 0 18px; opacity: 0; } }

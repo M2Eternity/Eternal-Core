@@ -111,3 +111,15 @@ test("only a web picture or the store's art can come back after an undo", () => 
 test("an undo writes the old entries back and removes the ones that had none", () => {
   assert.deepEqual(withEntries({ a: 1, b: 2 }, { a: undefined, c: 3 }), { b: 2, c: 3 });
 });
+
+// 3.0.0 (2.5.0 tour, review L4): each name shows once.
+test("Customization says each thing once", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("./eternal/game/CustomizePage.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.doesNotMatch(source, /<figcaption>\{t\("(Launch curtain|Theme music)"\)\}<\/figcaption>/, "no caption repeats its heading");
+  assert.doesNotMatch(source, /Rest here to hear it/, "one help line");
+  assert.equal((source.match(/Rest on a tile here and a few seconds of the track play\./g) ?? []).length, 1);
+  assert.match(source, /id: "theme-on", column: 2, label: t\("Plays"\)/);
+  assert.match(source, /id: "curtain-on", column: 1, label: t\("Shown"\)/);
+  assert.doesNotMatch(source, /from the start/, "the preview leaves volume and start to the tiles");
+});
