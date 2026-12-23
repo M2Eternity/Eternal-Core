@@ -87,3 +87,12 @@ test("layout status words and what the small Jarvis panel shows", () => {
   assert.equal(showsOverGame("idle"), false);
   assert.equal(showsOverGame("firstTime"), false);
 });
+
+test("the right trackpad's click is read on bit 21 (rpad), never the \"…\" button's bit 26 (join of pads and gyro)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const band = readFileSync(new URL("./MotionBand.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.doesNotMatch(band, /SDL_INDEX\.misc2/, "the live pad column must not read the \"…\" button for the right pad's press");
+  assert.match(band, /control === "rpad" \? SDL_INDEX\.extra/);
+  const controls = readFileSync(new URL("../controls.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.match(controls, /extra: 21, misc2: 26/);
+});

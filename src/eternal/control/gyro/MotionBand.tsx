@@ -29,6 +29,9 @@ function GyroLiveCol({ padKey }: { padKey: string }) {
   </div>;
 }
 
+/** A control's bit in a live pad: `rpad` (the right trackpad's click, model.rs) is SDL's MISC2, the page's `extra`. */
+const sdlIndex = (control: string): number | undefined => control === "rpad" ? SDL_INDEX.extra : SDL_INDEX[control];
+
 function PadLiveCol({ pad, stop }: { pad: LivePadM3; stop: string }) {
   const motion = pad.motion;
   const slot = motion && motion.pads >= 2 ? (stop === "trackpad_r" ? 1 : 0) : 0;
@@ -37,7 +40,8 @@ function PadLiveCol({ pad, stop }: { pad: LivePadM3; stop: string }) {
   if (motion && motion.pads === 1 && (stop === "trackpad_l" || stop === "trackpad_r")) {
     finger = motion.touch.find((f) => f.down && (stop === "trackpad_l" ? f.x < .5 : f.x >= .5));
   }
-  const press = motion && motion.pads >= 2 && stop === "trackpad_r" ? SDL_INDEX.misc2 : SDL_INDEX.touchpad;
+  // The Steam Controller's right pad clicks as SDL's MISC2 (bit 21, Core Control's `rpad`); `misc2` is its "…" button (26).
+  const press = motion && motion.pads >= 2 && stop === "trackpad_r" ? SDL_INDEX.extra : SDL_INDEX.touchpad;
   const down = !!finger?.down;
   const title = stop === "trackpad_l" ? t("Left trackpad, live") : stop === "trackpad_r" ? t("Right trackpad, live") : t("Touchpad, live");
   return <div className="core-ctl-band-col core-m3-live">
@@ -58,7 +62,7 @@ function PadLiveCol({ pad, stop }: { pad: LivePadM3; stop: string }) {
 function PressLiveCol({ pad, control, name }: { pad: LivePadM3; control: string; name: string }) {
   const since = useRef<number | null>(null);
   const [held, setHeld] = useState(0);
-  const down = pressed(pad, SDL_INDEX[control] ?? -1);
+  const down = pressed(pad, sdlIndex(control) ?? -1);
   useEffect(() => {
     if (!down) { since.current = null; return; }
     since.current ??= performance.now();
