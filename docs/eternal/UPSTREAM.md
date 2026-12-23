@@ -1142,3 +1142,11 @@ Added in 3.0.0 (the small emulation fixes, build/3.0-emu), each marked `Core 3.0
   written again. `prepare_wii` takes `real` and leaves Remote 1 to `real` alone. Aster's own fix is FOR-ASTER.md 35.
 - `src-tauri/src/emulator_retro_login.rs`: a `Value::Hardcore` row for every emulator (RetroArch, DuckStation, PCSX2,
   Flycast, Dolphin, PPSSPP); `apply` (sign-in) writes hardcore off; `apply_for_game` writes it per game.
+
+Added in 3.0.0 (every controller, build/3.0-pads), each marked `Core 3.0.0`:
+
+- `src-tauri/src/guide.rs`: one line in `pad_haptic`, `crate::eternal::wiimote_ext::menu_tick()` before the haptic is stored,
+  so the Wii Remote gives its small buzz when Core's menus move (Core's own `wiimote_ext.rs` decides whether and when).
+- `src-tauri/src/pad_battery.rs`: `preferred_power` drops Windows.Gaming.Input's reading when it says exactly 10% while the
+  Bluetooth battery level says more than 20% (`false_ten`, with a test in the existing block). An Xbox pad over Bluetooth
+  read 10% for hours (FOR-ASTER.md 35).

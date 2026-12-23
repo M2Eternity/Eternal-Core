@@ -198,7 +198,7 @@ const ALLOWED = {
   "src/eternal/controls/shellButtons.ts": "the shell's hook",
   "src/eternal/controls/map.ts": "the one map",
   "src/components/Keyboard.tsx": "his exception: typing (L3 is Caps Lock)",
-  "src/eternal/control/Tester.tsx": "his exception: the button tester",
+  "src/eternal/control/check/CheckPage.tsx": "his exception: Check a controller (3.0.0, was the tester)",
   "src/components/Activities.tsx": "Aster mode's own Activities panel (Core's hook leaves R3 to it there)",
   // Pass-throughs from before 2.5.0 ("return false" for L3/R3): dead now that the hook comes first, harmless.
   "src/components/SectionNavigation.tsx": "old pass-through",

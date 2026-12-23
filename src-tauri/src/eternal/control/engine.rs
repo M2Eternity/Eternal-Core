@@ -377,7 +377,8 @@ mod tests {
         let pad = Input { buttons: 0, axes: [0, 0, 0, 0, 32767, 0] };
         let (report, _) = map(&profile, &pad, &mut state, Instant::now());
         assert_eq!(report.lt, 255);
-        assert_eq!(report.buttons & 0x0100, 0x0100, "the GameCube click sends LB");
+        // Core 3.0.0 (B8): a full GameCube pull stays a full pull and presses nothing else (it used to send LB/RB).
+        assert_eq!(report.buttons & 0x0300, 0, "the GameCube's full pull presses no shoulder");
     }
 
     #[test]

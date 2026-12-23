@@ -432,3 +432,10 @@ How to keep this list:
   `eligible`, so existing ports and the saved "Aster Controller Profile" are brought up to date and a player's own
   mapping is left alone.
 - **Where:** src-tauri/src/dolphin_pads.rs (`MAPPING`, `previous_mapping`, `eligible`, `prepare`), with a test.
+## 35. An Xbox controller over Bluetooth reads 10% when it's nearly full
+- **What:** `pad_battery.rs`'s `preferred_power` takes Windows.Gaming.Input's battery report first. Over Bluetooth an Xbox
+  Series pad can report exactly 10% there for a long time while the Bluetooth battery service (and the pad itself) says far
+  more, so the battery row and low-battery notices are wrong.
+- **Fix (Core 3.0.0):** a WGI reading of exactly 10% is dropped when a Bluetooth reading for the same pad is above 20%; the
+  Bluetooth reading is used instead. Other WGI readings are untouched.
+- **Where:** src-tauri/src/pad_battery.rs (`false_ten`, `preferred_power`).

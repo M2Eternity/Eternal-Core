@@ -206,6 +206,15 @@ export interface EternalSettings {
   /** Core 2.5.0, Core Control: the last few bindings chosen, newest first, for the picker's Recent group (with the game they
    *  were chosen for, when there was one). */
   controlRecent?: { value: string; game?: string | null }[];
+  /** Core 3.0.0: which controller a shared id is, as he answered "Which controller is this?" (and 8BitDo pads found by name,
+   *  by their ids), keyed as src-tauri/src/eternal/pads.rs `learned_key`. Rust reads it too. */
+  padIdentities?: Record<string, string>;
+  /** Core 3.0.0: his controller pictures (from the pack he picked) instead of the drawings. */
+  padPictures?: boolean;
+  /** Core 3.0.0: what each DualSense back button copies, as he set it on the controller (`pl`, `pr`, `k3`, `k4`). */
+  padBackLabels?: Record<string, string>;
+  /** Core 3.0.0: a Wii Remote in his hand gives a small buzz in Core's menus. */
+  wiimoteBuzz?: boolean;
   /** Core 2.5.0: the Jarvis widget's Home page, at most six of the entities he labels "Core" in Home Assistant (ids), in his
    *  order. Empty: the first six he labelled (jarvis/hubRules.ts widgetTiles). */
   jarvisHomeTiles?: string[];
@@ -336,6 +345,10 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   controllerMic: true,
   shortcutDefaults: 0,
   controlRecent: [],
+  padIdentities: {},
+  padPictures: true,
+  padBackLabels: {},
+  wiimoteBuzz: true,
   jarvisHomeTiles: [],
   voiceCardLater: false,
   appSections: {},

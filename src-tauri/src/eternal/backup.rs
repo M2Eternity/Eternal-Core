@@ -295,6 +295,7 @@ fn settings_point(dir: &Path, kind: &str, version: &str, other: Option<&str>) ->
         let mut budget = 64 * 1024 * 1024;
         let _ = copy_tree(&profiles, &point_dir.join("control-profiles"), &mut budget);
     }
+    super::pad_pictures::copy_into(&point_dir); // Core 3.0.0: his controller pictures (the one packed file) go with them
     let mut point = finish(&point_dir, point)?;
     point.place = place.into();
     prune(&root, keep);
@@ -641,6 +642,7 @@ pub async fn restore_settings(app: AppHandle, folder: String, id: String) -> Res
         return Err("Couldn't save the settings".into());
     }
     crate::log::info(&format!("[core] backup: settings restored from {id}"));
+    super::pad_pictures::restore_from(&dir); // Core 3.0.0: and his controller pictures, when this PC has none
     Ok(())
 }
 

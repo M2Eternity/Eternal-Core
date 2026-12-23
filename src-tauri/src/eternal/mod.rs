@@ -130,6 +130,9 @@ pub mod gray_guard; // Core 3.0.0: a crashed page reloads or Core restarts (76);
 pub mod deal_sources; // Core 3.0.0 (L9): Steam's featured picks and CheapShark's top deals for the Deal of the day
 pub mod ingame; // Core 3.0.0: Home + a stick in a game (emulator keys, the last 30 s clip, game mute, Lossless Scaling) and the dial
 pub mod emu_launch; // Core 3.0.0: the small emulation fixes (real Wii Remote and Nunchuk, hardcore per game, startup screens)
+pub mod pad_pictures; // Core 3.0.0: his own controller pictures, from the one packed file he picks (never in the download)
+pub mod pad_check; // Core 3.0.0: Check a controller's saved results (into the tour report) and its rumble
+pub mod wiimote_ext; // Core 3.0.0: the Nunchuk in Core's menus, "is a Nunchuk in" for the emulation side, the remote's buzz
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1207,7 +1210,9 @@ pub fn init() -> TauriPlugin<Wry> {
             home_keys::home_keys_status, home_keys::home_keys_restart_steam,
             forge::forge_legacy_assign,
             store_deal_sources,
-            ingame::ingame_context, ingame::ingame_action, ingame::ingame_log, ingame::ingame_dial, ingame::ingame_dial_state, ingame::ingame_clip_set])
+            ingame::ingame_context, ingame::ingame_action, ingame::ingame_log, ingame::ingame_dial, ingame::ingame_dial_state, ingame::ingame_clip_set,
+            pad_pictures::pad_pictures_state, pad_pictures::pad_pictures_pick, pad_check::pad_check_save, pad_check::pad_check_list,
+            pad_check::pad_check_rumble, wiimote_ext::wiimote_check_buzz, wiimote_ext::wiimote_buzz_set])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

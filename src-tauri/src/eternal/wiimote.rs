@@ -27,6 +27,11 @@
 //!
 //! Report layout from WiiBrew (Wiimote/Protocol): output 0x11 player lights, 0x12 report mode,
 //! 0x15 status request; input 0x20 status, 0x30..0x37 data, all with the core buttons in bytes 1-2.
+//!
+//! Core 3.0.0 (Mark III plan, "LEGO Wii Remote" and "Your Nunchuk"): a Nunchuk in a remote moves Core's menus (its stick is the
+//! left stick, C is L1, Z is R1; the reading and the shared "is a Nunchuk in" answer are in `wiimote_ext.rs`), and a remote in
+//! his hand gives a small buzz when Core's menus give a haptic tick. Its presses ride above the remote's own 16 bits, so letting
+//! go of a slot (Dolphin starting, the remote turned off) lets go of the Nunchuk's too.
 
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -150,7 +155,13 @@ impl Liveness {
 
 /// What the frontend gets for each button: one of Aster's input actions, pressed or released.
 #[derive(Clone, Serialize)]
-pub struct Press { pub action: &'static str, pub pressed: bool }
+pub struct Press {
+    pub action: &'static str,
+    pub pressed: bool,
+    /// Core 3.0.0: the press came from the Nunchuk (Check a controller tells its stick from the D-pad by this).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub nunchuk: bool,
+}
 
 const VENDOR: u16 = 0x057e;
 const PRODUCTS: [u16; 2] = [0x0306, 0x0330];
@@ -175,11 +186,15 @@ fn pressed(state: u16, byte: usize, bit: u8) -> bool {
     value & bit != 0
 }
 
-fn changes(before: u16, after: u16) -> Vec<Press> {
-    BUTTONS.iter().filter_map(|&(byte, bit, action)| {
-        let (was, now) = (pressed(before, byte, bit), pressed(after, byte, bit));
-        (was != now).then_some(Press { action, pressed: now })
-    }).collect()
+fn changes(before: u32, after: u32) -> Vec<Press> {
+    let (core_before, core_after) = (before as u16, after as u16);
+    let mut out: Vec<Press> = BUTTONS.iter().filter_map(|&(byte, bit, action)| {
+        let (was, now) = (pressed(core_before, byte, bit), pressed(core_after, byte, bit));
+        (was != now).then_some(Press { action, pressed: now, nunchuk: false })
+    }).collect();
+    // Core 3.0.0: the Nunchuk's stick and C and Z (wiimote_ext.rs).
+    out.extend(super::wiimote_ext::changes(before, after).into_iter().map(|(action, pressed)| Press { action, pressed, nunchuk: true }));
+    out
 }
 
 /// A HID interface path names its device: `\\?\hid#vid_057e&pid_0306#...`.
@@ -199,8 +214,10 @@ pub fn set_pointer(enabled: bool) {
     if POINTER.swap(enabled, Ordering::SeqCst) != enabled { POINTER_CHANGED.store(true, Ordering::SeqCst); }
 }
 
-/// The IR camera's dots in an extended report (0x33, bytes 6..18): up to four (x 0..1023, y 0..767).
+/// The IR camera's dots in an extended report (0x33, bytes 6..18): up to four (x 0..1023, y 0..767). Core 3.0.0: with a
+/// Nunchuk in, the remote sends 0x37, whose dots are in the basic layout (wiimote_ext.rs).
 fn ir_dots(report: &[u8]) -> Vec<(u16, u16)> {
+    if report.first() == Some(&0x37) { return super::wiimote_ext::basic_ir_dots(report); }
     if report.first() != Some(&0x33) || report.len() < 18 { return Vec::new(); }
     report[6..18].chunks_exact(3).filter(|dot| dot != &[0xff, 0xff, 0xff]).map(|dot| {
         let x = u16::from(dot[0]) | (u16::from((dot[2] >> 4) & 0x03) << 8);
@@ -279,7 +296,8 @@ mod platform {
         }
     }
 
-    struct Remote { handle: HANDLE, event: HANDLE }
+    /// Core 3.0.0: `extension` is whether something is in the remote's extension port (the Nunchuk), which picks the report.
+    struct Remote { handle: HANDLE, event: HANDLE, extension: std::cell::Cell<bool> }
     // Core 2.4.0: each remote gets its own reader thread; the handles move there once and are used by that thread alone.
     unsafe impl Send for Remote {}
 
@@ -302,7 +320,7 @@ mod platform {
                 if handle == INVALID_HANDLE_VALUE || handle.is_null() { return None; }
                 let event = CreateEventW(std::ptr::null(), 1, 0, std::ptr::null());
                 if event.is_null() { CloseHandle(handle); return None; }
-                Some(Self { handle, event })
+                Some(Self { handle, event, extension: std::cell::Cell::new(false) })
             }
         }
 
@@ -349,13 +367,26 @@ mod platform {
 
         /// Its slot's player light, then the report mode: core buttons only (0x30), or with the pointer on, buttons,
         /// motion and the IR camera's dots (0x33), after switching the camera on (WiiBrew, "IR Camera").
+        /// Core 3.0.0: with an extension in (the Nunchuk), 0x32 and 0x37, which carry its six bytes too (0x37's dots are basic).
         fn setup(&self, light: u8) {
             self.write(&[0x11, light]);
-            if POINTER.load(Ordering::SeqCst) { self.camera_on(); } else { self.write(&[0x13, 0x00]); self.write(&[0x1a, 0x00]); }
+            if POINTER.load(Ordering::SeqCst) { self.camera_on(self.extension.get()); } else { self.write(&[0x13, 0x00]); self.write(&[0x1a, 0x00]); }
             self.report_mode();
         }
 
-        fn report_mode(&self) { self.write(&[0x12, 0x00, if POINTER.load(Ordering::SeqCst) { 0x33 } else { 0x30 }]); }
+        fn report_mode(&self) {
+            let mode = match (POINTER.load(Ordering::SeqCst), self.extension.get()) { (true, true) => 0x37, (true, false) => 0x33, (false, true) => 0x32, (false, false) => 0x30 };
+            self.write(&[0x12, 0x00, mode]);
+        }
+
+        /// Core 3.0.0: switches an extension on (unencrypted) and asks for its name (answered by a 0x21 report).
+        fn extension_on(&self) {
+            for (address, byte) in super::super::wiimote_ext::INIT { self.poke(address, &[byte]); }
+            self.write(&super::super::wiimote_ext::READ_ID);
+        }
+
+        /// Core 3.0.0: the rumble motor on or off (output 0x10; every output report's lowest bit is the rumble).
+        fn rumble(&self, on: bool) { self.write(&[0x10, u8::from(on)]); }
 
         /// Writes `data` to the remote's registers at `address` (output report 0x16).
         fn poke(&self, address: u32, data: &[u8]) {
@@ -369,7 +400,7 @@ mod platform {
             std::thread::sleep(Duration::from_millis(30));
         }
 
-        fn camera_on(&self) {
+        fn camera_on(&self, basic: bool) {
             self.write(&[0x13, 0x04]);
             std::thread::sleep(Duration::from_millis(30));
             self.write(&[0x1a, 0x04]);
@@ -378,7 +409,8 @@ mod platform {
             // Sensitivity "level 3" (WiiBrew's suggested blocks), then the extended mode (3).
             self.poke(0xb00000, &[0x02, 0x00, 0x00, 0x71, 0x01, 0x00, 0xaa, 0x00, 0x64]);
             self.poke(0xb0001a, &[0x63, 0x03]);
-            self.poke(0xb00033, &[0x03]);
+            // Extended (3) beside buttons and motion alone; basic (1) when the report carries an extension's bytes too.
+            self.poke(0xb00033, &[if basic { 0x01 } else { 0x03 }]);
             self.poke(0xb00030, &[0x08]);
         }
     }
@@ -421,12 +453,13 @@ mod platform {
 
     /// The buttons every held remote has down, by slot: what Core sees is all of them together, so two remotes pressing
     /// and letting go of the same button never confuse a screen.
-    static PRESSED: Mutex<Vec<(u8, u16)>> = Mutex::new(Vec::new());
+    static PRESSED: Mutex<Vec<(u8, u32)>> = Mutex::new(Vec::new());
 
-    fn together(pressed: &[(u8, u16)]) -> u16 { pressed.iter().fold(0, |all, (_, state)| all | state) }
+    fn together(pressed: &[(u8, u32)]) -> u32 { pressed.iter().fold(0, |all, (_, state)| all | state) }
 
-    /// A remote's buttons changed: the presses and releases the whole set makes, sent to the page.
-    fn publish(app: &tauri::AppHandle, slot: u8, state: u16) {
+    /// A remote's buttons changed: the presses and releases the whole set makes, sent to the page. Core 3.0.0: `state` holds
+    /// the remote's 16 bits and the Nunchuk's above them (wiimote_ext.rs).
+    fn publish(app: &tauri::AppHandle, slot: u8, state: u32) {
         let mut pressed = PRESSED.lock().unwrap_or_else(|e| e.into_inner());
         let before = together(&pressed);
         pressed.retain(|(s, _)| *s != slot);
@@ -522,7 +555,17 @@ mod platform {
 
     /// One remote's reader, until it goes quiet for good, Core stops reading remotes, or Dolphin starts.
     fn hold(app: &tauri::AppHandle, slot: u8, remote: Remote) {
+        use super::super::wiimote_ext as ext;
+        // Core 3.0.0: what's in the extension port (the first status report says whether something is), the Nunchuk's rest
+        // point and its menu bits, and the buzzes already played.
+        let mut plugged = false;
+        let mut extension = ext::Extension::None;
+        let mut centre: Option<(u8, u8)> = None;
+        let mut nunchuk_bits = 0u32;
+        let mut buzzes = (ext::buzz_count(), ext::check_buzz_count());
+        let mut buzz_until: Option<Instant> = None;
         remote.setup(slot_light(slot));
+        remote.write(&[0x15, 0x00]); // Core 3.0.0: a status report at once, so a Nunchuk already in is found
         let mut state = 0u16;
         let mut checked = Instant::now();
         let mut pointer = Pointer::default();
@@ -533,13 +576,33 @@ mod platform {
         loop {
             if !ENABLED.load(Ordering::SeqCst) { break; }
             // Core 3.0.0: a Wii game is starting with the real remote: let go now, before Dolphin looks for it.
-            if handing_over() { crate::log::info(&format!("[core] wii remote: a Wii game is starting, handing slot {slot} over")); break; }
+            if handing_over() {
+                if buzz_until.is_some() { remote.rumble(false); } // a menu buzz mid-way never stays on in Dolphin's hands
+                crate::log::info(&format!("[core] wii remote: a Wii game is starting, handing slot {slot} over"));
+                break;
+            }
             if POINTER_CHANGED.swap(false, Ordering::SeqCst) { remote.setup(slot_light(slot)); pointer = Pointer::default(); }
             let now = Instant::now();
+            // Core 3.0.0: a menu's haptic tick buzzes the remote in his hand; the Check page's buzz always does.
+            let wanted = (ext::buzz_count(), ext::check_buzz_count());
+            if wanted != buzzes {
+                let menu = wanted.0 != buzzes.0 && ext::in_hand();
+                let check = wanted.1 != buzzes.1;
+                buzzes = wanted;
+                if menu || check {
+                    remote.rumble(true);
+                    buzz_until = Some(now + Duration::from_millis(if check { 450 } else { ext::BUZZ_MS }));
+                }
+            }
+            if buzz_until.is_some_and(|until| now >= until) { buzz_until = None; remote.rumble(false); }
             if now.duration_since(checked) >= Duration::from_secs(1) {
                 checked = now;
                 // Dolphin first: let go at once; the watcher waits for it to close.
-                if dolphin() { crate::log::info(&format!("[core] wii remote: Dolphin started, handing slot {slot} over")); break; }
+                if dolphin() {
+                    if buzz_until.is_some() { remote.rumble(false); }
+                    crate::log::info(&format!("[core] wii remote: Dolphin started, handing slot {slot} over"));
+                    break;
+                }
             }
             match alive.check(now) {
                 Check::Ask => { remote.write(&[0x15, 0x00]); }
@@ -550,9 +613,40 @@ mod platform {
                 Ok(Some(report)) => {
                     alive.heard(Instant::now());
                     if let Some((battery, nunchuk)) = status_info(&report) {
+                        // Core 3.0.0: something went into the port or came out: switch it on and ask its name, or let go
+                        // of what the Nunchuk held.
+                        if nunchuk != plugged {
+                            plugged = nunchuk;
+                            centre = None;
+                            // The camera's layout changes with the report (basic beside an extension), so set it all again.
+                            remote.extension.set(plugged);
+                            remote.setup(slot_light(slot));
+                            if plugged { remote.extension_on(); } else {
+                                extension = ext::Extension::None;
+                                ext::set_extension(slot, Some(extension));
+                                if nunchuk_bits != 0 { nunchuk_bits = 0; publish(app, slot, u32::from(if clicking { state & !A } else { state })); }
+                            }
+                        }
                         // A status report switches the remote back to its default mode: set ours again.
                         remote.report_mode();
-                        set_remote(Some(RemoteInfo { slot, battery: Some(battery), nunchuk }), slot);
+                        set_remote(Some(RemoteInfo { slot, battery: Some(battery), nunchuk: extension == ext::Extension::Nunchuk }), slot);
+                    }
+                    if let Some(found) = ext::extension_from_read(&report) {
+                        extension = found;
+                        ext::set_extension(slot, Some(found));
+                        let battery = REMOTES.lock().ok().and_then(|remotes| remotes.iter().find(|r| r.slot == slot).and_then(|r| r.battery));
+                        set_remote(Some(RemoteInfo { slot, battery, nunchuk: found == ext::Extension::Nunchuk }), slot);
+                        remote.report_mode();
+                    }
+                    let reading = (extension == ext::Extension::Nunchuk).then(|| ext::extension_bytes(&report).and_then(ext::nunchuk)).flatten();
+                    if let Some(reading) = reading {
+                        let rest = *centre.get_or_insert_with(|| ext::centre_of(reading));
+                        let next = ext::menu_bits(reading, rest, nunchuk_bits);
+                        if next != nunchuk_bits {
+                            if next & !nunchuk_bits != 0 { ext::pressed_now(); }
+                            nunchuk_bits = next;
+                            publish(app, slot, u32::from(if clicking { state & !A } else { state }) | nunchuk_bits);
+                        }
                     }
                     if POINTER.load(Ordering::SeqCst) { pointer.aim(aim(&ir_dots(&report))); }
                     if let Some(next) = buttons(&report) {
@@ -561,8 +655,9 @@ mod platform {
                             clicking = now_down;
                             Pointer::click(now_down);
                         }
+                        if next & !state != 0 { ext::pressed_now(); }
                         state = next;
-                        publish(app, slot, if clicking { next & !A } else { next });
+                        publish(app, slot, u32::from(if clicking { next & !A } else { next }) | nunchuk_bits);
                     }
                 }
                 Ok(None) => {}
@@ -570,6 +665,8 @@ mod platform {
             }
         }
         if clicking { Pointer::click(false); }
+        if buzz_until.is_some() { remote.rumble(false); }
+        ext::set_extension(slot, None);
         drop(remote);
     }
 }
@@ -588,19 +685,32 @@ mod tests {
     fn reads_the_core_buttons() {
         // A and the D-pad up, report 0x30.
         let state = buttons(&[0x30, 0x08, 0x08]).unwrap();
-        let presses = changes(0, state);
+        let presses = changes(0, u32::from(state));
         assert!(presses.iter().any(|p| p.action == "up" && p.pressed));
         assert!(presses.iter().any(|p| p.action == "a" && p.pressed));
         assert_eq!(presses.len(), 2);
         assert!(buttons(&[0x3d, 0, 0]).is_none());
-        assert!(changes(state, state).is_empty());
+        assert!(changes(u32::from(state), u32::from(state)).is_empty());
+    }
+
+    #[test]
+    fn the_nunchuk_rides_with_the_remote() {
+        use super::super::wiimote_ext::{C, RIGHT};
+        let presses = changes(0, 0x0800 | RIGHT | C); // A, and the Nunchuk pushed right with C
+        assert!(presses.iter().any(|p| p.action == "a" && p.pressed && !p.nunchuk));
+        assert!(presses.iter().any(|p| p.action == "right" && p.pressed && p.nunchuk));
+        assert!(presses.iter().any(|p| p.action == "lb" && p.pressed && p.nunchuk));
+        // Letting go of the slot (Dolphin starting) lets go of everything, the Nunchuk's too.
+        let released = changes(0x0800 | RIGHT | C, 0);
+        assert_eq!(released.len(), 3);
+        assert!(released.iter().all(|p| !p.pressed));
     }
 
     #[test]
     fn one_and_two_are_x_and_y() {
         // 1 (0x02) and 2 (0x01) in byte 2 (Core 2.3.0: they sent nothing before).
         let state = buttons(&[0x30, 0x00, 0x03]).unwrap();
-        let presses = changes(0, state);
+        let presses = changes(0, u32::from(state));
         assert!(presses.iter().any(|p| p.action == "x" && p.pressed));
         assert!(presses.iter().any(|p| p.action == "y" && p.pressed));
         assert_eq!(presses.len(), 2);

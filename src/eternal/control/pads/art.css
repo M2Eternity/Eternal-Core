@@ -29,3 +29,7 @@
   background: rgb(244 244 241 / .10); font-size: .75rem; font-weight: 800; color: rgb(244 244 241 / .75); }
 .core-pad-back-chip.lit { background: var(--ui-accent, #E0314A); color: #fff; }
 @media (prefers-reduced-motion: reduce) { .core-pad-art .pad .in .in-shape { transition: none; } }
+/* 3.0.0 (Mark III plan, drawing faults: "a stray dashed outline by the A button"): a button on the back of a drawing that
+   shows only the front (the Wii Remote's B) is hidden until it's pressed or chosen, then shown where it sits. */
+.core-pad-art .pad .in.in-back:not(.lit):not(.is-focus) .in-shape { opacity: 0; }
+.core-pad-art .pad .in.in-back.lit .in-shape, .core-pad-art .pad .in.in-back.is-focus .in-shape { stroke-dasharray: none; opacity: 1; }
