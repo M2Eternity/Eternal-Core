@@ -59,19 +59,49 @@ export const DEAL_TURN_MS = 8_000;
 
 export type DealCandidate = { id: string; discount?: number | null; score?: number | null; owned?: boolean };
 
-/** Steam's five: wishlist deals first (biggest cut first), then Steam's deals rated 7 or better (biggest cut first), owned
- *  games left out, each game once. */
-export function steamDealPicks<T extends DealCandidate>(wishlist: readonly T[], deals: readonly T[], most = DEAL_SLIDES): T[] {
+/** Core 3.0.0 (L9): where a slide came from; the card says so in a small line above the title. */
+export type DealSource = "featured" | "special" | "top" | "wish" | "free";
+export const DEAL_SOURCE_LINES: Record<DealSource, string> = {
+  featured: "Steam featured", special: "Steam special", top: "Top deal", wish: "On your wishlist", free: "Free to keep",
+};
+
+export type DealLists<T> = { wishlist?: readonly T[]; specials?: readonly T[]; featured?: readonly T[]; topDeals?: readonly T[] };
+
+/**
+ * Steam's five (Core 3.0.0, L9: "should be more than just wishlists suggestions"). The wishlist has its own shelf right
+ * under the carousel, so it gets one slide at most (its biggest cut). The rest come in turn from Steam's front-page
+ * picks, Steam's specials rated 7 or better and CheapShark's best-rated Steam deals, each on sale, plus one game free to
+ * keep when there is one. Owned games stay out, each game once. With nothing on sale, Steam's own first specials, so
+ * the hero is never empty.
+ */
+export function steamDealPicks<T extends DealCandidate>(lists: DealLists<T>, most = DEAL_SLIDES): (T & { source: DealSource })[] {
   const byCut = (a: T, b: T) => (b.discount ?? 0) - (a.discount ?? 0);
-  const wished = wishlist.filter((game) => (game.discount ?? 0) > 0 && !game.owned).sort(byCut);
-  const rated = deals.filter((game) => (game.discount ?? 0) > 0 && (game.score ?? 0) >= 7 && !game.owned).sort(byCut);
-  const out: T[] = [];
-  for (const game of [...wished, ...rated]) {
-    if (out.length >= most) break;
-    if (!out.some((kept) => kept.id === game.id)) out.push(game);
+  const onSale = (game: T) => (game.discount ?? 0) > 0 && (game.discount ?? 0) < 100 && !game.owned;
+  const all = [...(lists.featured ?? []), ...(lists.specials ?? []), ...(lists.topDeals ?? []), ...(lists.wishlist ?? [])];
+  const free = all.filter((game) => (game.discount ?? 0) >= 100 && !game.owned).slice(0, 1);
+  const turns: [DealSource, T[]][] = [
+    ["featured", (lists.featured ?? []).filter(onSale)],
+    ["special", (lists.specials ?? []).filter((game) => onSale(game) && (game.score ?? 0) >= 7).sort(byCut)],
+    ["top", (lists.topDeals ?? []).filter(onSale)],
+    ["wish", (lists.wishlist ?? []).filter(onSale).sort(byCut).slice(0, 1)],
+  ];
+  const out: (T & { source: DealSource })[] = [];
+  const taken = new Set<string>(free.map((game) => game.id));
+  // The free game, when there is one, keeps the last slide; the others take turns for the rest.
+  const room = most - free.length;
+  for (let round = 0; out.length < room && turns.some(([, list]) => list.length > round); round++) {
+    for (const [source, list] of turns) {
+      const game = list[round];
+      if (!game || taken.has(game.id) || out.length >= room) continue;
+      taken.add(game.id);
+      out.push({ ...game, source });
+    }
   }
-  // Nothing on sale that's well rated: Steam's own first deals, so the hero is never empty.
-  if (!out.length) for (const game of deals) { if (out.length >= most) break; if (!game.owned) out.push(game); }
+  for (const game of free) if (out.length < most) out.push({ ...game, source: "free" });
+  if (!out.length) for (const game of lists.specials ?? []) {
+    if (out.length >= most) break;
+    if (!game.owned && !taken.has(game.id)) { taken.add(game.id); out.push({ ...game, source: "special" }); }
+  }
   return out;
 }
 
@@ -87,10 +117,18 @@ export function interleave<T extends { id: string }>(lists: readonly (readonly T
   return out;
 }
 
-/** The slide after a step left or right, held at the ends (no wrap with the D-pad). */
+/** The slide after a step left or right. Core 3.0.0 (L9): it wraps round, so a card always shows on each side; a single
+ *  slide has nowhere to go. */
 export function stepSlide(at: number, side: number, count: number): number | null {
-  const next = at + side;
-  return next < 0 || next >= count ? null : next;
+  if (count <= 1 || !side) return null;
+  return (((at + Math.sign(side)) % count) + count) % count;
+}
+
+/** The shortest way round from one slide to another (+1 for the next, -1 for the one before), for the wrapping track. */
+export function slideDelta(from: number, to: number, count: number): number {
+  if (count <= 0) return 0;
+  const ahead = (((to - from) % count) + count) % count;
+  return ahead > count / 2 ? ahead - count : ahead;
 }
 
 /** The slide the 8 s turn shows next: round the five. */

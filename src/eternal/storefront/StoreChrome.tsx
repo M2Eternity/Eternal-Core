@@ -5,13 +5,17 @@
 // - DealCarousel: Deal of the day as up to five slides, the one in front framed, its neighbours peeking at the sides,
 //   five dots under it. Left and Right move while it has focus; it turns by itself every 8 s only while focus is on a
 //   shelf below (the store's page drives `slide`). The art crossfades and the text slides 12 px.
+//   Core 3.0.0 (L9, board Tour25Store): centred on the screen, 66% wide, and it wraps round, so a card shows on each side
+//   from the first slide. The track is drawn round a running position (each card keyed by it), so stepping from the last
+//   slide to the first glides one step like any other. The heading sits over the card's left edge with "1 of 5" beside
+//   it; the instruction line is gone (the dots say it); each card carries a small line saying where the deal is from.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
 import { FilterRibbon } from "../../components/FilterRibbon";
 import { Glyph, SourceIcon } from "../../components/Glyph";
 import { Img } from "../../components/Img";
 import { t } from "../../i18n";
-import { DEAL_TURN_MS, STORE_NAMES, autoSlide, type SectionId, type StoreId } from "./storeRules";
+import { DEAL_TURN_MS, STORE_NAMES, autoSlide, slideDelta, type DealSource, type SectionId, type StoreId } from "./storeRules";
 
 const storePill = () => ({ "data-core-pill": "" });
 
@@ -64,6 +68,8 @@ export type Slide = {
   title: string;
   /** "Deal of the day · on your wishlist", "Free this week", "New on Game Pass"… */
   kicker: string;
+  /** Core 3.0.0 (L9): where a Steam deal came from; its line gets that source's small icon. */
+  source?: DealSource;
   meta?: string | null;
   price?: ReactNode;
   note?: string | null;
@@ -83,25 +89,60 @@ export function useDealTurn(count: number, turning: boolean, active: boolean): [
   return [at, setSlide];
 }
 
+/** The small icon beside a deal's source line (board Tour25Store). */
+function SourceGlyph({ source }: { source?: DealSource }) {
+  const paths: Record<DealSource, ReactNode> = {
+    featured: <path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" />,
+    special: <><path d="M3 12V4h8l10 10-8 8z" /><circle cx="7.5" cy="8.5" r="1.5" /></>,
+    top: <path d="M4 16l5-5 4 4 7-7M14 8h6v6" />,
+    wish: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
+    free: <><rect x="3" y="8" width="18" height="13" rx="2" /><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1" /></>,
+  };
+  if (!source) return null;
+  return <svg className="core-deal-source-icon" viewBox="0 0 24 24" aria-hidden="true">{paths[source]}</svg>;
+}
+
+/** Where the track stands: a running position that moves the short way round as `at` changes. */
+function useTrack(at: number, count: number): number {
+  const [track, setTrack] = useState({ at, pos: at });
+  let pos = track.pos;
+  if (track.at !== at) {
+    pos = track.pos + slideDelta(track.at, at, count);
+    setTrack({ at, pos });
+  }
+  // The list changed under it (a source arrived): start again from where it is.
+  if (count > 0 && ((pos % count) + count) % count !== at) { pos = at; if (track.pos !== at || track.at !== at) setTrack({ at, pos: at }); }
+  return pos;
+}
+
 export function DealCarousel({ slides, at, focused, onOpen, onPick, ring }: {
   slides: readonly Slide[]; at: number; focused: boolean; onOpen: () => void; onPick: (n: number) => void;
   /** Steam's slides keep Steam's white focus; other stores take their own ring (store.css). */
   ring?: "steam" | "store";
 }) {
-  if (!slides.length) return null;
+  const count = slides.length;
+  const pos = useTrack(at, count);
+  if (!count) return null;
+  const wraps = count > 1;
+  // Two either side: the neighbours that peek in, and one more off screen each way, so a step glides in from outside.
+  const places = wraps ? [-2, -1, 0, 1, 2].map((off) => pos + off) : [pos];
   return <section className={`core-deal${ring === "store" ? " is-store-ring" : ""}`} aria-roledescription={t("carousel")} aria-label={t("Deal of the day")}>
-    <div className="core-store-shelf-head"><h2>{t("Deal of the day")}</h2>
-      {slides.length > 1 && <span className="core-store-quiet">{t("{n} deals · left and right · turns every 8 s while you're on a shelf", { n: slides.length })}</span>}</div>
+    <div className="core-store-shelf-head core-deal-head"><h2>{t("Deal of the day")}</h2>
+      {wraps && <span className="core-store-quiet core-deal-count">{t("{n} of {all}", { n: at + 1, all: count })}</span>}</div>
     <div className="core-deal-stage">
-      <div className="core-deal-track" style={{ "--deal-at": at } as React.CSSProperties}>
-        {slides.map((slide, n) => {
-          const front = n === at;
-          return <div key={slide.id} className={`core-deal-card${front ? " is-front" : ""}${front && focused ? " is-focused" : ""}`}
+      <div className="core-deal-track">
+        {places.map((place) => {
+          const n = ((place % count) + count) % count;
+          const slide = slides[n];
+          const off = place - pos;
+          const front = off === 0;
+          return <div key={`p${place}`} className={`core-deal-card${front ? " is-front" : ""}${Math.abs(off) > 1 ? " is-away" : ""}${front && focused ? " is-focused" : ""}`}
+            style={{ "--off": off } as React.CSSProperties}
             data-ui-click="" aria-hidden={!front} onClick={() => (front ? onOpen() : onPick(n))}>
-            <Img srcs={slide.art} className="core-deal-art" lazy={!front} />
+            <Img srcs={slide.art} className="core-deal-art" lazy={Math.abs(off) > 1} />
             <span className="core-deal-shade" aria-hidden="true" />
             <div key={front ? `text-${slide.id}` : undefined} className="core-deal-text">
-              <div className="core-store-kicker">{slides.length > 1 ? t("{kicker} · {n} of {all}", { kicker: slide.kicker, n: n + 1, all: slides.length }) : slide.kicker}</div>
+              <div className={`core-store-kicker${slide.source ? " core-deal-source" : ""}`}><SourceGlyph source={slide.source} />{slide.kicker}</div>
               <h1>{slide.title}</h1>
               {slide.meta && <div className="core-store-muted core-deal-meta">{slide.meta}</div>}
               {slide.price && <div className="core-store-deal-price">{slide.price}</div>}
@@ -112,7 +153,7 @@ export function DealCarousel({ slides, at, focused, onOpen, onPick, ring }: {
         })}
       </div>
     </div>
-    {slides.length > 1 && <div className="core-deal-dots" aria-hidden="true">
+    {wraps && <div className="core-deal-dots" aria-hidden="true">
       {slides.map((slide, n) => <span key={slide.id} className={n === at ? "is-on" : undefined} />)}
     </div>}
   </section>;

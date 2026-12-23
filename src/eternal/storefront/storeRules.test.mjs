@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DEAL_TURN_MS, OWNED_AFTER_CLOSE_MS, OWNED_EVERY_MS, SECTIONS, STORES, autoSlide, interleave, onScreen, sectionOr, showingLine,
-  steamDealPicks, stepSlide, storeActionFor, storeOr, storeStatCells, turnStore, watchOver, xboxMark,
+  steamDealPicks, stepSlide, slideDelta, DEAL_SOURCE_LINES, storeActionFor, storeOr, storeStatCells, turnStore, watchOver, xboxMark,
 } from "./storeRules.ts";
 
 test("L2/R2 turn Steam, Xbox, Epic, GOG and round again; EA, Battle.net and Ubisoft stay out", () => {
@@ -26,21 +26,40 @@ test("each store has its own sections, and a remembered one only if the store ha
   assert.equal(showingLine("xbox", "gamepass", 40), "[core] store: showing xbox/gamepass (40 games)");
 });
 
-test("deal of the day: wishlist deals first, then deals rated 7 or better, owned left out, five at most", () => {
-  const wish = [{ id: "w1", discount: 20 }, { id: "w2", discount: 60 }, { id: "w3", discount: 0 }, { id: "w4", discount: 90, owned: true }];
-  const deals = [{ id: "d1", discount: 75, score: 8 }, { id: "d2", discount: 80, score: 5 }, { id: "w1", discount: 20, score: 9 },
-    { id: "d3", discount: 40, score: 7 }, { id: "d4", discount: 30, score: 9 }, { id: "d5", discount: 10, score: 9 }];
-  assert.deepEqual(steamDealPicks(wish, deals).map((g) => g.id), ["w2", "w1", "d1", "d3", "d4"]);
-  // Nothing well rated on sale: Steam's own first deals, so the hero is never empty.
-  assert.deepEqual(steamDealPicks([], [{ id: "a", discount: 10, score: 2 }]).map((g) => g.id), ["a"]);
+test("deal of the day (3.0.0, L9): featured, special, top deal, one wishlist deal, owned out, five at most, each with its source", () => {
+  const wishlist = [{ id: "w1", discount: 20 }, { id: "w2", discount: 60 }, { id: "w3", discount: 0 }, { id: "w4", discount: 90, owned: true }];
+  const specials = [{ id: "d1", discount: 75, score: 8 }, { id: "d2", discount: 80, score: 5 }, { id: "w1", discount: 20, score: 9 },
+    { id: "d3", discount: 40, score: 7 }, { id: "d4", discount: 30, score: 9 }];
+  const featured = [{ id: "f1", discount: 35 }, { id: "f2", discount: 0 }, { id: "f3", discount: 50 }];
+  const topDeals = [{ id: "t1", discount: 70 }, { id: "d1", discount: 75 }];
+  const picks = steamDealPicks({ wishlist, specials, featured, topDeals });
+  assert.deepEqual(picks.map((g) => [g.id, g.source]), [["f1", "featured"], ["d1", "special"], ["t1", "top"], ["w2", "wish"], ["f3", "featured"]]);
+  assert.equal(picks.filter((g) => g.source === "wish").length, 1, "the wishlist has its own shelf: one slide at most");
+  // In a sale the wishlist alone no longer fills it.
+  const sale = steamDealPicks({ wishlist: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `w${n}`, discount: 50 })), specials: [{ id: "s", discount: 30, score: 8 }] });
+  assert.deepEqual(sale.map((g) => g.id), ["s", "w1"]);
+  assert.equal(DEAL_SOURCE_LINES.top, "Top deal");
+});
+
+test("a game free to keep takes the last slide; nothing on sale falls back to Steam's own specials", () => {
+  const featured = [1, 2, 3, 4, 5].map((n) => ({ id: `f${n}`, discount: 20 }));
+  const picks = steamDealPicks({ featured, specials: [{ id: "free", discount: 100, score: 9 }] });
+  assert.deepEqual(picks.map((g) => g.id), ["f1", "f2", "f3", "f4", "free"]);
+  assert.equal(picks[4].source, "free");
+  assert.deepEqual(steamDealPicks({ specials: [{ id: "a", discount: 10, score: 2 }] }).map((g) => g.id), ["a"]);
+  assert.deepEqual(steamDealPicks({}), []);
   assert.deepEqual(interleave([[{ id: "p1" }, { id: "p2" }], [{ id: "d1" }]], 5).map((g) => g.id), ["p1", "d1", "p2"]);
 });
 
-test("the carousel steps with Left/Right, stops at its ends, and turns round the five every 8 s", () => {
-  assert.equal(stepSlide(0, -1, 5), null);
-  assert.equal(stepSlide(4, 1, 5), null);
+test("the carousel wraps round with Left/Right and the 8 s turn, and the track takes the short way round", () => {
+  assert.equal(stepSlide(0, -1, 5), 4);
+  assert.equal(stepSlide(4, 1, 5), 0);
   assert.equal(stepSlide(2, 1, 5), 3);
+  assert.equal(stepSlide(0, 1, 1), null);
   assert.equal(autoSlide(4, 5), 0);
+  assert.equal(slideDelta(4, 0, 5), 1);
+  assert.equal(slideDelta(0, 4, 5), -1);
+  assert.equal(slideDelta(1, 3, 5), 2);
   assert.equal(DEAL_TURN_MS, 8000);
 });
 
@@ -84,4 +103,18 @@ test("DLC lookups ask only for the tiles on screen", () => {
   assert.deepEqual(onScreen(30, 10), [9, 15]);
   assert.deepEqual(onScreen(30, 29), [24, 30]);
   assert.deepEqual(onScreen(3, 1), [0, 3]);
+});
+
+test("the deal carousel is centred on the screen (each side's own gutter), wraps, and drops the instruction line (3.0.0, L9)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const css = read("./store.css");
+  assert.match(css, /\.core-deal \{[^}]*margin: \.25rem calc\(-1 \* var\(--ui-gutter-end\)\) 0 calc\(-1 \* var\(--pad-x\)\)/);
+  assert.match(css, /\.core-deal-card \{[^}]*transform: translate\(calc\(var\(--off, 0\)/, "cards move by transform only");
+  const chrome = read("./StoreChrome.tsx");
+  assert.doesNotMatch(chrome, /left and right · turns every 8 s/);
+  assert.match(chrome, /\[-2, -1, 0, 1, 2\]\.map\(\(off\) => pos \+ off\)/, "a card on each side from the first slide");
+  const page = read("./Storefront.tsx");
+  assert.match(page, /store_deal_sources/);
+  assert.match(page, /kicker: t\(DEAL_SOURCE_LINES\[source\]\)/);
 });

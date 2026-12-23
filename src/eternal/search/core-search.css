@@ -115,3 +115,7 @@
 .core-s-jarvis { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--core-s-cyan) 45%, transparent); }
 .core-s-jarvis.is-focused { box-shadow: 0 0 0 3px var(--core-s-cyan), 0 0 1.375rem color-mix(in srgb, var(--core-s-cyan) 35%, transparent); }
 @media (prefers-reduced-motion: reduce) { .core-s-mic.is-live { animation: none; } }
+
+/* 3.0.0 (B6): a game he owns in the Store results says Owned where the price would be, in a quiet outlined chip. */
+.core-sr-value.is-owned { padding: .15rem .55rem; border-radius: .45rem; color: rgb(244 244 241 / .86); font-weight: 650;
+  box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .22); }
