@@ -93,6 +93,7 @@ tauri_build::try_build(
                 "shortcuts_front_game",
                 "voice_cancel", "voice_model_state", "voice_model_download", "voice_model_cancel", "voice_check", "voice_duck",
                 "core_mic_devices", "core_mic_use",
+                "ingame_context", "ingame_action", "ingame_log", "ingame_dial", "ingame_dial_state", "ingame_clip_set",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

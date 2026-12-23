@@ -212,6 +212,9 @@ export interface EternalSettings {
   /** Core 2.5.0 (voice item 8): he pressed Not now on the one-time "Let Jarvis hear you" card, so it doesn't show again
    *  (controls/VoicePanel.tsx). Settings › Audio › Core's own listening still offers the download. */
   voiceCardLater?: boolean;
+  /** Core 3.0.0: keep the last 30 seconds ready while a PC game plays, for Home + left stick up (ingame/clip.rs). Off by
+   *  default: it records all the time, so it has its own switch (Settings › Controllers › Capture). */
+  clipLast30?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -323,6 +326,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   controlRecent: [],
   jarvisHomeTiles: [],
   voiceCardLater: false,
+  clipLast30: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

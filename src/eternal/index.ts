@@ -104,3 +104,6 @@ watchSteamKeys();
 import { watchSteamTypes } from "./steamTypes";
 watchSteamTypes((listener) => useStore.subscribe((state, previous) => { if (state.games !== previous.games) listener(state.games); }),
   useStore.getState().games, () => useStore.setState((state) => ({ games: [...state.games] })));
+// Core 3.0.0: the stick shortcuts in games: the last 30 seconds' switch reaches Rust, the dial's page state (ingame/actions.ts).
+import { watchIngame } from "./ingame/actions";
+watchIngame();
