@@ -12,6 +12,7 @@ import { toast } from "../../../store";
 import { core } from "../../coreApi";
 import { useWiimote, type WiimoteRemote } from "../../devices/wiimote";
 import { useControl, type LivePad } from "../api";
+import type { LivePadM3 } from "../gyro/api";
 import { nameOf, padFor, SDL_INDEX } from "../controls";
 import { ControllerDrawing } from "../Drawing";
 import { useLivePads } from "../live";
@@ -19,7 +20,7 @@ import { padNotes } from "../padNotes";
 import { PhotoArt } from "../photos/PhotoArt";
 import { usePicturesFor } from "../photos/photos";
 import { batteryOf, connectionOf, useBatteries, useConnections } from "../widgetModel";
-import { askFor, checkKey, currentRow, likelyReason, nextWant, progressWords, rowState, rowsFor, ticksFrom, type CheckPad, type CheckRow, type PartState } from "./checkModel";
+import { askFor, checkKey, motionTicks, currentRow, likelyReason, nextWant, progressWords, rowState, rowsFor, ticksFrom, type CheckPad, type CheckRow, type PartState } from "./checkModel";
 import "./check.css";
 
 const HOLD_MS = 600;
@@ -30,10 +31,9 @@ function steamConnection(product: number): string | null {
   return product === 0x1302 ? "By cable" : product === 0x1303 ? "Bluetooth" : product === 0x1304 || product === 0x1305 ? "On its puck" : null;
 }
 
-/** Optional readings the gyro worker's reader adds to a live pad (gyro, touch, trackpads, grips); absent until it lands. */
-type Motion = { gyro?: readonly number[]; touch?: boolean; trackpads?: { left?: { touch?: boolean; press?: boolean }; right?: { touch?: boolean; press?: boolean } };
-  grips?: readonly boolean[]; stickTouch?: readonly boolean[] };
-const motionOf = (pad: LivePad | undefined) => (pad as (LivePad & { motion?: Motion }) | undefined)?.motion;
+/** Core Control's motion reading on a live pad (control/gyro/api.ts Motion, Rust control/motion.rs): the gyro in radians a
+ *  second (null when SDL reads none), how many trackpads SDL lists, the first finger on each, and the grips. */
+const motionOf = (pad: LivePad | undefined) => (pad as LivePadM3 | undefined)?.motion;
 
 /** The light on the picture for a thing to press ("ls:up" lights the left stick, "lt:full" the left trigger). */
 const lightOf = (want: string | null) => {
@@ -54,7 +54,8 @@ export function CheckPage({ padKey, onLeave }: { padKey?: string | null; onLeave
   const state = useControl((s) => s.state);
   const connection = wii ? t("DolphinBar") : pad ? connectionOf(pad, connections) ?? (kind === "steam2026" ? steamConnection(pad.product) : null) : null;
   const motion = motionOf(pad);
-  const info: CheckPad = { kind, names: def.names, analog: def.analog, rumble: def.rumble, sticks: def.sticks, connection, vendor: pad?.vendor ?? 0x057e, motion: !!motion };
+  const info: CheckPad = { kind, names: def.names, analog: def.analog, rumble: def.rumble, sticks: def.sticks, connection, vendor: pad?.vendor ?? 0x057e,
+    motion: !!motion?.gyro || (motion?.pads ?? 0) > 0 };
   const rows = useMemo(() => rowsFor(info), [kind, def, wii?.nunchuk]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [ticked, setTicked] = useState<Set<string>>(() => new Set());
@@ -71,8 +72,12 @@ export function CheckPage({ padKey, onLeave }: { padKey?: string | null; onLeave
   const key = wii ? `wiimote:${wii.slot}` : pad ? checkKey(kind, pad.vendor, pad.product, connection) : "";
   useEffect(() => { tickedRef.current = new Set(); setTicked(new Set()); setSkipped(new Set()); setSaved(false); }, [key]);
 
-  // Rows that only Core's gyro and trackpad reading can tick wait for it ("comes from gyro settings").
-  const later = useMemo(() => new Set(motion ? [] : ["gyro", "trackpads", "grips"]), [motion]);
+  // Rows that only Core's gyro and trackpad reading can tick wait for it ("comes from gyro settings"): no reading yet, a pad
+  // whose SDL driver gives no gyro, or no trackpad SDL can list. The Steam Controller's grips are buttons, so they never wait.
+  const hasGyro = !!motion?.gyro;
+  const padCount = motion?.pads ?? 0;
+  const later = useMemo(() => new Set([...(hasGyro ? [] : ["gyro"]), ...(padCount > 0 ? [] : ["trackpads"]),
+    ...(motion || kind === "steam2026" ? [] : ["grips"])]), [hasGyro, padCount, !!motion, kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const battery = wii ? { percent: wii.battery, charging: false, text: wii.battery != null ? `${wii.battery}%` : null } : batteryOf(pad, batteries);
   useEffect(() => { if (battery.text) tick(["battery"]); }, [battery.text]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (state?.game && state.hidden) tick(["game"]); }, [state?.game, state?.hidden]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -83,14 +88,7 @@ export function CheckPage({ padKey, onLeave }: { padKey?: string | null; onLeave
     if (!pad) return;
     const found = ticksFrom({ buttons: pad.buttons, axes: pad.axes }, SDL_INDEX);
     if (found.has("up") || found.has("down") || found.has("left") || found.has("right")) found.add("dpad");
-    if (motion) {
-      if (motion.gyro && Math.hypot(...motion.gyro) > 1) found.add("gyro");
-      if (motion.touch) found.add("touchpad-touch");
-      if (motion.trackpads?.left?.press) found.add("trackpad-l");
-      if (motion.trackpads?.right?.press) found.add("trackpad-r");
-      if (motion.grips?.[0]) found.add("grip-l");
-      if (motion.grips?.[1]) found.add("grip-r");
-    }
+    for (const id of motionTicks(kind, motion, pad.buttons)) found.add(id);
     tick(found);
   }, [pad?.buttons, pad?.axes, motion]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -139,3 +139,17 @@ test("the pictures never ship: no picture file or pack in the repo's source", ()
   assert.ok(!/\.png"/.test(model));
   assert.ok(!/data:image/.test(read("./photos/PhotoArt.tsx")));
 });
+
+test("Check a controller ticks the gyro, trackpads and grips from Core Control's motion reading (the join)", async () => {
+  const { motionTicks } = await import("./check/checkModel.ts");
+  const finger = (down) => ({ down, x: 0.5, y: 0.5, pressure: down ? 0.4 : 0 });
+  const still = { gyro: [0, 0, 0], accel: null, pads: 2, touch: [finger(false), finger(false)], grip: null };
+  assert.equal(motionTicks("steam2026", still, 0).size, 0);
+  const steam = motionTicks("steam2026", { ...still, gyro: [0.2, 1.4, 0], touch: [finger(true), finger(true)] }, 2 ** 24 + 2 ** 25);
+  for (const id of ["gyro", "trackpad-l", "trackpad-r", "grip-l", "grip-r"]) assert.ok(steam.has(id), id);
+  const ds = motionTicks("dualsense", { ...still, pads: 1, touch: [finger(true), finger(false)] }, 0);
+  assert.ok(ds.has("touchpad-touch"));
+  assert.ok(!ds.has("trackpad-l"));
+  // No reading at all: only the Steam Controller's grips (buttons) can tick.
+  assert.deepEqual([...motionTicks("steam2026", undefined, 2 ** 24)], ["grip-l"]);
+});

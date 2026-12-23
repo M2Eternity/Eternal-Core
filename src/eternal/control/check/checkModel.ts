@@ -173,3 +173,19 @@ export function checkKey(kind: string, vendor: number, product: number, connecti
   const hex = (n: number) => n.toString(16).padStart(4, "0");
   return `${kind}|${hex(vendor)}:${hex(product)}|${(connection ?? "unknown").toLowerCase()}`;
 }
+
+/** Core Control's motion reading on a live pad, the parts Check uses (control/gyro/api.ts Motion; Rust control/motion.rs). */
+export type MotionReading = { gyro: readonly number[] | null; pads: number; touch: readonly { down: boolean }[]; grip: boolean | null };
+/** What the motion reading ticks off (pure; the join of the pads and gyro slices). The 2026 Steam Controller's grip sensors
+ *  are SDL buttons (control/motion.rs GRIP_BITS: bit 24 left, 25 right); other pads' grip comes from the reading. */
+export function motionTicks(kind: string, motion: MotionReading | undefined, buttons: number): Set<string> {
+  const found = new Set<string>();
+  if (kind === "steam2026") { if (bit(buttons, 24)) found.add("grip-l"); if (bit(buttons, 25)) found.add("grip-r"); }
+  if (!motion) return found;
+  if (motion.gyro && Math.hypot(...motion.gyro) > 1) found.add("gyro");
+  const [first, second] = motion.touch;
+  if (motion.pads >= 2) { if (first?.down) found.add("trackpad-l"); if (second?.down) found.add("trackpad-r"); }
+  else if (first?.down || second?.down) found.add("touchpad-touch");
+  if (motion.grip && kind !== "steam2026") { found.add("grip-l"); found.add("grip-r"); }
+  return found;
+}
