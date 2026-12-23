@@ -8,6 +8,9 @@
 // through YouTube Music's player, on their own (no radio after them).
 // Core 2.3.0 (2.2.0 tour): YouTube Music episodes carry on where you stopped (ytmEpisode.ts), and a video podcast's
 // episode has Watch beside it (right on the D-pad), which opens it as video in Core's YouTube page.
+// Core 2.5.0 (2.4.0 tour, "scrolling through podcasts shouldn't highlight watch each time, also watch should just open
+// it in PIP"): Watch leaves the D-pad path. A video episode carries a small "Video" mark; X on it has "Watch in picture
+// in picture" first (ytmEpisode.ts watchEpisodeInPip), and A still plays the audio.
 import { useEffect, useMemo, useState } from "react";
 import { useServiceLinks } from "../../serviceLinks";
 import { loadYouTubePodcasts, useYouTubePodcasts, youTubeShow, type YtmEpisode, type YtmShowPage } from "./ytm";
@@ -17,7 +20,8 @@ import { CheckIcon, GaugeIcon } from "./icons";
 import { length, playEpisode, podcastFeed, timeLeft, usePodcastPlayer, type PodcastEpisode, type PodcastFeed } from "./podcastPlayer";
 import { markPlayed, nextSpeed, toggleFollow, useMusicMemory, type PodcastShow } from "./state";
 import { Art, calmLine, Empty, Pill, Row, Section, Shelf, SongRow, Tile, useFocusProps } from "./ui";
-import { playYouTubeEpisode, watchYouTubeEpisode } from "./ytmEpisode";
+import { playYouTubeEpisode, watchEpisodeInPip } from "./ytmEpisode";
+import { SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
 import { VideoIcon } from "./icons";
 
 type Listed = PodcastEpisode & { show: PodcastShow };
@@ -148,6 +152,19 @@ function EpisodeRow({ episode }: { episode: Listed }) {
 
 export { playYouTubeEpisode };
 
+/** Video episodes on screen, by their row's key, for X's sheet (written as the rows draw, like the screens' pins). */
+const videoEpisodes = new Map<string, { episode: YtmEpisode; showTitle?: string | null }>();
+
+/** X on a video episode: Watch in picture in picture first, then Play the audio (A's own action). */
+export function episodeSheetRows(key: string): SheetRow[] {
+  const found = videoEpisodes.get(key);
+  if (!found) return [];
+  return [
+    { id: "pip", label: t("Watch in picture in picture"), sub: t("Video"), icon: SHEET_ICONS.pip, run: () => { void watchEpisodeInPip(found.episode, found.showTitle); } },
+    { id: "audio", label: t("Play the audio"), icon: SHEET_ICONS.play, run: () => playYouTubeEpisode(found.episode, found.showTitle) },
+  ];
+}
+
 function YouTubeEpisodeRow({ episode, showTitle, fresh = false }: { episode: YtmEpisode; showTitle?: string | null; fresh?: boolean }) {
   const markedPlayed = useMusicMemory((state) => !!state.played[`ytm:${episode.id}`]);
   const played = markedPlayed || (episode.played ?? 0) >= 95;
@@ -156,13 +173,11 @@ function YouTubeEpisodeRow({ episode, showTitle, fresh = false }: { episode: Ytm
     : (episode.played ?? 0) > 0 && episode.seconds ? <span className="cm-mark"><span className="cm-bar"><i style={{ width: `${Math.round(episode.played ?? 0)}%` }} /></span>
       {timeLeft((episode.seconds * (episode.played ?? 0)) / 100, episode.seconds)}</span>
     : <span className="cm-mark">{length(episode.seconds)}</span>;
-  const row = <SongRow id={`ep:ytm:${episode.id}`} title={episode.title} subtitle={[episode.show ?? showTitle, episode.date].filter(Boolean).join(" · ")}
-    art={episode.art} dim={played} trailing={mark} onPress={() => playYouTubeEpisode(episode, showTitle)} />;
-  if (!episode.video) return row;
-  return <div className="cm-ep-line">
-    {row}
-    <Pill id={`watch:ytm:${episode.id}`} className="cm-watch" onPress={() => watchYouTubeEpisode(episode)}><VideoIcon size={20} />{t("Watch")}</Pill>
-  </div>;
+  const key = `ep:ytm:${episode.id}`;
+  if (episode.video) videoEpisodes.set(key, { episode, showTitle });
+  const trailing = episode.video ? <span className="cm-ep-trail"><span className="cm-video-mark"><VideoIcon size={16} />{t("Video")}</span>{mark}</span> : mark;
+  return <SongRow id={key} title={episode.title} subtitle={[episode.show ?? showTitle, episode.date].filter(Boolean).join(" · ")}
+    art={episode.art} dim={played} trailing={trailing} onPress={() => playYouTubeEpisode(episode, showTitle)} />;
 }
 
 function YouTubeShowPage({ show, active, back }: { show: PodcastShow; active: boolean; back: () => void }) {

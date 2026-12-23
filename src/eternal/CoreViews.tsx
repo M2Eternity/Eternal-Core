@@ -21,6 +21,7 @@ import { DownloadsCheckLayer } from "./downloads/layer"; // Core 2.4.0: the Down
 import { useQuickResumePage } from "./resume/open"; // Core 2.4.0
 import { MicLayer } from "./system/MicLayer"; // Core 2.5.0: the "Mic muted" pill and the controller's mic
 import { useFrozenGamePage } from "./control/overGame"; // Core 2.5.0: Core Control and Forge freeze the game page under them
+import { NowPlayingStrip } from "./music/strip/NowPlayingStrip"; // Core 2.5.0: the now-playing strip on every page
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -65,5 +66,6 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <RestoreSheet />{/* 2.4.0: "Your settings were reset" instead of first-run Setup (system/) */}
     <DownloadsCheckLayer />{/* 2.4.0: Settings › Gaming Mode › Steam, or X › Check why on a Steam row (downloads/) */}
     <MicLayer />{/* 2.5.0: "Mic muted" under the clock; tells Rust the controller's mic setting (system/) */}
+    <NowPlayingStrip view={view} />{/* 2.5.0: the now-playing strip at the bottom left of every page (music/strip/) */}
   </>;
 }

@@ -5,7 +5,7 @@
 //
 // Stable contract for the Music screens (build/2.4-musicui): the names and shapes here don't change.
 import type { MusicItem } from "./item";
-import { playerActions, usePlayerState } from "./playerEngine";
+import { playerActions, playerHasSomething, usePlayerState } from "./playerEngine";
 
 export type { MusicItem } from "./item";
 export type PlayerPlayState = "playing" | "paused" | "loading";
@@ -75,3 +75,11 @@ export function usePlayer(active = true): PlayerView & PlayerActions {
 
 /** The same actions without a hook (widgets, shortcuts, Warp). */
 export const player: PlayerActions = playerActions;
+
+/** Core 2.5.0: play or pause whatever plays (YouTube Music, a file or a podcast), for the play/pause shortcut on every
+ *  screen (View + RB by default; the controls bind it). False when nothing is loaded, so the shortcut can say so. */
+export function musicPlayPause(): boolean {
+  if (!playerHasSomething()) return false;
+  playerActions.toggle();
+  return true;
+}

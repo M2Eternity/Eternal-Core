@@ -161,6 +161,8 @@
   position: relative; height: 2.5rem; padding: 0 1.125rem; border: 0; border-radius: .75rem; background: transparent;
   color: rgb(244 244 241 / .7); font-size: 1.0625rem; font-weight: 650; cursor: pointer;
 }
+.cm-fp-tabs.is-heading { align-items: center; }
+.cm-fp-heading { margin: 0; height: 2.5rem; display: flex; align-items: center; padding: 0 .25rem; color: #f4f4f1; font-size: 1.0625rem; font-weight: 650; }
 .cm-fp-tab.is-on { background: rgb(244 244 241 / .16); color: #f4f4f1; }
 .cm-fp-tab.is-focused { box-shadow: var(--core-ring); }
 .cm-fp-tab .cm-focus-line { bottom: .25rem; }

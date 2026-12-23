@@ -1027,3 +1027,9 @@ Added in 2.5.0 (the game pages, build/2.5-pages), each marked `Core 2.5.0`:
   `is-core-leftoff` and `<LeftOffTileText>` (src/eternal/game/leftOff.tsx). The import line for leftOff.tsx changed.
 - `src-tauri/src/eternal/capture.rs` and `resume.rs` are Core's own: `resume_picture` (a window capture just before Quick
   Resume freezes a game) and `platform::freeze`'s `picture` callback.
+Added in 2.5.0 (Music, build/2.5-music), each marked `Core 2.5.0`:
+
+- `src/components/MusicStageHost.tsx`: on YouTube Music, a press re-reads the player 450 ms later (`usePlayback`'s own
+  `refreshKey`), so the visualiser's buttons show what happened.
+- `src-tauri/src/youtube_audio.rs`: `resolve_youtube_video` (one video's picture and sound, no account), for picture in
+  picture's "Watch" of a video podcast episode.

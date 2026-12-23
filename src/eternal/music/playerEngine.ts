@@ -229,7 +229,14 @@ export const playerActions: PlayerActions = {
     applyYtmEvent({ now: { title: chosen.title, artist: chosen.artist ?? null, cover: chosen.art ?? null, elapsed: 0, duration: chosen.duration ?? 0, volume: prev?.volume ?? 1,
       playing: true, loading: true, shuffle: prev?.shuffle ?? false, repeat: prev?.repeat ?? "off", videoId: videoIdOf(chosen), upload: chosen.isUpload },
       queue: { current: toEntry(chosen), next: (at >= 0 ? songs.slice(at + 1) : []).map(toEntry) } });
-    await youtubeMusicOpen(target.path, queue.length ? queue : [target], chosen.kind === "episode" ? false : undefined, chosen.start);
+    // 2.5.0 (2.4.0 tour: "unhandled: youtube-music-content"): a song that didn't start gives one calm line. When Core's
+    // own notice already says so on the player, that is the line; otherwise a toast.
+    try {
+      await youtubeMusicOpen(target.path, queue.length ? queue : [target], chosen.kind === "episode" ? false : undefined, chosen.start);
+    } catch (error) {
+      console.warn("[core:music] open", error);
+      if (!useYtmPlayer.getState().now?.notice) toast(t(openFailedLines[openFailures++ % openFailedLines.length]), "warn");
+    }
   },
   play() { control("play"); },
   pause() { control("pause"); },
@@ -292,13 +299,24 @@ export const playerActions: PlayerActions = {
   },
 };
 
+/** One calm line when a song didn't start, never the same twice running. */
+const openFailedLines = ["That one wouldn't start just now. Try it again in a moment.", "YouTube Music didn't take that one. Another go in a moment should do it."];
+let openFailures = 0;
+
 function toEntry(item: MusicItem): YtmEntry {
   const id = videoIdOf(item) ?? item.id;
   return { id, uri: `/watch?v=${id}`, title: item.title, artist: item.artist ?? null, art: item.art ?? null, canRemove: true, seconds: item.duration, upload: item.isUpload };
 }
 
+/** 2.5.0: when a press last reached the player (the now-playing strip lights up for a few seconds after one). */
+export const usePlayerPulse = create<{ at: number }>(() => ({ at: 0 }));
+
+/** Whether any of the three players holds something (a song, a file, an episode). */
+export function playerHasSomething(): boolean { return activeSource() !== undefined; }
+
 function control(action: "play" | "pause" | "toggle" | "next" | "previous") {
   const source = activeSource();
+  usePlayerPulse.setState({ at: Date.now() });
   if (source === "podcast") {
     if (action === "next") jumpPodcast(30);
     else if (action === "previous") jumpPodcast(-10);

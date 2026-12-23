@@ -499,3 +499,36 @@ uploads and YouTube Music episodes, with YouTube Music's own queue as Up next.
 - **Clean box art**: `steamgriddb-key` in vault.rs (Settings › Customization › Box art, `game/steamGridKey.tsx`);
   boxart.rs prefers it over Artwork's key. `game/cleanArtRules.ts`: asked again once a key is set, and the log line
   `[core:boxart] clean art for N of M (SteamGridDB key: yes|no)`.
+## Music: reading the page, the strip on every page (2.5.0, build/2.5-music)
+
+The 2.4.0 tour's log had not one message from YouTube Music's page, so every start timed out, retried and restarted
+the song. Core now reads the page instead of waiting for it to speak.
+- **Reads** (`ytm_player.rs`): `read_page` evals `__coreYtmPlayer.peek()` through `ytm_page::evaluate` (the path the
+  library proves) and `apply_read` takes the answer as the page's messages would be (`take_state`, `resolve_start`).
+  Pace (`read_pace`): twice a second while a song starts (the start reads itself, `play_in_page`), once a second while
+  one plays, every 5 s while one is paused, never when the page holds nothing (`ensure_reader`); every control is
+  confirmed by a read 300 ms later (`confirm_soon`). Reads send the screens only changes (`worth_sending`).
+- **Starts**: a start counts when the page plays the song, YouTube Music's other version of it (`twins`: a queue item's
+  counterpart), or a new song after the press (`startOf` in ytm_player.js; `read_shows_start` for the last read); a
+  retry never restarts a playing song (`retry` in `playList`); the 4 s reload only when nothing new is loaded
+  (`reloadDue`); the driver installs once the app is in the page and never gives up.
+- **Failures**: at each give-up one line of the page's state (`give_up_line`) and its last 30 lines (`page (read): …`);
+  a real failure stops the page and shows one calm notice (`notice_line`), cleared by the next good play or control;
+  the backup only when a read shows the page isn't playing and never while its addresses are refused (`backup_refused`,
+  logged once a minute); a read showing the page playing sends ordinary songs back to it at once.
+- **Both ends log**: `page messages: listening` / `couldn't listen (…)`, `first one this load (…)`, `none 10 s after the
+  page loaded`, `one ignored (from <host>)`, `press: song … (upload: …), page up N min, driver installed: …`, `the page
+  plays but its messages don't reach Core; following it by reading the page`, and `press to sound: … (…, read from the
+  page | through its own message)`. The page counts its posts (`sent`, `failedPosts`, `postError`).
+- **Self-check** (Settings › Health › Music): "Page driver installed" (`check_driver`) and "Page messages reach Core"
+  (`check_messages`, a ping; red names the broken half, `messages_verdict`); the backup is checked on its own.
+- **Strip** (`src/eternal/music/strip/`): `NowPlayingStrip` (mounted in CoreViews) at the bottom left of every page while
+  something plays and 10 min after a pause, never a focus stop; rules in `stripRules.ts` (tested). `html.core-strip-on`
+  pads the active view's bottom. The play/pause shortcut calls `musicPlayPause()` (player.ts); `usePlayerPulse` lights
+  the strip after a press.
+- **Screens**: Full player with no lyrics shows a plain "Up next" heading (no lone tab); the visualiser re-reads the
+  player 450 ms after a press (MusicStageHost); Search has "Moods and genres" once (the row ends with "All moods and
+  genres"), rails scroll the part that overflows (`railOf`); the Library is Songs, Albums, Artists, Playlists, Podcasts,
+  Uploads, opening on Songs; a side button beside a row is part of its line (`linesOf` by overlap); a video episode has a
+  "Video" mark and X › "Watch in picture in picture" (`watchEpisodeInPip`: `ytm_watch_stream`, an account-free muxed
+  stream, into `openInPip` in pipPlayer.ts).

@@ -17,11 +17,12 @@ export type { LibraryListId } from "./libraryStore";
 export type { CollectionPage, HomePage, HomeShelf, SearchPage } from "./ytmCollections";
 export type { MusicItem } from "./item";
 
-/** The Library's sections, Uploads first (his library is mostly uploads). */
+/** The Library's sections. 2.5.0 (2.4.0 tour, "uploads can be last"): Songs, Albums, Artists, Playlists, then Podcasts
+ *  (LibraryScreen.tsx adds it) and Uploads last; the Library opens on Songs. The uploads still load in the background. */
 export type LibrarySection = "uploads" | "songs" | "albums" | "artists" | "playlists";
 export const LIBRARY_SECTIONS: { id: LibrarySection; label: string }[] = [
-  { id: "uploads", label: "Uploads" }, { id: "songs", label: "Songs" }, { id: "albums", label: "Albums" },
-  { id: "artists", label: "Artists" }, { id: "playlists", label: "Playlists" },
+  { id: "songs", label: "Songs" }, { id: "albums", label: "Albums" }, { id: "artists", label: "Artists" },
+  { id: "playlists", label: "Playlists" }, { id: "uploads", label: "Uploads" },
 ];
 /** Which lists make up each section (YouTube Music's own, your uploads', your files'). */
 export const SECTION_LISTS: Record<LibrarySection, LibraryListId[]> = {

@@ -29,7 +29,7 @@ import { musicBack, openMusicPlayer, useMusicNav } from "./nav";
 import { CollectionPage } from "./Pages";
 import { usePlayer } from "./player";
 import { PlayerBar } from "./PlayerBar";
-import { MusicPodcasts, toggleEpisodePlayed } from "./Podcasts";
+import { episodeSheetRows, MusicPodcasts, toggleEpisodePlayed } from "./Podcasts";
 import { screenSheetRows } from "./screenOptions";
 import { MusicSearch } from "./Search";
 import { useCoreMusic } from "./source";
@@ -50,7 +50,7 @@ export function CoreMusic({ active, setHomeWaiting, selectedFolderId }: {
   const signIn = useCoreMusic((state) => state.signIn);
   const [tab, setTab] = useState<Tab>("home");
   const [focused, setFocused] = useState("");
-  const [filter, setFilter] = useState<LibraryFilter>("uploads");
+  const [filter, setFilter] = useState<LibraryFilter>("songs"); // 2.5.0: the Library opens on Songs (Uploads is last)
   const { current } = usePlayer(active);
   const [openShow, setOpenShow] = useState<PodcastShow | null>(null);
   const [account, setAccount] = useState(false);
@@ -194,6 +194,7 @@ export function CoreMusic({ active, setHomeWaiting, selectedFolderId }: {
   // player: Up next's), then the full player and Home's Play from phone. Nothing to offer: a calm line instead.
   const focusedItem = items.get(focused);
   const sheetRows: SheetRow[] = sheet !== "item" ? [] : [
+    ...episodeSheetRows(focused), // 2.5.0: a video episode's Watch in picture in picture comes first
     ...(onBar ? [] : itemRows(focusedItem, pins.get(focused)).filter((row) => screen !== "player" || (row.id !== "next" && row.id !== "queue"))),
     ...(focused.startsWith("ep:") ? [{ id: "played", label: t("Played or not played"), icon: SHEET_ICONS.check, run: () => { toggleEpisodePlayed(focused); } }] : []),
     ...screenSheetRows(),

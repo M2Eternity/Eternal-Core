@@ -106,6 +106,38 @@ export function railScroll(left: number, width: number, railWidth: number, scrol
   return Math.max(0, Math.min(Math.max(0, scrollWidth - railWidth), Math.round(next)));
 }
 
+/** A "grid" row lays its items out with CSS (a rail, a list, a grid of tiles): its lines are the items that sit side by
+ *  side. Even lines (the last may be short) are one row `n` wide; uneven ones (a button beside a heading) become one row
+ *  per line, so Left and Right always mean what's beside you. 2.5.0 (2.4.0 tour: Down stopped on every podcast's Watch):
+ *  an item whose height overlaps the line's first item belongs to that line, so a shorter button centred beside a row
+ *  counts as part of it; plain tops (numbers) still group within 4 px. */
+export function linesOf(boxes: readonly (number | { top: number; bottom: number })[]): number[] {
+  const lengths: number[] = [];
+  let line: { top: number; bottom: number } | null = null;
+  for (const raw of boxes) {
+    const box = typeof raw === "number" ? { top: raw, bottom: raw } : raw;
+    const overlaps = !!line && box.bottom - box.top > 0 && line.bottom - line.top > 0
+      && box.top < line.bottom - 2 && box.bottom > line.top + 2;
+    if (line && (Math.abs(box.top - line.top) < 4 || overlaps)) lengths[lengths.length - 1]++;
+    else { lengths.push(1); line = box; }
+  }
+  return lengths;
+}
+
+/** The part of a row that scrolls sideways (Core 2.5.0, 2.4.0 tour: "Scrolling mood playlist doesn't move the tiles"):
+ *  the nearest box from the focused tile up to its row whose content is wider than it. A Shelf puts the row on the
+ *  rail itself; a Section puts it on the outer box, with the rail (`.cm-cats`, `.cinema-rail`) inside, which 2.4.0
+ *  never scrolled. Null when nothing in the row overflows. Structural, so node tests pass plain objects. */
+export type RailBox = { parentElement: RailBox | null; scrollWidth: number; clientWidth: number };
+export function railOf<T extends RailBox>(node: T, row: T | null): T | null {
+  if (!row) return null;
+  for (let box = node.parentElement as T | null; box; box = box.parentElement as T | null) {
+    if (box.scrollWidth > box.clientWidth + 2) return box;
+    if (box === row) return null;
+  }
+  return null;
+}
+
 // ---- Screens as rows (the same lists the screens draw; the focus test walks them) -----------------------------------------
 
 export type HomeCounts = { dial: number; picks: number; again: number; shelves: { id: string; count: number; songs?: boolean }[] };

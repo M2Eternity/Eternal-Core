@@ -9,6 +9,13 @@
 // The sign-in never leaves the page: nothing here reads, copies or posts a cookie, a token or any account detail. What
 // is posted is what Core shows (titles, artist names, artwork addresses, ids, times) and plain words for Core's log.
 //
+// Core 2.5.0 (2.4.0 tour: the page never answered Core once): Core no longer waits for the page to speak. It reads
+// the page's state (`peek`, through eval like the library) twice a second while a song starts and once a second while
+// one plays; the page's own messages are a speed-up. A start counts when the player plays the song or its other
+// version (YouTube Music pairs a song's audio and video under two ids); a retry never restarts a song that plays; the
+// page reloads on a song's own address only when nothing new is loaded. `post` counts what it sent and what failed,
+// and `say` lines also go into a 30-line ring that a read can carry, so a silent page still explains itself.
+//
 // Pure helpers first (`__coreYtmMap`, loaded by src/eternal/music/ytmPagePlayer.test.mjs in a stand-in realm), then
 // the driver, which only runs in music.youtube.com's top frame. The page's init script installs it on every load.
 (() => {
@@ -43,6 +50,38 @@
     const renderer = item?.playlistPanelVideoRenderer ?? item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer
       ?? (typeof item?.videoId === "string" ? item : null);
     return renderer && ID.test(renderer.videoId ?? "") ? renderer : null;
+  }
+  /** Every id one queue item stands for: the song and its other version (YouTube Music's song/video pair). */
+  function idsOf(item) {
+    const ids = [];
+    const add = (renderer) => { if (renderer && ID.test(renderer.videoId ?? "") && !ids.includes(renderer.videoId)) ids.push(renderer.videoId); };
+    add(rendererOf(item));
+    for (const other of item?.playlistPanelVideoWrapperRenderer?.counterpart ?? []) add(other?.counterpartRenderer?.playlistPanelVideoRenderer);
+    return ids;
+  }
+  /** Whether `a` and `b` are one song's two versions in the queue. */
+  function twins(items, a, b) {
+    if (!a || !b || a === b) return false;
+    return (Array.isArray(items) ? items : []).some((item) => { const ids = idsOf(item); return ids.includes(a) && ids.includes(b); });
+  }
+  /** Whether the song Core asked for (`want`) has started, and how: "asked" (its own id), "twin" (its other version),
+   *  "changed" (the player moved on from the song before the press to another id after it), or null. Asked paused
+   *  (`held`), a loaded song counts. */
+  function startOf({ code, id, want, from, held, twin, changed }) {
+    if (!want || !id) return null;
+    if (!(code === 1 || (held && (code === 2 || code === 5)))) return null;
+    if (id === want) return "asked";
+    if (twin) return "twin";
+    if (changed && id !== from) return "changed";
+    return null;
+  }
+  /** Whether the page should open the asked song's own address 4 s after the press: only when nothing new is loaded
+   *  (no player, nothing started, or still the song from before the press). Never when the song, its other version,
+   *  or any new song plays. */
+  function reloadDue({ code, id, want, from, twin }) {
+    if (!want || id === want || twin) return false;
+    if (!id || code === -2 || code === -1 || code === 5) return true;
+    return id === from;
   }
   /** Where the song playing is in the queue: the item YouTube Music marks selected, else the first with its id. */
   function selectedIndex(items, playingId) {
@@ -171,7 +210,7 @@
   }
 
   const map = { rendererOf, selectedIndex, entryOf, entriesOf, queueOf, locate, repeatOf, stateOf, nowOf, queueSteps, addAction, gapOf,
-    ELSEWHERE_LINE, AD_LINE };
+    idsOf, twins, startOf, reloadDue, ELSEWHERE_LINE, AD_LINE };
   root.__coreYtmMap = map;
 
   // ---- The driver (music.youtube.com's top frame only) ----
@@ -181,8 +220,24 @@
 
   const now = () => Date.now();
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const post = (message) => { try { root.chrome?.webview?.postMessage?.({ coreYtm: 1, ...message }); } catch { /* not inside Core */ } };
-  const say = (line) => post({ kind: "log", text: clip(line, 300) });
+  // What Core asked for, kept across a reload of the page (a song started through its own address).
+  const KEY = "__corePlayer";
+  const kept = (() => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? "null") ?? {}; } catch { return {}; } })();
+  /** Posts sent and failed (with the last error's name), the page's reloads, and its last 30 lines (kept across a
+   *  reload), for Core's reads: plain words only. */
+  const P = { sent: 0, failed: 0, error: "", reloads: Number(kept.reloads) || 0, tries: 0,
+    ring: Array.isArray(kept.ring) ? kept.ring.filter((line) => typeof line === "string").slice(-30) : [] };
+  const post = (message) => {
+    const view = root.chrome?.webview;
+    if (typeof view?.postMessage !== "function") { P.failed++; P.error = "no chrome.webview"; return false; }
+    try { view.postMessage({ coreYtm: 1, ...message }); P.sent++; return true; }
+    catch (error) { P.failed++; P.error = clip(error?.name ?? error, 60); return false; }
+  };
+  const remember = (line) => {
+    P.ring.push(`${new Date(now()).toISOString().slice(11, 19)} ${clip(line, 200)}`);
+    if (P.ring.length > 30) P.ring.splice(0, P.ring.length - 30);
+  };
+  const say = (line) => { remember(line); post({ kind: "log", text: clip(line, 300) }); };
   const app = () => document.querySelector("ytmusic-app");
   const movie = () => document.querySelector("#movie_player");
   const media = () => movie()?.querySelector?.("video") ?? document.querySelector("video.html5-main-video");
@@ -228,20 +283,19 @@
   }
   const repeatNow = () => repeatOf(queueState()?.repeatMode ?? bar()?.repeatMode_ ?? bar()?.querySelector?.(".repeat")?.getAttribute?.("title") ?? "");
 
-  // What Core asked for, kept across a reload of the page (a song started through its own address).
-  const KEY = "__corePlayer";
-  const kept = (() => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? "null") ?? {}; } catch { return {}; } })();
   const S = {
     want: ID.test(kept.want ?? "") ? kept.want : null, wantItem: kept.wantItem ?? null, token: Number(kept.token) || 0,
     start: Number(kept.start) || 0, held: !!kept.held, way: kept.way ?? null, began: Number(kept.began) || now(),
     tail: Array.isArray(kept.tail) ? kept.tail.filter((id) => ID.test(id)) : [], before: Array.isArray(kept.before) ? kept.before.filter((id) => ID.test(id)) : [],
     shuffle: !!kept.shuffle, arranged: !!kept.arranged, stopped: !!kept.stopped,
-    pressAt: 0, silent: null, sig: "", qsig: "", ad: false, elsewhere: false, last: null, ended: null, tickAt: 0, filling: false,
+    from: ID.test(kept.from ?? "") ? kept.from : null, songAt: 0, started: kept.started ?? null, failed: null,
+    pressAt: Number(kept.pressAt) || 0, silent: null, sig: "", qsig: "", ad: false, elsewhere: false, last: null, ended: null, tickAt: 0, filling: false,
   };
   function keep() {
     try {
       sessionStorage.setItem(KEY, JSON.stringify({ want: S.want, wantItem: S.wantItem, token: S.token, start: S.start, held: S.held, way: S.way,
-        began: S.began, tail: S.tail.slice(0, 20_000), before: S.before.slice(-200), shuffle: S.shuffle, arranged: S.arranged, stopped: S.stopped }));
+        began: S.began, tail: S.tail.slice(0, 20_000), before: S.before.slice(-200), shuffle: S.shuffle, arranged: S.arranged, stopped: S.stopped,
+        from: S.from, pressAt: S.pressAt, started: S.started, reloads: P.reloads, ring: P.ring.slice(-30) }));
     } catch { /* this load keeps it */ }
   }
 
@@ -287,37 +341,56 @@
   /** Plays `list[index]` now, the rest of the list as YouTube Music's own Up next. The song starts through the app's
    *  own navigation (a song it already has just plays on); 4 s later, if the app hasn't taken it, through the song's
    *  own address. Once it plays, the app's own radio after it is replaced by Core's list ([`arrange`]). */
-  function playList({ list, index, start, token, paused }) {
+  /** A start that failed: told to Core, and kept for its reads. */
+  function fail(token, reason) {
+    S.failed = { token: Number(token) || 0, reason: clip(reason, 160) };
+    remember(`failed: ${S.failed.reason}`);
+    post({ kind: "failed", token: S.failed.token, reason: S.failed.reason });
+  }
+  /** Opens the asked song's own address (a reload of the page), mirrored into the ring so a read still shows it. */
+  function reload(id, why) {
+    P.reloads++;
+    S.way = "address";
+    say(`reloading on the song's own address (asked ${id}, playing ${playingId() ?? "none"})${why ? `: ${why}` : ""}`);
+    keep();
+    location.assign("https://music.youtube.com/watch?v=" + id);
+  }
+  function playList({ list, index, start, token, paused, retry }) {
     const songs = (Array.isArray(list) ? list : []).filter((item) => ID.test(item?.id ?? ""));
     const at = Math.max(0, Math.min(Number(index) || 0, songs.length - 1));
     const chosen = songs[at];
-    if (!chosen) { post({ kind: "failed", token, reason: "no song to play" }); return false; }
+    if (!chosen) { fail(token, "no song to play"); return false; }
+    const current = playingId();
     Object.assign(S, { token: Number(token) || 0, want: chosen.id, wantItem: slim(chosen), start: Math.max(0, Number(start) || 0), held: !!paused,
       before: songs.slice(Math.max(0, at - 200), at).map((item) => item.id), tail: songs.slice(at + 1).map((item) => item.id),
-      arranged: false, pressAt: now(), began: now(), elsewhere: false, stopped: false });
+      arranged: false, pressAt: now(), began: now(), elsewhere: false, stopped: false, from: current, failed: null });
     hook();
     const player = movie();
-    if (player?.getVideoData?.()?.video_id === chosen.id) {
+    const twin = twins(items(), chosen.id, current);
+    if (current === chosen.id || (twin && [1, 2, 3].includes(code()))) {
       S.way = "here";
+      // A retry never restarts a song that already plays (2.4.0 tour: the opening repeated on every try).
+      if (retry && [1, 3].includes(code())) { S.start = 0; say(`${chosen.id}: already playing; the retry leaves it be`); }
+      else player?.seekTo?.(S.start, true);
       keep();
-      player.seekTo?.(S.start, true);
-      if (!S.held) player.playVideo?.();
+      if (!S.held) player?.playVideo?.();
       checkStarted(code());
     } else if (navigate(chosen.id, chosen.upload)) {
       S.way = "queue";
       keep();
       const mine = S.token;
       setTimeout(() => {
-        if (S.token !== mine || !S.want || playingId() === S.want) return;
-        S.way = "address";
-        keep();
-        say(`${S.want}: YouTube Music's queue didn't take it in 4 s; opening the song's own page`);
-        location.assign("https://music.youtube.com/watch?v=" + S.want);
+        if (S.token !== mine || !S.want) return;
+        const id = playingId();
+        const state = { code: code(), id, want: S.want, from: S.from, twin: twins(items(), S.want, id) };
+        if (!reloadDue(state)) {
+          if (id !== S.want) remember(`${S.want}: not reloading at 4 s (player state ${state.code}, playing ${id ?? "none"})`);
+          return;
+        }
+        reload(S.want, "YouTube Music's queue didn't take it in 4 s");
       }, 4000);
     } else {
-      S.way = "address";
-      keep();
-      location.assign("https://music.youtube.com/watch?v=" + chosen.id);
+      reload(chosen.id, "YouTube Music's app wasn't there to take it");
     }
     publish(true);
     return true;
@@ -326,11 +399,14 @@
   function checkStarted(state) {
     if (!S.want) return;
     const player = movie();
-    const id = player?.getVideoData?.()?.video_id;
-    if (id !== S.want || !(state === 1 || (S.held && (state === 2 || state === 5)))) return;
+    const id = player?.getVideoData?.()?.video_id ?? null;
+    const how = startOf({ code: state, id, want: S.want, from: S.from, held: S.held, twin: twins(items(), S.want, id), changed: S.songAt > S.pressAt });
+    if (!how) return;
+    if (how !== "asked") say(`${S.want}: YouTube Music plays it as ${id} (${how === "twin" ? "its other version" : "another id after the press"}); following that`);
     if (S.start >= 1) player.seekTo?.(S.start, true);
     if (S.held && state === 1) player.pauseVideo?.();
-    post({ kind: "started", token: S.token, id, ms: Math.max(0, now() - S.began), way: S.way });
+    S.started = { token: S.token, id, asked: S.want, ms: Math.max(0, now() - S.began), way: S.way, how };
+    post({ kind: "started", ...S.started });
     S.want = null; S.wantItem = null; S.start = 0;
     keep();
     void arrange(S.token);
@@ -527,6 +603,7 @@
     schedule();
   }
   function onSong() {
+    S.songAt = now();
     hook();
     checkStarted(code());
     adCheck();
@@ -556,7 +633,7 @@
       player.addEventListener("onVolumeChange", () => schedule());
       player.addEventListener("onError", (error) => {
         post({ kind: "error", code: Number(error) || 0, id: playingId() });
-        if (S.want) post({ kind: "failed", token: S.token, reason: `the player reported error ${Number(error) || 0}` });
+        if (S.want) fail(S.token, `the player reported error ${Number(error) || 0}`);
         schedule();
       });
       if (typeof MutationObserver === "function") new MutationObserver(adCheck).observe(player, { attributes: true, attributeFilter: ["class"] });
@@ -585,6 +662,7 @@
   }
   /** Once a second: the time while a song plays, and whether WebView2 held the page's timers back. */
   function tick() {
+    hook();
     const at = now();
     const playing = playingNow();
     if (S.tickAt && playing && at - S.tickAt > 4000) post({ kind: "throttled", ms: at - S.tickAt - 1000, hidden: !!document.hidden });
@@ -594,13 +672,18 @@
     else if (!S.held && code() === 2) elsewhereCheck();
   }
 
+  // 2.5.0: the driver installs once YouTube Music's app is in the page, without waiting for its player (which may only
+  // appear once something plays), and never gives up; the player is hooked whenever it appears (tick, run, peek).
   let installed = false;
-  function install(tries = 0) {
-    if (!hook() || !app()) {
-      if (tries < 400) setTimeout(() => install(tries + 1), tries < 50 ? 200 : 1500);
+  let installTimer = 0;
+  function install() {
+    if (installed || installTimer) return;
+    P.tries++;
+    hook();
+    if (!app()) {
+      installTimer = setTimeout(() => { installTimer = 0; install(); }, P.tries < 50 ? 200 : 1500);
       return;
     }
-    if (installed) return;
     installed = true;
     document.addEventListener?.("visibilitychange", () => post({ kind: "visibility", hidden: !!document.hidden }));
     document.addEventListener?.("freeze", () => post({ kind: "frozen" }));
@@ -615,13 +698,35 @@
   root.__coreYtmPlayer = {
     v: 1,
     run(name, args) {
+      if (!installed) install();
       hook();
       const value = args ?? {};
       if (name === "playList") return playList(value);
       if (name === "control") return control(value);
       if (name === "queue") { void queue(value); return true; }
       if (name === "publish") { publish(true); return true; }
+      // The self-check: one message up, to see whether the page's messages reach Core.
+      if (name === "ping") return post({ kind: "pong", n: Number(value.n) || 0 });
       return false;
+    },
+    /** 2.5.0: Core's read of the page (eval, the way the library loads): what plays and Up next as the screens show
+     *  them, the last start or failure Core asked about, and plain facts about the driver for Core's log. Nothing from
+     *  the account. `qsig`: the Up next Core has; the queue comes only when it differs. `ring`: the last 30 lines. */
+    peek(args) {
+      if (!installed) install();
+      hook();
+      if (S.want) checkStarted(code());
+      const { now: nowValue, queue } = snapshot();
+      const qsig = [queue.current?.id ?? "", queue.total, ...queue.next.map((entry) => entry.id)].join(",");
+      const id = playingId();
+      const want = S.want;
+      return {
+        v: 1, installed, tries: P.tries, app: !!app(), player: !!movie(), video: !!media(), code: code(), id, want, from: S.from,
+        twin: !!want && !!id && twins(items(), want, id), hidden: !!document.hidden, visibility: clip(document.visibilityState ?? "", 20),
+        ticks: S.tickAt > 0 && now() - S.tickAt < 3500, sent: P.sent, failedPosts: P.failed, postError: P.error, reloads: P.reloads,
+        token: S.token, held: !!S.held, stopped: !!S.stopped, started: S.started, failed: S.failed, way: S.way,
+        now: nowValue, qsig, ...(qsig !== String(args?.qsig ?? "") ? { queue } : {}), ...(args?.ring ? { ring: P.ring.slice(-30) } : {}),
+      };
     },
   };
   install();

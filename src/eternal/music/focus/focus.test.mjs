@@ -4,7 +4,7 @@
 // reached from every tile, and each row remembers its place.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { endOf, focusLine, homeRows, pageRows, playerRows, railScroll, step, cols, LINE } from "./rows.ts";
+import { endOf, focusLine, homeRows, linesOf, pageRows, playerRows, railOf, railScroll, step, cols, LINE } from "./rows.ts";
 
 const DIRS = ["up", "down", "left", "right"];
 const key = (pos) => `${pos.row}:${pos.index}`;
@@ -123,6 +123,12 @@ test("Full player: tabs, buttons and every song in Up next", () => {
   assert.deepEqual(step(rows, { row: 2, index: 0 }, "up", memory), { row: 1, index: 3 }, "Up from Up next goes back to the button");
 });
 
+test("2.5.0: Full player with no lyrics has no lone tab: Up from the buttons stays put", () => {
+  const rows = playerRows({ tabs: 0, buttons: 7, queue: 4 });
+  assert.equal(step(rows, { row: 1, index: 3 }, "up", {}), null);
+  assert.deepEqual(step(rows, { row: -1, index: -1 }, "down", {}), { row: 1, index: 0 });
+});
+
 test("Library: the sections column reaches every section, and a long list is one column", () => {
   const rows = [{ id: "sections", count: 6, layout: cols(1) }];
   walk(rows);
@@ -195,4 +201,32 @@ test("Library: Left from the list goes back to the sections; Right comes back wh
   assert.deepEqual(libraryStep({ zone: "sections", index: 0 }, "right", shape), { zone: "list", index: 17 });
   assert.deepEqual(libraryStep({ zone: "sections", index: 0 }, "right", { ...shape, entry: 0 }), { zone: "head", index: 0 });
   assert.equal(libraryStep({ zone: "sections", index: 2 }, "right", { ...shape, count: 0 }), null, "an empty section has nothing to go into");
+});
+
+test("2.5.0: Search's rails scroll: the part of a Section that overflows is found, not only the row's own box", () => {
+  // Search.tsx's moods: <section data-cm-row> <header/> <div class="cm-cats cinema-rail"> tiles… </div> </section>
+  const section = { parentElement: null, scrollWidth: 1200, clientWidth: 1200 };
+  const cats = { parentElement: section, scrollWidth: 3400, clientWidth: 1200 };
+  const tile = { parentElement: cats, scrollWidth: 220, clientWidth: 220 };
+  assert.equal(railOf(tile, section), cats);
+  // Home's Shelf: the row is the rail itself.
+  const shelf = { parentElement: null, scrollWidth: 3000, clientWidth: 1200 };
+  assert.equal(railOf({ parentElement: shelf, scrollWidth: 200, clientWidth: 200 }, shelf), shelf);
+  // Nothing overflows: no sideways scroll; and nothing above the row is ever taken.
+  const page = { parentElement: null, scrollWidth: 5000, clientWidth: 1000 };
+  const fits = { parentElement: page, scrollWidth: 900, clientWidth: 900 };
+  assert.equal(railOf({ parentElement: fits, scrollWidth: 100, clientWidth: 100 }, fits), null);
+  assert.equal(railOf(tile, null), null);
+  // Holding Right along the moods brings the last tile into view with a tile of lead.
+  assert.equal(railScroll(3180, 220, 1200, 0, 3400), 2200);
+});
+
+test("2.5.0: a shorter button centred beside a row is part of that row's line", () => {
+  // An episode row 72 px tall with a 44 px button centred beside it, then the next episode.
+  assert.deepEqual(linesOf([{ top: 0, bottom: 72 }, { top: 14, bottom: 58 }, { top: 80, bottom: 152 }, { top: 94, bottom: 138 }]), [2, 2]);
+  // A grid's rows don't touch: three lines of three.
+  const grid = [0, 0, 0, 200, 200, 200, 400, 400].map((top) => ({ top, bottom: top + 180 }));
+  assert.deepEqual(linesOf(grid), [3, 3, 2]);
+  // Plain tops still group within 4 px.
+  assert.deepEqual(linesOf([0, 2, 50]), [2, 1]);
 });

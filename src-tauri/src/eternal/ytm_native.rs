@@ -279,7 +279,8 @@ async fn download(url: String, headers: Vec<(String, String)>, bytes: Arc<Bytes>
             if ok && position > piece_start { break; }
             tries += 1;
             if tries >= 3 {
-                crate::log::warn(&format!("[core] YouTube Music: download stopped at byte {position} after 3 tries ({answered})"));
+                // Core 2.5.0: logged once a minute at most (the 2.4.0 tour's log had these several times a second).
+                crate::eternal::ytm_player::backup_refused(&format!("[core] YouTube Music: download stopped at byte {position} after 3 tries ({answered})"));
                 return finish(true);
             }
             tokio::time::sleep(Duration::from_millis(400 * tries)).await;
@@ -408,7 +409,7 @@ impl Audio {
         let url = crate::youtube_audio::youtube_media_url(&media.url).ok_or(FAIL)?;
         let bytes = bytes_for(&media);
         let total = wait_total(&bytes, Duration::from_secs(12)).ok_or_else(|| {
-            crate::log::warn("[core] YouTube Music: the song's address didn't answer");
+            crate::eternal::ytm_player::backup_refused("[core] YouTube Music: the song's address didn't answer");
             ADDRESS_REFUSED
         })?;
         let from_memory = total <= MEMORY_LIMIT || total == u64::MAX;

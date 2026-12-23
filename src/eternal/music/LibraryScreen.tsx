@@ -24,7 +24,11 @@ import { loadYouTubePodcasts, useYouTubePodcasts } from "./ytm";
 import { musicTimeLabel } from "../../musicPlayer";
 
 export type LibraryFilter = LibrarySection | "podcasts";
-const SECTIONS: { id: LibraryFilter; label: string }[] = [...LIBRARY_SECTIONS, { id: "podcasts", label: "Podcasts" }];
+/** Songs, Albums, Artists, Playlists, Podcasts, Uploads (2.5.0: Uploads last). */
+export const SECTIONS: { id: LibraryFilter; label: string }[] = [
+  ...LIBRARY_SECTIONS.filter((section) => section.id !== "uploads"), { id: "podcasts", label: "Podcasts" },
+  ...LIBRARY_SECTIONS.filter((section) => section.id === "uploads"),
+];
 type Order = "title" | "recent";
 const SONG_SECTIONS = new Set<LibraryFilter>(["uploads", "songs"]);
 /** Line heights (rem at 1080p, board: song rows 66 px, tiles 214 px art + two lines). */

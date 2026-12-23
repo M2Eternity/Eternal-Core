@@ -66,6 +66,17 @@ pub(crate) async fn music_self_check(app: AppHandle, quiet: bool) -> Result<Valu
             else { ("warn", format!("{count} {unit} so far, stopped after {pages} pages")) };
         step(&mut steps, "count", state, title, detail, None);
     }
+    // 2.5.0 (2.4.0 tour: the page never answered Core): the page's driver, and whether its messages reach Core. Neither
+    // plays anything, so both run while music plays too.
+    match crate::eternal::ytm_player::check_driver(&app).await {
+        Ok(detail) => step(&mut steps, "driver", "ok", "Page driver installed", detail, None),
+        Err(reason) => step(&mut steps, "driver", "bad", "Page driver installed", reason, None),
+    }
+    match crate::eternal::ytm_player::check_messages(&app).await {
+        Ok(ms) => step(&mut steps, "messages", "ok", "Page messages reach Core", format!("a message from the page arrived after {ms} ms"), Some(ms)),
+        // Core reads the page either way, so music still plays: red names the broken half for the log.
+        Err(reason) => step(&mut steps, "messages", "bad", "Page messages reach Core", reason, None),
+    }
     // 3 to 7: YouTube Music's own player, silently, when nothing else plays in Core.
     let songs: Vec<Value> = ["songs", "uploads"].iter().flat_map(|name| lists[*name]["items"].as_array().cloned().unwrap_or_default())
         .filter(|item| item["kind"].as_str() == Some("song") && item["upload"].as_bool() != Some(true) && item["id"].as_str().is_some_and(|id| id.len() == 11))
@@ -115,33 +126,35 @@ pub(crate) async fn music_self_check(app: AppHandle, quiet: bool) -> Result<Valu
         }
         crate::eternal::ytm_player::check_end(&app, saved).await;
     }
-    // 8. The backup player: whether it's in use (amber), and a song decoded on it silently, with no account.
+    // 8. The backup player: whether it's in use (amber), then (2.5.0: checked on its own, whatever the page does) a
+    // song decoded on it silently, with no account.
     let (in_use, why) = crate::eternal::ytm_player::backup_state();
     match (in_use, why) {
-        (true, Some((reason, since))) => step(&mut steps, "backup", "warn", "Backup player",
-            format!("in use for ordinary songs for {} min ({reason}); uploads have no backup", since.as_secs() / 60), None),
-        (true, None) => step(&mut steps, "backup", "warn", "Backup player", "in use for ordinary songs; uploads have no backup".into(), None),
-        _ => {
-            let id = songs.first().and_then(|song| song["id"].as_str()).map(str::to_owned);
-            match id {
-                None => step(&mut steps, "backup", "skip", "Backup player", "standing by (no song to try it with)".into(), None),
-                Some(id) => {
-                    let began = Instant::now();
-                    match crate::eternal::ytm_prefetch::source(app.clone(), id).await {
-                        Ok(crate::eternal::ytm_prefetch::Source::Stream(media)) => {
-                            let host = app.clone();
-                            let decoded = tauri::async_runtime::spawn_blocking(move || crate::eternal::ytm_native::decode_silently(&host, &media, 3.)).await
-                                .map_err(|_| "decoder").and_then(|result| result);
-                            match decoded {
-                                Ok((_, seconds)) if seconds >= 2.5 => step(&mut steps, "backup", "ok", "Backup player",
-                                    format!("standing by; a song decoded silently with no account ({seconds:.1} s)"), Some(began.elapsed().as_millis())),
-                                _ => step(&mut steps, "backup", "warn", "Backup player", "standing by, but a song didn't decode on it just now".into(), Some(began.elapsed().as_millis())),
-                            }
-                        }
-                        Err(reason) => step(&mut steps, "backup", "warn", "Backup player",
-                            format!("standing by, but it found no address for a song ({})", reason.chars().take(100).collect::<String>()), Some(began.elapsed().as_millis())),
+        (true, Some((reason, since))) => step(&mut steps, "backupUse", "warn", "Backup player in use",
+            format!("for ordinary songs for {} min ({reason}); uploads have no backup", since.as_secs() / 60), None),
+        (true, None) => step(&mut steps, "backupUse", "warn", "Backup player in use", "for ordinary songs; uploads have no backup".into(), None),
+        _ if crate::eternal::ytm_player::backup_refused_lately() => step(&mut steps, "backupUse", "warn", "Backup player in use",
+            "no: its song addresses were refused in the last 10 minutes, so songs stay on YouTube Music's own player".into(), None),
+        _ => {}
+    }
+    let id = songs.first().and_then(|song| song["id"].as_str()).map(str::to_owned);
+    match id {
+        None => step(&mut steps, "backup", "skip", "Backup player", "standing by (no song to try it with)".into(), None),
+        Some(id) => {
+            let began = Instant::now();
+            match crate::eternal::ytm_prefetch::source(app.clone(), id).await {
+                Ok(crate::eternal::ytm_prefetch::Source::Stream(media)) => {
+                    let host = app.clone();
+                    let decoded = tauri::async_runtime::spawn_blocking(move || crate::eternal::ytm_native::decode_silently(&host, &media, 3.)).await
+                        .map_err(|_| "decoder").and_then(|result| result);
+                    match decoded {
+                        Ok((_, seconds)) if seconds >= 2.5 => step(&mut steps, "backup", "ok", "Backup player",
+                            format!("standing by; a song decoded silently with no account ({seconds:.1} s)"), Some(began.elapsed().as_millis())),
+                        _ => step(&mut steps, "backup", "warn", "Backup player", "standing by, but a song didn't decode on it just now".into(), Some(began.elapsed().as_millis())),
                     }
                 }
+                Err(reason) => step(&mut steps, "backup", "warn", "Backup player",
+                    format!("standing by, but it found no address for a song ({})", reason.chars().take(100).collect::<String>()), Some(began.elapsed().as_millis())),
             }
         }
     }

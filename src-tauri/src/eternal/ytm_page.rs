@@ -27,8 +27,15 @@ static JOBS: AtomicU64 = AtomicU64::new(1);
 /// One window build at a time.
 static BUILDING: Mutex<()> = Mutex::new(());
 
-/// Runs `expression` in the page and returns its JSON value (3 s at most).
-fn evaluate(window: &WebviewWindow, expression: &str) -> Option<Value> {
+/// When the page window was made (2.5.0: each press's log line says how long it has been up).
+static MADE: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// How long the page has been up, when it is.
+pub(crate) fn age() -> Option<Duration> { MADE.lock().ok().and_then(|made| *made).map(|made| made.elapsed()) }
+
+/// Runs `expression` in the page and returns its JSON value (3 s at most). Blocking: never on the main thread
+/// (ytm_player.rs reads the page through it from a blocking thread).
+pub(crate) fn evaluate(window: &WebviewWindow, expression: &str) -> Option<Value> {
     let (tx, rx) = std::sync::mpsc::channel();
     window.eval_with_callback(expression, move |json| { let _ = tx.send(serde_json::from_str::<Value>(&json).ok()); }).ok()?;
     rx.recv_timeout(Duration::from_secs(3)).ok().flatten()
@@ -60,7 +67,11 @@ fn page(app: &AppHandle) -> Option<WebviewWindow> {
                 .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
                 // 2.4.0: YouTube Music's own player is Core's player; its driver comes back with every load of the page.
                 .initialization_script(crate::eternal::ytm_player::PLAYER)
+                // 2.5.0: each load is counted, so a load that brings no message from the page is logged.
+                .on_page_load(|window, payload| crate::eternal::ytm_player::page_load(window.app_handle(),
+                    payload.event() == tauri::webview::PageLoadEvent::Finished))
                 .build().map_err(|error| crate::log::warn(&format!("[core:music] YouTube Music page: {error}"))).ok()?;
+            if let Ok(mut made) = MADE.lock() { *made = Some(Instant::now()); }
             crate::eternal::ytm_player::hook(app, &window);
             #[cfg(windows)]
             if let Ok(hwnd) = window.hwnd() {
@@ -267,6 +278,23 @@ pub(crate) async fn ytm_podcast_show(app: AppHandle, id: String) -> Result<Value
         return Err("youtube-music-content".into());
     }
     logged(&app, "show", json!({ "id": id }), Duration::from_secs(20)).await
+}
+
+/// Core 2.5.0 (2.4.0 tour, "watch should just open it in PIP"): a video podcast episode's picture and sound for picture
+/// in picture's own player, looked up with no account (as the backup player does). The address is never logged.
+#[tauri::command]
+pub(crate) async fn ytm_watch_stream(app: AppHandle, id: String) -> Result<Value, String> {
+    if !good_video(&id) { return Err("youtube-music-content".into()); }
+    match crate::youtube_audio::resolve_youtube_video(&app, &id).await {
+        Ok(video) => {
+            crate::log::info(&format!("[core] pip: a video for episode {id} found with no account"));
+            Ok(json!({ "url": video.url, "duration": video.duration, "title": video.title }))
+        }
+        Err(error) => {
+            crate::log::warn(&format!("[core] pip: no video for episode {id} ({})", error.chars().take(120).collect::<String>()));
+            Err(error)
+        }
+    }
 }
 
 /// A station's songs (a Speed dial mix or radio), to start playing from its first.
