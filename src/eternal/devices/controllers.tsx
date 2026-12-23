@@ -288,10 +288,10 @@ function controllerRows(setFlow: (flow: string) => void): DeviceRow[] {
   rows.push({ kind: "button", id: "core-pad-pair", label: t("Pair a controller"), detail: t("Opens Bluetooth pairing"),
     leading: <BluetoothMark />, run: () => setFlow("bluetooth") });
   rows.push(...coreControlRows());
-  // Core 2.3.0: View + a button (src/eternal/controls/ShortcutsPage.tsx).
+  // Core 3.0.0: Home + a button (src/eternal/controls/ShortcutsPage.tsx).
   rows.push({ kind: "group", label: t("Shortcuts") },
-    { kind: "button", id: "core-shortcuts", label: t("Shortcuts"), detail: t("{n} set · View plus a button", { n: Object.keys(shortcutTable()).length }),
-      description: t("View is only the shortcut key: hold it and press another button. Picture in picture, Jarvis, a screenshot, mute, the next track and more."),
+    { kind: "button", id: "core-shortcuts", label: t("Shortcuts"), detail: t("{n} set · Home plus a button", { n: Object.keys(shortcutTable()).length }),
+      description: t("Home is the shortcut key: hold it and press another button. Picture in picture, a screenshot, mute, the next track and more. Select is Jarvis."),
       run: () => setFlow("core:devices:shortcuts") });
   rows.push(
     { kind: "group", label: t("Buttons and feel") },
@@ -299,8 +299,7 @@ function controllerRows(setFlow: (flow: string) => void): DeviceRow[] {
     vibrationRow(),
     ...lightRows(prefs),
     mouseRow(),
-    { kind: "button", id: "core-button-test", label: t("Button test"), detail: t("Press anything to see it light up"),
-      description: t("Every button, trigger and stick of the controller in your hand. Hold B and Start to leave."), run: () => setFlow("core:devices:test") },
+    // Core 3.0.0: the old Button test row is gone; Check a controller (Core Control rows above) takes its place.
     { kind: "group", label: t("Wii Remote") },
     ...wiimoteRows(prefs),
   );
