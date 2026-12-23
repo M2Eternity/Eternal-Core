@@ -1,5 +1,5 @@
 // Core 3.1.0 (review A4, board Tour30Shortcuts): Home + L3 (Home + Start held on pads with no stick to click) opens one sheet
-// with every shortcut, in the words of the controller in his hand; what it can't do is dimmed and says why (shortcutList.ts).
+// with every shortcut, in the words of the controller in his hand; what it can't do is dimmed and says why (shortcutRows.ts).
 // The same sheet in Core and over a game. Over a game it draws in the Control Center's own window, which Rust opens for it
 // (guide.rs), as it does for the Control Center itself; closing it goes back to the game. B, or the same press again, closes it.
 import { useEffect, useMemo } from "react";
@@ -11,7 +11,7 @@ import { controlCenterChild } from "../../controlCenterWindow";
 import { OptionsSheet, type SheetSection } from "../ui/OptionsSheet";
 import { closeControlCenter } from "./home";
 import { shortcutTable, useHandPad } from "./shortcuts";
-import { listContext, padNote, shortcutList } from "./shortcutList";
+import { listContext, padNote, shortcutList } from "./shortcutRows";
 
 type ListState = { open: boolean; pad: string | null; overGame: boolean; since: number };
 export const useShortcutList = create<ListState>(() => ({ open: false, pad: null, overGame: false, since: 0 }));

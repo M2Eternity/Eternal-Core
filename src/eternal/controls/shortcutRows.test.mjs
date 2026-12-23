@@ -1,7 +1,7 @@
 // Core 3.1.0 (A4): the shortcut list in the words of the pad in his hand, with what it can't do dimmed and why.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { listContext, padNote, shortcutList, stripListLine } from "./shortcutList.ts";
+import { listContext, padNote, shortcutList, stripListLine } from "./shortcutRows.ts";
 import { defaultShortcuts, NO_STICK_CLICK } from "./map.ts";
 import { hasStickClick, listPress, NO_STICK_CLICK_KINDS, partProblem, selectName } from "./padButtons.ts";
 

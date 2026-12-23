@@ -1,5 +1,5 @@
 // Core 3.1.0: each controller's own button names, and what it can't do (his shortcuts plan, "What each controller can do",
-// signed off 22 Dec 2026; boards Tour30Shortcuts and ScPads). The shortcut list (shortcutList.ts), the Home strip's last
+// signed off 22 Dec 2026; boards Tour30Shortcuts and ScPads). The shortcut list (shortcutRows.ts), the Home strip's last
 // line and the voice panel's "Hold Select" name the buttons the pad in his hand has.
 //
 // Pure data and pure functions, no React and no value imports, so node tests load it as it is.

@@ -5,7 +5,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { t } from "../../i18n";
 import { useHandPad, useHomeStrip } from "./shortcuts";
-import { stripListLine } from "./shortcutList";
+import { stripListLine } from "./shortcutRows";
 import "./home-strip.css";
 
 export function HomeStrip() {

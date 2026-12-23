@@ -762,7 +762,7 @@ Boards M3Gyro, M3GyroFeel, M3Pads, M3Trackpads, M3Radial, M3Sets, M3Press, M3Lay
 - **Every shortcut (A4)**: Home + L3 opens one sheet (`controls/ShortcutList.tsx`, the shared OptionsSheet, in the Control
   Center's window over a game). Pads without stick clicks (`NO_STICK_CLICK` in map.ts and shortcuts.rs,
   `NO_STICK_CLICK_KINDS` in padButtons.ts: n64, gamecube, wiimote; a test keeps them equal) hold Home + Start
-  (`home+menu@hold`). Rows come from `controls/shortcutList.ts` in the pad's own button names (`controls/padButtons.ts`),
+  (`home+menu@hold`). Rows come from `controls/shortcutRows.ts` in the pad's own button names (`controls/padButtons.ts`),
   dimmed with why where that pad can't. The Home strip's last part says "L3: every shortcut" (or "Hold Start").
 - **Display probe (A5)**: `src-tauri/src/eternal/display_probe.rs`, `[core:display]` at launch, hand-over and 5 s later
   (resolution, refresh, bit depth, HDR, Windows' VRR switch, the monitor's name). Reads only.
