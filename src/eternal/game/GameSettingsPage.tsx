@@ -24,6 +24,7 @@ import { addOptiScaler, configureOpti, optiRowText, removeOptiScaler, useOptiSta
 import { OPTI_DEFAULT, saveGameOverlay, saveOptiChoice, useGameOverlay, useOptiChoice, type GameOverlay, type OptiChoice } from "../perf/state";
 import { SettingsPopup } from "../../components/SettingsPopup";
 import { setCoreGameSettings, useCoreGameSettings, useGamePref, type CoreGameSettings } from "./prefs";
+import { settingNotSaved } from "../notices/problem";
 
 const toggle = (on: boolean) => <span aria-hidden="true" className={`switch${on ? " on" : ""}`}><span /></span>;
 
@@ -75,7 +76,8 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
     if (id === "off") return void optiRun(() => removeOptiScaler(live));
     const [upscaler, quality] = id.split(":") as [OptiChoice["upscaler"], OptiChoice["quality"]];
     const next: OptiChoice = { ...OPTI_DEFAULT, ...optiChoice, upscaler, quality };
-    void saveOptiChoice(live.id, next).catch(() => toast(t("Could not save settings"), "warn"));
+    const save = (): Promise<unknown> => saveOptiChoice(live.id, next).catch((error) => settingNotSaved(t("OptiScaler"), save, error, "game"));
+    void save();
     void configureOpti(live, next).catch((error) => toast(errorText(error), "warn"));
   };
   const optiRow = (): PanelRow[] => {
@@ -124,7 +126,11 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
     {
       id: "overlay", label: t("Performance overlay"), detail: t("Off, or one of the overlay's four levels"),
       choice: { value: overlay ?? "default", options: OVERLAY.map(([id, label]) => ({ id, label: t(label) })),
-        onSelect: (id) => void saveGameOverlay(live.id, id === "default" ? undefined : id as GameOverlay).catch(() => toast(t("Could not save settings"), "warn")) },
+        onSelect: (id) => {
+          const save = (): Promise<unknown> => saveGameOverlay(live.id, id === "default" ? undefined : id as GameOverlay)
+            .catch((error) => settingNotSaved(t("the performance overlay"), save, error, "game"));
+          void save();
+        } },
     },
   ];
   const launch: PanelRow[] = [

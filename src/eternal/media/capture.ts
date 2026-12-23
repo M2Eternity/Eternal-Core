@@ -18,6 +18,8 @@ import { addNoticeRows } from "../activities/noticeRows";
 import { gamesRunning, toast, useStore } from "../../store";
 import { core } from "../coreApi";
 import { eternalSettings, setEternal } from "../settings";
+import { reportProblem } from "../notices/problem";
+import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 export type CaptureEvent = {
   kind: "shot" | "recording" | "saving" | "clip" | "failed" | "shutter";
@@ -88,7 +90,10 @@ export function clipTime(seconds: number) {
 export async function captureNow(kind: "screenshot" | "clip" = "screenshot") {
   if (!isTauri) return;
   try { await core("capture_now", { kind: kind === "clip" ? "clip" : "shot", delayMs: kind === "clip" ? 450 : 650 }); }
-  catch (error) { toast(String(error), "warn"); }
+  catch (error) {
+    reportProblem({ area: "capture", what: kind === "clip" ? t("The clip didn't start or stop") : t("The screenshot wasn't taken"),
+      action: { label: t("Try again"), run: () => captureNow(kind) }, error });
+  }
 }
 
 /** A capture button read in the browser (a pad SDL doesn't see): its press and release (input.ts). */
@@ -109,7 +114,7 @@ function configure() {
   const key = JSON.stringify(next);
   if (key === configured) return;
   configured = key;
-  void core("capture_configure", next).catch(() => {});
+  void core("capture_configure", next).catch(quiet("capture", "the capture settings didn't reach Rust"));
 }
 
 let gameBarOffered = false;

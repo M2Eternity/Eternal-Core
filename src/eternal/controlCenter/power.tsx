@@ -13,6 +13,7 @@ import { HoldRing, usePressHold } from "../hold";
 import { CONFIRM_MS } from "../controls/map";
 import { useCoreMarks } from "../shell/marks";
 import { coreAfterSleep, coreBeforeSleep } from "../motion/power";
+import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 /** How long A is held to power off: the map's CONFIRM_MS. */
 export const POWER_OFF_MS = CONFIRM_MS;
@@ -21,7 +22,7 @@ export const CORE_POWER_ID = "shutdown";
 /** Saves settings, then sleeps. Pauses nothing else: Windows does that, and the session wakes as it was. */
 export async function sleepPc() {
   await flushSettings();
-  await import("../system/homeAssistant").then(({ haGoingToSleep }) => haGoingToSleep()).catch(() => {}); // 1.4.0: Home Assistant hears it first
+  await import("../system/homeAssistant").then(({ haGoingToSleep }) => haGoingToSleep()).catch(quiet("ha", "Home Assistant didn't hear that the PC is going to sleep")); // 1.4.0: Home Assistant hears it first
   await coreBeforeSleep(); // 1.4.0: the sleep animation, then the LG TV turns off (src/eternal/motion)
   try { await core("power_sleep"); } finally { coreAfterSleep(); }
 }

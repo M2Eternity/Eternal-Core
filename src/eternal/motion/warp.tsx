@@ -39,6 +39,7 @@ import { useWarpPip } from "./warpPip"; // 2.0.0: Warp with picture in picture (
 import { WarpMusic } from "./warpMusic"; // 2.3.0: Warp with music (T22PiP)
 import { quietClose } from "../resume/quietClose"; // 2.5.0: no Warp for a suspended game closing fully
 import "./motion.css";
+import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 const warpOn = () => coreMarksOn() && eternalSettings().warp;
 const isRealGame = (game: Game | null | undefined): game is Game => !!game && isGame(game) && !isSteamUtility(game);
@@ -126,8 +127,8 @@ export function CoreWarpLaunch({ phase, message }: { phase: string; message?: st
   // 2.1.0: A on Warp while it covers a launcher shows it over Warp; B while it's shown puts it back under.
   useInput((action, repeat) => {
     if (repeat) return false;
-    if (action === "a" && covering) { void core("warp_launcher_step_aside").catch(() => {}); return "silent"; }
-    if (action === "b" && shown) { void core("warp_launcher_hide").catch(() => {}); return "silent"; }
+    if (action === "a" && covering) { void core("warp_launcher_step_aside").catch(quiet("warp", "the launcher didn't step aside")); return "silent"; }
+    if (action === "b" && shown) { void core("warp_launcher_hide").catch(quiet("warp", "the launcher didn't hide")); return "silent"; }
     return false;
   }, Layer.update + 30, on && (covering || shown));
   const logo = useLogoBox(root, on, Math.floor(elapsed / 500));
@@ -213,7 +214,7 @@ export function CoreWarpClose() {
       setClosing({ id, started: performance.now(), stage: "cover", seen: inStore });
       // Core comes in front of the game, so whatever it shows while it quits stays behind the cover. 2.0.0: only
       // once the black cover has painted (two frames), so Home never shows first.
-      if (isTauri) afterPaint(() => void import("@tauri-apps/api/core").then(({ invoke }) => invoke("guide_show_main")).catch(() => {}));
+      if (isTauri) afterPaint(() => void import("@tauri-apps/api/core").then(({ invoke }) => invoke("guide_show_main")).catch(quiet("warp", "Core's window didn't come back in front after Warp")));
     };
     const begin = (event: Event) => {
       const { id, cancel } = (event as CustomEvent<{ id: string; cancel: boolean }>).detail;
@@ -293,7 +294,7 @@ export function watchWarp() {
     const next = warpOn();
     if (next === skip || !useStore.getState().settings) return;
     skip = next;
-    void core("warp_settings", { skipPrompts: next }).catch(() => {});
+    void core("warp_settings", { skipPrompts: next }).catch(quiet("warp", "Warp's skip-prompts setting didn't reach Rust"));
   };
   sync();
   useStore.subscribe(sync);

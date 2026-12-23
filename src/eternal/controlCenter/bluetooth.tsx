@@ -20,6 +20,7 @@ import { connectedNames, useBluetoothDevices } from "./bluetoothPanel";
 import { core } from "../coreApi";
 import { placeBeside } from "./cc22";
 import "./widgets22.css";
+import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 declare module "../../types" {
   interface AsterSettings {
@@ -116,7 +117,7 @@ export const rememberPins = (ids: string[]) => { lastPins = ids; };
 function placeOnce() {
   const settings = useStore.getState().settings;
   if (!settings || settings.aster?.coreBluetoothPinPlaced || !lastPins?.includes(CORE_BLUETOOTH_PIN)) return;
-  void patchAster({ quickPins: lastPins, coreBluetoothPinPlaced: true }).catch(() => {});
+  void patchAster({ quickPins: lastPins, coreBluetoothPinPlaced: true }).catch(quiet("settings", "the Bluetooth tile's pin wasn't saved"));
 }
 
 const ICON = <svg className="aster-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"

@@ -545,6 +545,20 @@ route (`view: "store"`, src/eternal/storefront/StoreTab.tsx, storeRoute.ts); the
 - After an Aster merge, `src/eternal/storefront/storeRoute.test.mjs` must still pass: a Steam store game shows Buy, the
   Store tab replaces the three, and Buy never opens Big Picture.
 
+Added in 3.0.0 (gray-screen hardening, notices, build/3.0-sys), each marked `Core 3.0.0`:
+
+- `src-tauri/src/crash_watch.rs`: the main page's ProcessFailed handler calls `eternal::gray_guard::page_failed` and
+  reloads the page when it says so (the decision and the exit with 76 are Core's own, `eternal/gray_guard.rs`).
+- `src-tauri/src/gaming_mode.rs`: `start()` ends with `gray_guard::take_over_empty_session(enabled)` (no handoff).
+- `src-tauri/src/shell_mode/live.rs`: new `take_over_empty_session()` (arms the recovery helper for an empty session,
+  never stops an Explorer); re-exported in `shell_mode.rs`.
+- `src-tauri/src/shell_mode/guard.rs` (+ guard_tests.rs): `Child::Restart` (exit 75) with `restart_asked` and the
+  `restarted` flag; `Limits::desktop_retry_late` (30 s) keeps asking for the desktop after the three quick tries.
+- `src-tauri/src/shell_mode/supervisor.rs`: `Started::exit_code()`; `state()` reads 75 as `Child::Restart`.
+- `src-tauri/src/shell_mode.rs`: `supervise` keeps the last `Child` (not a bool) and marks `aster-exit-restart` (75)
+  and `aster-exit-page-lost` (76).
+- `src/notifications.ts`: `logShownNotice(entry)` in `notify` (every warning notice reaches aster.log).
+
 ## Known limits
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever

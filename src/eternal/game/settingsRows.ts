@@ -7,6 +7,7 @@ import { toast, useStore } from "../../store";
 import { useCoreSecrets } from "../coreApi";
 import { STEAMGRID_FLOW } from "./steamGridKey";
 import { gamePref, setGamePrefs, type GamePrefs } from "./prefs";
+import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 type Row =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -31,7 +32,7 @@ const REGIONS = [["na", "North America"], ["eu", "Europe"], ["jp", "Japan"], ["w
 /** Sends the region to the library scan (src-tauri/src/eternal/boxart.rs), which reads it at its next run. */
 export function syncBoxArtRegion() {
   if (!isTauri) return;
-  void invoke("plugin:eternal|boxart_region_set", { region: gamePref("boxArtRegion") }).catch(() => {});
+  void invoke("plugin:eternal|boxart_region_set", { region: gamePref("boxArtRegion") }).catch(quiet("settings", "the box art region didn't reach Rust"));
 }
 
 export function gameEmulationRows(setFlow?: (flow: string) => void): Row[] {

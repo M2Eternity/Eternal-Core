@@ -39,6 +39,8 @@ import { forge, gameRef, refreshOverview, refreshTile, sizeText, sourceName, use
   type BrowseAnswer, type ForgeTab, type GameRef, type GameView, type Job, type Listing, type ModView, type NexusStatus, type Plugin } from "./api";
 import { useForgeJobs, useForgeQuickClose, watchJobs } from "./background";
 import { FomodWizard } from "./FomodWizard";
+import { runLegacyImport } from "./legacyImport";
+import { quiet } from "../notices/problem";
 import { appendListings, browseSlots, gridMove, listMove, nearEnd, openingTab, shownTab, swapped } from "./nav";
 import { PhoneCode } from "./PhoneCode";
 import { agoText, FORGE_ICON } from "./tile";
@@ -141,7 +143,8 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   useEffect(() => {
     const later = Number(localStorage.getItem("core.forgeLegacyLater") ?? 0);
     if (Date.now() - later < 7 * 86_400_000) return;
-    void forge.legacy().then((state) => { if (state.found && !state.done) setPopup((current) => current ?? "legacy"); }).catch(() => {});
+    void forge.legacy().then((state) => { if (state.found && !state.done) setPopup((current) => current ?? "legacy"); })
+      .catch(quiet("forge", "couldn't ask whether Forge Legacy's list is on this PC"));
   }, []);
 
   // 2.5.0: with no tab asked for, a game with no mods opens on Browse (once, when its mods are first known).
@@ -751,12 +754,8 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
         close={() => { localStorage.setItem("core.forgeLegacyLater", String(Date.now())); setPopup(null); }}
         confirm={() => {
           setPopup(null);
-          const library = useStore.getState().games.filter((entry) => entry.installed && entry.installDir && entry.kind !== "app")
-            .map((entry) => ({ id: entry.id, name: entry.name, dir: entry.installDir ?? null, appid: entry.steamAppId ?? (entry.source === "steam" ? Number(entry.sourceId) || null : null) }));
-          void forge.legacyImport(library).then((result) => {
-            toast(result.mods ? t("Brought over {mods} mods for {games} games from Forge Legacy.", { mods: result.mods, games: result.games }) : t("Forge Legacy had no placed mods for games in your library."), "good");
-            void reload(); void refreshOverview();
-          }, fail);
+          // Core 3.0.0 (R3): one runner with Settings' "Bring over again"; the games it couldn't match open the pick sheet.
+          void runLegacyImport(false).then(() => { void reload(); void refreshOverview(); });
         }} />}
       {prompt && <TextPrompt key={`prompt-${prompt}`} title={prompt === "search" ? t("Search mods") : prompt === "rename" ? t("Rename {name}", { name: view?.active ?? "" }) : t("Name the profile")}
         hint={prompt === "search" ? t("A mod's name or a word from it") : t("Up to 40 letters")} initial={prompt === "search" ? query : prompt === "rename" ? view?.active ?? "" : ""} maxLength={prompt === "search" ? 100 : 40}

@@ -27,6 +27,7 @@ import { catalogIdOf, knownArt, knownExtraArt, requestArt } from "./rommArt";
 import { supplyCoreDetails } from "../game/detailsHook";
 import { setAlternateTitle } from "../game/plainTitle";
 import { carryPickedRommArt, onPickedRommArt, pickedRommArt } from "../game/rommArt";
+import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 export type ServerGame = {
   id: number; platformId: number; console: string; name: string; fileName: string; size: number | null;
@@ -292,7 +293,7 @@ export async function installRommGame(game: Game) {
 
 export function cancelRommGame(game: Pick<Game, "id">) {
   if (!isRommServerGame(game)) return;
-  void core("romm_cancel", { rom: romOf(game) }).catch(() => {});
+  void core("romm_cancel", { rom: romOf(game) }).catch(quiet("romm", "a RomM download wasn't cancelled"));
 }
 
 function poll() {
@@ -313,7 +314,7 @@ function poll() {
       finished.push(install);
     }
     for (const install of finished) void settle(install);
-    if (finished.length) await core("romm_clear_finished").catch(() => {});
+    if (finished.length) await core("romm_clear_finished").catch(quiet("romm", "RomM's finished downloads weren't cleared"));
     if (list.some((install) => install.state === "queued" || install.state === "downloading")) window.setTimeout(() => void tick(), 1000);
     else polling = false;
   };

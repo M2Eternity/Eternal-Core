@@ -25,6 +25,7 @@ import { customizingGame, openGameCustomizationPage } from "./game/customize"; /
 import { hdrRows } from "./game/hdr"; // Core 2.1.0: Keep HDR on
 import { quickResumeRows } from "./resume/settingsRows"; // Core 2.1.0: Quick Resume
 import { micRows } from "./system/micRows"; // Core 2.5.0: the controller's mic
+import { forgeLegacyRows } from "./forge/legacyImport"; // Core 3.0.0 (R3): bring Forge Legacy's mods over again
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -242,6 +243,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     }
   }
   if (category === "library") out = [...out, ...(gameLibraryRows() as unknown as R[])]; // 1.4.0: skip launchers
+  if (category === "library") out = [...out, ...(forgeLegacyRows() as unknown as R[])]; // 3.0.0: Forge Legacy's mods again (forge/legacyImport.ts)
   if (category === "emulation") {
     // Core 1.4.0: every emulator found on this PC after the set-up ones, then the shortcuts, RomM and My sources.
     const lastProfile = [...out].reverse().find((row) => row.id?.startsWith("emulator-profile-"))?.id ?? "emulation-library-setup";
