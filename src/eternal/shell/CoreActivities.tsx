@@ -296,7 +296,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   useRightStickFlick((side) => clearNotice(selected, side), priority, shown && !confirmation && !sheet && selected?.kind === "notice");
   // One hint per button, from the controls map (map.ts).
   const hints: Hint[] = [];
-  if (selectedActivity?.resume) hints.push(["a", "Resume"]);
+  if (selectedActivity?.resume) hints.push(["a", selectedActivity.id.startsWith("core-playing:") ? "Discs" : "Resume"]); // 3.1.0: the game you're playing (M31Disc)
   else if (selected?.kind === "update" && selected.game.actionable) hints.push(["a", "Update"]);
   else if (selected?.kind === "notice" && coreNoticeAction(selected.notice)) hints.push(["a", coreNoticeAction(selected.notice)!]);
   else if (selectedActivity || (selected?.kind === "update" && gameById(selected.game.id))

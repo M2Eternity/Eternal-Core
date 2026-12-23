@@ -911,3 +911,41 @@ Boards M31Guitar and M31GuitarParts (signed off 23 Dec); Mark III plan, "Your CR
 - The page: `src/eternal/control/guitar/` (`GuitarPage.tsx` shown by ControlPage.tsx for kind `guitar`, `guitarModel.ts` pure and
   node-tested, `guitar.css`), the plain drawing `control/pads/guitar.ts`. Whammy and tilt are kept in `eternal.guitar`
   (`{ scope, gh2, all }`, percent), read by guitar.rs at launch. His pictures pack may hold `gtr`, `gtrb`, `gtre` (photos/).
+
+## Consoles in 3.1.0: a page for each console, ready to play, discs, emulator versions, PS4 (build/3.1-consoles)
+
+Boards M31Console, M31Ready, M31Disc, M31Updates, M31Graphics and the console moments of M31Motion (second wave, signed off
+23 Dec); "Add PS4 to 3.1.0" (his word, 23 Dec).
+
+- The console page: `src/eternal/emulation/consolePage.tsx` (with `consoleModel.ts`, pure and node-tested, and `console-page.css`).
+  Each console tab in Emulation draws its top part inside the grid's own scroll: `CoreConsolePage` is the first child of
+  `.grid-scroll` in Library.tsx, its height becomes the scroll's top padding (`--core-console-head`), which libraryRows.ts
+  already reads, so the windowed grid stays as it was. `CoreConsoleBloom` sits before Library's header (two soft colours
+  per console, `consoleColors`), fading as the games scroll up. Up at the grid's first row (`coreConsoleUp`) goes back to the
+  top part; the top part answers at `Layer.view + 1` only while it has the focus. Continue playing (A plays through the
+  game page's own launch), where he last played (the handheld when the last save event was RomM's coming down,
+  `saves_status`), the From RomM chips (`romm_collections`, read only, every 10 minutes at most) and the calm card for a
+  console with nothing on this PC. tabs.tsx calls `consolePick` for each console tab (the chip's games, or none behind the
+  card) and keeps the whole tab for the page (`consoleGames`).
+- Motion: `data-motion` open / next / prev / fade on `.core-console-inner` (keyed per console), `staggerMs` for the cards,
+  `tabDirection` for the side; the bar's pill and line are libraryBar.tsx's own. Reduce Motion fades; Aster mode draws none
+  of it (`useCoreMarks`).
+- X on the page: `consoleOptions.tsx` (Emulator, Picture, Less delay, Black frames, Startup screens, System files, Move this
+  tab). Picture: `consolePicture.tsx` (board M31Graphics): three looks drawn on his own game with CSS stand-ins, 4K, Less
+  delay, Black frames, and why black frames can't be on. The choice is the console's own: `picture.consoles[console]` in
+  pictureModel.ts and `PictureSettings.consoles` in picture.rs, read between the game's and the profile's.
+- Ready to play (M31Ready): readiness.tsx's Consoles rows say "N ready · M need something", the emulator, the one thing in
+  the way and the word of its one button (`actionLabel`, `readySummary` in readinessRules.ts). A file that won't start opens
+  `PlayBlockedSheet` (mounted in CoreViews.tsx) with See what it needs and Try anyway.
+- Discs (M31Disc): `usePlayingDiscs` adds "Playing · Disc 1 of 3" to the top of Activities (activities/model.tsx, row id
+  `core-playing:`), A opens `DiscPicker` (CoreViews.tsx) with the next disc chosen, and `disc_next` takes the disc he picked
+  (`disc: Option<usize>`, `disc_change::steps_to`). Now Playing's Change disc opens the same list for three discs or more.
+- Emulator versions (M31Updates): `emulatorVersions.tsx`, the flow `core:emu-versions` from Settings › Emulation › Emulator
+  versions (one row in place of 3.1.0's first-wave row under each emulator). It shows emu_keep.rs's rows; X goes back a
+  version (hold A on the sheet), A on a waiting row is Wait or Update anyway, A on one he went back on lets updates come.
+- PS4: `src-tauri/src/eternal/ps4.rs` (official shadPS4 releases only, pinned in emulator_portable.rs). A game is a folder
+  with `eboot.bin` and `sce_sys/param.sfo` whose category is a game (`gd*`), never a patch or add-on folder; found in
+  shadPS4's own game folders (`user/config.toml` beside the exe, or %APPDATA%\shadPS4) and the emulation folder. Setup
+  (`ps4_setup`) picks a game folder and tells shadPS4 with `--add-game-folder` (hidden, 10 s at most). Readiness: shadPS4
+  found, and its 34 firmware modules in `sys_modules` (`ps4_modules`), which come from his own PS4. Launch: `-f true -g
+  {rom}` with the eboot, so shadps4_trophies.rs keeps reading the game from the arguments. No PS4 save syncing.

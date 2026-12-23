@@ -407,10 +407,10 @@ async fn disc_state(app: AppHandle, id: String) -> Option<disc_change::DiscState
     tauri::async_runtime::spawn_blocking(move || disc_change::state(&app, &id)).await.ok().flatten()
 }
 
-/// Core 3.1.0 (item 10): the next disc in.
+/// Core 3.1.0 (item 10): the next disc in, or the disc he chose in Activities (board M31Disc).
 #[tauri::command]
-async fn disc_next(app: AppHandle, id: String) -> Result<disc_change::DiscState, String> {
-    tauri::async_runtime::spawn_blocking(move || disc_change::change(&app, &id)).await.map_err(|error| error.to_string())?
+async fn disc_next(app: AppHandle, id: String, disc: Option<usize>) -> Result<disc_change::DiscState, String> {
+    tauri::async_runtime::spawn_blocking(move || disc_change::change(&app, &id, disc)).await.map_err(|error| error.to_string())?
 }
 
 /// Core 3.1.0 (board M31Console): his own RomM collections, for the From RomM chips on a console's page.

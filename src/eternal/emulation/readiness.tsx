@@ -6,6 +6,7 @@
 // - The game page's Play button says why a file won't start (an encrypted 3DS game, an Xbox disc that isn't an XISO, a
 //   zip the emulator can't open) and stops there, or that a BIOS is missing (rom_check.rs). No new page.
 import { useEffect } from "react";
+import { OptionsSheet, SHEET_ICONS } from "../ui/OptionsSheet";
 import { create } from "zustand";
 import { isTauri } from "../../api";
 import { discoverEmulators, emulatorPresets, installEmulator, canInstallEmulator, createEmulatorProfile, persistEmulatorProfiles } from "../../emulator";
@@ -13,18 +14,20 @@ import { errorText, t } from "../../i18n";
 import { toast, useStore } from "../../store";
 import { openAsterSettings } from "../../settingsRoute";
 import type { Game } from "../../types";
-import { core, useCoreSecrets } from "../coreApi";
+import { core, rommSignedIn, useCoreSecrets } from "../coreApi";
 import { eternalSettings } from "../settings";
 import { useRommLibrary } from "../romm/rommLibrary";
 import { shortConsole } from "../romm/rommLibrary";
 import { quiet } from "../notices/problem";
-import { stateLabel, consolesToCheck, playLabel, type ReadyState } from "./readinessRules";
+import { consolesToCheck, playLabel, actionLabel, readySummary, type ReadyState } from "./readinessRules";
 
 export type ConsoleReady = { console: string; name: string; state: ReadyState; line: string; emulator: string | null; profileId: string | null };
 export type PlayCheck = { blocking: boolean; note: string | null; line: string | null };
 
-export const useReadiness = create<{ list: ConsoleReady[] | null; busy: string | null; checks: Record<string, PlayCheck> }>(
-  () => ({ list: null, busy: null, checks: {} }));
+export const useReadiness = create<{ list: ConsoleReady[] | null; busy: string | null; checks: Record<string, PlayCheck>;
+  /** Board M31Ready: the file that won't start, and Play anyway. */
+  blocked: { line: string; play: () => void } | null }>(
+  () => ({ list: null, busy: null, checks: {}, blocked: null }));
 
 /** The consoles to check: games installed here, games on his RomM, and DS. */
 function consoles(): string[] {
@@ -120,14 +123,25 @@ type Row = { kind: "button" | "group"; id?: string; label: string; detail?: stri
 export function readinessRows(setFlow: (flow: string) => void): Row[] {
   const { list, busy } = useReadiness.getState();
   if (!list?.length) return [];
+  // Board M31Ready: "14 ready · 3 need something", each console with its emulator and the one thing in the way, and the
+  // word of its one button (Get it, Set up, What to add); the same line shows on the console's own page.
+  const romm = !!eternalSettings().rommUrl && rommSignedIn(useCoreSecrets.getState().set);
+  const profiles = useStore.getState().settings?.aster?.emulatorProfiles ?? [];
+  const emulatorOf = (entry: ConsoleReady) => profiles.find((profile) => profile.id === entry.profileId)?.name
+    ?? (entry.emulator ? presetName(entry.emulator) : null);
+  const ordered = [...list].sort((a, b) => Number(a.state === "ready") - Number(b.state === "ready"));
   return [
-    { kind: "group", label: t("Consoles") },
-    ...list.map((entry): Row => ({
-      kind: "button", id: "core-ready-" + entry.console, label: shortConsole(entry.name),
-      value: busy && (busy === entry.console || busy === entry.emulator) ? t("Working on it…") : t(stateLabel(entry.state)),
-      detail: entry.state === "ready" ? undefined : entry.line,
-      run: () => fixConsole(entry, setFlow),
-    })),
+    { kind: "group", label: `${t("Consoles")} · ${t(readySummary(list.map((entry) => entry.state)))}` },
+    ...ordered.map((entry): Row => {
+      const emulator = emulatorOf(entry);
+      return {
+        kind: "button", id: "core-ready-" + entry.console, label: shortConsole(entry.name),
+        value: busy && (busy === entry.console || busy === entry.emulator) ? t("Working on it…") : t(actionLabel(entry.state, romm)),
+        detail: entry.state === "ready" ? emulator ?? undefined
+          : entry.state === "emulator" ? `${t("No emulator yet")} · ${entry.line}` : emulator ? `${emulator} · ${entry.line}` : entry.line,
+        run: () => fixConsole(entry, setFlow),
+      };
+    }),
   ];
 }
 
@@ -156,9 +170,22 @@ export function withPlayCheck<A extends PlayAction>(actions: A[], check: PlayChe
     const line = check.line!;
     return { ...action, label: playLabel(t("Play"), check.note ? t(check.note) : null),
       run: () => {
-        if (check.blocking) { toast(line, "warn"); return; }
+        if (check.blocking) { useReadiness.setState({ blocked: { line, play: action.run } }); return; } // board M31Ready: it says why
         toast(line, "warn");
         action.run();
       } };
   });
+}
+
+/** Board M31Ready: "This file won't start", why (a locked 3DS or DS file, an Xbox disc in the wrong format, a zip the
+ *  emulator can't open), and Try anyway. Mounted once (CoreViews.tsx). */
+export function PlayBlockedSheet() {
+  const blocked = useReadiness((state) => state.blocked);
+  const close = () => useReadiness.setState({ blocked: null });
+  return <OptionsSheet open={!!blocked} title={t("This file won't start")} context={blocked?.line} onClose={close} initialId="needs"
+    note={t("Core says why before you press Play. A copy of your own game in the right form will work.")}
+    sections={[{ rows: [
+      { id: "needs", label: t("See what it needs"), sub: t("Settings › Emulation › Consoles"), icon: SHEET_ICONS.list, run: () => openAsterSettings("emulation") },
+      { id: "anyway", label: t("Try anyway"), sub: t("The emulator may still open it"), icon: SHEET_ICONS.play, run: () => { const play = blocked?.play; close(); play?.(); } },
+    ] }]} />;
 }

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   collectionChips, consoleColors, continueGames, countLine, headRows, hoursWords, lookFits, lookOf, nameKey, pickGames, romIdsOf,
-  showsEmptyCard, whenWords,
+  showsEmptyCard, whenWords, versionState, keptWords, canGoBack,
 } from "./consoleModel.ts";
 import { effectiveValue, toggled, blackFramesTurnedOn } from "./pictureModel.ts";
 
@@ -101,4 +101,29 @@ test("the console's page hooks into the Emulation tab with small calls", () => {
   assert.match(library, /<CoreConsolePage /);
   assert.match(library, /coreConsoleUp\(\)/);
   assert.match(read("./tabs.tsx"), /consolePick/);
+});
+
+test("emulator versions: state, kept words, going back", async () => {
+  const base = { id: "dolphin", current: "2609", kept: { version: "2606", keptAt: 1 }, waiting: null, held: false };
+  assert.equal(versionState(base, false), "current");
+  assert.equal(versionState(base, true), "updating");
+  assert.equal(versionState({ ...base, waiting: { version: "2125", why: "x", since: 1 } }, false), "waiting");
+  assert.equal(versionState({ ...base, held: true }, false), "back");
+  assert.equal(keptWords(base), "2606 kept");
+  assert.equal(keptWords({ ...base, held: true }), "newest kept");
+  assert.equal(keptWords({ ...base, kept: null }), "Nothing kept yet");
+  assert.equal(canGoBack(base), true);
+  assert.equal(canGoBack({ ...base, held: true }), false);
+  assert.equal(canGoBack({ ...base, kept: null }), false);
+});
+
+test("Consoles list: each row's one button, and the line over them (board M31Ready)", async () => {
+  const { actionLabel, readySummary } = await import("./readinessRules.ts");
+  assert.equal(actionLabel("ready", true), "Ready");
+  assert.equal(actionLabel("emulator", true), "Set up");
+  assert.equal(actionLabel("bios", true), "Get it");
+  assert.equal(actionLabel("bios", false), "What to add");
+  assert.equal(readySummary(["ready", "ready", "bios"]), "2 ready · 1 needs something");
+  assert.equal(readySummary(["ready", "emulator", "bios"]), "1 ready · 2 need something");
+  assert.equal(readySummary(["ready", "ready"]), "All 2 ready");
 });

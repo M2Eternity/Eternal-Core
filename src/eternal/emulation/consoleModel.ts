@@ -128,3 +128,30 @@ export function lookOf(console: string, lookOn: boolean): Look {
   if (!lookOn) return "sharp";
   return HANDHELD_SCREENS.has(console) ? "handheld" : TUBE_CONSOLES.has(console) ? "tube" : "sharp";
 }
+
+// ---- Board M31Updates: each emulator Core keeps, and what it can go back to ----
+
+export type VersionRow = { id: string; current: string | null; kept: { version: string; keptAt: number } | null;
+  waiting: { version: string; why: string; since: number } | null; held: boolean };
+export type VersionState = "current" | "updating" | "waiting" | "back";
+
+/** The word at the right of an emulator's row. */
+export function versionState(row: VersionRow, busy: boolean): VersionState {
+  if (busy) return "updating";
+  if (row.waiting) return "waiting";
+  if (row.held) return "back";
+  return "current";
+}
+
+export const VERSION_WORDS: Record<VersionState, string> = {
+  current: "Up to date", updating: "Updating", waiting: "Waiting for the handheld", back: "You went back",
+};
+
+/** The second number on the row: the one kept beside it ("newest kept" after going back, since the newer one is kept). */
+export function keptWords(row: VersionRow): string {
+  if (!row.kept) return "Nothing kept yet";
+  return row.held ? "newest kept" : `${row.kept.version} kept`;
+}
+
+/** X on a row: going back needs a kept version that is older than the one running. */
+export const canGoBack = (row: VersionRow): boolean => !!row.kept && !row.held;

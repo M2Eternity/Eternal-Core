@@ -140,3 +140,21 @@
 .core-picture-why div { display: flex; flex-direction: column; }
 .core-picture-why strong { font-size: 1.125rem; font-weight: 650; }
 .core-picture-why small { font-size: 1rem; color: rgb(244 244 241 / .58); }
+
+/* ——— Settings › Emulation › Emulators (board M31Updates) ——— */
+.core-emu-versions .core-emu-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .75rem; color: rgb(244 244 241 / .78); }
+.core-emu-versions .core-emu-icon svg { width: 1.6rem; height: 1.6rem; }
+.core-emu-value { display: flex; align-items: center; gap: 2.25rem; }
+.core-emu-numbers { display: flex; flex-direction: column; align-items: flex-end; min-width: 7rem; }
+.core-emu-numbers strong { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.core-emu-numbers small { font-size: 1rem; font-weight: 550; color: rgb(244 244 241 / .55); }
+.core-emu-state { display: inline-flex; align-items: center; gap: .5rem; min-width: 14rem; font-size: 1.125rem; font-weight: 650; color: rgb(244 244 241 / .7); }
+.core-emu-state svg { width: 1.25rem; height: 1.25rem; flex: none; }
+.core-emu-state.is-current svg { color: #4fd18b; }
+.core-emu-state.is-updating { color: var(--core-ink, #f4f4f1); }
+.core-emu-state.is-updating svg { animation: core-emu-down 1.2s var(--core-ease-out, ease-out) infinite; }
+.core-emu-state.is-waiting { color: #f2b544; }
+.core-emu-state.is-back { color: #7fb4ff; }
+@keyframes core-emu-down { 0% { transform: translateY(-2px); opacity: .6; } 60% { transform: translateY(2px); opacity: 1; } 100% { transform: translateY(-2px); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .core-emu-state.is-updating svg { animation: none; } }
+.core-emu-value[data-reduced] .core-emu-state svg { animation: none; }
