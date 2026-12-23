@@ -22,6 +22,7 @@ import { core } from "../coreApi";
 import { coreLog } from "../downloads/log";
 import { refreshWishlist } from "../wishlist";
 import { OWNED_EVERY_MS, watchOver } from "./storeRules";
+import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 /** The notice's id prefix: Activities installs the game on A (when Core couldn't start it by itself). */
 const NEW_GAME = "core-new-game:";
@@ -120,7 +121,7 @@ async function bought(entry: Purchase) {
   if (!pending.has(keyOf(entry))) return;
   pending.delete(keyOf(entry));
   say(`owned after ${Math.round((Date.now() - entry.since) / 1000)} s (${entry.kind} ${entry.package ? `package ${entry.package}` : `app ${entry.appid}`})`);
-  void core("store_window_close", { why: "owned" }).catch(() => {});
+  void core("store_window_close", { why: "owned" }).catch(quiet("store", "the store window didn't close after the purchase"));
   if (entry.kind === "dlc") return dlcBought(entry);
   // A bundle carries its game: download the game it was bought for.
   const appid = entry.parent ?? entry.appid;

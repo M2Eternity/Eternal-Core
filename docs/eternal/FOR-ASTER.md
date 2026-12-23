@@ -387,3 +387,26 @@ How to keep this list:
   press that took part in a chord is consumed and never a tap, and a flicker within 150 ms after the chord stays the chord's.
 - **Where:** src-tauri/src/eternal/home_keys.rs (`HomeReader`, with its tests).
 
+## 34. A crashed page leaves a gray window that nothing brings back
+- **What:** `src-tauri/src/crash_watch.rs` only logs WebView2's ProcessFailed for the main page. The window is transparent,
+  so when the page's process (or the browser) ends, the bare session shows through as gray, and the sign-in launcher,
+  which watches only the process, keeps waiting on a Core that looks alive.
+- **Fix (Core 3.0.0):** the main page is reloaded when its render process ends or stops answering, at most twice a minute;
+  a third time, or when the browser process itself ended, Core exits with code 76 so the launcher starts it again (or, in
+  a session taken over live, the recovery helper brings Explorer back).
+- **Where:** src-tauri/src/crash_watch.rs (one call), Core's src-tauri/src/eternal/gray_guard.rs.
+## 35. The sign-in launcher gives up on the desktop, and counts an update's restart as a crash
+- **What:** `shell_mode/guard.rs` asks for the desktop three times, 5 s apart, then waits forever (`Do::Wait`); a slow
+  Explorer after an update leaves the screen empty for good. Exit 75 (restart after an update) is read as an unclean
+  exit, so it uses up one of the three starts and a later crash goes straight to the desktop.
+- **Fix (Core 3.0.0):** out of quick tries it asks again every 30 s. 75 is `Child::Restart`: a Core that was ready is
+  started again with the counts reset and no crash recorded; if the restarted copy dies or stalls before its page is
+  ready, the desktop opens at once. The launcher's log marks it `aster-exit-restart`.
+- **Where:** src-tauri/src/shell_mode/guard.rs, supervisor.rs, shell_mode.rs (`supervise`); tests in guard_tests.rs.
+## 36. A Gaming Mode start outside the launcher leaves nobody to bring the desktop back
+- **What:** `gaming_mode::start` applies Gaming Mode directly when there is no desktop (a relaunch after an update, a
+  start from a script). `take_over_desktop` and its `--recover-desktop-on-exit` helper run only from `switch()`, so if that
+  Aster ends, Explorer never comes back.
+- **Fix (Core 3.0.0):** such a start, with no desktop and no launcher, arms the recovery helper and the live-shell flag
+  through `take_over_empty_session()` (which never stops an Explorer that is there).
+- **Where:** src-tauri/src/gaming_mode.rs (`start`), shell_mode/live.rs.

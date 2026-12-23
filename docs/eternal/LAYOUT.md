@@ -659,3 +659,29 @@ ears part (build/2.5-voice-ears) owns the engine (`voice.rs`, `search/voice.ts`)
 - **Core's own listening**: the one-time card (first hold of Y while `voice_model_state` is "none" with a size; Download calls
   `voice_model_download`, Not now sets `eternal.voiceCardLater`) and Settings › Audio › Core's own listening
   (`system/micRows.tsx`, live from `voice/model.ts`). No Remove: no permanent deletes.
+
+## Errors and notices (3.0.0)
+
+`src/eternal/notices/problem.ts` is the one way to say something went wrong: `reportProblem({ what, why, action, error,
+area, gameId })` writes one `[core:<area>]` line to aster.log (raw error scrubbed of address queries, tokens and keys; never
+shown), shows "What. Why." with the fix on the notice's second line, and keeps it in Activities (brand `problem`), where A runs
+the fix while Core stays open. `settingNotSaved(thing, retry, error, area)` is the shape for a setting that didn't save, and
+`quiet(area, what)` / `warnQuietly` replace a `.catch(() => {})` that would hide a real failure with a log line. The wording
+and scrubbing are pure (`problemRules.ts`, tested). Every warning notice that reaches `notify()` is also logged
+(`notices/log.ts`, `[core:notice] shown`).
+
+## Gray-screen hardening (3.0.0)
+
+`src-tauri/src/eternal/gray_guard.rs`: a lost main page reloads (twice a minute at most) or Core exits with 76; a Gaming Mode
+start with no desktop and no launcher takes the session over with the recovery helper armed. The launcher's own rules
+(exit 75 as a restart, the desktop asked for every 30 s) are in `shell_mode/guard.rs`; the update safety net
+(`eternal/rollback.rs`) ends only the new Core by its pid and start time, never the launcher or a helper, and asks for
+administrator approval only with the desktop on screen. All of it logs with `[core:shell]` / `[core:update]`.
+
+## Forge Legacy import (3.0.0)
+
+`src-tauri/src/eternal/forge/legacy.rs` reads the newest copy of Forge Legacy's `settings.json` (by date; eternal-forge breaks a
+tie), only its `installed` records through a streaming reader that skips every other field unparsed, and matches each Nexus
+game by install folder, Core's known games, Forge Legacy's own name rules (ported), then the files themselves. Games it can't
+match are logged by name and come back to `src/eternal/forge/legacyImport.ts`, which opens the pick sheet
+(`LegacyLeftovers.tsx`, `forge_legacy_assign`). Settings › Library › "Bring over Forge Legacy's mods again" runs it again.

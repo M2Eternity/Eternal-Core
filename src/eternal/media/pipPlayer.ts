@@ -60,6 +60,7 @@ import { autoplayFor } from "../streams/showPrefs"; // 2.4.0
 import "./media.css"; // 2.0.0: the Player card's slot (.core-pip-dock) lives in the main window
 
 export type { PipCorner, PipSize } from "./pip";
+import { reportProblem } from "../notices/problem";
 /** 2.2.0: subtitles that go along with the video (add-on subtitles Streaming had added), and the tracks chosen there. */
 export type PipSubtitle = { url: string; lang?: string; title?: string };
 export type PipWish = { sub?: { lang?: string; title?: string } | null; audio?: { lang?: string; title?: string } };
@@ -295,8 +296,7 @@ export async function togglePip() {
     if (running) void api.switchToGame(running.id).catch(() => {});
   } catch (error) {
     active = null;
-    toast(t("Picture in picture didn't open."), "warn");
-    console.warn("[core] pip", error);
+    reportProblem({ area: "pip", what: t("Picture in picture didn't open"), why: t("The video's window didn't take its place in the corner"), error });
   } finally { busy = false; }
 }
 
@@ -327,8 +327,8 @@ export async function openInPip(source: PipSource, from: string, detail?: string
     return true;
   } catch (error) {
     active = null;
-    toast(t("Picture in picture didn't open."), "warn");
-    console.warn("[core] pip open", error);
+    reportProblem({ area: "pip", what: t("Picture in picture didn't open"), why: t("The video's window didn't take its place in the corner"),
+      action: { label: t("Try again"), run: () => openInPip(source, from, detail) }, error });
     return false;
   } finally { busy = false; }
 }

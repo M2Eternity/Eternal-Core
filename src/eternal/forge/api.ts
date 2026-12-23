@@ -8,6 +8,11 @@ import type { Game } from "../../types";
 import { isEmulatedGame } from "../../views/libraryView";
 import { core } from "../coreApi";
 
+/** A library game as Forge Legacy's import matches it (installed, with a folder, not an app). */
+export type LegacyGame = { id: string; name: string; dir: string | null; appid: number | null };
+/** One of Forge Legacy's games Core couldn't match: its Nexus name and the mods placed for it. */
+export type LegacyLeftover = { domain: string; mods: number };
+
 export type GameRef = { id: string; name: string; dir?: string | null; appid?: number | null; kind: "pc" | "rom"; rom?: string | null; platform?: string | null; running?: boolean };
 
 export type Summary = { id: string; modsOn: number; total: number; updates: number; antiCheat: boolean; profile: string; lastGood: number | null; waiting: boolean; patched: boolean; patchedCopy: boolean };
@@ -98,8 +103,10 @@ export const forge = {
   phoneStatus: () => core<Phone>("forge_phone_status"),
   phoneStop: () => core<void>("forge_phone_stop"),
   legacy: () => core<{ found: boolean; done: boolean }>("forge_legacy"),
-  legacyImport: (library: { id: string; name: string; dir: string | null; appid: number | null }[]) =>
-    core<{ games: number; mods: number; unmatched: string[] }>("forge_legacy_import", { library }),
+  legacyImport: (library: LegacyGame[]) =>
+    core<{ games: number; mods: number; unmatched: string[]; leftovers?: LegacyLeftover[] }>("forge_legacy_import", { library }),
+  /** Core 3.0.0: the game he picked for one of Forge Legacy's games Core couldn't match. The mods brought over. */
+  legacyAssign: (domain: string, game: LegacyGame) => core<number>("forge_legacy_assign", { domain, game }),
   legacySkip: () => core<void>("forge_legacy_skip"),
   romChoice: (game: GameRef, choice: "patched" | "original") => core<void>("forge_rom_choice", { game, choice }),
 };

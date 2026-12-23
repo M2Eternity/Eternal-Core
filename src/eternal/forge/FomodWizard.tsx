@@ -9,6 +9,7 @@ import { errorText, t } from "../../i18n";
 import { Layer, useInput } from "../../input";
 import { toast } from "../../store";
 import { forge, type Installer, type Job } from "./api";
+import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 type Key = `${number}:${number}`;
 const PRIORITY = Layer.modal + 2;
@@ -99,7 +100,7 @@ export function FomodWizard({ job, modName, onClose }: { job: Job; modName: stri
       case "down": return focus < flat.length - 1 ? setFocus(focus + 1) : "edge";
       case "a": if (focused) pick(focused.g, focused.o); return;
       case "y": return void install();
-      case "b": void forge.cancel(job.id).catch(() => {}); return onClose(false);
+      case "b": void forge.cancel(job.id).catch(quiet("forge", "the FOMOD install wasn't cancelled")); return onClose(false);
       default: return "silent";
     }
   }, PRIORITY);

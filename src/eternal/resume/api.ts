@@ -24,6 +24,7 @@ import { isTool } from "../utilities";
 import { setParked } from "./parked";
 import { size } from "../../util";
 import { beginQuietClose, closedLogLine, endQuietClose, LEAVE_MS } from "./quietClose";
+import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 export interface SuspendedGame {
   id: string;
@@ -221,7 +222,7 @@ async function closeSuspended(id: string) {
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!reduced) await new Promise((done) => setTimeout(done, LEAVE_MS));
   try {
-    await core("resume_release", { id }).catch(() => {});
+    await core("resume_release", { id }).catch(quiet("resume", "a suspended game wasn't let go"));
     await closeRunning(id);
   } finally {
     // The close failed only when the game is still running and no longer closing (closeRunning said why).

@@ -24,6 +24,7 @@ import type { NowItem, PlayerActions, PlayerRepeatMode, PlayerView } from "./pla
 import { activeChosen, chooseWidgetSource, useActiveMusicSource, type ActiveMusicSource } from "./activeSource";
 import { applyQueueChange, type QueueChange } from "./queueOps";
 import { createHighlighter } from "./highlight";
+import { reportProblem } from "../notices/problem";
 
 // ---- YouTube Music: the Rust player's events ----
 
@@ -164,7 +165,10 @@ async function ytmChange(change: Parameters<typeof youtubeMusicPlayer>[0]) {
   try {
     const now = await youtubeMusicPlayer(change);
     if (now) applyYtmEvent({ now: now as unknown as YtmNow });
-  } catch (error) { toast(t("YouTube Music didn't take that. Try again in a moment."), "warn"); console.warn("[core:music] change", error); }
+  } catch (error) {
+    reportProblem({ area: "music", what: t("YouTube Music didn't take that"), why: t("Its player page didn't answer in time"),
+      action: { label: t("Try again"), run: () => ytmChange(change) }, error });
+  }
 }
 
 /** Instant Next/Previous on screen: show the song the press is going to at once (the player's event confirms it).

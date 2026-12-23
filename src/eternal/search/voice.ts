@@ -13,6 +13,7 @@ import { isTauri } from "../../api";
 import { claimGameThemePreview } from "../../gameThemePreviewAudio";
 import { core } from "../coreApi";
 import { nextVoice, type VoiceEvent, type VoiceState } from "./voiceState";
+import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 export type { VoiceEngine, VoicePhase, VoiceReason, VoiceState } from "./voiceState";
 
@@ -75,13 +76,13 @@ export async function startListening(done: (text: string) => void, source: "y" |
 /** He let go: Rust keeps about 300 ms more, then recognises. Safe in every state, before "ready" too. */
 export function stopListening() {
   if (!useVoice.getState().listening) return;
-  void core("voice_stop").catch(() => {});
+  void core("voice_stop").catch(quiet("voice", "listening didn't stop"));
 }
 
 /** Stops and throws the words away. */
 export function cancelListening() {
   onDone = undefined;
-  if (useVoice.getState().listening) void core("voice_cancel").catch(() => {});
+  if (useVoice.getState().listening) void core("voice_cancel").catch(quiet("voice", "listening wasn't cancelled"));
   releaseHold();
   useVoice.setState({ listening: false, words: "", final: "", phase: "idle", level: 0 });
 }
@@ -100,4 +101,4 @@ export const voiceModelState = () => core<VoiceModelState>("voice_model_state");
 export const downloadVoiceModel = () => core<void>("voice_model_download");
 export const cancelVoiceModel = () => core<void>("voice_model_cancel");
 /** Jarvis is answering aloud: other apps stay low meanwhile (Rust's duck.rs, reason "speaking"). */
-export const duckForSpeaking = (on: boolean) => core<void>("voice_duck", { on }).catch(() => {});
+export const duckForSpeaking = (on: boolean) => core<void>("voice_duck", { on }).catch(quiet("voice", "other apps' sound didn't change for Jarvis"));

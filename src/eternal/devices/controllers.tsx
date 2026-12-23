@@ -37,6 +37,7 @@ import { amdRows, refreshAmdDriver, useAmdDriver } from "./amd";
 import { REMAPPABLE, REMAP_ACTIONS, buttonMap, changedButtons, remapKey, resetButtons, setButton } from "./remap";
 import "./devices.css";
 import { useMotionSettings } from "../motion/settingsRows";
+import { useForgeLegacySettings } from "../forge/legacyImport"; // Core 3.0.0 (R3)
 import { controlShowAll, driversReady, useControl, watchControl } from "../control/api"; // Core 2.0.0: Core Control
 import { padFor } from "../control/controls";
 import { openControlPage } from "../control/open";
@@ -44,6 +45,7 @@ import { ShortcutsPage } from "../controls/ShortcutsPage"; // Core 2.3.0
 import { shortcutTable } from "../controls/shortcuts";
 import { CONFIRM_MS } from "../controls/map";
 import { openDownloadsCheck } from "../downloads/check"; // Core 2.4.0
+import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 
 // ——— What Core knows about a controller ———
@@ -140,6 +142,7 @@ export function useCoreDevices(active: boolean, category: string): { context?: R
   useAmdDriver((s) => s.driver);
   useStore((s) => s.settings?.aster?.eternal);
   useMotionSettings(active, category); // 1.4.0: the LG TV's rows (motion/settingsRows.ts)
+  useForgeLegacySettings(active, category); // 3.0.0: "Bring over Forge Legacy's mods again" (forge/legacyImport.ts)
   useEmulationSettings((s) => s.found); // Core 1.4.0: Settings › Emulation's found emulators and shortcuts
   useEmulationSettings((s) => s.statuses);
   useSources((s) => s.list);
@@ -342,7 +345,7 @@ function coreControlRows(): DeviceRow[] {
     detail: t("Off only while a Core Control game runs, then back on"), run: () => {} });
   rows.push({ kind: "toggle", id: "core-control-show-all", label: t("Show my controllers to every program"),
     detail: prefs.controlShowAll ? t("Nothing is hidden, so Core Control games see your controllers as they are") : t("Core hides them only while a Core Control game runs"),
-    value: prefs.controlShowAll, set: (on) => { void setEternal({ controlShowAll: on }); void controlShowAll(on).catch(() => {}); } });
+    value: prefs.controlShowAll, set: (on) => { void setEternal({ controlShowAll: on }); void controlShowAll(on).catch(quiet("control", "Core Control's show-all choice didn't reach Rust")); } });
   return rows;
 }
 

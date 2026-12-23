@@ -23,6 +23,7 @@ import { agoText, collapseNotices, coreKeptNotice } from "../shell/notices";
 import { downloadLines, installPhase } from "./downloadRules";
 import { dayKey, dayLabel, rowWhen, type ClockFormat } from "./timeRules";
 import { runCoreNotice } from "../storefront/afterBuy";
+import { runProblemAction } from "../notices/problem"; // Core 3.0.0: A on a problem notice runs its fix
 import { openHealthPage } from "../system/health";
 import { asNumber, asNumberRecord, readChoice, writeChoice } from "../system/pageChoices"; // Core 2.4.0
 
@@ -263,7 +264,7 @@ export function useActivityModel(active: boolean, close: () => void) {
       return;
     }
     if (entry.kind === "notice") {
-      if (runCoreNotice(entry.notice)) return "silent" as const;
+      if (runCoreNotice(entry.notice) || runProblemAction(entry.notice)) return "silent" as const;
       if (entry.notice.media?.open === "aster-update") { close(); openAsterUpdates(); return; }
       if (entry.notice.media?.open === "core-health") { close(); openHealthPage(); return; }
       const game = entry.notice.media?.gameId ? gameById(entry.notice.media.gameId) : undefined;
