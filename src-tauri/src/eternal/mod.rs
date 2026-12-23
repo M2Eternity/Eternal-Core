@@ -1067,10 +1067,11 @@ fn pip_close(app: AppHandle, front: bool) { pip::close(&app, front); }
 
 /// 2.1.0: onto the Player card's slot, given in its page's CSS pixels (`label`: "main" or the Control Center's window).
 #[tauri::command]
-fn pip_dock(app: AppHandle, label: String, rect: pip::CssRect, view: pip::CssSize, ms: u32, warp: Option<bool>) -> Result<(), String> {
+fn pip_dock(app: AppHandle, label: String, rect: pip::CssRect, view: pip::CssSize, ms: u32, warp: Option<bool>, open: Option<bool>) -> Result<(), String> {
     if label != "main" && label != "control-center" { return Err("Not a Core window".into()); }
     if let Some(warp) = warp { pip::set_warp_stage(warp); } // 2.2.0: a launch is on while Warp's middle holds the video
-    pip::dock(&app, &label, rect, view, ms)
+    // 3.0.0 (B7, Q1): `open` makes the window right there when it isn't open yet (on the Player card, or full screen).
+    pip::dock(&app, &label, rect, view, ms, open.unwrap_or(false))
 }
 
 /// 2.1.0: the big view (about 85% of the screen's height), or its end.

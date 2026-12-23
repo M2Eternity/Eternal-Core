@@ -77,7 +77,7 @@ test("Next counts down 5 s and never says it is finding the next episode", () =>
 test("PiP keeps every subtitle it can and logs how many", () => {
   const player = read("./pipPlayer.ts");
   assert.ok(!player.includes("httpsOnly"), "the https-only filter is gone");
-  assert.ok(player.includes("Core pip: subtitles carried ${carried.kept.length} of ${carried.total}"));
+  assert.ok(player.includes("[core:pip] subtitles carried ${carried.kept.length} of ${carried.total} from Streaming's mpv"));
   const window = read("./PipWindow.tsx");
   assert.match(window, /"sub-scale-by-window": "yes"/);
 });

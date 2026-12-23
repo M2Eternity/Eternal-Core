@@ -27,7 +27,7 @@
 // "focus" with the buttons that can be pressed): 10 s back, Pause, 10 s on, Subtitles, Audio, Next, Corner, Full screen,
 // Close, the focused one in the accent with the short white line. After 10 s without a press they fade and only the
 // picture is left ("idle"); holding B fills a ring on Close ("ring").
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { t } from "../../i18n";
 import { playbackLanguageName } from "../../cinemaPlayback";
 import type { PipSource } from "./pipPlayer";
@@ -40,6 +40,9 @@ type Mpv = typeof import("tauri-plugin-libmpv-api");
 
 const describe = (crop: Crop) => `top ${(crop.top * 100).toFixed(1)}%, bottom ${(crop.bottom * 100).toFixed(1)}%, `
   + `left ${(crop.left * 100).toFixed(1)}%, right ${(crop.right * 100).toFixed(1)}%`;
+
+/** 3.0.0 (B7): a line in Core's log from this window, under [core:pip]. */
+const pipLog = (line: string) => void import("../../api").then(({ api: app }) => app.log("info", `[core:pip] ${line}`)).catch(() => {});
 
 async function tellShape(aspect: number | null, crop?: string) {
   if (!aspect && !crop) return;
@@ -100,6 +103,9 @@ export function PipWindow() {
   const [next, setNext] = useState<NextCard | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const mpv = useRef<Mpv | null>(null);
+  /** 3.0.0 (B7): the bars mpv's look found, and a way to cut them again (or keep them) when subtitles go on or off. */
+  const barsFound = useRef<{ crop: Crop; how: string } | null>(null);
+  const reapplyBars = useRef<(() => Promise<void>) | null>(null);
   const ended = useRef(false);
   const timers = useRef<{ lit?: number; corner?: number }>({});
   /** 2.2.0: the sleep's black over the picture (sleep.tsx), and its fade time. */
@@ -118,6 +124,10 @@ export function PipWindow() {
   const [ring, setRing] = useState<{ on: boolean; ms: number }>({ on: false, ms: 1000 });
   const [volumeShown, setVolumeShown] = useState(false);
   const volumeTimer = useRef(0);
+
+  // 3.0.0 (B7): subtitles Streaming's web player made in its page come as text; here they become this window's own tracks.
+  const vttUrls = useMemo(() => (source?.subtitles ?? []).map((sub) => sub.vtt ? URL.createObjectURL(new Blob([sub.vtt], { type: "text/vtt" })) : undefined), [source]);
+  useEffect(() => () => vttUrls.forEach((url) => url && URL.revokeObjectURL(url)), [vttUrls]);
 
   // Ask Core for the video once listening.
   useEffect(() => {
@@ -142,6 +152,7 @@ export function PipWindow() {
     if (source?.kind !== "mpv") return;
     let alive = true;
     ended.current = false;
+    barsFound.current = null;
     void (async () => {
       const api = await import("tauri-plugin-libmpv-api");
       await mpvGone;
@@ -161,10 +172,14 @@ export function PipWindow() {
       for (let tries = 0; alive && tries < 40 && !(dw && dh); tries++) { await sleep(250); dw = await number("dwidth"); dh = await number("dheight"); }
       if (!alive || !dw || !dh) return;
       await tellShape(shapeOf(dw, dh));
-      // 2.2.0: the add-on subtitles Streaming had, and the subtitle and audio track chosen there.
-      for (const sub of source.subtitles ?? []) {
-        await api.command("sub-add", [sub.url, "auto", sub.title || sub.lang || "", sub.lang || ""]).catch(() => {});
+      // 2.2.0: the add-on subtitles Streaming had, and the subtitle and audio track chosen there. 3.0.0 (B7): each add is
+      // counted in the log, so a hand-over that loses them says where.
+      let added = 0;
+      const wanted = (source.subtitles ?? []).filter((sub) => !sub.vtt);
+      for (const sub of wanted) {
+        if (await api.command("sub-add", [sub.url, "auto", sub.title || sub.lang || "", sub.lang || ""]).then(() => true, () => false)) added++;
       }
+      if (wanted.length) pipLog(`window added ${added} of ${wanted.length} subtitles`);
       if (source.wish && live()) {
         const list = await api.getProperty<unknown>("track-list", "node").catch(() => null);
         const tracks = Array.isArray(list) ? list as PipTrack[] : [];
@@ -176,6 +191,7 @@ export function PipWindow() {
           const exact = matchTrack(tracks, "sub", source.wish.sub, sameLanguage);
           const sub = exact ?? (source.wish.sub !== undefined ? firstSubtitleIn(tracks, source.wish.sub?.lang || navigator.language.split("-")[0], sameLanguage) : undefined);
           if (sub) await api.setProperty("sid", String(sub.id)).catch(() => {});
+          pipLog(sub ? `window shows subtitles${sub.lang ? ` (${sub.lang})` : ""}` : source.wish.sub ? "window found no subtitle track to match Streaming's choice" : "window: subtitles off");
           if (sub && !exact) void import("../../api").then(({ api: app }) => app.log("info", `Core pip: subtitles in ${sub.lang ?? "his language"} picked (Streaming's own track wasn't carried)`)).catch(() => {});
         }
       }
@@ -205,9 +221,17 @@ export function PipWindow() {
         if (live()) await api.setProperty("hwdec", "auto-safe").catch(() => {});
         return second;
       };
-      const apply = async (found: Crop, how: string) => {
+      // 3.0.0 (B7, "PIP subtitles don't work"): mpv draws text subtitles in the black bars when it can, and cutting the bars
+      // (video-crop, or panscan on older mpv, which scales past the window's edges) cut the lines off with them. While
+      // subtitles show, the bars stay; turning subtitles off (the Player's Subtitles button) cuts them again.
+      const subsShowing = async () => { const sid = await text("sid"); return !!sid && sid !== "no" && sid !== "false"; };
+      const apply = async (wanted: Crop, how: string) => {
         const [w, h] = await Promise.all([number("width"), number("height")]);
         if (!live() || !w || !h) return;
+        barsFound.current = { crop: wanted, how };
+        const keep = !sameCrop(wanted, NO_CROP, 0) && await subsShowing();
+        const found = keep ? NO_CROP : wanted;
+        if (keep) pipLog(`subtitles showing: the black bars stay so the text has room (${how})`);
         if (sameCrop(found, NO_CROP, 0)) {
           await api.setProperty("video-crop", "").catch(() => api.setProperty("panscan", 0).catch(() => {}));
         } else {
@@ -216,6 +240,7 @@ export function PipWindow() {
         }
         await tellShape(shapeOf(dw, dh, found), `${how}: ${describe(found)}`);
       };
+      reapplyBars.current = async () => { const was = barsFound.current; if (was && live()) await apply(was.crop, `${was.how}, subtitles changed`); };
       await sleep(2000);
       const first = await look(2.5);
       if (!live()) return;
@@ -377,8 +402,10 @@ export function PipWindow() {
           const tracks = await tracksNow().catch((): PipTrack[] => []);
           const to = payload.cmd === "sub-next" ? nextSubtitle(tracks) : nextAudio(tracks);
           if (to === undefined) return;
-          if (api) await api.setProperty(payload.cmd === "sub-next" ? "sid" : "aid", String(to)).catch(() => {});
-          else if (player && payload.cmd === "sub-next") {
+          if (api) {
+            await api.setProperty(payload.cmd === "sub-next" ? "sid" : "aid", String(to)).catch(() => {});
+            if (payload.cmd === "sub-next") await reapplyBars.current?.().catch(() => {});
+          } else if (player && payload.cmd === "sub-next") {
             [...player.textTracks].forEach((track, index) => { track.mode = index === to ? "showing" : "disabled"; });
           } else if (player) {
             const list = (player as HTMLVideoElement & { audioTracks?: ArrayLike<{ enabled: boolean }> }).audioTracks;
@@ -434,7 +461,7 @@ export function PipWindow() {
       }}
       onPlaying={(event) => lookForBars(event.currentTarget)}
       onEnded={() => { ended.current = true; }}>
-      {(source.subtitles ?? []).map((sub, index) => <track key={sub.url} kind="subtitles" src={sub.url} srcLang={sub.lang} label={sub.title || sub.lang}
+      {(source.subtitles ?? []).map((sub, index) => <track key={sub.url} kind="subtitles" src={vttUrls[index] ?? sub.url} srcLang={sub.lang} label={sub.title || sub.lang}
         default={!!source.wish?.sub && index === (source.subtitles ?? []).findIndex((item) => item.lang === source.wish?.sub?.lang)} />)}
     </video>}
     {big && <div className={`core-pip-big${idle ? " is-idle" : ""}`} role="group" aria-label={t("Video controls")}>

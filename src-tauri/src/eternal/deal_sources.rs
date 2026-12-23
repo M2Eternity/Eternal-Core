@@ -49,7 +49,7 @@ pub async fn read(language: &str) -> DealSources {
     let featured: Vec<u32> = featured.as_ref().map(featured_ids).unwrap_or_default().into_iter().take(EACH).collect();
     let top: Vec<u32> = match top {
         Ok(ids) => ids.into_iter().take(EACH).collect(),
-        Err(why) => { log::warn!("[core:store] deal sources: CheapShark's top deals not read ({why})"); Vec::new() }
+        Err(why) => { crate::log::warn(&format!("[core:store] deal sources: CheapShark's top deals not read ({why})")); Vec::new() }
     };
     let mut all: Vec<u32> = featured.iter().chain(top.iter()).copied().collect();
     let mut seen = HashSet::new();
@@ -57,12 +57,12 @@ pub async fn read(language: &str) -> DealSources {
     let names = crate::steam_store::genre_names(language).await.unwrap_or_default();
     let games = if all.is_empty() { Some(Vec::new()) } else { crate::steam_store::games_of(&all, language, &names).await };
     let Some(games) = games else {
-        log::warn!("[core:store] deal sources: Steam didn't answer for {} picks", all.len());
+        crate::log::warn(&format!("[core:store] deal sources: Steam didn't answer for {} picks", all.len()));
         return DealSources::default();
     };
     let pick = |ids: &[u32]| -> Vec<Game> { ids.iter().filter_map(|id| games.iter().find(|g| g.steam_app_id == Some(*id)).cloned()).collect() };
     let found = DealSources { featured: pick(&featured), top_deals: pick(&top) };
-    log::info!("[core:store] deal sources: Steam featured {}, CheapShark top deals {}", found.featured.len(), found.top_deals.len());
+    crate::log::info(&format!("[core:store] deal sources: Steam featured {}, CheapShark top deals {}", found.featured.len(), found.top_deals.len()));
     if !found.featured.is_empty() || !found.top_deals.is_empty() {
         if let Ok(mut kept) = KEPT.lock() { *kept = Some((Instant::now(), language.to_string(), found.clone())); }
     }

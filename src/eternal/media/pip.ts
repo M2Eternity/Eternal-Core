@@ -49,6 +49,9 @@ export type PipState = {
   detail?: string;
   /** 2.1.0: the big view is up. */
   big?: boolean;
+  /** 3.0.0 (Q1, "put in player widget"): Core was opened over this video while it played full screen; A on the Player card
+   *  makes it full screen again and closing Core grows it back. */
+  overVideo?: boolean;
   /** 2.1.0: the same line as `detail`, under the name build/2.1-cc's Player card reads. */
   source?: string;
   /** 2.1.0: a series in Streaming has a next episode (the "next" command plays it now), and what it is. */
