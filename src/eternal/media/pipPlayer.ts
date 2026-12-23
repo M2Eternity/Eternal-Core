@@ -69,7 +69,9 @@ export type PipSubtitle = { url: string; lang?: string; title?: string;
 export type PipWish = { sub?: { lang?: string; title?: string } | null; audio?: { lang?: string; title?: string } };
 export type PipSource =
   | { kind: "html"; url: string; at: number; title: string; subtitles?: PipSubtitle[]; wish?: PipWish }
-  | { kind: "mpv"; url: string; at: number; title: string; subtitles?: PipSubtitle[]; wish?: PipWish };
+  | { kind: "mpv"; url: string; at: number; title: string; subtitles?: PipSubtitle[]; wish?: PipWish }
+  /** 3.0.0 (L10): the window up at once with the picture's art while its address is still being looked up (fillPip). */
+  | { kind: "waiting"; at: number; title: string; art?: string | null; subtitles?: undefined; wish?: undefined };
 type Report = { position: number; duration: number; playing: boolean; ended?: boolean; volume?: number;
   /** 2.4.0: where the file's marked credits begin, when it marks them. */
   credits?: number;
@@ -189,7 +191,7 @@ export function cleanVideoTitle(raw: string, show?: string): string {
 }
 
 function detailFor(source: PipSource, fromStreaming: boolean): string | undefined {
-  const found = QUALITY.exec(source.url)?.[1] ?? QUALITY.exec(source.title)?.[1];
+  const found = QUALITY.exec("url" in source ? source.url : "")?.[1] ?? QUALITY.exec(source.title)?.[1];
   const quality = found ? (/^4k$/i.test(found) ? "4K" : found.toLowerCase()) : "";
   const parts = [fromStreaming ? "Stremio" : "", quality].filter(Boolean);
   return parts.length ? parts.join(" · ") : undefined;
@@ -296,8 +298,9 @@ export async function togglePip() {
  *    card's slot and is made right on it (no corner first, no wait-and-glide). Elsewhere: its corner, as before.
  *  - "over-video": Core is opening over a playing full-screen video (the controls worker's "core:open-over-video"). The
  *    window is made over the whole screen, where the video was, and glides into the Player card as the Control Center
- *    comes in; it keeps playing with its sound and subtitles. */
-async function openFromPlaying(how: "chord" | "over-video"): Promise<boolean> {
+ *    comes in; it keeps playing with its sound and subtitles. `onCard` false: Core opened Orbit or Activities over it (L3,
+ *    R3), not the Control Center, so the video keeps playing in its corner instead and comes back when they close. */
+async function openFromPlaying(how: "chord" | "over-video", onCard = true): Promise<boolean> {
   busy = true;
   const pressed = performance.now();
   try {
@@ -327,11 +330,13 @@ async function openFromPlaying(how: "chord" | "over-video"): Promise<boolean> {
     const store = useStore.getState();
     const noGame = !gamesRunning(store).length;
     // The Control Center is (about to be) open on the Player card: straight onto it.
-    const toCard = noGame && (how === "over-video" || (store.view === "streaming" && fromStreaming));
+    const toCard = noGame && (how === "over-video" ? onCard : store.view === "streaming" && fromStreaming);
     if (how === "over-video") {
-      overVideo = true;
-      requestWidgetFocus("music");
-      if (useStore.getState().overlay !== "menu") useStore.setState({ overlay: "menu" });
+      overVideo = onCard ? "card" : "corner";
+      if (onCard) {
+        requestWidgetFocus("music");
+        if (useStore.getState().overlay !== "menu") useStore.setState({ overlay: "menu" });
+      }
     }
     // Nothing else places the window while it waits for the card (its corner, or a free place on Core's page).
     holdPlace = toCard;
@@ -340,7 +345,7 @@ async function openFromPlaying(how: "chord" | "over-video"): Promise<boolean> {
     setVideoAudible(true);
     duck();
     const full = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-    if (how === "over-video" && !reducedMotion()) await core("pip_dock", { label: "main", rect: rectOf(full), view: viewOf(), ms: 0, open: true });
+    if (how === "over-video" && toCard && !reducedMotion()) await core("pip_dock", { label: "main", rect: rectOf(full), view: viewOf(), ms: 0, open: true });
     const slot = toCard ? await waitForDockSlot(how === "over-video" ? 1200 : 900) : null;
     holdPlace = false;
     if (slot) {
@@ -369,8 +374,9 @@ async function openFromPlaying(how: "chord" | "over-video"): Promise<boolean> {
   } finally { busy = false; }
 }
 
-/** 3.0.0 (Q1): Core was opened over this video while it played full screen. */
-let overVideo = false;
+/** 3.0.0 (Q1): Core was opened over this video while it played full screen: "card" when that was the Control Center (the
+ *  video is on its Player card), "corner" when it was Orbit or Activities (the video plays in its corner meanwhile). */
+let overVideo: "card" | "corner" | false = false;
 /** 3.0.0 (Q1): while the window grows back to full screen, nothing moves it elsewhere. */
 let holdPlace = false;
 /** How long the video takes to glide from full screen into the Player card (the motion token --core-dur-4 is 600 ms; the
@@ -398,15 +404,18 @@ async function waitForDockSlot(ms: number): Promise<{ box: PipBox; label: Label;
 
 /** 3.0.0 (Q1): the controls worker fires these around Core's screens opening and closing over a playing video. */
 function watchOverVideo() {
-  window.addEventListener("core:open-over-video", () => {
+  window.addEventListener("core:open-over-video", (event) => {
     if (busy) return;
+    // overVideo.ts names what opened: "Home" for the Control Center, "L3 → Orbit", "R3 → Activities" and so on.
+    const what = String((event as CustomEvent<{ what?: string } | undefined>).detail?.what ?? "Home");
+    const onCard = what === "Home";
     if (active) {
       // Already in picture in picture (in its corner): it goes onto the card like any open of the Control Center.
       api.log("info", "[core:pip] Core opened over the video in picture in picture; it sits on the Player card");
       return;
     }
-    api.log("info", "[core:pip] Core opened over a playing video: into the Player card");
-    void openFromPlaying("over-video");
+    api.log("info", `[core:pip] Core opened over a playing video (${what}): ${onCard ? "into the Player card" : "into its corner while that's open"}`);
+    void openFromPlaying("over-video", onCard);
   });
   window.addEventListener("core:close-over-video", () => {
     if (!overVideo || !active) return;
@@ -415,7 +424,7 @@ function watchOverVideo() {
   });
   // B on the Control Center (the way the board closes Core): the video grows back, even if the close event is late.
   useStore.subscribe((state, previous) => {
-    if (!overVideo || !active || busy) return;
+    if (overVideo !== "card" || !active || busy) return;
     if (previous.overlay === "menu" && state.overlay === null && !gamesRunning(state).length) {
       api.log("info", "[core:pip] the Control Center closed over the video: back to full screen");
       void backToFullScreen();
@@ -454,6 +463,17 @@ export async function openInPip(source: PipSource, from: string, detail?: string
     console.warn("[core] pip open", error);
     return false;
   } finally { busy = false; }
+}
+
+/** 3.0.0 (L10): the video for a window opened "waiting" (openInPip with its art): it takes the window's place there, from
+ *  `source.at`. "gone": the window was closed (or another video took it) before the address came, so nothing is opened. */
+export function fillPip(source: Exclude<PipSource, { kind: "waiting" }>): "filled" | "gone" {
+  if (!active || active.source.kind !== "waiting" || active.source.title !== source.title) return "gone";
+  active.source = source;
+  active.report = { ...active.report, position: source.at, duration: 0, playing: true };
+  void emitToPip("core-pip-command", { cmd: "swap", source }).catch(() => {});
+  publish();
+  return "filled";
 }
 
 /** 2.1.0 (T20Pip): grow to about 85% of the screen with its controls, or shrink back where it belongs. */
@@ -510,7 +530,11 @@ export async function backToFullScreen() {
   if (active.origin.kind === "own") { api.log("info", "Core pip: this episode plays only here; the big view instead of full screen"); return void setBig(true); }
   busy = true;
   const was = active;
+  const wasOverVideo = overVideo;
   try {
+    // 3.0.0 (Q1): A on the Player card puts the video back full screen; the Control Center opened over it closes with it,
+    // or it would sit unseen under the full-screen player, holding the buttons.
+    if (wasOverVideo && useStore.getState().overlay === "menu") useStore.setState({ overlay: null });
     // 3.0.0 (Q1): over Core with no game in front, the window grows back over the whole screen before the full-screen
     // player takes over again (A on the Player card, or closing Core when it was opened over the video).
     if (!reducedMotion() && pipContext() === "home" && !document.hidden) {

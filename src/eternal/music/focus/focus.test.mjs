@@ -114,19 +114,21 @@ test("Album page: buttons, every song and the shelves under an artist", () => {
   assert.equal(step(artist, pos, "down", {}).row, 2);
 });
 
-test("Full player: tabs, buttons and every song in Up next", () => {
-  const rows = playerRows({ tabs: 2, buttons: 7, queue: 40 });
+test("Full player (3.0.0, L10): the transport, the second line, then every song in the open side menu", () => {
+  const rows = playerRows({ transport: 5, extras: 3, queue: 40 });
   walk(rows);
   topFromEverywhere(rows);
   const memory = {};
-  assert.deepEqual(step(rows, { row: 1, index: 3 }, "down", memory), { row: 2, index: 0 });
-  assert.deepEqual(step(rows, { row: 2, index: 0 }, "up", memory), { row: 1, index: 3 }, "Up from Up next goes back to the button");
+  assert.deepEqual(step(rows, { row: 0, index: 2 }, "down", memory), { row: 1, index: 0 });
+  assert.deepEqual(step(rows, { row: 1, index: 0 }, "down", memory), { row: 2, index: 0 });
+  assert.deepEqual(step(rows, { row: 2, index: 0 }, "up", memory), { row: 1, index: 0 }, "Up from Up next goes back to the Up next button");
 });
 
-test("2.5.0: Full player with no lyrics has no lone tab: Up from the buttons stays put", () => {
-  const rows = playerRows({ tabs: 0, buttons: 7, queue: 4 });
-  assert.equal(step(rows, { row: 1, index: 3 }, "up", {}), null);
-  assert.deepEqual(step(rows, { row: -1, index: -1 }, "down", {}), { row: 1, index: 0 });
+test("3.0.0 (L10): with the side menu closed Down from the second line stops; no tab is a focus stop", () => {
+  const rows = playerRows({ transport: 5, extras: 3, queue: 0 });
+  assert.equal(step(rows, { row: 1, index: 0 }, "down", {}), null);
+  assert.equal(step(rows, { row: 0, index: 2 }, "up", {}), null);
+  assert.deepEqual(step(rows, { row: -1, index: -1 }, "down", {}), { row: 0, index: 0 });
 });
 
 test("Library: the sections column reaches every section, and a long list is one column", () => {

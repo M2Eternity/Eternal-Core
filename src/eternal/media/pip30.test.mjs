@@ -33,7 +33,7 @@ test("B7: subtitles are carried from both of Streaming's players and every hand-
 
 test("B7: the loading popcorn is about 9rem and centred", () => {
   const css = read("../streams/starting.css");
-  assert.match(css, /\.core-starting-popcorn \{ position: absolute; left: 50%; top: 40%;[^}]*height: 9rem; transform: translate\(-50%, -50%\)/);
+  assert.match(css, /\.core-starting-popcorn \{ position: absolute; left: 50%; top: 50%;[^}]*height: 9rem; transform: translate\(-50%, -50%\)/);
   assert.match(css, /--cinema-popcorn-size: 9rem/);
 });
 
@@ -41,7 +41,9 @@ test("Q1: Core opened over a video moves it into the Player card, A makes it ful
   const player = read("./pipPlayer.ts");
   assert.match(player, /window\.addEventListener\("core:open-over-video"/);
   assert.match(player, /window\.addEventListener\("core:close-over-video"/);
-  assert.match(player, /if \(how === "over-video" && !reducedMotion\(\)\) await core\("pip_dock", \{ label: "main", rect: rectOf\(full\)/, "it starts full screen");
+  assert.match(player, /if \(how === "over-video" && toCard && !reducedMotion\(\)\) await core\("pip_dock", \{ label: "main", rect: rectOf\(full\)/, "it starts full screen");
+  assert.match(player, /const onCard = what === "Home";/, "Orbit and Activities (L3, R3) keep the video in its corner instead");
+  assert.match(player, /if \(wasOverVideo && useStore\.getState\(\)\.overlay === "menu"\) useStore\.setState\(\{ overlay: null \}\);/, "A on the card closes the Control Center too");
   assert.match(player, /previous\.overlay === "menu" && state\.overlay === null/, "B on the Control Center grows it back");
   assert.match(player, /ms: GROW_MS \}\)/);
   const card = read("../controlCenter/player.tsx");

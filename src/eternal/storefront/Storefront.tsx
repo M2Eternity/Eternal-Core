@@ -123,6 +123,7 @@ function useDealSources(active: boolean): DealSourceLists | null {
     let live = true;
     dealSourcesAsk ??= core<DealSourceLists>("store_deal_sources", { language: steamLanguage() }).then((lists) => {
       const games = [...lists.featured, ...lists.topDeals];
+      if (!games.length) dealSourcesAsk = null; // nothing came back (Steam or CheapShark busy): the next visit asks again
       useStore.setState((s) => ({ storeGames: { ...s.storeGames, ...Object.fromEntries(games.map((g) => [g.id, g])) } }));
       return lists;
     }).catch((error) => {

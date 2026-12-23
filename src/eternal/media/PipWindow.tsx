@@ -310,7 +310,7 @@ export function PipWindow() {
   const read = async (): Promise<{ position: number; duration: number; playing: boolean; ended: boolean; volume: number; url?: string; credits?: number;
     tracks?: { subtitles?: string | null; audio?: string }; wish?: ReturnType<typeof wishOf> }> => {
     const tracks = await tracksNow().catch((): PipTrack[] => []);
-    const extra = { url: source?.url, tracks: trackState(tracks, nameOf), wish: wishOf(tracks),
+    const extra = { url: source && "url" in source ? source.url : undefined, tracks: trackState(tracks, nameOf), wish: wishOf(tracks),
       audioCount: tracks.filter((track) => track.type === "audio").length };
     const player = video.current;
     if (player) return { position: player.currentTime, duration: player.duration || 0, playing: !player.paused, ended: player.ended,
@@ -451,7 +451,7 @@ export function PipWindow() {
     : undefined) as CSSProperties | undefined;
   const share = status.duration > 0 ? Math.min(1, status.position / status.duration) : 0;
   const style = { "--core-pip-accent": accent } as CSSProperties;
-  return <div className={`core-pip${source.kind === "html" ? " is-html" : ""}${status.playing || big ? "" : " is-paused"}${big ? " is-big" : ""}`}
+  return <div className={`core-pip${source.kind === "html" || source.kind === "waiting" ? " is-html" : ""}${status.playing || big ? "" : " is-paused"}${big ? " is-big" : ""}`}
     style={style} aria-label={t("Picture in picture")}>
     {source.kind === "html" && <video key={source.url} ref={video} src={source.url} autoPlay playsInline style={videoStyle}
       onLoadedMetadata={(event) => {
@@ -464,6 +464,10 @@ export function PipWindow() {
       {(source.subtitles ?? []).map((sub, index) => <track key={sub.url} kind="subtitles" src={vttUrls[index] ?? sub.url} srcLang={sub.lang} label={sub.title || sub.lang}
         default={!!source.wish?.sub && index === (source.subtitles ?? []).findIndex((item) => item.lang === source.wish?.sub?.lang)} />)}
     </video>}
+    {source.kind === "waiting" && <div className="core-pip-waiting" role="status" aria-label={t("Getting the video ready")}>
+      {source.art && <img src={source.art} alt="" />}
+      <span className="core-pip-waiting-ring" aria-hidden="true" />
+    </div>}
     {big && <div className={`core-pip-big${idle ? " is-idle" : ""}`} role="group" aria-label={t("Video controls")}>
       <div className="core-pip-big-hint">{t("◀ ▶ choose · Ⓐ press · LB RB 10 s · ▲ ▼ volume · Ⓑ to its corner · hold Ⓑ close")}</div>
       <div className="core-pip-big-shade" aria-hidden="true" />

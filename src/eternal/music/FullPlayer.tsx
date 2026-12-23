@@ -12,7 +12,16 @@
 // stop that did nothing), only a plain heading, so focus starts and stays on Play. Up next's changes are confirmed by
 // Core's reads of YouTube Music's page (ytm_player.rs), so a song chosen there plays instead of sitting on "Getting it
 // ready".
+//
+// 3.0.0 (L10, 2.5.0 tour: "full player needs work, up next/ lyrics should be toggable menu in the side", board
+// Tour25MusicPlayer): closed, the song has the screen: the cover (460 px), title (48 px), progress line and buttons sit
+// centred and larger, the transport in one line and Up next and Options under it. The Up next button, or R2, slides a
+// side menu in from the right (36rem, 30% of the screen) with Up next and Lyrics as two tabs; the song glides to the middle
+// of what's left. While it's open L1/R1 switch its tabs (previous and next stay on the buttons), focus starts on the next
+// song, and B or R2 again closes it. Core remembers the tab you left on. Movement is transform and opacity only, none with
+// Reduce Motion. While it's closed its songs can't take focus (disabled), so Down from the buttons stops there.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useHints, type Hint } from "../../components/Hints";
 import { Img } from "../../components/Img";
 import { t } from "../../i18n";
 import { Layer, useInput } from "../../input";
@@ -34,6 +43,8 @@ const RepeatIcon = ({ one }: { one: boolean }) => <svg viewBox="0 0 24 24" width
   <path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" />{one && <path d="M11 10h1.5v5" />}</svg>;
 const LikeIcon = ({ on }: { on: boolean }) => <svg viewBox="0 0 24 24" width="26" height="26" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
   <path d="M7 10v11H3V10zM7 10l4-8c1.7 0 3 1.3 3 3v3h5.5a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.1 21H7" /></svg>;
+const QueueIcon = () => <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <path d="M4 6h12M4 11h12M4 16h7M17 14v6l4-3z" /></svg>;
 const MoreIcon = () => <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>;
 
 /** Moves one entry of a list from `from` to `to` (what Up next shows while a song is carried). */
@@ -45,6 +56,11 @@ export function moved<T>(list: T[], from: number, to: number): T[] {
   return out;
 }
 
+/** 3.0.0 (L10): the side menu's tab he left on, for the next time it opens (for as long as Core runs). */
+let lastTab: "upnext" | "lyrics" = "upnext";
+/** R2 repeats while held; one press opens or closes the side menu once. */
+const TOGGLE_GAP_MS = 450;
+
 export function FullPlayer({ active, openSheet, back }: { active: boolean; openSheet: () => void; back: () => void }) {
   const view = usePlayer(active);
   const { current, queue, shuffle, repeat, episode } = view;
@@ -53,8 +69,12 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
   const extras = useSongExtras(videoId, active);
   const lyrics = useLyrics(extras.lyrics, active && !!extras.lyrics);
   const hasLyrics = lyrics.state === "ready";
-  const [tab, setTab] = useState<"upnext" | "lyrics">("upnext");
-  useEffect(() => { if (!hasLyrics && tab === "lyrics") setTab("upnext"); }, [hasLyrics, tab]);
+  const [tab, setTabNow] = useState<"upnext" | "lyrics">(lastTab);
+  const setTab = (next: "upnext" | "lyrics") => { lastTab = next; setTabNow(next); };
+  // Lyrics remembered, but this song has none: Up next shows (the remembered tab stays for the next song that has them).
+  const shownTab = hasLyrics ? tab : "upnext";
+  const [panel, setPanel] = useState(false);
+  const toggledAt = useRef(0);
 
   // Opening: focus on Play.
   const opened = useRef(false);
@@ -74,7 +94,7 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
   // Carrying an Up next song (hold A): where it is now and where it started.
   const [carry, setCarry] = useState<{ from: number; at: number } | null>(null);
   const shown = useMemo(() => carry ? moved(queue, carry.from, carry.at) : queue, [queue, carry]);
-  const onQueue = focused.startsWith("fp:q:");
+  const onQueue = panel && focused.startsWith("fp:q:");
   const queueIndex = onQueue ? Number(focused.split(":")[2]) : -1;
   useInput((action) => {
     if (!carry) return false;
@@ -93,17 +113,43 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
   useMeanings("item", {
     select: () => { if (queueIndex >= 0) player.jumpTo(queueIndex); },
     move: () => { if (queueIndex >= 0 && queue.length > 1) setCarry({ from: queueIndex, at: queueIndex }); },
-  }, Layer.view + 3, active && onQueue && !carry && tab === "upnext");
+  }, Layer.view + 3, active && onQueue && !carry && shownTab === "upnext");
   // Inside the player: L1/R1 previous and next, L2/R2 ten seconds back and on, X options, Y search stays the shell's.
   const lyricsBox = useRef<HTMLDivElement>(null);
   const stick = useStickScrollHandler(lyricsBox);
+  // 3.0.0 (L10): the side menu. Opening puts focus on the next song (Up next) or keeps it on the button (Lyrics); closing
+  // brings focus back to the Up next button.
+  const openPanel = (open: boolean) => {
+    if (open === panel) return;
+    toggledAt.current = performance.now();
+    setCarry(null);
+    setPanel(open);
+    if (open) { if (shownTab === "upnext" && queue.length) focus("fp:q:0"); }
+    else if (focused.startsWith("fp:q:")) focus("fp:b:panel");
+  };
   useMeanings("player", {
-    playerStep: (side) => { if (side < 0) player.previous(); else player.next(); },
-    playerSeek: (side) => { if (current && duration) player.seek(Math.max(0, Math.min(duration - 1, position + side * 10))); },
+    // L1/R1: the side menu's tabs while it's open (when the song has lyrics); otherwise previous and next.
+    playerStep: (side) => {
+      if (panel && hasLyrics) {
+        const next = side < 0 ? "upnext" : "lyrics";
+        if (next === shownTab) return "edge";
+        setTab(next);
+        if (next === "lyrics" && focused.startsWith("fp:q:")) focus("fp:b:panel");
+        if (next === "upnext" && queue.length) focus("fp:q:0");
+        return;
+      }
+      if (side < 0) player.previous(); else player.next();
+    },
+    // R2 opens and closes the side menu (board Tour25MusicPlayer); L2 has nothing here.
+    playerSeek: (side) => {
+      if (side < 0) return "silent";
+      if (performance.now() - toggledAt.current < TOGGLE_GAP_MS) return "silent";
+      openPanel(!panel);
+    },
     options: () => { openSheet(); },
-    back: () => { back(); },
+    back: () => { if (panel) openPanel(false); else back(); },
   }, Layer.view + 2, active && !carry);
-  useMeanings("screen", { scroll: tab === "lyrics" ? stick : () => "silent" }, Layer.view + 2, active);
+  useMeanings("screen", { scroll: panel && shownTab === "lyrics" ? stick : () => "silent" }, Layer.view + 2, active);
 
   // X: the song playing (or the Up next song focused), Aster's visualiser, then Up next's own rows.
   const focusedSong = onQueue ? queue[queueIndex] : current ?? undefined;
@@ -121,6 +167,16 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
   // On a button, the song playing's own rows (the Music tab adds a focused Up next song's itself).
   useScreenSheetRows("player", [...extra, ...(onQueue ? [] : [...itemRows(focusedSong).filter((row) => row.id !== "next" && row.id !== "queue"), ...stage])], active);
 
+  // 3.0.0 (L10): the hints follow the side menu (board Tour25MusicPlayer).
+  const focusedButton = focused.startsWith("fp:b:") ? focused.slice(5) : "";
+  const playing = current?.state === "playing" && !current.elsewhere;
+  const aHint = onQueue ? "Play this" : focusedButton === "panel" ? (panel ? "Close Up next" : "Up next and Lyrics")
+    : focusedButton && focusedButton !== "play" ? "Select" : current?.elsewhere ? "Resume here" : playing ? "Pause" : "Play";
+  const hints: Hint[] = panel
+    ? [["a", aHint], ["x", onQueue ? "Move or remove" : "Options"], [["lb", "rb"], hasLyrics ? "Up next, Lyrics" : "Previous, next"], ["b", "Close"]]
+    : [["a", aHint], [["lb", "rb"], "Previous, next"], ["rt", "Up next and Lyrics"], ["x", "Options"], ["b", "Back"]];
+  useHints(hints, Layer.view + 2, active && !!current);
+
   if (!current) return <div className="cm-fp is-empty">
     <div className="cm-fp-empty"><strong>{t("Nothing's playing")}</strong><span>{t("Pick something from Home or your Library and it shows here. B takes you back.")}</span></div>
   </div>;
@@ -132,63 +188,73 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
     { id: "play", label: current.elsewhere ? t("Resume here") : current.state === "playing" ? t("Pause") : t("Play"), icon: current.state === "playing" && !current.elsewhere ? <PauseIcon size={34} /> : <PlayIcon size={34} />, main: true, run: () => player.toggle() },
     { id: "next", label: episode ? t("Ahead 30 seconds") : t("Next"), icon: episode ? <span className="cm-jump">+30</span> : <NextIcon size={28} />, run: () => player.next() },
     { id: "repeat", label: repeat === "one" ? t("Repeat one") : repeat === "all" ? t("Repeat all") : t("Repeat off"), icon: <RepeatIcon one={repeat === "one"} />, on: repeat !== "off", hidden: !view.canRepeat, run: () => player.setRepeat() },
+  ];
+  // The second line (board Tour25MusicPlayer): the Up next button (white while the side menu is open), Like, Options.
+  const extrasRow: typeof buttons = [
+    { id: "panel", label: t("Up next"), icon: <QueueIcon />, on: panel, run: () => openPanel(!panel) },
     { id: "like", label: extras.liked ? t("Liked") : t("Like"), icon: <LikeIcon on={extras.liked} />, on: extras.liked, hidden: !videoId, run: () => { void extras.rate(extras.liked ? "none" : "like"); } },
     { id: "more", label: t("Options"), icon: <MoreIcon />, run: openSheet },
   ];
   const visible = buttons.filter((button) => !button.hidden);
-  const rows = playerRows({ tabs: hasLyrics ? 2 : 0, buttons: visible.length, queue: tab === "upnext" ? shown.length : 0 });
+  const visibleExtras = extrasRow.filter((button) => !button.hidden);
+  const rows = playerRows({ transport: visible.length, extras: visibleExtras.length, queue: panel && shownTab === "upnext" ? shown.length : 0 });
 
-  return <div className={`cm-fp${carry ? " is-carrying" : ""}`}>
+  return <div className={`cm-fp${panel ? " is-open" : ""}${carry ? " is-carrying" : ""}`}>
     <div className="cm-fp-glow" aria-hidden="true">{current.art && <Img srcs={[current.art]} />}</div>
 
-    {hasLyrics ? <Row id={rows[0].id} className="cm-fp-tabs">
-      <FpTab id="fp:tab:upnext" on={tab === "upnext"} onPress={() => setTab("upnext")}>{t("Up next")}</FpTab>
-      <FpTab id="fp:tab:lyrics" on={tab === "lyrics"} onPress={() => setTab("lyrics")}>{t("Lyrics")}</FpTab>
-    </Row> : <div className="cm-fp-tabs is-heading"><h2 className="cm-fp-heading">{t("Up next")}</h2></div>}
+    <div className="cm-fp-stage">
+      <section className="cm-fp-now" aria-label={t("Now playing")}>
+        <Art src={current.art} className="cm-fp-cover" title={current.art ? undefined : current.title} />
+        <h1 className="cm-ell">{current.title}</h1>
+        <p className="cm-ell">{[current.artist, current.album].filter(Boolean).join(" · ")}{current.isUpload ? ` · ${t("Your upload")}` : ""}</p>
+        {current.notice && <p className="cm-fp-notice" role="status">{current.notice}</p>}
+        <div className="cm-fp-progress" aria-hidden="true"><i style={{ transform: `scaleX(${pct / 100})` }} /></div>
+        <div className="cm-fp-times"><span>{musicTimeLabel(position)}</span><span>{current.state === "loading" && !current.notice ? t("Getting it ready…") : ""}</span><span>{duration ? musicTimeLabel(duration) : ""}</span></div>
+        <Row id={rows[0].id} className="cm-fp-buttons">
+          {visible.map((button) => <FpButton key={button.id} id={`fp:b:${button.id}`} label={button.label} main={button.main} on={button.on} onPress={button.run}>{button.icon}</FpButton>)}
+        </Row>
+        <Row id={rows[1].id} className="cm-fp-buttons is-second">
+          {visibleExtras.map((button) => <FpButton key={button.id} id={`fp:b:${button.id}`} label={button.label} on={button.on} pill={button.id === "panel"}
+            onPress={button.run}>{button.icon}{button.id === "panel" && <span>{button.label}</span>}</FpButton>)}
+        </Row>
+      </section>
+    </div>
 
-    <section className="cm-fp-now" aria-label={t("Now playing")}>
-      <Art src={current.art} className="cm-fp-cover" title={current.art ? undefined : current.title} />
-      <h1 className="cm-ell">{current.title}</h1>
-      <p className="cm-ell">{[current.artist, current.album].filter(Boolean).join(" · ")}{current.isUpload ? ` · ${t("Your upload")}` : ""}</p>
-      {current.notice && <p className="cm-fp-notice" role="status">{current.notice}</p>}
-      <div className="cm-fp-progress" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
-      <div className="cm-fp-times"><span>{musicTimeLabel(position)}</span><span>{current.state === "loading" && !current.notice ? t("Getting it ready…") : ""}</span><span>{duration ? musicTimeLabel(duration) : ""}</span></div>
-      <Row id={rows[1].id} className="cm-fp-buttons">
-        {visible.map((button) => <FpButton key={button.id} id={`fp:b:${button.id}`} label={button.label} main={button.main} on={button.on} onPress={button.run}>{button.icon}</FpButton>)}
-      </Row>
-    </section>
-
-    <section className="cm-fp-panel" aria-label={tab === "lyrics" ? t("Lyrics") : t("Up next")}>
-      {tab === "upnext" ? <>
+    <aside className="cm-fp-panel" aria-label={shownTab === "lyrics" ? t("Lyrics") : t("Up next")} aria-hidden={!panel} inert={!panel}>
+      <div className="cm-fp-tabs">
+        {hasLyrics ? <>
+          <span className="cm-fp-key" aria-hidden="true">L1</span>
+          <span className={`cm-fp-tab${shownTab === "upnext" ? " is-on" : ""}`}>{t("Up next")}</span>
+          <span className={`cm-fp-tab${shownTab === "lyrics" ? " is-on" : ""}`}>{t("Lyrics")}</span>
+          <span className="cm-fp-key" aria-hidden="true">R1</span>
+        </> : <h2 className="cm-fp-heading">{t("Up next")}</h2>}
+      </div>
+      {shownTab === "upnext" ? <>
+        <p className="cm-fp-sub">{shown.length ? t("{n} after this one", { n: String(shown.length) }) : ""}</p>
         <div className="cm-fp-row is-now" aria-hidden="true">
           <Art src={current.art} className="cm-fp-row-art" title={current.art ? undefined : current.title} />
-          <span className="cm-row-copy"><strong className="cm-ell">{current.title}</strong><small className="cm-ell">{t("Now playing")}{current.artist ? ` · ${current.artist}` : ""}</small></span>
+          <span className="cm-row-copy"><strong className="cm-ell">{current.title}</strong><small className="cm-ell"><em>{t("Now playing")}</em>{current.artist ? ` · ${current.artist}` : ""}</small></span>
           <span className="cm-lib24-time">{duration ? musicTimeLabel(duration) : ""}</span>
         </div>
         {shown.length ? <Row id={rows[2].id} layout={{ kind: "cols", n: 1 }} className="cm-fp-queue">
-          {shown.map((song, index) => <QueueRow key={`${song.key}:${index}`} id={`fp:q:${index}`} song={song} carried={!!carry && carry.at === index} />)}
+          {shown.map((song, index) => <QueueRow key={`${song.key}:${index}`} id={`fp:q:${index}`} song={song} carried={!!carry && carry.at === index} disabled={!panel} />)}
         </Row> : <p className="cm-muted cm-fp-quiet">{t("Nothing after this one. Core will let it ring out.")}</p>}
       </> : <div className="cm-fp-lyrics" ref={lyricsBox}>
         {lyrics.lines.map((line, index) => <p key={index}>{line || "\u00a0"}</p>)}
         {lyrics.source && <small>{lyrics.source}</small>}
       </div>}
-    </section>
+    </aside>
   </div>;
 }
 
-function FpTab({ id, on, children, onPress }: { id: string; on: boolean; children: ReactNode; onPress: () => void }) {
-  const props = useFocusProps(id, `cm-fp-tab${on ? " is-on" : ""}`);
-  return <button type="button" {...props} aria-pressed={on} onClick={onPress}>{children}<span className="cm-focus-line" aria-hidden="true" /></button>;
-}
-
-function FpButton({ id, label, main = false, on = false, children, onPress }: { id: string; label: string; main?: boolean; on?: boolean; children: ReactNode; onPress: () => void }) {
-  const props = useFocusProps(id, `cm-fp-button${main ? " is-main" : ""}${on ? " is-on" : ""}`);
+function FpButton({ id, label, main = false, on = false, pill = false, children, onPress }: { id: string; label: string; main?: boolean; on?: boolean; pill?: boolean; children: ReactNode; onPress: () => void }) {
+  const props = useFocusProps(id, `cm-fp-button${main ? " is-main" : ""}${on ? " is-on" : ""}${pill ? " is-pill" : ""}`);
   return <button type="button" {...props} aria-label={label} title={label} onClick={onPress}>{children}<span className="cm-focus-line" aria-hidden="true" /></button>;
 }
 
-function QueueRow({ id, song, carried }: { id: string; song: MusicItem; carried: boolean }) {
+function QueueRow({ id, song, carried, disabled }: { id: string; song: MusicItem; carried: boolean; disabled: boolean }) {
   const props = useFocusProps(id, `cm-fp-row${carried ? " is-carried" : ""}`, song);
-  return <button type="button" {...props}>
+  return <button type="button" {...props} disabled={disabled}>
     <Art src={song.art} className="cm-fp-row-art" title={song.art ? undefined : song.title} />
     <span className="cm-row-copy"><strong className="cm-ell">{song.title}</strong>{song.artist && <small className="cm-ell">{song.artist}</small>}</span>
     <span className="cm-lib24-time">{carried ? t("Moving") : song.duration ? musicTimeLabel(song.duration) : ""}</span>
