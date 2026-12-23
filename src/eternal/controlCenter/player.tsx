@@ -325,8 +325,10 @@ function VideoExtended({ pip, back, priority, extended }: { pip: PipMore; back: 
       <div className="core-px-side">
         <span className="core-xp-section">{t("Up next")}</span>
         <div className="core-xp-scroll" ref={sideList}>
-          {upNext.length ? upNext.map((item, index) => <button key={item.id} type="button" tabIndex={-1} data-core-focus={`up:${item.id}`}
-            className={`core-xlist-row core-up25${index === 0 ? " is-current" : ""}${focus === `up:${item.id}` ? " is-focused" : ""}`} onClick={() => press(`up:${item.id}`)}>
+          {upNext.length ? upNext.map((item) => <button key={item.id} type="button" tabIndex={-1} data-core-focus={`up:${item.id}`}
+            className={`core-xlist-row core-up25${focus === `up:${item.id}` ? " is-focused" : ""}`} onClick={() => press(`up:${item.id}`)}>
+            {/* 3.0.0 (2.5.0 tour P1): no grey "current" fill on the first row; it's the next episode, not what's playing, and
+                its "NEXT · plays in …" lead already says so. */}
             <span className="core-xlist-art">{item.art && <img src={item.art} alt="" />}</span>
             <span className="core-xlist-copy">{item.lead && <em className="core-up25-lead">{t(item.lead)}</em>}<strong>{item.title}</strong>
               {item.detail && <small>{item.detail}</small>}</span><span />

@@ -28,7 +28,7 @@ import {
 import {
   art, nowPlayingRows, resumeRows, sessionClock, turnSlot, useAchievementCount, useSlotCurrent, useSlotGames, useSlotPage, useSlotSession, type SlotEntry,
 } from "./slot";
-import { tileRows as rowsOfTiles } from "./cc22";
+import { tileRows as rowsOfTiles, tileSpans } from "./cc22";
 import { SLOT_TITLES, slotTitleKind } from "./slotTitle";
 import { ICONS, ValuePill, ValueTile, XPanel, XRow, agoText, sizeText, tierFill, useFocusGrid, useKeepInView } from "./xpanel";
 import { frameRateLine } from "./cc25";
@@ -242,6 +242,7 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
   // figures it unlocks (2.2.0: it used to sit as a line over the tiles, which ran past the panel).
   const tileIds = tiles.map((tile) => tile.id);
   const tileRows = rowsOfTiles(tileIds, needsApproval);
+  const spans = tileSpans(tileIds.length);
   // 2.4.0 (board T23NowPlaying): the four actions one to a row, full width, so nothing ends in "…".
   const left = [["achievements"], ["guide"], ["suspend"], ["close"]];
   // 2.3.0 (T22QuickResume): X on the FPS overlay tile opens its options (the levels, where only A chooses, then corner, look
@@ -337,9 +338,10 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
       <div className="core-xp-col core-np-right">
         <span className="core-xp-section">{t("Quick settings · A moves each to its next choice")}</span>
         <div className="core-xp-scroll" ref={right}>
-          <div className="core-vt-grid">
-            {tiles.map((tile) => <ValueTile key={tile.id} id={tile.id} label={tile.label} value={tile.value} icon={tile.icon} title={tile.note}
-              focused={focus === tile.id} disabled={tile.disabled} onPress={() => press(tile.id)}
+          {/* 3.0.0 (2.5.0 tour P1): a six-part grid where a short last row stretches, so hidden tiles leave no hole. */}
+          <div className="core-vt-grid is-six">
+            {tiles.map((tile, index) => <ValueTile key={tile.id} id={tile.id} label={tile.label} value={tile.value} icon={tile.icon} title={tile.note}
+              span={spans[index]} focused={focus === tile.id} disabled={tile.disabled} onPress={() => press(tile.id)}
               badge={tile.options ? <span className="core-vt-x" aria-label={t("X: options")}><Glyph b="x" size={.62} /></span> : undefined} />)}
           </div>
         </div>

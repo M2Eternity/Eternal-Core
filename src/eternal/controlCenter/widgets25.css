@@ -6,7 +6,11 @@
    Aster mode (.core-aster-mode on the root) keeps Aster's own pages; these classes only exist on Core's. */
 
 /* ---- 1. Now Playing, extended: hero 11.5rem + 4 rows of 3.5rem fit the 29.25rem body at 720p with room to spare ---- */
-.core-np-x > .core-xp-col.core-np-left { overflow: hidden auto; scrollbar-width: none; padding: .25rem; margin: -.25rem; }
+/* 3.0.0 (2.5.0 tour P1): the scroll box used to sit 4 px round its rows and cut off the ~22 px focus glow; it now has room for
+   the glow on every side (the same room taken back by the margin, so nothing moves). */
+.core-np-x > .core-xp-col.core-np-left { overflow: hidden auto; scrollbar-width: none; padding: 1.5rem; margin: -1.5rem; }
+/* 3.0.0 (2.5.0 tour P1): six parts, two to a tile; a short last row stretches (cc22.ts tileSpans), so no hole. */
+.core-np-x .core-vt-grid.is-six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .core-np-x > .core-xp-col.core-np-left::-webkit-scrollbar { display: none; }
 .core-hero.is-np25 { height: 11.5rem; }
 .core-hero.is-np25 .core-hero-copy.is-np { bottom: 2.875rem; }
@@ -54,6 +58,5 @@
 
 /* ---- 3. The Player's extended Up next: five rows you can press, the first one saying when it plays ---- */
 .core-xlist-row.core-up25 { border: 0; background: none; font: inherit; cursor: pointer; }
-.core-xlist-row.core-up25.is-current { background: rgb(244 244 241 / .08); }
 .core-up25-lead { font-style: normal; font-size: .75rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase;
   color: color-mix(in srgb, var(--ui-accent, #E0314A) 70%, #f4f4f1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

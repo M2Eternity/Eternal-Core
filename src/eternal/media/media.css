@@ -175,6 +175,15 @@ html.core-pip-window, html.core-pip-window body, html.core-pip-window #root { ba
   border-radius: 999px; background: #fff;
 }
 .core-pip-big-btn.is-off { opacity: .35; }
+/* 3.0.0 (2.5.0 tour P1, PIP left blank): each button's name under its icon, below the focus line; the focused one in white.
+   The row and the seek bar sit 16 units higher to make room. */
+.core-pip-big-name {
+  position: absolute; left: 50%; top: calc(100% + 20 * var(--u)); translate: -50% 0; font-size: calc(13 * var(--u)); font-weight: 650; line-height: 1;
+  color: rgb(244 244 241 / .6); white-space: nowrap; pointer-events: none;
+}
+.core-pip-big-btn.is-focus .core-pip-big-name { color: #f4f4f1; }
+.core-pip-big-row { bottom: calc(46 * var(--u)); }
+.core-pip-big-seek { bottom: calc(136 * var(--u)); }
 /* Hold B: a ring fills round Close over a second (the control rules' hold to confirm). */
 .core-pip-big-ring { position: absolute; inset: calc(-6 * var(--u)); width: auto !important; height: auto !important; rotate: -90deg; pointer-events: none; }
 .core-pip-big-ring circle { fill: none; stroke: #fff; stroke-width: 2.5; stroke-dasharray: 100; stroke-dashoffset: 100; animation: core-pip-ring var(--ring-ms, 1000ms) linear forwards; }

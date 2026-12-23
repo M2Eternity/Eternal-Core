@@ -294,12 +294,30 @@ export function JarvisPreview({ leave, active = false, priority = 0 }: { leave: 
     setPage(next as 0 | 1);
     return true;
   });
-  // Focus follows the page once A has entered the card.
+  // Focus follows the page once A has entered the card. 3.0.0 (2.5.0 tour P1): turning to Home before the house has answered
+  // ("Asking the house…") found no tile and left nothing focused, so the D-pad did nothing until he left the card. The step
+  // runs again when the tiles arrive, keeps a tile that still has focus, and logs once when there's nothing to focus yet.
+  const homeTiles = useHomeHub((state) => state.hub?.entities.length ?? -1);
+  const missedFocus = useRef(false);
+  const lastPage = useRef(page);
   useEffect(() => {
     const card = panel.current?.closest(".cc-widget");
+    const turned = lastPage.current !== page;
+    lastPage.current = page;
     if (!active || !card?.classList.contains("is-entered")) return;
-    card.querySelector<HTMLElement>(page === 1 ? "[data-cc-widget-control^='jarvis:home:']" : "[data-cc-widget-control]")?.focus({ preventScroll: true });
-  }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+    const selector = page === 1 ? "[data-cc-widget-control^='jarvis:home:']" : "[data-cc-widget-control]";
+    const here = document.activeElement instanceof HTMLElement && card.contains(document.activeElement) && document.activeElement.matches(selector);
+    if (here && !turned) return;
+    const target = card.querySelector<HTMLElement>(selector);
+    if (target) {
+      if (missedFocus.current) api.log("info", "[core:jarvis] widget Home page: tiles arrived, focus on the first");
+      missedFocus.current = false;
+      target.focus({ preventScroll: true });
+    } else if (!missedFocus.current) {
+      missedFocus.current = true;
+      api.log("info", `[core:jarvis] widget ${page === 1 ? "Home" : "main"} page: nothing to focus yet (${page === 1 && homeTiles < 0 ? "the house hasn't answered" : "no tiles"})`);
+    }
+  }, [page, homeTiles]); // eslint-disable-line react-hooks/exhaustive-deps
   const fit = useFit(panel, `${page}|${last?.at ?? 0}|${act?.label ?? ""}|${note ?? ""}|${line ?? ""}`);
   return <div ref={panel} className={`core-jw is-24 is-25${homeSetUp ? " is-paged" : ""}${fit}`}>
     {page === 1 ? <HomeFace active={active} /> : <>

@@ -1064,3 +1064,10 @@ Added in 2.5.0 (voice, build/2.5-voice-ears), each marked `Core 2.5.0`:
 - `src-tauri/Cargo.toml`: `sherpa-onnx` (shared), `bzip2`, `tar` in the Windows dependencies.
 - `.cargo/config.toml` (new, Core's own): `SHERPA_ONNX_LIB_DIR` for the sherpa-onnx build.
 - `src/translations.test.mjs`: three proper names for the credits line (ONNX Runtime, Parakeet, sherpa-onnx).
+
+Added in 3.0.0 (pages, build/3.0-pages), each marked `Core 3.0.0`:
+
+- `src/views/DiscordTab.tsx`: in Core's look, L1/R1 stop at the first and last section instead of wrapping round (one line
+  in the shoulder branch of the input handler).
+- `src/locales/core.ts` (Core's own catalog for strings in Aster's files): the Emulation tab's empty Installed line, which
+  Aster's `src/views/Library.tsx` shows through `coreEmptyLine`.

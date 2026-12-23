@@ -24,7 +24,8 @@ export const CATEGORY_LINES: Record<string, string> = {
 
 /** The categories in a few named groups, in the order the list shows them. A category no group names goes last. */
 export const CATEGORY_GROUPS: [string, string[]][] = [
-  ["Core", ["appearance", "video", "audio", "center"]],
+  // 3.0.0 (2.5.0 tour P1): was "Core", which held a category also called Core (the Control Center), so "Core" sat inside "Core".
+  ["Look and sound", ["appearance", "video", "audio", "center"]],
   ["Games", ["library", "controllers", "emulation", "artwork", "gameThemes", "gaming"]],
   ["Watch", ["cinema", "streaming"]],
   ["Music", ["music"]],
