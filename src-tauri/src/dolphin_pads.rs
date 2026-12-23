@@ -429,8 +429,9 @@ mod tests {
         assert_eq!(pads(&updated, &devices, [true; 4]), (None, vec![0]));
         // A trigger the player mapped himself stays his.
         let mine = old.replace("Triggers/L = `Trigger L`", "Triggers/L = `Shoulder L`");
-        let (kept, _) = pads(&mine, &devices, [true; 4]);
-        assert!(kept.unwrap().starts_with(&mine));
+        let (kept, ports) = pads(&mine, &devices, [true; 4]);
+        assert_eq!(kept, None);
+        assert!(ports.is_empty());
     }
 
     #[test]
