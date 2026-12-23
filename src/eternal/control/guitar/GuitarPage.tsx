@@ -21,6 +21,7 @@ import type { LivePad } from "../api";
 import { CheckPage } from "../check/CheckPage";
 import { padFor } from "../controls";
 import { ControllerDrawing } from "../Drawing";
+import { PadIcon } from "../../pads/PadIcon"; // Core 3.1.0: his small guitar icon in the pill
 import { closeControlPage } from "../open";
 import { CALLOUTS, MENU_CHIPS, STRIP, TABS, changeable, litParts, panelRows, panelTitle, resetTune, scopeOf, stepRow, tuneFor,
   withTune, type GuitarPart, type GuitarSettings, type GuitarTab } from "./guitarModel";
@@ -146,7 +147,7 @@ export function GuitarPage({ active, pad, pads, onPickPad, overGame }: {
     <div className="core-ctl-top">
       <h1>{t("Core Control")}</h1>
       <span className="core-ctl-pill core-gtr-pad">{pad.player ? <b>P{pad.player}</b> : null}
-        <span className="core-gtr-pad-art"><ControllerDrawing pad={def} width={64} height={24} /></span>{t("CRKD Gibson guitar")}</span>
+        <span className="core-gtr-pad-art"><PadIcon kind="guitar" /></span>{t("CRKD Gibson guitar")}</span>
       <span className="core-ctl-m">{t("Changes apply to")}</span>
       <span className={`core-ctl-chip${scope === "gh2" ? " is-on" : ""}${zone === "apply" && scope === "gh2" ? " is-focused" : ""}`}>{t("Guitar Hero II only")}</span>
       <span className={`core-ctl-chip${scope === "all" ? " is-on" : ""}${zone === "apply" && scope === "all" ? " is-focused" : ""}`}>{t("Every guitar game")}</span>

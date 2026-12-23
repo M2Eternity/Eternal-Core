@@ -5,7 +5,7 @@
 .core-gtr-pad { gap: .625rem; }
 .core-gtr-pad b { color: #FF8A9C; font-size: .9375rem; }
 .core-gtr-pad-art { display: inline-grid; place-items: center; width: 4rem; height: 1.5rem; }
-.core-gtr-pad-art svg { width: 4rem; height: auto; }
+.core-gtr-pad-art .core-pad-icon { height: 1.5rem; } /* 3.1.0: his small guitar icon, 24 px tall (never under 20) */
 
 /* The drawing, as wide as the board's picture; the guitar sits where the board's does. */
 .core-gtr-stage { position: absolute; left: 7.75rem; top: 8rem; width: 69.375rem; height: 39rem; pointer-events: none; }

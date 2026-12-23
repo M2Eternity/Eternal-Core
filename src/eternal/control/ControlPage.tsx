@@ -33,6 +33,7 @@ import { remember } from "./pickerModel";
 import { MORE, stripOf, stripScroll } from "./strip";
 import { activeControls, isCoreOwned, nameOf, padFor } from "./controls";
 import { ControllerDrawing } from "./Drawing";
+import { PadIcon } from "../pads/PadIcon"; // Core 3.1.0: his small controller icons on the pad strip
 import { useLivePads } from "./live";
 import { closeControlPage, useControlPage } from "./open";
 import { RemapList, type ListItem } from "./RemapList";
@@ -644,7 +645,7 @@ function PadStrip({ pads, shown, focused, onPick }: { pads: ReturnType<typeof us
       return <button key={entry.key} type="button" role="tab" aria-selected={on} tabIndex={-1} onClick={() => onPick(entry.key)}
         className={`core-ctl-padchip${on ? " is-on" : ""}${on && focused ? " is-focused" : ""}`}>
         {entry.player ? <span className="core-ctl-padchip-p">P{entry.player}</span> : null}
-        <span className="core-ctl-padchip-art"><ControllerDrawing pad={entryDef} width={52} height={34} variant={remote ? "lego" : null} /></span>
+        <span className="core-ctl-padchip-art"><PadIcon kind={entry.kind} nunchuk={remote?.nunchuk} /></span>
         <span className="core-ctl-padchip-name">{remote ? t("LEGO Wii Remote") : padTitle(entryDef, entry)}{remote?.nunchuk ? <span className="core-ctl-badge-nunchuk">{t("Nunchuk")}</span> : null}</span>
         {battery.text && <span className="core-ctl-padchip-batt">{battery.percent != null && <i><b style={{ width: `${Math.max(4, battery.percent)}%` }} /></i>}{battery.text}</span>}
       </button>;
