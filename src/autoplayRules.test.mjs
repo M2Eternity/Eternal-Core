@@ -5,8 +5,8 @@ import { AUTOPLAY_MS, bestIsReady, countsDown, nextPhase, ringFill, secondsLeft 
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
-test("the countdown reads 4, 3, 2, 1, then plays", () => {
-  assert.deepEqual([0, 900, 1100, 2500, 3999, 4000].map((ms) => secondsLeft(ms)), [4, 4, 3, 2, 1, 0]);
+test("the countdown reads 3, 2, 1, then plays", () => {
+  assert.deepEqual([0, 900, 1100, 2500, 2999, 3000].map((ms) => secondsLeft(ms)), [3, 3, 2, 1, 1, 0]);
   assert.equal(ringFill(AUTOPLAY_MS / 2), 0.5);
   assert.equal(ringFill(AUTOPLAY_MS * 2), 1);
 });

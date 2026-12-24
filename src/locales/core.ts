@@ -93,6 +93,8 @@ const entries: [string, ...(string | Plural)[]][] = [
     "Wenn du einen Titel in Musik startest, wechselt Aster zur Ansicht „Aktuelle Wiedergabe“. Titel, die über das Musik-Widget im Kontrollzentrum gestartet werden, sind davon nicht betroffen.",
     "Cuando inicias una canción desde Música, Aster pasa a la pantalla «En reproducción». Las canciones iniciadas desde el widget de música del Centro de control no cambian.",
     "Когда вы запускаете трек из Музыки, Aster переходит на экран «Сейчас играет». На треки, запущенные из музыкального виджета в Центре управления, это не влияет."],
+  // 3.3.0, the keyboard in his apps and web pages (components/AppHints.tsx: "Hold Y: Keyboard").
+  ["Hold", "Tieni premuto", "Maintenir", "Halten", "Mantén pulsado", "Удерживать"],
 ];
 
 export const coreStrings: Record<string, Catalog> = Object.fromEntries(

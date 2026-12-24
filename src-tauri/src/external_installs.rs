@@ -341,6 +341,7 @@ pub(crate) fn start_battlenet_update(app: &AppHandle, game: Game) -> Result<(), 
 
 #[tauri::command]
 pub async fn battlenet_update(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
+    if crate::eternal::resume::in_use(&app, &id) { return Err("Close the game before updating it".into()); } // Core 3.3.0: also one in Quick Resume
     let game = crate::find_game(&state, &id).ok_or("Game not found — refresh the library")?;
     tauri::async_runtime::spawn_blocking(move || start_battlenet_update(&app, game).map_err(|failure| {
         crate::failure::warn(failure.code, &format!("battlenet update {id}: {failure}"));
@@ -506,6 +507,7 @@ pub(crate) fn start_ea_update(app: &AppHandle, game: Game) -> Result<(), Failure
 
 #[tauri::command]
 pub async fn ea_update(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
+    if crate::eternal::resume::in_use(&app, &id) { return Err("Close the game before updating it".into()); } // Core 3.3.0: also one in Quick Resume
     let game = crate::find_game(&state, &id).ok_or("Game not found — refresh the library")?;
     tauri::async_runtime::spawn_blocking(move || start_ea_update(&app, game).map_err(|failure| {
         crate::failure::warn(failure.code, &format!("ea update {id}: {failure}"));

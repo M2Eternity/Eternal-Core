@@ -9,7 +9,7 @@
 //   brings missing system files from his RomM.
 // - `moveRows()` / `startMoving()` (E5): the Move from EmuDeck to Core screen (MoveFromEmuDeck.tsx); each console carries
 //   on in Activities while he does something else.
-// An emulator Core has no checked copy of (melonDS, mGBA on their own) isn't moved: its console stays on the readiness
+// An emulator Core has no checked copy of (Snes9x, Mupen64Plus on their own) isn't moved: its console stays on the readiness
 // button. Log lines: `[core:setup] …`.
 import { create } from "zustand";
 import { trackActivityTransfer } from "../../activityTransfers";
@@ -24,7 +24,7 @@ import { coreLog } from "../downloads/log";
 import { reportProblem } from "../notices/problem";
 import { eternalSettings } from "../settings";
 import { CHECKED, RETROARCH_CORES, consolesOf, coreTargetFor, emulatorLabel, groupName, moveName, moveRows as rowsOf, samePath,
-  type MoveRow } from "./coreSetupRules";
+  SAVES_BESIDE_GAMES, type MoveRow } from "./coreSetupRules";
 import { refreshReadiness, useReadiness, type ConsoleReady } from "./readiness";
 
 export type CoreCopy = { preset: string; executable: string; installed: boolean; cores: Record<string, string> };
@@ -208,7 +208,8 @@ async function moveOne(row: MoveRow) {
     step(t("Switching to Core's copy"));
     await persistEmulatorProfiles((list) => list.map((entry) => entry.id === row.profileId ? pointedAt(entry as Profile, copy, row.consoles[0] ?? null) : entry));
     const kept = moved.saves + moved.states;
-    const line = t("{name} · {n} saves kept", { name: emulatorLabel(profile.preset), n: kept });
+    const line = SAVES_BESIDE_GAMES.has(profile.preset) ? t("{name} · its saves stay beside the games", { name: emulatorLabel(profile.preset) }) // 3.3.0
+      : t("{name} · {n} saves kept", { name: emulatorLabel(profile.preset), n: kept });
     setStep(row.profileId, { state: "done", line });
     toast(t("{console} is ready", { console: name }) + " · " + line, "good");
     log(`${row.consoles.join(",")}: moved to Core's ${profile.preset}; the old copy is left as it was`);

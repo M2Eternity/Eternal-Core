@@ -1,24 +1,57 @@
 //! Aster features Core keeps in the tree but switched off, one named switch each, with why (docs/eternal/UPSTREAM.md).
 
 /// Aster 1.2 stops the game itself while the Control Center is over it (panel_hold.rs, and setup_pad.rs for a game running
-/// as administrator). Off in Core: it clashes with Quick Resume, which also suspends games and reads which one is at rest.
-/// Only Flycast rests under the panel, as in 1.0: it reads the pad from behind and can't be told not to.
-/// No setting for it yet (Aster has none): one line in Settings and this switch read from it.
-pub const PAUSE_GAME_UNDER_PANEL: bool = false;
-
-/// Whether the game with this program may be stopped while the panel is over it.
-pub fn pauses_under_panel(executable: Option<&str>) -> bool {
-    PAUSE_GAME_UNDER_PANEL || executable.and_then(|path| path.rsplit(['\\', '/']).next())
-        .is_some_and(|name| name.eq_ignore_ascii_case("flycast.exe"))
+/// as administrator). In Core it is a switch, off at first (Settings › Control Center, "Pause the game under the Control
+/// Center", settings `eternal.pauseUnderPanel`). Quick Resume always goes first: a game it holds is never stopped here, and
+/// the panel lets go of a game before Quick Resume suspends it (resume.rs). Only Flycast rests with the switch off, as in
+/// 1.0: it reads the pad from behind and can't be told not to.
+pub fn pause_game_under_panel() -> bool {
+    use tauri::Manager;
+    let Some(state) = crate::eternal::resume::app().and_then(|app| app.try_state::<crate::store::AppState>()) else { return false };
+    // Asked from the window's own thread: never waits for a save in progress. Busy means the game keeps running, once.
+    let Ok(user) = state.user.try_lock() else { return false };
+    switched_on(user.settings.aster.as_ref())
 }
+
+fn switched_on(aster: Option<&serde_json::Value>) -> bool {
+    aster.and_then(|aster| aster.pointer("/eternal/pauseUnderPanel")).and_then(serde_json::Value::as_bool).unwrap_or(false)
+}
+
+fn flycast(executable: Option<&str>) -> bool {
+    executable.and_then(|path| path.rsplit(['\\', '/']).next()).is_some_and(|name| name.eq_ignore_ascii_case("flycast.exe"))
+}
+
+/// Whether the game with this program and process may be stopped while the panel is over it.
+pub fn pauses_under_panel(pid: u32, executable: Option<&str>) -> bool {
+    (flycast(executable) || pause_game_under_panel()) && !crate::eternal::resume::parked_pid(pid)
+}
+
+/// Windows 11 lets a stopped game go on by itself if Core ends in any way. Windows 10 can't: there a crash would leave the
+/// game stopped until Core starts again, so only Flycast, which always rested, is stopped without that.
+pub fn may_stop_for_good(executable: Option<&str>) -> bool { flycast(executable) }
 
 #[cfg(test)]
 mod panel_tests {
     #[test]
-    fn only_flycast_rests_under_the_control_center() {
-        assert!(super::pauses_under_panel(Some(r"C:\Emulators\Flycast\flycast.exe")));
-        assert!(!super::pauses_under_panel(Some(r"D:\Games\Hades II\Hades2.exe")));
-        assert!(!super::pauses_under_panel(None));
+    fn only_flycast_rests_while_the_switch_is_off() {
+        assert!(super::pauses_under_panel(4_000_000_001, Some(r"C:\Emulators\Flycast\flycast.exe")));
+        assert!(!super::pauses_under_panel(4_000_000_001, Some(r"D:\Games\Hades II\Hades2.exe")));
+        assert!(!super::pauses_under_panel(4_000_000_001, None));
+    }
+
+    #[test]
+    fn pausing_is_off_until_switched_on() {
+        assert!(!super::switched_on(None));
+        assert!(!super::switched_on(Some(&serde_json::json!({ "eternal": {} }))));
+        assert!(!super::switched_on(Some(&serde_json::json!({ "eternal": { "pauseUnderPanel": "yes" } }))));
+        assert!(super::switched_on(Some(&serde_json::json!({ "eternal": { "pauseUnderPanel": true } }))));
+    }
+
+    #[test]
+    fn without_windows_letting_go_by_itself_only_flycast_is_stopped() {
+        assert!(super::may_stop_for_good(Some(r"C:\Flycast\Flycast.exe")));
+        assert!(!super::may_stop_for_good(Some(r"D:\Games\Hades2.exe")));
+        assert!(!super::may_stop_for_good(None));
     }
 }
 
@@ -55,6 +88,11 @@ pub const ART_CLEANUP_TAKES_WEB_PICTURES: bool = false;
 /// Aster 1.2 replaces patches.zip in every PCSX2 it finds, at each start (widescreen_patches.rs). In Core only in the copy
 /// Core installed itself: EmuDeck's and any other PCSX2 is left as it is.
 pub const PATCHES_FOR_EVERY_PCSX2: bool = false;
+
+/// Aster 1.2 writes its own defaults into the settings of every portable emulator it launches (emulator_native_settings.rs
+/// `apply_aster_defaults`). In Core a launch does that only to the copy Core installed: EmuDeck's and any other are changed
+/// only when he presses for it on the emulator's settings page.
+pub const DEFAULTS_FOR_EVERY_EMULATOR: bool = false;
 
 /// The owner's rule (22 and 24 Dec): Steam is never closed or restarted while a game runs or is suspended in Quick Resume,
 /// or for two minutes after one closed, nor while Aster's own library work has it. Why it must stay now, or None. Asked by

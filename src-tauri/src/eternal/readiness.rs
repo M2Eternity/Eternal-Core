@@ -35,9 +35,16 @@ pub(crate) type BiosGap = (String, bool);
 
 /// The required BIOS files that aren't there or aren't the right ones, from Aster's BIOS check (its JSON form).
 pub(crate) fn bios_gaps(status: &Value) -> Vec<BiosGap> {
-    status.get("requirements").and_then(Value::as_array).into_iter().flatten().filter(|requirement| {
-        requirement.get("need").and_then(Value::as_str) == Some("required")
-            && !matches!(requirement.get("validation").and_then(Value::as_str), Some("verified" | "installed" | "candidate"))
+    let good = |requirement: &&Value| matches!(requirement.get("validation").and_then(Value::as_str), Some("verified" | "installed" | "candidate"));
+    let listed = || status.get("requirements").and_then(Value::as_array).into_iter().flatten();
+    // Core 3.3.0: Sega CD needs one of its three regions' BIOS files, so it's missing only when none is there.
+    let sega_cd: Vec<&Value> = listed().filter(|requirement| requirement.get("need").and_then(Value::as_str) == Some("conditional")
+        && requirement.get("label").and_then(Value::as_str).is_some_and(|label| label.starts_with("Sega CD BIOS ("))).collect();
+    if !sega_cd.is_empty() && !sega_cd.iter().any(good) {
+        return vec![("Sega CD BIOS".into(), sega_cd.iter().any(|requirement| requirement.get("found").and_then(Value::as_bool) == Some(true)))];
+    }
+    listed().filter(|requirement| {
+        requirement.get("need").and_then(Value::as_str) == Some("required") && !good(requirement)
     }).map(|requirement| (
         requirement.get("label").and_then(Value::as_str).unwrap_or("Its BIOS").to_string(),
         requirement.get("found").and_then(Value::as_bool).unwrap_or(false),
@@ -98,7 +105,8 @@ fn log_changed(key: &str, line: &str) {
 fn romm_set_up(settings: &crate::store::Settings) -> bool {
     let url = settings.aster.as_ref().and_then(|aster| aster.get("eternal")).and_then(|eternal| eternal.get("rommUrl"))
         .and_then(Value::as_str).is_some_and(|url| !url.trim().is_empty());
-    url && super::vault::get("romm-username").is_some()
+    // Core 3.3.0: paired by code counts too (romm.rs `authorization` uses that first).
+    url && (super::vault::get_held(super::romm_pair::TOKEN).is_some() || super::vault::get("romm-username").is_some())
 }
 
 /// Each console's state (the page names the consoles: those with games here or on his RomM, and DS).
@@ -207,5 +215,18 @@ mod tests {
         ]});
         assert_eq!(bios_gaps(&status), vec![("PS2 BIOS".to_string(), false), ("Wrong".to_string(), true)]);
         assert!(bios_gaps(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn sega_cd_needs_one_region() {
+        let region = |name: &str, validation: &str, found: bool|
+            json!({"label": format!("Sega CD BIOS ({name})"), "need": "conditional", "validation": validation, "found": found});
+        let none = json!({"requirements": [region("Europe", "missing", false), region("North America", "missing", false)]});
+        assert_eq!(bios_gaps(&none), vec![("Sega CD BIOS".to_string(), false)]);
+        assert_eq!(verdict(&set_up(), &bios_gaps(&none), true).1, "Needs Sega CD BIOS. A brings it from your RomM");
+        let one = json!({"requirements": [region("Europe", "missing", false), region("North America", "candidate", true)]});
+        assert!(bios_gaps(&one).is_empty());
+        // Other files that only some games need stay out of the row.
+        assert!(bios_gaps(&json!({"requirements": [{"label": "Famicom Disk System BIOS", "need": "conditional", "validation": "missing"}]})).is_empty());
     }
 }

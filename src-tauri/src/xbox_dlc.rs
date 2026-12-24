@@ -279,7 +279,7 @@ pub(crate) async fn xbox_dlcs(app: AppHandle, state: State<'_, AppState>, id: St
 #[tauri::command]
 pub(crate) async fn xbox_install_dlc(app: AppHandle, state: State<'_, AppState>, id: String, dlcs: Vec<String>) -> Result<(), String> {
     let game = installed(&state, &id)?;
-    if state.running.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|running| running.id == game.id) {
+    if crate::eternal::resume::in_use(&app, &game.id) { // Core 3.3.0: also one in Quick Resume
         return Err("Close the game first".into());
     }
     let mut wanted: Vec<String> = dlcs.iter().filter(|id| xbox_store::checked(id).is_ok()).map(|id| id.to_ascii_uppercase()).collect();

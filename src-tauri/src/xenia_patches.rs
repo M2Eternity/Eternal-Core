@@ -91,7 +91,7 @@ fn identity(document: &DocumentMut) -> Option<(u32, Vec<u64>)> {
     (title != 0 && !hashes.is_empty()).then_some((title, hashes))
 }
 
-fn unpack(archive: File, version: &str, output: &Path) -> Result<usize, String> {
+fn unpack(archive: File, version: &str, output: &Path, switch_on: bool) -> Result<usize, String> {
     let mut zip = zip::ZipArchive::new(archive).map_err(|_| INVALID)?;
     if zip.len() > 1024 { return Err(INVALID.into()); }
     let prefix = format!("game-patches-{version}/patches/");
@@ -111,7 +111,7 @@ fn unpack(archive: File, version: &str, output: &Path) -> Result<usize, String> 
         let Some((title, hashes)) = identity(&document) else { continue };
         if name.get(..8).and_then(|name| u32::from_str_radix(name, 16).ok()) != Some(title) { continue; }
         for &hash in &hashes { *occurrences.entry((title, hash)).or_insert(0_u32) += 1; }
-        select_patch(&mut document);
+        if switch_on { select_patch(&mut document); } // Core 3.3.0: got by hand, every patch starts off
         profiles.push((title, hashes, name, document));
     }
     fs::create_dir(output).map_err(|error| error.to_string())?;
@@ -126,7 +126,7 @@ fn unpack(archive: File, version: &str, output: &Path) -> Result<usize, String> 
     Ok(count)
 }
 
-async fn prepare(root: &Path) -> Result<(), String> {
+async fn prepare(root: &Path, switch_on: bool) -> Result<(), String> {
     let target = root.join("xenia");
     let binary = target.join("xenia_canary.exe");
     let patches = target.join("patches");
@@ -142,7 +142,7 @@ async fn prepare(root: &Path) -> Result<(), String> {
         .await.map_err(|_| super::DOWNLOAD_INTERRUPTED)??.ok_or(INVALID)?;
     tauri::async_runtime::spawn_blocking(move || {
         let output = stage.0.join("patches");
-        let count = unpack(archive, pin.version, &output)?;
+        let count = unpack(archive, pin.version, &output, switch_on)?;
         if count == 0 { return Err(INVALID.into()); }
         if can_seed(&patches) {
             if patches.is_dir() { fs::remove_dir(&patches).map_err(|error| error.to_string())?; }
@@ -263,8 +263,16 @@ pub(crate) fn toggle_game_improvement(root: &Path, binary: &Path, rom: &Path, id
 }
 
 pub(super) async fn provision(root: &Path) {
-    if let Err(error) = prepare(root).await {
+    if let Err(error) = prepare(root, true).await {
         crate::log::warn(&format!("Xenia: automatic performance patches unavailable ({error})"));
+    }
+}
+
+/// Core 3.3.0: he opened a game's patches and Core's Xenia has none yet: the list comes now, with every patch off.
+pub(crate) async fn provide_when_opened() {
+    let Ok(_installing) = super::INSTALL.try_lock() else { return; };
+    if let Err(error) = prepare(&super::directory(), false).await {
+        crate::log::warn(&format!("Xenia: patch list unavailable ({error})"));
     }
 }
 

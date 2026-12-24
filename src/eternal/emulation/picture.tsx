@@ -14,6 +14,7 @@ import { SettingsContext } from "../../components/SettingsContext";
 import { core } from "../coreApi";
 import { eternalSettings, setEternal, useEternal } from "../settings";
 import { quiet } from "../notices/problem";
+import { useHardcoreGames } from "./emuFixes";
 import {
   FLASH_WARNING, RUN_AHEAD_CONSOLES, blackFramesTurnedOn, effectiveValue, isTrialConsole, runAheadOn, toggled, trialOn, tunedText,
   whyText, withPick, withRunAhead, withTrial, type BlackFramesWhy, type HardcorePick, type PictureKey, type PictureScope,
@@ -88,7 +89,7 @@ export function usePicturePanelRows({ profile, preset, game }: { profile?: strin
   const info = status?.game ?? null;
   const consoleId = info?.console ?? live?.emulationPlatform ?? null;
   const scope: PictureScope = game ? { game: game.id, profile, console: consoleId } : { profile };
-  const hardcoreGames = useEternal("hardcoreGames");
+  const hardcoreGames = useHardcoreGames(); // Core 3.3.0: none with a cheat on
   if (!preset && !game) return [];
   const rows: PanelRow[] = [];
   const section = t("Picture for this TV");
@@ -199,7 +200,7 @@ export function usePictureGlobal(enabled: boolean) {
 export function useBlackFramesTile(game: Game) {
   const emulated = game.source === "custom" && game.sourceId.startsWith("emu-");
   const p = useEternal("picture");
-  const hardcoreGames = useEternal("hardcoreGames");
+  const hardcoreGames = useHardcoreGames(); // Core 3.3.0: none with a cheat on
   const status = usePictureStatus(game.id, emulated);
   const info = emulated ? status?.game ?? null : null;
   if (!info || info.blackFramesKind === "other") return null;

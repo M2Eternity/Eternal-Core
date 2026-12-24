@@ -502,7 +502,7 @@ static HOLD_WANTED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32:
 static HOLD_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn hold_game(pid: u32) {
-    if !crate::eternal::aster_guards::PAUSE_GAME_UNDER_PANEL { return; } // Core: off (eternal/aster_guards.rs)
+    if !crate::eternal::aster_guards::pause_game_under_panel() || crate::eternal::resume::parked_pid(pid) { return; } // Core: a switch, off at first
     HOLD_WANTED.store(pid, Ordering::Release);
     if HOLD_BUSY.swap(true, Ordering::AcqRel) { return; }
     if std::thread::Builder::new().name("elevated-hold".into()).spawn(move || {

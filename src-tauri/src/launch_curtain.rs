@@ -2033,7 +2033,8 @@ fn emulator_exit_surface(game: &Game) -> Option<EmulatorExitSurface> {
     let Launch::Exe { path, args, .. } = &game.launch else { return None; };
     let name = file_name(path);
     // xbased (original Xbox, in place of xemu) shows the game in one full-screen window too.
-    if name.eq_ignore_ascii_case("xbased.exe") { return Some(EmulatorExitSurface::Xbox); }
+    // Core 3.3.0: xemu stays playable, and closes the same way.
+    if name.eq_ignore_ascii_case("xbased.exe") || name.eq_ignore_ascii_case("xemu.exe") { return Some(EmulatorExitSurface::Xbox); }
 
     let rom = normalize_path(game.emulated_title_path.as_deref()?);
     let platform = game.emulation_platform.as_deref()?;

@@ -226,13 +226,15 @@ pub(crate) fn let_steam_read_new_installs(app: &AppHandle) {
     std::thread::spawn(move || {
         let start = Instant::now();
         let mut said = "";
-        while start.elapsed() < Duration::from_secs(1800) {
+        // Core 3.3.0: as long as it takes (he may play all evening), and the row in Activities says why it waits.
+        while start.elapsed() < Duration::from_secs(24 * 60 * 60) {
             std::thread::sleep(Duration::from_secs(5));
             if !crate::aurelia_steam::any_waiting() { break; }
             let held = match take_steam(&app, Hold::Update, true) {
                 Ok(held) => held,
                 Err(reason) => {
                     if reason != said { crate::log::info(&format!("[steam.install] Steam restarts to read the new game when it is free ({reason})")); }
+                    if reason != said { crate::eternal::direct_jobs::restart_waits(&app, reason); }
                     said = reason;
                     continue;
                 }
@@ -270,11 +272,71 @@ static WAKE: Condvar = Condvar::new();
 /// Games with a job queued or running, so a second request joins the first.
 static TAKEN: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
 
+impl Job {
+    fn appid(&self) -> u32 {
+        match self { Self::Update { appid, .. } | Self::Verify(appid) | Self::Language { appid, .. } | Self::Dlc { appid, .. } => *appid }
+    }
+}
+
 fn enqueue(appid: u32, job: Job) -> bool {
     if !lock(&TAKEN).insert(appid) { return false; }
+    lock(&STOPPED).remove(&appid);
+    // Core 3.3.0: a place in Core's one line for every store, before the worker sees the job.
+    crate::eternal::download_queue::join(&format!("steam:{appid}"), crate::eternal::download_queue::Route::SteamLibrary);
     lock(&QUEUE).push_back(job);
     WAKE.notify_one();
     true
+}
+
+/// Core 3.3.0: the line moved: the worker looks whether one of its jobs may start.
+pub(crate) fn line_moved() { WAKE.notify_one(); }
+
+/// Core 3.3.0: jobs he canceled while they ran.
+static STOPPED: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
+
+/// Core 3.3.0: the first job whose turn it is in Core's line.
+fn whose_turn(queue: &VecDeque<Job>) -> Option<usize> {
+    use crate::eternal::download_queue::{turn, Turn};
+    queue.iter().position(|job| turn(&format!("steam:{}", job.appid())) != Turn::Wait)
+}
+
+/// Core 3.3.0: Cancel on an update, file check, language or DLC of the direct route. One that waits goes at once; one that
+/// runs stops at its next file and leaves the game as it was (it writes beside the game until it goes in).
+pub(crate) fn cancel_job(app: &AppHandle, id: &str) -> bool {
+    let Some(appid) = steam_appid(id) else { return false };
+    let waiting = {
+        let mut queue = lock(&QUEUE);
+        let at = queue.iter().position(|job| job.appid() == appid);
+        at.and_then(|at| queue.remove(at)).is_some()
+    };
+    if waiting {
+        lock(&TAKEN).remove(&appid);
+        install::mark_content(id, None);
+        crate::eternal::download_queue::leave(id);
+        publish(app, id, "canceled", 0, 0);
+        return true;
+    }
+    if !lock(&TAKEN).contains(&appid) || lock(&MOVES).contains(&appid) { return false; }
+    lock(&STOPPED).insert(appid);
+    true
+}
+
+/// Core 3.3.0: what is downloaded and waits for Steam to be free, for its row in the queue.
+pub(crate) fn staged() -> Vec<(String, &'static str)> {
+    let waiting: Vec<u32> = lock(&WAITING).keys().copied().collect();
+    waiting.into_iter().map(|appid| (format!("steam:{appid}"), if lock(&LANGUAGE_WAITING).contains_key(&appid) { "language" }
+        else if lock(&DLC_WAITING).contains_key(&appid) { "dlc" } else { "update" })).collect()
+}
+
+/// Core 3.3.0: what a canceled direct download wrote: its folder and its record, only while the record says the game never
+/// finished installing.
+pub(crate) fn drop_partial(appid: u32) {
+    let Some(manifest) = crate::library::steam::manifest_path(appid) else { return };
+    if crate::library::steam::read_title_manifest(appid, &manifest).is_none_or(|record| record.installed()) { return; }
+    let gone = manifest.canonicalize().ok().and_then(|expected| block(remove(appid, expected)).flatten());
+    crate::log::info(&format!("[steam.install] steam:{appid} canceled; its partial files {}", match gone {
+        Some(Ok(())) => "are gone", Some(Err(_)) => "are in use and stay", None => "were left alone",
+    }));
 }
 
 /// How a staged update waits.
@@ -342,9 +404,10 @@ fn worker(app: AppHandle) {
     loop {
         let job = {
             let queue = lock(&QUEUE);
-            let (mut queue, _) = WAKE.wait_timeout_while(queue, Duration::from_secs(20), |queue| queue.is_empty())
+            // Core 3.3.0: the job whose turn it is in Core's line, not simply the first (turn() answers the same again).
+            let (mut queue, _) = WAKE.wait_timeout_while(queue, Duration::from_secs(20), |queue| whose_turn(queue).is_none())
                 .unwrap_or_else(|e| e.into_inner());
-            queue.pop_front()
+            whose_turn(&queue).and_then(|at| queue.remove(at))
         };
         if let Some(job) = job {
             let appid = match job {
@@ -354,6 +417,8 @@ fn worker(app: AppHandle) {
                 Job::Dlc { appid, dlcs } => { install_dlcs(&app, appid, dlcs); appid }
             };
             lock(&TAKEN).remove(&appid);
+            lock(&STOPPED).remove(&appid);
+            crate::eternal::download_queue::leave(&format!("steam:{appid}")); // Core 3.3.0
             continue;
         }
         note_games(&app);
@@ -385,7 +450,7 @@ fn publish_failure(app: &AppHandle, id: &str, failure: Failure) {
 }
 
 fn game_running(app: &AppHandle, id: &str) -> bool {
-    lock(&app.state::<AppState>().running).iter().any(|game| game.id == id)
+    crate::eternal::resume::in_use(app, id) // Core 3.3.0: also one suspended in Quick Resume
 }
 
 fn installed_build(appid: u32) -> Option<u64> {
@@ -425,6 +490,8 @@ enum Pass {
     /// Declined before writing a file: Steam can still do it.
     Declined(&'static str),
     Failed(Failure),
+    /// Core 3.3.0: he canceled it.
+    Stopped,
 }
 
 async fn run_update(app: AppHandle, id: String, appid: u32) -> Pass {
@@ -447,6 +514,7 @@ async fn run_pass(app: AppHandle, id: String, appid: u32, work: Work) -> Pass {
     if client.restore_session().await.is_err() { return Pass::Declined("session"); }
     if matches!(work, Work::Update) && aurelia::core::config::game_pin_state(appid).await.0 { return Pass::Nothing; }
     let shared = Arc::new(std::sync::RwLock::new(DownloadState::default()));
+    let abort = shared.read().map(|state| state.abort_signal.clone()).unwrap_or_default(); // Core 3.3.0: Cancel
     let started = match &work {
         Work::Language(language) => client.set_game_language(appid, language, shared).await,
         Work::Dlc(dlc) => {
@@ -466,9 +534,18 @@ async fn run_pass(app: AppHandle, id: String, appid: u32, work: Work) -> Pass {
         },
     };
     let (mut wrote, mut total, mut next_report) = (false, 0u64, Instant::now());
-    while let Some(event) = events.recv().await {
+    // Core 3.3.0: Cancel stops the download where Aurelia looks for it, between files.
+    let canceled = || lock(&STOPPED).contains(&appid);
+    loop {
+        if canceled() { abort.store(true, std::sync::atomic::Ordering::Release); }
+        let event = match tokio::time::timeout(Duration::from_millis(500), events.recv()).await {
+            Err(_) => continue,
+            Ok(None) => break,
+            Ok(Some(event)) => event,
+        };
         match event.state {
             DownloadProgressState::Completed => return Pass::Applied,
+            DownloadProgressState::Failed if canceled() => return Pass::Stopped,
             DownloadProgressState::Failed => {
                 return match event.error_kind {
                     Some(ErrorKind::SteamRunning) if wrote || stage_on_disk(appid) => Pass::Staged,
@@ -498,6 +575,7 @@ async fn run_pass(app: AppHandle, id: String, appid: u32, work: Work) -> Pass {
             }
         }
     }
+    if canceled() { return Pass::Stopped; }
     Pass::Failed(Failure::fixed(Code::SteamDirectUpdateFailed, UPDATE_FAILED))
 }
 
@@ -549,6 +627,7 @@ fn settle(app: &AppHandle, id: &str, appid: u32, before: Option<u64>, pass: Pass
             lock(&WAITING).remove(&appid);
             publish_failure(app, id, failure);
         }
+        Pass::Stopped => publish(app, id, "canceled", 0, 0), // Core 3.3.0
     }
 }
 
@@ -707,6 +786,11 @@ fn settle_language(app: &AppHandle, id: &str, appid: u32, language: String, pass
                 else { Failure::fixed(Code::SteamDirectLanguageFailed, LANGUAGE_FAILED) };
             publish_failure(app, id, failure);
         }
+        Pass::Stopped => { // Core 3.3.0
+            lock(&LANGUAGE_WAITING).remove(&appid);
+            lock(&WAITING).remove(&appid);
+            publish(app, id, "canceled", 0, 0);
+        }
     }
 }
 
@@ -782,6 +866,7 @@ fn settle_dlc(app: &AppHandle, id: &str, appid: u32, left: &[u32], pass: Pass) -
             publish_failure(app, id, failure);
             false
         }
+        Pass::Stopped => { publish(app, id, "canceled", 0, 0); false } // Core 3.3.0
     }
 }
 
@@ -856,7 +941,7 @@ fn check(app: &AppHandle) {
         let id = format!("steam:{appid}");
         let on_launch = titles.get(&appid).is_some_and(|(_, on_launch)| *on_launch);
         if on_launch || lock(&WAITING).contains_key(&appid) || install::updating(&id) { continue; }
-        enqueue(appid, Job::Update { appid, asked: false });
+        if enqueue(appid, Job::Update { appid, asked: false }) { publish(app, &id, "pending", 0, 0); } // Core 3.3.0: seen in the queue
     }
 }
 
@@ -965,9 +1050,16 @@ async fn run_verify(app: AppHandle, id: String, appid: u32) -> Result<(), Option
     let mut client = SteamClient::new().map_err(|_| None)?;
     client.restore_session().await.map_err(|_| None)?;
     let shared = Arc::new(std::sync::RwLock::new(DownloadState::default()));
+    let abort = shared.read().map(|state| state.abort_signal.clone()).unwrap_or_default(); // Core 3.3.0: Cancel
     let mut events = client.verify_game(appid, shared).await.map_err(|error| Some(classify(&error).kind))?;
     let mut next_report = Instant::now();
-    while let Some(event) = events.recv().await {
+    loop {
+        if lock(&STOPPED).contains(&appid) { abort.store(true, std::sync::atomic::Ordering::Release); }
+        let event = match tokio::time::timeout(Duration::from_millis(500), events.recv()).await {
+            Err(_) => continue,
+            Ok(None) => break,
+            Ok(Some(event)) => event,
+        };
         match event.state {
             DownloadProgressState::Completed => return Ok(()),
             DownloadProgressState::Failed => return Err(event.error_kind),
@@ -985,7 +1077,13 @@ async fn run_verify(app: AppHandle, id: String, appid: u32) -> Result<(), Option
 
 fn verify(app: &AppHandle, appid: u32) {
     let id = format!("steam:{appid}");
+    if game_running(app, &id) { // Core 3.3.0: started, or suspended, while it waited its turn
+        publish(app, &id, "untracked", 0, 0);
+        let _ = app.emit_to("main", "steam-files-checked", json!({ "id": id, "ok": false, "error": "Close the game first" }));
+        return;
+    }
     let result = block(run_verify(app.clone(), id.clone(), appid)).unwrap_or(Err(None));
+    if result.is_err() && lock(&STOPPED).contains(&appid) { return publish(app, &id, "canceled", 0, 0); } // Core 3.3.0
     publish(app, &id, "untracked", 0, 0);
     let payload = match result {
         Ok(()) => {

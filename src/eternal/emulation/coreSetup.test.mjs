@@ -36,7 +36,9 @@ test("E4: Xbox 360 and N64 map to Core's checked installs", () => {
   assert.deepEqual(coreTargetFor("xbox360", "xenia-canary"), { preset: "xenia", core: null });
   assert.deepEqual(coreTargetFor("n64", "mupen64plus"), { preset: "retroarch", core: "mupen64plus_next_libretro.dll" });
   assert.deepEqual(coreTargetFor("snes", null), { preset: "retroarch", core: "snes9x_libretro.dll" });
-  assert.equal(coreTargetFor("nds", "melonds"), null, "no checked copy of melonDS on its own: the old route");
+  // Core 3.3.0: Aster 1.2 has a checked package for melonDS, mGBA and Mesen; N64's own emulator still has none.
+  assert.deepEqual(coreTargetFor("nds", "melonds"), { preset: "melonds", core: null });
+  assert.equal(coreTargetFor("snes", "snes9x"), null, "no checked copy of Snes9x on its own: the old route");
   assert.match(read("../../../src-tauri/src/eternal/romm_target.rs"), /"xenia-canary" => "xenia",\n\s*"mupen64plus" => "retroarch",/);
 });
 
@@ -66,7 +68,7 @@ test("E5: which saved emulators move, and which consoles they play", () => {
   assert.equal(isCoresOwn(profiles[2], own), true);
   const rows = moveRows(profiles, own, null);
   assert.deepEqual(rows.map((row) => [row.profileId, row.consoles.join("+"), row.checked]),
-    [["a", "snes", true], ["b", "gc+wii", true], ["d", "nds", false], ["e", "gb+gbc+gba", true]]);
+    [["a", "snes", true], ["b", "gc+wii", true], ["d", "nds", true], ["e", "gb+gbc+gba", true]]);
   // Only consoles with games here or on RomM, when that's known.
   assert.deepEqual(moveRows(profiles, own, ["snes", "gc"]).map((row) => row.consoles.join("+")), ["snes", "gc"]);
   assert.equal(coreFile(["-L", "C:\\a\\cores\\Snes9x_Libretro.dll", "{rom}"]), "snes9x_libretro.dll");

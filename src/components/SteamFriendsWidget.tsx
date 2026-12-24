@@ -31,7 +31,7 @@ function Icon({ name }: { name: keyof typeof icons }) {
 }
 
 type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
-type History = {
+export type History = { // Core 3.3.0: exported, for the Friends page (eternal/friends)
   messages: { text: string; mine: boolean; timestamp: number; invite?: number }[];
   elsewhere?: boolean;
   voiceActive: boolean;
@@ -53,10 +53,11 @@ function publish(next: Call) {
   call = next;
   observers.forEach(notify => notify());
 }
-function useCall() {
+export function useCall() { // Core 3.3.0: exported
   return useSyncExternalStore(subscribe, () => call);
 }
-async function changeCall(key: string, active: boolean) {
+export const steamCall = () => call; // Core 3.3.0
+export async function changeCall(key: string, active: boolean) { // Core 3.3.0: exported
   if (call.pending || (active ? !!call.active : key !== call.active)) return;
   publish({ active: call.active, pending: key });
   try {
@@ -121,7 +122,7 @@ function HangUp({ preview }: { preview?: boolean }) {
 }
 
 /** The friend's game behind their name: the library's own picture, else Steam's small wide capsule. */
-function FriendScene({ person }: { person: FriendView }) {
+export function FriendScene({ person }: { person: FriendView }) { // Core 3.3.0: exported
   const local = useStore(s => {
     const game = person.libraryId ? s.games.find(entry => entry.id === person.libraryId && !entry.hidden) : undefined;
     return game && [...game.art.hero, ...game.art.cover].find(src => /^[A-Za-z]:[\\/]/.test(src) && isLocalArt(src));
@@ -203,7 +204,7 @@ export function SteamFriendsPreview({ active, leave, expand }: { active: boolean
 
 // Only an explicit selection fetches chat. A pending reply belongs to a
 // single reading of a single contact, even across a quick A → B → A switch.
-function useChat(key: string, active: boolean, host: RefObject<HTMLElement | null>) {
+export function useChat(key: string, active: boolean, host: RefObject<HTMLElement | null>) { // Core 3.3.0: exported
   const [result, setResult] = useState<{ key: string; history?: History }>();
   const [revision, setRevision] = useState(0);
   useEffect(() => {

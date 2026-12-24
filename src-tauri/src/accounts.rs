@@ -461,6 +461,13 @@ pub(crate) async fn xbox_live_feed(app: &AppHandle, game_id: &str, fresh: bool) 
     Some((xbox_auth(&session), session.xuid.clone(), scid))
 }
 
+/// Core 3.3.0: the Authorization header and the account's own id, for Core's Xbox friends (eternal/xbox_friends.rs).
+/// The same sign-in and renewal as everything else here; neither value is ever logged or handed to the page.
+pub(crate) async fn xbox_live_auth(app: &AppHandle, fresh: bool) -> Result<(String, String), String> {
+    let session = xbox_session_renewed(app, fresh).await?;
+    Ok((xbox_auth(&session), session.xuid.clone()))
+}
+
 /// A service config id as Xbox Live writes it: a GUID.
 fn checked_scid(value: &str) -> Option<String> {
     let value = value.trim().to_ascii_lowercase();

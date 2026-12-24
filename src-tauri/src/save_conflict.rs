@@ -20,6 +20,7 @@ pub(crate) enum Choice { Local, Cloud, Cancel }
 #[path = "save_conflict_steam.rs"]
 mod steam_launch;
 pub(crate) use steam_launch::before_steam_launch;
+pub(crate) use steam_launch::root_number; // Core 3.3.0: for the backups (eternal/store_saves.rs)
 
 /// The save the player chose before this Steam launch, for Steam's own conflict window. Given once.
 #[tauri::command]
@@ -290,6 +291,7 @@ fn keep_local(state: &AppState, id: &str) -> Result<Kept, String> {
         })();
         match copied {
             Ok(()) => {
+                crate::eternal::store_saves::note(id, "local", Path::new(""), Some(&target)); // Core 3.3.0
                 failure::log("INFO", Code::SaveBackupKept, &format!("saves {id}: {} Steam Cloud files of this PC kept in Save backups{}",
                     files.len(), if unplaced > 0 { format!(", {unplaced} in folders Aster can't place left out") } else { String::new() }));
                 Ok(if complete { Kept::Kept } else { Kept::Partial })
@@ -300,6 +302,27 @@ fn keep_local(state: &AppState, id: &str) -> Result<Kept, String> {
                 Err("Aster couldn't copy this PC's saves".to_owned())
             }
         }
+    }
+}
+
+/// Core 3.3.0, for the backups (eternal/store_saves.rs): this PC's Steam Cloud files of a game, now.
+pub(crate) fn steam_now(state: &AppState, id: &str) -> Option<Vec<SaveFile>> {
+    let listed = steam_files(state, id)?;
+    (!listed.files.is_empty()).then(|| listed.files.iter().map(|file| SaveFile { path: file.relative.clone(), bytes: file.bytes, modified: file.modified }).collect())
+}
+
+/// Core 3.3.0: the folder a numbered save root of this game stands for on this PC.
+pub(crate) fn steam_place(state: &AppState, id: &str, root: u32) -> Option<PathBuf> {
+    let (app, user) = steam_game(state, id)?;
+    let install = crate::find_game(state, id)?.install_dir.map(PathBuf::from);
+    steam_root_folder(root, &crate::library::steam::steam_root()?.join("userdata").join(user.to_string()).join(app.to_string()), install.as_deref())
+}
+
+/// Core 3.3.0: this PC's save copied before a backup is written over it. Only a whole copy counts.
+pub(crate) fn keep_before(state: &AppState, id: &str) -> Result<(), String> {
+    match keep_local(state, id)? {
+        Kept::Kept | Kept::Nothing => Ok(()),
+        Kept::Partial | Kept::NoCopy => Err("Not every file of this PC's save can be copied".into()),
     }
 }
 
@@ -509,6 +532,7 @@ async fn keep_cloud(app: &AppHandle, id: &str, wait: Duration, needed: bool) -> 
         note(format!("saves {id}: the Steam Cloud copy not kept ({}){tail}", error.kind()));
         return Err(FAILED.to_owned());
     }
+    crate::eternal::store_saves::note(&id, "cloud", Path::new(""), Some(&target)); // Core 3.3.0
     failure::log("INFO", Code::SaveBackupKept, &format!("saves {id}: {} Steam Cloud files ({} bytes) kept in Save backups", fetched.files, fetched.bytes));
     Ok(Kept::Kept)
 }

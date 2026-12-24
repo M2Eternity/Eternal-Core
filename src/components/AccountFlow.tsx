@@ -6,6 +6,7 @@ import { forgetSteamDownloadsStatus, lastSteamDownloadsStatus, steamDownloadsSig
 import type { AccountsStatus } from "../types";
 import { AccountCard } from "./AccountCard";
 import { SteamDownloadsSheet } from "./SteamDownloadsSheet";
+import { coreMarksOn } from "../eternal/shell/marks"; import { refreshDirect, useDirectPage } from "../eternal/devices/directStores"; // Core 3.3.0
 import { SteamSignIn } from "./SteamSignIn";
 
 type Action = "signin" | "sync" | "downloads" | "signout";
@@ -107,10 +108,12 @@ export function AccountFlow({ copy, onboarding, onChange, onClose }: { copy: Acc
         onChange(await api.accountsStatus());
       } else if (a === "downloads") {
         if (!downloads?.linked) {
+          if (coreMarksOn() && !onboarding) { onClose(); useDirectPage.setState({ page: { kind: "steam" } }); return; } // Core 3.3.0: Core's own page (board T25SteamSignIn)
           setDownloadsSheet(true);
           return;
         }
         setDownloads(await steamDownloadsSignOut());
+        void refreshDirect(); // Core 3.3.0
         toast(t("Installs without the Steam window are off"));
       } else {
         onChange(await api.disconnectAccount(copy.disconnect));

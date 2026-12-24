@@ -8,6 +8,9 @@ import { t } from "./i18n";
 import { notify } from "./notifications";
 import { gamesRunning, toast, useStore } from "./store";
 import { libraryGame } from "./steamFriendsModel";
+import { coreSteamNotify } from "./eternal/friends/friendsRules"; // Core 3.3.0
+import { readSteamEvents } from "./eternal/friends/steamEvents"; // Core 3.3.0
+import { coreMarksOn } from "./eternal/shell/marks"; // Core 3.3.0
 import {
   steamFriendChanges, steamFriendNotifySettings as readSettings,
   type SteamFriendEvents, type SteamFriendNotice, type SteamFriendNotifySettings,
@@ -18,7 +21,7 @@ declare module "./types" {
 }
 
 export function steamFriendNotifySettings(): SteamFriendNotifySettings {
-  return readSettings(useStore.getState().settings?.aster?.steamFriendNotify);
+  return readSettings(coreSteamNotify(useStore.getState().settings?.aster?.steamFriendNotify, coreMarksOn())); // Core 3.3.0: "comes online" starts off
 }
 
 export async function setSteamFriendNotify(patch: Partial<SteamFriendNotifySettings>) {
@@ -85,8 +88,7 @@ async function poll() {
   }
   reading = true;
   try {
-    const { invoke } = await import("@tauri-apps/api/core");
-    const read = await invoke<SteamFriendEvents>("steam_friend_events").catch(() => null);
+    const read = await readSteamEvents(owner); // Core 3.3.0: one reader, shared with the Friends page (Steam takes one question at a time)
     // Steam closed or restarting, or another account: start again from what is there next time.
     if (!read || account() !== owner || gamesRunning(useStore.getState()).length) {
       say(!read ? "nothing read from Steam (the reason is in the line «Steam friend events»)" : "read dropped, the account or a game changed meanwhile");

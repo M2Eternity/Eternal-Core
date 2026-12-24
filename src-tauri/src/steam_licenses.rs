@@ -74,6 +74,23 @@ async fn document(url: reqwest::Url) -> Option<String> {
     (!text.trim().is_empty()).then_some(text)
 }
 
+/// Core 3.3.0: one agreement's text by the address in Steam's own app info, for the install sheet (eternal/install_places.rs).
+pub(crate) async fn text_before(raw: &str, appid: u32, language: &str) -> Option<String> {
+    document(endpoint(raw, appid, language)?).await
+}
+
+/// Core 3.3.0: his "I agree" on the install sheet, told to the open Steam, so it doesn't ask the same again. False: Steam
+/// didn't answer and asks by itself.
+pub(crate) async fn agreed_before(app: &AppHandle, appid: u32, terms: &[(String, u32)]) -> bool {
+    let Some(owner) = steam_owner() else { return false };
+    // Only for the Steam account Core shows, and only the versions he read.
+    if crate::steam_access::verify(&app.state::<AppState>()).is_err() { return false; }
+    let code = format!("const read={}, apps=SteamClient.Apps; const now=(await apps.LoadEula({appid})).map(e=>[e.id,Number(e.version)]);
+        if(now.some(([id,version])=>!read.some(e=>e[0]===id&&e[1]===version))) return false;
+        for(const e of now) await apps.MarkEulaAccepted({appid},e[0],e[1]); return true;", json!(terms));
+    client(owner, code).await.is_ok_and(|answer| answer == true)
+}
+
 async fn client(owner: Pid, code: String) -> Result<Value, Failure> {
     let expression = format!("(location.origin + location.pathname) === '{PAGE}' && document.title === 'SharedJSContext' && (async()=>{{ {code} }})()");
     tokio::time::timeout(Duration::from_secs(10), async {

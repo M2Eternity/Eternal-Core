@@ -715,6 +715,7 @@ pub(crate) async fn save_emulator_native_setting(
             let valid = if row.folder {
                 let folder = Path::new(value);
                 folder.is_absolute() && folder.is_dir() && !value.starts_with(r"\\")
+                    && !crate::eternal::core_folders::is_onedrive(folder) // Core 3.3.0: his rule, nothing is saved there
                     && !value.contains(['\n', '\r', '\0', '"', ';', '#']) && value.len() <= 1024
             } else {
                 row.options.iter().any(|(id, _)| id == value)

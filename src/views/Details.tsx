@@ -1,5 +1,6 @@
 import { coreSteamRowPress } from "../eternal/devices/steamInstall"; // Core 2.1.0
-import { isSteamDirect, useDirectStores } from "../eternal/devices/directStores"; import { openSteamDownloads } from "../eternal/devices/steamHandoff"; // Core 3.3.0
+import { isSteamDirect } from "../eternal/devices/directStores"; import { openCoreGamePage } from "../eternal/game/pages"; import { openSteamDownloads } from "../eternal/devices/steamHandoff"; // Core 3.3.0
+import { coreMarksOn } from "../eternal/shell/marks"; // Core 3.3.0
 import { CoreAchievementsStat, TimeToBeatStat, coreGameActions, timeToBeat, useHltb } from "../eternal/game/gamePage"; // Core: the game page (src/eternal/game)
 import { aboutSize, useSizeBefore } from "../eternal/game/sizeBefore"; // Core 3.1.0 (L1)
 import { useCompletedOn } from "../eternal/game/complete";
@@ -517,9 +518,8 @@ export function Details() {
   const offAccount = useStore((s) => detailsId !== null && s.access[detailsId] === false);
   const [pickingEdition, setPickingEdition] = useState(false);
   // A GOG or Steam game's DLC, in the same list as a Store game's editions (Andrea, 21 Dec).
-  // Core 3.3.0: a Steam game's DLC stay in its Options (game/DlcPage.tsx, through Steam); this list only with direct Steam on.
-  const steamDirect = useDirectStores((s) => s.steam);
-  const gameDlcs = useGameDlcs(game?.source === "steam" && !steamDirect ? null : game);
+  // Core 3.3.0 (T25Dlc): one DLC page, Core's (src/eternal/game/DlcPage.tsx); a Steam game's stays in its Options.
+  const gameDlcs = useGameDlcs(game?.source === "steam" ? null : game);
   const [pickingDlc, setPickingDlc] = useState(false);
   // Its languages too, so the game's Properties have them ready.
   useEffect(() => { prefetchGameExtras(game); }, [game?.id, game?.installed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -683,7 +683,7 @@ export function Details() {
     // DLC where Editions would be: after Game options.
     if (gameDlcs.length && !install && !move) {
       actions.splice(actions.findIndex((action) => action.id === "options") + 1, 0,
-        { id: "dlc", label: t("DLC"), icon: EDITIONS_ICON, run: () => setPickingDlc(true) });
+        { id: "dlc", label: t("DLC"), icon: EDITIONS_ICON, run: () => openCoreGamePage("dlc", game, "page") });
     }
     coreGameActions(game, actions, coreCompleted, isEmulatedGame(game), !isStoreItem(game) && !isCatalog(game)); // Core: Forge, Mark as complete, ROM Uninstall in Options
     if (coreFive) coreIconRow(game, actions); // Core 2.1.0: Play, Achievements, Options, Forge, Controller
@@ -1217,7 +1217,7 @@ export function Details() {
             else void startInstall(game, choosing.anyway, packages, undefined, origin);
           }} />
         )}
-        {askingInstall && (
+        {askingInstall && !coreMarksOn() && ( /* Core 3.3.0: Core's own sheet is in CoreViews (board T25Install) */
           <StoreInstallDialog key="store-install" game={game} onClose={() => useStore.setState({ installAsk: null })}
             onInstall={(choice, origin) => void startInstall(game, askingInstall.anyway, askingInstall.packages, choice, origin)} />
         )}

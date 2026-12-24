@@ -74,50 +74,30 @@ enum Store {
     Ubisoft,
 }
 
-/// The first entry owns the store until it has verified and published the result or
-/// finished cleanup. Admission happens before spawning so task scheduling cannot reorder it.
-static QUEUES: LazyLock<Mutex<HashMap<Store, Vec<String>>>> = LazyLock::new(Default::default);
-static CHANGED: tokio::sync::Notify = tokio::sync::Notify::const_new();
-
+/// Core 3.3.0: a place in Core's one line for every store (eternal/download_queue.rs), in place of Aster's line per
+/// store. The first entry owns the line until it has verified and published the result or finished cleanup. Admission
+/// happens before spawning so task scheduling cannot reorder it.
 struct StoreTicket {
-    app: AppHandle,
-    store: Store,
     id: String,
 }
 
 impl StoreTicket {
-    fn enqueue(app: &AppHandle, store: Store, id: &str, source: Option<&'static str>) -> Self {
-        let mut queues = QUEUES.lock().unwrap();
-        let queue = queues.entry(store).or_default();
-        queue.push(id.to_owned());
-        install::queued(app, id, source, queue.len() - 1);
-        crate::log::info(&format!("install {id} accepted, {} ahead", queue.len() - 1));
-        Self { app: app.clone(), store, id: id.into() }
+    fn enqueue(app: &AppHandle, _store: Store, id: &str, source: Option<&'static str>) -> Self {
+        use crate::eternal::download_queue::{join, Route}; // Core 3.3.0
+        let ahead = join(id, if source.is_none() { Route::Store } else { Route::StoreChange });
+        install::queued(app, id, source, ahead);
+        crate::log::info(&format!("install {id} accepted, {ahead} ahead"));
+        Self { id: id.into() }
     }
 
     async fn wait(&self, cancel: &AtomicBool) -> Result<(), Failure> {
-        loop {
-            let changed = CHANGED.notified();
-            if cancel.load(Ordering::Acquire) { return Err(Failure::canceled()); }
-            if QUEUES.lock().unwrap().get(&self.store).and_then(|q| q.first()) == Some(&self.id) {
-                return Ok(());
-            }
-            changed.await;
-        }
+        // Core 3.3.0: one line for every store. Only this ticket takes its place away, so leaving means canceled.
+        if crate::eternal::download_queue::wait(&self.id, || cancel.load(Ordering::Acquire)).await { Ok(()) } else { Err(Failure::canceled()) }
     }
 }
 
 impl Drop for StoreTicket {
-    fn drop(&mut self) {
-        let mut queues = QUEUES.lock().unwrap();
-        if let Some(queue) = queues.get_mut(&self.store) {
-            queue.retain(|id| id != &self.id);
-            for (position, id) in queue.iter().enumerate() {
-                install::set_position(&self.app, id, position);
-            }
-        }
-        CHANGED.notify_waiters();
-    }
+    fn drop(&mut self) { crate::eternal::download_queue::leave(&self.id); }
 }
 
 /// Reserve one title while opening its executable or removing it. Other titles can keep downloading.
@@ -230,7 +210,7 @@ pub(crate) fn pending_signed_in(data: &Path) -> HashSet<String> {
     let _guard = PENDING_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     read_pending(data).into_keys().filter(|id| id.starts_with("gog:")
         // Core 3.3.0: with Ubisoft's switch off, Ubisoft Connect takes over (eternal/direct_downloads.rs).
-        || id.starts_with("ubisoft:") && crate::eternal::direct_downloads::ubisoft_on()).collect()
+        || id.starts_with("ubisoft:") && crate::eternal::direct_downloads::ubisoft_for(id)).collect()
 }
 
 pub(crate) fn handles_install(game: &Game, signed_in: bool, interrupted: &HashSet<String>) -> bool {
@@ -241,7 +221,7 @@ pub(crate) fn installable(state: &AppState, game: &Game) -> bool {
     let needs_session = matches!(game.source.as_str(), "gog" | "ubisoft");
     let session = match game.source.as_str() {
         "gog" => gog_signed_in(state),
-        "ubisoft" => crate::ubisoft_direct::signed_in(state),
+        "ubisoft" => crate::ubisoft_direct::signed_in(state, &game.id),
         _ => false,
     };
     if !needs_session || session || game.installed {
@@ -254,7 +234,7 @@ fn gog_signed_in(state: &AppState) -> bool {
 }
 
 /// Game folders chosen in the install dialog, most recent first.
-fn chosen_roots(app: &AppHandle) -> Vec<PathBuf> {
+pub(crate) fn chosen_roots(app: &AppHandle) -> Vec<PathBuf> {
     let file = app.state::<AppState>().dir().join(LOCATIONS);
     fs::read(file).ok().and_then(|d| serde_json::from_slice::<Vec<String>>(&d).ok()).unwrap_or_default()
         .into_iter().map(PathBuf::from).filter(|p| p.is_absolute()).collect()
@@ -702,7 +682,7 @@ pub(crate) fn signed_in(app: &AppHandle, g: &Game) -> bool {
         Some(Store::Epic) => crate::external_stores::epic_signed_in(&app.state::<AppState>()),
         Some(Store::Gog) => gog_signed_in(&app.state::<AppState>()),
         Some(Store::Amazon) => app.state::<AppState>().user.lock().unwrap().accounts.amazon_linked && amazon_games::signed_in(app),
-        Some(Store::Ubisoft) => crate::ubisoft_direct::signed_in(&app.state::<AppState>()),
+        Some(Store::Ubisoft) => crate::ubisoft_direct::signed_in(&app.state::<AppState>(), &g.id),
         None => false,
     }
 }
@@ -1149,7 +1129,7 @@ async fn install_one(app: &AppHandle, g: &Game, choice: &InstallChoice, cancel: 
         crate::failure::warn(Code::StoreCleanupFailed, &format!("install {} committed with stale journal", g.id));
     }
     #[cfg(windows)]
-    run_prerequisites(store, g, &dir, &row);
+    run_prerequisites(app, store, g, &dir, &row);
     Ok(())
 }
 
@@ -1158,7 +1138,7 @@ async fn install_one(app: &AppHandle, g: &Game, choice: &InstallChoice, cancel: 
 /// It runs after the game is installed and never fails the install; Windows asks for an administrator if
 /// the program needs one.
 #[cfg(windows)]
-fn run_prerequisites(store: Store, g: &Game, dir: &Path, row: &Value) {
+fn run_prerequisites(app: &AppHandle, store: Store, g: &Game, dir: &Path, row: &Value) {
     let quoted = |args: Vec<String>| args.into_iter()
         .map(|arg| if arg.contains(' ') && !arg.contains('"') { format!("\"{arg}\"") } else { arg }).collect::<Vec<_>>().join(" ");
     let listed: Vec<(String, String)> = match store {
@@ -1177,16 +1157,25 @@ fn run_prerequisites(store: Store, g: &Game, dir: &Path, row: &Value) {
         checked_exe(dir, &program).map(|exe| (exe, args))
     }).collect();
     if steps.is_empty() { return; }
-    let id = g.id.clone();
-    std::thread::spawn(move || for (exe, args) in steps {
+    let (app, id) = (app.clone(), g.id.clone());
+    std::thread::spawn(move || {
+      // Core 3.3.0: Windows may ask for an administrator, so never over a game; Activities says they wait, then run.
+      use crate::eternal::{download_queue::extras, resume::any_in_use};
+      if any_in_use(&app) { extras(&id, Some(false)); }
+      while any_in_use(&app) { std::thread::sleep(std::time::Duration::from_secs(5)); }
+      extras(&id, Some(true));
+      for (exe, args) in steps {
         let name = exe.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         match crate::uninstall::run_installer(&exe, &args, std::time::Duration::from_secs(900)) {
             Ok(code) => crate::log::info(&format!("install {id}: {name}, shipped with the game, was run after the install (exit {code:?})")),
             Err(error) => crate::log::warn(&format!("install {id}: {name}, shipped with the game, was not run: {error}")),
         }
+      }
+      extras(&id, None);
     });
 }
 pub(crate) fn start(app: &AppHandle, g: &Game, choice: InstallChoice) -> Result<(), String> {
+    if crate::eternal::download_queue::resume(&g.id) { return Ok(()); } // Core 3.3.0: paused in the line, it goes on
     if !installable(&app.state::<AppState>(), g) {
         return Err(BAD.into());
     }
@@ -1213,9 +1202,24 @@ pub(crate) fn start(app: &AppHandle, g: &Game, choice: InstallChoice) -> Result<
     tauri::async_runtime::spawn(async move {
         let mut job = GameOperation(Some(g.id.clone()));
         let mut latest = None;
-        let result = match ticket.wait(&token).await {
-            Ok(()) => install_one(&app, &g, &choice, &token, &mut latest).await,
-            Err(error) => Err(error),
+        let result = loop {
+            let result = match ticket.wait(&token).await {
+                Ok(()) => install_one(&app, &g, &choice, &token, &mut latest).await,
+                Err(error) => Err(error),
+            };
+            // Core 3.3.0: stopped to pause, or to let another go first. The files and the place in the line stay, and it
+            // goes on from them, as after a crash (eternal/download_queue.rs).
+            if result.as_ref().is_err_and(|error| error.is(Code::StoreCanceled)) {
+                // The token first: a cancel pressed now clears the pause and sets it again.
+                token.store(false, Ordering::Release);
+                if crate::eternal::download_queue::pause_asked(&g.id) {
+                    if let Some((percent, done, total)) = latest {
+                        let _ = note_pending(app.state::<AppState>().dir(), &g.id, |r| r.checkpoint(percent, done, total));
+                    }
+                    continue;
+                }
+            }
+            break result;
         };
         if let Err(error) = &result {
             if error.is(Code::StoreProgramMissing) { keep_finished_download(&app, &g, store); }
@@ -1241,6 +1245,7 @@ pub(crate) fn start(app: &AppHandle, g: &Game, choice: InstallChoice) -> Result<
             Ok(()) => {
                 update(&app, &g, true);
                 crate::log::info(&format!("install {} done", g.id));
+                if store == Store::Ubisoft { crate::eternal::direct_downloads::installed(&app, &g.id); } // Core 3.3.0: one step of its trial
                 progress(&app, &g, "done", 100.0, 0, 0, None)
             }
             Err(e) if e.is(Code::StoreCanceled) => cancel_download(&app, &g).await,
@@ -1249,6 +1254,8 @@ pub(crate) fn start(app: &AppHandle, g: &Game, choice: InstallChoice) -> Result<
                 if let Err(left) = discard_download(&app, &g.id).await {
                     crate::failure::warn(Code::StoreCleanupFailed, &format!("install {} cleanup failed: {left}", g.id));
                 }
+                // Core 3.3.0: a full or unwritable drive says nothing about the direct way (eternal/direct_downloads.rs).
+                if store == Store::Ubisoft && !e.is(Code::UbisoftNoSpace) && !e.is(Code::UbisoftWriteFailed) { crate::eternal::direct_downloads::refused(&app, &g.id); }
                 progress_failure(&app, &g, "error", 0.0, 0, 0, &e)
             }
         }
@@ -1504,10 +1511,17 @@ fn managed_pause_accepts_old_journals_and_keeps_real_transfer_counts() {
 
 /// Stops a download Aster is running, or removes what an interrupted one left; false when this
 /// game has neither.
+/// Core 3.3.0: stops a running download the line paused (eternal/download_queue.rs), which keeps what it has.
+pub(crate) fn stop_for_now(id: &str) {
+    if let Some(token) = JOBS.lock().unwrap().get(id) { token.store(true, Ordering::Release); }
+}
+
 pub(crate) fn cancel(app: &AppHandle, id: &str) -> bool {
-    if let Some(token) = JOBS.lock().unwrap().get(id) {
+    let token = JOBS.lock().unwrap().get(id).cloned();
+    if let Some(token) = token {
+        crate::eternal::download_queue::cancel_over_pause(id); // Core 3.3.0: before the token, see `start`
         token.store(true, Ordering::Release);
-        CHANGED.notify_waiters();
+        crate::eternal::download_queue::poke();
         return true;
     }
     if !read_pending(app.state::<AppState>().dir()).contains_key(id) { return false; }

@@ -140,6 +140,7 @@ fn placed(row: &Definition) -> Option<(String, String)> {
 }
 
 fn safe_target(path: &Path) -> bool {
+    if crate::eternal::core_folders::is_onedrive(path) { return false; } // Core 3.3.0: never write to OneDrive
     path.ancestors().skip(1).filter(|folder| folder.exists()).all(rom_discovery::plain_path)
         && match fs::symlink_metadata(path) {
             Ok(meta) => meta.is_file() && rom_discovery::plain_path(path),

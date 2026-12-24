@@ -256,7 +256,8 @@ pub struct Accounts {
     /// The Ubisoft account's session (JSON, sealed on disk) from Aster's own sign-in, for the
     /// games Aster installs itself (ubisoft_direct/). Apart from external_store_sessions, so the
     /// library linked from Ubisoft Connect or Playnite keeps syncing as before.
-    #[serde(with = "secret", default, skip_serializing_if = "String::is_empty")]
+    /// Core 3.3.0: only in memory here. It lives in Windows' Credential Manager (eternal/ubisoft_session.rs) and is never written.
+    #[serde(with = "secret", default, skip_serializing)]
     pub ubisoft_session: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub amazon_linked: bool,
@@ -378,10 +379,10 @@ const CACHE_FILE: &str = "cache.json";
 
 impl AppState {
     pub fn load(dir: PathBuf) -> Self {
-        let user: UserData = read_json(&dir.join(USER_FILE));
+        let mut user: UserData = read_json(&dir.join(USER_FILE));
+        let moved = crate::eternal::ubisoft_session::load(&dir, &mut user.accounts.ubisoft_session); // Core 3.3.0: from Credential Manager
         let mut cache: Cache = read_json(&dir.join(CACHE_FILE));
         crate::accounts::reconcile_steam_catalog(&mut cache, &user.accounts);
-        crate::eternal::direct_downloads::note(&user.settings); // Core 3.3.0: his switch per store for direct downloads
         let state = AppState {
             user: Mutex::new(user),
             cache: Mutex::new(cache),
@@ -396,6 +397,7 @@ impl AppState {
                 state.save_user(&user);
             }
         }
+        if moved { state.save_user(&state.user.lock().unwrap()); } // Core 3.3.0: the file without the Ubisoft sign-in
         // Tokens saved by older versions are plain text: encrypt them right away.
         if secret::found_plain() {
             state.save_user(&state.user.lock().unwrap());
@@ -421,7 +423,6 @@ impl AppState {
 
     pub fn save_user(&self, user: &UserData) {
         write_json(&self.dir.join(USER_FILE), user);
-        crate::eternal::direct_downloads::note(&user.settings); // Core 3.3.0
     }
 
     pub fn save_user_checked(&self, user: &UserData) -> Result<(), String> {
@@ -433,7 +434,6 @@ impl AppState {
         fs::File::create(&tmp)
             .and_then(|mut file| { use std::io::Write; file.write_all(&bytes)?; file.sync_all() })
             .and_then(|()| fs::rename(&tmp, path))
-            .map(|()| crate::eternal::direct_downloads::note(&user.settings)) // Core 3.3.0
             .map_err(|_| "Could not save changes".into())
     }
 

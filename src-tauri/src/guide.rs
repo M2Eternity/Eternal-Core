@@ -1235,6 +1235,10 @@ mod native {
             let mut mouse_window_check = Instant::now();
             let mut mouse_raised = 0isize;
             let mut keyboard_button = super::guide_gesture::KeyboardButton::default();
+            // Core 3.3.0 (T25MouseMode, eternal/mouse_mode.rs)
+            let mut keyboard_hold = crate::eternal::mouse_mode::HoldY::default();
+            let mut back_in_core = crate::eternal::mouse_mode::BackInCore::default();
+            let mut mouse_opened = crate::eternal::mouse_mode::Opened::default();
             let mut keyboard_click = None;
             let mut scan = Instant::now() - Duration::from_secs(1);
             let mut foreground_game = ForegroundGame::default();
@@ -2144,7 +2148,26 @@ mod native {
                     }
                     last_owner = front_owner;
                 }
+                // Core (T25MouseMode): on by itself for a game he chose it for, once per time it comes to the front; off for
+                // every program once he is back on Core's own screen.
+                if mouse_opened.look(now, front_owner, !aster && !panel_open && !crate::launch_curtain::covering_main()) {
+                    let id = crate::launcher::front_id(foreground);
+                    if id.is_some() { mouse_opened.known(); }
+                    if pad_mouse.get(front_owner).is_none() && id.is_some_and(|id| crate::eternal::mouse_mode::on_open(&app, &id)) {
+                        pad_mouse.set(front_owner, crate::launch_curtain::live_process_creation(front_owner), true);
+                        crate::app_hints::mouse_started();
+                        crate::log::info(&format!("[core:mouse] on for pid={front_owner}: his choice for this game"));
+                        let _ = app.emit_to("main", "aster-pad-control-toggle", Some(true));
+                    }
+                }
+                let in_core = aster && !panel_open && !crate::launch_curtain::covering_main() && !pad_mouse.with_mouse().is_empty()
+                    && app.get_window("main").and_then(|main| main.hwnd().ok()).is_some_and(|main| main.0 == foreground);
+                if back_in_core.step(now, in_core) && pad_mouse.leave() {
+                    crate::log::info("[core:mouse] off: back in Core");
+                    let _ = app.emit_to("main", "aster-pad-control-toggle", Some(false));
+                }
                 let forced = pad_mouse.get(front_owner);
+                crate::eternal::mouse_mode::tick(forced == Some(true) && !aster && !panel_open && call_target.is_none()); // Core: the ring
                 // Whose the pad is. Aster's page may use it without the focus (Windows can refuse it at the
                 // start), but never from behind another program, whatever that program is.
                 if elsewhere_check.is_none_or(|(window, at)| window != foreground as isize || now.duration_since(at) >= Duration::from_millis(200)) {
@@ -2217,6 +2240,13 @@ mod native {
                         let other = down && (0..SDL_GAMEPAD_BUTTON_COUNT).any(|button| button != 3 && pressed(pad.handle, button));
                         if keyboard_button.sample(now, down, other) { external_keyboard::toggle_by_hand(&app, foreground, scope); }
                     }
+                }
+                // Core 3.3.0: in an app or a web page, holding Y opens the keyboard (a tap is Esc, View is Jarvis).
+                let hold_y = controller.zip(scope).filter(|(_, scope)| typing.is_none() && external_keyboard::held_scope(*scope)
+                    && !crate::site_viewer::TvPad::owns_navigation(foreground)).map(|((_, pad), _)| (pressed(pad.handle, 3),
+                        (0..SDL_GAMEPAD_BUTTON_COUNT).any(|button| button != 3 && pressed(pad.handle, button))));
+                if keyboard_hold.step(now, hold_y) {
+                    if let Some(scope) = scope { external_keyboard::toggle_by_hand(&app, foreground, scope); }
                 }
                 // A setup dialog must receive a neutral pad first. Opening a game
                 // with Enter, or still holding A from Aster, isn't a hint request.
@@ -3975,7 +4005,7 @@ mod native {
     // resize + show can otherwise expose the old 800 x 600 backing surface.
     fn fit_panel(hwnd: HWND, previous: HWND, show: bool) -> bool {
         use windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOZORDER;
-        let monitor = unsafe { MonitorFromWindow(previous, MONITOR_DEFAULTTONEAREST) };
+        let monitor = crate::eternal::screen_choice::monitor_for(previous); // Core: the chosen screen (T25Screen)
         let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
         info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
         if previous.is_null() || unsafe { GetMonitorInfoW(monitor, &mut info) } == 0 { return false; }
@@ -3996,7 +4026,7 @@ mod native {
         if pending.surface != hwnd as isize || unsafe { IsIconic(hwnd) } != 0 { return None; }
         let previous = pending.previous as HWND;
         let original = window_pid(previous) == pending.previous_pid;
-        let monitor = unsafe { MonitorFromWindow(if original { previous } else { hwnd }, MONITOR_DEFAULTTONEAREST) };
+        let monitor = crate::eternal::screen_choice::monitor_for(if original { previous } else { hwnd }); // Core
         let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
         info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
         if unsafe { GetMonitorInfoW(monitor, &mut info) } == 0 { return None; }
@@ -5637,6 +5667,10 @@ async fn restore_request(app: AppHandle, restore_foreground: Option<bool>, reque
     #[cfg(not(windows))]
     { let _ = (app, restore_foreground, request_id); Ok(true) }
 }
+
+/// Core: a game stopped under the Control Center, in any of the three ways, goes on (Core closing, Quick Resume taking over).
+#[cfg(windows)]
+pub(crate) fn let_game_go() { native::thaw_under_panel(std::ptr::null_mut()); }
 
 #[cfg(windows)]
 pub(crate) fn panel_pending() -> bool { native::restoring_host() || native::current_request().is_some() }

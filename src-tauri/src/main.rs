@@ -36,6 +36,8 @@ fn main() {
         Some("--install-windows-updates") => aster_lib::install_windows_updates(),
         // Started elevated from Settings to install one controller driver (controller_drivers.rs).
         Some("--install-controller-driver") => aster_lib::install_controller_driver(),
+        // Core: started elevated from Settings to take one driver out (eternal/driver_removal.rs).
+        Some("--core-remove-driver") => aster_lib::remove_core_driver(),
         // Started by the setup at every installation and update.
         Some("--install-controller-drivers") => aster_lib::install_controller_drivers(),
         // Started elevated from Settings for one change to a network (network.rs).

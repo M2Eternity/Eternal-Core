@@ -36,6 +36,7 @@ mod texture_rar;
 mod dolphin_zip;
 #[path = "game_enhancements.rs"]
 pub(crate) mod game_enhancements;
+pub(crate) use game_enhancements::cemu_graphics::core_choices as core_cemu; // Core 3.3.0
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Emulator {
@@ -362,6 +363,7 @@ fn pcsx2_root(binary: &Path, documents: Option<&Path>) -> Option<PathBuf> {
     let beside = binary.parent()?;
     if beside.join("portable.ini").is_file() || beside.join("portable.txt").is_file() { return Some(beside.to_owned()); }
     documents.map(|documents| documents.join("PCSX2")).filter(|root| root.is_dir())
+        .filter(|root| !crate::eternal::core_folders::is_onedrive(root)) // Core 3.3.0: never write to OneDrive
 }
 
 fn textures_folder(root: &Path) -> PathBuf {
@@ -478,6 +480,8 @@ fn subject_for(app: &AppHandle, id: &str, needs_native_configuration: bool) -> R
             (user, textures, crate::rom_signatures::verified_azahar_program_id(&rom))
         }
     };
+    // Core 3.3.0: never write to OneDrive, wherever the emulator's own settings put its textures.
+    if crate::eternal::core_folders::is_onedrive(&textures) { return Ok(Subject::Unsupported); }
     let Some(serial) = serial else { return Ok(Subject::Unidentified); };
     Ok(Subject::Game(Target { emulator, rom, serial, binary, root, textures }))
 }
@@ -512,6 +516,7 @@ fn profile_texture_roots(app: &AppHandle) -> Vec<(Emulator, PathBuf, PathBuf, Pa
         };
         let Some((emulator, root, textures)) = found else { continue };
         if emulator != Emulator::Pcsx2 && !ppsspp::safe_path(&textures) { continue; }
+        if crate::eternal::core_folders::is_onedrive(&textures) { continue; } // Core 3.3.0: never write to OneDrive
         if roots.iter().any(|(_, _, _, known)| *known == textures) { continue; }
         roots.push((emulator, binary, root, textures));
     }

@@ -67,6 +67,7 @@ pub async fn widescreen_patches_download(app: AppHandle) -> Result<WidescreenPat
 pub(crate) fn refresh_in_background_after(app: AppHandle, delay: std::time::Duration) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(delay).await;
+        if !crate::eternal::emu_launch::patches_by_themselves(&app) { return; } // Core 3.3.0: his switch, off at first
         if resource_folders(&app, true).is_empty() { return; }
         static RUNNING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
         let _one = RUNNING.lock().await;

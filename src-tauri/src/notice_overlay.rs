@@ -702,14 +702,14 @@ fn destination(volume: bool) -> Option<Target> {
 
 #[cfg(windows)]
 fn foreground_target() -> Option<Target> {
-    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};
     unsafe {
         let front = GetForegroundWindow();
         if front.is_null() { return None; }
         let mut pid = 0;
         if GetWindowThreadProcessId(front, &mut pid) == 0 || pid == 0 { return None; }
         let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..MONITORINFO::default() };
-        if GetMonitorInfoW(MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST), &mut info) == 0 { return None; }
+        if GetMonitorInfoW(crate::eternal::screen_choice::monitor_for(front), &mut info) == 0 { return None; } // Core: the chosen screen (T25Screen)
         let b = info.rcMonitor;
         if b.right <= b.left || b.bottom <= b.top { return None; }
         Some(Target { front: front as isize, pid, left: b.left, top: b.top, right: b.right, bottom: b.bottom })

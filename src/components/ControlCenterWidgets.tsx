@@ -43,6 +43,7 @@ import { NoticeIcon, NotificationHistory } from "./NotificationHistory";
 import { NewsReader } from "./NewsReader";
 import { CoreQuickPage } from "../eternal/controlCenter/quickExtended"; // Core 2.3.0
 import { CoreDiscordCard } from "../eternal/controlCenter/discordPins"; // Core 2.3.0: pins of any kind
+import { FriendsExtended, FriendsPreview } from "../eternal/friends/FriendsCard"; // Core 3.3.0
 import { useCoreMarks } from "../eternal/shell/marks"; // Core 2.3.0
 import { QuickSettingsPreview, QuickSettingsWidget, type QuickDevice, type QuickPage } from "./QuickSettingsControls";
 import { carouselMotion, useCarousel } from "./ControlCenterCarousel";
@@ -161,7 +162,8 @@ export function WidgetPageContent({ id, back, leave, device, quickPage, article,
       fallback={<GameSessionPage selected={recentId} back={back} leave={leave} priority={CENTER_PRIORITY + 1} />} />; // Core 2.1.0: Quick Resume and Now Playing
     case "notifications": return <NotificationHistory back={back} priority={CENTER_PRIORITY + 1} />;
     case "steamFriends": return <SteamFriendsWidget back={back} leave={leave} priority={CENTER_PRIORITY + 1} />;
-    case "discord": return <DiscordWidget back={back} leave={leave} priority={CENTER_PRIORITY + 1} />;
+    case "discord": return <FriendsExtended back={back} leave={leave as LeaveCenter} priority={CENTER_PRIORITY + 1}>{/* Core 3.3.0: the page the Friends card is on */}
+      <DiscordWidget back={back} leave={leave} priority={CENTER_PRIORITY + 1} /></FriendsExtended>;
     case "weather": return <WeatherWidget back={back} priority={CENTER_PRIORITY + 1} />;
     case "news": return <NewsWidget back={back} initialArticle={article} />;
     case "music": return <CorePlayerPage extended={extended} back={back} leave={leave as LeaveCenter} device={device} priority={CENTER_PRIORITY + 1}>{/* Core 2.1.0: Start = the Player, extended */}
@@ -202,7 +204,8 @@ export function WidgetPreview({ id, active, inside, onPaged, leave, expand, open
       <GameSessionPreview selected={recentId} select={selectRecent} open={openRecent} inside={inside} onPaged={onPaged} /></CoreSlotPreview>;
     case "notifications": return <NotificationPreview />;
     case "steamFriends": return <SteamFriendsPreview active={active} leave={leave} expand={expand} />;
-    case "discord": return <DiscordPreview active={active} leave={leave} expand={expand} />;
+    case "discord": return <FriendsPreview active={active} leave={leave} expand={expand} priority={CENTER_PRIORITY + 1}>{/* Core 3.3.0: Discord, Steam, Xbox */}
+      <DiscordPreview active={active} leave={leave} expand={expand} /></FriendsPreview>;
     case "audio": return <QuickSettingsPreview active={active} device={device} openPage={openQuickPage} priority={CENTER_PRIORITY + 1} />;
     case "apps": return <AppsPreview leave={leave} />;
   }

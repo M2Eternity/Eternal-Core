@@ -232,6 +232,16 @@ export interface EternalSettings {
   /** Core 3.0.0 (emulation item 6): the games whose hardcore achievements switch is on (game ids). Every other game plays
    *  without hardcore, so loading a state and rewinding work (src-tauri/src/eternal/emu_launch.rs). */
   hardcoreGames?: string[];
+  /** Core 3.3.0 (board T25Cheats): the games with a cheat on that RetroAchievements' hardcore forbids (game ids). Their hardcore
+   *  stays off until every cheat is off again (emu_launch.rs `hardcore_wanted`). */
+  cheatGames?: string[];
+  /** Core 3.3.0: the games whose "Turn on cheats for this game?" he answered with Turn on, asked once for each. */
+  cheatsAsked?: string[];
+  /** Core 3.3.0: Settings › Emulation › New game patches by themselves (PCSX2, RPCS3, Xenia). Off: only when he asks. */
+  emuPatches?: boolean;
+  /** Core 3.3.0 (board T25Systems): a game both MAME and FinalBurn Neo have shows once; this is his pick from X (the game's
+   *  name, arcadeTwins.ts twinKey → "arcade" or "fbneo"). Unset: the copy on this PC, else the one he played last. */
+  arcadeWith?: Record<string, string>;
   /** Core 3.0.0 (emulation item 9): Settings › Emulation › Console startup screens: PS2's BIOS screen, and GameCube's when
    *  his own IPL.bin is in Dolphin's folder. Off: games start straight away. */
   consoleIntros?: boolean;
@@ -241,6 +251,11 @@ export interface EternalSettings {
   /** Core 3.0.0 (M3Jarvis): games whose held Select goes to the game (their Core Control page says so); Jarvis is Home + Select
    *  there. Read by Rust (control/mod.rs) for the game in front. */
   selectForGame?: string[];
+  /** Core 3.3.0 (T25MouseMode): the games whose Options say "Mouse mode when it opens" (game ids). Read by Rust (mouse_mode.rs). */
+  mouseOnOpen?: string[];
+  /** Core 3.3.0: "Pause the game under the Control Center" (Settings › Control Center). Off: the game plays on behind it. Read by
+   *  Rust (aster_guards.rs). */
+  pauseUnderPanel?: boolean;
   /** Core 3.1.0 (emulation item 1): Settings › Emulation › Saves follow you. Each game's own save goes between this PC and
    *  RomM before play and after quit (src-tauri/src/eternal/saves/). Off until he turns it on; turning it on makes the
    *  restore point of every emulator's saves first. Read by Rust. */
@@ -278,6 +293,11 @@ export interface EternalSettings {
   /** Core 3.2.0 (V1, Ways to watch X › Use this service first): the debrid service ("Real-Debrid" …) whose ways lead the list
    *  and give the Best match; empty: every service the same. A name only. */
   streamServiceFirst?: string;
+  /** Core 3.3.0 (board T25Install, "Core remembers the last drive you used"): the Steam library picked last on the install sheet. */
+  installSteamLibrary?: string;
+  /** Core 3.3.0 (board T25FriendsChat): Friends › Steam › Notifications › A friend starts a game. Off at first; the other
+   *  four switches are Aster's own (steamFriendNotify). */
+  steamFriendStarts?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -396,9 +416,15 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   appSections: {},
   clipLast30: false,
   hardcoreGames: [],
+  cheatGames: [],
+  cheatsAsked: [],
+  emuPatches: false,
+  arcadeWith: {},
   consoleIntros: true,
   wiiRealRemote: true,
   selectForGame: [],
+  mouseOnOpen: [],
+  pauseUnderPanel: false,
   saveSync: false,
   picture: {},
   guitar: {},
@@ -411,6 +437,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   steamQuietRestart: false,
   jarvisNotThis: [],
   streamServiceFirst: "",
+  installSteamLibrary: "",
+  steamFriendStarts: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

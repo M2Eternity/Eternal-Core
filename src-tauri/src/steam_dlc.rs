@@ -116,7 +116,7 @@ fn finish(entries: Vec<Entry>, store: &HashMap<u32, (String, Option<String>)>) -
 /// here. None without that session, offline, or when Steam doesn't answer in time.
 async fn from_account(appid: u32, language: &'static str) -> Option<(Vec<DlcInfo>, HashSet<u32>)> {
     let player = crate::steam_local_stats::active_user().filter(|player| *player != 0)?;
-    if !crate::aurelia_steam::linked_for(player).await { return None; }
+    if !crate::aurelia_steam::linked_now() || !crate::aurelia_steam::linked_for(player).await { return None; } // Core 3.3.0: not during the trial
     let runtime = crate::aurelia_steam::runtime().ok()?;
     let work = runtime.spawn(async move {
         let mut client = SteamClient::new().ok()?;

@@ -392,7 +392,7 @@ test("Only a Steam request's own pending row can be removed by its reply", async
       installStarts: new Map(), rememberInstalls() {}, isCatalog: () => false,
       checkAccess: () => deferred, launcherInstallFeedback: () => null,
       // Core: its hand-off to Steam's page, its own Steam route (none outside the app) and the direct download switch.
-      steamHandoff: () => false, coreSteamInstall: async () => null, steamDirectReady: async () => false, steamDirectBackup: () => false, t: v => v, errorText: String,
+      steamHandoff: () => false, coreSteamInstall: async () => null, steamDirectReady: async () => false, steamDirectBackup: () => null, t: v => v, errorText: String,
     });
     return { ...functions, state, game, update, notices, api, deferred, release, reject };
   };

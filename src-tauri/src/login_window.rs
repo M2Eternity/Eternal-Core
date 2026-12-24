@@ -71,6 +71,7 @@ pub(crate) fn track(window: &WebviewWindow) {
         let id = hwnd.0 as usize;
         if let Ok(mut registered) = LOGIN_WINDOWS.lock() { registered.push(id); }
         track_escape(window, id);
+        crate::eternal::screen_choice::follow_core(hwnd.0); // Core: a sign-in opens on Core's screen, not on Windows' main one
         window.on_window_event(move |event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 if let Ok(mut registered) = LOGIN_WINDOWS.lock() { registered.retain(|value| *value != id); }

@@ -13,7 +13,8 @@ import { HintBar } from "./Hints";
 import { PanelList, type PanelRow } from "./PanelList";
 import { AccountCard, type AccountAction } from "./AccountCard";
 import { useFamilyLaunchHint } from "./SteamFamily";
-import { SaveConflictChooser, steamCopyNote, type SaveCopy, type SaveSide } from "./SaveConflict";
+import { steamCopyNote, type SaveCopy, type SaveSide } from "./SaveConflict";
+import { SaveChooser } from "../eternal/saves/StoreSaves"; import { steamSavesHere } from "../eternal/devices/directStores"; // Core 3.3.0
 import { gameById } from "../store";
 import "./steam-dialog-frame.css";
 
@@ -122,7 +123,8 @@ export function SteamDialogFrame({ id, provider = "steam" }: { id: string; provi
   }, [id, xenia]);
 
   const prompt = notice?.phase === "proxy" ? notice.prompt : null;
-  const saveConflict = xenia ? null : steamSaveConflict(prompt);
+  // Core 3.3.0 (board T25CloudSave): Core asks only with the direct Steam sign-in on; until then Steam asks in its own window.
+  const saveConflict = xenia || !steamSavesHere() ? null : steamSaveConflict(prompt);
   // Andrea, 24 Dec: Steam's questions are Steam's own windows. Of Steam, Aster draws only the choice between
   // two saves, which it backs up; while Steam is waited for or read, nothing is drawn over the finestra d'avvio.
   const active = notice?.id === id && notice.phase !== "closed" && notice.phase !== "auto" && notice.phase !== "native"
@@ -364,7 +366,7 @@ export function SteamDialogFrame({ id, provider = "steam" }: { id: string; provi
   if (active && saveConflict) return <AnimatePresence>
     <motion.div key="steam-save-conflict" className="save-conflict" initial={{ opacity: 1 }} exit={{ opacity: 0 }}
       transition={{ duration: reduced ? .12 : .25 }}>
-      <SaveConflictChooser name={steamGame?.name ?? ""} local={localCopy} cloud={cloudCopy} priority={priority + 3}
+      <SaveChooser kept={(keep) => !noCopy.includes(keep) && (keep === "cloud" || cloudKept !== false)} whole={steamLocal?.complete !== false} name={steamGame?.name ?? ""} local={localCopy} cloud={cloudCopy} priority={priority + 3}
         busy={keeping ? t(keeping === "cloud" ? "Copying this PC's saves…" : "Copying the Steam Cloud save…")
           : chosen ? t("Applying your choice…")
           : busy || chosen === undefined ? t("Waiting for Steam…") : undefined} error={saveError ?? error}

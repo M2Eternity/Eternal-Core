@@ -156,6 +156,19 @@ pub fn parked(id: &str) -> bool { state().games.iter().any(|game| game.id == id)
 /// Core 3.3.0: whether any game is suspended (Steam then never restarts, aurelia_library.rs `note_games`).
 pub fn any_parked() -> bool { !state().games.is_empty() }
 
+/// Core 3.3.0: the game runs, or is suspended in Quick Resume: its files are in use, so nothing updates, checks, moves or
+/// changes them (after Core restarted, a suspended game is no longer among Aster's running ones).
+pub fn in_use(app: &AppHandle, id: &str) -> bool {
+    parked(id) || app.try_state::<crate::store::AppState>()
+        .is_some_and(|state| state.running.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|session| session.id == id))
+}
+
+/// Core 3.3.0: any game runs or is suspended: nothing may come over it (a store's own setup programs wait).
+pub fn any_in_use(app: &AppHandle) -> bool {
+    any_parked() || app.try_state::<crate::store::AppState>()
+        .is_some_and(|state| !state.running.lock().unwrap_or_else(|e| e.into_inner()).is_empty())
+}
+
 /// Core 3.3.0: Core's app, once this module started (never in Setup's uninstall run).
 pub fn app() -> Option<&'static AppHandle> { APP.get() }
 
@@ -642,6 +655,13 @@ pub fn suspend(app: &AppHandle, id: &str, in_ram: bool) -> Result<Shown, String>
 }
 
 fn freeze(app: &AppHandle, id: &str, in_ram: bool, front: bool, checked: bool) -> Result<Shown, String> {
+    // Core 3.3.0: the Control Center lets go of the game first ("Pause the game under the Control Center"): one hand on it.
+    #[cfg(windows)]
+    {
+        let rested = crate::panel_hold::active() || crate::setup_pad::holding();
+        crate::guide::let_game_go();
+        if rested { std::thread::sleep(Duration::from_millis(120)); } // it draws again before its picture is taken
+    }
     if checked {
         let verdict = check(app, id);
         if !verdict.ok { return Err(verdict.reason.unwrap_or_else(|| "Core won't suspend it.".into())); }

@@ -1940,6 +1940,7 @@ fn copy_new(source: &Path, target: &Path) -> Result<ImportState, Failure> {
         }
         return Err(COLLISION.into());
     }
+    if crate::eternal::core_folders::is_onedrive(target) { return Err(COPY_ERROR); } // Core 3.3.0: never write to OneDrive
     let length = source.metadata().map_err(|_| READ_ERROR)?.len();
     if length == 0 || length > limit {
         return Err(NOT_THIS_EMULATOR);
@@ -2037,6 +2038,7 @@ pub(crate) fn store_firmware_config(
     if original == Some(next) {
         return Ok(false);
     }
+    if crate::eternal::core_folders::is_onedrive(target) { return Err(error); } // Core 3.3.0: never write to OneDrive
     if original.is_some() {
         let mut name = target.file_name().ok_or(error)?.to_os_string();
         name.push(".aster-original");
@@ -2063,6 +2065,7 @@ pub(crate) fn write_emulator_config(
     error: &'static str,
 ) -> Result<bool, &'static str> {
     if original == Some(next) { return Ok(false); }
+    if crate::eternal::core_folders::is_onedrive(target) { return Err(error); } // Core 3.3.0: never write to OneDrive
     let parent = target.parent().ok_or(error)?;
     let id = COPY_ID.fetch_add(1, Ordering::Relaxed);
     let temp = parent.join(format!(".aster-firmware-{}-{id}.tmp", std::process::id()));

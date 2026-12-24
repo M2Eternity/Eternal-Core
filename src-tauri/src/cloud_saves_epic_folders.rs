@@ -101,6 +101,8 @@ pub(super) fn relative(raw: &str) -> Option<PathBuf> {
 pub(super) fn safe_target(path: &Path) -> io::Result<()> {
     let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "invalid cloud save path");
     if !path.is_absolute() { return Err(invalid()); }
+    // Core 3.3.0: a save folder that OneDrive holds is never written (this check comes before every cloud save write).
+    if crate::eternal::core_folders::is_onedrive(path) { return Err(invalid()); }
     let mut at = PathBuf::new();
     let mut parts = path.components().peekable();
     while let Some(part) = parts.next() {
