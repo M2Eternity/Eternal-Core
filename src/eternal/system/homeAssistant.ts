@@ -66,8 +66,17 @@ async function publish(entity: Entity, state: string, attributes: Sent["attribut
   }
 }
 
+/** Core 3.2.0: Core's own events (a game or a film starting or ending), for whatever follows them in Core too (the lights,
+ *  lights/lights.ts). Called before Home Assistant is told; a listener never stops the event. */
+const coreEventListeners = new Set<(kind: string, data: Record<string, string>) => void>();
+export function onCoreEvent(listener: (kind: string, data: Record<string, string>) => void): () => void {
+  coreEventListeners.add(listener);
+  return () => { coreEventListeners.delete(listener); };
+}
+
 async function fire(kind: string, data: Record<string, string> = {}) {
   if (!haConfigured()) return;
+  for (const listener of coreEventListeners) { try { listener(kind, data); } catch (error) { console.warn("[core] core event listener", error); } }
   await core("ha_fire", { address: eternalSettings().haUrl, kind, data }).catch(quiet("ha", "Home Assistant didn't get Core's event"));
 }
 

@@ -48,7 +48,7 @@ pub struct Test { pub ms: u64, pub name: Option<String>, pub version: Option<Str
 pub struct Command { pub action: String, pub game: Option<String> }
 
 /// The address as the player typed it: http or https, no sign-in in it, nothing after the host and port.
-fn base(address: &str) -> Result<reqwest::Url, String> {
+pub(crate) fn base(address: &str) -> Result<reqwest::Url, String> {
     let text = address.trim();
     let text = if text.contains("://") { text.to_owned() } else { format!("http://{text}") };
     let mut url = reqwest::Url::parse(&text).map_err(|_| "That address doesn't look right".to_owned())?;
@@ -61,14 +61,14 @@ fn base(address: &str) -> Result<reqwest::Url, String> {
     Ok(url)
 }
 
-fn token() -> Result<String, String> { super::vault::get(TOKEN).ok_or_else(|| "Add your access token first".to_owned()) }
+pub(crate) fn token() -> Result<String, String> { super::vault::get(TOKEN).ok_or_else(|| "Add your access token first".to_owned()) }
 
-fn client() -> reqwest::Client {
+pub(crate) fn client() -> reqwest::Client {
     reqwest::Client::builder().timeout(std::time::Duration::from_secs(8)).connect_timeout(std::time::Duration::from_secs(5))
         .user_agent("Core (Home Assistant bridge)").build().unwrap_or_default()
 }
 
-fn refused(status: reqwest::StatusCode) -> String {
+pub(crate) fn refused(status: reqwest::StatusCode) -> String {
     match status.as_u16() {
         401 | 403 => "Home Assistant didn't accept the token".into(),
         404 => "That isn't Home Assistant's address".into(),

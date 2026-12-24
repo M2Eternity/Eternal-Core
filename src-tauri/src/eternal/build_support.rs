@@ -113,6 +113,7 @@ tauri_build::try_build(
                 "ps4_setup", "ps4_modules", "romm_collections",
                 "saves_history", "saves_go_back", "saves_overview", "handhelds_list",
                 "romm_pair_start", "romm_pair_poll", "romm_pair_cancel",
+                "ha_lights_read", "ha_lights_start", "ha_lights_end", "ha_lights_following",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

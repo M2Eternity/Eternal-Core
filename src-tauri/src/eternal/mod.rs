@@ -154,6 +154,7 @@ pub mod ps2_card; // Core 3.1.0 (item 18): PCSX2's folder memory card, copied fr
 pub mod picture; // Core 3.1.0: emulation items 7, 19, 21 (pictures for the TV, run-ahead, black frames)
 pub mod ps4; // Core 3.1.0: PS4 through shadPS4 ("Add PS4 to 3.1.0")
 pub mod guitar; // Core 3.1.0: his CRKD Gibson guitar (Guitar Hero II in PCSX2, what Windows calls it, dial on 9)
+pub mod home_lights; // Core 3.2.0 (board M32Lights): lights that follow the game; lights and scenes only
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1292,7 +1293,8 @@ pub fn init() -> TauriPlugin<Wry> {
             guitar::guitar_state,
             ps4::ps4_setup, ps4::ps4_modules, romm_collections,
             saves::saves_history, saves::saves_go_back, saves::saves_overview, saves::handhelds::handhelds_list,
-            romm_pair::romm_pair_start, romm_pair::romm_pair_poll, romm_pair::romm_pair_cancel])
+            romm_pair::romm_pair_start, romm_pair::romm_pair_poll, romm_pair::romm_pair_cancel,
+            home_lights::ha_lights_read, home_lights::ha_lights_start, home_lights::ha_lights_end, home_lights::ha_lights_following])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

@@ -250,6 +250,13 @@ export interface EternalSettings {
   /** Core 3.1.0 (M31Guitar): his guitar's whammy and tilt, for Guitar Hero II only (`gh2`) or every guitar game (`all`), and
    *  which of the two the page edits (`scope`). Read by Rust (eternal/guitar.rs) when Guitar Hero II starts. */
   guitar?: import("./control/guitar/guitarModel").GuitarSettings;
+  /** Core 3.2.0 (board M32Lights): Settings › Home Assistant › Lights that follow the game. A scene (or lights at one level) for
+   *  games and one for films, only after sunset unless `afterSunset` is off, the room back as it was at the end, one line on
+   *  the TV, and a game's own scene from its Options (game id → choice; null: no change for that game). lights/lightsRules.ts. */
+  homeLights?: import("./lights/lightsRules").LightsSettings;
+  /** Core 3.2.0 (board M32Jarvis): Jarvis's Today cards he answered "Not this one" to (keys from jarvis/todayRules.ts), so he
+   *  never brings them up again. Newest last, at most 300. */
+  jarvisNotThis?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -374,6 +381,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   saveSync: false,
   picture: {},
   guitar: {},
+  homeLights: {},
+  jarvisNotThis: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {
