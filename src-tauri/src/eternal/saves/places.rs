@@ -34,6 +34,7 @@ pub fn kind(preset: &str) -> Result<Kind, &'static str> {
         "dolphin" => Ok(Kind::Dolphin),
         "pcsx2" => Err("PS2 saves live on a memory card several games share; they don't sync yet"),
         "ppsspp" | "eden" | "azahar" | "rpcs3" | "cemu" | "vita3k" | "xenia" => Err("this emulator keeps each save as a folder; those don't sync yet"),
+        "xbased" => Err("the original Xbox keeps its saves in one hard disk folder; it doesn't sync yet"), // Core 3.3.0
         "xemu" => Err("the original Xbox keeps every save inside one hard disk image; it doesn't sync"),
         "flycast" | "mednafen" | "mame" => Err("this emulator keeps saves several games share; they don't sync yet"),
         _ => Err("Core doesn't know where this emulator keeps saves yet"),

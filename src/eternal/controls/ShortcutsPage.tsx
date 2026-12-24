@@ -8,7 +8,7 @@
 //   Games   Home + right stick for emulators, Home + left stick for PC games (fixed; boards ScStick and ScLeft).
 //   Check   Press any shortcut and see who heard it (ScInGame): Core once, or Steam too while its switch is on. Steam's and
 //           Game Bar's own Home buttons, which Core keeps off, and the clash check (map.ts shortcutClashes).
-// The house (Home + D-pad) waits for his lights and mouse mode (Home + R3) for Aster 1.1: neither shows yet.
+// Mouse mode (Home + R3, 3.3.0) is a fixed row beside the volume. The house (Home + D-pad) waits for his lights: not shown yet.
 import { AnimatePresence } from "motion/react";
 import { useEffect, useState } from "react";
 import { ActionConfirmation } from "../../components/ActionConfirmation";
@@ -107,6 +107,7 @@ export function ShortcutsPage({ onClose }: { onClose: () => void }) {
         gesture: combo.endsWith("@hold") ? "hold" : combo.endsWith("@confirm") ? "confirm" : undefined }),
     })),
     { id: "fixed:volume", leading: <Keys buttons={["Home", "L2", "R2"]} />, label: t("Quieter or louder"), detail: t("Hold to keep going · Everywhere"), readOnly: true },
+    { id: "fixed:mouse", leading: <Keys buttons={["Home", "R3"]} />, label: t("Mouse mode"), detail: t("The controller is a mouse, Y the keyboard · Over games and programs"), readOnly: true },
     { id: "fixed:jarvis", sectionTitle: t("Jarvis"), leading: <Keys buttons={["Select"]} held />, label: t("Talk to Jarvis"),
       detail: t("Hold it while you speak · Everywhere. A tap on Core's screens opens his page."), readOnly: true },
     ...HOME_PRESSES.map((press, n): PanelRow => ({ id: `fixed:home:${n}`, sectionTitle: n === 0 ? t("Home on its own") : undefined,

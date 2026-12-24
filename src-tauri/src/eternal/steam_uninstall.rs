@@ -5,7 +5,8 @@
 //! hold to confirm, in the page's own sheet), then Steam removes the game in the background through the same Remote
 //! Downloads route Core uses to cancel a download (UninstallClientApp, steam_remote.rs). No Steam window comes up, which
 //! keeps his silent-Steam rule. Only when Steam refuses that route does Core fall back to Steam's own dialog, and then it
-//! follows the dialog like a store's window (framed, the pad as mouse and keyboard; launcher::follow_client_window).
+//! follows the dialog like a store's window (framed, the pad as mouse and keyboard; launcher::follow_client_window). Core
+//! 3.3.0: that fallback is Aster 1.2's removal (uninstall.rs `steam`), which asks Steam's page first.
 //!
 //! Nothing says "uninstalled" until Steam's install record (appmanifest_<id>.acf) is gone. Every step is logged as
 //! `[core:uninstall]`.
@@ -77,12 +78,16 @@ pub fn start(app: &AppHandle, game: &Game) -> Result<(), String> {
             Err(why) => {
                 crate::log::info(&format!("[core:uninstall] {}: the background route didn't work ({why}); Steam's own dialog instead, followed for the controller", game.id));
                 say(&app, &game.id, Step::SteamDialog);
+                // Core 3.3.0: Aster 1.2's own removal (uninstall.rs), which follows Steam to the end and says "game-uninstalled".
+                #[cfg(windows)]
                 let fallback = tauri::async_runtime::spawn_blocking({
                     let (app, game) = (app.clone(), game.clone());
-                    move || crate::uninstall::steam_dialog(&app, &game)
+                    move || crate::uninstall::steam_fallback(&app, &game)
                 }).await.map_err(|error| error.to_string()).and_then(|result| result);
+                #[cfg(not(windows))]
+                let fallback: Result<(), String> = Err("only on Windows".into());
                 if let Err(error) = fallback {
-                    crate::log::warn(&format!("[core:uninstall] {}: Steam's dialog didn't open either ({error})", game.id));
+                    crate::log::warn(&format!("[core:uninstall] {}: that didn't remove it either ({error})", game.id));
                     say(&app, &game.id, Step::Failed);
                 }
             }

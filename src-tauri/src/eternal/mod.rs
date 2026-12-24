@@ -7,6 +7,7 @@
 
 use tauri::{plugin::TauriPlugin, AppHandle, Wry};
 
+pub mod aster_guards; // Core 3.3.0: Aster features kept in the tree but switched off
 pub mod hltb;
 pub mod hltb_page;
 pub(crate) mod store;
@@ -160,6 +161,7 @@ pub mod phone_send; // Core 3.2.0 (M32Phone): a clip or screenshot to his phone 
 pub mod core_folders; // Core 3.2.0, his rule: "Nothing should ever be saved to OneDrive" (Core's own files in %LOCALAPPDATA%\Core)
 pub mod steam_quiet; // Core 3.2.0 (P3, P4): Steam's overlay off, and the quiet moment for every change to Steam's files
 pub mod shop_check; // Core 3.2.0 (T1): each shop's search address checked once per build; its home page where search is refused
+pub mod direct_downloads; // Core 3.3.0: his switch per store for Aster's direct downloads (Steam, Ubisoft), both off at first
 pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up every emulator itself, EmuDeck's saves copied first
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
@@ -596,6 +598,13 @@ async fn steam_install_background(app: AppHandle, id: String, name: String) -> s
 /// Core 2.2.0: A on "Steam needs you": Steam comes forward for this press only ("shown", "opened", "failed").
 #[tauri::command]
 fn steam_install_open(id: String) -> &'static str { steam_install::open_for_player(&id) }
+
+/// Core 3.3.0: Steam's Downloads page (Manage in Steam, and the hand-off when Steam can't be driven). Aster 1.1 dropped its
+/// own `open_steam_downloads`.
+#[tauri::command]
+async fn steam_downloads_open(app: AppHandle) -> Result<(), String> {
+    crate::launcher::open_external_window(app, "steam://open/downloads".into()).await
+}
 
 /// Core 2.0.0: a Steam download started in its own task; answers at once (accepted, off or failed) and reports each
 /// step as `core-steam-install` (eternal/steam_install.rs).
@@ -1257,6 +1266,7 @@ pub fn init() -> TauriPlugin<Wry> {
             resume::resume_state, resume::resume_check, resume::resume_suspend, resume::resume_resume, resume::resume_release, resume::resume_force_close,
             pip_dock, pip_big,
             steam_install_open,
+            steam_downloads_open,
             bluetooth::bluetooth_state, bluetooth::bluetooth_set,
             ha_ask, ha_assistants, power_guard_allow,
             shortcuts_in_games, shortcut_mute,
@@ -1306,7 +1316,7 @@ pub fn init() -> TauriPlugin<Wry> {
             home_lights::ha_lights_read, home_lights::ha_lights_start, home_lights::ha_lights_end, home_lights::ha_lights_following,
             phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop,
             steam_quiet::steam_quiet_status, steam_quiet::steam_quiet_restart,
-            emu_move::emu_core_copies, emu_move::emu_move_copy])
+            emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing

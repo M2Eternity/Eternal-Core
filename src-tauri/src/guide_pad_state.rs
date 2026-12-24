@@ -59,6 +59,10 @@ impl PadState {
 }
 
 impl PadIdentity {
+    pub(super) fn touchpad_view(&self) -> bool {
+        matches!(self.model, Some("dualshock4" | "dualsense"))
+    }
+
     pub(super) fn is_virtual(&self) -> bool { self.r#virtual }
     /// Core 1.4.0: the capture button differs by family (eternal/capture.rs).
     pub(crate) fn playstation(&self) -> bool { self.family == "playstation" }
@@ -68,6 +72,14 @@ impl PadIdentity {
     /// Core 3.0.0: a guitar; its whammy and tilt never move Core's menus or count as holding the pad.
     pub(crate) fn guitar(&self) -> bool {
         crate::eternal::pads::is_guitar(self.vendor_id.unwrap_or(0), self.product_id.unwrap_or(0), self.name.as_deref().unwrap_or_default())
+    }
+
+    /// Andrea, 22 Dec: «Use Controller as Xbox One Controller… non soltanto al DualSense, ma a tutti i
+    /// controller». Every real pad a game may not understand; one Windows already shows as an Xbox pad
+    /// would only be doubled. The Steam Controller counts: outside Steam nothing speaks for it. (Core: its own model name.)
+    #[cfg(windows)]
+    pub(super) fn becomes_xbox(&self) -> bool {
+        !self.r#virtual && (self.family != "xbox" || self.steam_controller())
     }
 
     #[cfg(windows)]
@@ -322,6 +334,8 @@ mod tests {
         );
         let triton = PadIdentity::new(8, Some("Steam Controller".into()), 0x28de, 0x1304, 1, 1, false);
         assert!(triton.steam_controller() && !triton.xbox() && !triton.is_virtual());
+        let unknown = PadIdentity::new(8, None, 0, 0, 1, 1, false);
+        assert_eq!((unknown.family, unknown.model, unknown.r#virtual), ("generic", None, false));
     }
 
     #[test]

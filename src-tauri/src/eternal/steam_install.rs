@@ -593,7 +593,7 @@ async fn install_with(app: &tauri::AppHandle, id: &str, name: &str, steps: bool)
     if remote::record_of(record(appid)) == remote::Record::Installed {
         // Core 2.5.0: also how a row left over from a finished download clears at Core's start (followInstalls).
         crate::log::info(&format!("{LOG} {id}: Steam says it's installed (from its files); nothing to download"));
-        let _ = crate::steam_install::start(app, id, false);
+        let _ = crate::steam_install::start(app, id, false, None, None);
         return Outcome::of("started");
     }
 
@@ -767,7 +767,14 @@ pub(super) async fn last_resort(app: &tauri::AppHandle, id: &str, appid: u32, na
     if crate::library::steam::steam_client().is_none() { return Outcome::stopped("no_steam", None); }
     let start = Instant::now();
     let mut said: Option<String> = None;
-    while let Some((game_id, game)) = remote::game_blocking_restart(app) {
+    loop {
+        let Some((game_id, game)) = remote::game_blocking_restart(app) else {
+            // Core 3.3.0: also not for two minutes after a game closed (aster_guards.rs `steam_must_stay`).
+            if super::aster_guards::steam_must_stay().is_none() || start.elapsed() > Duration::from_secs(60 * 60) { break; }
+            if remote::cancelled(appid) { return cancelled_here(id); }
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            continue;
+        };
         if remote::cancelled(appid) { return cancelled_here(id); }
         if said.as_deref() != Some(game.as_str()) || poked(appid) {
             crate::log::info(&format!("{LOG} {id}: quiet restart waits: {game} is running or suspended; Steam restarts only with nothing in the way"));
@@ -923,7 +930,7 @@ pub(super) async fn hand_over(app: &tauri::AppHandle, id: &str, appid: u32, step
         follow_when_listed(app.clone(), id.to_owned(), appid, std::time::Duration::from_secs(30 * 60), steps);
         return Outcome::of("started");
     }
-    match crate::steam_install::start(app, id, false) {
+    match crate::steam_install::start(app, id, false, None, None) {
         Ok(()) => {
             if steps { say(app, id, "started", None, None); }
             watch_queue(app.clone(), id.to_owned(), appid, steps);
@@ -955,7 +962,7 @@ fn follow_when_listed(app: tauri::AppHandle, id: String, appid: u32, limit: std:
             if manifest_started(appid) {
                 super::steam_silent::release(appid);
                 set_needs(appid, None);
-                match crate::steam_install::start(&app, &id, false) {
+                match crate::steam_install::start(&app, &id, false, None, None) {
                     Ok(()) => {
                         if steps { say(&app, &id, "started", None, None); }
                         watch_queue(app.clone(), id.clone(), appid, steps);

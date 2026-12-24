@@ -73,6 +73,8 @@ pub fn restart(while_closed: impl FnOnce()) -> Result<(), String> {
 pub fn close() -> Result<PathBuf, String> {
     let client = crate::library::steam::steam_client().ok_or("Steam isn't installed")?;
     if steam_running() {
+        // Core 3.3.0: never with a game running or suspended, nor for two minutes after one closed, whoever asks.
+        if let Some(why) = super::aster_guards::steam_must_stay() { return Err(why.into()); }
         std::process::Command::new(&client).arg("-shutdown").spawn().map_err(|error| format!("Couldn't close Steam: {error}"))?;
         let deadline = Instant::now() + Duration::from_secs(45);
         while steam_running() {

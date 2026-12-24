@@ -1,3 +1,4 @@
+import { runtimeSeconds } from "../cinemaDuration";
 import { AsterLoader } from "../components/AsterLoader";
 import { directLink } from "../eternal/directDownload";
 import { QUALITY_FILTERS, subtitleNames } from "../eternal/streams/streamInfo";
@@ -1118,6 +1119,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     const external = safeMediaUrl(stream.externalUrl);
     if (url || (stream.ytId && /^[\w-]{11}$/.test(stream.ytId))) {
       startPlayer({ id, name: title, url: url ?? "", at: resumeAt(id), artwork: current.meta, source: "direct",
+        durationHint: runtimeSeconds(current.meta.type === "series" ? shown?.runtime : current.meta.runtime), // Core: the next episode's own length
         subtitles: [...(Array.isArray(stream.subtitles) ? stream.subtitles : []), ...(next?.subtitles ?? subtitles)], youtube: url ? undefined : stream.ytId },
         next?.back ?? (route === "sources" ? "sources" : "detail"));
     } else if (external && !next) void api.openUrl(external);
@@ -1217,7 +1219,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     transient.current = task;
     const pending = { title: data.title, artwork: item.meta, source: stream };
     const preferConversion = /\b(?:[hx][ .-]?265|hevc)\b/i.test([stream.name, stream.title, stream.description].join(" "));
-    const runtime = item.meta.type === "movie" ? Number(item.meta.runtime?.match(/^\s*(\d+)\s*min\b/i)?.[1]) : NaN;
+    const durationHint = runtimeSeconds(item.meta.type === "series" ? (next?.video ?? episode)?.runtime : item.meta.runtime);
     setTorrentLoading(pending);
     const fail = (reason: "timeout" | "transfer" | "unavailable") => {
       if (task.cancelled) return;
@@ -1237,7 +1239,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         const at = viewing.find((entry) => cinemaId(entry) === cinemaId(item) && entry.videoId === data.videoId)?.position ?? resumeTime(data.videoId);
         setTorrentLoading(null);
         startPlayer({ id: data.videoId, name: data.title, url, at, artwork: item.meta, source: "torrent", torrentJobId: job.id, openingSample: job,
-          preferConversion, durationHint: runtime > 0 ? runtime * 60 : undefined,
+          preferConversion, durationHint,
           subtitles: [...(Array.isArray(stream.subtitles) ? stream.subtitles : []), ...(next?.subtitles ?? subtitles)] }, back, stream);
         return;
       }

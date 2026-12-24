@@ -153,6 +153,12 @@ fn now_ms() -> i64 {
 /// Whether a game is suspended.
 pub fn parked(id: &str) -> bool { state().games.iter().any(|game| game.id == id) }
 
+/// Core 3.3.0: whether any game is suspended (Steam then never restarts, aurelia_library.rs `note_games`).
+pub fn any_parked() -> bool { !state().games.is_empty() }
+
+/// Core 3.3.0: Core's app, once this module started (never in Setup's uninstall run).
+pub fn app() -> Option<&'static AppHandle> { APP.get() }
+
 /// The suspended games' names, newest first (power_guard.rs, for Windows' shutdown screen).
 pub fn suspended_titles() -> Vec<String> { shown(&state()).into_iter().map(|game| game.title).collect() }
 
@@ -350,6 +356,8 @@ fn watch(app: AppHandle) {
         std::thread::sleep(WATCH);
         tick = tick.wrapping_add(1);
         if app.try_state::<crate::store::AppState>().is_none() { continue; }
+        #[cfg(windows)]
+        crate::aurelia_library::note_games(&app); // Core 3.3.0: when a game was last there, for Steam's two quiet minutes
         // Never alongside a suspend, resume or close in progress: those keep the list themselves.
         let ended = match OPS.try_lock() { Ok(_guard) => prune_ended(&app), Err(_) => false };
         let verdicts = refresh_verdicts(&app);

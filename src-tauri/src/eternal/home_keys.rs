@@ -520,6 +520,14 @@ impl HomeReader {
         match self.press.as_mut() { Some(press) if !press.consumed => { press.consumed = true; true } _ => false }
     }
 
+    /// Core 3.3.0 (Aster 1.2's fix): the pad whose Home was down went away (unplugged, off). The press ends as nothing: no tap,
+    /// no open windows.
+    pub fn abandon(&mut self) -> Vec<HomeEvent> {
+        let strip = self.press.take().is_some_and(|press| press.strip);
+        (self.short, self.tail) = (None, None);
+        if strip { vec![HomeEvent::StripHide] } else { Vec::new() }
+    }
+
     pub fn step(&mut self, now: Instant, frame: Frame) -> Vec<HomeEvent> {
         let mut out = Vec::new();
         self.kept &= frame.buttons;
@@ -817,6 +825,18 @@ mod tests {
     fn actions(events: &[HomeEvent]) -> Vec<&'static str> {
         events.iter().filter_map(|event| match event { HomeEvent::Tap { .. } => Some("tap"), HomeEvent::Windows { .. } => Some("windows"),
             HomeEvent::Chord => Some("chord"), _ => None }).collect()
+    }
+
+    #[test]
+    fn a_pad_that_goes_away_with_home_down_opens_nothing() {
+        let mut reader = HomeReader::default();
+        run(&mut reader, &[(0, true, 0), (100, true, 0)]);
+        assert!(reader.abandon().is_empty());
+        assert!(!reader.held());
+        assert_eq!(actions(&run(&mut reader, &[(120, false, 0), (200, false, 0)])), Vec::<&str>::new());
+        run(&mut reader, &[(300, true, 0), (1000, true, 0)]);
+        assert_eq!(reader.abandon(), vec![HomeEvent::StripHide]);
+        assert_eq!(actions(&run(&mut reader, &[(1100, true, 0), (1200, false, 0)])), vec!["tap"], "the next press is an ordinary one");
     }
 
     #[test]

@@ -1,7 +1,7 @@
 // Core 3.2.0 (V1, V2): what a way to watch is. Run with: node --test src/eternal/streams/wayRules.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clockHasRun, groupOf, identityOf, pickWords, releaseGroupOf, serviceOf, uniqueWays, wayFacts } from "./wayRules.ts";
+import { groupOf, identityOf, pickWords, releaseGroupOf, serviceOf, uniqueWays, wayFacts } from "./wayRules.ts";
 
 test("V2: a debrid link it still has to fetch is never ready; a cached one is, for any service", () => {
   const https = { direct: true, torrent: false };
@@ -31,13 +31,10 @@ test("V1: groups, release groups and identical files", () => {
   assert.deepEqual(uniqueWays(ids), [0, 2, 3, 5]);
 });
 
-test("V2: each pick is named in the log; a clock that has run 1.5 s counts as started", () => {
+test("V2: each pick is named in the log", () => {
   assert.equal(pickWords({ quality: "1080p", provider: "AIOStreams", service: "Real-Debrid", readiness: "download", uncachedMarked: true }),
     "1080p · AIOStreams · Real-Debrid · uncached");
   assert.equal(pickWords({ quality: "4K", readiness: "ready", uncachedMarked: false }), "4K · add-on · no debrid · cached");
-  assert.equal(clockHasRun(undefined, 9), false);
-  assert.equal(clockHasRun(3, 4.4), false);
-  assert.equal(clockHasRun(3, 4.5), true);
 });
 
 test("V3: the starting screen names the step it waits on", async () => {

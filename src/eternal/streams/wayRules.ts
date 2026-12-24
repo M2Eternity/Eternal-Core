@@ -90,13 +90,6 @@ export function pickWords(way: { quality: string; provider?: string; service?: s
   return [way.quality, way.provider || "add-on", way.service || "no debrid", state].join(" · ");
 }
 
-/** 3.2.0 (V2, Aster 1.2's idea): a stream counts as started once its clock has run 1.5 s, whether or not the player
- *  has said a picture is up yet (a dead link still fails). `first`: the clock when it first moved. */
-export const RUNNING_REVEAL_S = 1.5;
-export function clockHasRun(first: number | undefined, now: number): boolean {
-  return first !== undefined && Number.isFinite(now) && now - first >= RUNNING_REVEAL_S;
-}
-
 /** V2: a way picked by hand gets this long to show a first picture before the next way is tried. */
 export const HAND_GRACE_MS = 20_000;
 

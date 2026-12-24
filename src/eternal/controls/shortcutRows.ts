@@ -68,7 +68,7 @@ export function shortcutList(kind: string | null | undefined, table: ListTable):
   if (!!quieter === !!louder) core.push({ id: "core-volume", press: `${home} + ${partName(kind, "lt") ?? "L2"} / ${partName(kind, "rt") ?? "R2"}`, does: "Quieter or louder", dim: quieter });
   else core.push({ id: "core-quieter", press: pressWords(kind, ["lt"]), does: "Quieter", dim: quieter },
     { id: "core-louder", press: pressWords(kind, ["rt"]), does: "Louder", dim: louder });
-  core.push({ id: "core-mouse", press: pressWords(kind, ["r3"]), does: "Mouse mode", dim: partProblem(kind, "r3") ?? "Comes with Aster 1.1" });
+  core.push({ id: "core-mouse", press: pressWords(kind, ["r3"]), does: "Mouse mode", detail: "Y: the keyboard", dim: whyNot(kind, ["r3"]) });
   const list = listPress(kind);
   core.push({ id: "core-list", press: hasStickClick(kind) ? pressWords(kind, ["l3"]) : pressWords(kind, ["menu"], true), does: "This list",
     detail: list.combo === "home+menu@hold" ? "no stick to click" : undefined });

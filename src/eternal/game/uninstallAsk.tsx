@@ -33,13 +33,15 @@ function close(why: string) {
   if (game) api.log("info", `[core:uninstall] ${game.id}: ${why}`);
 }
 
+const ended = (id: string) => useStore.setState((s) => ({ uninstalling: s.uninstalling.filter((entry) => entry !== id) }));
+
 async function go(game: Game) {
   useAsk.setState({ game: null });
   api.log("info", `[core:uninstall] ${game.id}: held A for 1 s; uninstalling`);
-  useStore.setState({ uninstalling: game.id });
+  useStore.setState((s) => ({ uninstalling: [...s.uninstalling.filter((id) => id !== game.id), game.id] })); // Aster 1.2: a list
   try { await api.uninstallGame(game.id); }
   catch (error) {
-    useStore.setState({ uninstalling: null });
+    ended(game.id);
     toast(t("Couldn't uninstall {name}: {error}", { name: game.name, error: errorText(error) }), "warn", "installs", game.id);
   }
 }
@@ -85,7 +87,7 @@ export function UninstallAsk() {
       if (!payload?.id || !payload.step) return;
       const name = useStore.getState().games.find((entry) => entry.id === payload.id)?.name ?? t("the game");
       const line = uninstallStepLine(payload.step, name);
-      if (payload.step === "failed") useStore.setState({ uninstalling: null });
+      if (payload.step === "failed") ended(payload.id);
       if (line) toast(t(line.text, { name }), line.tone, "installs", payload.id);
     })).then((unlisten) => { if (live) stop = unlisten; else unlisten(); });
     return () => { live = false; stop?.(); };

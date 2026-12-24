@@ -74,6 +74,7 @@ tauri_build::try_build(
                 "resume_state", "resume_check", "resume_suspend", "resume_resume", "resume_release", "resume_force_close",
                 "pip_dock", "pip_big",
                 "steam_install_open",
+                "steam_downloads_open",
                 "bluetooth_state", "bluetooth_set",
                 "ha_ask", "ha_assistants", "power_guard_allow",
                 "app_force_close",
@@ -117,7 +118,7 @@ tauri_build::try_build(
                 "ha_lights_read", "ha_lights_start", "ha_lights_end", "ha_lights_following",
                 "phone_send_start", "phone_send_status", "phone_send_stop",
                 "steam_quiet_status", "steam_quiet_restart",
-                "emu_core_copies", "emu_move_copy",
+                "emu_core_copies", "emu_move_copy", "emu_xbox_to_xbased",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

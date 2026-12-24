@@ -20,9 +20,9 @@ test("the list has his five kinds and Home, and names the DualSense's own button
   assert.equal(row("dualsense", "core-list").dim, undefined);
   assert.equal(listContext("dualsense"), "DualSense, the one in your hand");
   assert.equal(listContext(null), "Your controller");
-  // Nothing the DualSense has is dimmed, apart from what waits for later (mouse mode, the house).
+  // Nothing the DualSense has is dimmed, apart from what waits for later (the house).
   const dimmed = rows("dualsense").filter((entry) => entry.dim).map((entry) => entry.id).sort();
-  assert.deepEqual(dimmed, ["core-mouse", "house-dim", "house-scene"]);
+  assert.deepEqual(dimmed, ["house-dim", "house-scene"]);
 });
 
 test("pads with fewer buttons dim what they can't do, with why", () => {
@@ -42,7 +42,7 @@ test("pads with fewer buttons dim what they can't do, with why", () => {
   assert.ok(padNote("arcade").includes("lock switch"));
   // An Xbox pad misses nothing but what waits.
   assert.equal(row("xbox", "core-home+menu").press, "Xbox + Menu");
-  assert.equal(rows("xbox").filter((entry) => entry.dim).length, 3);
+  assert.equal(rows("xbox").filter((entry) => entry.dim).length, 2);
 });
 
 test("the list's press: L3, or Start held on pads with no stick to click; one list of those pads", () => {

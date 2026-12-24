@@ -126,7 +126,8 @@ export function NoticeDrop() {
   const pageOpen = useActivitiesPage((state) => state.open);
   const reduced = useReducedMotion();
   const [showing, setShowing] = useState<Banner | null>(null);
-  const seen = useRef(new Set<string>());
+  // 3.3.0: the notice itself, not its id: the mouse and keyboard notice comes back under one id ("pad-control").
+  const seen = useRef(new WeakSet<Notice>());
   const card = useRef<HTMLDivElement>(null);
   const suppressed = !marks || activitiesOpen || pageOpen;
 
@@ -134,8 +135,8 @@ export function NoticeDrop() {
 
   // The newest banner Core takes; while Activities or its page is open it is in their list instead.
   useEffect(() => {
-    const fresh = banners.filter((banner) => !isVolume(banner) && !seen.current.has(banner.id) && coreTakesBanner(banner));
-    fresh.forEach((banner) => seen.current.add(banner.id));
+    const fresh = banners.filter((banner) => !isVolume(banner) && !seen.current.has(banner) && coreTakesBanner(banner));
+    fresh.forEach((banner) => seen.current.add(banner));
     const latest = fresh.at(-1);
     if (latest && !suppressed) setShowing(latest);
     // Aster takes the banner away when its time is up: the card folds back up with it.

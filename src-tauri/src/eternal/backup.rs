@@ -424,6 +424,8 @@ pub(crate) fn emulator_folders(preset: &str) -> (&'static [&'static str], &'stat
         "eden" => (&[r"user\nand\user\save"], &[]),
         "azahar" => (&[r"user\sdmc\Nintendo 3DS", r"user\states"], &[]),
         "xenia" => (&["content"], &[r"Xenia\content"]),
+        // Core 3.3.0: xbased's hard disk is a folder beside the program (its saves and the console's own settings).
+        "xbased" => (&["hdd"], &[]),
         _ => (&[], &[]),
     }
 }

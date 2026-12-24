@@ -77,7 +77,7 @@ export async function music(query: string): Promise<Found[]> {
   const folders = musicFolders(useStore.getState().settings?.aster).map((folder) => folder.path);
   if (!folders.length) return [];
   const key = JSON.stringify(folders);
-  if (tracks?.key !== key) tracks = { key, list: loadMusicFolders(folders).then((items) => items.flatMap((item) => item.local ? [item.local] : [])).catch(() => []) };
+  if (tracks?.key !== key) tracks = { key, list: loadMusicFolders(folders).then(({ items }) => items.flatMap((item) => item.local ? [item.local] : [])).catch(() => []) };
   const list = await tracks.list;
   return list.filter((track) => hasWords([track.title, track.artist, track.album].filter(Boolean).join(" "), query)).slice(0, 30)
     .map((track): Found => ({ group: "music", key: track.path, track, title: track.title || track.path.split(/[\\/]/).pop() || track.path,

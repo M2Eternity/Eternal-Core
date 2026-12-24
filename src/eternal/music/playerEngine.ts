@@ -128,9 +128,9 @@ export function usePlayerState(active = true): PlayerView {
   useTicking(active && playing && source === "youtubeMusic");
   const queue = useMemo(() => {
     if (source === "youtubeMusic") return (ytm.queue?.next ?? []).map(entryItem);
-    if (source === "local") return upcomingTrackIndices(music.queue.length, music.index, music.shuffle).map((index) => trackItem(music.queue[index]));
+    if (source === "local") return upcomingTrackIndices(music.queue.length, music.index, music.shuffle, music.repeat).map((index) => trackItem(music.queue[index]));
     return [];
-  }, [source, ytm.queue, music.queue, music.index, music.shuffle]);
+  }, [source, ytm.queue, music.queue, music.index, music.shuffle, music.repeat]);
 
   let current: NowItem | null = null;
   if (source === "youtubeMusic" && ytm.now) {
@@ -290,7 +290,7 @@ export const playerActions: PlayerActions = {
     const source = activeSource();
     if (source === "local") {
       const music = useMusic.getState();
-      const position = upcomingTrackIndices(music.queue.length, music.index, music.shuffle)[index];
+      const position = upcomingTrackIndices(music.queue.length, music.index, music.shuffle, music.repeat)[index];
       if (position !== undefined) selectQueuedTrack(position);
       return;
     }

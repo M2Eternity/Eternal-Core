@@ -1,8 +1,8 @@
 // Core's changes to Aster's Settings rows, applied in one place (views/Settings.tsx calls coreSettingsRows
-// on the rows of the open section). Adds OLED black, the starfield and Home info to Appearance and a YouTube Music sign-in to
-// Accounts, and hides Spotify everywhere (Vonn: YouTube Music is the music service).
-import { t } from "../i18n";
-import { useServiceLinks } from "../serviceLinks";
+// on the rows of the open section). Adds OLED black, the starfield and Home info to Appearance, and hides Spotify everywhere (Vonn: YouTube Music is the music service).
+import { errorText, t } from "../i18n";
+import { toast } from "../store";
+import { directRows } from "./devices/directStores"; // Core 3.3.0
 import { eternalSettings, setEternal, type EternalSettings } from "./settings";
 import { rommSignedIn, useCoreSecrets } from "./coreApi";
 import { downloadRommPlatform, useRomm } from "./romm";
@@ -157,13 +157,13 @@ function stremioNextRows(setFlow: (flow: string) => void): CoreRow[] {
  *  streaming/settingsRows.ts); Aster mode keeps Aster's list. */
 export function coreCategories<C extends readonly [string, ...unknown[]]>(categories: readonly C[], core: boolean): C[] {
   // 2.0.0 (the 1.4.0 tour): Artwork, Game themes and the launch screens are one category in Core, "Customization".
-  return categories.filter(([id]) => core ? id !== "gaming" && id !== "gameThemes" : id !== "streaming")
+  return categories.filter(([id]) => core ? id !== "gaming" && id !== "gameThemes" && id !== "devices" : id !== "streaming") // 3.3.0: Aster's Devices is Core's Controllers
     .map((entry) => core && entry[0] === "artwork" ? [entry[0], "Customization", ...entry.slice(2)] as unknown as C : entry);
 }
 
 /** 2.0.0: a route to a category Core folds into another (Game themes into Customization). */
 export function coreCategoryRoute<T extends string>(category: T): T {
-  return coreMarksOn() && category === "gameThemes" ? "artwork" as T : category;
+  return !coreMarksOn() ? category : category === "gameThemes" ? "artwork" as T : category === "devices" ? "controllers" as T : category; // 3.3.0: Devices is Controllers
 }
 
 /** 2.0.0: Customization, in Core: Aster's Artwork rows, then Game themes, then the launch (Warp, the launch sound's
@@ -232,7 +232,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   // Steam to Library, the streaming services to Streaming's own home.
   if (coreMarksOn() && all) {
     if (category === "system") out = [...movedGamingRows("system", all.gaming), ...out];
-    if (category === "controllers") out = [...out, ...movedGamingRows("controllers", all.gaming)];
+    if (category === "controllers") out = [...out, ...movedGamingRows("controllers", all.gaming, all.devices)];
     if (category === "library") out = [...out, ...(coreDeviceRows("gaming", setFlow) as unknown as R[])];
     if (category === "streaming") out = streamingRows(all.gaming, setFlow);
   }
@@ -256,6 +256,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     }
   }
   if (category === "library") out = [...out, ...(gameLibraryRows() as unknown as R[])]; // 1.4.0: skip launchers
+  if (category === "library") out = [...out, ...(directRows((error) => toast(errorText(error), "warn")) as unknown as R[])]; // 3.3.0: Aster's direct downloads, a switch per store
   if (category === "library") out = [...out, ...(forgeLegacyRows() as unknown as R[])]; // 3.0.0: Forge Legacy's mods again (forge/legacyImport.ts)
   if (category === "emulation") {
     // Core 1.4.0: every emulator found on this PC after the set-up ones, then the shortcuts, RomM and My sources.
@@ -294,9 +295,6 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     out = [...out, ...([{ kind: "group", label: t("Retro Games Club") }, { kind: "button", id: "core-club-name", label: t("Your club name"),
       detail: clubName ? undefined : t("As the club's leaderboard shows it, to mark your rank and crowns. No sign-in."),
       value: clubName || undefined, run: () => setFlow("core:club-name") }] satisfies CoreRow[] as unknown as R[])];
-    const linked = useServiceLinks.getState().youtubeMusic;
-    insert("acc-stremio", [{ kind: "button", id: "acc-youtubeMusic", icon: "youtubeMusic", label: "YouTube Music",
-      detail: linked ? undefined : t("Sign in with your account"), value: linked ? t("Connected") : undefined, run: () => setFlow("youtubeMusic") }], true);
   }
   return out;
 }

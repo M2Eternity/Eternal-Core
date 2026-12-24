@@ -47,7 +47,7 @@ pub(crate) fn bios_gaps(status: &Value) -> Vec<BiosGap> {
 fn emulator_label(preset: &str) -> &str {
     match preset {
         "retroarch" => "RetroArch", "melonds" => "melonDS", "duckstation" => "DuckStation", "pcsx2" => "PCSX2", "rpcs3" => "RPCS3",
-        "dolphin" => "Dolphin", "cemu" => "Cemu", "azahar" => "Azahar", "eden" => "Eden", "ppsspp" => "PPSSPP", "xemu" => "xemu",
+        "dolphin" => "Dolphin", "cemu" => "Cemu", "azahar" => "Azahar", "eden" => "Eden", "ppsspp" => "PPSSPP", "xemu" => "xemu", "xbased" => "xbased",
         "xenia" => "Xenia Canary", "flycast" => "Flycast", "vita3k" => "Vita3K", "mgba" => "mGBA", "mesen" => "Mesen", "mednafen" => "Mednafen",
         "mame" => "MAME", "snes9x" => "Snes9x", "mupen64plus" => "Mupen64Plus", "shadps4" => "shadPS4", _ => preset,
     }

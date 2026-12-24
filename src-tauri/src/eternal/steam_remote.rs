@@ -903,7 +903,13 @@ pub(crate) fn live(appid: u32) -> Option<crate::steam_update_client::LiveTransfe
     let live = LIVE.lock().ok()?;
     let (_, (at, phase, percent, downloaded, total)) = live.iter().find(|(id, _)| *id == appid)?;
     (at.elapsed() < std::time::Duration::from_secs(10))
-        .then(|| crate::steam_update_client::LiveTransfer { phase: *phase, percent: *percent, downloaded: *downloaded, total: *total })
+        // Core 3.3.0 (Aster 1.2's fields): Steam's own app isn't asked on this route, so it offers no control and no place in line.
+        .then(|| crate::steam_update_client::LiveTransfer {
+            step: match *phase { "paused" => "paused-item", "pending" => "queued", "installing" => "disk", _ => "active" },
+            counter: if *total > 0 { "overview" } else { "missing" }, phase: *phase, stopping: false, controllable: false,
+            partial_progress: false, paused_head: false, position: 0,
+            percent: *percent, downloaded: *downloaded, total: *total,
+        })
 }
 
 /// The remote watcher follows this game (the in-client queue watch stays out of its way).
@@ -1326,7 +1332,7 @@ mod real {
         if let Ok(mut list) = STARTED.lock() { list.retain(|(known, _)| *known != appid); }
         set_live(appid, None);
         if !crate::steam_install::following(appid) {
-            crate::install::publish(app, crate::install::Progress { id: id.to_owned(), state: "done".into(), percent: 100.0, downloaded: total, total, error: None });
+            crate::install::publish(app, crate::install::Progress { id: id.to_owned(), state: "done".into(), percent: 100.0, downloaded: total, total, error: None, error_code: None });
         }
     }
 
@@ -1505,7 +1511,7 @@ mod real {
                 let record_moving = crate::library::steam::manifest_path(appid).as_deref().and_then(crate::library::steam::read_manifest)
                     .is_some_and(|manifest| manifest.transfer_phase().is_some());
                 if let (Some((phase, percent, downloaded, total)), false) = (live, record_moving) {
-                    crate::install::publish(&app, crate::install::Progress { id: id.clone(), state: phase.into(), percent, downloaded, total, error: None });
+                    crate::install::publish(&app, crate::install::Progress { id: id.clone(), state: phase.into(), percent, downloaded, total, error: None, error_code: None });
                 }
                 let ahead = (hold.is_none() && !mine.moving() && mine.queue_position > 0).then_some(mine.queue_position as u32);
                 let idle = idle_downloaded(&mine, hold.is_some());

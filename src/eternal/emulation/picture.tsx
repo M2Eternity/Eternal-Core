@@ -63,7 +63,7 @@ const flip = (p: PictureSettings, key: PictureKey, scope: PictureScope) => saveP
 const switchView = (on: boolean) => <span aria-hidden="true" className={`switch${on ? " on" : ""}`}><span /></span>;
 
 /** Presets whose pictures Made for this TV scales, and those with a console look. */
-const TUNED_PRESETS = new Set(["retroarch", "duckstation", "pcsx2", "dolphin", "ppsspp", "xemu", "xenia", "azahar", "flycast"]);
+const TUNED_PRESETS = new Set(["retroarch", "duckstation", "pcsx2", "dolphin", "ppsspp", "xemu", "xbased", "xenia", "azahar", "flycast"]);
 const LOOK_PRESETS = new Set(["retroarch", "duckstation", "pcsx2"]);
 
 const TEXT = {

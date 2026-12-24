@@ -39,6 +39,11 @@ export function activitySheetRows(model: Model, selected: Entry | undefined, cle
     const row = selected.row;
     rows.push({ id: "check", label: t("Check why"), detail: row.title, run: () => coreSteamCheckWhy({ id: row.gameId!, name: row.title }) });
   }
+  // 3.3.0: Aster 1.2 can pause a Steam download from here (A on a paused one goes on with it).
+  if (selected?.kind === "activity" && selected.row.action?.kind === "pause") {
+    const row = selected.row;
+    rows.push({ id: "pause", label: t("Pause"), detail: row.title, run: () => { void row.action?.run(); } });
+  }
   if (selected && model.canCancel(selected)) {
     rows.push({ id: "cancel", label: t("Cancel"), detail: selected.kind === "activity" ? selected.row.title : undefined, danger: true, run: () => model.clearEntry(selected) });
   }

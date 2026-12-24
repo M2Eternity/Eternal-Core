@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use super::backup::{appdata_folders, emulator_folders, keeps, xemu_hdd, EmulatorPlace};
 
 /// The emulators Core installs from its own pinned packages (emulator_portable.rs `PORTABLE`).
-const PRESETS: &[&str] = &["flycast", "xemu", "ppsspp", "xenia", "pcsx2", "rpcs3", "retroarch", "dolphin", "cemu", "azahar", "eden",
+const PRESETS: &[&str] = &["flycast", "xbased", "xemu", "ppsspp", "xenia", "pcsx2", "rpcs3", "retroarch", "dolphin", "cemu", "azahar", "eden",
     "vita3k", "duckstation", "mednafen", "shadps4", "mame"];
 
 /// Core's own copy of one emulator.
@@ -372,6 +372,33 @@ pub async fn emu_move_copy(app: tauri::AppHandle, preset: String, from: String, 
     let folder = backup_folder(&app);
     tauri::async_runtime::spawn_blocking(move || copy_into_core(&version, &folder, &preset, &from, &into)).await
         .map_err(|_| "The copy stopped".to_owned())?
+}
+
+/// Core 3.3.0: the original Xbox from xemu to xbased, only when he asks (Aster does it at start by itself; off in Core,
+/// aster_guards.rs `XBOX_MOVES_BY_ITSELF`). A restore point of xemu's hard disk image (every save) first, then Aster's own
+/// move: xbased installed, the console's settings file copied, the games started in xbased. xemu stays as it is, and its
+/// saves come over only from xbased's own Memory menu, which Aster's note then says.
+#[tauri::command]
+pub async fn emu_xbox_to_xbased(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    let version = app.package_info().version.to_string();
+    let folder = backup_folder(&app);
+    let places: Vec<EmulatorPlace> = {
+        let state = app.state::<crate::store::AppState>();
+        let user = state.user.lock().unwrap_or_else(|error| error.into_inner());
+        user.settings.aster.as_ref().and_then(|aster| aster.get("emulatorProfiles")).and_then(serde_json::Value::as_array)
+            .into_iter().flatten().filter(|profile| profile.get("preset").and_then(serde_json::Value::as_str) == Some("xemu"))
+            .filter_map(|profile| Some(EmulatorPlace { preset: "xemu".into(), executable: profile.get("executable")?.as_str()?.to_owned() }))
+            .collect()
+    };
+    if places.is_empty() { return Err("No Xbox setup here plays with xemu".into()); }
+    let into = EmulatorPlace { preset: "xbased".into(),
+        executable: crate::emulator_portable::directory().join("xbased").join("xbased.exe").to_string_lossy().into_owned() };
+    tauri::async_runtime::spawn_blocking(move || places.iter().try_for_each(|from|
+        super::backup::keep_before_move(&version, &folder, from, &into).map(|_| ()))).await
+        .map_err(|_| "Couldn't make the restore point".to_owned())??;
+    crate::log::info("[core:move] original Xbox: moving from xemu to xbased at his press");
+    crate::emulators::xbased_setup::move_when_asked(&app).await
 }
 
 #[cfg(test)]

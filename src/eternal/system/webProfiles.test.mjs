@@ -22,7 +22,7 @@ function rustFiles(dir) {
 
 const files = rustFiles(RUST).map((path) => ({ path: relative(RUST, path).replace(/\\/g, "/"), text: read(path) }));
 // Comments, test modules and assertions don't open windows.
-const code = (text) => text.split(/\n#\[cfg\(test\)\]\nmod tests/)[0].split("\n")
+const code = (text) => text.replace(/\n#\[cfg\(test\)\]\nmod tests \{[\s\S]*?\n\}(?=\n|$)/g, "\n").split("\n") // 3.3.0: wherever the module sits
   .filter((line) => !line.trim().startsWith("//") && !/assert\w*!/.test(line)).join("\n");
 
 // The main window and the overlay windows that draw Core's own pages. Adding a file here needs a reason: it must
@@ -69,6 +69,7 @@ test("every sign-in and store window names a profile of its own", () => {
     "eternal/store_window.rs": "STEAM",
     "eternal/forge/nexus.rs": "NEXUS",
     "accounts.rs": "XBOX",
+    "ubisoft_direct/signin.rs": "UBISOFT", // Core 3.3.0
     "artwork_account.rs": "ARTWORK",
     "amazon_signin.rs": "AMAZON",
     "external_stores.rs": "GOG",
