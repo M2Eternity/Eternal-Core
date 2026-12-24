@@ -565,6 +565,7 @@ pub struct AppController {
     setup_request: bool,
     deferred_start: bool,
     start_chord: bool,
+    y_tap: crate::eternal::mouse_mode::TapY, // Core
     held: [bool; CONTROLS.len()],
     /// The mouse buttons and keys this controller is holding down for the pad (Scope::Anywhere).
     latched: [bool; CONTROLS.len()],
@@ -580,7 +581,7 @@ impl Default for AppController {
     fn default() -> Self {
         Self {
             target: None, armed: false, cursor_ready: false, setup_request: false, deferred_start: false, start_chord: false,
-            held: [false; CONTROLS.len()], latched: [false; CONTROLS.len()], repeat: [None; CONTROLS.len()],
+            y_tap: Default::default(), held: [false; CONTROLS.len()], latched: [false; CONTROLS.len()], repeat: [None; CONTROLS.len()],
             position: [0.0, 0.0], projected_carry: [0.0; 2], wheel: 0.0, wheel_speed: 0.0, last: Instant::now(),
         }
     }
@@ -707,6 +708,7 @@ impl AppController {
                 self.target = target;
                 self.armed = false;
                 self.deferred_start = false;
+                self.y_tap = Default::default(); // Core
                 self.held.fill(false);
                 self.repeat.fill(None);
             } else {
@@ -743,6 +745,8 @@ impl AppController {
         if matches!(scope, Scope::ManualConfiguration | Scope::AssistedSetup) { return DialogStep::Stay; }
         // Core: Y is the keyboard by hand here (guide.rs), and B is Esc already.
         if crate::external_keyboard::manual_scope(scope) { buttons[3] = false; }
+        // Core 3.3.0: in an app or a web page a tap on Y is Esc and holding it is the keyboard (guide.rs), so Esc waits for the release.
+        else if crate::external_keyboard::held_scope(scope) { buttons[3] = self.y_tap.step(now, buttons[3]); }
         // Home and its chords (volume, screenshots) belong to Aster, which reads the same pad.
         if scope == Scope::ElevatedApp && unsafe { pressed(pad, 5) } {
             self.held = buttons;
@@ -1136,7 +1140,7 @@ mod tests {
         for (scope, escapes) in [(Scope::Anywhere, false), (Scope::LaunchConfiguration, false), (Scope::Application, true)] {
             let mut controller = AppController::default();
             let mut sent = 0;
-            for mut bits in [0u32, 1 << SDL_GAMEPAD_BUTTON_NORTH] {
+            for mut bits in [0u32, 1 << SDL_GAMEPAD_BUTTON_NORTH, 0] { // Core 3.3.0: Esc goes as Y is let go (holding it is the keyboard)
                 controller.tick_with(1usize as HWND, scope, 1, (&mut bits as *mut u32).cast(), centered, pressed,
                     |_| true, |_| true, |_, inputs| sent += inputs.len());
             }

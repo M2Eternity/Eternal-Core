@@ -1140,7 +1140,8 @@ export function Settings({ active }: { active: boolean }) {
       { kind: "toggle", id: "home-combo", label: t("Open Home with a button combination"), value: homeShortcutIndex(prefs?.homeShortcut) > 0,
         set: (combo: boolean) => set({ homeShortcut: combo ? 1 : 0 }) },
       ...(homeShortcutIndex(prefs?.homeShortcut) > 0 ? [choice("home-shortcut", t("Button combination"), homeShortcutIndex(prefs?.homeShortcut),
-        HOME_BUTTONS.slice(1).map((_, index) => [index + 1, <HomeShortcutGlyph profile={padProfile} index={index + 1} />] as const),
+        HOME_BUTTONS.slice(1).map((_, index) => [index + 1, <HomeShortcutGlyph profile={padProfile} index={index + 1} />] as const)
+          .filter(([index]) => index === homeShortcutIndex(prefs?.homeShortcut) || !(HOME_BUTTONS[index] as readonly string[]).includes("r3")), // Core: R3 beside it is the mouse and keyboard mode
         homeShortcut => set({ homeShortcut }))] : []),
       ...(controllerDriverRows.length ? [{ kind: "group" as const, label: t("Controller drivers") }, ...controllerDriverRows] : []),
     ],

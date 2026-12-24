@@ -10,6 +10,7 @@ import { DEVICE_ICONS } from "./deviceIcons";
 import { ShortcutGlyph } from "./ShortcutGlyph";
 import { NotificationBanner } from "./NotificationBanner";
 import "./controller-batteries.css";
+import { MousePill } from "../eternal/mouse/MousePill"; // Core
 
 /** Request 105: the controller's Home button (the generic controller when it has none of its own) and its battery. */
 function ControllerNotice({ entry, controller }: { entry: Notice & { theme: NoticeTheme }; controller: NonNullable<NoticeMedia["controller"]> }) {
@@ -54,6 +55,7 @@ function PadControlNotice({ entry, padControl }: { entry: Notice & { theme: Noti
 export function NoticeToast({ entry, onOpen }: { entry: Notice & { theme: NoticeTheme }; onOpen?: () => void }) {
   const covers = useNoticeCovers(entry);
   if (entry.media?.volume) return <VolumeNotice entry={entry} volume={entry.media.volume} />;
+  if (entry.media?.padControl?.core) return <MousePill text={noticeText(entry)} mouse={entry.media.padControl.mouse} at={entry.media.padControl.core.at} line={entry.media.padControl.core.line} />; // Core
   if (entry.media?.padControl) return <PadControlNotice entry={entry} padControl={entry.media.padControl} />;
   if (entry.media?.controller) return <ControllerNotice entry={entry} controller={entry.media.controller} />;
   const iconKind = entry.media?.icon ? "image" : entry.media?.brand ?? NOTICE_ICONS[entry.category];

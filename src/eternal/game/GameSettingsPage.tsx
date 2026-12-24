@@ -25,6 +25,7 @@ import { OPTI_DEFAULT, saveGameOverlay, saveOptiChoice, useGameOverlay, useOptiC
 import { SettingsPopup } from "../../components/SettingsPopup";
 import { setCoreGameSettings, useCoreGameSettings, useGamePref, type CoreGameSettings } from "./prefs";
 import { settingNotSaved } from "../notices/problem";
+import { useMouseOpensRow } from "../mouse/opens"; // Core 3.3.0
 import { useHardcoreRows } from "../emulation/emuFixes"; // Core 3.0.0
 
 const toggle = (on: boolean) => <span aria-hidden="true" className={`switch${on ? " on" : ""}`}><span /></span>;
@@ -59,6 +60,8 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   const [optiBusy, setOptiBusy] = useState(false);
   const overlay = useGameOverlay(live.id);
   const hardcore = useHardcoreRows(live, rom && live.installed); // Core 3.0.0: hardcore achievements, one switch per game
+
+  const mouseOpens = useMouseOpensRow(live, pc && live.installed); // Core 3.3.0: the controller as a mouse, per game
 
   useEffect(() => {
     let active = true;
@@ -145,11 +148,11 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
       run: () => change({ skipLauncher: saved.skipLauncher === false ? undefined : false }),
     }] : []),
   ];
-  const controls: PanelRow[] = steamAppId > 0 && !rom ? [{
+  const controls: PanelRow[] = [...mouseOpens, ...(steamAppId > 0 && !rom ? [{
     id: "controller-layout", label: t("Controller layout"), detail: t("Steam's layout for this game"),
     value: <PanelRowAction label={t("Open Steam Input")} />,
     run: () => void core("steam_controller_layout", { appid: steamAppId }).catch((error) => toast(errorText(error), "warn")),
-  }] : [];
+  }] : [])];
   const emulator: PanelRow[] = rom && live.installed ? [
     { id: "emulation", label: t("Emulator and ROM file"), detail: t("Which emulator runs this game, and its file"), run: () => setPopin("emulation") },
     ...(ownEmulatorSettings ? [{ id: "emulator", label: t("Emulator settings"), detail: t("The emulator's own settings, for this game alone"), run: () => setPopin("emulator") }] : []),

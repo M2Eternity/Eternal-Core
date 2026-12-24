@@ -476,6 +476,12 @@ pub(crate) fn window_game_id(pid: u32) -> Option<String> {
     matches.next().is_none().then(|| id.clone())
 }
 
+/// Core (eternal/mouse_mode.rs): the game or app this window belongs to, as Core started or found it.
+#[cfg(windows)]
+pub(crate) fn front_id(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<String> {
+    app_navigation_id(hwnd).or_else(|| foreground_game_pid(hwnd).and_then(window_game_id))
+}
+
 #[cfg(windows)]
 fn foreground_game_pid(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<u32> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetWindow, GW_OWNER};

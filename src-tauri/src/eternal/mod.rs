@@ -161,6 +161,7 @@ pub mod phone_send; // Core 3.2.0 (M32Phone): a clip or screenshot to his phone 
 pub mod core_folders; // Core 3.2.0, his rule: "Nothing should ever be saved to OneDrive" (Core's own files in %LOCALAPPDATA%\Core)
 pub mod steam_quiet; // Core 3.2.0 (P3, P4): Steam's overlay off, and the quiet moment for every change to Steam's files
 pub mod shop_check; // Core 3.2.0 (T1): each shop's search address checked once per build; its home page where search is refused
+pub mod mouse_mode; // Core 3.3.0 (T25MouseMode): the ring round the pointer, off when he leaves, on when a chosen game opens, hold Y
 pub mod screen_choice; // Core 3.3.0 (T25Screen): the screen for Core and games, 15 s to keep it, back when the TV returns
 pub mod direct_downloads; // Core 3.3.0: his switch per store for Aster's direct downloads (Steam, Ubisoft), both off at first
 pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up every emulator itself, EmuDeck's saves copied first

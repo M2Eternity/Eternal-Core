@@ -32,7 +32,7 @@ export type NoticeMedia = {
   /** Shown above the game or app in front as well, like an achievement: the answer to a pad shortcut made there. */
   overGame?: boolean;
   /** The pad's mouse and keyboard shortcut was used: whether the pad is now a mouse and keyboard. */
-  padControl?: { mouse: boolean };
+  padControl?: { mouse: boolean; /** Core 3.3.0: drawn as Core's pill, with the time over it (src/eternal/mouse/MousePill.tsx). */ core?: { at: string; line?: string } };
   /** Where selecting the notice leads, besides a game: «aster-update» opens Settings → Aster updates. */
   open?: "aster-update" | "core-health"; // Core 1.4.0: «core-health» opens Settings › System › Health
   icon?: string | null; /** An app the notice comes from (an AsterIcon brand, e.g. "stremio"): shown instead of the category's icon. */ brand?: string; detail?: string; eventId?: string; /** The game the notice is about: opening it in the history goes to that game. */ gameId?: string; kind?: "achievement" | "message" | "friend" | "invite" | "controller"; provider?: AchievementProvider };

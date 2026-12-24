@@ -31,6 +31,7 @@ import { saveBeforeClose } from "./eternal/game/closing"; // Core: save before c
 import { isParked, updateHold } from "./eternal/resume/parked"; // Core 2.1.0: Quick Resume (a leaf, no imports)
 import { decideSetup, settingsSaySetUp } from "./eternal/setup/setupMark"; // Core 2.4.0: Setup's mark in the settings file (a leaf)
 import { followUntilInstalled } from "./eternal/game/installCheck"; // Core 3.0.0 (review B2): rescans until Steam's record lands
+import { coreMousePill } from "./eternal/mouse/pill"; // Core 3.3.0: the mouse and keyboard mode's pill
 import { settingsHeld } from "./eternal/system/recovery"; // Core 2.4.0: blank settings ask to restore first
 
 export type View = import("./types").BuiltinTab | `custom:${string}`;
@@ -1643,10 +1644,11 @@ export function wireEvents() {
   const offs = [
     // «Turn off controller» on a pad the PC cannot turn off (on a cable, or on a receiver Windows sees as wired).
     api.on("aster-pad-power-off-failed", () => toast(t("This controller cannot be turned off from the PC. Hold its main button to turn it off."), "warn")),
-    // Andrea, 21 Dec: Home + Start (or the Home combination + RT) turns the pad's mouse and keyboard on or off for
+    // Andrea, 21 Dec: Home + Start (Core: Home + R3; or the Home combination + RT) turns the pad's mouse and keyboard on or off for
     // the program in front, games included, until it is pressed again or that program ends. An app's Properties
     // keep its default. The answer shows above whatever is in front, in signs: a mouse and keyboard, or the controller.
     api.on("aster-pad-control-toggle", (payload) => {
+      if (coreMousePill(payload)) return; // Core: its own pill under the time
       const media = { overGame: true, padControl: { mouse: payload === true } };
       const text = payload === true ? "Mouse and keyboard with the controller: on"
         : payload === false ? "Mouse and keyboard with the controller: off" : "Aster already works with the controller";

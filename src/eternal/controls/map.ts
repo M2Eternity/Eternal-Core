@@ -330,7 +330,7 @@ export const COMBO_PROBLEM_WORDS: Readonly<Record<NonNullable<ReturnType<typeof 
   noHome: "A shortcut starts with Home.",
   select: "Select is Jarvis's: hold it to talk.",
   volume: "Home with L2 or R2 is your volume.",
-  mouse: "Home with R3 is mouse mode.",
+  mouse: "Home with R3 is the mouse and keyboard mode.",
   later: "That one waits for your lights.",
   list: "That one opens the list of every shortcut.",
   many: "Home and one button.",

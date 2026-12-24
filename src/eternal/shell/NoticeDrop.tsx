@@ -21,9 +21,10 @@ import { create } from "zustand";
 import { api } from "../../api";
 import { AsterIcon } from "../../components/AsterIcon";
 import { t } from "../../i18n";
-import { useNotifications, type Notice, type NoticeTheme } from "../../notifications";
+import { noticeText, useNotifications, type Notice, type NoticeTheme } from "../../notifications";
 import { coreMarksOn, useCoreMarks } from "./marks";
 import { eternalSettings } from "../settings";
+import { MousePill } from "../mouse/MousePill";
 import { useActivitiesPage } from "../activities/open";
 import { NoticeRow } from "../activities/model";
 import { dropBox, dropLine, pillLine, type ClockRect } from "./dropRules";
@@ -201,7 +202,9 @@ export function NoticeDrop() {
       animate={reduced ? { opacity: 1 } : { clipPath: "inset(0 -2rem -2rem -2rem)", y: 0 }}
       exit={reduced ? { opacity: 0 } : { clipPath: "inset(0 -2rem 100% -2rem)", y: "-1rem" }}
       transition={{ duration: reduced ? SEC.fast : SEC.move, ease: CURVE.std }}>
-      <CoreNoticeCard notice={showing} />
+      {showing.media?.padControl?.core // 3.3.0: the mouse and keyboard pill, under the clock like the volume's
+        ? <MousePill text={noticeText(showing)} mouse={showing.media.padControl.mouse} line={showing.media.padControl.core.line} />
+        : <CoreNoticeCard notice={showing} />}
     </motion.div>}</AnimatePresence>
   </div>
   </>;

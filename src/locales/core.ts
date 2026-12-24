@@ -86,6 +86,8 @@ const entries: [string, ...(string | Plural)[]][] = [
     "Codes, Patches und Texturpakete funktionieren mit den hier eingerichteten Emulatoren; der dieses Spiels gehört nicht dazu.",
     "Los códigos, parches y paquetes de texturas funcionan con los emuladores configurados desde aquí; el de este juego no es uno de ellos.",
     "Коды, патчи и пакеты текстур работают с эмуляторами, настроенными отсюда; эмулятор этой игры не из их числа."],
+  // 3.3.0, the keyboard in his apps and web pages (components/AppHints.tsx: "Hold Y: Keyboard").
+  ["Hold", "Tieni premuto", "Maintenir", "Halten", "Mantén pulsado", "Удерживать"],
 ];
 
 export const coreStrings: Record<string, Catalog> = Object.fromEntries(

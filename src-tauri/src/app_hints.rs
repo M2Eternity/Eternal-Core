@@ -36,6 +36,7 @@ struct State {
     mouse: bool,
     mouse_off: bool,
     keyboard: bool,
+    keyboard_held: bool, // Core: hold Y (an app or a web page)
     setup_gesture: Option<(u32, u64)>,
     shown: bool,
     last: Option<Instant>,
@@ -44,7 +45,7 @@ struct State {
 
 static STATE: Mutex<State> = Mutex::new(State {
     off: false, full: false, browser: false, configuration: None, dialog: false, manual: false,
-    offer: false, pending: false, mouse: false, mouse_off: false, keyboard: false, setup_gesture: None,
+    offer: false, pending: false, mouse: false, mouse_off: false, keyboard: false, keyboard_held: false, setup_gesture: None,
     shown: false, last: None, held: [false; 2],
 });
 static SHOWN: AtomicU64 = AtomicU64::new(0);
@@ -60,6 +61,8 @@ pub struct Hints {
     pending: bool,
     mouse: bool,
     keyboard: bool,
+    #[serde(rename = "keyboardHeld")]
+    keyboard_held: bool, // Core
     language: String,
     theme: &'static str,
     accent: Option<String>,
@@ -79,6 +82,7 @@ fn hints(app: &AppHandle, state: &State) -> Hints {
         pending: state.pending,
         mouse: state.mouse,
         keyboard: state.keyboard,
+        keyboard_held: state.keyboard_held,
         language: match user.settings.language.as_str() {
             id @ ("en" | "de" | "es" | "fr" | "it" | "ru") => id.to_owned(),
             _ => String::new(),
@@ -110,7 +114,9 @@ fn setup_identity(window: isize) -> Option<(u32, u64)> {
 /// The shortcut just turned the pad into a mouse and keyboard: its hints show again even if R3 hid them last time.
 #[cfg(windows)]
 pub(crate) fn mouse_started() {
-    STATE.lock().unwrap_or_else(|error| error.into_inner()).mouse_off = false;
+    let mut state = STATE.lock().unwrap_or_else(|error| error.into_inner());
+    state.mouse_off = false;
+    state.last = Some(Instant::now()); // Core
 }
 
 /// Only current pad activity may reveal hints on a game's configuration window.
@@ -147,6 +153,7 @@ pub(crate) fn tick(app: &AppHandle, front: isize, scope: Option<Scope>, activity
     let mouse = scope == Scope::Anywhere;
     let keyboard = crate::external_keyboard::manual_scope(scope);
     let mut changed = state.browser != browser || state.mouse != mouse || state.keyboard != keyboard;
+    state.keyboard_held = crate::external_keyboard::held_scope(scope); // Core: goes with `browser` and the app beside it
     state.browser = browser;
     state.mouse = mouse;
     state.keyboard = keyboard;
@@ -163,7 +170,8 @@ pub(crate) fn tick(app: &AppHandle, front: isize, scope: Option<Scope>, activity
     let now = Instant::now();
     if activity || pressed[0] || pressed[1] { state.last = Some(now); }
     if setup && activity && state.setup_gesture.is_none() { state.setup_gesture = setup_identity(front); }
-    let fresh = mouse || state.last.is_some_and(|at| now.duration_since(at) < STAY);
+    // Core (T25MouseMode): the ring round the pointer says the mode is on, so its hints rest like an app's.
+    let fresh = state.last.is_some_and(|at| now.duration_since(at) < STAY);
     if fresh && (!state.shown || changed) {
         state.shown = true;
         reveal(app, front, scope, hints(app, &state));
