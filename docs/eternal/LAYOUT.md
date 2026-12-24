@@ -564,9 +564,8 @@ the song. Core now reads the page instead of waiting for it to speak.
   page | through its own message)`. The page counts its posts (`sent`, `failedPosts`, `postError`).
 - **Self-check** (Settings › Health › Music): "Page driver installed" (`check_driver`) and "Page messages reach Core"
   (`check_messages`, a ping; red names the broken half, `messages_verdict`); the backup is checked on its own.
-- **Strip** (`src/eternal/music/strip/`): `NowPlayingStrip` (mounted in CoreViews) at the bottom left of every page while
-  something plays and 10 min after a pause, never a focus stop; rules in `stripRules.ts` (tested). `html.core-strip-on`
-  pads the active view's bottom. The play/pause shortcut calls `musicPlayPause()` (player.ts); `usePlayerPulse` lights
+- **Strip** (2.5.0 to 3.1.0; since 3.2.0 the top bar's chip, `src/eternal/music/chip/`, see "Pages in 3.2.0"): shows
+  while something plays and 10 min after a pause, never a focus stop; rules in `chipRules.ts` (tested). The play/pause shortcut calls `musicPlayPause()` (player.ts); `usePlayerPulse` lights
   the strip after a press.
 - **Screens**: Full player with no lyrics shows a plain "Up next" heading (no lone tab); the visualiser re-reads the
   player 450 ms after a press (MusicStageHost); Search has "Moods and genres" once (the row ends with "All moods and
