@@ -549,6 +549,9 @@ fn checks_text(checks: &Value) -> String {
     if let Some(map) = checks["windows"].as_object() {
         for (key, value) in map { lines.push(format!("  {key}: {value}")); }
     }
+    if let Some(documents) = checks["documents"].as_str().filter(|line| !line.is_empty()) {
+        lines.push(format!("  Documents: {documents}")); // Core 3.2.0 (tour F1)
+    }
     lines.push(String::new());
     lines.push("Downloads check:".into());
     for line in checks["downloads"]["lines"].as_array().into_iter().flatten() {
@@ -593,8 +596,10 @@ async fn self_checks(app: &AppHandle, health: Option<Value>, music: Option<Value
     })).collect::<Vec<_>>()).unwrap_or_default();
     let mic = tauri::async_runtime::spawn_blocking(super::mic::report).await.unwrap_or_default();
     let voice = voice_block(voice.as_ref(), &mic);
+    // Core 3.2.0 (tour F1): where Windows' Documents really is, and whether it's in OneDrive.
+    let documents = tauri::async_runtime::spawn_blocking(super::core_folders::documents_where).await.unwrap_or_default();
     json!({ "saved": saved, "version": app.package_info().version.to_string(), "health": health, "windows": windows,
-        "downloads": downloads, "music": music, "voice": voice })
+        "downloads": downloads, "music": music, "voice": voice, "documents": documents })
 }
 
 fn write_zip(target: &Path, entries: &[(String, String)]) -> Result<(), String> {
