@@ -89,7 +89,7 @@ fn config_file(app: &AppHandle, profile: &Profile) -> Option<PathBuf> {
     let root = native_settings::configuration_root(profile, binary);
     // 3.2.0: both Documents folders (Windows' known one, which OneDrive may have moved, then %USERPROFILE%\Documents);
     // the first settings file that exists is the one the emulator uses.
-    let documents = super::core_folders::documents_candidates();
+    let documents = crate::eternal::core_folders::documents_candidates();
     let _ = app;
     let roaming = std::env::var_os("APPDATA").map(PathBuf::from);
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);

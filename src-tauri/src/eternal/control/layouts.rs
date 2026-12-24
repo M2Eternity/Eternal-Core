@@ -438,10 +438,10 @@ pub struct Place { pub id: String, pub label: String, pub sub: String, pub usb: 
 /// Core 3.2.0, his rule "Nothing should ever be saved to OneDrive": profiles saved on this PC go to Core's own folder
 /// (%LOCALAPPDATA%\Core\Profiles), never Documents. The old Documents\Core\Profiles (either Documents) is still read
 /// as "old:N" places, and copied over once (core_folders::start).
-fn this_pc() -> Option<PathBuf> { super::super::core_folders::profiles() }
+fn this_pc() -> Option<PathBuf> { crate::eternal::core_folders::profiles() }
 
 /// The old places, under either Documents folder, that still hold profiles.
-fn old_places() -> Vec<PathBuf> { super::super::core_folders::old_places(super::super::core_folders::OLD_PROFILES) }
+fn old_places() -> Vec<PathBuf> { crate::eternal::core_folders::old_places(crate::eternal::core_folders::OLD_PROFILES) }
 
 /// Removable drives: (root like "D:\", free bytes).
 #[cfg(windows)]

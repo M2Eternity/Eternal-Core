@@ -203,7 +203,7 @@ pub(crate) fn chosen_folder() -> Option<PathBuf> { config(|c| c.folder.clone()) 
 /// when it isn't in OneDrive, else Core's own folder (%LOCALAPPDATA%\Core\Captures). Never Videos, which OneDrive's
 /// folder backup can move.
 pub(crate) fn folder() -> Option<PathBuf> {
-    chosen_folder().filter(|path| super::core_folders::chosen_ok("captures", path)).or_else(super::core_folders::captures)
+    chosen_folder().filter(|path| crate::eternal::core_folders::chosen_ok("captures", path)).or_else(crate::eternal::core_folders::captures)
 }
 
 /// "2026-12-20 21-12-03", local time, the way Game Bar names its files.

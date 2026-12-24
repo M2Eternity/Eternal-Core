@@ -175,7 +175,7 @@ pub(crate) fn list(app: &AppHandle) -> Vec<Capture> {
         }
     }
     // 3.2.0: both Documents folders (where Windows says it is, which OneDrive may have moved, and %USERPROFILE%\Documents).
-    for documents in super::core_folders::documents_candidates() {
+    for documents in crate::eternal::core_folders::documents_candidates() {
         for (emulator, sub) in DOCUMENTS { let candidate = documents.join(sub); if candidate.is_dir() { emulator_roots.push((emulator.to_owned(), candidate)); } }
     }
     for (emulator, root) in emulator_roots {

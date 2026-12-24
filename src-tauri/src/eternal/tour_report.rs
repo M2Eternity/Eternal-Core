@@ -25,7 +25,7 @@ use std::borrow::Cow;
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 /// What the page shows: "Saved to <path>".
 #[derive(Serialize, Clone, Debug)]
@@ -627,12 +627,12 @@ pub async fn core_tour_report(app: AppHandle, health: Option<Value>, music: Opti
     let checks = self_checks(&app, health, music, voice, &saved).await;
     // Core 3.2.0, his rule "Nothing should ever be saved to OneDrive": Core's own folder (%LOCALAPPDATA%\Core\Tour
     // reports), never Documents, which OneDrive may hold. Reports already in Documents are copied over once (core_folders).
-    let folder = super::core_folders::tour_reports().ok_or_else(|| "Couldn't find a folder on this PC for it".to_owned())?;
+    let folder = crate::eternal::core_folders::tour_reports().ok_or_else(|| "Couldn't find a folder on this PC for it".to_owned())?;
     crate::log::info(&format!("[core:folders] tour report goes to {}", folder.display()));
     let version = app.package_info().version.to_string();
     let logs = crate::paths::get().logs().to_path_buf();
     let report = tauri::async_runtime::spawn_blocking(move || -> Result<TourReport, String> {
-        std::fs::create_dir_all(&folder).map_err(|error| format!("Couldn't make the {} folder ({error})", super::core_folders::TOUR_REPORTS))?;
+        std::fs::create_dir_all(&folder).map_err(|error| format!("Couldn't make the {} folder ({error})", crate::eternal::core_folders::TOUR_REPORTS))?;
         let mut target = folder.join(report_name(&version, now));
         let mut copy = 2;
         while target.exists() && copy < 100 {

@@ -239,7 +239,7 @@ fn data_root(program: &Path) -> Option<PathBuf> {
     if base.join("portable.ini").is_file() || base.join("portable.txt").is_file() { return Some(base.to_path_buf()); }
     // 3.2.0: the Documents folder PCSX2 really uses (Windows' known folder, which OneDrive may have moved, or
     // %USERPROFILE%\Documents), whichever holds its data.
-    let documents = super::core_folders::in_emulator_documents("PCSX2", "PCSX2")?;
+    let documents = crate::eternal::core_folders::in_emulator_documents("PCSX2", "PCSX2")?;
     documents.is_dir().then_some(documents)
 }
 

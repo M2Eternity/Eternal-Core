@@ -22,7 +22,7 @@ test("Core's own files go to its own folder, never a known folder", () => {
   assert.doesNotMatch(tour, /document_dir\(\)/, "the tour report doesn't go to Documents");
   assert.match(tour, /core_folders::tour_reports\(\)/);
   const capture = read("../../../src-tauri/src/eternal/capture.rs");
-  assert.match(capture, /pub\(crate\) fn folder\(\) -> Option<PathBuf> \{\n\s+chosen_folder\(\)\.filter\(\|path\| super::core_folders::chosen_ok\("captures", path\)\)\.or_else\(super::core_folders::captures\)/);
+  assert.match(capture, /pub\(crate\) fn folder\(\) -> Option<PathBuf> \{\n\s+chosen_folder\(\)\.filter\(\|path\| crate::eternal::core_folders::chosen_ok\("captures", path\)\)\.or_else\(crate::eternal::core_folders::captures\)/);
   const layouts = read("../../../src-tauri/src/eternal/control/layouts.rs");
   assert.doesNotMatch(layouts, /FOLDERID_Documents/, "profiles aren't saved to Documents");
   const backup = read("../../../src-tauri/src/eternal/backup.rs");
