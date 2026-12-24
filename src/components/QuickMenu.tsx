@@ -49,6 +49,7 @@ import { SlotTitle, useSlotEntered } from "../eternal/controlCenter/slotTitle"; 
 import { useCoreMarks } from "../eternal/shell/marks"; // Core 2.4.0: no hint line on the grid
 import { useCoreCloseGame } from "../eternal/controlCenter/closeGame"; // Core 2.1.0: Close game suspends when it can
 import { closeHints, useHoldToCloseFully } from "../eternal/resume/closeFully"; // Core 2.3.0: hold A on Close game closes fully
+import { CoreReplyCard } from "../eternal/party/ReplyViews"; // Core 3.2.0 (M32Reply): opens on a spoken reply, Send in focus
 
 interface Item {
   id: string;
@@ -944,6 +945,7 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
         <WidgetPageContent key={extended.id} id={extended.id} article={null} recentId={recentId} back={closeExtended} leave={leave}
           device={device} quickPage={null} extended />
       </ExtendedWidget>}
+      <CoreReplyCard priority={CENTER_PRIORITY + 6} leave={leave} />{/* Core 3.2.0: Home, then A sends a spoken reply */}
     </motion.div>
     {guiding && <FirstVisitGuide hostDocument={hostDocument} priority={CENTER_PRIORITY + 1}
       steps={steps} index={step}

@@ -250,6 +250,12 @@ export interface EternalSettings {
   /** Core 3.1.0 (M31Guitar): his guitar's whammy and tilt, for Guitar Hero II only (`gh2`) or every guitar game (`all`), and
    *  which of the two the page edits (`scope`). Read by Rust (eternal/guitar.rs) when Guitar Hero II starts. */
   guitar?: import("./control/guitar/guitarModel").GuitarSettings;
+  /** Core 3.2.0 (M32Party): turn friends down in a Discord call while he talks to Jarvis and while Jarvis answers (the
+   *  Discord card's switch in Control Center). On by default. */
+  partyTurnDown?: boolean;
+  /** Core 3.2.0 (M32Party): each friend's own volume as he last set it in Core (Discord user id → 0 to 200), put back once
+   *  per call when Discord's own copy differs (party/party.ts). */
+  partyVolumes?: Record<string, number>;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -374,6 +380,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   saveSync: false,
   picture: {},
   guitar: {},
+  partyTurnDown: true,
+  partyVolumes: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {

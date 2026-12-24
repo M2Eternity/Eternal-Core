@@ -992,3 +992,31 @@ newer one without asking, backs up before the first sync, and syncs nothing unti
   `savesModel.test.mjs`). The options sheet (SavesSheet) keeps the first send of a game and the pairing offers.
 - Where they open: Settings › Emulation › Saves and › Handhelds (rows in saves/rows.tsx), Connect to RomM (the RomM group's row),
   a ROM's Options › Saves (game/options.tsx).
+
+## Party in 3.2.0: Jarvis in a party, each friend's volume, spoken Discord replies (build/3.2-party)
+
+Boards M32Party, M32Reply and M32Motion's "In a call" (signed off 24 Dec). Everything lives in `src/eternal/party/`.
+- **Friends can't hear you** (`party.ts`, rules in `partyRules.ts`): while Jarvis has him (the mic open, home thinking, Jarvis
+  speaking: `jarvisBusy` over `useVoice`, `useTalk`, `useJarvisSpeaking`) and he's in a Discord call, Discord mutes him and, while
+  the Discord card's "Turn friends down for Jarvis" is on (`eternal.partyTurnDown`), the call's volume drops to 30% of his. When
+  Jarvis is done (0.9 s settle, so a follow-up question keeps it), both come back: only what Core took (`shouldUnmute`,
+  `shouldRestoreVolume`), at the latest after 90 s (`CAP_MS`), with three tries for the mic; a page-storage marker
+  (`core.party.restore`) puts things right after a crash or at the next call. Muted before? He stays muted. The mute is a set in
+  Core's Discord page (`discord_api.js` `voice-self-mute`), never the toggle, so a lost answer can't flip it. Two mics (Discord's own
+  pick differs from Jarvis's mic, clearly): nothing is muted (`separateMics`).
+- **Xbox party**: only looked at. When the Xbox app or Game Bar is capturing the mic (`mic_state`), Jarvis's line says "Your Xbox
+  party can still hear you" and the log names the program. Nothing is muted there: which program carries the party needs his PC.
+- **Each friend's volume** (`PartyRows.tsx`, in Aster's expanded Discord board through one hook in `DiscordWidget.tsx`): left/right
+  5 at a time; the client's own per-user volume (`discord_api.js` `voice-user-volume`, `setLocalVolume`), kept in
+  `eternal.partyVolumes` and put back once per call when Discord's copy differs. No such call in the page: "Can't set here".
+- **Spoken replies** (`reply.ts`, `ReplyViews.tsx`): `takeSpokenReply` (one line in `VoicePanel.tsx`'s `answer()`) turns "Tell Rhea
+  …", "Reply …", "Tell them …" into a draft for one conversation (his DMs and friends from `discordSnapshot()`, or the conversation
+  of the last `aster-discord-message`, id and name only). Two friends with that name: he picks. Over a game the draft shows in the
+  window over the game (`hudView.ts` → `jarvisHud.ts` → `Hud.tsx`, sized by `hud.rs` `jarvis_size`) and Home opens the Control
+  Center on `CoreReplyCard` (one line in `QuickMenu.tsx`) with Send in focus: A sends. In Core, `ReplyPanel` (CoreViews): A sends.
+  B, a minute untouched or silence never send (`pressSends`). Say it again uses today's dictation (`search/voice.ts`
+  `startListening`, hold A or six seconds after a tap); Change it opens Core's keyboard in Core.
+- **The line and the card** (`PartyParts.tsx`, `PartyLine.tsx` in the voice panel, `PartyBack.tsx`, `party.css`): friends shrink to
+  86% and dim to a third one after another, then spring back; "Friends can't hear you" slides in, "Friends can hear you" rises in
+  green. Reduce Motion keeps the fades.
+- Logs: `[core:party] …` only (what happened: muted, back, a reply drafted, sent or left), never what he said, a message or a name.

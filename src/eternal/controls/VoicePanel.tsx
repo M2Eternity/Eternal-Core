@@ -54,6 +54,8 @@ import { shortcutTable, useHandPad } from "./shortcuts";
 import { selectName } from "./padButtons"; // Core 3.1.0 (X2): Select in the pad's own word
 import "./voice-panel.css";
 import { CURVE, SEC, fillStyle } from "../look/motion";
+import { takeSpokenReply } from "../party/reply"; // Core 3.2.0 (M32Reply): a spoken Discord reply
+import { PartyLine } from "../party/PartyLine"; // Core 3.2.0 (M32Party): "Friends can't hear you" under him
 
 type Phase = "idle" | "listening" | "thinking" | "answer" | "command" | "muted" | "trouble" | "firstTime";
 /** Who holds the press: Y (default), View (Select-for-Jarvis, the controls part), or A after "Unmute and talk". */
@@ -163,6 +165,8 @@ function voiceLibrary(): Library {
 }
 
 function answer(words: string) {
+  // Core 3.2.0 (M32Reply): "Tell Rhea …" or "Reply …" becomes a Discord draft that waits for a press (party/reply.ts).
+  if (takeSpokenReply(words)) { close(); return; }
   const run = ++asked;
   stopSpeaking();
   window.clearTimeout(stillTimer);
@@ -676,6 +680,7 @@ export function VoicePanel() {
         <span><span className="core-voice-key">{t("Hold")} <Glyph b="y" /></span>{t("Ask again")}</span>
         <span><Glyph b="b" />{talk.phase === "command" ? t("Cancel") : t("Close")}</span>
       </div>}
+      <PartyLine />{/* Core 3.2.0 (M32Party) */}
     </>}
   </motion.div>}</AnimatePresence>;
 }
