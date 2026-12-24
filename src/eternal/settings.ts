@@ -269,6 +269,12 @@ export interface EternalSettings {
   /** Core 3.2.0 (board M32Jarvis): Jarvis's Today cards he answered "Not this one" to (keys from jarvis/todayRules.ts), so he
    *  never brings them up again. Newest last, at most 300. */
   jarvisNotThis?: string[];
+  /** Core 3.2.0 (3.1.0 tour P4, board Tour31Steam; his default "overlay fully off"): Settings › Library › Steam › Steam's
+   *  overlay. Off: Core keeps Steam's in-game overlay off while Gaming Mode is on (steam_quiet.rs). On: Steam's own value. */
+  steamOverlay?: boolean;
+  /** Core 3.2.0 (P3, P4): his yes once to quiet restarts: Core may restart Steam in the background, only with nothing running,
+   *  to give it Core's settings (set by his first press of "Restart Steam quietly"). */
+  steamQuietRestart?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -399,6 +405,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   partyVolumes: {},
   homeLights: {},
   jarvisNotThis: [],
+  steamOverlay: false,
+  steamQuietRestart: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

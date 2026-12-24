@@ -1243,3 +1243,42 @@ Wi-Fi only, nothing is uploaded).
   once the rise has landed, and its device readings start from the last ones and land 420 ms after it opens. The
   Emulation page no longer re-publishes an unchanged RomM list on every visit, and matches server tiles against the
   library without a pass per tile. Library scrolling is left for the Aster 1.2 merge.
+
+## Steam in 3.2.0: X stays Core's, Steam stays quiet, shops that refuse search, the key step (build/3.2-tsteam; tour fixes P3, P4, T1, T2, B2)
+
+- **P3, X on the Steam Controller (steam_desktop.rs).** Core now finds the Desktop layout Steam really uses: his saved one
+  (`Steam Controller Configs\<account>\config\` folder with "desktop", or the Desktop entry of a `configset_controller_*.vdf`),
+  else Steam's own defaults per controller type (`controller_base\desktop*.vdf`, `controller_base\templates\*desktop*.vdf`, any
+  template a configset names). Each place looked at is logged once a run with what X, Y, A and B do (`[core:steam-desktop]`;
+  folder and file name only, never the account number). Core's quiet layout (face buttons bound to Steam actions taken out,
+  everything else as it was) goes into whichever is in use, with the same backup and put-back rules as 3.1.0; a Steam update that
+  replaces a default becomes the new backup and is quieted again.
+- **The quiet moment (steam_quiet.rs, new).** Everything Core changes in Steam's files (the Desktop layout, the Home chords of
+  home_keys.rs, the overlay) is written only while Steam is closed: at Core's start before Steam is up, or a quiet restart Core
+  makes when Gaming Mode is on, something is owed, his yes once (`eternal.steamQuietRestart`, set by his first press of "Restart
+  Steam quietly"), no game running or suspended (steam_remote's own test), no download Core drives and nothing written in
+  `steamapps\downloading` for two minutes. One automatic try per run; the page shows a notice (`core-steam-quiet`). Steam starts
+  again with `-silent`. Logged as `[core:steam-quiet]`. The tour report's Self-checks has a "Steam is quiet" section (layout,
+  chords, overlay, in-game notifications, pop-ups hidden, last quiet moment) plus "where Core looked".
+- **P4, overlay and pop-ups.** His default (24 Dec): Steam's overlay fully off while Gaming Mode is on
+  (`UserLocalConfigStore › system › EnableGameOverlay` "0" in every account's localconfig.vdf; what it was kept in
+  `%LOCALAPPDATA%\Core\Shortcuts\steam-quiet.json`, put back when Gaming Mode is off, the switch is turned on or Core is removed).
+  In-game notifications go with it (the overlay draws them). Settings › Library › Steam › "Steam's overlay" (`eternal.steamOverlay`)
+  brings it back; "Steam stays quiet" shows what's owed and offers the restart. steam_silent.rs hides Steam's notification toasts
+  ("notificationtoasts…" windows) and its Special Offers / news pop-ups wherever they show (counted, logged once per kind a run);
+  a game's launch questions, CD keys, product activation and agreements are never hidden.
+- **T1, shops (shop_check.rs, new; keyshops.rs).** Once per build (about 4 minutes after start) and at the press for a shop not yet
+  checked, a hidden Core window with its own empty profile loads each shop's search address for "Portal 2", then its home page, and
+  keeps WebView2's HTTP status (NavigationCompleted). Green Man Gaming has two more search addresses to try after `/search?query=`.
+  Buy opens the first search address that answered, else the home page with a notice ("… wouldn't open its search, so here's its
+  home page"). `%LOCALAPPDATA%\Core\shop-check.json`; one log line `[core:store] shop check: …` with statuses only; Buy's log line
+  now names the path opened (never the query). Nothing on a shop page is read, typed or clicked; a bot check counts as refused.
+- **T2, Deal of the day.** `.core-deal-stage` and `.core-deal-card` take `--core-store-deal-h` (sized from the screen) on Featured
+  and on the other stores' pages; one log line when Featured first draws (`[core:store] featured: deal Npx, tiles Npx, shelves
+  fully shown N`).
+- **B2, the key step (store_window.rs, store_registerkey.js, BuySheet.tsx).** Steam's Activate page opens without the key in its
+  address; once it loads, Core fills the "Product code" field by script (the key is in memory only until then, cleared when the
+  window closes, never logged). Core never ticks Steam's agreement or presses Continue. A refused key gets Core's panel over Steam's
+  page with a plain reason (already used, already owned, too many tries, region, needs the base game, not valid; else Steam's own
+  words) that stays until OK; Core never tries again. The prompt shows only the key's last four ("•••••-•••••-7QX4") and says
+  "Found on your clipboard after the shop closed. Core keeps no copy." Steam's answer is logged as a reason code only.

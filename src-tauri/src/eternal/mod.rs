@@ -158,6 +158,8 @@ pub mod mic_order; // Core 3.2.0: which mic Jarvis listens on (the clip-on, the 
 pub mod home_lights; // Core 3.2.0 (board M32Lights): lights that follow the game; lights and scenes only
 pub mod phone_send; // Core 3.2.0 (M32Phone): a clip or screenshot to his phone over the home Wi-Fi, by QR code
 pub mod core_folders; // Core 3.2.0, his rule: "Nothing should ever be saved to OneDrive" (Core's own files in %LOCALAPPDATA%\Core)
+pub mod steam_quiet; // Core 3.2.0 (P3, P4): Steam's overlay off, and the quiet moment for every change to Steam's files
+pub mod shop_check; // Core 3.2.0 (T1): each shop's search address checked once per build; its home page where search is refused
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1301,7 +1303,8 @@ pub fn init() -> TauriPlugin<Wry> {
             romm_pair::romm_pair_start, romm_pair::romm_pair_poll, romm_pair::romm_pair_cancel,
             mic::core_mic_list, mic::core_mic_order, mic::core_mic_meter, mic::core_mic_hear_yourself,
             home_lights::ha_lights_read, home_lights::ha_lights_start, home_lights::ha_lights_end, home_lights::ha_lights_following,
-            phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop])
+            phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop,
+            steam_quiet::steam_quiet_status, steam_quiet::steam_quiet_restart])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
@@ -1313,6 +1316,8 @@ pub fn init() -> TauriPlugin<Wry> {
             mic::start(app); // Core 2.5.0: the controller's mic when plugged in, the mic mute and its badge over games
             voice::init(app); // Core 2.5.0: where Core's own ears are, and levels a previous run left lowered
             home_keys::start(app); // Core 3.0.0: Steam's and Game Bar's own Home buttons off while Gaming Mode is on, back when it's off
+            steam_quiet::start(app); // Core 3.2.0 (P3, P4): Steam's overlay off and the quiet moment for Steam's files
+            shop_check::start(app); // Core 3.2.0 (T1): the shops' addresses checked once per build, a few minutes after start
             Ok(())
         })
         .build()
