@@ -224,6 +224,11 @@ fn tell(app: &AppHandle, game: &Game, outcome: &str) {
     let _ = app.emit("cloud-saves", Notice { game_id: &game.id, name: &game.name, outcome, store: &game.source });
 }
 
+/// Core 3.3.0: this game's saves don't sync because OneDrive holds their folder: said once for each game.
+fn tell_onedrive(app: &AppHandle, game: &Game) {
+    if crate::eternal::store_saves::first_time_in_onedrive(&game.id) { tell(app, game, "onedrive"); }
+}
+
 async fn sync(app: &AppHandle, game: &Game, phase: Phase) -> Option<Found> {
     let _one_at_a_time = RUNNING.lock().await;
     // Relaunched within the wait after closing: its saves may be half written. They go up when
@@ -269,7 +274,11 @@ async fn run(app: &AppHandle, game: &Game, phase: Phase, resolution: Option<&Res
         let cloud_marker = marker(&cloud);
         let files = match epic::check_save_target(&location.root).and_then(|_| local::list(&location.root)) {
             Ok(files) => files,
-            Err(_) => { failed = true; continue; }
+            Err(_) => {
+                if crate::eternal::core_folders::is_onedrive(&location.root) { tell_onedrive(app, game); } // Core 3.3.0
+                failed = true;
+                continue;
+            }
         };
         let local_marker = local::fingerprint(&files);
         let direction = local::direction(remembered.0.get(&key), &local_marker, files.is_empty(), &cloud_marker, cloud.is_empty());

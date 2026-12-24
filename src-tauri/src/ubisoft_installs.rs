@@ -264,10 +264,9 @@ pub(crate) enum Outcome {
 
 fn ask(request: Request) -> Outcome {
     use std::hash::{BuildHasher, Hasher};
-    match crate::gog_move::availability() {
-        crate::gog_move::Availability::Ready => {}
-        _ => return Outcome::NoRights,
-    }
+    // Core: only the task he allowed in the setup. This runs as a download ends, so Windows never asks here; without the
+    // task the game is installed without Connect's record, as on an account that isn't an administrator.
+    if !crate::gog_move::task_ready() { return Outcome::NoRights; }
     let Some(dir) = exchange_dir() else { return Outcome::Failed };
     if std::fs::create_dir_all(&dir).is_err() { return Outcome::Failed; }
     let reply = dir.join("reply");

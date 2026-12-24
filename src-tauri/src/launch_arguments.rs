@@ -44,6 +44,8 @@ pub(crate) async fn game_dualsense_default(app: AppHandle, id: String) -> bool {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         crate::find_game(&state, &id).is_some_and(|game| {
+            // Core 3.3.0: the same answer the launch gives (launcher.rs): nothing by itself where the game sees the real pad.
+            if !crate::eternal::control::automatic_pad_allowed(&game) { return false; }
             // The row waits for this answer: a game already looked up has it at once.
             if crate::guide::physical_dualsense_connected() {
                 crate::dualsense_support::ensure(&app, &game, std::time::Duration::from_millis(1200));
@@ -59,6 +61,11 @@ pub(crate) async fn game_dualsense_live(app: AppHandle, id: String, on: bool) {
     #[cfg(windows)]
     let _ = tauri::async_runtime::spawn_blocking(move || {
         if !on { crate::dualsense_xbox::stop_live(&id); return; }
+        // Core 3.3.0: a game Core Control runs has its virtual pad already; a second one would be a second player.
+        if crate::eternal::control::has_session(&id) {
+            crate::log::info(&format!("virtual Xbox pad: not turned on during {id}, Core Control has its controllers"));
+            return;
+        }
         // Not running: the choice is read at its next launch.
         if let Some((launched_at, renderer)) = crate::launcher::live_game(&id) {
             crate::xbox360_pad::choose(&app, &id);

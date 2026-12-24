@@ -710,6 +710,12 @@ pub enum TalkEvent { Start, Stop, Cancel }
 /// How long a tap of Select is sent to a game that waited for it (a few of the loop's frames).
 const TAP_PULSE: Duration = Duration::from_millis(60);
 
+/// Pure: whether a held Select is Jarvis's in the window in front, where Core's own page doesn't read it: in mouse mode, over a
+/// game that doesn't keep it for itself, and (3.3.0) over a launcher, a web page or an app the pad drives.
+pub fn select_is_jarvis(mouse: bool, over_game: bool, game_keeps_it: bool, in_app: bool) -> bool {
+    mouse || (over_game && !game_keeps_it) || in_app
+}
+
 /// Select over a game: held alone 0.6 s, Jarvis listens until it's let go. Under Core Control (where Core decides what the
 /// game sees), Select waits: a tap reaches the game as it's let go, Select with another button reaches it at once, and a
 /// held Select that became Jarvis never does.
@@ -776,6 +782,14 @@ pub fn push_to_talk(app: &tauri::AppHandle, held: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn holding_select_calls_jarvis_everywhere_but_in_a_game_that_keeps_it() {
+        assert!(select_is_jarvis(false, true, false, false) && !select_is_jarvis(false, true, true, false));
+        assert!(select_is_jarvis(true, true, true, false), "mouse mode over that game: it has no pad");
+        assert!(select_is_jarvis(false, false, true, true), "a launcher or a web page");
+        assert!(!select_is_jarvis(false, false, false, false), "Core in front: its page reads Select");
+    }
 
     const LOCAL: &str = "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t}\n\t}\n\t\"system\"\n\t{\n\t\t\"EnableGameOverlay\"\t\t\"1\"\n\t}\n}\n";
 

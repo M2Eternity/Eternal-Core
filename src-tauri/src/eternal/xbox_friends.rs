@@ -2,7 +2,7 @@
 //! with the Xbox sign-in Core already has (accounts.rs), and Game Bar opened the way Win + G does.
 //!
 //! - READ ONLY. Nothing here writes to Xbox Live: no message, no invite, no friend request. Messages aren't read either:
-//!   Microsoft documents no way for another app, so the page has no Messages tab (docs/eternal/notes-3.3/friends.md).
+//!   Microsoft documents no way for another app, so the page has no Messages tab (docs/eternal/LAYOUT.md, Friends).
 //! - Two ways to the same list. The people hub answers everything in one call (it's what the Xbox app and xbox.com ask).
 //!   If it changes, the three services Microsoft documents (social, presence, profile) answer in its place.
 //! - Asked only while the page or the card is on screen, at most once every 45 seconds, and never before the time Xbox Live

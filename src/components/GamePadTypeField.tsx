@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ControllerDriverId } from "../controllerDrivers";
+import { useCoreMarks } from "../eternal/shell/marks"; // Core
 import { t } from "../i18n";
 import { Layer, useInput } from "../input";
 import { openAsterSettings } from "../settingsRoute";
@@ -50,9 +51,11 @@ export function GamePadTypeField({ type, selected, open, onOpen, onClose, onSele
 
 /** Shown when the pad a game was asked to see needs a driver that is not installed: says so and offers the way there. */
 export function ControllerDriverNeeded({ id, close }: { id: ControllerDriverId; close: () => void }) {
+  const core = useCoreMarks(); // Core: Aster's Devices page is Settings › Controllers here
   return <ActionConfirmation
     title={t(id === "xbox-360" ? "The Xbox 360 controller driver is not installed" : "The Xbox One controller driver is not installed")}
-    description={t("Install it in Settings > Devices > Controller drivers, then turn this option on again.")}
+    description={t(core ? "Install it in Settings > Controllers > Controller drivers, then turn this option on again."
+      : "Install it in Settings > Devices > Controller drivers, then turn this option on again.")}
     confirmLabel={t("Open Settings")} priority={Layer.modal + 1} showCancel initialAction="confirm" close={close}
     confirm={() => { close(); openAsterSettings("devices", controllerDriverRow(id)); }} />;
 }

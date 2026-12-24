@@ -41,6 +41,7 @@ import "./game-quick-menu.css";
 import { useLosslessProperty } from "../eternal/lossless/lossless"; // Core: Lossless Scaling per game
 import { takeCoreMenuPage } from "../eternal/game/customize"; // Core 2.1.0
 import { openForge } from "../eternal/forge/tile"; // Core 3.3.0: cheats and patches are on Forge's page
+import { useCoreControlled } from "../eternal/control/gameMode"; // Core 3.3.0
 import { useCoreMarks } from "../eternal/shell/marks";
 import { coreArtworkDraft, coreLookRows, coreOptionOrder, CoreOptionChevron, CoreOptionsHead, CoreOptionSub, coreSheetMotion, useCoreOptionItems } from "../eternal/game/options"; // Core: Game settings, DLC, Mark as complete, Uninstall; 2.0.0 the sheet
 
@@ -285,7 +286,10 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const [padTypeOpen, setPadTypeOpen] = useState(false);
   const [driverNeeded, setDriverNeeded] = useState<ControllerDriverId | null>(null);
   const [padDefault, setPadDefault] = useState<{ id: string; enabled: boolean }>();
-  const eligible = !!libraryGame && !appMenu && !isEmulatedGame && !current.emulationPlatform && !current.site;
+  // Core: a game Core Control runs has its virtual Xbox pad already, so Aster's own pad isn't offered there.
+  const padByCore = useCoreControlled(current, !!libraryGame && !appMenu && !current.site);
+  const padEligible = !!libraryGame && !appMenu && !isEmulatedGame && !current.emulationPlatform && !current.site;
+  const eligible = padEligible && padByCore === false;
   useEffect(() => {
     if (!eligible || override != null) return;
     let active = true;
@@ -442,7 +446,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   // Asked as the menu opens, like the move option, so the row never arrives after Properties is drawn;
   // while Properties is open it follows the display.
   useEffect(() => {
-    if (appMenu || !libraryGame || current.site) return;
+    if (coreMarks || appMenu || !libraryGame || current.site) return; // Core: its own HDR row
     let active = true;
     const keep = (hdr?: boolean) => {
       if (hdr == null) lastDesktopHdr.delete(hdrDisplay);
@@ -685,12 +689,13 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
       run: () => { if (!saving) setChoosingExecutable(true); } }] : []),
     ...(libraryGame && !appMenu ? [{ id: "property-hidden", label: t("Hide game"), icon: glyph.hidden,
       checked: !!libraryGame.hidden, run: () => void toggleHidden() }] : []),
-    ...(libraryGame && !appMenu && !current.site && desktopHdr != null ? [{
+    // Core: not beside Core's own HDR (Game settings › HDR), or two switches would turn the same display.
+    ...(!coreMarks && libraryGame && !appMenu && !current.site && desktopHdr != null ? [{
       id: "property-hdr", label: "HDR", icon: glyph.hdr, checked: hdrOverride ?? desktopHdr,
       note: t(hdrOverride == null ? "Follows the display's HDR setting." : "HDR changes only while this game is running."),
       run: () => void changeHdr(!(hdrOverride ?? desktopHdr)),
     }] : []),
-    ...(libraryGame && !appMenu && !current.site && hdrOverride != null ? [{
+    ...(!coreMarks && libraryGame && !appMenu && !current.site && hdrOverride != null ? [{
       id: "property-hdr-reset", label: t("Use system HDR setting"), icon: glyph.systemHdr,
       run: () => { setPropertyFocus("property-hdr"); void changeHdr(); },
     }] : []),
@@ -711,7 +716,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
     ...(launchAvailable?.id === current.id && launchAvailable.available
       ? [{ id: "property-launch-options", run: () => setLaunchKeyboard(true) }] : []),
     // Tabler «external-link»: the game's page opens in the browser.
-    ...(eligible ? [{ id: "property-pcgamingwiki", label: "PCGamingWiki", busy: wikiBusy,
+    ...(padEligible ? [{ id: "property-pcgamingwiki", label: "PCGamingWiki", busy: wikiBusy,
       icon: <path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6M11 13l9 -9M15 4h5v5" />, run: openWiki }] : []),
     // Tabler «player-play».
     ...(libraryGame && steamWays && steamWays.options.length > 1 ? [{ id: "property-steam-way", label: t("Steam launch option"),

@@ -620,8 +620,8 @@ impl SteamClient {
             }
 
             let mut begin = CAuthentication_BeginAuthSessionViaQR_Request::new();
-            // Aster: the phone shows the app the person is signing in to.
-            begin.set_device_friendly_name("Aster".to_string());
+            // Core: the phone shows the app the person is signing in to.
+            begin.set_device_friendly_name("Core".to_string());
             begin.set_platform_type(EAuthTokenPlatformType::k_EAuthTokenPlatformType_SteamClient);
             begin.set_website_id("Client".to_string());
 

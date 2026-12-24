@@ -176,6 +176,7 @@ export function SteamPane({ active, priority, embedded }: {
   const online = (views ?? []).filter((entry) => entry.status !== "offline");
   const offline = (views ?? []).filter((entry) => entry.status === "offline");
   const all = [...online, ...offline];
+  const conversations = place === "messages" ? conversationOrder(views ?? [], unread, recent, steamChat || undefined) : [];
   const unreadOf = new Map(unread.map((entry): [string, UnreadChat] => [entry.key, entry]));
   const items = TABS.map(({ id, label }) => ({ id, label: t(label), count: id === "friends" ? views && online.length : id === "messages" ? unread.length || undefined : undefined }));
   const noFriends = feed.failed && !views ? <FriendState title={t("Steam's friends list didn't answer.")} actions={[{ id: "retry", label: t("Try again"), run: feed.retry }]} />
@@ -193,8 +194,9 @@ export function SteamPane({ active, priority, embedded }: {
   const drawRow = (event: React.FocusEvent) => {
     columns.onFocus(event);
     const key = (event.target as HTMLElement).dataset?.frKey;
-    const at = place === "friends" ? all.findIndex((entry) => "steam:" + entry.key === key) : -1;
-    if (at >= 0) setDrawn((old) => rowsDrawn(old, at, all.length));
+    const list = place === "friends" ? all : place === "messages" ? conversations : [];
+    const at = list.findIndex((entry) => "steam:" + entry.key === key);
+    if (at >= 0) setDrawn((old) => rowsDrawn(old, at, list.length));
   };
   const rows = (list: FriendView[], from: number) => list.slice(0, Math.max(0, drawn - from)).map((entry) =>
     <FriendRow key={entry.key} person={steamPerson(entry)} id={"steam:" + entry.key} hint="Message" unread={unreadOf.get(entry.key)?.count} onPress={() => openChat(entry.key)} />);
@@ -273,11 +275,10 @@ export function SteamPane({ active, priority, embedded }: {
 
   function messagesPage() {
     if (block) return <FriendColumn id="list" area="whole">{blocked()}</FriendColumn>;
-    const list = conversationOrder(views ?? [], unread, recent, steamChat || undefined);
     return <>
       <FriendColumn id="list" area="list" title={t("Messages")}>
         <SetupScroll label={t("Messages")} frameClassName="is-panel-list core-fr-frame" className="core-fr-scroll">
-          {noFriends ?? (list.length ? list.slice(0, ROWS_STEP).map((entry) => {
+          {noFriends ?? (conversations.length ? conversations.slice(0, drawn).map((entry) => {
             const wrote = unreadOf.get(entry.key);
             return <FriendRow key={entry.key} person={steamPerson(entry, wrote ? wrote.text ?? t("New message") : undefined)} id={"steam:" + entry.key} hint="Open chat"
               unread={wrote?.count} current={entry.key === steamChat} onPress={() => openChat(entry.key)} />;

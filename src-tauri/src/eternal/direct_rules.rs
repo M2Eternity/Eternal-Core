@@ -179,12 +179,80 @@ pub fn after_start(paused: bool, allowed: bool, linked: bool) -> AfterStart {
 /// Whether a cancelled download's own folder may go: `<library>\steamapps\common\<one name>`, made by this download, with no
 /// Steam record of any game in it.
 pub fn may_clear(library: &str, dir: &str, made_here: bool, recorded: &[String]) -> bool {
-    let plain = |text: &str| text.replace('/', "\\").trim_end_matches('\\').to_lowercase();
     let (library, dir) = (plain(library), plain(dir));
     let Some(name) = dir.strip_prefix(&format!("{library}\\steamapps\\common\\")) else { return false };
     made_here && !library.is_empty() && !name.is_empty() && !name.contains('\\') && name != "." && name != ".."
-        && !recorded.iter().any(|other| plain(other) == name)
+        && !folder_shared(name, recorded)
 }
+
+fn plain(text: &str) -> String { text.replace('/', "\\").trim_end_matches('\\').to_lowercase() }
+
+/// Whether another game's Steam record names this game's folder too: it is never removed then.
+pub fn folder_shared(name: &str, others: &[String]) -> bool { others.iter().any(|other| plain(other) == plain(name)) }
+
+// ---- When a direct Steam download stops before its end --------------------------------------------------------------------
+
+/// What stopped it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// No network, or Steam didn't answer.
+    NoAnswer,
+    /// Steam wants fewer sign-ins for a while: trying again soon only makes that longer.
+    TooOften,
+    /// Steam refused the kept sign-in.
+    SignIn,
+    /// Steam is downloading this game itself.
+    SteamHasIt,
+    /// Signed in, but the game's size couldn't be read, or the sign-in is another account's than Steam's here.
+    Unread,
+    /// Aurelia declined before it wrote a file.
+    Refused,
+    NoRoom,
+    /// It broke off.
+    Unfinished,
+    /// Every file is there, but Steam's record wasn't written.
+    Unrecorded,
+}
+
+/// What becomes of it. `refused`: direct didn't work for this game, which ends its trial.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum After {
+    /// Another try in a moment, by itself.
+    Again,
+    /// It stays, paused, with what it has, until Resume or Cancel.
+    Keep { refused: bool },
+    /// Steam's app takes it, in the same folder.
+    Steam { refused: bool },
+    /// Nothing of it is on the disk: an error on its row.
+    Fail { refused: bool },
+}
+
+/// Tries in a row for a Steam that doesn't answer (half a minute apart: a PC that just started, a router's restart), and for
+/// a download that broke off.
+const TRIES_NO_ANSWER: u32 = 20;
+const TRIES_BROKEN: u32 = 3;
+
+/// `files`: it wrote into its folder already. Those are never forgotten: it stays, or Steam goes on in the same folder.
+/// `tries`: those that already failed in a row. A dead network, a full drive or a sign-in that ran out says nothing about
+/// the direct way, so none of them ends the trial.
+pub fn after_trouble(trouble: Trouble, files: bool, tries: u32) -> After {
+    match trouble {
+        Trouble::NoAnswer if tries < TRIES_NO_ANSWER => After::Again,
+        Trouble::NoAnswer | Trouble::TooOften => After::Keep { refused: false },
+        Trouble::SignIn | Trouble::SteamHasIt => After::Steam { refused: false },
+        Trouble::Unread if files => After::Keep { refused: false },
+        Trouble::Refused if files && tries < TRIES_BROKEN => After::Again,
+        Trouble::Unread | Trouble::Refused => After::Steam { refused: true },
+        Trouble::NoRoom if files => After::Keep { refused: false },
+        Trouble::NoRoom => After::Fail { refused: false },
+        Trouble::Unfinished if tries < TRIES_BROKEN => After::Again,
+        Trouble::Unfinished | Trouble::Unrecorded if files => After::Keep { refused: true },
+        Trouble::Unfinished | Trouble::Unrecorded => After::Fail { refused: true },
+    }
+}
+
+/// The room a download still needs: what its folder already holds is written over or kept.
+pub fn still_to_write(size: u64, on_disk: u64) -> u64 { size.saturating_sub(on_disk) }
 
 // ---- A sign-in too long for one entry of Windows' Credential Manager ----------------------------------------------------
 
@@ -331,6 +399,43 @@ mod tests {
             assert!(!may_clear(r"D:\SteamLibrary", other, true, &none), "{other}");
         }
         assert!(!may_clear("", r"\steamapps\common\Celeste", true, &none));
+    }
+
+    #[test]
+    fn a_folder_two_games_use_is_seen_whatever_its_case() {
+        let others = ["Half-Life".to_owned(), "Portal 2".to_owned()];
+        assert!(folder_shared("half-life", &others) && !folder_shared("Half-Life 2", &others));
+        assert!(!folder_shared("Portal", &[]));
+    }
+
+    #[test]
+    fn a_download_with_files_is_never_forgotten() {
+        use Trouble::*;
+        for trouble in [NoAnswer, TooOften, SignIn, SteamHasIt, Unread, Refused, NoRoom, Unfinished, Unrecorded] {
+            for tries in [0, 3, 99] { assert!(!matches!(after_trouble(trouble, true, tries), After::Fail { .. }), "{trouble:?}"); }
+        }
+        assert_eq!(after_trouble(NoRoom, true, 0), After::Keep { refused: false });
+        assert_eq!(after_trouble(NoRoom, false, 0), After::Fail { refused: false });
+        assert_eq!(after_trouble(Refused, false, 0), After::Steam { refused: true });
+    }
+
+    #[test]
+    fn no_network_waits_and_never_ends_the_trial() {
+        use Trouble::*;
+        for files in [true, false] {
+            assert_eq!(after_trouble(NoAnswer, files, 0), After::Again);
+            assert_eq!(after_trouble(NoAnswer, files, 20), After::Keep { refused: false });
+            assert_eq!(after_trouble(TooOften, files, 0), After::Keep { refused: false });
+            assert_eq!(after_trouble(SignIn, files, 0), After::Steam { refused: false });
+        }
+        assert_eq!(after_trouble(Unread, true, 0), After::Keep { refused: false });
+        assert_eq!(after_trouble(Unfinished, true, 2), After::Again);
+        assert_eq!(after_trouble(Unfinished, true, 3), After::Keep { refused: true });
+    }
+
+    #[test]
+    fn a_resumed_download_needs_room_only_for_the_rest() {
+        assert_eq!((still_to_write(100, 60), still_to_write(100, 0), still_to_write(100, 130)), (40, 100, 0));
     }
 
     #[test]

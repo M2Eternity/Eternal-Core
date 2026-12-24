@@ -17,6 +17,8 @@ type Row =
 
 /** Core 3.3.0: the emulators whose patch lists Core can bring up to date (its own copies only). */
 const PATCHED = ["pcsx2", "rpcs3", "xenia"];
+/** The switch also covers the patches picked for each original Xbox game (xbased, aster_guards.rs). */
+const SWITCHED = [...PATCHED, "xbased"];
 
 /** The newest patch lists, at his press (emu_patches_now): nothing in them is turned on. */
 async function patchesNow() {
@@ -29,14 +31,15 @@ async function patchesNow() {
 }
 
 function patchRows(on: boolean): Row[] {
-  if (!useStore.getState().settings?.aster?.emulatorProfiles?.some((profile) => PATCHED.includes(profile.preset))) return [];
+  const has = (presets: string[]) => !!useStore.getState().settings?.aster?.emulatorProfiles?.some((profile) => presets.includes(profile.preset));
+  if (!has(SWITCHED)) return [];
   return [
-    { kind: "toggle", id: "core-emu-patches", label: t("New game patches by themselves"),
-      detail: on ? t("PCSX2, RPCS3 and Xenia get new widescreen and fix lists in the background, and the ones that sharpen the picture start on")
-        : t("Off: patch lists come only when you ask. Cheats are never turned on for you"),
+    { kind: "toggle", id: "core-emu-patches", label: t("Game patches by themselves"),
+      detail: on ? t("PCSX2, RPCS3 and Xenia get new widescreen and fix lists in the background, and the ones that sharpen the picture start on. Original Xbox games get the widescreen, 720p and 60 or 120 FPS patches that fit your screen")
+        : t("Off: patch lists come only when you ask, and an original Xbox game gets only the patches you turn on. Cheats are never turned on for you"),
       value: on, set: (emuPatches) => void setEternal({ emuPatches }) },
-    { kind: "button", id: "core-emu-patches-now", label: t("Get the newest game patches now"),
-      detail: t("PCSX2, RPCS3 and Xenia. You choose which are on, on each game's Forge page"), run: () => void patchesNow() },
+    ...(has(PATCHED) ? [{ kind: "button" as const, id: "core-emu-patches-now", label: t("Get the newest game patches now"),
+      detail: t("PCSX2, RPCS3 and Xenia. You choose which are on, on each game's Forge page"), run: () => void patchesNow() }] : []),
   ];
 }
 

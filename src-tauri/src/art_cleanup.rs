@@ -96,7 +96,8 @@ struct Removed {
     bytes: u64,
 }
 
-fn clean(used: &InUse, covers: &Path, web: &Path, copies: &Path, now: SystemTime) -> Removed {
+/// Core 3.3.0: `web` is None while the web pictures stay (eternal/aster_guards.rs): that folder isn't looked at at all.
+fn clean(used: &InUse, covers: &Path, web: Option<&Path>, copies: &Path, now: SystemTime) -> Removed {
     let mut removed = Removed::default();
     for entry in fs::read_dir(covers).into_iter().flatten().flatten() {
         let Ok(meta) = entry.metadata() else { continue };
@@ -115,7 +116,7 @@ fn clean(used: &InUse, covers: &Path, web: &Path, copies: &Path, now: SystemTime
         let name = entry.file_name().to_string_lossy().into_owned();
         Some((name.split('.').next()?.to_owned(), entry.metadata().ok()?.modified().ok()?))
     }).collect();
-    for entry in fs::read_dir(web).into_iter().flatten().flatten() {
+    for entry in web.and_then(|web| fs::read_dir(web).ok()).into_iter().flatten().flatten() {
         let Ok(meta) = entry.metadata() else { continue };
         let path = entry.path();
         let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default().to_owned();
@@ -139,8 +140,8 @@ fn pass(state: &AppState) {
     let Some(used) = in_use(state) else { return };
     let folders = crate::paths::get();
     // Core 3.3.0: web pictures stay, Core's pages use them too (eternal/aster_guards.rs).
-    let web = if crate::eternal::aster_guards::ART_CLEANUP_TAKES_WEB_PICTURES { crate::art_thumbs::remote_dir() } else { std::path::PathBuf::new() };
-    let removed = clean(&used, &state.art_dir().join("cover-cache"), &web,
+    let web = crate::eternal::aster_guards::ART_CLEANUP_TAKES_WEB_PICTURES.then(crate::art_thumbs::remote_dir);
+    let removed = clean(&used, &state.art_dir().join("cover-cache"), web.as_deref(),
         &folders.cache().join("art-thumbs"), SystemTime::now());
     if removed.covers + removed.web + removed.copies > 0 {
         crate::log::info(&format!("artwork cleanup: removed {} covers no game uses, {} web pictures no game uses, {} scaled copies ({} MB)",
@@ -207,9 +208,14 @@ mod tests {
         let used = InUse::from(&[format!(r"C:\Data\art\cover-cache\{}", kept.to_uppercase()), chosen.to_owned()]);
         let later = SystemTime::now() + Duration::from_secs(5 * 24 * 3600);
         // Just written: a download in progress is left alone.
-        let early = clean(&used, &covers, &web, &copies, SystemTime::now());
+        let early = clean(&used, &covers, Some(&web), &copies, SystemTime::now());
         assert_eq!((early.covers, early.web), (0, 0));
-        let removed = clean(&used, &covers, &web, &copies, later);
+        // Core 3.3.0: with the web pictures left alone, only the covers are looked at.
+        let kept_web = clean(&InUse::from(&[format!(r"C:\Data\art\cover-cache\{kept}"), format!(r"C:\Data\art\cover-cache\{replaced}"),
+            format!(r"C:\Data\art\cover-cache\{legacy}")]), &covers, None, &copies, later);
+        assert_eq!((kept_web.covers, kept_web.web), (0, 0));
+        assert!(crate::art_thumbs::remote_cached(&web, dropped).is_some());
+        let removed = clean(&used, &covers, Some(&web), &copies, later);
         assert_eq!((removed.covers, removed.web), (2, 1));
         assert!(covers.join(&kept).is_file() && covers.join("notes.txt").is_file());
         assert!(!covers.join(&replaced).exists() && !covers.join(&legacy).exists());

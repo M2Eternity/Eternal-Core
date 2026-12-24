@@ -8,7 +8,8 @@ import { locale, t } from "../i18n";
 import { Layer, useInput } from "../input";
 import { usePageHidden } from "../hooks";
 import { useStartupTurn } from "../startupSheets";
-import { gameById, gamesRunning, toast, useStore } from "../store";
+import { notify } from "../notifications";
+import { gameById, gamesRunning, useStore } from "../store";
 import { size } from "../util";
 import { AccountCard } from "./AccountCard";
 import { AsterIcon } from "./AsterIcon";
@@ -162,11 +163,12 @@ export function SaveConflictSheet() {
       }),
       // Told by the native side when the chosen copy couldn't be applied: the game starts with both as they were.
       listen<{ gameId: string; name: string; outcome: string; bothKept?: boolean }>("cloud-saves", ({ payload }) => {
-        if (payload.outcome === "unresolved") toast(t("The chosen save for {name} wasn't applied. Both copies are as they were.", { name: payload.name }), "warn", "system", payload.gameId);
+        const media = { brand: "saves", gameId: payload.gameId }; // Core: kept in Activities (eternal/shell/notices.ts)
+        if (payload.outcome === "unresolved") notify(t("The chosen save for {name} wasn't applied. Both copies are as they were.", { name: payload.name }), "warn", "system", false, media);
         // The game started and Steam never asked: it settled the saves itself, maybe not as the player chose.
-        if (payload.outcome === "unused") toast(t(payload.bothKept
+        if (payload.outcome === "unused") notify(t(payload.bothKept
           ? "Steam didn't ask which save to use for {name}: your choice may not have been applied. Copies of both saves are in Aster's data folder."
-          : "Steam didn't ask which save to use for {name}: your choice may not have been applied.", { name: payload.name }), "warn", "system", payload.gameId);
+          : "Steam didn't ask which save to use for {name}: your choice may not have been applied.", { name: payload.name }), "warn", "system", false, media);
       }),
     ]).then((unlisten) => {
       if (ended) unlisten.forEach((stop) => stop());

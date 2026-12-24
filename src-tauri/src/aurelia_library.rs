@@ -46,6 +46,7 @@ const ALREADY_THERE: &str = "This game is already in that library";
 const MOVE_FAILED: &str = "The game couldn't be moved. It stays where it was";
 const STEAM_IN_USE: &str = "Steam is in use right now. Try again when no game is running";
 const MOVING: &str = "Steam is busy moving a game. Try again when it's done";
+const GOING_IN: &str = "Steam is closed for a moment while an update goes in. Try again when it's done"; // Core 3.3.0
 const UNINSTALL_FAILED: &str = "Some game files are in use. Close the game and try again.";
 
 /// Aurelia's own check is a Steam request per game: often enough to catch a patch the same day.
@@ -85,9 +86,11 @@ struct Gate {
     /// Steam launches between their request and the game showing up as running.
     launching: usize,
     last_launch: Option<Instant>,
+    /// Core 3.3.0: starts (or restarts) of Steam itself under way, for no game.
+    starting: usize,
 }
 
-static GATE: Mutex<Gate> = Mutex::new(Gate { hold: None, launching: 0, last_launch: None });
+static GATE: Mutex<Gate> = Mutex::new(Gate { hold: None, launching: 0, last_launch: None, starting: 0 });
 
 /// Held by a Steam launch until its request has gone out.
 pub(crate) struct LaunchPermit;
@@ -117,6 +120,48 @@ pub(crate) async fn launch_permit() -> Result<LaunchPermit, String> {
             }
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+/// Core 3.3.0: held by whatever else starts a closed Steam, or closes it and starts it again, until its request has gone
+/// out: a move or an update going in keeps Steam closed for its files, and a Steam started in the middle would take them.
+pub(crate) struct StartPermit;
+
+impl Drop for StartPermit {
+    fn drop(&mut self) {
+        let mut gate = lock(&GATE);
+        gate.starting = gate.starting.saturating_sub(1);
+    }
+}
+
+/// How long a start waits for updates going in, which takes moments. A move can take an hour: that is said at once.
+const START_WAIT: Duration = Duration::from_secs(60);
+
+/// None: not yet.
+fn ask_start(since: Instant) -> Option<Result<StartPermit, String>> {
+    let mut gate = lock(&GATE);
+    match gate.hold {
+        None => { gate.starting += 1; Some(Ok(StartPermit)) }
+        Some(Hold::Move) => Some(Err(MOVING.into())),
+        Some(Hold::Update) if since.elapsed() >= START_WAIT => Some(Err(GOING_IN.into())),
+        Some(Hold::Update) => None,
+    }
+}
+
+pub(crate) async fn start_permit() -> Result<StartPermit, String> {
+    let since = Instant::now();
+    loop {
+        if let Some(answer) = ask_start(since) { return answer; }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+/// `start_permit` for a thread that may wait.
+pub(crate) fn start_permit_here() -> Result<StartPermit, String> {
+    let since = Instant::now();
+    loop {
+        if let Some(answer) = ask_start(since) { return answer; }
+        std::thread::sleep(Duration::from_millis(500));
     }
 }
 
@@ -155,7 +200,7 @@ pub(crate) fn note_games(app: &AppHandle) {
 /// it because Aster reads them itself (guide.rs, steam_controller.rs), never through Steam.
 fn busy_reason(app: &AppHandle, gate: &Gate) -> Option<&'static str> {
     if gate.hold.is_some() { return Some("busy"); }
-    if gate.launching > 0 || gate.last_launch.is_some_and(|at| at.elapsed() < LAUNCH_SETTLE) { return Some("launch"); }
+    if gate.launching > 0 || gate.starting > 0 || gate.last_launch.is_some_and(|at| at.elapsed() < LAUNCH_SETTLE) { return Some("launch"); }
     note_games(app);
     if lock(&LAST_GAME).is_some_and(|at| at.elapsed() < AFTER_GAME) { return Some("game"); }
     if !crate::library::steam::downloading().is_empty() { return Some("steam-download"); }
@@ -182,7 +227,7 @@ fn take_steam(app: &AppHandle, hold: Hold, need_free: bool) -> Result<Held, &'st
     let mut gate = lock(&GATE);
     if need_free {
         if let Some(reason) = busy_reason(app, &gate) { return Err(reason); }
-    } else if gate.hold.is_some() || gate.launching > 0 {
+    } else if gate.hold.is_some() || gate.launching > 0 || gate.starting > 0 {
         return Err("busy");
     }
     gate.hold = Some(hold);
@@ -326,17 +371,6 @@ pub(crate) fn staged() -> Vec<(String, &'static str)> {
     let waiting: Vec<u32> = lock(&WAITING).keys().copied().collect();
     waiting.into_iter().map(|appid| (format!("steam:{appid}"), if lock(&LANGUAGE_WAITING).contains_key(&appid) { "language" }
         else if lock(&DLC_WAITING).contains_key(&appid) { "dlc" } else { "update" })).collect()
-}
-
-/// Core 3.3.0: what a canceled direct download wrote: its folder and its record, only while the record says the game never
-/// finished installing.
-pub(crate) fn drop_partial(appid: u32) {
-    let Some(manifest) = crate::library::steam::manifest_path(appid) else { return };
-    if crate::library::steam::read_title_manifest(appid, &manifest).is_none_or(|record| record.installed()) { return; }
-    let gone = manifest.canonicalize().ok().and_then(|expected| block(remove(appid, expected)).flatten());
-    crate::log::info(&format!("[steam.install] steam:{appid} canceled; its partial files {}", match gone {
-        Some(Ok(())) => "are gone", Some(Err(_)) => "are in use and stay", None => "were left alone",
-    }));
 }
 
 /// How a staged update waits.
@@ -584,6 +618,8 @@ fn update(app: &AppHandle, appid: u32, asked: bool) {
     let id = format!("steam:{appid}");
     if game_running(app, &id) {
         if asked { publish_failure(app, &id, Failure::fixed(Code::SteamDirectUpdateFailed, GAME_RUNNING)); }
+        // Core 3.3.0: one the check found has had its row since it joined the queue; the next check finds it again.
+        else { publish(app, &id, "untracked", 0, 0); }
         return;
     }
     let before = installed_build(appid);
@@ -999,6 +1035,11 @@ fn verify_with_steam(app: &AppHandle, appid: u32, player: Option<u32>) {
         tauri::async_runtime::block_on(crate::steam_update_client::verify_app(appid, user)).is_ok()
     });
     if !through_page {
+        // Core 3.3.0: this can start a closed Steam.
+        let _permit = match start_permit_here() {
+            Ok(permit) => permit,
+            Err(why) => return finish(false, Some(&why)),
+        };
         let opened = crate::library::steam::steam_client().is_some_and(|client|
             crate::steam_update_client::open_silently(&client, &format!("steam://validate/{appid}")).is_ok());
         if !opened {
@@ -1346,6 +1387,11 @@ pub(crate) fn uninstall(appid: u32, manifest: &Path) -> Removal {
     if !crate::aurelia_steam::linked_now() || SteamClient::steam_is_running() || lock(&GATE).hold.is_some() {
         return Removal::Declined;
     }
+    // Core 3.3.0: Aurelia removes the record's folder without asking who else uses it; Steam knows.
+    if !crate::eternal::direct_jobs::folder_is_its_own(appid, manifest) {
+        crate::log::info(&format!("[steam.uninstall] steam:{appid} shares its folder with another game; left to Steam"));
+        return Removal::Declined;
+    }
     if !lock(&TAKEN).insert(appid) { return Removal::Declined; }
     let result = manifest.canonicalize().ok().and_then(|expected| block(remove(appid, expected)).flatten());
     lock(&TAKEN).remove(&appid);
@@ -1391,7 +1437,15 @@ mod tests {
         lock(&GATE).hold = Some(Hold::Move);
         let refused = tauri::async_runtime::block_on(launch_permit());
         assert!(refused.is_err());
+        // Core 3.3.0: nor does anything else start Steam then.
+        assert!(tauri::async_runtime::block_on(start_permit()).is_err() && start_permit_here().is_err());
+        lock(&GATE).hold = Some(Hold::Update);
+        assert!(ask_start(Instant::now()).is_none(), "an update going in takes moments: wait");
         lock(&GATE).hold = None;
+        let start = start_permit_here().unwrap();
+        assert_eq!(lock(&GATE).starting, 1);
+        drop(start);
+        assert_eq!(lock(&GATE).starting, 0);
         let permit = tauri::async_runtime::block_on(launch_permit()).unwrap();
         assert_eq!(lock(&GATE).launching, 1);
         drop(permit);

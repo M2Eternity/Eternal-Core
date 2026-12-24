@@ -65,6 +65,11 @@ pub const WEB_BIOS_DOWNLOAD: bool = false;
 /// (`xbased_setup::move_when_asked`).
 pub const XBOX_MOVES_BY_ITSELF: bool = false;
 
+/// Aster 1.2 turns on widescreen, 720p and 60 or 120 FPS patches for every original Xbox game by itself, to suit the screen
+/// (xbased_game_improvements.rs: at each start, after an import, and when a game opens). In Core only with his switch for
+/// game patches (Settings › Emulation, `eternal.emuPatches`, off at first). A game whose patches he picked keeps his pick.
+pub fn xbox_patches_by_themselves(app: &tauri::AppHandle) -> bool { crate::eternal::emu_launch::patches_by_themselves(app) }
+
 /// Aster 1.2 asks for a song's audio with the listener's own YouTube account (youtube_account.rs), reading the sign-in's
 /// cookies for its TV route. Off in Core: YouTube Music's own player in Core's signed-in page plays the songs, the backup
 /// uses no account, and the sign-in never leaves that page (src/eternal/music/noCookies.test.mjs). Its ways without an
@@ -105,7 +110,17 @@ pub fn steam_must_stay() -> Option<&'static str> {
     { None }
 }
 
-/// Aster 1.2 sends the play time of Epic and GOG games it installed itself to his account at that store
-/// (playtime_sync.rs, a queue started with the app). Off in Core until he asks for it: it wasn't in Aster's notes, so it
-/// wasn't in the sorting he approved, and it writes to his accounts.
-pub const PLAYTIME_GOES_TO_STORES: bool = false;
+/// Aster 1.1 tells every page of its own that Windows wants full motion, whatever it says (motion.rs). Off in Core: Windows'
+/// Animation effects setting reaches Core's pages, as in 3.2.0. The page's half: src/eternal/asterGuards.ts, same name.
+pub const MOTION_WHATEVER_WINDOWS_SAYS: bool = false;
+
+/// Aster 1.2 asks PCGamingWiki about every installed PC game in the background (dualsense_support.rs `watch`), to know which
+/// ones need an Xbox controller. Off in Core: Core Control gives every game one, so the answer isn't used, and the names of
+/// his games stay on this PC. A game Core Control doesn't take is still asked about as it starts, alone.
+pub const ASKS_PCGAMINGWIKI_ABOUT_EVERY_GAME: bool = false;
+
+/// Whether he has Aster's own look on (Settings › General › Aster mode): a feature that Core replaces with its own, and that
+/// Aster's page still offers there, runs only then.
+pub fn aster_mode(aster: &serde_json::Value) -> bool {
+    aster.pointer("/eternal/asterMode").and_then(serde_json::Value::as_bool).unwrap_or(false)
+}

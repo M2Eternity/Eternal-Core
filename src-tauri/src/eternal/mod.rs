@@ -172,6 +172,8 @@ pub mod ubisoft_session; // Core 3.3.0: the Ubisoft sign-in in Windows' Credenti
 pub mod install_places; // Core 3.3.0 (T25Install): the drives, their room and Steam's licence for the install sheet
 pub mod store_saves; // Core 3.3.0 (T25CloudSave): a store game's save backups, the last five, and bringing one back
 pub mod emu_own_saves; // Core 3.3.0: mGBA's and melonDS's saves beside the games: backup, move, sync
+pub mod emu_save_folders; // Core 3.3.0: where an emulator's own settings say its saves are (backup, move, sync)
+pub mod xemu_files; // Core 3.3.0: the files xemu can't start without: readiness, and the move from EmuDeck
 pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up every emulator itself, EmuDeck's saves copied first
 pub mod xbox_friends; // Core 3.3.0: the Xbox page of Friends (read only) and its Game Bar row
 
@@ -209,7 +211,8 @@ async fn steam_controller_state() -> steam_controller::ControllerState {
 
 #[tauri::command]
 async fn steam_controller_start_steam() -> Result<(), String> {
-    steam_controller::start_steam()
+    // Core 3.3.0: it can wait a moment for Steam, so not on an async thread.
+    tauri::async_runtime::spawn_blocking(steam_controller::start_steam).await.map_err(|error| error.to_string())?
 }
 
 /// Core 3.3.0: the signed-in account's Xbox friends, who's on and what they play. Read only; at most once every 45 s.
@@ -231,6 +234,7 @@ async fn steam_wishlist(language: String) -> Result<Vec<crate::model::Game>, Str
 #[tauri::command]
 async fn steam_store_open(app: AppHandle, appid: u32, wishlist: Option<bool>) -> Result<(), String> {
     if appid == 0 { return Err("Not a Steam game".into()); }
+    store_window::signed_in(&app).await; // Core 3.3.0
     // An async command, so building the window doesn't block the main thread (WebView2 on Windows).
     store_window::open(&app, appid, wishlist.unwrap_or(false))
 }
@@ -307,6 +311,7 @@ async fn buy_at_shop(app: AppHandle, appid: u32, shop: String, name: Option<Stri
 /// never kept or logged.
 #[tauri::command]
 async fn steam_activate_product(app: AppHandle, key: Option<String>) -> Result<(), String> {
+    store_window::signed_in(&app).await; // Core 3.3.0
     buy::activate(&app, key)
 }
 
@@ -861,6 +866,15 @@ fn launch_skip_known(app: AppHandle, id: String) -> LauncherSkip {
     LauncherSkip { known: how.is_some(), how }
 }
 
+/// Core 3.3.0: his press on "open Steam's window", where the background couldn't uninstall a Steam game (steam_uninstall.rs).
+#[tauri::command]
+fn steam_uninstall_window(app: AppHandle, id: String) -> Result<(), String> {
+    use tauri::Manager;
+    let game = crate::find_game(&app.state::<crate::store::AppState>(), &id).filter(|game| game.source == "steam").ok_or("Not a Steam game")?;
+    steam_uninstall::in_steams_window(&app, &game);
+    Ok(())
+}
+
 /// A ROM's Uninstall: its files to the Recycle Bin (never deleted outright).
 #[tauri::command]
 async fn rom_to_recycle_bin(paths: Vec<String>) -> Result<usize, String> {
@@ -1310,7 +1324,7 @@ pub fn init() -> TauriPlugin<Wry> {
             lgtv_discover, lgtv_pair, lgtv_status, lgtv_forget, lgtv_wake, lgtv_sleep, lgtv_switch, lgtv_turn_on,
             fps_status, fps_setup, fps_reading, perf_overlay_set, opti_state, opti_install, opti_remove, opti_configure,
             lossless_profile_save, steam_input_open, guide_videos, guide_chapters, guide_list, guide_read,
-            steam_dlc_list, steam_dlc_switch, steam_download_cancel, steam_controller_layout, launch_skip_known, rom_to_recycle_bin,
+            steam_dlc_list, steam_dlc_switch, steam_download_cancel, steam_controller_layout, launch_skip_known, rom_to_recycle_bin, steam_uninstall_window,
             boxart_clean, boxart_region_set, emulator_save_state,
             steam_owns, steam_follow_downloads,
             podcast_search, podcast_feed,

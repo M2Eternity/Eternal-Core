@@ -161,10 +161,13 @@ impl Scrubber {
         Some(self.private(&if social { without_quotes(line) } else { line.to_owned() }))
     }
 
+    /// The name of a value: what is personal goes, the word itself stays (a setting may well be called "apiKey").
+    pub(super) fn key(&self, name: &str) -> String { self.private(name) }
+
     fn private(&self, line: &str) -> String {
         let mut out = user_folders(line);
         for name in &self.personal { out = replace_word(&out, name, "«user»"); }
-        out = web_addresses(&out);
+        out = network_addresses(&web_addresses(&out));
         out = out.split(' ').map(private_word).collect::<Vec<_>>().join(" ");
         long_numbers(&out)
     }
@@ -255,6 +258,38 @@ fn web_addresses(text: &str) -> String {
         search = address_end;
     }
     out.push_str(&text[at..]);
+    out
+}
+
+/// Core 3.3.0: an address on the network with no port behind it (`lgtv.address`, `ip=192.168.1.20`). Four numbers also make a
+/// version: after a letter, an `@` or a word that says so they stay, and so do those that start below 10, as versions do and
+/// a home's addresses don't.
+fn network_addresses(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while at < text.len() {
+        let rest = &text[at..];
+        let digits = rest.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(rest.len());
+        if digits == 0 {
+            let next = rest.chars().next().map_or(1, char::len_utf8);
+            out.push_str(&rest[..next]);
+            at += next;
+            continue;
+        }
+        let run = &rest[..digits];
+        let number = run.trim_end_matches('.');
+        let parts: Vec<Option<u8>> = number.split('.').map(|part| part.parse().ok()).collect();
+        let before = out.trim_end().to_ascii_lowercase();
+        let named = out.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '@' | '-' | '_'))
+            || ["version", "version=", "version:", "driver", "driver=", "build", "build="].iter().any(|word| before.ends_with(word));
+        let joined = rest[digits..].starts_with(|c: char| c.is_alphanumeric() || matches!(c, '-' | '_'));
+        let address = parts.len() == 4 && parts.iter().all(Option::is_some) && parts[0].is_some_and(|first| first >= 10 && first != 127);
+        if address && !named && !joined {
+            out.push_str("«ip»");
+            out.push_str(&run[number.len()..]);
+        } else { out.push_str(run); }
+        at += digits;
+    }
     out
 }
 
@@ -806,6 +841,13 @@ mod tests {
         assert_eq!(user_folders(r"\Users\"), r"\Users\");
         assert_eq!(user_folders("/Users/anna"), "/Users/~");
         assert_eq!(web_addresses("https://"), "https://");
+        // Core 3.3.0: an address without its port.
+        for (line, shown) in [("192.168.1.20", "«ip»"), ("tv ip=10.0.0.7, asleep", "tv ip=«ip», asleep"), ("wake 192.168.1.20.", "wake «ip»."),
+            ("http://192.168.1.20:8123/…", "http://«ip»:8123/…"), ("100.101.7.9 é answered", "«ip» é answered"),
+            ("HidHide 1.5.230.0", "HidHide 1.5.230.0"), ("steam.exe@11.34.72.15", "steam.exe@11.34.72.15"), ("version 11.34.72.15", "version 11.34.72.15"),
+            ("driver 32.0.21025.1024 and Windows 10.0.26300", "driver 32.0.21025.1024 and Windows 10.0.26300"), ("127.0.0.1", "127.0.0.1"), ("1080.", "1080.")] {
+            assert_eq!(network_addresses(line), shown);
+        }
         assert_eq!(fields_of("a=1 b=\"x y\" c").0.len(), 2);
     }
 }

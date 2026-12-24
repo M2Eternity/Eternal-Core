@@ -149,6 +149,7 @@ impl rules::Local for Disk {
         let late = self.late.as_ref().map(|late| late.lock().unwrap_or_else(|e| e.into_inner()));
         if late.as_deref().copied() == Some(true) { return Err(LATE_LINE.into()); }
         let parent = self.path.parent().ok_or("no folder for the save")?;
+        if crate::eternal::core_folders::is_onedrive(parent) { return Err("this emulator keeps its saves in OneDrive, where Core never writes".into()); } // Core 3.3.0
         std::fs::create_dir_all(parent).map_err(|error| format!("couldn't make the save folder ({error})"))?;
         let name = self.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         let fresh = parent.join(format!(".{name}.core-new"));
@@ -302,7 +303,7 @@ fn run_locked(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>, late:
         Err(error) => return answer(id, "failed", &target.title, error),
     };
     let record = memory_now.games.get(id).cloned().unwrap_or_default();
-    let learned = record.file.as_deref().map(PathBuf::from)
+    let learned = places::remembered(target.kind, &target.program, &target.rom, record.file.as_deref()) // Core 3.3.0
         .or_else(|| (phase == Phase::AfterPlay).then(|| learn(id, &target)).flatten());
     let mut path = places::save_file(target.kind, &target.program, &target.rom, learned.as_deref(), None);
     let progress = (phase == Phase::BeforePlay && pick.is_none()).then(|| (app.clone(), id.to_owned()));
@@ -497,7 +498,7 @@ pub async fn saves_choose(app: AppHandle, id: String, pick: String) -> Result<An
 fn place_of(app: &AppHandle, id: &str, address: &str) -> Result<history::Place, (String, String)> {
     let target = target(app, id, address)?;
     let record = memory::get().games.get(id).cloned().unwrap_or_default();
-    let learned = record.file.as_deref().map(PathBuf::from);
+    let learned = places::remembered(target.kind, &target.program, &target.rom, record.file.as_deref()); // Core 3.3.0
     let file = places::save_file(target.kind, &target.program, &target.rom, learned.as_deref(), None);
     Ok(history::Place { kept: Disk::kept_folder(&target.title), title: target.title, rom_id: target.rom_id, file })
 }

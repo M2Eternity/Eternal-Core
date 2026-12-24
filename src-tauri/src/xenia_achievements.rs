@@ -193,7 +193,7 @@ fn content_root(
 }
 
 // Canary writes these two path values as TOML strings in [Storage].
-fn storage_settings(text: &str) -> Option<(Option<String>, Option<String>)> {
+pub(crate) fn storage_settings(text: &str) -> Option<(Option<String>, Option<String>)> {
     let mut storage = None;
     let mut content = None;
     let mut in_storage = false;

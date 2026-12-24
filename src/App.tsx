@@ -98,7 +98,7 @@ import { CoreControls } from "./eternal/controls/CoreControls"; // Core 2.0.0: L
 import { runShell } from "./eternal/controls/shortcuts"; // Core 3.0.0: a tap of Select opens Jarvis's page
 import { coreSaverChosen } from "./eternal/motion/saver"; // Core
 import { coreMarksOn } from "./eternal/shell/marks"; // Core 2.2.0: View tap
-import { ASTER_STARTUP } from "./eternal/asterGuards"; // Core 3.3.0: Aster's own questions at start
+import { ASTER_STARTUP, MOTION_WHATEVER_WINDOWS_SAYS } from "./eternal/asterGuards"; // Core 3.3.0: Aster's own questions at start
 
 /** One minute, the shortest choice in Settings › Show the screensaver after (Andrea, 9 Dec). */
 const AMBIENT_AFTER = 60_000;
@@ -1498,7 +1498,7 @@ export function App() {
   }, [guideInputAvailable, prefs?.homeShortcut]);
   // Item 52: Windows 10 IoT ships with Windows animations off; Aster's screens always animate (motion.rs).
   useEffect(() => {
-    if (isTauri) void invoke("set_interface_motion").catch(() => {});
+    if (isTauri && MOTION_WHATEVER_WINDOWS_SAYS) void invoke("set_interface_motion").catch(() => {});
   }, []);
 
   const openNavigation = () => {

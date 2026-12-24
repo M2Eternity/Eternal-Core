@@ -66,6 +66,21 @@ pub fn note(game: &str, side: &str, root: &Path, path: Option<&Path>) {
     }
 }
 
+/// Games whose cloud saves don't sync because OneDrive holds their folder, already said (`Data\core-saves-onedrive.json`).
+const ONEDRIVE: &str = "core-saves-onedrive.json";
+
+/// Core 3.3.0: true the first time it's asked for a game, so its notice comes once and never at every launch.
+pub fn first_time_in_onedrive(game: &str) -> bool {
+    let _one = NOTES.lock().unwrap_or_else(|error| error.into_inner());
+    let path = crate::paths::get().data().join(ONEDRIVE);
+    let mut said: Vec<String> = std::fs::read(&path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    if said.iter().any(|id| id == game) { return false; }
+    crate::log::info(&format!("{LOG} {game}: its save folder is in OneDrive, so its cloud saves don't sync"));
+    said.push(game.to_owned());
+    crate::store::write_json(&path, &said);
+    true
+}
+
 /// Where a file of a Steam copy goes: `root2/My Games/x.sav` as Steam's record numbers its places, or a cloud name
 /// (`%WinMyDocuments%My Games/x.sav`, or plain for the game's own cloud folder), as a root number and a path in it.
 fn steam_place(name: &str) -> Option<(u32, &str)> {
@@ -96,14 +111,44 @@ pub struct Saves {
 #[serde(rename_all = "camelCase")]
 pub struct InUse { at: Option<i64>, bytes: u64 }
 
+/// Core 3.3.0: the files of `names` that are in `root` now. Never the rest of the folder: some Epic games keep their saves in
+/// the game's own folder, and the whole game would be listed and copied as a save.
+fn only(root: &Path, names: &[String]) -> std::io::Result<Vec<local::SaveFile>> {
+    let mut files = Vec::new();
+    for name in names {
+        let relative = local::safe_relative(name).ok_or_else(|| std::io::Error::other("unsafe save path"))?;
+        let meta = match std::fs::symlink_metadata(root.join(relative)) {
+            Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => continue,
+            meta => meta?,
+        };
+        if !meta.is_file() { return Err(std::io::Error::other("something else is in the place of a save file")); }
+        let modified = meta.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |since| since.as_secs() as i64);
+        files.push(local::SaveFile { path: name.clone(), bytes: meta.len(), modified });
+    }
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    files.dedup_by(|a, b| a.path == b.path);
+    Ok(files)
+}
+
+/// Whether a save folder is the game's own folder (or in it, or holds it), so not everything there is a save.
+fn in_the_game(root: &Path, install: Option<&str>) -> bool {
+    let plain = |path: &Path| path.components().map(|part| part.as_os_str().to_string_lossy().to_lowercase()).collect::<Vec<_>>();
+    install.filter(|install| !install.trim().is_empty()).is_some_and(|install| {
+        let (root, install) = (plain(root), plain(Path::new(install)));
+        root.starts_with(&install) || install.starts_with(&root)
+    })
+}
+
 /// A game's save now and its backups, newest first.
 #[tauri::command]
 pub async fn store_saves(app: AppHandle, id: String) -> Result<Saves, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let kept = { let _one = NOTES.lock().unwrap_or_else(|error| error.into_inner()); read().remove(&id).unwrap_or_default() };
+        let mut names: Vec<String> = Vec::new(); // every file a backup names
         let mut copies: Vec<(CopyView, String)> = kept.into_iter().filter_map(|copy| {
             let files = local::list(Path::new(&copy.path)).ok().filter(|files| !files.is_empty())?;
             let (bytes, changed, _) = local::summary(&files);
+            names.extend(files.iter().map(|file| file.path.clone()));
             // When that save was last written, not when it was copied; the copying keeps the files' own dates.
             Some((CopyView { key: copy.path, side: copy.side, at: changed.unwrap_or(copy.at), bytes }, copy.root))
         }).collect();
@@ -111,7 +156,11 @@ pub async fn store_saves(app: AppHandle, id: String) -> Result<Saves, String> {
         let in_use = if id.starts_with("steam:") {
             crate::save_conflict::steam_now(&app.state::<AppState>(), &id).map(|files| local::summary(&files))
         } else {
-            copies.first().and_then(|(_, root)| local::list(Path::new(root)).ok()).map(|files| local::summary(&files))
+            let install = crate::find_game(&app.state::<AppState>(), &id).and_then(|game| game.install_dir);
+            copies.first().and_then(|(_, root)| {
+                let root = Path::new(root);
+                if in_the_game(root, install.as_deref()) { only(root, &names).ok() } else { local::list(root).ok() }
+            }).map(|files| local::summary(&files))
         };
         Saves { in_use: in_use.map(|(bytes, at, _)| InUse { at, bytes }), copies: copies.into_iter().map(|(copy, _)| copy).collect() }
     }).await.map_err(|error| error.to_string())
@@ -148,6 +197,8 @@ fn bring_back(app: &AppHandle, id: &str, key: &str) -> Result<usize, String> {
         } else { PathBuf::from(&copy.root).join(local::safe_relative(&file.path)?) };
         Some((from.join(local::safe_relative(&file.path)?), to))
     }).collect::<Option<_>>().ok_or("Core can't tell where this backup belongs")?;
+    // Core 3.3.0, his rule: nothing is ever saved to OneDrive.
+    if places.iter().any(|(_, to)| super::core_folders::is_onedrive(to)) { return Err("This game keeps its saves in OneDrive, where Core never writes, so nothing was changed".into()); }
     // Held aside while the save in use is copied: that copy is the sixth when there are five, and this one could be the oldest.
     let staged = crate::paths::get().data().join(format!(".core-bring-back-{}", crate::model::now()));
     let _staging = Staging(staged.clone());
@@ -159,7 +210,8 @@ fn bring_back(app: &AppHandle, id: &str, key: &str) -> Result<usize, String> {
     if id.starts_with("steam:") { crate::save_conflict::keep_before(&state, id).map_err(|_| NOT_KEPT)?; }
     else {
         let root = Path::new(&copy.root);
-        let now = if root.is_dir() { local::list(root).map_err(|_| NOT_KEPT)? } else { Vec::new() };
+        // Core 3.3.0: only the files this backup is about to replace; nothing else in that folder is written.
+        let now = only(root, &files.iter().map(|file| file.path.clone()).collect::<Vec<_>>()).map_err(|_| NOT_KEPT)?;
         let kept = local::keep_aside(root, &state.dir().join("Save backups"), id, "local", crate::model::now(), &now).map_err(|_| NOT_KEPT)?;
         note(id, "local", root, kept.as_deref());
     }
@@ -190,6 +242,29 @@ mod tests {
         assert_eq!(past_the_last(&mut copies).iter().map(|copy| copy.at).collect::<Vec<_>>(), [1, 2]);
         assert_eq!(copies.iter().map(|copy| copy.at).collect::<Vec<_>>(), [3, 4, 5, 6, 7]);
         assert!(past_the_last(&mut copies).is_empty());
+    }
+
+    #[test]
+    fn only_the_files_a_backup_replaces_are_listed() {
+        let root = std::env::temp_dir().join(format!("core-store-saves-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Saves")).unwrap();
+        for name in ["Game.exe", "data.pak", "Saves/slot1.sav"] { std::fs::write(root.join(name), name).unwrap(); }
+        let names = ["Saves/slot1.sav".to_owned(), "Saves/slot2.sav".to_owned(), "Saves/slot1.sav".to_owned()];
+        let files = only(&root, &names).unwrap();
+        assert_eq!(files.iter().map(|file| (file.path.as_str(), file.bytes)).collect::<Vec<_>>(), [("Saves/slot1.sav", 15)]);
+        assert!(only(&root, &["Saves".to_owned()]).is_err() && only(&root, &["../x".to_owned()]).is_err());
+        assert!(only(&root.join("gone"), &names).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_save_folder_in_the_games_own_folder_is_told_apart() {
+        assert!(in_the_game(Path::new("/games/Hades"), Some("/games/Hades")));
+        assert!(in_the_game(Path::new("/games/hades/Binaries"), Some("/games/Hades/")));
+        assert!(in_the_game(Path::new("/games"), Some("/games/Hades")));
+        assert!(!in_the_game(Path::new("/games/Hades II"), Some("/games/Hades")));
+        assert!(!in_the_game(Path::new("/users/v/Saved Games/Hades"), Some("/games/Hades")) && !in_the_game(Path::new("/x"), None));
     }
 
     #[test]

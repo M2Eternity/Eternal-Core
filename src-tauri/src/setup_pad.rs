@@ -428,10 +428,10 @@ fn app_session(parent: Instance, target: Instance) -> Option<u32> {
     ended
 }
 
-// The task the setup registers when its terms are accepted (Setup.cs PadTask) starts the helper
+// The task the setup registers (Core: where its Access page was ticked; Setup.cs PadTask) starts the helper
 // elevated without a prompt. A task takes no arguments, so the request travels in a file of this
 // account, read once; the helper still checks every identity itself, exactly as when Windows asks.
-const TASK: &str = r"\Core\Setup controller"; // Core: as its setup names it (brand_setup.py)
+pub(crate) const TASK: &str = r"\Core\Setup controller"; // Core: as its setup names it (brand_setup.py)
 const REQUEST_AGE: Duration = Duration::from_secs(10);
 
 enum Task { Started(windows_sys::Win32::Foundation::HANDLE), Missing, Failed }

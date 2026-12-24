@@ -18,6 +18,19 @@ test("L2 and R2 go round the three services; the widget's pages stop at the ends
   assert.equal(rules.serviceOr("nope"), "discord");
 });
 
+test("with nothing kept, the page opens on the first service signed in", () => {
+  assert.equal(rules.firstSignedIn({ discord: false, steam: true, xbox: true }), "steam");
+  assert.equal(rules.firstSignedIn({ discord: false, steam: false, xbox: true }), "xbox");
+  assert.equal(rules.firstSignedIn({ discord: true, steam: true, xbox: false }), "discord");
+  assert.equal(rules.firstSignedIn({ discord: false, steam: false, xbox: false }), "discord", "nobody anywhere: Discord's own sign-in");
+});
+
+test("Steam's Messages draws more people as he goes down, like Friends", () => {
+  const pane = text("./SteamPane.tsx");
+  assert.match(pane, /conversations\.slice\(0, drawn\)/);
+  assert.match(pane, /place === "messages" \? conversations/);
+});
+
 test("it keeps his place from one service to the next", () => {
   assert.equal(rules.placeOfDiscord("friends"), "friends");
   assert.equal(rules.placeOfDiscord("dms"), "messages");

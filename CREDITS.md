@@ -35,7 +35,7 @@ Parts of Aster come from [Playhub](https://github.com/LoZazaMastro/Playhub) and 
 | [SDL3](https://github.com/libsdl-org/SDL) | Sam Lantinga and contributors | zlib |
 | [librqbit](https://github.com/ikatson/rqbit) | Igor Katson | Apache-2.0 |
 | [librespot](https://github.com/librespot-org/librespot) | Librespot Org | MIT |
-| [Aurelia](https://github.com/Drackrath/Aurelia) 0.7.0 (aurelia-steam, with aurelia-steam-vent and aurelia-steam-cdn) | Drackrath and contributors | GPL-3.0-or-later (protobuf definitions MIT) |
+| [Aurelia](https://github.com/Drackrath/Aurelia) 0.7.0 (aurelia-steam, with aurelia-steam-vent and aurelia-steam-cdn; in src-tauri/vendor/aurelia-steam with small changes) | Drackrath and contributors, first based on [SteamFlow](https://github.com/weter11/SteamFlow) | GPL-3.0-or-later (aurelia-steam-vent-crypto and the protobuf crates MIT) |
 | [Efxlve Launcher](https://github.com/efxlve/efxlve_launcher) (Ubisoft Demux, CDN download, manifest and file-check code, ported into src-tauri/src/ubisoft_direct/) | efxlve and contributors, after the Demux and CDN notes by YoobieRE and Optima | GPL-3.0-only |
 | [Maxima](https://github.com/ArmchairDevelopers/Maxima) (EA catalogue install check and registry path handling, ported into src-tauri/src/ea_offers.rs) | ArmchairDevelopers: battledash, headassbtw and contributors | GPL-3.0 |
 | [Lofty](https://github.com/Serial-ATA/lofty-rs) | Serial-ATA and contributors | MIT or Apache-2.0 |
@@ -96,6 +96,8 @@ Downloaded from their official sources when a feature needs them, and checked ag
 - The empty Xbox hard disk image from the [xemu project](https://github.com/xemu-project/xemu-dashboard).
 - Core 2.5.0: [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (int8 ONNX export by the sherpa-onnx project), by NVIDIA, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), for Core's own listening; downloaded only when you press Download in Core. NVIDIA does not endorse Core. Details: docs/eternal/LICENSES-VOICE.md.
 - [xbased](https://github.com/crazyriddler/xbased) by crazyriddler (GPL-3.0-or-later), for original Xbox games, with its game patches and its icon. xbased builds on the work of the [xemu project](https://xemu.app/) and hakuX.
+- [xemu](https://github.com/xemu-project/xemu) by the xemu project, for an original Xbox already set up with it: Core keeps it beside xbased. Under its own license.
+- Core 3.3.0: [Cemu graphic packs](https://github.com/cemu-project/cemu_graphic_packs), and the cheat and patch lists named in [docs/eternal/CREDITS.md](docs/eternal/CREDITS.md), each read only when a game's cheats or patches are opened or patch updates are on. Each keeps its own license.
 
 ## Integrations
 

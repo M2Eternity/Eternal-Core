@@ -156,6 +156,16 @@ impl Line {
         self.0.insert(behind, entry);
         Some(state)
     }
+
+    /// The route gave up for now and keeps what it has: paused, though nobody asked.
+    fn hold(&mut self, id: &str) -> bool {
+        let Some(at) = self.at(id) else { return false };
+        let mut entry = self.0.remove(at);
+        (entry.state, entry.stop) = (State::Held, None);
+        let first = self.first_waiting();
+        self.0.insert(first, entry);
+        true
+    }
 }
 
 static LINE: Mutex<Line> = Mutex::new(Line(Vec::new()));
@@ -278,9 +288,30 @@ pub fn pause_asked(id: &str) -> bool {
     };
     let Some(state) = state else { return false };
     crate::log::info(&format!("[core:queue] {id}: stopped, {}", if state == State::Held { "paused" } else { "another goes first" }));
-    show(id, route, state);
+    show(id, route, state, None);
     poke();
     true
+}
+
+/// The route stopped by itself (no network, a full drive) and keeps its files: it rests, paused, with why on its row, and the
+/// next one goes on. False when it has no place any more.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn hold(id: &str, why: &str) -> bool {
+    let (held, route) = {
+        let mut line = line();
+        let route = line.entry(id).map(|entry| entry.route);
+        (line.hold(id), route)
+    };
+    if !held { return false; }
+    crate::log::info(&format!("[core:queue] {id}: paused by itself ({why})"));
+    show(id, route, State::Held, Some(why));
+    poke();
+    true
+}
+
+/// A direct Steam download's entry keeps to what the line does with it (eternal/direct_jobs.rs).
+fn note(id: &str, route: Option<Route>, paused: bool) {
+    if route == Some(Route::SteamDirect) { super::direct_jobs::set_paused(id, paused); }
 }
 
 /// The running one was asked to stop: true to stay paused, false to let another go first (eternal/direct_jobs.rs writes it down).
@@ -295,11 +326,12 @@ pub fn route(id: &str) -> Option<Route> { line().entry(id).map(|entry| entry.rou
 pub fn running(id: &str) -> bool { line().entry(id).is_some_and(|entry| entry.state == State::Running) }
 
 /// The row of a download Aster publishes itself reads "paused", or waits again, with the bytes it had.
-fn show(id: &str, route: Option<Route>, state: State) {
+fn show(id: &str, route: Option<Route>, state: State, why: Option<&str>) {
     let (Some(app), Some(route)) = (super::resume::app(), route) else { return };
     if !route.pauses() { return; } // the page reads the others' state from the line
     let last = install::active().into_iter().find(|row| row.id == id).unwrap_or_default();
-    let row = install::Progress { id: id.to_owned(), state: if state == State::Held { "paused" } else { "pending" }.into(), error: None, error_code: None, ..last };
+    let row = install::Progress { id: id.to_owned(), state: if state == State::Held { "paused" } else { "pending" }.into(),
+        error: why.map(str::to_owned), error_code: None, ..last };
     if route == Route::SteamDirect { install::publish_steam(app, row, true, 0) } else { install::publish(app, row) }
 }
 
@@ -318,9 +350,10 @@ fn appid(id: &str) -> Option<u32> { id.strip_prefix("steam:")?.parse().ok().filt
 /// Pause, from the queue or from the row's own Pause. False: not in the line, or it can't pause.
 pub fn pause(id: &str) -> bool {
     let (next, route) = { let mut line = line(); (line.pause(id), line.entry(id).map(|entry| entry.route)) };
+    if next.is_some() { note(id, route, true); }
     match next {
         None => return false,
-        Some(Next::Nothing) => show(id, route, State::Held),
+        Some(Next::Nothing) => show(id, route, State::Held, None),
         Some(Next::StopRunning(id, route)) => stop_running(&id, route),
     }
     poke();
@@ -331,7 +364,8 @@ pub fn pause(id: &str) -> bool {
 pub fn resume(id: &str) -> bool {
     let (went, route) = { let mut line = line(); (line.resume(id), line.entry(id).map(|entry| entry.route)) };
     if !went { return false; }
-    if !running(id) { show(id, route, State::Waiting); }
+    note(id, route, false);
+    if !running(id) { show(id, route, State::Waiting, None); }
     poke();
     true
 }
@@ -347,7 +381,7 @@ pub fn act(id: &str, action: &str) -> Result<(), String> {
                 let route = line.entry(id).map(|entry| entry.route);
                 (line.now(id).ok_or(GONE)?, held, route)
             };
-            if held { show(id, route, State::Waiting); }
+            if held { note(id, route, false); show(id, route, State::Waiting, None); }
             if let Next::StopRunning(id, route) = next { stop_running(&id, route); }
             poke();
             Ok(())
@@ -369,10 +403,11 @@ pub fn act(id: &str, action: &str) -> Result<(), String> {
 struct Seen { state: String, bytes: u64 }
 
 /// Whether the line still waits for it. Steam can sit on a download (its own pause, a game, its error): the next store's
-/// goes on then, and Steam's finishes by itself.
-fn still_steams(row: Option<&Seen>, missing: Duration, unchanged: Duration) -> bool {
+/// goes on then, and Steam's finishes by itself. A finished one's row goes at once, so two looks without a row that was there
+/// (or with Steam's record saying the game is ready) end the turn; only one that never showed gets a minute to.
+fn still_steams(row: Option<&Seen>, gone: Gone, unchanged: Duration) -> bool {
     match row {
-        None => missing < Duration::from_secs(60),
+        None => if gone.seen || gone.ready { gone.looks < 2 } else { gone.missing < Duration::from_secs(60) },
         Some(seen) => match seen.state.as_str() {
             "paused" | "done" | "error" | "canceled" | "untracked" => false,
             "installing" => unchanged < Duration::from_secs(20 * 60),
@@ -381,18 +416,31 @@ fn still_steams(row: Option<&Seen>, missing: Duration, unchanged: Duration) -> b
     }
 }
 
+/// While there is no row: whether there was one, for how many looks and how long there hasn't been, and whether Steam's record
+/// says the game is installed with nothing left to do.
+#[derive(Clone, Copy, Debug)]
+struct Gone { seen: bool, looks: u32, missing: Duration, ready: bool }
+
+fn ready_on_record(id: &str) -> bool {
+    use crate::library::steam::{manifest_path, read_title_manifest};
+    appid(id).and_then(|appid| read_title_manifest(appid, &manifest_path(appid)?))
+        .is_some_and(|record| record.installed() && record.transfer_phase().is_none())
+}
+
 /// Keeps the turn while Steam's app downloads it, from its row.
 pub fn follow_steam(id: &str) {
     let id = id.to_owned();
     std::thread::spawn(move || {
         let (mut last, mut changed, mut there): (Option<Seen>, Instant, Instant) = (None, Instant::now(), Instant::now());
+        let (mut seen, mut looks) = (false, 0u32);
         loop {
-            std::thread::sleep(Duration::from_secs(3));
+            std::thread::sleep(Duration::from_secs(1));
             if !running(&id) { return; }
             let row = install::active().into_iter().find(|row| row.id == id).map(|row| Seen { state: row.state, bytes: row.downloaded });
-            if row.is_some() { there = Instant::now(); }
+            if row.is_some() { (seen, looks, there) = (true, 0, Instant::now()); } else { looks += 1; }
             if row != last { changed = Instant::now(); last = row.clone(); }
-            if !still_steams(row.as_ref(), there.elapsed(), changed.elapsed()) {
+            let gone = Gone { seen, looks, missing: there.elapsed(), ready: row.is_none() && !seen && ready_on_record(&id) };
+            if !still_steams(row.as_ref(), gone, changed.elapsed()) {
                 crate::log::info(&format!("[core:queue] {id}: Steam's turn is over ({})", row.map_or("no row".into(), |row| row.state)));
                 leave(&id);
                 return;
@@ -497,6 +545,17 @@ mod tests {
     }
 
     #[test]
+    fn one_that_gives_up_for_now_rests_and_lets_the_next_go() {
+        let mut line = four();
+        line.now("steam:4"); // asked to step back at that very moment
+        assert!(line.hold("epic:1") && !line.hold("gone:9"));
+        assert_eq!(line.turn("epic:1"), Turn::Wait);
+        assert_eq!(line.stopped("epic:1"), None, "nothing is left to stop");
+        assert_eq!(line.turn("steam:4"), Turn::Go);
+        assert!(line.resume("epic:1"));
+    }
+
+    #[test]
     fn download_now_goes_first_and_the_running_one_comes_right_after() {
         let mut line = four();
         assert_eq!(line.now("steam:4"), Some(Next::StopRunning("epic:1".into(), Route::Store)));
@@ -515,9 +574,14 @@ mod tests {
     fn steam_keeps_its_turn_only_while_it_works_on_it() {
         let (soon, minute, ten) = (Duration::from_secs(3), Duration::from_secs(61), Duration::from_secs(600));
         let seen = |state: &str| Seen { state: state.into(), bytes: 1 };
-        assert!(still_steams(None, soon, soon) && !still_steams(None, minute, minute));
-        assert!(still_steams(Some(&seen("downloading")), soon, minute) && !still_steams(Some(&seen("downloading")), soon, ten));
-        assert!(still_steams(Some(&seen("installing")), soon, ten));
-        assert!(!still_steams(Some(&seen("paused")), soon, soon));
+        let gone = |seen, looks, missing, ready| Gone { seen, looks, missing, ready };
+        // Never showed: a minute. Showed and went, or already on Steam's record: two looks, so ten updates don't wait ten minutes.
+        assert!(still_steams(None, gone(false, 3, soon, false), soon) && !still_steams(None, gone(false, 61, minute, false), minute));
+        assert!(still_steams(None, gone(true, 1, soon, false), soon) && !still_steams(None, gone(true, 2, soon, false), soon));
+        assert!(still_steams(None, gone(false, 1, soon, true), soon) && !still_steams(None, gone(false, 2, soon, true), soon));
+        let here = gone(true, 0, Duration::ZERO, false);
+        assert!(still_steams(Some(&seen("downloading")), here, minute) && !still_steams(Some(&seen("downloading")), here, ten));
+        assert!(still_steams(Some(&seen("installing")), here, ten));
+        assert!(!still_steams(Some(&seen("paused")), here, soon));
     }
 }

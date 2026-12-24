@@ -231,6 +231,23 @@ namespace Aster.Setup {
           if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException();
       }
 
+      // Whether a running program holds the file. Core 3.3.0: a read-only one is made writable and tried again; one that
+      // still can't be opened is left as it is for Windows Installer, as before, and never stops the update.
+      private static bool InUse(string file) {
+        for (bool again = false; ; again = true) {
+          try { using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } return false; }
+          catch (UnauthorizedAccessException) {
+            if (again) return false;
+            try { File.SetAttributes(file, File.GetAttributes(file) & ~FileAttributes.ReadOnly); }
+            catch (Exception) { return false; }
+          } catch (IOException error) {
+            int code = error.HResult & 0xffff;
+            if (code != 32 && code != 33 && code != 1224) throw;
+            return true;
+          }
+        }
+      }
+
       private void Visit(string folder) {
         foreach (var item in new DirectoryInfo(folder).GetFileSystemInfos()) {
           if ((item.Attributes & FileAttributes.ReparsePoint) != 0) continue;
@@ -238,11 +255,7 @@ namespace Aster.Setup {
           string file = item.FullName;
           string extension = Path.GetExtension(file);
           if (!extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".dll", StringComparison.OrdinalIgnoreCase)) continue;
-          try { using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } continue; }
-          catch (IOException error) {
-            int code = error.HResult & 0xffff;
-            if (code != 32 && code != 33 && code != 1224) throw;
-          }
+          if (!InUse(file)) continue;
           string aside = file + "." + Guid.NewGuid().ToString("N") + ".aster-old";
           moved.Add(Tuple.Create(file, aside, Digest(file)));
           try { File.Move(file, aside); }
@@ -840,8 +853,9 @@ namespace Aster.Setup {
             if (result == 0 || result == 3010) {
               try { Registration.Register(folder); }
               catch (Exception ex) { message = Lang.Format("RegisterFailed", Lang.Describe(ex)); }
-              // Accepted with the terms (TermsController). Without the task Aster asks Windows each time, as before.
-              try { PadTask.Register(folder); } catch (Exception) { }
+              // Core 3.3.0: only with the Access page's switch (Aster registers it with its terms). Without the task
+              // Windows asks each time, and one an earlier installation left goes.
+              try { if (access) PadTask.Register(folder); else PadTask.Unregister(); } catch (Exception) { }
               // The setup's own page (Access) said what this adds; a failure leaves Aster as before and says so.
               string notMade = ControllerAccess.Apply(folder, access);
               if (notMade != null && message == null) message = Lang.Format("AccessFailed", notMade);
@@ -1275,7 +1289,7 @@ namespace Aster.Setup {
       { "Decline", new[] { "Declina", "Decline", "Ablehnen", "Refuser", "Rechazar", "Отклонить" } },
       { "SayTerms", new[] { "Leggi con calma prima di decidere.", "Take your time. I’ll wait here.", "Lies alles in Ruhe durch.", "Prends le temps de lire.", "Lee con calma. Te espero.", "Прочитай всё спокойно. Я подожду." } },
       { "TermsUse", new[] { "La modalità Gaming può cambiare l’avvio di Windows. Fai una copia dei salvataggi e delle impostazioni prima di modificarli. Usa solo contenuti autorizzati e rispetta le regole dei servizi collegati.", "Aster Gaming Mode can change how Windows starts. Back up your saves and settings before making changes. Use content you have permission to use and follow each service's rules.", "Der Gaming-Modus kann den Windows-Start ändern. Sichere vorher Spielstände und Einstellungen. Nutze nur erlaubte Inhalte und beachte die Regeln der Dienste.", "Le mode Jeu peut modifier le démarrage de Windows. Sauvegardez vos parties et réglages avant toute modification. Utilisez des contenus autorisés et respectez les règles des services.", "El modo de juego puede cambiar el inicio de Windows. Haz una copia de tus partidas y ajustes antes de modificarlos. Usa contenido autorizado y respeta las normas de cada servicio.", "Игровой режим может изменить запуск Windows. Сохраните копии настроек и игровых сохранений. Используйте разрешённые материалы и соблюдайте правила сервисов." } },
-      { "TermsController", new[] { "Accettando, permetti ad Aster di usare il controller nelle installazioni che chiedono i permessi di amministratore, come DirectX o Visual C++, senza chiedere ogni volta il consenso di Windows. Aster lo fa solo nella finestra dell’installazione in primo piano e solo con un controller fisico. Disinstallando Aster il permesso viene tolto.", "By accepting, you let Aster use your controller in setups that need administrator rights, such as DirectX or Visual C++, without asking Windows for permission each time. Aster does this only in the setup window in front and only with a physical controller. Uninstalling Aster removes the permission.", "Mit der Zustimmung erlaubst du Aster, Installationen mit Administratorrechten wie DirectX oder Visual C++ mit dem Controller zu bedienen, ohne jedes Mal die Windows-Abfrage. Aster tut das nur im Installationsfenster im Vordergrund und nur mit einem echten Controller. Die Deinstallation von Aster entfernt die Berechtigung.", "En acceptant, vous autorisez Aster à utiliser la manette dans les installations qui demandent des droits d’administrateur, comme DirectX ou Visual C++, sans demander chaque fois l’accord de Windows. Aster le fait seulement dans la fenêtre d’installation au premier plan et seulement avec une vraie manette. Désinstaller Aster retire cette autorisation.", "Al aceptar, permites que Aster use el mando en las instalaciones que piden permisos de administrador, como DirectX o Visual C++, sin pedir cada vez el permiso de Windows. Aster lo hace solo en la ventana de instalación en primer plano y solo con un mando físico. Al desinstalar Aster se retira el permiso.", "Принимая условия, вы разрешаете Aster управлять с геймпада установщиками, которым нужны права администратора (например, DirectX или Visual C++), без запроса Windows каждый раз. Aster делает это только в окне установки на переднем плане и только с настоящим геймпадом. Удаление Aster отменяет это разрешение." } },
+      { "TermsController", new[] { "Se nella pagina dedicata spunti «Usa il controller anche nelle finestre da amministratore», Aster usa il controller nelle installazioni che chiedono i permessi di amministratore, come DirectX o Visual C++, senza chiedere ogni volta il consenso di Windows. Se non lo spunti, Windows lo chiede ogni volta. Aster lo fa solo nella finestra dell’installazione in primo piano e solo con un controller fisico. Disinstallando Aster il permesso viene tolto.", "If you tick “Use my controller in administrator windows too” on its own page, Aster uses your controller in setups that need administrator rights, such as DirectX or Visual C++, without asking Windows for permission each time. If you leave it unticked, Windows asks each time. Aster does this only in the setup window in front and only with a physical controller. Uninstalling Aster removes the permission.", "Wenn du auf der eigenen Seite „Controller auch in Administratorfenstern verwenden“ ankreuzt, bedient Aster Installationen mit Administratorrechten wie DirectX oder Visual C++ mit dem Controller, ohne jedes Mal die Windows-Abfrage. Ohne das Häkchen fragt Windows jedes Mal. Aster tut das nur im Installationsfenster im Vordergrund und nur mit einem echten Controller. Die Deinstallation von Aster entfernt die Berechtigung.", "Si vous cochez « Utiliser ma manette aussi dans les fenêtres administrateur » sur sa page, Aster utilise la manette dans les installations qui demandent des droits d’administrateur, comme DirectX ou Visual C++, sans demander chaque fois l’accord de Windows. Sinon, Windows le demande à chaque fois. Aster le fait seulement dans la fenêtre d’installation au premier plan et seulement avec une vraie manette. Désinstaller Aster retire cette autorisation.", "Si marcas «Usar mi mando también en las ventanas de administrador» en su página, Aster usa el mando en las instalaciones que piden permisos de administrador, como DirectX o Visual C++, sin pedir cada vez el permiso de Windows. Si no lo marcas, Windows lo pide cada vez. Aster lo hace solo en la ventana de instalación en primer plano y solo con un mando físico. Al desinstalar Aster se retira el permiso.", "Если на отдельной странице отметить «Использовать геймпад и в окнах администратора», Aster управляет с геймпада установщиками, которым нужны права администратора (например, DirectX или Visual C++), без запроса Windows каждый раз. Если не отмечать, Windows спрашивает каждый раз. Aster делает это только в окне установки на переднем плане и только с настоящим геймпадом. Удаление Aster отменяет это разрешение." } },
       { "TermsWarranty", new[] { "Nei limiti di legge, Aster è fornito così com’è, senza garanzie. Gli autori non rispondono di perdite di dati o interruzioni dei servizi dovute al suo uso, salvo dolo, colpa grave o altri casi previsti dalla legge.", "To the extent permitted by law, Aster is provided as is, without warranty. The authors are not liable for data loss or service interruptions caused by its use.", "Soweit gesetzlich zulässig, wird Aster ohne Gewähr bereitgestellt. Die Autoren haften nicht für Datenverlust oder Dienstausfälle, außer bei Vorsatz, grober Fahrlässigkeit oder zwingender gesetzlicher Haftung.", "Dans les limites de la loi, Aster est fourni en l’état, sans garantie. Les auteurs ne répondent pas des pertes de données ou interruptions de service, sauf en cas de faute intentionnelle, de faute lourde ou de responsabilité légale impérative.", "Dentro de los límites legales, Aster se ofrece tal cual, sin garantías. Los autores no responden por pérdidas de datos o interrupciones del servicio, salvo dolo, negligencia grave o responsabilidad legal obligatoria.", "В пределах, допустимых законом, Aster предоставляется как есть, без гарантий. Авторы не отвечают за потерю данных или перебои в работе сервисов, кроме случаев умысла, грубой неосторожности и иных предусмотренных законом случаев." } },
       { "TermsRights", new[] { "Restano salvi i diritti inderogabili e quelli della GNU GPL v3 o successiva. Accetta per continuare oppure declina per uscire senza installare Aster.", "Your statutory rights and your rights under the GNU GPL v3 or later are unaffected.\nAccept to continue or decline to exit without installing Aster.", "Deine gesetzlichen Rechte und die Rechte aus der GNU GPL v3 oder neuer bleiben unberührt. Akzeptiere, um fortzufahren, oder lehne ab, um das Setup zu beenden.", "Vos droits légaux et ceux de la GNU GPL v3 ou ultérieure restent inchangés. Acceptez pour continuer ou refusez pour quitter sans installer Aster.", "Se mantienen tus derechos legales y los de la GNU GPL v3 o posterior. Acepta para continuar o rechaza para salir sin instalar Aster.", "Ваши законные права и права по GNU GPL v3 или более поздней версии сохраняются. Примите условия для продолжения или отклоните для выхода без установки." } },
       { "FolderLabel", new[] { "Cartella di installazione", "Installation folder", "Installationsordner", "Dossier d’installation", "Carpeta de instalación", "Папка установки" } },
@@ -1368,12 +1382,12 @@ namespace Aster.Setup {
         "La clé privée du certificat est supprimée juste après la signature : rien d’autre ne pourra jamais être signé avec. L’assistant va dans Program Files, que seul un administrateur peut modifier.",
         "La clave privada del certificado se borra justo después de firmar, así que nunca se podrá firmar nada más con él. El ayudante va en Archivos de programa, donde solo un administrador puede cambiarlo.",
         "Закрытый ключ сертификата удаляется сразу после подписи, поэтому им больше никогда ничего нельзя подписать. Помощник ставится в Program Files, где изменить его может только администратор." } },
-      { "AccessNote", new[] { "Disinstallando Aster il certificato e l’aiutante vengono tolti.",
-        "Uninstalling Aster removes the certificate and the helper.",
-        "Die Deinstallation von Aster entfernt Zertifikat und Helfer.",
-        "Désinstaller Aster retire le certificat et l’assistant.",
-        "Al desinstalar Aster se quitan el certificado y el ayudante.",
-        "Удаление Aster убирает сертификат и помощника." } },
+      { "AccessNote", new[] { "Se lo spunti, si aggiunge anche un’attività di Windows che permette ad Aster di farlo senza chiedere ogni volta. Disinstallando Aster il certificato, l’aiutante e l’attività vengono tolti.",
+        "Ticked, it also adds a Windows task that lets Aster do this without asking each time. Uninstalling Aster removes the certificate, the helper and the task.",
+        "Angekreuzt kommt auch eine Windows-Aufgabe dazu, mit der Aster das ohne Abfrage tun darf. Die Deinstallation von Aster entfernt Zertifikat, Helfer und Aufgabe.",
+        "Cochée, l’option ajoute aussi une tâche Windows qui permet à Aster de le faire sans demander à chaque fois. Désinstaller Aster retire le certificat, l’assistant et la tâche.",
+        "Si lo marcas, se añade también una tarea de Windows que permite a Aster hacerlo sin preguntar cada vez. Al desinstalar Aster se quitan el certificado, el ayudante y la tarea.",
+        "С этой отметкой добавляется и задача Windows, с которой Aster делает это без запроса каждый раз. Удаление Aster убирает сертификат, помощника и задачу." } },
       // Core 3.3.0: the switch on that page.
       { "AccessWanted", new[] { "Usa il controller anche nelle finestre da amministratore", "Use my controller in administrator windows too", "Controller auch in Administratorfenstern verwenden",
         "Utiliser ma manette aussi dans les fenêtres administrateur", "Usar mi mando también en las ventanas de administrador", "Использовать геймпад и в окнах администратора" } },

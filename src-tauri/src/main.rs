@@ -16,7 +16,7 @@ fn main() {
         Some("--launch-audio") => aster_lib::watch_launch_audio(),
         #[cfg(windows)]
         Some("--setup-pad") => aster_lib::run_setup_pad(),
-        // Started elevated by the task the setup registers when its terms are accepted (Setup.cs PadTask).
+        // Started elevated by the task the setup registers where he ticked it (Core; Setup.cs PadTask), or by Windows asking (gog_move.rs).
         // The same task also points GOG's keys at a game Aster has moved (gog_move.rs).
         #[cfg(windows)]
         Some("--setup-pad-task") => if !aster_lib::run_gog_move_request() { aster_lib::run_setup_pad_task() },
