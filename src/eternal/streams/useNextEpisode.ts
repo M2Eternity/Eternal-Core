@@ -198,7 +198,9 @@ export function useNextEpisodePlayback(host: NextHost) {
       /** The player opened a source of the chain: it must show a picture in time. */
       playerStarted(url: string, torrent: boolean) {
         const current = chain.current;
-        if (!current) return;
+        // 3.2.0 (V3): a player opened outside a chain (Continue watching, a direct pick) has no way of the chain's to name:
+        // the starting screen must not show the last chain's service, add-on or "next way at 20 s".
+        if (!current) { setStartingWay(null); return; }
         clearTimer();
         current.attempt = url;
         const index = current.index;
