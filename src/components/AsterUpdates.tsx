@@ -58,7 +58,7 @@ export function AsterUpdates({ onClose }: { onClose: () => void }) {
   const status = checking ? t("Looking for Aster updates")
     : phase === "current" ? [t("Aster is up to date"), current && t("Version {version}", { version: current })].filter(Boolean).join(" · ")
     // The title already says an update is there: the line under it names the version and its date.
-    : phase === "available" ? [`Aster ${release?.version ?? ""}`, published(release?.published)].filter(Boolean).join(" · ")
+    : phase === "available" ? [`${t("Aster")} ${release?.version ?? ""}`, published(release?.published)].filter(Boolean).join(" · ")
     : installing ? t("Aster stays open while the update installs.")
     : phase === "installed" ? t("Restart Aster to start using version {version}.", { version: release?.version ?? "" })
     : t("The update didn’t go through");

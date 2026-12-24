@@ -143,13 +143,15 @@ mod win {
     }
 
     /// Upload once. The window manager keeps a copy, so there is no per-frame DIB or DC.
-    unsafe fn upload_pointer(hwnd: HWND, size: usize) -> bool {
+    unsafe fn upload_pointer(hwnd: HWND, size: usize) -> bool { unsafe { upload_layer(hwnd, size, super::pointer_pixels(size)) } }
+
+    /// Core: any straight-alpha picture on a layered window (eternal/mouse_mode.rs draws its ring with it).
+    pub(crate) unsafe fn upload_layer(hwnd: HWND, size: usize, mut pixels: Vec<u32>) -> bool {
         use windows_sys::Win32::{
             Foundation::{POINT, SIZE},
             Graphics::Gdi::{CreateCompatibleDC, DeleteDC, SelectObject, AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION},
             UI::WindowsAndMessaging::{UpdateLayeredWindow, ULW_ALPHA},
         };
-        let mut pixels = super::pointer_pixels(size);
         for pixel in &mut pixels { *pixel = premultiply(*pixel); }
         let bitmap = colour_bitmap(size, &pixels);
         if bitmap.is_null() { return false; }
@@ -572,6 +574,7 @@ mod win {
             if surface == Surface::Panel { MOUSE_IN_USE.store(active, Ordering::Release); }
             active
         } else { surface == Surface::Main && watch_mouse(false) };
+        let moved = moved || (external && crate::eternal::mouse_mode::on()); // Core: in mouse mode the pointer stays in view (T25MouseMode)
         let desired = scheme_for(surface, gaming, pad, moved);
         drop(track);
         let Ok(mut retry) = POINTER_CHANGE.try_lock() else { return; };
@@ -893,7 +896,7 @@ pub(crate) fn hide_for_site_pad(main: isize) {
 }
 
 #[cfg(windows)]
-pub(crate) use win::{hide_on_entry, install, refresh_pointer, restore_pointer_on_parent_exit, restore_system_pointer, ProjectedCursor};
+pub(crate) use win::{hide_on_entry, install, refresh_pointer, restore_pointer_on_parent_exit, restore_system_pointer, upload_layer, ProjectedCursor}; // Core: upload_layer
 
 #[tauri::command]
 pub(crate) fn hide_pointer_for_pad(window: tauri::Window) {

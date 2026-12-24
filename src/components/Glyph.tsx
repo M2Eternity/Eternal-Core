@@ -96,14 +96,14 @@ export function PadHomeGlyph({ profile, size = 1 }: { profile: PadProfile; size?
   return <GlyphMark b="home" size={size} device="pad" profile={profile} />;
 }
 
-/** The pad's mouse and keyboard shortcut, in this pad's marks: Home + Start (Options, +), or with a Home
- *  combination its buttons + R1. */
+/** The pad's mouse and keyboard shortcut, in this pad's marks. Core: Home + R3, or with a Home
+ *  combination its buttons + R3 (Aster: Home + Start, or + R1). */
 export function PadControlShortcutGlyph({ profile, index, size = 1 }: { profile: PadProfile; index: number; size?: number }) {
   const combination = homeShortcutIndex(index) > 0;
   return <span style={{ display: "inline-flex", alignItems: "center", gap: ".28em" }}>
     {combination ? <HomeShortcutGlyph profile={profile} index={index} size={size} /> : <GlyphMark b="home" size={size} device="pad" profile={profile} />}
     <span>+</span>
-    <GlyphMark b={combination ? "rb" : "menu"} size={size} device="pad" profile={profile} />
+    <GlyphMark b="r3" size={size} device="pad" profile={profile} />
   </span>;
 }
 

@@ -2,6 +2,7 @@
 // on the rows of the open section). Adds OLED black, the starfield and Home info to Appearance, and hides Spotify everywhere (Vonn: YouTube Music is the music service).
 import { errorText, t } from "../i18n";
 import { toast } from "../store";
+import { xboxAgainRows } from "./accounts/xboxAgain"; // Core 3.3.0
 import { directRows } from "./devices/directStores"; // Core 3.3.0
 import { eternalSettings, setEternal, type EternalSettings } from "./settings";
 import { rommSignedIn, useCoreSecrets } from "./coreApi";
@@ -13,7 +14,7 @@ import { libraryTabsLabel } from "./libraryTabs";
 
 import { withMotionRows } from "./motion/settingsRows";
 import { gameEmulationRows, gameLibraryRows } from "./game/settingsRows";
-import { movedGamingRows, streamingRows } from "./streaming/settingsRows";
+import { movedGamingHome, movedGamingRows, streamingRows } from "./streaming/settingsRows";
 import { coreMarksOn } from "./shell/marks";
 import { foundEmulatorRows, shortcutRows } from "./emulation/emulators";
 import { sourceRows } from "./emulation/sources";
@@ -26,6 +27,7 @@ import { customizingGame, openGameCustomizationPage } from "./game/customize"; /
 import { hdrRows } from "./game/hdr"; // Core 2.1.0: Keep HDR on
 import { quickResumeRows } from "./resume/settingsRows"; // Core 2.1.0: Quick Resume
 import { micRows } from "./system/micRows"; // Core 2.5.0: the controller's mic
+import { withScreenRows } from "./screens/state"; // Core 3.3.0 (T25Screen)
 import { runThroughRows } from "./controls/runThroughRow"; // Core 3.0.0: M5
 import { forgeLegacyRows } from "./forge/legacyImport"; // Core 3.0.0 (R3): bring Forge Legacy's mods over again
 import { emuFixRows } from "./emulation/emuFixes"; // Core 3.0.0: the small emulation fixes
@@ -162,8 +164,10 @@ export function coreCategories<C extends readonly [string, ...unknown[]]>(catego
 }
 
 /** 2.0.0: a route to a category Core folds into another (Game themes into Customization). */
-export function coreCategoryRoute<T extends string>(category: T): T {
-  return !coreMarksOn() ? category : category === "gameThemes" ? "artwork" as T : category === "devices" ? "controllers" as T : category; // 3.3.0: Devices is Controllers
+export function coreCategoryRoute<T extends string>(category: T, rowId?: string): T {
+  if (!coreMarksOn()) return category;
+  if (category === "gaming") return (movedGamingHome(rowId) ?? "system") as T; // 3.3.0: Gaming Mode's rows, where they went in 1.4.0
+  return category === "gameThemes" ? "artwork" as T : category === "devices" ? "controllers" as T : category; // 3.3.0: Devices is Controllers
 }
 
 /** 2.0.0: Customization, in Core: Aster's Artwork rows, then Game themes, then the launch (Warp, the launch sound's
@@ -232,7 +236,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   // Steam to Library, the streaming services to Streaming's own home.
   if (coreMarksOn() && all) {
     if (category === "system") out = [...movedGamingRows("system", all.gaming), ...out];
-    if (category === "controllers") out = [...out, ...movedGamingRows("controllers", all.gaming, all.devices)];
+    if (category === "controllers") out = [...out, ...movedGamingRows("controllers", all.gaming, all.devices, setFlow)];
     if (category === "library") out = [...out, ...(coreDeviceRows("gaming", setFlow) as unknown as R[])];
     if (category === "streaming") out = streamingRows(all.gaming, setFlow);
   }
@@ -243,6 +247,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     detail: t("Put Steam, Favorites, VR, Complete, Installed and Other Stores in any order"),
     value: libraryTabsLabel(eternalSettings() as never) || undefined, run: () => setFlow("core:library-tabs") }] satisfies CoreRow[] as unknown as R[])];
 
+  if (category === "video" && coreMarksOn()) out = withScreenRows(out); // 3.3.0 (T25Screen): the screen first, one place to choose it
   out = withMotionRows(category, out, setFlow); // 1.4.0: screensaver, Warp, Canon Events, LG TV, sleep, launchers (motion/settingsRows.ts)
   if (category === "emulation") out = [...out, ...(gameEmulationRows(setFlow) as unknown as R[])]; // 1.4.0: box art, save before closing
   // 2.0.0: Customization gathers its rows from Game themes, General (Warp), Gaming Mode (launchers) and Emulation (box art).
@@ -267,6 +272,8 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     // graphics) and its Widescreen Patches download stay here.
     out = out.filter((row) => row.id !== "emulation-textures-manage" && row.id !== "emulation-textures-download");
   }
+  // 3.3.0: signing in to RetroAchievements is a row of Accounts; it isn't shown a second time here.
+  if (category === "emulation" && coreMarksOn()) out = out.filter((row) => row.id !== "retro-achievements");
   if (category === "emulation") out = [...out, ...(emuFixRows() as unknown as R[])]; // Core 3.0.0: startup screens, Wii Remote in Wii games
   if (category === "emulation") { // Core 3.1.0: Saves follow you, the PS2 card, each installed emulator's last version (saves/rows.tsx)
     out = [...out, ...(saveRows() as unknown as R[]), ...(ps2Rows() as unknown as R[])];
@@ -278,8 +285,12 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   if (category === "emulation") out = [...out, ...(readinessRows(setFlow) as unknown as R[])]; // Core 3.1.0 (item 4): each console ready, or what it lacks
   if (category === "cinema") insert("shoulder-seek", stremioNextRows(setFlow)); // Core 2.0.0: next episode, preferred source
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
-  if (category === "video" && coreMarksOn()) out = [...out, ...(hdrRows() as unknown as R[])]; // 2.1.0: Keep HDR on
+  if (category === "video" && coreMarksOn()) insert("hdr", hdrRows()); // 2.1.0: Keep HDR on; 3.3.0: right under HDR
+  if (category === "center" && coreMarksOn()) out = [...out, ...([{ kind: "group", label: t("Games") }, { kind: "toggle", id: "core-pause-under-panel",
+    label: t("Pause the game under the Control Center"), detail: t("The game stops while the Control Center is open, and goes on when it closes. Never with an anti-cheat."),
+    value: eternalSettings().pauseUnderPanel === true, set: (pauseUnderPanel) => void setEternal({ pauseUnderPanel }) }] satisfies CoreRow[] as unknown as R[])]; // 3.3.0
   if (category === "audio") insert("system-microphone-volume", micRows(setFlow)); // 2.5.0: the controller's mic; 3.2.0: Microphones
+  if (category === "accounts" && coreMarksOn()) insert("acc-xbox", xboxAgainRows() as unknown as CoreRow[]); // 3.3.0: every game bought
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");
     const ggdeals = useCoreSecrets.getState().set.includes("ggdeals-key"); // Core 1.3.0: key-site prices

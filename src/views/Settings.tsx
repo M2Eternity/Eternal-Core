@@ -126,6 +126,9 @@ import { soundtrackVolume, type InterfaceMusicSettings } from "../interfaceMusic
 import { checkForUpdateNow, checkGamePass, chooseGamePass, configuredEmulationPlatforms, installUpdate, openSetup, refreshEmulatedLibrary, refreshInstalledLibrary, removeEmulatedLibrary, rescan, saveSettings, setHidden, toast, updatesHere, useStore } from "../store";
 import type { EmulationAudioLayout, Settings as StoredSettings, Source, WidgetId } from "../types";
 import { useYouTubeTool } from "../youtubeTool";
+import { searchedPages } from "../eternal/settingsSearch"; // Core
+import { CoreScreens } from "../eternal/screens/CoreScreens"; // Core
+import { useCoreScreens } from "../eternal/screens/state"; // Core
 import "../components/raised-key.css";
 import "./aster-settings.css";
 
@@ -410,6 +413,7 @@ export function Settings({ active }: { active: boolean }) {
     if (flow === "system-quit" && !canQuit) updateFlow(null);
   }, [flow, canQuit]);
   const display = useDisplayControls(active && category === "video" && isTauri);
+  useCoreScreens(active && (category === "video" || searchQuery !== null), display); // Core 3.3.0 (T25Screen): src/eternal/screens
   const savingDefault = useRef(false);
   const exportingDiagnostics = useRef(false);
   const categoryList = useRef<HTMLDivElement>(null);
@@ -479,7 +483,7 @@ export function Settings({ active }: { active: boolean }) {
   useEffect(() => void Object.assign(WHERE, { category, zone, rowId }), [category, zone, rowId]);
   useEffect(() => {
     if (!active || !route) return;
-    setCategory(coreCategoryRoute(route.category)); // Core 2.0.0: Game themes lives in Customization
+    setCategory(coreCategoryRoute(route.category, route.rowId)); // Core 2.0.0: Game themes lives in Customization
     setZone(route.rowId || route.category === "accounts" ? "rows" : "categories");
     setSearchQuery(null);
     setRowId(route.rowId ?? null);
@@ -1137,7 +1141,8 @@ export function Settings({ active }: { active: boolean }) {
       { kind: "toggle", id: "home-combo", label: t("Open Home with a button combination"), value: homeShortcutIndex(prefs?.homeShortcut) > 0,
         set: (combo: boolean) => set({ homeShortcut: combo ? 1 : 0 }) },
       ...(homeShortcutIndex(prefs?.homeShortcut) > 0 ? [choice("home-shortcut", t("Button combination"), homeShortcutIndex(prefs?.homeShortcut),
-        HOME_BUTTONS.slice(1).map((_, index) => [index + 1, <HomeShortcutGlyph profile={padProfile} index={index + 1} />] as const),
+        HOME_BUTTONS.slice(1).map((_, index) => [index + 1, <HomeShortcutGlyph profile={padProfile} index={index + 1} />] as const)
+          .filter(([index]) => index === homeShortcutIndex(prefs?.homeShortcut) || !(HOME_BUTTONS[index] as readonly string[]).includes("r3")), // Core: R3 beside it is the mouse and keyboard mode
         homeShortcut => set({ homeShortcut }))] : []),
       ...(controllerDriverRows.length ? [{ kind: "group" as const, label: t("Controller drivers") }, ...controllerDriverRows] : []),
     ],
@@ -1188,7 +1193,7 @@ export function Settings({ active }: { active: boolean }) {
       { kind: "group", label: t("Support and credits") },
       { kind: "button", id: "support-development", label: t("Support Aster’s development"),
         run: () => { void api.openUrl("https://ko-fi.com/lozazamastro").catch(error => toast(errorText(error), "warn")); } },
-      { kind: "button", id: "credits", label: t("Credits"), value: `Aster ${version}`, run: () => setFlow("credits") },
+      { kind: "button", id: "credits", label: t("Credits"), value: `${t("Aster")} ${version}`, run: () => setFlow("credits") },
     ],
   };
   // Y searches the settings themselves: every row of every category whose name, value or explanation
@@ -1197,8 +1202,9 @@ export function Settings({ active }: { active: boolean }) {
   const searchRows: Row[] | null = searchQuery === null ? null : (() => {
     const words = fold(searchQuery).split(/\s+/).filter(Boolean);
     const found: Row[] = [];
-    for (const [id, label] of CATEGORIES) {
-      const matches = sections[id].filter(isAction).filter((item) => {
+    // Core: only what a page shows, as it shows it, each row once (eternal/settingsSearch.ts).
+    for (const { label, rows: shown } of searchedPages(shownCategories, sections, (next) => setFlow(next as Flow))) {
+      const matches = shown.filter(isAction).filter((item) => {
         if (item.id.startsWith("theme:") || item.id.startsWith("accent:")) return false;
         const text = fold([item.label, "detail" in item ? item.detail : "", "value" in item && typeof item.value === "string" ? item.value : "",
           ("description" in item && item.description) || settingHelpText(item.id), t(label)].filter(Boolean).join(" "));
@@ -1214,7 +1220,7 @@ export function Settings({ active }: { active: boolean }) {
     setRowId("category-accounts");
     setZone("rows");
   };
-  const rows = coreSettingsRows(category, searchRows ?? sections[category], (next) => setFlow(next as Flow), searchRows ? undefined : sections); // Core: src/eternal/settingsRows.ts
+  const rows = searchRows ?? coreSettingsRows(category, sections[category], (next) => setFlow(next as Flow), sections); // Core: src/eternal/settingsRows.ts
   const actions = rows.filter(isAction);
   // The two startup modes cannot hold the focus while Aster does not open with the PC: their switch takes it.
   const isMode = (item: ActionRow | undefined) => item?.kind === "button" && !!item.mode;
@@ -1383,6 +1389,7 @@ export function Settings({ active }: { active: boolean }) {
           <div ref={categoryPanel} id="aster-settings-options" className="aster-settings-rows" data-settings-category={searchQuery !== null ? "search" : category}>
             {searchQuery !== null && <p className="aster-settings-search-title" role="status">
               {t(actions.length ? "Results for «{query}»" : "No settings match «{query}»", { query: searchQuery })}</p>}
+            <CoreScreens picture={category === "video" && searchQuery === null} />{/* Core 3.3.0 (T25Screen) */}
             {rows.map((item, index) => {
               if (item.kind === "group") return <h2 className="aster-settings-group" key={`group-${index}`}>{item.label}</h2>;
               if (item.kind === "slider") {

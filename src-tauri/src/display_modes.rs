@@ -375,6 +375,7 @@ mod native {
 
     pub(crate) fn destination(app: &tauri::AppHandle) -> Option<String> {
         use tauri::Manager;
+        if let Some(tried) = crate::eternal::screen_choice::tried() { return Some(tried); } // Core: a screen being tried for 15 s
         let state = app.try_state::<crate::store::AppState>()?;
         let user = state.user.lock().ok()?;
         user.settings.aster.as_ref()?.get("outputDisplay")?.as_str().filter(|s| !s.is_empty()).map(str::to_owned)
@@ -382,7 +383,19 @@ mod native {
 
     fn output_screen<'a>(list: &'a [Screen], output: Option<&str>) -> Option<&'a Screen> {
         list.iter().find(|screen| Some(screen.id.as_str()) == output)
+            .or_else(|| list.iter().find(|screen| output.is_some_and(|output| same_screen(&screen.id, output)))) // Core: renumbered by Windows
             .or_else(|| list.iter().find(|screen| screen.primary))
+    }
+
+    /// Core (eternal/screen_choice.rs): every screen that is on, where it sits and what it shows.
+    pub(crate) fn core_screens() -> Vec<crate::eternal::screen_choice::Screen> {
+        screens().into_iter().filter_map(|screen| {
+            let mode = read(&screen.gdi_name, ENUM_CURRENT_SETTINGS)?;
+            let point = unsafe { mode.Anonymous1.Anonymous2.dmPosition };
+            Some(crate::eternal::screen_choice::Screen { device: contents(&screen.gdi_name), id: screen.id, name: screen.name, primary: screen.primary,
+                x: point.x, y: point.y, width: mode.dmPelsWidth, height: mode.dmPelsHeight, hz: mode.dmDisplayFrequency,
+                hdr: screen.hdr_target.and_then(|target| hdr_state(&target)).map(|(on, _)| on) })
+        }).collect()
     }
 
     pub(super) fn output_size(output: &str) -> Option<(u32, u32)> {
@@ -445,7 +458,7 @@ mod native {
     static MAIN_BEFORE: Mutex<Option<String>> = Mutex::new(None);
 
     /// The same physical screen, even when Windows has renumbered its outputs meanwhile.
-    fn same_screen(id: &str, wanted: &str) -> bool {
+    pub(crate) fn same_screen(id: &str, wanted: &str) -> bool { // Core: also asked by eternal/screen_choice.rs
         let monitor = |id: &str| id.split_once('|').map(|(_, monitor)| monitor.to_owned()).filter(|monitor| !monitor.is_empty());
         id == wanted || monitor(id).is_some_and(|found| Some(found) == monitor(wanted))
     }
@@ -613,7 +626,7 @@ mod native {
 }
 
 #[cfg(windows)]
-pub(crate) use native::{apply_destination, destination, game_hdr, position_window, sync_main};
+pub(crate) use native::{apply_destination, core_screens, destination, game_hdr, position_window, same_screen, sync_main}; // Core: core_screens, same_screen
 
 /// Physical output pixels, independent of the emulator's internal rendering scale.
 pub(crate) fn launch_resolution(app: &tauri::AppHandle) -> Option<(u32, u32)> {

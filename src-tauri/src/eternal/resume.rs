@@ -642,6 +642,13 @@ pub fn suspend(app: &AppHandle, id: &str, in_ram: bool) -> Result<Shown, String>
 }
 
 fn freeze(app: &AppHandle, id: &str, in_ram: bool, front: bool, checked: bool) -> Result<Shown, String> {
+    // Core 3.3.0: the Control Center lets go of the game first ("Pause the game under the Control Center"): one hand on it.
+    #[cfg(windows)]
+    {
+        let rested = crate::panel_hold::active() || crate::setup_pad::holding();
+        crate::guide::let_game_go();
+        if rested { std::thread::sleep(Duration::from_millis(120)); } // it draws again before its picture is taken
+    }
     if checked {
         let verdict = check(app, id);
         if !verdict.ok { return Err(verdict.reason.unwrap_or_else(|| "Core won't suspend it.".into())); }

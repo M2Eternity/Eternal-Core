@@ -119,6 +119,8 @@ tauri_build::try_build(
                 "phone_send_start", "phone_send_status", "phone_send_stop",
                 "steam_quiet_status", "steam_quiet_restart",
                 "emu_core_copies", "emu_move_copy", "emu_xbox_to_xbased",
+                "core_screens", "core_screen_try", "core_screen_keep", "core_screen_done",
+                "core_drivers", "core_driver_remove",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

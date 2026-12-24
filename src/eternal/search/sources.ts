@@ -107,15 +107,20 @@ const SETTINGS: [label: string, category: SettingsCategory, row?: string, words?
   ["Game Bar's captures", "controllers", "core-capture-gamebar", "xbox game bar"],
   ["Controllers", "controllers", undefined, "gamepad pad dualsense xbox wii remote"], ["Control Center", "center", undefined, "widgets quick"],
   ["Emulation", "emulation", undefined, "emulators roms consoles"], ["RomM server", "emulation", "core-romm-url", "romm"],
-  ["Texture packs", "emulation", "emulation-textures-manage"], ["Music folders", "music", "music-folder", "songs library"],
+  ["Music folders", "music", "music-folder", "songs library"],
   ["Equalizer", "music", "music-equalizer"], ["Stremio", "cinema", undefined, "streaming films series subtitles"],
   ["Live TV", "cinema", "core-livetv-playlist", "channels m3u guide"], ["Interface sounds", "audio", "sounds"],
   ["Background music", "audio", "interface-music"], ["Test speakers", "audio", "speakers", "surround"],
-  ["Video", "video", undefined, "display resolution hdr refresh"], ["Gaming Mode", "gaming", undefined, "shell startup"],
-  ["Windows Game Bar settings", "gaming", "windows-game-bar"], ["Accounts", "accounts", undefined, "sign in steam xbox epic"],
+  ["Video", "video", undefined, "display resolution hdr refresh"], ["Start-up", "system", "startup-open", "gaming mode desktop mode shell startup sign-in"],
+  ["Windows Game Bar settings", "controllers", "windows-game-bar"], ["Accounts", "accounts", undefined, "sign in steam xbox epic"],
   // 2.4.0: no gg.deals row either unless a key is already stored (his Q4), so neither is searchable
   ["Core updates", "system", "aster-update", "update version"], ["Windows Update", "system", "windows-update"],
-  ["Customization", "artwork", undefined, "artwork themes customize covers steamgriddb box art warp launch curtain soundbite"], ["Game themes", "gameThemes", undefined, "music themes"],
+  // 3.3.0: Aster 1.2's new rows, and Core's own from this version.
+  ["Keyboard layout", "appearance", "keyboard-layout", "azerty qwerty on-screen"], ["Accessibility", "appearance", "read-notices-aloud", "screen reader narrator nvda"],
+  ["Internet", "system", undefined, "wi-fi wifi network"], ["Power and processor", "system", undefined, "power plan cpu"],
+  ["Screen for Core and games", "video", "display-output", "display monitor tv"], ["Mouse and keyboard mode", "controllers", "core-shortcuts", "pointer cursor"],
+  ["Pause the game under the Control Center", "center", "core-pause-under-panel", "stop suspend"], ["Controller drivers", "controllers", undefined, "hidhide vigembus xbox one 360 virtual"],
+  ["Customization", "artwork", undefined, "artwork themes customize covers steamgriddb box art warp launch curtain soundbite"], ["Game themes", "artwork", "game-theme-home", "music themes"],
 ];
 
 export function settings(query: string): Found[] {

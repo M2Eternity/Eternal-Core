@@ -91,6 +91,7 @@ impl Origin {
     /// The keyboard the player opened by hand: any window the pad is driving, with or without a field Windows
     /// can describe (a game's console, a launcher's page drawn by itself).
     fn by_hand(window: HWND, scope: Scope) -> Option<Self> {
+        if held_scope(scope) { return Self::tracked(window, scope).filter(|origin| origin.in_front()); } // Core: hold Y, a sign-in page of Core's own too
         let mut pid = 0;
         if !manual_scope(scope) || window.is_null() || unsafe { GetWindowThreadProcessId(window, &mut pid) } == 0
             || pid == 0 || pid == std::process::id() { return None; }
@@ -115,6 +116,9 @@ impl Origin {
 pub(crate) fn manual_scope(scope: Scope) -> bool {
     matches!(scope, Scope::AppDialog | Scope::LaunchConfiguration | Scope::GameDialog(_) | Scope::SteamPrompt(_) | Scope::Anywhere)
 }
+
+/// Core 3.3.0: where holding Y opens it: an app or a web page, where a tap on Y is Esc (app_controller.rs) and View is Jarvis.
+pub(crate) fn held_scope(scope: Scope) -> bool { matches!(scope, Scope::Application | Scope::Browser) }
 
 // A launcher may focus a field as it opens, or after a button changes pages.
 // Only an actual controller click inside the focused field invites typing.

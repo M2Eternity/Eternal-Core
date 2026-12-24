@@ -140,6 +140,14 @@ impl PadMouseOverride {
         on
     }
 
+    /// Core (T25MouseMode, "It never lingers"): back on Core's screen, no program keeps the mouse. An app he turned it off for
+    /// stays off. Whether any had it.
+    pub(super) fn leave(&mut self) -> bool {
+        let before = self.held.len();
+        self.held.retain(|choice| !choice.on);
+        self.held.len() != before
+    }
+
     /// Forgets the choice once its process has gone. `alive` gives a live process's creation time.
     pub(super) fn expire(&mut self, alive: impl Fn(u32) -> Option<u64>) {
         self.held.retain(|choice| alive(choice.pid).is_some_and(|now| choice.created.is_none_or(|created| created == now)));

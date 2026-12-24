@@ -13,6 +13,8 @@ type State = {
   mouse: boolean;
   /** View, or a press of the touchpad, opens Aster's keyboard here. */
   keyboard: boolean;
+  /** Core: holding Y opens it here (an app or a web page, where a tap on Y is Esc). */
+  keyboardHeld?: boolean;
   language?: string; theme?: string; accent?: string | null;
 };
 
@@ -71,8 +73,9 @@ export function AppHints() {
     ["b", pad("b"), state.configuration || state.mouse ? "Esc" : t("Back / Exit")],
     // Core: the keyboard by hand is Y (View is Jarvis), so Y isn't Esc where it opens it (external_keyboard.rs manual_scope).
     ...(state.keyboard ? [["y-keyboard", pad("y"), t("Keyboard")] as [string, ReactNode, string]] : []),
+    ...(state.keyboardHeld ? [["y-keyboard", pad("y"), `${t("Hold")}: ${t("Keyboard")}`] as [string, ReactNode, string]] : []), // Core
     ["l3", stick(true, true), state.full ? t("Fewer buttons") : t("Show buttons")],
-    // Over a game these stay until R3 hides them, so its button is always in view.
+    // Its button is always in view over a game. (Core: they rest after 2.5 s there too, the ring stays.)
     ...(state.mouse && !state.full ? [["r3", stick(false, true), t("Hide hints")] as [string, ReactNode, string]] : []),
   ];
   const more: [string, ReactNode, string][] = state.configuration ? [

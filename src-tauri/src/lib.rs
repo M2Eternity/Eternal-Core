@@ -300,6 +300,9 @@ pub fn install_controller_driver() {
     controller_drivers::install_from_command_line();
 }
 
+/// Core: started elevated by Core itself: takes one driver out (eternal/driver_removal.rs).
+pub fn remove_core_driver() { eternal::driver_removal::remove_from_command_line(); }
+
 /// Started by the setup, already elevated: installs the controller drivers that are missing.
 pub fn install_controller_drivers() {
     controller_drivers::install_all_from_command_line();
@@ -4484,6 +4487,8 @@ pub fn run() {
         .expect("error while building Aster")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                #[cfg(windows)]
+                guide::let_game_go(); // Core: a game stopped under the Control Center goes on
                 store::finish_cache(app);
                 display_modes::revert();
                 #[cfg(windows)]

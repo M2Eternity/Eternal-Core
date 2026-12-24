@@ -482,15 +482,18 @@ mod native {
     }
 
     /// A device made for the driver is registered under the root enumerator, working or not.
-    pub(super) fn root_device_present(kind: Kind) -> bool {
+    pub(super) fn root_device_present(kind: Kind) -> bool { !root_devices(kind).is_empty() }
+
+    /// Core: their instance ids, one per device (eternal/driver_removal.rs).
+    pub(crate) fn root_devices(kind: Kind) -> Vec<String> {
         let filter: Vec<u16> = "ROOT".encode_utf16().chain([0]).collect();
         let mut size = 0;
         // 1: the filter names an enumerator.
-        if unsafe { CM_Get_Device_ID_List_SizeW(&mut size, filter.as_ptr(), 1) } != 0 || !(2..=1 << 20).contains(&size) { return false; }
+        if unsafe { CM_Get_Device_ID_List_SizeW(&mut size, filter.as_ptr(), 1) } != 0 || !(2..=1 << 20).contains(&size) { return Vec::new(); }
         let mut ids = vec![0u16; size as usize];
-        if unsafe { CM_Get_Device_ID_ListW(filter.as_ptr(), ids.as_mut_ptr(), size, 1) } != 0 { return false; }
+        if unsafe { CM_Get_Device_ID_ListW(filter.as_ptr(), ids.as_mut_ptr(), size, 1) } != 0 { return Vec::new(); }
         let wanted = kind.hardware_id();
-        ids.split(|unit| *unit == 0).filter(|id| !id.is_empty()).any(|id| {
+        ids.split(|unit| *unit == 0).filter(|id| !id.is_empty()).filter(|id| {
             let id: Vec<u16> = id.iter().copied().chain([0]).collect();
             let mut node = 0;
             // 1: a device that is registered but not there now counts too.
@@ -501,7 +504,7 @@ mod native {
             if unsafe { CM_Get_DevNode_Registry_PropertyW(node, 2, &mut kind, buffer.as_mut_ptr().cast(), &mut length, 0) } != 0 { return false; }
             buffer[..(length as usize / 2).min(buffer.len())].split(|unit| *unit == 0)
                 .any(|hardware| String::from_utf16_lossy(hardware).eq_ignore_ascii_case(wanted))
-        })
+        }).map(String::from_utf16_lossy).collect()
     }
 
     /// Both packages are for 64-bit Intel/AMD Windows 10 version 2004 or later.
@@ -555,15 +558,20 @@ mod native {
     /// Starts this program again as administrator for the install: Windows shows its own prompt.
     /// Ok: the helper's exit code. Err(true): the person refused. Err(false): it could not be started.
     pub(super) fn elevate(kind: Kind, dir: &Path, started: impl FnOnce()) -> Result<u32, bool> {
+        let folder = dir.to_string_lossy();
+        // A quote cannot be part of a Windows path; a trailing backslash would swallow the closing one.
+        if folder.contains('"') { return Err(false); }
+        run_elevated(&format!("--install-controller-driver {} \"{}\"", kind.id(), folder.trim_end_matches('\\')), started)
+    }
+
+    /// Core: the same, with any arguments (eternal/driver_removal.rs takes a driver out again).
+    pub(crate) fn run_elevated(arguments: &str, started: impl FnOnce()) -> Result<u32, bool> {
         use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED};
         use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
         use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
         let exe = std::env::current_exe().map_err(|_| false)?;
-        let folder = dir.to_string_lossy();
-        // A quote cannot be part of a Windows path; a trailing backslash would swallow the closing one.
-        if folder.contains('"') { return Err(false); }
         let (file, verb) = (wide(exe.as_os_str()), wide("runas".as_ref()));
-        let arguments = wide(format!("--install-controller-driver {} \"{}\"", kind.id(), folder.trim_end_matches('\\')).as_ref());
+        let arguments = wide(arguments.as_ref());
         unsafe {
             let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
             info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
@@ -689,6 +697,17 @@ mod native {
 
 #[cfg(windows)]
 pub(crate) use native::interface_path;
+#[cfg(windows)]
+pub(crate) use native::{root_devices, run_elevated}; // Core: eternal/driver_removal.rs
+
+/// Core: the pinned INF files Windows got for this driver, by SHA-256, in the order it got them (eternal/driver_removal.rs).
+#[cfg(any(windows, test))]
+pub(crate) fn inf_digests(kind: Kind) -> Vec<&'static str> {
+    kind.infs().iter().filter_map(|inf| kind.files().iter().find(|pin| pin.name == *inf)).map(|pin| pin.sha256).collect()
+}
+/// Core: a file's SHA-256, as the pins write it.
+#[cfg(windows)]
+pub(crate) fn digest(bytes: &[u8]) -> String { sha256(bytes) }
 
 #[cfg(test)]
 mod tests {
