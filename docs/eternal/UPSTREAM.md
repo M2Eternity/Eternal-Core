@@ -602,6 +602,17 @@ Added in 3.2.0 (ask from anywhere, build/3.2-anywhere), marked `Core 3.2.0`:
 - `src/components/AsterIcon.tsx`: one path, `paths.phone`, after `paths.folderMusic` (the phone on the notice that says home
   asked for something; `brand: "phone"` in `notify`).
 
+Added in 3.2.0 (media tour fixes, build/3.2-tmedia), each marked `Core 3.2.0`:
+
+- `src/views/StreamingTab.tsx`: `playWay(index)` (a way picked by hand gets 20 s, then the ways after it, ready ones
+  first, through `playChosen` from `useNextEpisode`); WaysHero's Play calls it; `AsterSearching` only in Aster's look
+  (Core's opens Ways to watch in its final layout, `loading` on WaysHero, V3); X on a way opens Core's `WayOptions` in
+  Core's look, Aster's `StreamFullDetails` otherwise (V1).
+- `src/views/MpvPlayback.tsx`: `runningFrom` and `revealRunning()`: once the clock has run 1.5 s (`clockHasRun`) the stream
+  shows instead of failing at 35 s (as Aster 1.2's revealRunning; drop ours for theirs when 1.2 merges, V2).
+- `src/views/CinemaPlayer.tsx`: in `NativePlayback`, the same 1.5 s clock check calls `showFrame` (V2).
+- `src/views/CinemaLoadingScreen.tsx`: passes `phase={phase}` to `CoreStarting` (the starting screen names its step, V3).
+
 ## Known limits
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever
