@@ -116,7 +116,10 @@
 .core-hub-btn.is-big { height: 3.875rem; padding: 0 1.875rem; font-size: max(13px, 1.3125rem); }
 
 /* Talk: two big ways in, then Recent to the bottom. */
-.core-hub-talk { display: flex; flex-direction: column; overflow: hidden; }
+/* 3.2.0 (3.1.0 tour J1, "Talk focus outline missing top and left"): no overflow: hidden here. It came later than the
+   panes' clip above and won, and overflow-clip-margin does nothing with hidden, so the ring and glow of the "Hold Select
+   to talk" card at the top-left corner were cut on those two sides. The pane keeps the shared clip with its 1.5rem margin. */
+.core-hub-talk { display: flex; flex-direction: column; }
 .core-hub-talk-actions { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
 .core-hub-way { position: relative; display: flex; align-items: center; gap: 1.625rem; height: 9.375rem; padding: 0 2.125rem; border-radius: 1.125rem;
   background: none; box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .14); color: inherit; text-align: left; min-width: 0; }
