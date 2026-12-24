@@ -34,12 +34,13 @@ import { refreshSaves, useSaves } from "../saves/api";
 import { staggerMs, tabDirection } from "../look/motion";
 import { consoleShortName, consoleTitle } from "./consoleShort";
 import {
-  collectionChips, consoleColors, continueGames, countLine, headRows, hoursWords, pickGames, showsEmptyCard, whenWords,
+  collectionChips, consoleColors, continueGames, countLine, headRows, hoursWords, pickGames, showsEmptyCard, systemKind, whenWords,
   type HeadRow, type PageGame, type RommCollection, type ServerRom,
 } from "./consoleModel";
 import { fixConsole, refreshReadiness, useReadiness } from "./readiness";
 import { coreTargetFor, setupLine } from "./coreSetupRules"; // Core 3.2.0 (tour E3)
 import { ConsoleOptions } from "./consoleOptions";
+import { hasSystemMark, SystemBanner } from "./systemMarks"; // Core 3.3.0
 import "./console-page.css";
 
 type PageState = {
@@ -96,7 +97,8 @@ export function useConsolePickKey(): string {
   const showAll = useConsolePage((state) => state.showAll);
   const collections = useConsolePage((state) => state.collections);
   const tiles = useRommLibrary((state) => state.games.length);
-  return JSON.stringify([pick, showAll, collections?.length ?? 0, tiles]);
+  const arcade = useEternal("arcadeWith"); // Core 3.3.0: MAME or FinalBurn Neo, for a game both have
+  return JSON.stringify([pick, showAll, collections?.length ?? 0, tiles, arcade]);
 }
 
 /** Library: Up at the grid's first row. Focus goes back to the page's top part when it has somewhere to go. */
@@ -351,10 +353,10 @@ export function CoreConsolePage({ console, index, active }: {
     return <span className="core-console-card-where">{handheld ? HANDHELD : TV}{`${t(handheld ? "Handheld" : "This TV")} · ${t(whenWords(game.lastPlayed ?? 0))}`}</span>;
   };
 
-  return <div ref={box} className="core-console-head"><div className="core-console-inner" data-motion={motion} key={`${console}:${entry.key}`}>
+  return <div ref={box} className="core-console-head">{hasSystemMark(console) && <SystemBanner key={console} console={console} fade={motion === "fade"} />}<div className="core-console-inner" data-motion={motion} key={`${console}:${entry.key}`}>
     <h2 className="core-console-name" title={t(emulationConsoleName(console))}>{t(name === console ? consoleShortName(console, name) : name)}</h2>
     <div className="core-console-sub">
-      <span>{t(countLine(serverCount, here))}</span>
+      <span>{systemKind(console) ? `${t(systemKind(console)!)} · ` : ""}{t(countLine(serverCount, here))}</span>
       {readiness && ready && <span className="core-console-ready">{CHECK}{t("Ready to play")}</span>}
     </div>
     {readiness && !ready && <div className="core-console-setup-row" style={at(0)}>

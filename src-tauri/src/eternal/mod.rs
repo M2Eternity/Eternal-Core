@@ -171,6 +171,7 @@ pub mod direct_jobs; // Core 3.3.0: direct Steam downloads across a restart of C
 pub mod ubisoft_session; // Core 3.3.0: the Ubisoft sign-in in Windows' Credential Manager, never in user.json
 pub mod install_places; // Core 3.3.0 (T25Install): the drives, their room and Steam's licence for the install sheet
 pub mod store_saves; // Core 3.3.0 (T25CloudSave): a store game's save backups, the last five, and bringing one back
+pub mod emu_own_saves; // Core 3.3.0: mGBA's and melonDS's saves beside the games: backup, move, sync
 pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up every emulator itself, EmuDeck's saves copied first
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
@@ -356,6 +357,48 @@ async fn secret_status() -> Vec<String> {
     vault::NAMES.iter().filter(|name| vault::get(name).is_some()).map(|name| name.to_string())
         // Core 3.1.0: whether a RomM pairing token is kept (its value never leaves Rust).
         .chain(vault::get_held(romm_pair::TOKEN).map(|_| romm_pair::TOKEN.to_string())).collect()
+}
+
+/// Core 3.3.0: the choices of the Cemu graphics packs that are on for a game (cemu_choices.rs), and one of them set.
+#[tauri::command]
+async fn emu_cemu_choices(app: AppHandle, id: String) -> Result<Vec<crate::emulators::emulation_textures::core_cemu::Choice>, String> {
+    crate::emulators::emulation_textures::core_cemu::read(&app, &id).await
+}
+
+/// Core 3.3.0: what "Get the newest game patches now" brought up to date, by emulator.
+#[derive(serde::Serialize, Default)]
+struct PatchesNow { done: Vec<&'static str>, failed: Vec<&'static str> }
+
+/// Core 3.3.0, Settings › Emulation: the newest patch lists for Core's own PCSX2, RPCS3 and Xenia, at his press. Nothing in
+/// them is turned on.
+#[tauri::command]
+async fn emu_patches_now(app: AppHandle) -> PatchesNow {
+    let root = crate::emulator_portable::directory();
+    let mut out = PatchesNow::default();
+    if root.join("pcsx2").join("resources").join("patches.zip").is_file() {
+        match crate::widescreen_patches::widescreen_patches_download(app).await {
+            Ok(_) => out.done.push("PCSX2"),
+            Err(error) => { crate::log::warn(&format!("[core:emu] PCSX2's patches: {error}")); out.failed.push("PCSX2"); }
+        }
+    }
+    if root.join("rpcs3").join("rpcs3.exe").is_file() {
+        match crate::rpcs3_patches::refresh(root.join("rpcs3")).await {
+            Ok(_) => out.done.push("RPCS3"),
+            Err(error) => { crate::log::warn(&format!("[core:emu] RPCS3's patches: {error}")); out.failed.push("RPCS3"); }
+        }
+    }
+    if root.join("xenia").join("xenia_canary.exe").is_file() {
+        crate::emulator_portable::xenia_patches::provide_when_opened().await;
+        let there = std::fs::read_dir(root.join("xenia").join("patches")).is_ok_and(|mut entries| entries.next().is_some());
+        if there { out.done.push("Xenia"); } else { out.failed.push("Xenia"); }
+    }
+    crate::log::info(&format!("[core:emu] game patches at his press: {} up to date, {} not", out.done.join(", "), out.failed.join(", ")));
+    out
+}
+
+#[tauri::command]
+async fn emu_cemu_choose(app: AppHandle, id: String, key: String, category: String, value: String) -> Result<(), String> {
+    crate::emulators::emulation_textures::core_cemu::choose(&app, &id, key, category, value).await
 }
 
 #[tauri::command]
@@ -787,7 +830,6 @@ async fn steam_dlc_switch(appid: u32, dlc: u32, enabled: bool) -> &'static str {
 async fn steam_download_cancel(app: AppHandle, id: String) -> &'static str {
     // Core 2.3.0: only a download Core started for a game that wasn't installed is removed; the rest leave the queue.
     // Core 2.4.0: answers "never", "removed", "kept" or "unknown" (eternal/steam_install.rs cancel).
-    if direct_jobs::cancel(&app, &id) { return "removed"; } // Core 3.3.0: Core's own download, Steam has no part in it
     steam_install::cancel(&app, &id).await
 }
 
@@ -1342,7 +1384,8 @@ pub fn init() -> TauriPlugin<Wry> {
             direct_downloads::direct_downloads_state, direct_downloads::direct_downloads_set, direct_downloads::direct_downloads_try, direct_downloads::direct_downloads_usual,
             install_places::install_places, install_places::install_place_ready, install_places::steam_licence_before, install_places::steam_licence_agree,
             store_saves::store_saves, store_saves::store_saves_bring_back,
-            emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased])
+            emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased,
+            emu_move::emu_xbox_state, emu_move::emu_xbox_back, emu_cemu_choices, emu_cemu_choose, emu_patches_now])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing

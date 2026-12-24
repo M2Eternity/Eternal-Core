@@ -232,6 +232,16 @@ export interface EternalSettings {
   /** Core 3.0.0 (emulation item 6): the games whose hardcore achievements switch is on (game ids). Every other game plays
    *  without hardcore, so loading a state and rewinding work (src-tauri/src/eternal/emu_launch.rs). */
   hardcoreGames?: string[];
+  /** Core 3.3.0 (board T25Cheats): the games with a cheat on that RetroAchievements' hardcore forbids (game ids). Their hardcore
+   *  stays off until every cheat is off again (emu_launch.rs `hardcore_wanted`). */
+  cheatGames?: string[];
+  /** Core 3.3.0: the games whose "Turn on cheats for this game?" he answered with Turn on, asked once for each. */
+  cheatsAsked?: string[];
+  /** Core 3.3.0: Settings › Emulation › New game patches by themselves (PCSX2, RPCS3, Xenia). Off: only when he asks. */
+  emuPatches?: boolean;
+  /** Core 3.3.0 (board T25Systems): a game both MAME and FinalBurn Neo have shows once; this is his pick from X (the game's
+   *  name, arcadeTwins.ts twinKey → "arcade" or "fbneo"). Unset: the copy on this PC, else the one he played last. */
+  arcadeWith?: Record<string, string>;
   /** Core 3.0.0 (emulation item 9): Settings › Emulation › Console startup screens: PS2's BIOS screen, and GameCube's when
    *  his own IPL.bin is in Dolphin's folder. Off: games start straight away. */
   consoleIntros?: boolean;
@@ -403,6 +413,10 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   appSections: {},
   clipLast30: false,
   hardcoreGames: [],
+  cheatGames: [],
+  cheatsAsked: [],
+  emuPatches: false,
+  arcadeWith: {},
   consoleIntros: true,
   wiiRealRemote: true,
   selectForGame: [],

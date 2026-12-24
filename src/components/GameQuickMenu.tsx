@@ -40,6 +40,8 @@ import { SetupScroll } from "./SetupScroll";
 import "./game-quick-menu.css";
 import { useLosslessProperty } from "../eternal/lossless/lossless"; // Core: Lossless Scaling per game
 import { takeCoreMenuPage } from "../eternal/game/customize"; // Core 2.1.0
+import { openForge } from "../eternal/forge/tile"; // Core 3.3.0: cheats and patches are on Forge's page
+import { useCoreMarks } from "../eternal/shell/marks";
 import { coreArtworkDraft, coreLookRows, coreOptionOrder, CoreOptionChevron, CoreOptionsHead, CoreOptionSub, coreSheetMotion, useCoreOptionItems } from "../eternal/game/options"; // Core: Game settings, DLC, Mark as complete, Uninstall; 2.0.0 the sheet
 
 type Page = "menu" | "properties" | "metadata" | "artwork" | "association" | "curtain" | "theme" | "enhancements" | "emulator" | "core-look"; // Core 2.0.0: core-look
@@ -201,6 +203,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const libraryGame = useStore((state) => state.games.find((entry) => entry.id === game.id));
   const current = libraryGame ?? game;
   const appMenu = current.kind === "app";
+  const coreMarks = useCoreMarks(); // Core 3.3.0
   const prefs = useStore((state) => state.settings?.aster);
   const coreLossless = useLosslessProperty(current, !!libraryGame && !appMenu && !current.site); // Core: Lossless Scaling
   const coreItems = useCoreOptionItems(current, !!libraryGame, onClose); // Core: src/eternal/game/options.tsx
@@ -216,7 +219,8 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
   const [enhancements, setEnhancements] = useState<{ id: string; texture?: TexturePack; choices?: GameImprovements }>();
   const gameEnhancements = enhancements?.id === current.id ? enhancements : undefined;
   useEffect(() => {
-    if (!isEmulatedGame || appMenu || page !== "menu") return;
+    // Core 3.3.0: opening a game's options reads nothing from the web; Forge does when he opens the game's cheats there.
+    if (!isEmulatedGame || appMenu || coreMarks || page !== "menu") return;
     let active = true;
     const id = current.id;
     const update = (result: { texture?: TexturePack; choices?: GameImprovements }) => {
@@ -225,7 +229,7 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
     void emulationTexturePack(id).then((texture) => update({ texture }), () => update({ texture: undefined }));
     void gameImprovements(id).then((choices) => update({ choices }), () => update({ choices: undefined }));
     return () => { active = false; };
-  }, [isEmulatedGame, appMenu, page, current.id]);
+  }, [isEmulatedGame, appMenu, coreMarks, page, current.id]);
   // The id of the game whose emulator keeps settings per game (and has this game's code): only then the tile.
   const [ownEmulatorSettings, setOwnEmulatorSettings] = useState<string>();
   useEffect(() => {
@@ -624,7 +628,10 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
       ...(isEmulatedGame && ownEmulatorSettings === current.id ? [{
         id: "emulator", label: t("Emulation"), icon: glyph.controller, run: () => setPage("emulator"),
       }] : []),
-      ...(isEmulatedGame && (gameHasTexturePack(gameEnhancements?.texture) || gameHasImprovements(gameEnhancements?.choices)) ? [{
+      ...(isEmulatedGame && coreMarks && current.installed ? [{ // Core 3.3.0: always there, on Forge's page
+        id: "enhancements", label: t("Patches and cheats"), icon: glyph.favorite, run: () => { onClose(); openForge(current, "installed"); },
+      }] : []),
+      ...(isEmulatedGame && !coreMarks && (gameHasTexturePack(gameEnhancements?.texture) || gameHasImprovements(gameEnhancements?.choices)) ? [{
         id: "enhancements", label: t("Enhancements"), icon: glyph.favorite, run: () => setPage("enhancements"),
       }] : []),
       ...(libraryGame && (current.installed || pinned) ? [{

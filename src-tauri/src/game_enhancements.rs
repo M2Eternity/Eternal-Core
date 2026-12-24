@@ -1002,6 +1002,7 @@ pub(crate) async fn emulation_game_enhancements(
         return Ok(Improvements { patches: target.rows(&app).await?, ..Default::default() });
     }
     if let Some(target) = xenia_patch_target(&app, &id) {
+        crate::emulator_portable::xenia_patches::provide_when_opened().await; // Core 3.3.0
         return tauri::async_runtime::spawn_blocking(move || {
             let patches: Vec<_> = crate::emulator_portable::xenia_patches::game_improvements(&target.root, &target.binary, &target.rom)
                 .map_err(str::to_owned)?.into_iter().map(|(id, name, enabled)| Improvement {

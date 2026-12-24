@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { hasSystemMark, SystemMark } from "../eternal/emulation/systemMarks"; // Core 3.3.0
 import "./emulation-console-mark.css";
 
 // Request 162: every console by its maker's full name (Sony PlayStation, SEGA Dreamcast, Microsoft Xbox…).
@@ -68,6 +69,8 @@ export function EmulationConsoleMark({ consoleId, variant = "wordmark", decorati
       aria-label={decorative ? undefined : t(name)} aria-hidden={decorative || undefined}
       style={{ "--mark-ratio": extendedAspect[consoleId], maskImage: url, WebkitMaskImage: url } as React.CSSProperties} />;
   }
+  // Core 3.3.0 (board T25Systems): the four systems without a badge of their own get Core's drawn one.
+  if (variant === "badge" && hasSystemMark(consoleId)) return <SystemMark consoleId={consoleId} className="emulation-console-mark emulation-console-mark--badge" label={decorative ? undefined : t(emulationConsoleName(consoleId))} />;
   if (!hasEmulationConsoleWordmark(consoleId)) return null;
   // The full-color originals for these systems lose their lettering when tinted.
   const wordmark = consoleId === "switch" ? "wide/switch.png"

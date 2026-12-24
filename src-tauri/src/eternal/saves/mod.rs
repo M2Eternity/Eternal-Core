@@ -81,7 +81,7 @@ fn target(app: &AppHandle, id: &str, address: &str) -> Result<Target, (String, S
     };
     let Some(played) = played else { return Err((String::new(), "not an emulated game".into())) };
     let title = played.title.clone();
-    let kind = places::kind(&played.preset).map_err(|why| (title.clone(), why.to_owned()))?;
+    let kind = places::kind_for(&played.preset, played.platform.as_deref()).map_err(|why| (title.clone(), why.to_owned()))?;
     let known = memory::get().games.get(id).and_then(|game| game.rom_id);
     let rom_id = match known {
         Some(rom_id) => rom_id,
@@ -441,8 +441,7 @@ pub async fn saves_turn_on(app: AppHandle) -> Result<Status, String> {
         let emulators: Vec<super::backup::EmulatorPlace> = {
             let state = app.state::<crate::store::AppState>();
             let user = state.user.lock().unwrap_or_else(|e| e.into_inner());
-            crate::emulators::core_saves::emulators(&user.settings).into_iter()
-                .map(|(_, preset, executable)| super::backup::EmulatorPlace { preset, executable }).collect()
+            crate::emulators::core_saves::places(&user.settings)
         };
         let version = app.package_info().version.to_string();
         let point = super::backup::keep_before_sync(&version, &prefs.backup_folder, &emulators)?;

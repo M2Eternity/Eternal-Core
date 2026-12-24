@@ -119,12 +119,12 @@ tauri_build::try_build(
                 "ha_lights_read", "ha_lights_start", "ha_lights_end", "ha_lights_following",
                 "phone_send_start", "phone_send_status", "phone_send_stop",
                 "steam_quiet_status", "steam_quiet_restart",
-                "emu_core_copies", "emu_move_copy", "emu_xbox_to_xbased",
                 "core_screens", "core_screen_try", "core_screen_keep", "core_screen_done",
                 "core_drivers", "core_driver_remove",
                 "direct_downloads_state", "direct_downloads_set", "direct_downloads_try", "direct_downloads_usual",
                 "install_places", "install_place_ready", "steam_licence_before", "steam_licence_agree",
                 "store_saves", "store_saves_bring_back",
+                "emu_core_copies", "emu_move_copy", "emu_xbox_to_xbased", "emu_xbox_state", "emu_xbox_back", "emu_cemu_choices", "emu_cemu_choose", "emu_patches_now",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

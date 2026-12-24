@@ -15,6 +15,8 @@ pub(crate) mod cemu_ready;
 pub(crate) mod core_romm;
 #[path = "eternal/saves_target.rs"]
 pub(crate) mod core_saves; // Core 3.1.0: which ROM and emulator a game plays with, for save syncing
+#[path = "eternal/xbox_move.rs"]
+pub(crate) mod core_xbox; // Core 3.3.0: xemu's setup noted before the move to xbased, and put back
 #[path = "eternal/emulator_hotkeys.rs"]
 pub(crate) mod core_hotkeys; // Core 1.4.0: one shortcut scheme, Core's in-game menu
 #[path = "ppsspp_video.rs"]
@@ -2992,7 +2994,11 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
     }
     let executable = crate::library::real_path(&profile.executable);
     let binary = Path::new(&executable);
-    native_settings::apply_aster_defaults(&profile, binary);
+    // Core 3.3.0: at a launch only Core's own copy gets them; EmuDeck's and any other keep his settings unless he asks.
+    if crate::eternal::aster_guards::DEFAULTS_FOR_EVERY_EMULATOR || binary.file_name().and_then(|name| name.to_str())
+        .is_some_and(|name| managed_emulator_root(binary, &profile.preset, name).is_some()) {
+        native_settings::apply_aster_defaults(&profile, binary);
+    }
     let settings = state.user.lock().unwrap().settings.clone();
     native_settings::follow_profile(&profile, binary, &settings);
     let mut native = native_settings::overrides(&profile, binary);
@@ -3373,13 +3379,16 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
                     Ok(outcome) => crate::log::emulation("INFO", "config", &game.id, format_args!("RPCS3 database: {outcome}")),
                     Err(error) => crate::log::emulation("WARN", "config", &game.id, format_args!("RPCS3 database: {error}; launching with the global settings")),
                 }
-                match crate::rpcs3_patches::enable(&root) {
+                // Core 3.3.0: only with his switch, as the list itself; otherwise the patches he turned on in Forge stay as he left them.
+                let patches_on = crate::eternal::emu_launch::patches_on(&state.user.lock().unwrap().settings);
+                if patches_on { match crate::rpcs3_patches::enable(&root) {
                     Ok(outcome) => crate::log::emulation("INFO", "config", &game.id, format_args!("RPCS3 patches: {outcome}")),
                     Err(error) => crate::log::emulation("WARN", "config", &game.id, format_args!("RPCS3 patches: {error}")),
-                }
+                } }
                 // The list is refreshed in the background for the next launch; this one uses what is on disk.
                 let (patch_root, game_id) = (root.clone(), game.id.clone());
-                tauri::async_runtime::spawn(async move {
+                // Core 3.3.0: only with his switch (Settings › Emulation › Game patches).
+                if patches_on { tauri::async_runtime::spawn(async move {
                     match crate::rpcs3_patches::refresh(patch_root.clone()).await {
                         Ok(true) => {
                             let outcome = crate::rpcs3_patches::enable(&patch_root).unwrap_or_else(|error| error.to_owned());
@@ -3388,7 +3397,7 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
                         Ok(false) => {}
                         Err(error) => crate::log::emulation("WARN", "config", &game_id, format_args!("RPCS3 patch list not updated: {error}")),
                     }
-                });
+                }); }
             } else {
                 let ini = root.join("portable/GuiConfigs/CurrentSettings.ini");
                 if ini.is_file() && rom_discovery::plain_path(&ini) {

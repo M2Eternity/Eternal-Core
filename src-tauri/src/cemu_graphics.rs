@@ -10,6 +10,9 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+#[path = "eternal/cemu_choices.rs"]
+pub(crate) mod core_choices; // Core 3.3.0: a pack's own choices (resolution, frame rate)
+
 const URL: &str = "https://github.com/cemu-project/cemu_graphic_packs/releases/download/Github991/graphicPacks991.zip";
 const DIGEST: &str = "c672f055263b4488112ca47618d1cf4d2105fd7f5f77035c5de6440286f53aca";
 const SIZE: usize = 3_017_030;

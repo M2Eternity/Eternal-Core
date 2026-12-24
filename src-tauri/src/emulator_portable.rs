@@ -736,7 +736,8 @@ async fn install_reporting(package: Package, report: impl Fn(&str, u64, u64)) ->
         crate::log::info(&format!("emulator {}: portable archive verified ({})", package.id, package.source.sha256));
         Ok::<(), Failure>(())
     }).await.map_err(|_| FAILED)??;
-    if install_xenia_patches { xenia_patches::provision(&root).await; }
+    // Core 3.3.0: Xenia's patches come with his switch, or when he opens a game's patches.
+    if install_xenia_patches && crate::eternal::emu_launch::patches_by_themselves_here() { xenia_patches::provision(&root).await; }
     Ok(())
 }
 
@@ -1142,7 +1143,8 @@ pub(crate) fn update_in_background(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         {
             let _installing = INSTALL.lock().await;
-            xenia_patches::provision(&directory()).await;
+            // Core 3.3.0: only with his switch (Settings › Emulation › Game patches).
+            if crate::eternal::emu_launch::patches_by_themselves(&app) { xenia_patches::provision(&directory()).await; }
         }
         // Let the start finish first: the library, the window and the store come before the emulators.
         tokio::time::sleep(std::time::Duration::from_secs(45)).await;

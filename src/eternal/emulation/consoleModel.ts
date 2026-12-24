@@ -112,7 +112,12 @@ const COLORS: Record<string, [string, string]> = {
   ps4: ["#1f6fe0", "#08204a"], psp: ["#5a6a8a", "#161c2a"], vita: ["#2f7ae0", "#0c2450"], "master-system": ["#d03a3a", "#3a0c0c"],
   "mega-drive": ["#3a6ad0", "#0c1c46"], saturn: ["#4a5ac0", "#121640"], dreamcast: ["#e0782e", "#46200a"],
   xbox: ["#3fa03a", "#0e300c"], xbox360: ["#7ac83a", "#1e3a0c"], arcade: ["#e0a12e", "#7a2f12"],
+  // Core 3.3.0 (board T25Systems): Sega's blue, orange and beige for the others.
+  "sega-cd": ["#2F7BFF", "#0b2c6b"], fbneo: ["#FF8A3C", "#5a2408"], dos: ["#c9b48f", "#4a3214"], scummvm: ["#FF8A3C", "#5c2a0c"],
 };
+/** Core 3.3.0: the word before the count on the four new systems' pages ("RetroArch · 14 games on this PC"). */
+const KINDS: Record<string, string> = { "sega-cd": "RetroArch", fbneo: "Arcade", dos: "RetroArch", scummvm: "Point and click" };
+export const systemKind = (console: string): string | null => KINDS[console] ?? null;
 export function consoleColors(console: string): [string, string] {
   return COLORS[console] ?? ["#E0314A", "#3a0a12"];
 }
@@ -120,7 +125,7 @@ export function consoleColors(console: string): [string, string] {
 /** Picture styles the page offers, and which fit this console (the console look draws a tube TV or a handheld's screen). */
 export type Look = "sharp" | "tube" | "handheld";
 const HANDHELD_SCREENS = new Set(["gb", "gbc", "gba"]);
-const TUBE_CONSOLES = new Set(["nes", "fds", "snes", "master-system", "mega-drive", "n64", "ps1", "saturn"]);
+const TUBE_CONSOLES = new Set(["nes", "fds", "snes", "master-system", "mega-drive", "n64", "ps1", "saturn", "sega-cd"]);
 export function lookFits(console: string, look: Look): boolean {
   if (look === "sharp") return true;
   return look === "handheld" ? HANDHELD_SCREENS.has(console) : TUBE_CONSOLES.has(console);

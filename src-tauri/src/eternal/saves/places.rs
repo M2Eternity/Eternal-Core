@@ -5,7 +5,7 @@
 //!   default), also when the folder is sorted by core or by content (looked for one level down).
 //! - DuckStation: the game's own memory card in its memcards folder (DuckStation's default, a card per game). Never its
 //!   shared card.
-//! - mGBA and melonDS on their own: `<ROM name>.sav` beside the ROM.
+//! - mGBA and melonDS on their own: `<ROM name>.sav` beside the ROM, or in the folder their settings name.
 //! - Dolphin: a GameCube save kept as a .gci file (GCI folder mode); its whole-card .raw files are shared, so never.
 //!
 //! When the rule can't name the file before the first play (DuckStation's card is named after the game's title, Dolphin's
@@ -26,6 +26,19 @@ pub enum Kind {
     Dolphin,
 }
 
+/// Core 3.3.0: the same for one console. RetroArch's new systems don't keep a game's save as one `<ROM name>.srm`: Sega CD
+/// writes the console's own memory (shared by region) or a cart file, FinalBurn Neo its machines' memory, DOSBox Pure a
+/// zip of the drive and ScummVM a folder of slots. Not proven to match RomM's files, so they aren't offered.
+pub fn kind_for(preset: &str, platform: Option<&str>) -> Result<Kind, &'static str> {
+    match (preset, platform) {
+        ("retroarch", Some("sega-cd")) => Err("Sega CD games share the console's own memory; it doesn't sync yet"),
+        ("retroarch", Some("fbneo")) => Err("FinalBurn Neo keeps each machine's memory in its own form; it doesn't sync yet"),
+        ("retroarch", Some("dos")) => Err("MS-DOS games save onto their own drive; it doesn't sync yet"),
+        ("retroarch", Some("scummvm")) => Err("ScummVM keeps all its games' saves in one folder; they don't sync yet"),
+        _ => kind(preset),
+    }
+}
+
 pub fn kind(preset: &str) -> Result<Kind, &'static str> {
     match preset {
         "retroarch" => Ok(Kind::RetroArch),
@@ -36,6 +49,7 @@ pub fn kind(preset: &str) -> Result<Kind, &'static str> {
         "ppsspp" | "eden" | "azahar" | "rpcs3" | "cemu" | "vita3k" | "xenia" => Err("this emulator keeps each save as a folder; those don't sync yet"),
         "xbased" => Err("the original Xbox keeps its saves in one hard disk folder; it doesn't sync yet"), // Core 3.3.0
         "xemu" => Err("the original Xbox keeps every save inside one hard disk image; it doesn't sync"),
+        "mesen" => Err("Core hasn't checked how Mesen's saves match RomM's yet, so they stay on this PC"), // Core 3.3.0
         "flycast" | "mednafen" | "mame" => Err("this emulator keeps saves several games share; they don't sync yet"),
         _ => Err("Core doesn't know where this emulator keeps saves yet"),
     }
@@ -101,7 +115,9 @@ pub fn folders(kind: Kind, program: &Path, rom: &Path) -> Vec<PathBuf> {
             list.extend(crate::eternal::core_folders::documents_candidates().into_iter().map(|documents| documents.join("DuckStation").join("memcards")));
             list.into_iter().filter(|dir| dir.is_dir()).collect()
         }
-        Kind::BesideRom => rom.parent().map(Path::to_path_buf).into_iter().collect(),
+        // Core 3.3.0: or the one folder the emulator's settings name for every save (emu_own_saves.rs).
+        Kind::BesideRom => crate::eternal::emu_own_saves::preset_of(program).and_then(|preset| crate::eternal::emu_own_saves::save_folder(preset, program))
+            .or_else(|| rom.parent().map(Path::to_path_buf)).into_iter().collect(),
         Kind::Dolphin => {
             let mut roots = vec![base.join("User").join("GC")];
             roots.extend(crate::eternal::core_folders::documents_candidates().into_iter().map(|documents| documents.join("Dolphin Emulator").join("GC")));
@@ -195,6 +211,8 @@ mod tests {
     #[test]
     fn only_a_games_own_save_is_ever_synced() {
         assert!(kind("retroarch").is_ok() && kind("duckstation").is_ok() && kind("dolphin").is_ok());
+        for console in ["sega-cd", "fbneo", "dos", "scummvm"] { assert!(kind_for("retroarch", Some(console)).is_err(), "{console}"); }
+        assert!(kind_for("retroarch", Some("snes")).is_ok() && kind_for("mgba", Some("gba")).is_ok() && kind_for("mesen", Some("nes")).is_err());
         assert!(kind("pcsx2").is_err() && kind("ppsspp").is_err() && kind("xemu").is_err());
         assert!(shared("shared_card_1.mcd") && shared("MemoryCardA.USA.raw") && shared("Mcd001.ps2"));
         assert!(!shared("Final Fantasy VII (USA) (Disc 1)_1.mcd"));
