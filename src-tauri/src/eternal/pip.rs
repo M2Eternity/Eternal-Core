@@ -142,12 +142,12 @@ fn control_center_up() -> bool {
 /// The corner's rectangle for a video of `aspect` (width over height; None: 16:9) on the screen in front.
 #[cfg(windows)]
 fn corner_rect(corner: Corner, size: Size, aspect: Option<f64>) -> Result<Rect, String> {
-    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};
     use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
-    // The screen the game (or Core) is on; the work area keeps it clear of a taskbar on a desktop.
+    // 3.3.0: the screen chosen for Core and games, else the one the game (or Core) is on; the work area keeps it clear of a taskbar on a desktop.
     let work = unsafe {
         let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..MONITORINFO::default() };
-        if GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST), &mut info) == 0 {
+        if GetMonitorInfoW(crate::eternal::screen_choice::monitor_for(GetForegroundWindow()), &mut info) == 0 {
             return Err("No screen to show it on".to_owned());
         }
         info.rcWork
@@ -351,11 +351,11 @@ pub(crate) fn set_big(app: &AppHandle, on: bool, aspect: Option<f64>, ms: u32) -
 
 #[cfg(windows)]
 fn big_rect(app: &AppHandle, aspect: Option<f64>) -> Result<Rect, String> {
-    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};
     let hwnd = app.get_webview_window(LABEL).and_then(|window| window.hwnd().ok()).map(|hwnd| hwnd.0 as isize).ok_or("The window isn't there")?;
     let screen = unsafe {
         let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..MONITORINFO::default() };
-        if GetMonitorInfoW(MonitorFromWindow(hwnd as _, MONITOR_DEFAULTTONEAREST), &mut info) == 0 { return Err("No screen to show it on".into()); }
+        if GetMonitorInfoW(crate::eternal::screen_choice::monitor_for(hwnd as _), &mut info) == 0 { return Err("No screen to show it on".into()); }
         info.rcMonitor
     };
     let (screen_w, screen_h) = (f64::from(screen.right - screen.left), f64::from(screen.bottom - screen.top));

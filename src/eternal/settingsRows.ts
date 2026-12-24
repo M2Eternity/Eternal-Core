@@ -26,6 +26,7 @@ import { customizingGame, openGameCustomizationPage } from "./game/customize"; /
 import { hdrRows } from "./game/hdr"; // Core 2.1.0: Keep HDR on
 import { quickResumeRows } from "./resume/settingsRows"; // Core 2.1.0: Quick Resume
 import { micRows } from "./system/micRows"; // Core 2.5.0: the controller's mic
+import { withScreenRows } from "./screens/state"; // Core 3.3.0 (T25Screen)
 import { runThroughRows } from "./controls/runThroughRow"; // Core 3.0.0: M5
 import { forgeLegacyRows } from "./forge/legacyImport"; // Core 3.0.0 (R3): bring Forge Legacy's mods over again
 import { emuFixRows } from "./emulation/emuFixes"; // Core 3.0.0: the small emulation fixes
@@ -243,6 +244,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     detail: t("Put Steam, Favorites, VR, Complete, Installed and Other Stores in any order"),
     value: libraryTabsLabel(eternalSettings() as never) || undefined, run: () => setFlow("core:library-tabs") }] satisfies CoreRow[] as unknown as R[])];
 
+  if (category === "video" && coreMarksOn()) out = withScreenRows(out); // 3.3.0 (T25Screen): the screen first, one place to choose it
   out = withMotionRows(category, out, setFlow); // 1.4.0: screensaver, Warp, Canon Events, LG TV, sleep, launchers (motion/settingsRows.ts)
   if (category === "emulation") out = [...out, ...(gameEmulationRows(setFlow) as unknown as R[])]; // 1.4.0: box art, save before closing
   // 2.0.0: Customization gathers its rows from Game themes, General (Warp), Gaming Mode (launchers) and Emulation (box art).
@@ -278,7 +280,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   if (category === "emulation") out = [...out, ...(readinessRows(setFlow) as unknown as R[])]; // Core 3.1.0 (item 4): each console ready, or what it lacks
   if (category === "cinema") insert("shoulder-seek", stremioNextRows(setFlow)); // Core 2.0.0: next episode, preferred source
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
-  if (category === "video" && coreMarksOn()) out = [...out, ...(hdrRows() as unknown as R[])]; // 2.1.0: Keep HDR on
+  if (category === "video" && coreMarksOn()) insert("hdr", hdrRows()); // 2.1.0: Keep HDR on; 3.3.0: right under HDR
   if (category === "audio") insert("system-microphone-volume", micRows(setFlow)); // 2.5.0: the controller's mic; 3.2.0: Microphones
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");

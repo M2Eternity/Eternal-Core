@@ -3974,7 +3974,7 @@ mod native {
     // resize + show can otherwise expose the old 800 x 600 backing surface.
     fn fit_panel(hwnd: HWND, previous: HWND, show: bool) -> bool {
         use windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOZORDER;
-        let monitor = unsafe { MonitorFromWindow(previous, MONITOR_DEFAULTTONEAREST) };
+        let monitor = crate::eternal::screen_choice::monitor_for(previous); // Core: the chosen screen (T25Screen)
         let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
         info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
         if previous.is_null() || unsafe { GetMonitorInfoW(monitor, &mut info) } == 0 { return false; }
@@ -3995,7 +3995,7 @@ mod native {
         if pending.surface != hwnd as isize || unsafe { IsIconic(hwnd) } != 0 { return None; }
         let previous = pending.previous as HWND;
         let original = window_pid(previous) == pending.previous_pid;
-        let monitor = unsafe { MonitorFromWindow(if original { previous } else { hwnd }, MONITOR_DEFAULTTONEAREST) };
+        let monitor = crate::eternal::screen_choice::monitor_for(if original { previous } else { hwnd }); // Core
         let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
         info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
         if unsafe { GetMonitorInfoW(monitor, &mut info) } == 0 { return None; }

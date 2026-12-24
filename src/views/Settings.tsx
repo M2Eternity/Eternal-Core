@@ -126,6 +126,8 @@ import { soundtrackVolume, type InterfaceMusicSettings } from "../interfaceMusic
 import { checkForUpdateNow, checkGamePass, chooseGamePass, configuredEmulationPlatforms, installUpdate, openSetup, refreshEmulatedLibrary, refreshInstalledLibrary, removeEmulatedLibrary, rescan, saveSettings, setHidden, toast, updatesHere, useStore } from "../store";
 import type { EmulationAudioLayout, Settings as StoredSettings, Source, WidgetId } from "../types";
 import { useYouTubeTool } from "../youtubeTool";
+import { CoreScreens } from "../eternal/screens/CoreScreens"; // Core
+import { useCoreScreens } from "../eternal/screens/state"; // Core
 import "../components/raised-key.css";
 import "./aster-settings.css";
 
@@ -410,6 +412,7 @@ export function Settings({ active }: { active: boolean }) {
     if (flow === "system-quit" && !canQuit) updateFlow(null);
   }, [flow, canQuit]);
   const display = useDisplayControls(active && category === "video" && isTauri);
+  useCoreScreens(active && category === "video", display); // Core 3.3.0 (T25Screen): src/eternal/screens
   const savingDefault = useRef(false);
   const exportingDiagnostics = useRef(false);
   const categoryList = useRef<HTMLDivElement>(null);
@@ -1383,6 +1386,7 @@ export function Settings({ active }: { active: boolean }) {
           <div ref={categoryPanel} id="aster-settings-options" className="aster-settings-rows" data-settings-category={searchQuery !== null ? "search" : category}>
             {searchQuery !== null && <p className="aster-settings-search-title" role="status">
               {t(actions.length ? "Results for «{query}»" : "No settings match «{query}»", { query: searchQuery })}</p>}
+            <CoreScreens picture={category === "video" && searchQuery === null} />{/* Core 3.3.0 (T25Screen) */}
             {rows.map((item, index) => {
               if (item.kind === "group") return <h2 className="aster-settings-group" key={`group-${index}`}>{item.label}</h2>;
               if (item.kind === "slider") {
