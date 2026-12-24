@@ -1,5 +1,6 @@
 // Core 1.4.0: the pages and prompts the system rows open (CoreSettings renders this for "core:sys:*" and "core:ha-*").
 import { JarvisTilesFlow } from "../jarvis/TilesFlow"; // Core 2.5.0
+import { WhatHomeMayAsk } from "../anywhere/WhatHomeMayAsk"; // Core 3.2.0
 import { AnimatePresence } from "motion/react";
 import { errorText, t } from "../../i18n";
 import { toast } from "../../store";
@@ -16,6 +17,7 @@ const fullPath = (text: string) => /^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/
 
 export function SystemFlow({ flow, onClose }: { flow: string; onClose: () => void }) {
   if (flow === "core:ha-jarvis-tiles") return <JarvisTilesFlow onClose={onClose} />; // Core 2.5.0: the Jarvis widget's Home tiles
+  if (flow === "core:ha-may-ask") return <AnimatePresence><WhatHomeMayAsk key="may-ask" onClose={onClose} /></AnimatePresence>; // Core 3.2.0
   if (flow === "core:sys:health" || flow === "core:sys:restore") {
     return <AnimatePresence>
       {flow === "core:sys:health" && <HealthPage key="health" onClose={onClose} />}

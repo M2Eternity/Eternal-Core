@@ -8,6 +8,12 @@
 //! - what Home Assistant may ask of Core comes over Home Assistant's own WebSocket API: Core subscribes to the
 //!   `core_command` event and answers only the actions listed in `Command` (sleep, launch a game). Nothing else is
 //!   read. Security actions (locks, the garage, the alarm) don't exist here: Core never sends them.
+//! - Core 3.2.0, ask from anywhere (board M32Anywhere): the allowlist grows to open and resume games, play, pause and
+//!   skip, volume and mute, search and an answer to Core's own question ("Shall I suspend it first?"), each behind its own
+//!   switch in Settings › Home Assistant › What home may ask (the page decides; `command` only reads). An ask may carry a
+//!   short `id`; Core's answer goes back as a `core_event` of type `reply` with the same id, so Jarvis can say it on the
+//!   phone. A lock, the garage or the alarm, by action or in the words, reads as `refused`: Core answers "that one needs
+//!   your tap" and does nothing else.
 //! - Core 2.5.0, the Jarvis hub: Core reads only what he labels "Core" (`hub`), may ask for a short list of services on
 //!   those (`home_call`), and on a lock, the garage or the alarm only asks Latveria's phone-confirm script (`home_confirm`).
 //!
@@ -28,7 +34,8 @@ const ENTITIES: [(&str, &str, &str); 6] = [
     ("sensor.core_controller", "Core controller", "mdi:controller"),
     ("binary_sensor.core_video", "Core video", "mdi:movie-open"),
 ];
-const EVENTS_OUT: [&str; 8] = ["game_started", "game_ended", "video_started", "video_ended", "music_started", "sleeping", "awake", "controller_connected"];
+const EVENTS_OUT: [&str; 9] = ["game_started", "game_ended", "video_started", "video_ended", "music_started", "sleeping", "awake", "controller_connected",
+    "reply"]; // 3.2.0: Core's answer to an ask from home (id, kind, result, text)
 const EVENT_IN: &str = "core_command";
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -42,10 +49,23 @@ pub struct Status { pub listening: bool, pub error: Option<String> }
 #[serde(rename_all = "camelCase")]
 pub struct Test { pub ms: u64, pub name: Option<String>, pub version: Option<String> }
 
-/// What Home Assistant may ask, and nothing more.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+/// What Home Assistant may ask, and nothing more. 3.2.0: `id` (the ask's own, echoed in the reply), `from` ("phone", or a
+/// room such as "kitchen"), `words` (search), `level` (volume 0 to 100), `step` (volume up or down, in points), `on`
+/// (mute), `media` (play, pause, toggle, next, previous), `yes` (the answer to Core's question).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
-pub struct Command { pub action: String, pub game: Option<String> }
+pub struct Command {
+    pub action: String,
+    pub game: Option<String>,
+    #[serde(default)] pub id: Option<String>,
+    #[serde(default)] pub from: Option<String>,
+    #[serde(default)] pub words: Option<String>,
+    #[serde(default)] pub level: Option<u8>,
+    #[serde(default)] pub step: Option<i8>,
+    #[serde(default)] pub on: Option<bool>,
+    #[serde(default)] pub media: Option<String>,
+    #[serde(default)] pub yes: Option<bool>,
+}
 
 /// The address as the player typed it: http or https, no sign-in in it, nothing after the host and port.
 fn base(address: &str) -> Result<reqwest::Url, String> {
@@ -136,17 +156,83 @@ impl Truncate for serde_json::Map<String, Value> {
     }
 }
 
-/// Reads one `core_command` event's data into an action Core answers, or None.
+/// Actions that reach for a lock, the garage or the alarm. Core never does them; it answers "that one needs your tap".
+const SECURITY_ACTIONS: [&str; 14] = ["lock", "unlock", "open_garage", "close_garage", "garage", "arm", "arm_away", "arm_home", "arm_night",
+    "disarm", "alarm", "open_door", "door", "open_gate"];
+
+/// A short text from the event: no control characters, trimmed, at most `most` characters (None if empty or longer).
+fn text_field(data: &Value, key: &str, most: usize) -> Option<String> {
+    let text = data.get(key)?.as_str()?.trim();
+    (!text.is_empty() && text.chars().count() <= most && !text.chars().any(char::is_control)).then(|| text.to_owned())
+}
+
+/// The ask's id, echoed in Core's reply: letters, digits, `-` and `_`, at most 40.
+fn ask_id(data: &Value) -> Option<String> {
+    let id = data.get("id")?.as_str()?.trim();
+    (!id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))).then(|| id.to_owned())
+}
+
+/// Where he asked from: "phone", or a room ("kitchen", "living room"). Lower case letters and spaces, at most 20.
+fn ask_from(data: &Value) -> Option<String> {
+    let from = data.get("from")?.as_str()?.trim().to_ascii_lowercase();
+    (!from.is_empty() && from.len() <= 20 && from.chars().all(|c| c.is_ascii_lowercase() || c == ' ')).then_some(from)
+}
+
+/// Reads one `core_command` event's data into an action Core answers, or None. 3.2.0: an action Core doesn't know, from
+/// an ask that carries an id, reads as "unknown" so home hears an answer instead of waiting; a lock, the garage or the
+/// alarm reads as "refused", by its action or in its words.
 fn command(data: &Value) -> Option<Command> {
-    let action = data.get("action")?.as_str()?;
-    match action {
-        "sleep" => Some(Command { action: "sleep".into(), game: None }),
-        "launch" => {
-            let game = data.get("game")?.as_str()?.trim();
-            (!game.is_empty() && game.len() <= 200 && !game.chars().any(char::is_control))
-                .then(|| Command { action: "launch".into(), game: Some(game.to_owned()) })
+    let raw = data.get("action")?.as_str()?.trim().to_ascii_lowercase();
+    let id = ask_id(data);
+    let from = ask_from(data);
+    let base = |action: &str| Command { action: action.into(), id: id.clone(), from: from.clone(), ..Command::default() };
+    if SECURITY_ACTIONS.contains(&raw.as_str()) || raw.contains("lock") || raw.contains("garage") || raw.contains("alarm") {
+        return Some(base("refused"));
+    }
+    let named = |key: &str| text_field(data, key, 200);
+    let said_security = |text: &Option<String>| text.as_deref().is_some_and(security_ask);
+    match raw.as_str() {
+        "sleep" => Some(base("sleep")),
+        "launch" | "open" => {
+            let game = named("game")?;
+            if said_security(&Some(game.clone())) { return Some(base("refused")); }
+            Some(Command { game: Some(game), ..base("launch") })
         }
-        _ => None,
+        "resume" => {
+            let game = named("game");
+            if said_security(&game) { return Some(base("refused")); }
+            Some(Command { game, ..base("resume") })
+        }
+        "media" | "play" | "pause" | "play_pause" | "toggle" | "next" | "previous" | "skip" => {
+            let wanted = if raw == "media" { text_field(data, "media", 20).or_else(|| text_field(data, "do", 20))?.to_ascii_lowercase() } else { raw.clone() };
+            let media = match wanted.as_str() {
+                "play" => "play", "pause" => "pause", "toggle" | "play_pause" => "toggle", "next" | "skip" => "next", "previous" | "back" => "previous",
+                _ => return id.is_some().then(|| base("unknown")),
+            };
+            Some(Command { media: Some(media.into()), ..base("media") })
+        }
+        "volume" => {
+            let level = data.get("level").and_then(Value::as_f64).filter(|n| n.is_finite() && (0.0..=100.0).contains(n)).map(|n| n.round() as u8);
+            let step = match data.get("step") {
+                Some(Value::String(text)) if text.eq_ignore_ascii_case("up") => Some(10),
+                Some(Value::String(text)) if text.eq_ignore_ascii_case("down") => Some(-10),
+                Some(Value::Number(n)) => n.as_f64().filter(|n| n.is_finite()).map(|n| n.round().clamp(-50.0, 50.0) as i8).filter(|n| *n != 0),
+                _ => None,
+            };
+            if level.is_none() && step.is_none() { return id.is_some().then(|| base("unknown")); }
+            Some(Command { level, step: if level.is_some() { None } else { step }, ..base("volume") })
+        }
+        "mute" | "unmute" => {
+            let on = if raw == "unmute" { false } else { data.get("on").and_then(Value::as_bool).unwrap_or(true) };
+            Some(Command { on: Some(on), ..base("mute") })
+        }
+        "search" => {
+            let words = named("words").or_else(|| named("query"))?;
+            if said_security(&Some(words.clone())) { return Some(base("refused")); }
+            Some(Command { words: Some(words), ..base("search") })
+        }
+        "answer" => Some(Command { yes: Some(data.get("yes").and_then(Value::as_bool)?), ..base("answer") }),
+        _ => id.is_some().then(|| base("unknown")),
     }
 }
 
@@ -921,12 +1007,14 @@ mod socket {
                 Some("event") => {
                     let event = message.get("event").cloned().unwrap_or(Value::Null);
                     if event.get("event_type").and_then(Value::as_str) != Some(EVENT_IN) { continue; }
+                    // 3.2.0: the kind only, never the game, the words or where it came from.
                     match event.get("data").and_then(command) {
                         Some(command) => {
-                            crate::log::info(&format!("[core] home assistant: asked to {}", command.action));
+                            crate::log::info(&format!("[core:anywhere] home asked: {}{}", command.action,
+                                if command.id.is_some() { " (waits for a reply)" } else { "" }));
                             let _ = app.emit("core-ha-command", command);
                         }
-                        None => crate::log::info("[core] home assistant: ignored a core_command Core doesn't answer"),
+                        None => crate::log::info("[core:anywhere] ignored a core_command Core doesn't answer"),
                     }
                 }
                 Some("idle") => {
@@ -946,11 +1034,45 @@ mod tests {
 
     #[test]
     fn only_listed_actions_are_answered() {
-        assert_eq!(command(&json!({"action": "sleep"})), Some(Command { action: "sleep".into(), game: None }));
+        assert_eq!(command(&json!({"action": "sleep"})), Some(Command { action: "sleep".into(), ..Command::default() }));
         assert_eq!(command(&json!({"action": "launch", "game": "Starfield"})).and_then(|c| c.game), Some("Starfield".into()));
         assert_eq!(command(&json!({"action": "launch"})), None);
-        assert_eq!(command(&json!({"action": "unlock", "entity": "lock.front_door"})), None);
-        assert_eq!(command(&json!({"action": "open_garage"})), None);
+        // Nothing an unknown action from an ask without an id: ignored, as before.
+        assert_eq!(command(&json!({"action": "reboot"})), None);
+        assert_eq!(command(&json!({"action": "reboot", "id": "abc"})).map(|c| c.action), Some("unknown".into()));
+    }
+
+    #[test]
+    fn locks_the_garage_and_the_alarm_are_refused() {
+        for action in ["unlock", "lock", "open_garage", "close_garage", "arm_away", "disarm", "alarm", "Unlock_Front_Door", "garage_open", "lock.front_door"] {
+            assert_eq!(command(&json!({"action": action, "entity": "lock.front_door"})).map(|c| c.action), Some("refused".into()), "{action}");
+        }
+        assert_eq!(command(&json!({"action": "search", "words": "unlock the front door"})).map(|c| c.action), Some("refused".into()));
+        assert_eq!(command(&json!({"action": "launch", "game": "open the garage"})).map(|c| c.action), Some("refused".into()));
+        // A game whose name only sounds like it is still a game.
+        assert_eq!(command(&json!({"action": "open", "game": "Baldur's Gate 3"})).map(|c| c.action), Some("launch".into()));
+    }
+
+    #[test]
+    fn the_new_asks_read() {
+        let open = command(&json!({"action": "open", "game": "Neon Courier", "id": "01JABC-x_1", "from": "Kitchen"})).unwrap();
+        assert_eq!((open.action.as_str(), open.game.as_deref(), open.id.as_deref(), open.from.as_deref()), ("launch", Some("Neon Courier"), Some("01JABC-x_1"), Some("kitchen")));
+        assert_eq!(command(&json!({"action": "resume"})).map(|c| (c.action, c.game)), Some(("resume".into(), None)));
+        assert_eq!(command(&json!({"action": "pause"})).and_then(|c| c.media), Some("pause".into()));
+        assert_eq!(command(&json!({"action": "media", "media": "skip"})).and_then(|c| c.media), Some("next".into()));
+        assert_eq!(command(&json!({"action": "media", "media": "rewind"})), None);
+        assert_eq!(command(&json!({"action": "volume", "level": 30})).and_then(|c| c.level), Some(30));
+        assert_eq!(command(&json!({"action": "volume", "level": 300})), None);
+        assert_eq!(command(&json!({"action": "volume", "step": "down"})).and_then(|c| c.step), Some(-10));
+        assert_eq!(command(&json!({"action": "mute"})).and_then(|c| c.on), Some(true));
+        assert_eq!(command(&json!({"action": "unmute"})).and_then(|c| c.on), Some(false));
+        assert_eq!(command(&json!({"action": "search", "words": "Hades"})).and_then(|c| c.words), Some("Hades".into()));
+        assert_eq!(command(&json!({"action": "answer", "yes": true})).and_then(|c| c.yes), Some(true));
+        assert_eq!(command(&json!({"action": "answer"})), None);
+        // Ids and rooms that don't fit are dropped, not passed on.
+        let odd = command(&json!({"action": "sleep", "id": "a b", "from": "the kitchen!"})).unwrap();
+        assert_eq!((odd.id, odd.from), (None, None));
+        assert!(EVENTS_OUT.contains(&"reply"));
     }
 
     #[test]

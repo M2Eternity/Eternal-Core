@@ -8,6 +8,7 @@ import { backUpNow, sizeText, useBackups } from "./backup";
 import { problems, useHealth } from "./health";
 import { HA_ENTITIES, testHomeAssistant, useHaConfigured, useHomeAssistant } from "./homeAssistant";
 import { chooseJarvis } from "../jarvis/home"; // Core 2.2.0: Jarvis at home
+import { asksOn, HOME_ASKS } from "../anywhere/anywhereRules"; // Core 3.2.0: What home may ask
 
 type SystemRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -15,7 +16,8 @@ type SystemRow =
     choices?: { selected: string; options: { id: string; label: string }[]; choose: (value: string) => void } }
   | { kind: "group"; label: string };
 
-export const SYSTEM_FLOWS = ["core:sys:health", "core:sys:restore", "core:sys:backup-folder", "core:ha-url", "core:ha-token", "core:ha-jarvis-tiles"] as const;
+export const SYSTEM_FLOWS = ["core:sys:health", "core:sys:restore", "core:sys:backup-folder", "core:ha-url", "core:ha-token", "core:ha-jarvis-tiles",
+  "core:ha-may-ask"] as const; // 3.2.0: What home may ask (anywhere/WhatHomeMayAsk.tsx)
 
 // ——— Live values (each subscribes itself, so the row stays current while Settings shows it) ———
 
@@ -116,7 +118,6 @@ export function backupRows(setFlow: (flow: string) => void): SystemRow[] {
 // ——— Settings › Home Assistant ———
 
 type ShareKey = keyof NonNullable<EternalSettings["haShare"]>;
-type AllowKey = keyof NonNullable<EternalSettings["haAllow"]>;
 const SHARE: [ShareKey, string, string][] = [
   ["playing", "What's playing", "Game, store and when it started"],
   ["music", "Music now playing", "Song, artist and source"],
@@ -124,11 +125,12 @@ const SHARE: [ShareKey, string, string][] = [
   ["awake", "Core awake or asleep", ""],
   ["controllers", "Controller connected", "Which ones"],
 ];
-const ALLOW: [AllowKey, string, string][] = [
-  ["movie", "Movie mode", "A video starts in Core: Latveria can dim the lights, and bring them back when it stops"],
-  ["sleep", "Sleep with the house", "Latveria's sleep mode turns on: Core sleeps too (never while a game runs)"],
-  ["launch", "Jarvis can start a game", "Ask Jarvis anywhere in the house; the game opens on the TV"],
-];
+/** Core 3.2.0: how many of What home may ask's six switches are on. */
+function MayAskValue() {
+  const allow = useEternal("haAllow");
+  const on = asksOn(allow);
+  return <>{on === HOME_ASKS.length ? t("All on") : on === 0 ? t("All off") : t("{n} of {total} on", { n: on, total: HOME_ASKS.length })}</>;
+}
 
 /** Core 2.2.0: which of Home Assistant's assistants answers when Y is held (the one named Jarvis, found by itself). */
 function jarvisRows(setFlow: (flow: string) => void): SystemRow[] {
@@ -175,17 +177,16 @@ export function homeAssistantRows(setFlow: (flow: string) => void): SystemRow[] 
   if (!configured) return rows;
   rows.push(...jarvisRows(setFlow));
   const share = (key: ShareKey, value: boolean) => void setEternal({ haShare: { ...eternalSettings().haShare, [key]: value } });
-  const allow = (key: AllowKey, value: boolean) => void setEternal({ haAllow: { ...eternalSettings().haAllow, [key]: value } });
   rows.push({ kind: "group", label: t("What Core shares") },
     ...SHARE.map(([key, label, detail]): SystemRow => ({ kind: "toggle", id: `core-ha-share-${key}`, label: t(label), detail: detail ? t(detail) : undefined,
       value: prefs.haShare[key], set: (value) => share(key, value) })),
-    { kind: "group", label: t("What Home Assistant can do in Core") },
-    ...ALLOW.map(([key, label, detail]): SystemRow => ({ kind: "toggle", id: `core-ha-allow-${key}`, label: t(label), detail: t(detail),
-      value: prefs.haAllow[key], set: (value) => allow(key, value) })),
-    { kind: "button", id: "core-ha-security", label: t("Locks, the garage and the alarm"),
-      detail: t("Never run from Core, by voice either: Core doesn't pass on words about them. They stay on your phone, with confirmation."), run: () => {} },
+    // Core 3.2.0 (board M32Anywhere): one page with a switch for each thing home may ask, and the line about locks.
+    { kind: "group", label: t("What home may ask") },
+    { kind: "button", id: "core-ha-may-ask", label: t("What home may ask"), value: <MayAskValue />,
+      detail: t("Tell Jarvis on your phone, or in the kitchen, and the TV does it. Locks, the garage and the alarm stay on your phone."),
+      run: () => setFlow("core:ha-may-ask") },
     { kind: "button", id: "core-ha-how", label: t("Asking Core from Home Assistant"),
-      detail: t("An automation fires the event core_command with action: sleep, or action: launch and game: the game's name."), run: () => {} },
+      detail: t("Latveria's Core scripts fire the event core_command (open, resume, media, volume, mute, search, sleep) and hear Core's answer as core_event reply."), run: () => {} },
     { kind: "group", label: t("What Latveria sees") },
     ...HA_ENTITIES.map(([entity]): SystemRow => ({ kind: "button", id: `core-ha-entity-${entity}`, label: entity,
       value: <HaEntityValue entity={entity} />, run: () => {} })));
