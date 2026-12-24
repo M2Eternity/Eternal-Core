@@ -350,12 +350,16 @@ mod tests {
         assert!(buttons_config(&mine, None).is_none());
         // Azahar moves to SDL 3: Aster's own lines follow (new name, D-pad as a hat), a player's mapping does not.
         let renamed = buttons_config_for(&written, Some(other), true).unwrap();
-        assert!(renamed.contains(&format!("profiles\\1\\button_up=\"hat:0,direction:up,engine:sdl,guid:{other},port:0\"")));
+        // Core: a key that wasn't in the file is added as `key = value` (emulator_ini.rs), so its value is read, not its line.
+        let up = format!("\"hat:0,direction:up,engine:sdl,guid:{other},port:0\"");
+        assert_eq!(optional_windows_value(&renamed, "Controls", "profiles\\1\\button_up"), Some(Some(up.as_str())));
         assert!(renamed.contains(&format!("profiles\\1\\button_a=\"button:1,engine:sdl,guid:{other},port:0\"")));
         assert!(buttons_config_for(&renamed, Some(other), true).is_none());
         assert!(buttons_config_for(&mine, Some(other), true).is_none());
         // And back, if a build returns to SDL 2.
-        assert!(buttons_config_for(&renamed, Some(GUID), false).unwrap().contains(&format!("profiles\\1\\button_up=\"button:11,engine:sdl,guid:{GUID},port:0\"")));
+        let returned = buttons_config_for(&renamed, Some(GUID), false).unwrap();
+        let up = format!("\"button:11,engine:sdl,guid:{GUID},port:0\"");
+        assert_eq!(optional_windows_value(&returned, "Controls", "profiles\\1\\button_up"), Some(Some(up.as_str())));
         // A pad that is not Sony's: the first pad Azahar sees, and from it back to a DualSense.
         let xbox = buttons_config(stock, Some("0")).unwrap();
         assert!(xbox.contains("profiles\\1\\button_a=\"button:1,engine:sdl,guid:0,port:0\""));

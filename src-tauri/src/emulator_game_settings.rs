@@ -813,7 +813,12 @@ mod tests {
             let any = definitions().iter().any(|row| row.preset == emulator.id && placed(row).is_some());
             assert_eq!(any, emulator.id != "melonds", "{}", emulator.id);
         }
-        assert!(placed(row("pcsx2", "EnableWideScreenPatches")).is_none());
+        // Core: the first of these two is no longer a row in Aster 1.2's catalog, so the rule is asked with rows made here.
+        for key in ["EnableWideScreenPatches", "EnableNoInterlacingPatches"] {
+            let patches: Definition = serde_json::from_value(serde_json::json!({ "preset": "pcsx2", "file": "inis/PCSX2.ini",
+                "section": "EmuCore", "key": key, "label": key, "group": "Graphics", "options": [], "fallback": "false" })).unwrap();
+            assert!(placed(&patches).is_none());
+        }
         assert!(placed(row("azahar", "output_type")).is_none());
         assert!(placed(row("vita3k", "performance-overlay")).is_none());
         for row in definitions().iter().filter(|row| row.game) { assert!(placed(row).is_some(), "{}", row.id()); }

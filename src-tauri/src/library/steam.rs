@@ -187,8 +187,8 @@ impl Manifest {
         if self.started() || self.flags & UPDATE_RUNNING != 0 {
             // Core 2.5.0 (Aragami, 22 Dec: Steam showed Play, the row said "Installing" for ever, also after a
             // restart): a record that says fully installed with no update required has nothing left to transfer,
-            // whatever its leftover "update started" bit says.
-            if self.installed() {
+            // whatever its leftover "update started" bit says. With "update running" set Steam is still at it.
+            if self.installed() && self.flags & UPDATE_RUNNING == 0 {
                 return None;
             }
             // Core 2.5.0: every byte down but no staging or committing bit is not "installing": Steam hasn't started.
@@ -1138,12 +1138,16 @@ mod tests {
     #[test]
     fn complete_bytes_are_not_an_installation() {
         let m = |flags| Manifest { flags, build_id: Some(9), to_download: 100, downloaded: Some(100), to_stage: 100, staged: 100 };
-        for flags in [2, 6, 1026, 1028, 1030, 1542, 1026 | 2_097_152, 1026 | 4_194_304, 4 | 4_194_304, 4 | 131_072] {
+        for flags in [2, 6, 1026, 1030, 1542, 1026 | 2_097_152, 1026 | 4_194_304, 4 | 4_194_304, 4 | 131_072, 4 | 256, 1028 | 256] {
             let record = m(flags);
             assert!(!(record.installed() && record.transfer_phase().is_none()), "{flags} counted as settled");
         }
-        let settled = m(4);
-        assert!(settled.installed() && settled.transfer_phase().is_none());
+        // Core 2.5.0: 1028 is settled (Aster: not yet). Aragami kept that leftover "update started" bit for good, and its
+        // row said "Installing" for ever (installing_only_when_steam_says_so below).
+        for flags in [4, 1028] {
+            let settled = m(flags);
+            assert!(settled.installed() && settled.transfer_phase().is_none());
+        }
     }
 
     #[test]

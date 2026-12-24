@@ -596,13 +596,22 @@ mod tests {
         assert_eq!(find_default_xbe(&directory), Some((40, 0x1000)));
     }
 
-    /// An LZ4 block of literals only.
-    fn literal_block(data: &[u8]) -> Vec<u8> {
-        let mut block = vec![0xF0];
-        let mut rest = data.len() - 15;
-        while rest >= 255 { block.push(255); rest -= 255; }
-        block.push(rest as u8);
-        block.extend_from_slice(data);
+    /// An LZ4 block of `data`, whose bytes from `head` on repeat the one before: the head as literals, a back-reference,
+    /// the last five bytes as literals. Core: Aster stored the whole sector as literals, which is longer than a raw sector;
+    /// no CCI writer does that (it stores the sector raw), and `CciPart::sector` rightly refuses it.
+    fn repeating_block(data: &[u8], head: usize) -> Vec<u8> {
+        assert!(data[head..].iter().all(|&byte| byte == data[head - 1]));
+        let length = |block: &mut Vec<u8>, mut rest: usize| {
+            while rest >= 255 { block.push(255); rest -= 255; }
+            block.push(rest as u8);
+        };
+        let mut block = vec![0xFF];
+        length(&mut block, head - 15);
+        block.extend_from_slice(&data[..head]);
+        block.extend_from_slice(&[1, 0]);
+        length(&mut block, data.len() - head - 5 - 4 - 15);
+        block.push(0x50);
+        block.extend_from_slice(&data[data.len() - 5..]);
         block
     }
 
@@ -623,7 +632,7 @@ mod tests {
         image[directory + 25..directory + 2048].fill(0xFF);
         image[40 * 2048..42 * 2048].copy_from_slice(&xbe(0x4D53_0004, 1, 1));
 
-        // Empty sectors as one literal and a long back-reference, sector 32 as literals, the rest raw.
+        // Empty sectors as one literal and a long back-reference, sector 32 as literals and a back-reference, the rest raw.
         let zero = [vec![0x1F, 0x00, 0x01, 0x00], vec![255; 7], vec![238, 0x50, 0, 0, 0, 0, 0]].concat();
         assert_eq!(lz4_block(&zero, 2048), Some(vec![0; 2048]));
         let mut file = vec![0u8; 32];
@@ -631,7 +640,7 @@ mod tests {
         for sector in image.chunks(2048) {
             let at = file.len() as u32;
             let block = if sector.iter().all(|&byte| byte == 0) { Some(zero.clone()) }
-                else if sector.starts_with(b"MICROSOFT") { Some(literal_block(sector)) } else { None };
+                else if sector.starts_with(b"MICROSOFT") { Some(repeating_block(sector, 29)) } else { None };
             match block {
                 Some(block) => {
                     let padding = (4 - (block.len() + 1) % 4) % 4;
