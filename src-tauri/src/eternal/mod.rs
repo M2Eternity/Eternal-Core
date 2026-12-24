@@ -162,6 +162,7 @@ pub mod core_folders; // Core 3.2.0, his rule: "Nothing should ever be saved to 
 pub mod steam_quiet; // Core 3.2.0 (P3, P4): Steam's overlay off, and the quiet moment for every change to Steam's files
 pub mod shop_check; // Core 3.2.0 (T1): each shop's search address checked once per build; its home page where search is refused
 pub mod direct_downloads; // Core 3.3.0: his switch per store for Aster's direct downloads (Steam, Ubisoft), both off at first
+pub mod download_queue; // Core 3.3.0 (T25Queue): one download line for every store, in his order
 pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up every emulator itself, EmuDeck's saves copied first
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
@@ -605,6 +606,14 @@ fn steam_install_open(id: String) -> &'static str { steam_install::open_for_play
 async fn steam_downloads_open(app: AppHandle) -> Result<(), String> {
     crate::launcher::open_external_window(app, "steam://open/downloads".into()).await
 }
+
+/// Core 3.3.0: the download line, first to last, and what waits for Steam to be free (eternal/download_queue.rs).
+#[tauri::command]
+fn download_queue_state() -> download_queue::Snapshot { download_queue::snapshot() }
+
+/// A press in the queue: "now", "up", "down", "pause" or "resume".
+#[tauri::command]
+fn download_queue_act(id: String, action: String) -> Result<(), String> { download_queue::act(&id, &action) }
 
 /// Core 2.0.0: a Steam download started in its own task; answers at once (accepted, off or failed) and reports each
 /// step as `core-steam-install` (eternal/steam_install.rs).
@@ -1254,6 +1263,7 @@ pub fn init() -> TauriPlugin<Wry> {
             forge::forge_overview, forge::forge_tile, forge::forge_game, forge::forge_set_enabled, forge::forge_order, forge::forge_plugins, forge::forge_swap, forge::forge_profile, forge::forge_next_profile, forge::forge_remove, forge::forge_browse, forge::forge_install, forge::forge_install_framework, forge::forge_jobs, forge::forge_job_cancel, forge::forge_jobs_clear, forge::forge_fomod_finish, forge::forge_nexus_open, forge::forge_nexus_status, forge::forge_requirements, forge::forge_check_updates, forge::forge_update, forge::forge_saves, forge::forge_save_now, forge::forge_save_restore, forge::forge_before_play, forge::forge_session, forge::forge_last_good, forge::forge_offline_launch, forge::forge_storage, forge::forge_free, forge::forge_phone_start, forge::forge_phone_status, forge::forge_phone_stop, forge::forge_legacy, forge::forge_legacy_import, forge::forge_legacy_skip, forge::forge_rom_choice,
             control::control_state, control::control_live, control::control_profiles, control::control_profile, control::control_profile_save,
             control::control_profile_new, control::control_game_profile, control::control_profile_choose, control::control_game, control::control_show_all,
+            download_queue_state, download_queue_act, // Core 3.3.0 (T25Queue)
             steam_install_begin, boxart_banners, catalog_art, catalog_details,
             pip_glide, pip_duck,
             ytm_page::ytm_speed_dial, ytm_page::ytm_podcasts, ytm_page::ytm_podcast_show, ytm_page::ytm_station,

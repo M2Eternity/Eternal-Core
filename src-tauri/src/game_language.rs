@@ -148,7 +148,7 @@ async fn epic_tags_once(app: &AppHandle, game: &Game, dir: &std::path::Path, row
 #[tauri::command]
 pub(crate) async fn set_game_language(app: AppHandle, state: State<'_, AppState>, id: String, language: String) -> Result<(), String> {
     let game = installed_game(&state, &id)?;
-    if state.running.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|running| running.id == game.id) {
+    if crate::eternal::resume::in_use(&app, &game.id) { // Core 3.3.0: also one in Quick Resume
         return Err("Close the game first".into());
     }
     let offered = game_languages(app.clone(), state.clone(), id).await?.ok_or(UNAVAILABLE)?;
@@ -179,7 +179,7 @@ pub(crate) async fn gog_dlcs(app: AppHandle, state: State<'_, AppState>, id: Str
 pub(crate) async fn gog_install_dlc(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
     let game = installed_game(&state, &id)?;
     if game.source != "gog" || crate::store_game_operations::managed_row(&app, &game).is_none() { return Err(NOT_FOUND.into()); }
-    if state.running.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|running| running.id == game.id) {
+    if crate::eternal::resume::in_use(&app, &game.id) { // Core 3.3.0: also one in Quick Resume
         return Err("Close the game first".into());
     }
     crate::store_game_operations::start_change(&app, &game, Default::default()).await

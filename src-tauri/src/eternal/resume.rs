@@ -156,6 +156,13 @@ pub fn parked(id: &str) -> bool { state().games.iter().any(|game| game.id == id)
 /// Core 3.3.0: whether any game is suspended (Steam then never restarts, aurelia_library.rs `note_games`).
 pub fn any_parked() -> bool { !state().games.is_empty() }
 
+/// Core 3.3.0: the game runs, or is suspended in Quick Resume: its files are in use, so nothing updates, checks, moves or
+/// changes them (after Core restarted, a suspended game is no longer among Aster's running ones).
+pub fn in_use(app: &AppHandle, id: &str) -> bool {
+    parked(id) || app.try_state::<crate::store::AppState>()
+        .is_some_and(|state| state.running.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|session| session.id == id))
+}
+
 /// Core 3.3.0: Core's app, once this module started (never in Setup's uninstall run).
 pub fn app() -> Option<&'static AppHandle> { APP.get() }
 

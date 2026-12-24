@@ -664,7 +664,7 @@ pub(crate) async fn available_updates(app: &AppHandle, sources: &[String]) -> Ve
 }
 
 pub(super) fn game_running(app: &AppHandle, game: &Game, dir: &Path) -> bool {
-    if app.state::<AppState>().running.lock().unwrap().iter().any(|r| r.id == game.id) {
+    if crate::eternal::resume::in_use(app, &game.id) { // Core 3.3.0: also one in Quick Resume
         return true;
     }
     runs_from(&program_paths(), dir)

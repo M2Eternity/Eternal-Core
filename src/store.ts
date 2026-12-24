@@ -26,7 +26,7 @@ import { linkUbisoftAccount } from "./asterApi";
 import type { StoreUpdate, UpdateSource } from "./storeUpdates";
 import { steamHandoff, steamHandoffNotice } from "./eternal/devices/steamHandoff"; // Core: Steam updates hand-off
 import { coreSteamCancel, coreSteamInstall } from "./eternal/devices/steamInstall"; // Core: Steam downloads out of sight
-import { directStoreOn, isSteamDirect, steamDirectBackup, steamDirectEnded, steamDirectReady, steamDirectStarted } from "./eternal/devices/directStores"; // Core 3.3.0: Aster's direct downloads, a switch per store
+import { directStoreOn, steamDirectBackup, steamDirectEnded, steamDirectReady, steamDirectStarted } from "./eternal/devices/directStores"; // Core 3.3.0: Aster's direct downloads, a switch per store
 import { saveBeforeClose } from "./eternal/game/closing"; // Core: save before closing an emulator
 import { isParked, updateHold } from "./eternal/resume/parked"; // Core 2.1.0: Quick Resume (a leaf, no imports)
 import { decideSetup, settingsSaySetUp } from "./eternal/setup/setupMark"; // Core 2.4.0: Setup's mark in the settings file (a leaf)
@@ -2074,7 +2074,7 @@ export function askCancel(game: Game) {
     return;
   }
   if (!game.managedInstall && (game.source === "steam" || externalInstall(game.source))) {
-    if (game.source === "steam" && isTauri && !isSteamDirect(game.id)) return void coreSteamCancel(game); // Core: out of Steam's queue, Steam stays hidden
+    if (game.source === "steam" && isTauri) return void coreSteamCancel(game); // Core: one Cancel for Steam's app and the direct route (3.3.0), Steam stays hidden
     return void api.cancelInstall(game.id).catch((e) => toast(errorText(e), "warn", "installs", game.id));
   }
   if (install.downloaded < 1024 ** 2 && !(game.managedInstall && install.state === "paused")) return void cancelInstall(game);

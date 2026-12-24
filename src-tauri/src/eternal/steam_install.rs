@@ -203,7 +203,17 @@ fn install_expression(appid: u32) -> String {
                     await refresh();
                     step = Number(info?.eInstallState);
                     if (step !== before) moved = true;
-                    if ([3, 4, 6, 8, 11, 12, 13].includes(step)) return {{ state: 'needs_you', step, before, shortcuts: shortcutSetters }};
+                    // Core 3.3.0: the licence step says which install it is, so Core can show the text itself.
+                    if (step === 8) {{
+                        const folder = folderOf(info);
+                        let location = '';
+                        try {{
+                            const folders = await globalThis.SteamClient.InstallFolder.GetInstallFolders();
+                            location = String((Array.isArray(folders) ? folders : []).find((entry) => entry?.nFolderIndex === folder)?.strFolderPath || '');
+                        }} catch {{}}
+                        return {{ state: 'needs_you', step, before, folder, location, page: Math.trunc(globalThis.performance?.timeOrigin), shortcuts: shortcutSetters }};
+                    }}
+                    if ([3, 4, 6, 11, 12, 13].includes(step)) return {{ state: 'needs_you', step, before, shortcuts: shortcutSetters }};
                     if (step === 15) {{ const detail = String(info?.errorDetail || ''); await cancel(); return {{ state: 'failed', step, before, detail }}; }}
                     if (step === 16 && moved) return {{ state: 'failed', step, before, detail: '' }};
                     if (step === 14 && (moved || presses > 0)) {{ complete = true; break; }}
@@ -231,6 +241,21 @@ fn install_expression(appid: u32) -> String {
             }} finally {{
                 try {{ wizard?.unregister?.(); items?.unregister?.(); }} catch {{}}
             }}
+        }})()"
+    )
+}
+
+/// Core 3.3.0: puts away the hidden install wizard once its licence was answered in Core, if it is still this game's.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn put_away_expression(appid: u32) -> String {
+    format!(
+        "{PAGE_GUARD} && (async () => {{
+            const installs = globalThis.SteamClient?.Installs;
+            try {{
+                const info = await installs.GetInstallManagerInfo();
+                if (info?.currentAppID === {appid} && info.eInstallState === 8) await installs.CancelInstall();
+            }} catch {{}}
+            return true;
         }})()"
     )
 }
@@ -398,6 +423,7 @@ pub(super) fn say(app: &tauri::AppHandle, id: &str, phase: &'static str, ahead: 
 /// Core 2.5.0: with Core's id for the game in the way (a suspended game), so A offers "Close <game> and finish installing".
 fn say_held(app: &tauri::AppHandle, id: &str, hold: &super::steam_remote::Hold, game: Option<String>) {
     use tauri::Emitter;
+    super::download_queue::leave(id); // Core 3.3.0: the next in line goes on while Steam holds this one
     let _ = app.emit("core-steam-install", Step { id: id.to_owned(), phase: "held", ahead: None, detail: hold.detail(), reason: Some(hold.reason()), game });
 }
 
@@ -472,11 +498,37 @@ pub fn begin(app: &tauri::AppHandle, id: &str, name: &str) -> &'static str {
             return;
         };
         super::steam_remote::clear_cancelled(appid);
+        // Core 3.3.0 (T25Queue): Steam is asked once its turn comes in Core's one line for every store. One Steam already
+        // has going (Core restarted meanwhile) isn't held back.
+        let in_line = !under_way(appid);
+        if in_line && !wait_in_line(&app, &id, appid, false).await {
+            super::download_queue::leave(&id);
+            crate::log::info(&format!("{LOG} {id}: stopped while it waited in line"));
+            return;
+        }
         say(&app, &id, "starting", None, None);
         let outcome = install_with(&app, &id, &name, true).await;
+        // Its turn lasts while Steam downloads it; one Steam doesn't take lets the next go on.
+        if matches!(outcome.state, "started" | "queued") { super::download_queue::follow_steam(&id); } else { super::download_queue::leave(&id); }
         finish(&app, &id, &outcome);
     });
     "accepted"
+}
+
+#[cfg(windows)]
+fn under_way(appid: u32) -> bool { manifest_started(appid) }
+#[cfg(not(windows))]
+fn under_way(_appid: u32) -> bool { false }
+
+/// Core 3.3.0: waits for the game's turn in Core's line, the row saying so. `first`: before the others (it stood aside
+/// for a game). False when he canceled it, or took it out of the line.
+async fn wait_in_line(app: &tauri::AppHandle, id: &str, appid: u32, first: bool) -> bool {
+    use super::download_queue as line;
+    line::join(id, line::Route::SteamApp);
+    if first { line::front(id); }
+    if line::turn(id) == line::Turn::Go { return true; }
+    say(app, id, "line", None, None);
+    line::wait(id, || super::steam_remote::cancelled(appid)).await
 }
 
 /// The row's last word for a start: the ones that report their own steps say nothing more; the rest leave the row
@@ -616,7 +668,20 @@ async fn install_with(app: &tauri::AppHandle, id: &str, name: &str, steps: bool)
     // 2. One 60-second try in Steam's app.
     if control {
         speak("app");
-        match tokio::time::timeout(APP_TRY, in_client(app, id, appid, name)).await {
+        let mut tried = tokio::time::timeout(APP_TRY, in_client(app, id, appid, name)).await;
+        // Core 3.3.0: a licence is his to answer, in Core; then Steam is asked once more.
+        if let Ok(Client::Licence(licence)) = tried {
+            match read_licence(app, id, appid, licence, steps).await {
+                Some(true) => {
+                    if steps && !wait_in_line(app, id, appid, true).await { return cancelled_here(id); }
+                    speak("app");
+                    tried = tokio::time::timeout(APP_TRY, in_client(app, id, appid, name)).await;
+                }
+                Some(false) => return Outcome::stopped("licence_declined", None),
+                None => tried = Ok(Client::NeedsYou(Needs::Wizard)),
+            }
+        }
+        match tried {
             Ok(Client::Took { ahead, hold }) => {
                 crate::log::info(&format!("{LOG} {id}: route: Steam's app"));
                 remote::note_started(appid, remote::Started { route: "client", instance: None, fresh: true, stub: None });
@@ -637,6 +702,7 @@ async fn install_with(app: &tauri::AppHandle, id: &str, name: &str, steps: bool)
                 return Outcome { state: "failed", detail, reason: Some("steam_failed") };
             }
             Ok(Client::Cancelled) => return cancelled_here(id),
+            Ok(Client::Licence(_)) => return Outcome::stopped("licence_again", None), // answered, and asked for again
             Ok(Client::No(why)) => crate::log::info(&format!("{LOG} {id}: Steam's app didn't start it ({why})")),
             Err(_) => crate::log::info(&format!("{LOG} {id}: Steam's app didn't start it in {} s", APP_TRY.as_secs())),
         }
@@ -657,9 +723,35 @@ fn cancelled_here(id: &str) -> Outcome {
     Outcome::of("cancelled")
 }
 
+/// Core 3.3.0: the install that asks for a licence, as Steam's wizard has it (its folder and the page it runs in).
+#[cfg(windows)]
+pub(super) struct Licence { folder: u64, location: String, page: u64 }
+
+/// Core 3.3.0 (his rule: Steam stays silent): the licence is read and answered in Core, in Aster's own reader
+/// (steam_licenses.rs, components/SteamLicense.tsx), instead of waiting in a window nobody sees. Nothing is accepted
+/// without his press. Accepted, the hidden wizard goes and the download starts afresh, now without the question;
+/// declined, the row says so. A text Core can't show stays "Steam needs you", as before.
+#[cfg(windows)]
+async fn read_licence(app: &tauri::AppHandle, id: &str, appid: u32, licence: Licence, steps: bool) -> Option<bool> {
+    use std::time::Duration;
+    if steps { say(app, id, "licence", None, None); }
+    super::download_queue::leave(id); // the next in line goes on while he reads
+    let answer = crate::steam_update_client::read_install_licence(app, appid, licence.folder, licence.location, licence.page).await;
+    match &answer {
+        Ok(accepted) => crate::log::info(&format!("{LOG} {id}: licence read in Core: {}", if *accepted { "accepted" } else { "declined" })),
+        Err(error) => crate::log::info(&format!("{LOG} {id}: licence not shown in Core ({error}); Steam shows it on his press")),
+    }
+    let accepted = answer.ok()?;
+    let _ = ask(&put_away_expression(appid), Duration::from_secs(8)).await;
+    super::steam_silent::release(appid);
+    Some(accepted)
+}
+
 /// Core 2.4.0: what one try in Steam's app came to. Took: Steam lists the game (in line behind `ahead`, or held).
 #[cfg(windows)]
-pub(super) enum Client { Took { ahead: Option<u32>, hold: Option<remote::Hold> }, NeedsYou(Needs), Failed(Option<String>), No(String), Cancelled }
+pub(super) enum Client {
+    /// Core 3.3.0: Steam's wizard waits, hidden, on the game's licence agreement.
+    Licence(Licence), Took { ahead: Option<u32>, hold: Option<remote::Hold> }, NeedsYou(Needs), Failed(Option<String>), No(String), Cancelled }
 
 /// Core 2.3.0: route 2. Core 2.4.0: one try within 60 s (the caller's limit), and only what Steam really did: "took"
 /// only when Steam lists the game, "needs you" only for Steam's own sign-in or a step of the wizard that is his.
@@ -745,7 +837,16 @@ pub(super) async fn in_client(app: &tauri::AppHandle, id: &str, appid: u32, name
             Client::Took { ahead, hold: None }
         }
         // A step that is his (a licence, a CD key): Steam stays hidden until he presses A.
-        "needs_you" => { std::mem::forget(watch); Client::NeedsYou(Needs::Wizard) }
+        "needs_you" => {
+            std::mem::forget(watch);
+            // Core 3.3.0: a licence Core can show itself.
+            let text = |key: &str| answer.as_ref().and_then(|value| value[key].as_str()).filter(|text| !text.is_empty()).map(str::to_owned);
+            let whole = |key: &str| answer.as_ref().and_then(|value| value[key].as_u64());
+            match (number("step"), whole("folder"), text("location"), whole("page").filter(|page| *page > 0)) {
+                (8, Some(folder), Some(location), Some(page)) => Client::Licence(Licence { folder, location, page }),
+                _ => Client::NeedsYou(Needs::Wizard),
+            }
+        }
         "failed" => {
             drop(watch);
             Client::Failed(answer.as_ref().and_then(|value| value["detail"].as_str()).map(str::trim).filter(|text| !text.is_empty())
@@ -767,7 +868,9 @@ pub(super) async fn last_resort(app: &tauri::AppHandle, id: &str, appid: u32, na
     if crate::library::steam::steam_client().is_none() { return Outcome::stopped("no_steam", None); }
     let start = Instant::now();
     let mut said: Option<String> = None;
+    let mut aside = false; // Core 3.3.0: another download goes on while a game keeps this one waiting
     loop {
+        if super::aster_guards::steam_must_stay().is_some() { aside |= super::download_queue::leave(id); }
         let Some((game_id, game)) = remote::game_blocking_restart(app) else {
             // Core 3.3.0: also not for two minutes after a game closed (aster_guards.rs `steam_must_stay`).
             if super::aster_guards::steam_must_stay().is_none() || start.elapsed() > Duration::from_secs(60 * 60) { break; }
@@ -787,6 +890,7 @@ pub(super) async fn last_resort(app: &tauri::AppHandle, id: &str, appid: u32, na
         }
         tokio::time::sleep(Duration::from_secs(3)).await;
     }
+    if aside && !wait_in_line(app, id, appid, true).await { return cancelled_here(id); }
     if remote::cancelled(appid) { return cancelled_here(id); }
     if steps { say(app, id, "restarting", None, None); }
     let had_record = crate::library::steam::manifest_path(appid).is_some();
@@ -866,6 +970,16 @@ pub(super) async fn nudge_in_client(app: &tauri::AppHandle, id: &str, appid: u32
 #[cfg(windows)]
 pub async fn cancel(app: &tauri::AppHandle, id: &str) -> &'static str {
     let Some(appid) = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0) else { return "unknown" };
+    // Core 3.3.0: one Cancel for both ways Steam games download. The direct ones end their own row ("asked").
+    use super::download_queue::Route;
+    match super::download_queue::route(id) {
+        Some(Route::SteamDirect) => { crate::steam_install::cancel_direct(id); return "asked"; }
+        Some(Route::SteamLibrary) if crate::aurelia_library::cancel_job(app, id) => return "asked",
+        // Steam wasn't asked yet: it only leaves the line.
+        Some(Route::SteamUpdate) if !super::download_queue::running(id) => { super::download_queue::leave(id); return "never"; }
+        _ => {}
+    }
+    super::download_queue::leave(id);
     remote::mark_cancelled(appid);
     let started = remote::started(appid);
     let installed = manifest_installed(appid);
