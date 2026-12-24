@@ -141,7 +141,8 @@ test("the groups listed in the review go black with the outline; focus keeps the
 
 test("what floats keeps a dark glass, in black", () => {
   // 3.1.0 (A2): the music strip is a line of text now, with no glass (strip.test.mjs).
-  for (const float of [".core-activity-drop", ".core-notice-card", ".core-volume-pill"]) {
+  // 3.2.0 (3.1.0 tour P5, Tour31Activities): the Activities drop keeps its gunmetal glass (black on black hid it as it moved).
+  for (const float of [".core-notice-card", ".core-volume-pill"]) {
     const b = all.filter(([sel]) => selectors(sel).some((s) => s.endsWith(float))).map(([, x]) => x).join("\n");
     // 3.1.0 (M4): the drop's fill is a layer of its own, so frame.css gives it as --core-drop-bg.
     assert.match(b, /(background|--core-drop-bg): (rgb\(0 0 0 \/ \.\d+\)|var\(--core-float-bg\))/, float);
