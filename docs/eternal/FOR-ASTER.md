@@ -465,7 +465,8 @@ How to keep this list:
   "No codes, patches or texture pack were found for it", or, when the texture answer is `unsupported`, that the game's
   emulator isn't one set up from here.
 - **Where:** src/components/EmulationEnhancements.tsx (`improvementsIssue`, the `none` row).
-## 42. Epic sign-in forgets itself and stops at Epic's policy step
+
+## 43. Epic sign-in forgets itself and stops at Epic's policy step
 - **What:** `epic_signin.rs` opens Epic's sign-in in an InPrivate (`incognito`) window, so the Epic session is lost every
   time, and when the token exchange answers with a corrective action (for example a privacy policy to accept) Aster shows
   the raw error and the account never links.
@@ -473,7 +474,7 @@ How to keep this list:
   player accepts it there himself, then sign-in carries on. Nothing is accepted for him.
 - **Where:** src-tauri/src/epic_signin.rs, src-tauri/src/external_stores.rs, src-tauri/src/eternal/epic_steps.rs.
 
-## 43. Uninstalling a game counts as playing it
+## 44. Uninstalling a game counts as playing it
 - **What:** `launcher.rs` matches any process from the game's folder, so the game's own uninstaller or cleaner (for
   example `unins000.exe`) starts a play session.
 - **Fix (Core 3.1.0):** a folder match skips uninstallers and cleaners (`is_cleaner`); exe names the game lists still match.

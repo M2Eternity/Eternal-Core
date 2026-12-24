@@ -106,14 +106,18 @@ export async function savesBeforePlay(game: Game): Promise<boolean> {
   if (!isTauri || !eternalSettings().saveSync || !game.emulationPlatform) return true;
   // Core 3.1.0 (board M31Travel): the launch screen shows the save on its way, only while one really comes down; Rust waits
   // up to 20 seconds, then the game starts anyway with this TV's save ("late").
-  let stop: (() => void) | undefined;
+  // Review fix: the listener could arrive after the sync answered, so `stop` ran before it existed and it stayed for good
+  // (one more per launch). A late listener now takes itself away the moment it arrives.
+  let unlisten: (() => void) | undefined;
+  let finished = false;
+  const stop = () => { finished = true; unlisten?.(); unlisten = undefined; };
   void import("@tauri-apps/api/event").then(({ listen }) => listen<Progress>("core-saves-progress", ({ payload }) => {
-    if (payload?.id === game.id) showTravel(game, payload);
-  })).then((unlisten) => { stop = unlisten; });
+    if (!finished && payload?.id === game.id) showTravel(game, payload);
+  })).then((off) => { if (finished) off(); else unlisten = off; }).catch(() => {});
   let answer: SaveAnswer;
   try { answer = await core<SaveAnswer>("saves_before_play", { id: game.id }); }
-  catch (error) { log(`${game.name}: before play didn't run: ${errorText(error)}`); stop?.(); await endTravel(game.id); return true; }
-  stop?.();
+  catch (error) { log(`${game.name}: before play didn't run: ${errorText(error)}`); stop(); await endTravel(game.id); return true; }
+  stop();
   await endTravel(game.id);
   for (let round = 0; answer.state === "ask" && round < 3; round++) {
     const pick = await askFor(answer);

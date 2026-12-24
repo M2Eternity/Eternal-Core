@@ -98,22 +98,21 @@ fn target(app: &AppHandle, id: &str, address: &str) -> Result<Target, (String, S
 
 // ---- This PC's side ----
 
-struct Disk { id: String, path: PathBuf, kept: PathBuf }
+struct Disk { path: PathBuf, kept: PathBuf, late: Option<Late> }
 
-/// Core 3.1.0 (board M31Travel, "Up to 20 seconds of waiting, then the game starts anyway with the save on this TV"):
-/// games whose launch stopped waiting for RomM. Their late download never writes over the save the game opened: the check
-/// and the write happen under this one lock, so either the save landed before the game started or it waits for next time.
-static GAVE_UP: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Core 3.1.0 (board M31Travel, "Up to 20 seconds of waiting, then the game starts anyway with the save on this TV"): one
+/// launch's mark that it stopped waiting for RomM. That launch's late sync never downloads (RomM's optimistic download would
+/// count this PC as having its save) and never writes over the save the game opened: the check and the write happen under
+/// the mark's lock, so either the save landed before the game started or it waits for next time. Review fix: the mark was
+/// one list per game id, which the next launch's sync of the same game cleared while a late one was still running.
+type Late = std::sync::Arc<Mutex<bool>>;
+
+const LATE_LINE: &str = "the game already started with this PC's save, so RomM's waits for next time";
+
+fn is_late(late: Option<&Late>) -> bool { late.is_some_and(|late| *late.lock().unwrap_or_else(|e| e.into_inner())) }
 
 /// How long a launch waits for a newer save.
 pub const WAIT_BEFORE_PLAY: std::time::Duration = std::time::Duration::from_secs(20);
-
-fn give_up(id: &str) {
-    let mut list = GAVE_UP.lock().unwrap_or_else(|e| e.into_inner());
-    if !list.iter().any(|entry| entry == id) { list.push(id.to_owned()); }
-}
-
-fn gave_up_done(id: &str) { GAVE_UP.lock().unwrap_or_else(|e| e.into_inner()).retain(|entry| entry != id); }
 
 /// Core 3.1.0: the games syncing right now, for the Saves list's "Sending".
 static SYNCING: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -147,10 +146,8 @@ impl rules::Local for Disk {
         Some((bytes.clone(), LocalView { hash: md5::hex(&bytes), modified: modified(&meta) }))
     }
     fn write(&mut self, bytes: &[u8]) -> Result<(), String> {
-        let gave_up = GAVE_UP.lock().unwrap_or_else(|e| e.into_inner());
-        if gave_up.iter().any(|entry| *entry == self.id) {
-            return Err("the game already started with this PC's save, so RomM's waits for next time".into());
-        }
+        let late = self.late.as_ref().map(|late| late.lock().unwrap_or_else(|e| e.into_inner()));
+        if late.as_deref().copied() == Some(true) { return Err(LATE_LINE.into()); }
         let parent = self.path.parent().ok_or("no folder for the save")?;
         std::fs::create_dir_all(parent).map_err(|error| format!("couldn't make the save folder ({error})"))?;
         let name = self.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
@@ -177,7 +174,9 @@ struct Romm { session: server::Session, rom_id: u64, file_name: String, emulator
     /// RomM's last answer for this game, and where its save came from once Core asked (history.rs).
     last: Option<ServerView>,
     came_from: Option<(String, &'static str)>,
-    own: Option<String> }
+    own: Option<String>,
+    /// The launch's mark (before play only): once it stopped waiting, nothing comes down.
+    late: Option<Late> }
 
 /// Core 3.1.0 (boards M31Travel, M31Motion "A save travels"): what the launch screen shows. Sent only while a save really
 /// moves: "fetching" before the download, "arrived" after it.
@@ -196,6 +195,7 @@ impl rules::Remote for Romm {
         Ok(view)
     }
     fn download(&mut self, save_id: u64) -> Result<Vec<u8>, String> {
+        if is_late(self.late.as_ref()) { return Err(LATE_LINE.into()); }
         if let Some((app, id)) = self.progress.clone() {
             self.came_from = tauri::async_runtime::block_on(history::came_from(&self.session, self.own.as_deref(), save_id));
             let at = self.last.as_ref().and_then(|view| view.updated_at);
@@ -270,15 +270,13 @@ fn question_line(question: Question) -> &'static str {
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 /// One sync of one game, blocking (run it with spawn_blocking). `pick`: his answer to a question.
-fn run(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>) -> Answer {
+fn run(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>, late: Option<Late>) -> Answer {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let _syncing = Syncing::start(id);
-    let answer_now = run_locked(app, id, phase, pick);
-    if phase == Phase::BeforePlay { gave_up_done(id); }
-    answer_now
+    run_locked(app, id, phase, pick, late)
 }
 
-fn run_locked(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>) -> Answer {
+fn run_locked(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>, late: Option<Late>) -> Answer {
     let prefs = prefs(app);
     if !prefs.on { return answer(id, "skip", "", "save syncing is off"); }
     let memory_now = memory::get();
@@ -309,7 +307,7 @@ fn run_locked(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>) -> An
     let mut path = places::save_file(target.kind, &target.program, &target.rom, learned.as_deref(), None);
     let progress = (phase == Phase::BeforePlay && pick.is_none()).then(|| (app.clone(), id.to_owned()));
     let mut remote = Romm { session, rom_id: target.rom_id, file_name: String::new(), emulator: target.preset.clone(), size: 0, sync: None, done: 0, failed: 0,
-        progress, last: None, came_from: None, own: memory_now.device_id.clone() };
+        progress, last: None, came_from: None, own: memory_now.device_id.clone(), late: late.clone() };
     if path.is_none() {
         // The rule can't name the file yet: RomM's own name for its save, if it has one.
         let server_name = rules::Remote::negotiate(&mut remote, None).ok().and_then(|view| view.file_name);
@@ -321,7 +319,7 @@ fn run_locked(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>) -> An
     };
     remote.file_name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     remote.size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
-    let mut disk = Disk { id: id.to_owned(), path: path.clone(), kept: Disk::kept_folder(&target.title) };
+    let mut disk = Disk { path: path.clone(), kept: Disk::kept_folder(&target.title), late };
     let mut known = rules::Known { baseline: record.baseline.clone(), baseline_at: record.baseline_at, chosen: record.chosen };
     let outcome = match pick {
         Some(pick) => rules::apply(pick, &mut known, &mut remote, &mut disk),
@@ -387,7 +385,7 @@ fn run_locked(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>) -> An
 
 async fn run_off_thread(app: AppHandle, id: String, phase: Phase, pick: Option<Pick>) -> Answer {
     let fallback = id.clone();
-    tauri::async_runtime::spawn_blocking(move || run(&app, &id, phase, pick)).await
+    tauri::async_runtime::spawn_blocking(move || run(&app, &id, phase, pick, None)).await
         .unwrap_or_else(|_| answer(&fallback, "failed", "", "the sync stopped unexpectedly"))
 }
 
@@ -459,12 +457,17 @@ pub async fn saves_turn_on(app: AppHandle) -> Result<Status, String> {
 /// game starts with this PC's save; the sync may finish in the background but can no longer write the save (GAVE_UP).
 #[tauri::command]
 pub async fn saves_before_play(app: AppHandle, id: String) -> Answer {
-    let task = tauri::async_runtime::spawn_blocking({ let (app, id) = (app.clone(), id.clone()); move || run(&app, &id, Phase::BeforePlay, None) });
+    let late: Late = std::sync::Arc::new(Mutex::new(false));
+    let task = tauri::async_runtime::spawn_blocking({
+        let (app, id, late) = (app.clone(), id.clone(), late.clone());
+        move || run(&app, &id, Phase::BeforePlay, None, Some(late))
+    });
     match tokio::time::timeout(WAIT_BEFORE_PLAY, task).await {
         Ok(Ok(answer)) => answer,
         Ok(Err(_)) => answer(&id, "failed", "", "the sync stopped unexpectedly"),
         Err(_) => {
-            give_up(&id);
+            // Waits only for a save write already under way (it then landed before the game starts).
+            let _ = tauri::async_runtime::spawn_blocking(move || *late.lock().unwrap_or_else(|e| e.into_inner()) = true).await;
             let title = memory::get().games.get(&id).map(|game| game.title.clone()).unwrap_or_default();
             warn(&format!("{title} (before play): RomM didn't answer within {} s; the game starts with this PC's save", WAIT_BEFORE_PLAY.as_secs()));
             answer(&id, "late", &title, "RomM didn't answer in time")
@@ -501,9 +504,9 @@ fn place_of(app: &AppHandle, id: &str, address: &str) -> Result<history::Place, 
 }
 
 /// Works on a game's save file with the same rules (and the same one-at-a-time lock) as a sync.
-fn with_save_file<T>(id: &str, path: &Path, kept: &Path, work: impl FnOnce(&mut Disk) -> Result<T, String>) -> Result<T, String> {
+fn with_save_file<T>(_id: &str, path: &Path, kept: &Path, work: impl FnOnce(&mut Disk) -> Result<T, String>) -> Result<T, String> {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let mut disk = Disk { id: id.to_owned(), path: path.to_owned(), kept: kept.to_owned() };
+    let mut disk = Disk { path: path.to_owned(), kept: kept.to_owned(), late: None };
     work(&mut disk)
 }
 

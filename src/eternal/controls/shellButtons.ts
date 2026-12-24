@@ -98,8 +98,10 @@ function whereFrom(): From {
   return { name: top > ORBIT_PRIORITY ? `${screen}, under a dialog (layer ${top})` : screen, step: "none" };
 }
 
-/** The Activities drop is out and not already rolling up (shell/CoreActivities.tsx draws it). */
-const activitiesDropOpen = () => typeof document !== "undefined" && !!document.querySelector(".core-activity-drop:not(.is-closing)");
+/** The Activities drop is out and not already rolling up (shell/CoreActivities.tsx draws it and reports `dropOpen`). One
+ *  check for the two 3.1.0 slices that each logged the close (motion read the page, controls read the store). */
+const activitiesDropOpen = () => typeof document !== "undefined"
+  && (!!document.querySelector(".core-activity-drop:not(.is-closing)") || (!!useCoreShell.getState().dropOpen && !document.querySelector(".core-activity-drop.is-closing")));
 
 /** Waits (up to `ms`) until `ready` answers true; true when it did. */
 function until(ready: () => boolean, ms = 1500): Promise<boolean> {
@@ -155,11 +157,9 @@ async function act(action: "l3" | "r3", held: boolean, from: From) {
     log(`${line} (from ${from.name})`);
     return;
   }
-  // Core 3.1.0 (3.0.0 tour: "closing the drop with R3 is logged as an open"): an R3 on an open drop says it closed it.
-  const closing = action === "r3" && !!useCoreShell.getState().dropOpen;
   const done = shell[action].tap();
   if (!done) coreLiftCancel();
-  log(closing ? `R3 → Activities closed (from ${from.name})${done ? "" : ": not now"}` : `${line} (from ${from.name})${lift}${done ? "" : ": not now"}`);
+  log(`${line} (from ${from.name})${lift}${done ? "" : ": not now"}`);
 }
 
 /** input.ts asks this first for every L3 and R3: true when the shell took it (no screen hears it). */

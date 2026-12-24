@@ -383,7 +383,7 @@ pub fn go_back(app: &tauri::AppHandle, id: &str, key: &str, from: &str, at: i64)
     }
     drop(_one);
     // His hold was the choice: this save goes up as the newest, RomM's current one stays there (and as a kept copy here).
-    let answer = super::run(app, id, rules::Phase::AfterPlay, Some(rules::Pick::UseLocal));
+    let answer = super::run(app, id, rules::Phase::AfterPlay, Some(rules::Pick::UseLocal), None);
     let state = if answer.state == "failed" { "local" } else { "done" };
     let line = if answer.state == "failed" { "In use on this TV. It goes to your server at the next sync".to_owned() } else { "In use, and on its way to your handhelds".to_owned() };
     WentBack { state, line, answer: Some(answer) }
