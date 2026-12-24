@@ -4,7 +4,7 @@
 // press); in Core A alone. B, silence or a minute untouched never send.
 // - The draft goes to one conversation only, chosen when it's made: the friend he named (his direct messages, by the name Discord
 //   shows), or the conversation of the message that just came in. Two friends with that name: he picks one first.
-// - "Say it again" listens once more through today's dictation entry point (search/voice.ts startListening); "Change it" opens
+// - "Say it again" listens once more through the voice slice's listenOnce (voice/listen.ts, source "reply"); "Change it" opens
 //   Core's keyboard over the words in Core.
 // - Discord only for now: Steam and Xbox replies wait for Aster's code.
 // Never logged: the words, the message, who it's for. `[core:party]` lines say only what happened.
@@ -153,13 +153,13 @@ export async function sendReply(press: ReplyPress, inCenter: boolean): Promise<b
   return true;
 }
 
-/** "Say it again": listens once more (today's dictation entry point), while A stays down or, after a tap, for six seconds. The
- *  new words replace the old ones; nothing is sent. */
+/** "Say it again": listens once more (the voice slice's listenOnce, source "reply", dictation that ends by itself once he stops
+ *  talking), while A stays down or, after a tap, for six seconds at most. The new words replace the old ones; nothing is sent. */
 export async function sayItAgain(held: () => boolean) {
   const state = useReply.getState();
   if (state.step !== "draft" || state.sending || state.listening) return;
-  const { startListening, stopListening, useVoice } = await import("../search/voice");
-  if (useVoice.getState().listening) return;
+  const { listenOnce, isListening, stopNow } = await import("../voice/listen");
+  if (isListening()) return;
   useReply.setState({ ...state, listening: true, note: null }, true);
   const since = performance.now();
   let mode: "deciding" | "hold" | "window" = "deciding";
@@ -167,24 +167,15 @@ export async function sayItAgain(held: () => boolean) {
     const elapsed = performance.now() - since;
     if (mode === "deciding" && elapsed >= 400) mode = held() ? "hold" : "window";
     const keep = mode === "deciding" || (mode === "hold" ? held() : elapsed < 6000);
-    if (!keep) { window.clearInterval(watch); stopListening(); }
+    if (!keep) { window.clearInterval(watch); stopNow(); }
   }, 40);
-  const stopWatch = useVoice.subscribe((voice, previous) => {
-    if (previous.listening && !voice.listening) {
-      stopWatch();
-      window.clearInterval(watch);
-      const now = useReply.getState();
-      if (now.step === "draft" && now.listening) useReply.setState({ ...now, listening: false, note: now.text ? null : "I didn’t catch that." }, true);
-    }
-  });
-  await startListening((words) => {
-    const now = useReply.getState();
-    if (now.step !== "draft") return;
-    const text = cleanText(words);
-    useReply.setState({ ...now, text: text || now.text, listening: false, note: text ? null : "I didn’t catch that." }, true);
-    armExpiry();
-    log("reply said again");
-  }, "view");
+  const heard = await listenOnce({ source: "reply", auto: "dictate" });
+  window.clearInterval(watch);
+  const now = useReply.getState();
+  if (now.step !== "draft") return;
+  const text = cleanText(heard.text);
+  useReply.setState({ ...now, text: text || now.text, listening: false, note: text ? null : "I didn’t catch that." }, true);
+  if (text) { armExpiry(); log("reply said again"); }
 }
 
 /** "Change it": Core's keyboard over the words, in Core (from the Control Center Core comes to the front first). */
