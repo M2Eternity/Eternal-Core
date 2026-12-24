@@ -24,6 +24,7 @@ import {
   answerFits, answerReply, askAllowed, DECLINED, fromLine, logLine, noticeFor, openReply, planOpen, refusedReply, STALE, SWITCHED_OFF,
   switchFor, UNKNOWN, volumeTarget, type HomeCommand, type OpenPlan, type Question, type Said,
 } from "./anywhereRules";
+import { claimSwitch, releaseSwitch } from "./switching";
 import "./anywhere.css";
 
 /** The notice drops in first; the game opens behind it this long after (M32Motion, "Asked from your phone": 0.4 s). */
@@ -142,20 +143,28 @@ async function answer(command: HomeCommand) {
   question = null;
   if (!command.yes) return reply(command, "answer", DECLINED);
   const plan = waiting!.plan as Extract<OpenPlan, { do: "ask" | "askVideo" }>;
-  if (plan.do === "ask") {
-    // Still the same game in front? Otherwise the question no longer holds.
-    const front = [...gamesRunning(useStore.getState())].sort((a, b) => b.startedAt - a.startedAt)[0]?.id;
-    if (front !== plan.running.id) return reply(command, "answer", STALE);
-    try {
-      await suspendGame(plan.running.id);
-    } catch {
-      return reply(command, "answer", { result: "busy", text: `${plan.running.name} wouldn't suspend, so I've left it running.` });
+  // 3.2.0 join: one switch at a time: the TV's voice panel may be saying yes to the same thing right now (switching.ts).
+  if (!claimSwitch()) return reply(command, "answer", STALE);
+  let settle = false;
+  try {
+    if (plan.do === "ask") {
+      // Still the same game in front? Otherwise the question no longer holds.
+      const front = [...gamesRunning(useStore.getState())].sort((a, b) => b.startedAt - a.startedAt)[0]?.id;
+      if (front !== plan.running.id) return await reply(command, "answer", STALE);
+      try {
+        await suspendGame(plan.running.id);
+      } catch {
+        return await reply(command, "answer", { result: "busy", text: `${plan.running.name} wouldn't suspend, so I've left it running.` });
+      }
+    } else {
+      await pauseVideo();
     }
-  } else {
-    await pauseVideo();
+    settle = true;
+    await reply(command, "answer", answerReply(waiting!, seed));
+    return await go(plan.resume ? { do: "resume", id: plan.id, name: plan.name } : { do: "open", id: plan.id, name: plan.name, app: plan.app }, command);
+  } finally {
+    releaseSwitch(settle);
   }
-  await reply(command, "answer", answerReply(waiting!, seed));
-  return go(plan.resume ? { do: "resume", id: plan.id, name: plan.name } : { do: "open", id: plan.id, name: plan.name, app: plan.app }, command);
 }
 
 // ——— Play, pause and skip: films and episodes first, then music and podcasts ———
@@ -220,7 +229,9 @@ async function volume(command: HomeCommand) {
   const quick = await api.quickStatus().catch(() => null);
   if (command.action === "mute") {
     const mute = command.on !== false;
-    if (quick && quick.muted === mute) return reply(command, "mute", { result: mute ? "muted" : "unmuted", text: mute ? "It's already muted, sir." : "The sound is already on, sir." });
+    // The mute key is a toggle: without knowing the state now, pressing it could do the opposite of what was asked.
+    if (!quick || typeof quick.muted !== "boolean") return reply(command, "mute", { result: "failed", text: "I couldn't tell whether the sound is on, sir, so I've left it." });
+    if (quick.muted === mute) return reply(command, "mute", { result: mute ? "muted" : "unmuted", text: mute ? "It's already muted, sir." : "The sound is already on, sir." });
     await core("shortcut_mute");
     showNotice(noticeFor(mute ? "mute" : "unmute"), command);
     return reply(command, "mute", { result: mute ? "muted" : "unmuted", text: mute ? "Muted, sir." : "Sound's back." });
