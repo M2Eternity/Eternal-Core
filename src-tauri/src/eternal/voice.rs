@@ -432,8 +432,9 @@ fn act(app: &AppHandle, turn: &Arc<Turn>, step: EarStep) {
 /// "words". The samples are wiped once used; nothing is logged but that it ran.
 fn interim_words(app: &AppHandle, turn: &Arc<Turn>, mut samples: Vec<f32>) {
     let app = app.clone();
-    let turn = turn.clone();
+    let worker = turn.clone();
     let spawned = std::thread::Builder::new().name("core-voice-words".into()).spawn(move || {
+        let turn = worker;
         capture::normalise(&mut samples);
         let result = model::recognise(&samples);
         for sample in samples.iter_mut() { *sample = 0.0; }

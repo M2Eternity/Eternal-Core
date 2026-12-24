@@ -351,7 +351,7 @@ fn look(app: &AppHandle) {
                     if platform::set_default(id, &[role]).is_ok() { defaults[role] = Some(id.clone()); back.push(seen.name_of(Some(id))); }
                 }
                 back.dedup();
-                crate::log::info(&format!("[core:mic] the controller's mic {}: {}", if pad.is_some() { "is no longer managed" } else { "was unplugged" },
+                crate::log::info(&format!("[core:mic] the mic Core chose {}: {}", if preferred.is_some() { "is no longer managed" } else { "is gone or no longer first" },
                     if back.is_empty() { "nothing to put back, Windows' own default stays".to_owned() } else { format!("back to {}", back.join(" and ")) }));
             }
             Step::LetGo { picked } => crate::log::info(&format!("[core:mic] {} was picked by hand while the controller was in; leaving it until the controller is plugged in again",
