@@ -237,7 +237,7 @@ export interface EternalSettings {
   cheatGames?: string[];
   /** Core 3.3.0: the games whose "Turn on cheats for this game?" he answered with Turn on, asked once for each. */
   cheatsAsked?: string[];
-  /** Core 3.3.0: Settings › Emulation › New game patches by themselves (PCSX2, RPCS3, Xenia). Off: only when he asks. */
+  /** Core 3.3.0: Settings › Emulation › Game patches by themselves (PCSX2, RPCS3, Xenia, and xbased's for each game). Off: only when he asks. */
   emuPatches?: boolean;
   /** Core 3.3.0 (board T25Systems): a game both MAME and FinalBurn Neo have shows once; this is his pick from X (the game's
    *  name, arcadeTwins.ts twinKey → "arcade" or "fbneo"). Unset: the copy on this PC, else the one he played last. */

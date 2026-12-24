@@ -41,7 +41,8 @@ fn listed(settings: &crate::store::Settings, key: &str, game_id: &str) -> bool {
 
 // ——— Core 3.3.0: game patches that come by themselves ———
 
-/// Settings › Emulation › Game patches: whether Core gets new patch lists (PCSX2, RPCS3, Xenia) without a press. Off at first.
+/// Settings › Emulation › Game patches: whether Core gets new patch lists (PCSX2, RPCS3, Xenia) and picks xbased's patches for
+/// each game (aster_guards.rs `xbox_patches_by_themselves`) without a press. Off at first.
 pub fn patches_on(settings: &crate::store::Settings) -> bool { eternal_bool(settings, "emuPatches", false) }
 
 pub fn patches_by_themselves(app: &tauri::AppHandle) -> bool {

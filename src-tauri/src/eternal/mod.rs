@@ -172,6 +172,8 @@ pub mod ubisoft_session; // Core 3.3.0: the Ubisoft sign-in in Windows' Credenti
 pub mod install_places; // Core 3.3.0 (T25Install): the drives, their room and Steam's licence for the install sheet
 pub mod store_saves; // Core 3.3.0 (T25CloudSave): a store game's save backups, the last five, and bringing one back
 pub mod emu_own_saves; // Core 3.3.0: mGBA's and melonDS's saves beside the games: backup, move, sync
+pub mod emu_save_folders; // Core 3.3.0: where an emulator's own settings say its saves are (backup, move, sync)
+pub mod xemu_files; // Core 3.3.0: the files xemu can't start without: readiness, and the move from EmuDeck
 pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up every emulator itself, EmuDeck's saves copied first
 pub mod xbox_friends; // Core 3.3.0: the Xbox page of Friends (read only) and its Game Bar row
 

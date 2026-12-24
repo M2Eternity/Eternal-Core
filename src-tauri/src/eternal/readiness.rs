@@ -86,6 +86,19 @@ fn ps4_verdict(executable: &str) -> (&'static str, String) {
     }
 }
 
+/// Core 3.3.0: what's missing for one emulator and console: xemu's own three files (Aster's check for xemu is gone,
+/// xemu_files.rs), else Aster's BIOS check.
+async fn gaps_of(preset: &str, executable: &str, folder: Option<String>, platform: &str, core: Option<String>, arguments: &[String]) -> Vec<BiosGap> {
+    if preset == "xemu" {
+        let (program, arguments) = (std::path::PathBuf::from(executable), arguments.to_vec());
+        return tauri::async_runtime::spawn_blocking(move || super::xemu_files::gaps(&program, &arguments)).await.unwrap_or_default();
+    }
+    bios_status(preset, executable, folder, platform, core, arguments).await.map(|status| bios_gaps(&status)).unwrap_or_default()
+}
+
+/// Core 3.3.0: xemu's files are named in xemu's own settings, so RomM can't put them right with a press.
+fn from_romm(lacking: &Lack, romm: bool) -> bool { romm && !matches!(lacking, Lack::Nothing { preset, .. } if preset == "xemu") }
+
 /// Aster's BIOS check for one emulator and console, as JSON (its own command, off the main thread).
 async fn bios_status(preset: &str, executable: &str, folder: Option<String>, platform: &str, core: Option<String>, arguments: &[String]) -> Option<Value> {
     let context = serde_json::from_value(json!({ "platform": platform, "core": core, "arguments": arguments })).ok()?;
@@ -121,12 +134,12 @@ pub async fn consoles(app: &AppHandle, consoles: Vec<String>) -> Vec<ConsoleRead
             // Core 3.1.0: PS4's firmware modules are shadPS4's own folder, not Aster's BIOS check (eternal/ps4.rs).
             Lack::Nothing { .. } if found.id == "ps4" => Vec::new(),
             Lack::Nothing { preset, executable, bios_folder, arguments, core, .. } =>
-                bios_status(preset, executable, bios_folder.clone(), found.id, core.clone(), arguments).await.map(|status| bios_gaps(&status)).unwrap_or_default(),
+                gaps_of(preset, executable, bios_folder.clone(), found.id, core.clone(), arguments).await,
             _ => Vec::new(),
         };
         let (state, line) = match (&lacking, found.id) {
             (Lack::Nothing { executable, .. }, "ps4") => ps4_verdict(executable),
-            _ => verdict(&lacking, &gaps, romm),
+            _ => verdict(&lacking, &gaps, from_romm(&lacking, romm)),
         };
         match &lacking {
             Lack::Core(core) => log_changed(found.id, &format!("{line} ({})", core.trim_end_matches(".dll"))),
@@ -173,11 +186,10 @@ pub async fn play_check(app: &AppHandle, game_id: &str) -> PlayCheck {
             (_, line) => { log_changed(&format!("{game_id} modules"), &line); PlayCheck { blocking: false, note: Some("Modules missing".into()), line: Some(line) } }
         };
     }
-    let gaps = bios_status(&setup.preset, &setup.executable, setup.bios_folder.clone(), platform, setup.core.clone(), &setup.arguments).await
-        .map(|status| bios_gaps(&status)).unwrap_or_default();
+    let gaps = gaps_of(&setup.preset, &setup.executable, setup.bios_folder.clone(), platform, setup.core.clone(), &setup.arguments).await;
     let lacking = Lack::Nothing { id: setup.profile_id, preset: setup.preset, executable: setup.executable, name: String::new(),
         bios_folder: setup.bios_folder, arguments: setup.arguments, core: setup.core };
-    match verdict(&lacking, &gaps, romm_set_up(&settings)) {
+    match verdict(&lacking, &gaps, from_romm(&lacking, romm_set_up(&settings))) {
         ("ready", _) => PlayCheck::default(),
         (_, line) => { log_changed(&format!("{game_id} bios"), &line); PlayCheck { blocking: false, note: Some("BIOS missing".into()), line: Some(line) } }
     }
@@ -202,6 +214,15 @@ mod tests {
         assert_eq!(verdict(&set_up(), &[], true), ("ready", "Ready".to_string()));
         assert_eq!(verdict(&set_up(), &[("PS1 BIOS".into(), false)], true).1, "Needs PS1 BIOS. A brings it from your RomM");
         assert_eq!(verdict(&set_up(), &[("PS1 BIOS".into(), true)], false).1, "PS1 BIOS is there, but it isn't the right file");
+    }
+
+    #[test]
+    fn an_xemu_without_its_files_is_not_ready() {
+        let xemu = Lack::Nothing { id: "x".into(), preset: "xemu".into(), executable: "C:/e/xemu.exe".into(), name: "xemu".into(),
+            bios_folder: None, arguments: Vec::new(), core: None };
+        let gaps = [("the Xbox boot ROM (mcpx_1.0.bin)".to_string(), false)];
+        assert_eq!(verdict(&xemu, &gaps, from_romm(&xemu, true)), ("bios", "Needs the Xbox boot ROM (mcpx_1.0.bin)".to_string()));
+        assert!(from_romm(&set_up(), true) && !from_romm(&set_up(), false));
     }
 
     #[test]

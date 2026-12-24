@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { CHECKED, consolesOf, coreFile, coreTargetFor, emulatorLine, groupName, installerPreset, isCoresOwn, moveRows, setupLine } from "./coreSetupRules.ts";
+import { CHECKED, consolesOf, coreFile, coreTargetFor, distinctPrograms, emulatorLine, groupName, installerPreset, isCoresOwn, missingCores,
+  moveRows, setupLine } from "./coreSetupRules.ts";
 import { consoleTitle } from "./consoleShort.ts";
 import { headRows } from "./consoleModel.ts";
 
@@ -86,4 +87,17 @@ test("E5: Core only offers emulators it pins with a checksum, the same list as R
   for (const preset of list) assert.match(read("../../../src-tauri/src/emulator_portable.rs"), new RegExp(`"${preset}" => Package \\{`), preset);
   // Never moves or deletes EmuDeck's copy: no remove or rename of the source in the move.
   assert.doesNotMatch(rust, /remove_dir_all\(&?from|remove_file\(&?from|rename\(&?from/);
+});
+
+test("3.3.0: a RetroArch from before 3.3.0 gets the cores it lacks, and each move copies the saves again", () => {
+  const old = { snes: "C:\\c\\snes9x_libretro.dll", "mega-drive": "C:\\c\\genesis_plus_gx_libretro.dll" };
+  assert.deepEqual(missingCores("retroarch", ["fbneo"], old), ["fbneo"]);
+  assert.deepEqual(missingCores("retroarch", ["snes", "dos", "scummvm"], old), ["dos", "scummvm"]);
+  assert.deepEqual(missingCores("retroarch", ["ps1"], old), [], "no core of Core's own for it: the installer can't add one");
+  assert.deepEqual(missingCores("dolphin", ["gc"], {}), []);
+  assert.deepEqual(distinctPrograms([{ executable: "C:\\a\\Dolphin.exe" }, { executable: "c:/A/dolphin.exe" }, { executable: "D:\\Dolphin.exe" }]),
+    ["C:\\a\\Dolphin.exe", "D:\\Dolphin.exe"]);
+  const setup = read("./coreSetup.ts");
+  assert.match(setup, /moving = true;\n\s*copiedIn\.clear\(\);/);
+  assert.match(setup, /for \(const program of distinctPrograms\(theirs\)\) await copyIn/);
 });

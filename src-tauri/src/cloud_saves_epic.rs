@@ -27,6 +27,8 @@ enum Failure {
     Local,
     InvalidSave,
     Changed,
+    /// Core 3.3.0: OneDrive holds the game's save folder, where Core never writes.
+    OneDrive,
 }
 
 impl From<Error> for Failure {
@@ -63,6 +65,7 @@ pub(super) async fn sync(app: &AppHandle, game: &Game, phase: Phase, resolution:
     };
     result.unwrap_or_else(|error| {
         log_failure(&error);
+        if matches!(error, Failure::OneDrive) { super::tell_onedrive(app, game); } // Core 3.3.0: said once for each game
         (SyncOutcome::Unavailable, None)
     })
 }
@@ -96,6 +99,7 @@ impl Failure {
             Self::Service(_) | Self::InvalidSave => "Epic cloud save data could not be verified",
             Self::Local => "Epic cloud saves stopped on a local file error",
             Self::Changed => "Epic cloud saves stopped because the saves changed during sync",
+            Self::OneDrive => "Epic cloud saves don't sync for a game whose save folder is in OneDrive",
         }
     }
 }
@@ -118,7 +122,9 @@ async fn prepare(app: &AppHandle, game: &Game) -> Result<Option<SaveContext>, Fa
         .map_err(|_| Failure::Service(Error::Unavailable))?;
     let cloud = Cloud { http: Transport::new()?, access, account, app: game.source_id.clone() };
     let Some(attributes) = cloud.http.catalogue(&cloud.access, &cloud.account, &namespace, &item).await? else { return Ok(None); };
-    let Some(root) = folders::resolve(&attributes.folder, install, &cloud.account) else { return Err(Failure::InvalidSave); };
+    let Some(root) = folders::resolve(&attributes.folder, install, &cloud.account) else {
+        return Err(if folders::held_by_onedrive(&attributes.folder, install, &cloud.account) { Failure::OneDrive } else { Failure::InvalidSave }); // Core 3.3.0
+    };
     if root == install && attributes.include.is_empty() { return Err(Failure::InvalidSave); }
     let filters = Filters::new(&attributes.include.join(","), &attributes.exclude.join(","));
     Ok(Some(SaveContext { cloud, attributes, root, filters }))

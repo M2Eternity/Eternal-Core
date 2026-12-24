@@ -65,6 +65,11 @@ pub const WEB_BIOS_DOWNLOAD: bool = false;
 /// (`xbased_setup::move_when_asked`).
 pub const XBOX_MOVES_BY_ITSELF: bool = false;
 
+/// Aster 1.2 turns on widescreen, 720p and 60 or 120 FPS patches for every original Xbox game by itself, to suit the screen
+/// (xbased_game_improvements.rs: at each start, after an import, and when a game opens). In Core only with his switch for
+/// game patches (Settings › Emulation, `eternal.emuPatches`, off at first). A game whose patches he picked keeps his pick.
+pub fn xbox_patches_by_themselves(app: &tauri::AppHandle) -> bool { crate::eternal::emu_launch::patches_by_themselves(app) }
+
 /// Aster 1.2 asks for a song's audio with the listener's own YouTube account (youtube_account.rs), reading the sign-in's
 /// cookies for its TV route. Off in Core: YouTube Music's own player in Core's signed-in page plays the songs, the backup
 /// uses no account, and the sign-in never leaves that page (src/eternal/music/noCookies.test.mjs). Its ways without an

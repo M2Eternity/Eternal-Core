@@ -21,6 +21,11 @@ pub(super) fn resolve(template: &str, install: &Path, account: &str) -> Option<P
     Some(path)
 }
 
+/// Core 3.3.0: whether `resolve` turned the game's save folder down because OneDrive holds it.
+pub(super) fn held_by_onedrive(template: &str, install: &Path, account: &str) -> bool {
+    resolve_with(template, install, account, known).is_some_and(|path| crate::eternal::core_folders::is_onedrive(&path))
+}
+
 fn resolve_with(
     template: &str, install: &Path, account: &str, locate: impl Fn(Known) -> Option<PathBuf>,
 ) -> Option<PathBuf> {

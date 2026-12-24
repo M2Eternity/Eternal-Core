@@ -56,6 +56,11 @@ export function coreTargetFor(console: string, emulator: string | null | undefin
   return { preset, core: null };
 }
 
+/** Core 3.3.0: which of `consoles` Core's RetroArch pack plays but the copy that's here has no core for yet. */
+export function missingCores(preset: string, consoles: readonly string[], cores: Readonly<Record<string, string>>): string[] {
+  return preset === "retroarch" ? consoles.filter((console) => !!RETROARCH_CORES[console] && !cores[console]) : [];
+}
+
 export type ProfileLike = { id: string; name: string; preset: string; executable: string; arguments: string[]; platform?: string };
 
 /** A RetroArch profile's core file, lower case ("snes9x_libretro.dll"), from its `-L` argument. */
@@ -80,6 +85,11 @@ export function consolesOf(profile: ProfileLike): string[] {
 
 /** A path compared the way Windows does: case and slashes aside. */
 export const samePath = (a: string, b: string) => a.replace(/\//g, "\\").toLowerCase() === b.replace(/\//g, "\\").toLowerCase();
+
+/** Core 3.3.0: the programs of these saved emulators, each once. */
+export function distinctPrograms(profiles: readonly { executable: string }[]): string[] {
+  return profiles.map((profile) => profile.executable).filter((path, index, all) => all.findIndex((other) => samePath(other, path)) === index);
+}
 
 /** Whether a saved emulator is Core's own copy (its program is Core's copy's program). */
 export function isCoresOwn(profile: ProfileLike, coreExecutables: Readonly<Record<string, string>>): boolean {

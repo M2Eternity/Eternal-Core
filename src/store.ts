@@ -1765,6 +1765,7 @@ export function wireEvents() {
       const store = source === "epic" ? "Epic Games" : "GOG";
       if (outcome === "downloaded") toast(t("{store} saves restored for {name}", { name, store }), "good", "system", gameId);
       else if (outcome === "uploaded") toast(t("Saves for {name} uploaded to {store}", { name, store }), "good", "system", gameId);
+      else if (outcome === "onedrive") void import("./eternal/saves/oneDriveSaves").then(({ savesInOneDrive }) => savesInOneDrive(name, gameId)); // Core 3.3.0: said once for each game
       // A conflict is never a toast: the player chooses the copy in SaveConflictSheet.
     }),
     api.on("linked-library-refreshed", () => {

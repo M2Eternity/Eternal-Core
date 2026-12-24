@@ -213,6 +213,9 @@ fn active_user(root: &Path) -> Option<String> {
     Some("00000001".into())
 }
 
+/// Core 3.3.0: the virtual hard disk and the user of the RPCS3 whose data folder is `root` (eternal/emu_save_folders.rs).
+pub(crate) fn save_disk(root: &Path) -> Option<(PathBuf, String)> { Some((hdd0(root)?, active_user(root)?)) }
+
 fn launch_user(args: &[String], directory: &Path) -> Option<String> {
     let mut args = args.iter().map(String::as_str).take_while(|arg| *arg != "--");
     let mut active = None;
