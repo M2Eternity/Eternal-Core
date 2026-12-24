@@ -562,6 +562,21 @@ fn checks_text(checks: &Value) -> String {
         lines.push(format!("  [{}] {}: {}", step["state"].as_str().unwrap_or("?"), step["title"].as_str().unwrap_or(""), step["detail"].as_str().unwrap_or("")));
     }
     if let Some(error) = checks["music"]["error"].as_str() { lines.push(format!("  (didn't run: {error})")); }
+    // Core 3.2.0 (P3, P4, T1): Steam is quiet, and what each shop answered this build.
+    if checks.get("steamQuiet").is_some() {
+        lines.push(String::new());
+        lines.push("Steam is quiet (layout, chords, overlay, notifications):".into());
+        for line in checks["steamQuiet"]["lines"].as_array().into_iter().flatten() {
+            let mark = match line["ok"].as_bool() { Some(true) => "ok", Some(false) => "FAILED", None => "-" };
+            lines.push(format!("  [{mark}] {}: {}", line["label"].as_str().unwrap_or(""), line["detail"].as_str().unwrap_or("")));
+        }
+        for line in checks["steamQuiet"]["search"].as_array().into_iter().flatten() { lines.push(format!("  where Core looked: {}", line.as_str().unwrap_or(""))); }
+    }
+    if let Some(shops) = checks.get("shops").and_then(Value::as_array) {
+        lines.push(String::new());
+        lines.push("Shop check (search and home page, this build):".into());
+        for line in shops { lines.push(format!("  {}", line.as_str().unwrap_or(""))); }
+    }
     if checks.get("voice").is_some() {
         lines.push(String::new());
         lines.extend(voice_text(&checks["voice"]));
@@ -593,8 +608,13 @@ async fn self_checks(app: &AppHandle, health: Option<Value>, music: Option<Value
     })).collect::<Vec<_>>()).unwrap_or_default();
     let mic = tauri::async_runtime::spawn_blocking(super::mic::report).await.unwrap_or_default();
     let voice = voice_block(voice.as_ref(), &mic);
+    let steam_quiet = match tokio::time::timeout(Duration::from_secs(20), super::steam_quiet::self_check(app.clone())).await {
+        Ok(value) => value,
+        Err(_) => json!({ "lines": [{ "label": "Steam is quiet", "ok": null, "detail": "no answer in 20 s" }] }),
+    };
+    let shops = super::shop_check::report_lines(app);
     json!({ "saved": saved, "version": app.package_info().version.to_string(), "health": health, "windows": windows,
-        "downloads": downloads, "music": music, "voice": voice })
+        "downloads": downloads, "music": music, "voice": voice, "steamQuiet": steam_quiet, "shops": shops })
 }
 
 fn write_zip(target: &Path, entries: &[(String, String)]) -> Result<(), String> {
