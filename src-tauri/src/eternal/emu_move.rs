@@ -299,7 +299,13 @@ fn extras(preset: &str, from: &Path, from_root: &Path, to_root: &Path, tally: &m
                 .filter_map(|key| config_value(&source, key).map(|value| (key.to_string(), value))).collect();
             if values.is_empty() { return; }
             let target = to_root.join("retroarch.cfg");
-            let next = with_settings(&read_text(&target), &values);
+            let current = read_text(&target);
+            // A settings file there that couldn't be read is never replaced by one holding only these lines.
+            if current.is_empty() && std::fs::metadata(&target).is_ok_and(|meta| meta.len() > 0) {
+                tally.moved.failed.push("retroarch.cfg".into());
+                return;
+            }
+            let next = with_settings(&current, &values);
             let part = to_root.join("retroarch.cfg.core-copy");
             if std::fs::write(&part, next).and_then(|()| std::fs::rename(&part, &target)).is_ok() { tally.moved.settings += 1; }
             else { let _ = std::fs::remove_file(&part); tally.moved.failed.push("retroarch.cfg".into()); }
@@ -311,7 +317,9 @@ fn extras(preset: &str, from: &Path, from_root: &Path, to_root: &Path, tally: &m
             let target = to_root.join(&name);
             let config = to_root.join("xemu.toml");
             let text = read_text(&config);
-            let mut document = text.parse::<toml_edit::DocumentMut>().unwrap_or_default();
+            // A settings file that doesn't read as TOML is never written over with one holding only the disk's name.
+            let Ok(mut document) = text.parse::<toml_edit::DocumentMut>() else { tally.moved.failed.push("xemu.toml".into()); return };
+            if text.is_empty() && std::fs::metadata(&config).is_ok_and(|meta| meta.len() > 0) { tally.moved.failed.push("xemu.toml".into()); return; }
             let has_disk = document.get("sys").and_then(|sys| sys.get("files")).and_then(|files| files.get("hdd_path"))
                 .and_then(|value| value.as_str()).is_some_and(|value| !value.trim().is_empty() && to_root.join(value.trim()).is_file());
             if has_disk || target.exists() { tally.moved.kept += 1; return; }
@@ -320,7 +328,11 @@ fn extras(preset: &str, from: &Path, from_root: &Path, to_root: &Path, tally: &m
                     tally.moved.saves += 1;
                     tally.copied.push((disk.clone(), target.clone()));
                     document["sys"]["files"]["hdd_path"] = toml_edit::value(name.to_string_lossy().into_owned());
-                    if std::fs::write(&config, document.to_string()).is_err() { tally.moved.failed.push("xemu.toml".into()); }
+                    let part = to_root.join("xemu.toml.core-copy");
+                    if std::fs::write(&part, document.to_string()).and_then(|()| std::fs::rename(&part, &config)).is_err() {
+                        let _ = std::fs::remove_file(&part);
+                        tally.moved.failed.push("xemu.toml".into());
+                    }
                 }
                 Err(_) => tally.moved.failed.push(name.to_string_lossy().into_owned()),
             }
