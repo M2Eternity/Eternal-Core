@@ -148,15 +148,21 @@ struct Owed { overlay: Vec<Change> }
 fn owed_path() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|root| PathBuf::from(root).join("Core").join("Shortcuts").join("steam-quiet.json"))
 }
-fn load_owed() -> Owed {
-    owed_path().and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+fn read_owed(path: &Path) -> Option<Owed> {
+    std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok())
 }
-/// settings_guard's rules: loaded first by the caller, a temp file and a rename, the last copy kept.
+/// The record, or its last copy when the record itself can't be read (so what Core owes Steam is never forgotten).
+fn load_owed() -> Owed {
+    let Some(path) = owed_path() else { return Owed::default() };
+    read_owed(&path).or_else(|| read_owed(&path.with_extension("json.bak"))).unwrap_or_default()
+}
+/// settings_guard's rules: loaded first by the caller, a temp file and a rename, the last copy kept (only a copy that
+/// reads, so a damaged record never replaces the good last copy).
 fn save_owed(owed: &Owed) {
     let Some(path) = owed_path() else { return };
     let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
     let Ok(text) = serde_json::to_string_pretty(owed) else { return };
-    if path.exists() { let _ = std::fs::copy(&path, path.with_extension("json.bak")); }
+    if read_owed(&path).is_some() { let _ = std::fs::copy(&path, path.with_extension("json.bak")); }
     let temporary = path.with_extension("json.tmp");
     if std::fs::write(&temporary, text).is_ok() { let _ = std::fs::rename(&temporary, &path); }
 }
@@ -476,9 +482,15 @@ pub async fn steam_quiet_status(app: AppHandle) -> Status {
 pub async fn steam_quiet_restart(app: AppHandle) -> Result<Status, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(game) = game_in_the_way(&app) { return Err(format!("{game} is running or suspended. Steam restarts only with nothing in the way")); }
+        // Never in the middle of a download either (the press says "unless a game or a download is in the way").
+        let running = crate::eternal::steam_tools::steam_running();
+        if running && steam_root().as_deref().is_some_and(downloading) {
+            crate::log::info(&format!("{LOG} restart now (his press) held: Steam is downloading"));
+            return Err("Steam is downloading. Steam restarts once the download is done".into());
+        }
         let owed = owed_now();
         crate::log::info(&format!("{LOG} restart now (his press) for: {}", if owed.is_empty() { "a check".to_owned() } else { owed.join(", ") }));
-        if crate::eternal::steam_tools::steam_running() { quiet_restart(&app, "his press", &owed); } else { apply_closed("his press, Steam was closed"); }
+        if running { quiet_restart(&app, "his press", &owed); } else { apply_closed("his press, Steam was closed"); }
         Ok(status(&app))
     }).await.map_err(|e| e.to_string())?
 }
