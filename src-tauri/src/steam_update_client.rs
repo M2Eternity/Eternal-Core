@@ -669,7 +669,11 @@ pub(crate) async fn owner_or_start() -> Result<Pid, String> { // Core: pub(crate
     if let Some(owner) = steam_owner() { return Ok(owner); }
     if !can_start() { return Err(UNAVAILABLE.to_owned()); }
     let client = crate::library::steam::steam_client().ok_or(UNAVAILABLE)?;
-    open_silently(&client, "")?;
+    {
+        // Core 3.3.0: never into a move or an update that keeps Steam closed (aurelia_library.rs); that may have opened it again.
+        let _permit = crate::aurelia_library::start_permit().await?;
+        if steam_owner().is_none() && can_start() { open_silently(&client, "")?; }
+    }
     let deadline = tokio::time::Instant::now() + START_LIMIT;
     while tokio::time::Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(750)).await;

@@ -118,6 +118,19 @@ test("the Ubisoft sign-in is never written to his settings file, and Steam's nev
   assert.match(read("../../../src-tauri/src/aurelia_steam.rs"), /sealed_file\(\)/);
 });
 
+test("the phone shows the name the page promises", () => {
+  assert.match(read("../../../src-tauri/vendor/aurelia-steam/src/steam_client/client.rs"), /set_device_friendly_name\("Core"/);
+  assert.match(read("./DirectPages.tsx"), /It shows there as Core\./);
+});
+
+test("a cancelled direct download is written down first, and its files go before its row says so", () => {
+  const install = read("../../../src-tauri/src/steam_install.rs");
+  const cancel = install.slice(install.indexOf("fn cancel_direct("));
+  assert.ok(cancel.indexOf("cancel_asked(id)") < cancel.indexOf("cancel_over_pause(id)"));
+  assert.match(install, /direct::gone\(&id\);[^\n]*\n\s+return job\.finish\(&app, &id, "canceled"/);
+  assert.doesNotMatch(read("../../../src-tauri/src/eternal/direct_jobs.rs").match(/\nfn clear\([\s\S]*?\n\}/)[0], /thread::spawn/);
+});
+
 test("Pause, Resume and Cancel ask the direct download first", () => {
   const lib = read("../../../src-tauri/src/lib.rs");
   assert.match(lib, /async fn cancel_install[^{]*\{\s+if eternal::direct_jobs::pause/);

@@ -52,6 +52,15 @@ pub(crate) struct Reservation {
     _plan: Arc<Plan>,
 }
 
+impl Reservation {
+    /// Core 3.3.0: the same room, for a transfer whose folder is known now: what that holds comes off it.
+    pub(crate) fn within(self, dir: PathBuf) -> Self {
+        let (volume, bytes) = (self._volume.clone(), self._plan.bytes);
+        drop(self);
+        volume.hold(Some(dir), bytes)
+    }
+}
+
 impl Volume {
     fn hold(self: &Arc<Self>, destination: Option<PathBuf>, bytes: u64) -> Reservation {
         let plan = Arc::new(Plan { destination, bytes });
@@ -79,7 +88,7 @@ impl Volume {
 
 /// Credit only ordinary files in this transfer's own directory. A sparse
 /// reservation, compressed file or junction may not occupy its logical size.
-fn occupied(dir: &Path) -> u64 {
+pub(crate) fn occupied(dir: &Path) -> u64 { // Core 3.3.0: also what a direct Steam download already wrote (eternal/direct_jobs.rs)
     count_files(dir, false)
 }
 
@@ -224,6 +233,15 @@ mod tests {
         assert_eq!(next.remaining(), 40 * GB);
         drop(second);
         assert_eq!(next.remaining(), 0);
+    }
+
+    #[test]
+    fn a_reservation_is_counted_once_when_its_folder_becomes_known() {
+        let disk = volume("within".into());
+        let plan = disk.hold(None, 40 * GB).within(PathBuf::from("sample"));
+        assert_eq!((disk.balance(|_| 0), disk.balance(|_| 25 * GB)), (40 * GB, 15 * GB));
+        drop(plan);
+        assert_eq!(disk.balance(|_| 0), 0);
     }
 
     #[test]

@@ -1217,6 +1217,7 @@ pub fn start(app: &AppHandle, id: &str, already_installed: bool, location: Optio
             StartAction::Ignore => return,
             StartAction::MissingLocation => return job.finish(&app, &id, "error", 0, Some(Code::SteamNoLibrary)),
             StartAction::Follow => {
+                crate::eternal::direct_jobs::left_to_steam(&id); // Core 3.3.0: one it had started directly is Steam's now
                 // Steam already owns this transfer. Never turn a withdrawn
                 // request into a new observer.
                 if requested {
@@ -1260,28 +1261,44 @@ pub fn start(app: &AppHandle, id: &str, already_installed: bool, location: Optio
         if route == Route::Direct {
             // Leave Steam's queue to the installs that need it while this one downloads.
             drop(job.1.take());
-            if job.detach_pending() { return job.finish(&app, &id, "canceled", 0, None); }
+            use crate::eternal::direct_jobs as direct;
+            if job.detach_pending() {
+                direct::gone(&id); // Core 3.3.0: one it had started before goes too
+                return job.finish(&app, &id, "canceled", 0, None);
+            }
             let root = location.clone().unwrap_or_default();
             // Core 3.3.0: in Core's one line for every store; paused, it waits there and goes on from its files.
             use crate::eternal::download_queue as line;
+            direct::queued(&id, &root, player.get());
             let ahead = line::join(&id, line::Route::SteamDirect);
             install::queued(&app, &id, None, ahead);
+            if direct::has_files(&id) { direct::show(&app, &id, "pending"); install::set_position(&app, &id, ahead); }
             let outcome = loop {
                 if !line::wait_here(&id, || job.detach_pending()) { break crate::aurelia_steam::Outcome::Canceled; }
-                let outcome = crate::aurelia_steam::install(&app, &id, appid, &root, player.get(), &job.2);
+                let outcome = crate::aurelia_steam::install(&app, &id, appid, &root, player.get());
                 if matches!(outcome, crate::aurelia_steam::Outcome::Canceled) && !job.detach_pending() && line::pause_asked(&id) { continue; }
+                // It couldn't go on, but has files: it keeps its place, paused, and Resume goes on from them.
+                if let crate::aurelia_steam::Outcome::Kept { why, .. } = &outcome {
+                    if job.detach_pending() { break crate::aurelia_steam::Outcome::Canceled; }
+                    if line::hold(&id, why) { continue; }
+                }
                 break outcome;
             };
             line::leave(&id);
             match outcome {
                 crate::aurelia_steam::Outcome::Installed(total) => return job.finish(&app, &id, "done", total, None),
                 crate::aurelia_steam::Outcome::Canceled => {
-                    crate::eternal::direct_jobs::gone(&id); // Core 3.3.0: his Cancel leaves nothing of it behind
+                    direct::gone(&id); // Core 3.3.0: his Cancel leaves nothing of it behind, before a new install can start
                     return job.finish(&app, &id, "canceled", 0, None);
                 }
+                crate::aurelia_steam::Outcome::Kept { why, .. } => return job.finish_with(&app, &id, "error", 0, Some(&typed(why))),
                 crate::aurelia_steam::Outcome::Failed(error) => return job.finish_with(&app, &id, "error", 0, Some(&typed(error))),
                 crate::aurelia_steam::Outcome::Unavailable(_) => {
-                    if job.detach_pending() { return job.finish(&app, &id, "canceled", 0, None); }
+                    if job.detach_pending() {
+                        direct::gone(&id); // Core 3.3.0
+                        return job.finish(&app, &id, "canceled", 0, None);
+                    }
+                    direct::left_to_steam(&id); // Core 3.3.0
                     route = install_route(false, connection());
                     if route == Route::Wizard { job.1 = Some(queue::Ticket::enqueue(&app, appid, &id, player)); }
                 }
@@ -1470,8 +1487,9 @@ pub async fn cancel(app: &AppHandle, id: &str) -> Result<(), String> {
 /// Its row ends with "canceled".
 #[cfg(windows)]
 pub(crate) fn cancel_direct(id: &str) {
-    crate::eternal::download_queue::cancel_over_pause(id);
+    // First of all written down as cancelled, or a stop that is just taking hold would pass for a pause.
     crate::eternal::direct_jobs::cancel_asked(id);
+    crate::eternal::download_queue::cancel_over_pause(id);
     detach(id);
     if let Ok(appid) = appid_of(id) { crate::aurelia_steam::cancel(appid); }
     crate::eternal::download_queue::poke();

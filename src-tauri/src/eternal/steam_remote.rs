@@ -1199,11 +1199,17 @@ mod real {
     }
 
     /// Starts a closed Steam in the background (Steam's windows are kept out of sight by steam_silent.rs).
-    fn ensure_steam() -> bool {
-        if super::super::steam_tools::steam_running() { return true; }
-        let Some(client) = crate::library::steam::steam_client() else { return false };
+    /// Core 3.3.0: never while a move or an update keeps it closed (aurelia_library.rs `start_permit`), and says so.
+    async fn ensure_steam() -> Result<(), String> {
+        if super::super::steam_tools::steam_running() { return Ok(()); }
+        let client = crate::library::steam::steam_client().ok_or("Steam isn't installed")?;
+        let _permit = crate::aurelia_library::start_permit().await.map_err(|why| {
+            crate::log::info(&format!("{LOG} Steam stays closed for now: {why}"));
+            why
+        })?;
+        if super::super::steam_tools::steam_running() { return Ok(()); }
         crate::log::info(&format!("{LOG} Steam is closed; starting it in the background"));
-        std::process::Command::new(client).arg("-silent").spawn().is_ok()
+        std::process::Command::new(client).arg("-silent").spawn().map(drop).map_err(|_| "Steam couldn't be started".to_owned())
     }
 
     /// The remote route's answer.
@@ -1231,7 +1237,7 @@ mod real {
     pub(crate) async fn install(app: &AppHandle, id: &str, appid: u32, say: &(dyn Fn(&'static str) + Send + Sync)) -> Asked {
         let account = match download_account(app, id) { Ok(account) => account, Err(why) => return Asked::Fallback(why, String::new()) };
         let was_closed = !super::super::steam_tools::steam_running();
-        if was_closed { say("steam"); if !ensure_steam() { return Asked::Fallback(Fallback::SessionsFailed, "Steam couldn't be started".into()); } }
+        if was_closed { say("steam"); if let Err(why) = ensure_steam().await { return Asked::Fallback(Fallback::SessionsFailed, why); } }
         say("asking");
         let remote = Remote { transport: Web { app: app.clone(), account } };
         let machine = machine();
@@ -1364,7 +1370,7 @@ mod real {
 
     /// Core 2.5.0: Steam is closed and nothing is running or suspended: started quietly (-silent; steam_silent.rs keeps
     /// its windows out of sight), at most once every five minutes. Whether it was started now.
-    fn start_steam_quietly(id: &str, last: &mut Option<Instant>, app: &AppHandle) -> bool {
+    async fn start_steam_quietly(id: &str, last: &mut Option<Instant>, app: &AppHandle) -> bool {
         if last.is_some_and(|at| at.elapsed() < Duration::from_secs(300)) { return false; }
         if let Some((_, game)) = game_blocking_restart(app) {
             if last.is_none() { crate::log::info(&format!("{LOG} {id}: Steam is closed; it starts once {game} is closed")); }
@@ -1373,7 +1379,7 @@ mod real {
         }
         *last = Some(Instant::now());
         crate::log::info(&format!("{LOG} {id}: Steam is closed and no game is running or suspended; starting it quietly to finish the install"));
-        ensure_steam()
+        ensure_steam().await.is_ok()
     }
 
     /// The row's words, said only when they change.
@@ -1470,7 +1476,7 @@ mod real {
                         }
                         if !running {
                             speak(&say, &app, &id, Said::SteamClosed, &mut row);
-                            if start_steam_quietly(&id, &mut started_steam, &app) {
+                            if start_steam_quietly(&id, &mut started_steam, &app).await {
                                 speak(&say, &app, &id, Said::StartingSteam, &mut row);
                                 every = 10;
                             }
@@ -1581,7 +1587,7 @@ mod real {
             Who::Other { .. } => return Err("Steam on this PC is signed in to another account than Core's".into()),
         };
         let was_closed = !super::super::steam_tools::steam_running();
-        if was_closed && !ensure_steam() { return Err("Steam couldn't be started".into()); }
+        if was_closed { ensure_steam().await?; }
         let remote = Remote { transport: Web { app: app.clone(), account } };
         let machine = machine();
         let deadline = Instant::now() + Duration::from_secs(if was_closed { 90 } else { 8 });
