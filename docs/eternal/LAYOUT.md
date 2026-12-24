@@ -184,7 +184,8 @@ game: LB/RB too, `b-down`/`b-cancel` for the ring, hold B one second) feed `pipB
 Streaming's player behind Home, `pipHome.ts`'s `usePipHoldsStream` turns mpv's see-through off and
 `html.core-pip-holds-stream` hides the portalled player. Warp's music card is `src/eternal/motion/warpMusic.tsx` (rules in
 `warpMusicRules.ts`), mounted in CoreWarpLaunch; Settings › General › Fade music while a game launches
-(`eternal.warpFadeMusic`, on).
+(`eternal.warpFadeMusic`, on). Since 3.2.0 the fade itself is `launchMusic.ts`, driven by the store (see "Motion in 3.2.0's
+tour fixes").
 
 ## Restart with a suspended game (2.2.0)
 
@@ -1219,3 +1220,26 @@ Wi-Fi only, nothing is uploaded).
 - **J1** (jarvis/hub.css): the Talk pane keeps the panes' clip with its margin. **L1** (`library-stores.css`): the
   Other stores filter takes the Store's small pills. **L2** (Rust, `epic_steps.rs`): Epic items not filed as games are left
   out, more picture kinds tried; `[core:epic] library: left out "..."` / `no picture from Epic for "..."`.
+
+## Motion in 3.2.0's tour fixes (build/3.2-tmotion; tour items P2, P5, P6)
+
+- **Launch music (P2):** `src/eternal/motion/launchMusic.ts` owns a launch's song from the moment Warp's card begins it
+  (`beginLaunchMusic`). It lives outside Aster's LaunchScene and follows `useStore.launching`: the song plays at its own
+  level until the game's first frame (`revealed`, from game-curtain-released, or phase `started`), then fades over 3 s
+  (`WARP_FADE_MS`) and pauses; 30 s after Warp began with no first frame it fades anyway (`WARP_FADE_SAFETY_MS`); a launch
+  that ends without the game gives it back. Y on Warp (`pressLaunchMusicY`) still turns it round for one launch. The rules
+  are `launchMusicAction` and friends in `warpMusicRules.ts`. Log: `[core:warp] music: ...` (plays on until the first
+  frame, the game drew, no first frame in 30 s, the launch ended without the game).
+- **Activities (P5):** R3 opens the drop on the press (`controls/shellButtons.ts`, `early`); a hold still opens all
+  activities, and with the drop open R3 still waits for its release so a hold can open them all. Each R3 sets
+  `useCoreShell.activitiesIntent` ("open" or "close", from what is on screen) and CoreActivities obeys it rather than
+  toggling. From Search, Search steps aside first. The drop's look (board Tour31Activities, held in its own commit):
+  `.core-drop-plate` round the clock, `.core-drop-window` > `.core-drop-roll` (the gunmetal surface, its outline and
+  shadow on the moving edge) > `.core-drop-unroll` (the content, sliding up as much); `DropClockHead part="clock" |
+  "lines"`. Timing is the board's: 300 ms down, rows 30 ms apart, 220 ms up, transform and opacity only.
+- **Stutter (P6):** the [motion] line now splits its longest frame: `script_ms`, `render_ms`, `forced_ms` and `src` (the
+  function, or file:character in the minified build) beside `long_ms` and `blame` (`longFrameParts` in motionLine.ts). The
+  Control Center's rise is a CSS transform animation (`core-cc-rising`), the page behind it is hidden with `visibility`
+  once the rise has landed, and its device readings start from the last ones and land 420 ms after it opens. The
+  Emulation page no longer re-publishes an unchanged RomM list on every visit, and matches server tiles against the
+  library without a pass per tile. Library scrolling is left for the Aster 1.2 merge.

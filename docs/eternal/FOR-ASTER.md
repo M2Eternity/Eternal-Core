@@ -485,3 +485,13 @@ How to keep this list:
   folder Windows names (`FOLDERID_Documents`), which OneDrive's folder backup moves to `%USERPROFILE%\OneDrive\Documents`.
   Fix: ask `SHGetKnownFolderPath(FOLDERID_Documents)` first (the file already has `windows_known_directory`), fall back to
   the profile path.
+
+## 45. The Control Center stutters as it opens and closes (Core 3.2.0, not yet proven on his PC)
+- **What:** the shade's rise is motion's JavaScript `y`, so any main-thread work while it opens shows as stutter; the page
+  behind is covered with `content-visibility: hidden` the moment the scrim's fade ends (mid-rise), which stops that page's
+  style and layout, so everything that changed under the panel is redone in one long frame as it starts to close; and the
+  audio and power readings start empty on every opening, so their first replies redraw the whole panel mid-move.
+- **Fix (Core 3.2.0):** the rise and sink as CSS transform animations (compositor, nothing left transformed afterwards); the
+  covered views use `visibility: hidden`, set once the rise has landed; the last audio and power readings seed the next
+  opening and the polls start 420 ms after it.
+- **Where:** src/components/QuickMenu.tsx, src/control-center.css, src/useDeviceControls.ts.

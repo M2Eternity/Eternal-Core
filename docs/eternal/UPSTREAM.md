@@ -1321,3 +1321,15 @@ Added in 3.2.0 (his rule "Nothing should ever be saved to OneDrive", join), mark
   destination in OneDrive is refused with a line, nothing written.
 - `src-tauri/src/aster_backup.rs` (3.2.0 review): `create_aster_backup` refuses a destination in OneDrive before anything is
   written (`core_folders::is_onedrive`, which also knows OneDrive moved under another name).
+
+Added in 3.2.0 (tour fixes, motion: build/3.2-tmotion), each marked `Core 3.2.0`:
+
+- `src/components/QuickMenu.tsx`: the shade's rise is a plain `div.cc-rise` with the class `core-cc-rising` or
+  `core-cc-sinking` (CSS animations in control-center.css) in place of motion's `y`; `data-covers-background` is set when
+  `core-cc-rise-in` ends (with Reduce Motion, when the scrim's fade ends, as before); `CC_SETTLE_MS` (420) passed to
+  `useDeviceControls` and the power poll; `lastPower` seeds the header's power reading.
+- `src/control-center.css`: the two `core-cc-rise-*` keyframes and their classes; the covered views use `visibility: hidden`
+  in place of `content-visibility: hidden` (tour P6).
+- `src/useDeviceControls.ts` (new hotspot): `lastAudio` seeds the audio reading as `lastQuick` already seeds the volume;
+  `pollDeviceStatus(host, read, firstAfterMs = 0)` and `useDeviceControls(..., settleMs = 0)` can hold the first reading
+  until an opening move has finished. Defaults keep Aster's behaviour.

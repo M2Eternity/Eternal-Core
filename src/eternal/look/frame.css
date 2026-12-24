@@ -172,8 +172,7 @@
   .cm-continue-card, .cm-card, .cm-chip, .cm-explore-tile, .cm-cards .cm-row, .core-ytm-signin-card,
   .core-ach-page .core-ach-row:not(.is-ultra, .is-mastery), .core-ach-tier,
   .core-source-hit,
-  .core-activities-page .core-activity-row:not(.is-new),
-  .core-activity-drop .core-activity-row:not(.is-new)
+  .core-activities-page .core-activity-row:not(.is-new)
 ):not(.is-focused):not(:focus-visible) {
   background: transparent; border-color: transparent; box-shadow: var(--core-frame-outline);
 }
@@ -187,8 +186,7 @@
   .cm-continue-card, .cm-card, .cm-chip, .cm-explore-tile, .cm-cards .cm-row, .core-ytm-signin-card,
   .core-ach-page .core-ach-row:not(.is-ultra, .is-mastery), .core-ach-tier,
   .core-source-hit,
-  .core-activities-page .core-activity-row:not(.is-new),
-  .core-activity-drop .core-activity-row:not(.is-new)
+  .core-activities-page .core-activity-row:not(.is-new)
 ):is(.is-focused, :focus-visible) { background: transparent; border-color: transparent; }
 /* A chosen one (the controller in use) shows by a brighter outline, now that there's no lighter fill. */
 :root:not(.core-aster-mode) .core-ctl-padchip.is-on:not(.is-focused) { box-shadow: var(--core-frame-outline-on); }
@@ -243,9 +241,9 @@
 
 /* ===== What floats over every page: dark glass in black ===== */
 /* The drop, a notice, the volume pill: black glass with the outline, readable over a game, never the gunmetal slab. No
-   blur on the drop (it unrolls with a clip, and a blur under a moving clip costs frames). 3.1.0 (M4): the drop's fill and
-   edge are layers of its own (core-activities.css), so they're given here as values. */
-:root:not(.core-aster-mode) .core-activity-drop { --core-drop-bg: rgb(0 0 0 / .9); --core-drop-edge: 0 1.875rem 5rem rgb(0 0 0 / .6), var(--core-frame-outline); }
+   blur on the drop (it unrolls with a clip, and a blur under a moving clip costs frames). 3.2.0 (3.1.0 tour P5, board
+   Tour31Activities): the drop is the exception: black on black hid the box while it moved, so it keeps 2.5.0's opaque
+   gunmetal glass with its own outline and raised cards (core-activities.css). */
 :root:not(.core-aster-mode) .core-notice-card { background: var(--core-float-bg); box-shadow: var(--core-float-shadow), var(--core-frame-outline); }
 :root:not(.core-aster-mode) .core-volume-pill { background: var(--core-float-bg); box-shadow: 0 .75rem 2rem rgb(0 0 0 / .45), var(--core-frame-outline); }
 /* The music player (3.2.0, P1): a chip in the top bar with its own quiet glass (music/chip/chip.css), not on the page. */
