@@ -23,7 +23,7 @@ import { core, rommSignedIn, useCoreSecrets } from "../coreApi";
 import { coreLog } from "../downloads/log";
 import { reportProblem } from "../notices/problem";
 import { eternalSettings } from "../settings";
-import { CHECKED, RETROARCH_CORES, consolesOf, coreTargetFor, emulatorLabel, groupName, moveName, moveRows as rowsOf, samePath,
+import { CHECKED, RETROARCH_CORES, consolesOf, coreTargetFor, distinctPrograms, emulatorLabel, groupName, missingCores, moveName, moveRows as rowsOf, samePath,
   SAVES_BESIDE_GAMES, type MoveRow } from "./coreSetupRules";
 import { refreshReadiness, useReadiness, type ConsoleReady } from "./readiness";
 
@@ -52,8 +52,10 @@ export async function refreshCoreCopies(): Promise<CoreCopy[]> {
   }
 }
 
-/** Core's own copy of `preset`, installed from its checked package when it isn't there yet. */
-async function ensureCopy(preset: string, step: (line: string) => void): Promise<CoreCopy> {
+/** Core's own copy of `preset`, installed from its checked package when it isn't there yet. `consoles`: what it has to play;
+ *  Core 3.3.0: a RetroArch set up before 3.3.0 has no core for the newer consoles, so the installer adds the missing ones
+ *  (it only adds cores to a copy that's there; settings and saves stay). */
+async function ensureCopy(preset: string, consoles: readonly string[], step: (line: string) => void): Promise<CoreCopy> {
   let copy = (await refreshCoreCopies()).find((entry) => entry.preset === preset);
   if (!copy) throw new Error(t("Core has no checked copy of {name}", { name: emulatorLabel(preset) }));
   if (!copy.installed) {
@@ -62,6 +64,13 @@ async function ensureCopy(preset: string, step: (line: string) => void): Promise
     await installEmulator(preset, true);
     copy = (await refreshCoreCopies()).find((entry) => entry.preset === preset);
     if (!copy?.installed) throw new Error(t("{name} didn't install", { name: emulatorLabel(preset) }));
+  }
+  const missing = missingCores(preset, consoles, copy.cores);
+  if (missing.length) {
+    step(t("Installing the emulator core it needs"));
+    log(`${preset}: Core's copy has no core for ${missing.join(", ")}; adding the missing cores`);
+    await installEmulator(preset, true);
+    copy = (await refreshCoreCopies()).find((entry) => entry.preset === preset) ?? copy;
   }
   return copy;
 }
@@ -85,7 +94,7 @@ async function biosFromRomm(consoles: readonly string[], step: (line: string) =>
   await refreshReadiness();
   const list = useReadiness.getState().list ?? [];
   for (const console of consoles) {
-    if (list.find((entry) => entry.console === console)?.state !== "bios" || console === "ps4") continue;
+    if (list.find((entry) => entry.console === console)?.state !== "bios" || console === "ps4" || console === "xbox") continue; // 3.3.0: xemu's files are named in its own settings
     step(t("System files from your RomM"));
     try {
       const result = await core<{ line: string; failed: number }>("romm_fetch_bios", { address: eternalSettings().rommUrl, console });
@@ -124,12 +133,14 @@ export async function setUpConsole(entry: ConsoleReady): Promise<boolean> {
   const step = (line: string) => job.update({ secondary: line });
   log(`${entry.console}: set up with Core's ${target.preset}${target.core ? ` (${target.core})` : ""}`);
   try {
-    const copy = await ensureCopy(target.preset, step);
+    const copy = await ensureCopy(target.preset, [entry.console], step);
     const same = profiles().filter((profile) => profile.preset === target.preset && fitsConsole(profile, entry.console));
     // The saves of the copy he had for it (or, for RetroArch, any RetroArch Core doesn't own) come in first.
     const external = (profile: Profile) => !samePath(profile.executable, copy.executable);
-    const theirs = same.find(external) ?? profiles().find((profile) => profile.preset === target.preset && external(profile));
-    if (theirs) await copyIn(target.preset, theirs.executable, copy.executable, step);
+    // Core 3.3.0: every copy that's about to be switched, not only the first, so none is left behind with its saves.
+    const theirs = same.filter(external);
+    if (!theirs.length) theirs.push(...profiles().filter((profile) => profile.preset === target.preset && external(profile)).slice(0, 1));
+    for (const program of distinctPrograms(theirs)) await copyIn(target.preset, program, copy.executable, step);
     step(t("Setting {console} up", { console: name }));
     if (same.length) {
       await persistEmulatorProfiles((list) => list.map((profile) => same.some((one) => one.id === profile.id) ? pointedAt(profile as Profile, copy, entry.console) : profile));
@@ -184,6 +195,7 @@ export function startMoving(rows: readonly MoveRow[]) {
   if (!chosen.length || moving) return;
   for (const row of chosen) setStep(row.profileId, { state: "waiting", line: t("Waiting") });
   moving = true;
+  copiedIn.clear(); // Core 3.3.0: a later move copies again, so what was saved since comes along
   log(`moving ${chosen.length} from EmuDeck to Core's own copies`);
   void (async () => {
     try { for (const row of chosen) await moveOne(row); }
@@ -200,7 +212,7 @@ async function moveOne(row: MoveRow) {
     const profile = profiles().find((entry) => entry.id === row.profileId);
     if (!profile) throw new Error(t("That emulator isn't set up any more"));
     if (!CHECKED.has(profile.preset)) throw new Error(t("Core has no checked copy of {name}", { name: emulatorLabel(profile.preset) }));
-    const copy = await ensureCopy(profile.preset, step);
+    const copy = await ensureCopy(profile.preset, row.consoles.slice(0, 1), step);
     const key = `${profile.preset}|${profile.executable.toLowerCase()}`;
     const moved = copiedIn.get(key) ?? await copyIn(profile.preset, profile.executable, copy.executable, step);
     copiedIn.set(key, moved);

@@ -110,7 +110,16 @@ pub fn folders(kind: Kind, program: &Path, rom: &Path) -> Vec<PathBuf> {
             retroarch_saves(program, config.as_deref()).into_iter().collect()
         }
         Kind::DuckStation => {
-            let mut list = vec![base.join("memcards")];
+            // Core 3.3.0: where its settings say, and only its own folder for a portable copy (Core's), so EmuDeck's cards
+            // are never taken for the ones it reads.
+            use crate::eternal::emu_save_folders::{place, portable, Place};
+            let beside = match place("duckstation", program, "memcards") {
+                Place::Named(folder) => return Some(folder).filter(|dir| dir.is_dir()).into_iter().collect(),
+                Place::Usual(folder) => folder,
+                Place::Unread => return Vec::new(),
+            };
+            if portable("duckstation", program) { return Some(beside).filter(|dir| dir.is_dir()).into_iter().collect(); }
+            let mut list = vec![beside];
             // 3.2.0: both Documents folders (Windows' known one, which OneDrive may have moved, and %USERPROFILE%\Documents).
             list.extend(crate::eternal::core_folders::documents_candidates().into_iter().map(|documents| documents.join("DuckStation").join("memcards")));
             list.into_iter().filter(|dir| dir.is_dir()).collect()
@@ -120,7 +129,8 @@ pub fn folders(kind: Kind, program: &Path, rom: &Path) -> Vec<PathBuf> {
             .or_else(|| rom.parent().map(Path::to_path_buf)).into_iter().collect(),
         Kind::Dolphin => {
             let mut roots = vec![base.join("User").join("GC")];
-            roots.extend(crate::eternal::core_folders::documents_candidates().into_iter().map(|documents| documents.join("Dolphin Emulator").join("GC")));
+            // Core 3.3.0: a portable copy (Core's) reads only its own.
+            if !crate::eternal::emu_save_folders::portable("dolphin", program) { roots.extend(crate::eternal::core_folders::documents_candidates().into_iter().map(|documents| documents.join("Dolphin Emulator").join("GC"))); }
             roots.into_iter().filter(|dir| dir.is_dir()).flat_map(|root| {
                 ["USA", "EUR", "JAP"].into_iter().flat_map(move |region| ["Card A", "Card B"].into_iter().map({
                     let root = root.clone();
@@ -129,6 +139,21 @@ pub fn folders(kind: Kind, program: &Path, rom: &Path) -> Vec<PathBuf> {
             }).filter(|dir| dir.is_dir()).collect()
         }
     }
+}
+
+/// Core 3.3.0: the file seen before as this game's save, only while it's in a folder this emulator uses. After a move from
+/// EmuDeck the note still names EmuDeck's card, which the game no longer reads: the same file in the new folder stands in
+/// for it, and without one the game's save is learned again.
+pub fn remembered(kind: Kind, program: &Path, rom: &Path, file: Option<&str>) -> Option<PathBuf> {
+    in_use(Path::new(file?), &folders(kind, program, rom))
+}
+
+fn in_use(file: &Path, folders: &[PathBuf]) -> Option<PathBuf> {
+    let plain = |path: &Path| path.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
+    let name = plain(file);
+    if folders.iter().any(|folder| name.strip_prefix(&plain(folder)).is_some_and(|rest| rest.starts_with('\\'))) { return Some(file.to_path_buf()); }
+    let same = file.file_name()?;
+    folders.iter().map(|folder| folder.join(same)).find(|path| path.is_file())
 }
 
 /// A file name RomM gave, usable inside an emulator's folder: one plain name, no folders.
@@ -246,6 +271,22 @@ mod tests {
             Some(root.join("duck").join("memcards").join("Crash Bandicoot (USA)_1.mcd")));
         assert_eq!(save_file(Kind::DuckStation, &duck, &rom, None, Some("shared_card_1.mcd")), None);
         assert_eq!(save_file(Kind::DuckStation, &duck, &rom, None, Some("..\\evil.mcd")), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_remembered_file_counts_only_where_the_emulator_reads_now() {
+        let root = std::env::temp_dir().join(format!("core-saves-moved-{}", std::process::id()));
+        let (old, new) = (root.join("emudeck").join("memcards"), root.join("core").join("memcards"));
+        for dir in [&old, &new] { std::fs::create_dir_all(dir).unwrap(); }
+        let card = old.join("Crash (USA)_1.mcd");
+        std::fs::write(&card, b"old").unwrap();
+        assert_eq!(in_use(&card, &[old.clone()]), Some(card.clone()));
+        assert_eq!(in_use(&card, &[new.clone()]), None, "EmuDeck's card is never read or written for Core's copy");
+        assert_eq!(in_use(&root.join("core").join("memcards-old").join("x.mcd"), &[new.clone()]), None);
+        std::fs::write(new.join("Crash (USA)_1.mcd"), b"moved").unwrap();
+        assert_eq!(in_use(&card, &[new.clone()]), Some(new.join("Crash (USA)_1.mcd")));
+        assert_eq!(remembered(Kind::BesideRom, &root.join("x.exe"), &new.join("x.gba"), None), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 

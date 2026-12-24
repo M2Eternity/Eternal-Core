@@ -123,6 +123,7 @@ export function fixConsole(entry: ConsoleReady, setFlow?: (flow: string) => void
     });
   }
   else if (entry.state === "bios" && entry.console === "ps4") toast(t("Copy the firmware modules from your own PS4 into shadPS4's sys_modules folder. Core never downloads them."), "info");
+  else if (entry.state === "bios" && entry.console === "xbox") toast(t("Choose this file in xemu under Machine › Settings › System. Core never downloads it."), "info"); // 3.3.0: only xemu asks for one
   else if (entry.state === "bios") void biosFromRomm(entry);
 }
 

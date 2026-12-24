@@ -865,6 +865,12 @@ fn keeps_settings(path: &Path) -> bool {
         "conf", "txt", "opt", "rmp", "aster-original", "aster-backup"].iter().any(|name| ext.eq_ignore_ascii_case(name)))
 }
 
+/// Core 3.3.0: folders at the top of an emulator's own folder that hold only the player's things (no package ships one with
+/// files in it): xbased's hard disk, Mednafen's saves and states, MAME's states, hard disk changes and high scores, Flycast's
+/// memory, and the whole data folder of the portable ones (Dolphin, Azahar, Eden, shadPS4; Cemu, RPCS3, Vita3K, melonDS;
+/// PPSSPP). Without them, going back to a kept version (eternal/emu_keep.rs) put that version's old saves back.
+const PLAYER_FOLDERS: &[&str] = &["hdd", "sav", "mcs", "sta", "diff", "hiscore", "data", "user", "portable", "memstick"];
+
 /// Saves, memory cards, states and console storage are the player's even when a new version
 /// ships a file with the same name; the new copy never replaces them.
 fn player_data(path: &Path) -> bool {
@@ -872,6 +878,7 @@ fn player_data(path: &Path) -> bool {
         "sysdata", "mlc01", "dev_hdd0", "content", "title", "card a", "bios", "nvram", "savedata", "ppsspp_state"];
     const EXTENSIONS: [&str; 16] = ["ps2", "mcd", "mcr", "srm", "sav", "state", "sstate", "p2s", "dsv", "eep", "fla", "raw", "gci", "nvm", "vmu", "qcow2"];
     path.components().any(|part| part.as_os_str().to_str().is_some_and(|name| FOLDERS.iter().any(|folder| name.eq_ignore_ascii_case(folder))))
+        || shipped(path, PLAYER_FOLDERS) // Core 3.3.0
         || path.extension().and_then(|value| value.to_str()).is_some_and(|ext| EXTENSIONS.iter().any(|name| ext.eq_ignore_ascii_case(name)))
         || path.file_name().and_then(|value| value.to_str()).is_some_and(|name| {
             let name = name.to_ascii_lowercase();
@@ -1327,10 +1334,15 @@ mod tests {
     #[test]
     fn saves_and_memory_cards_are_the_players_even_when_the_new_version_ships_one() {
         for path in ["memcards/Mcd001.ps2", "User/GC/EUR/Card A/x.gci", "saves/a.srm", "user/sdmc/file.bin", "content/save.dat",
-            "bios/xbox_hdd.qcow2", "nvram/gridlee/nvram", "data/vmu_save_A2.bin", "data/MK-51035_vmu_save_A1.bin", "memstick/PSP/SAVEDATA/game/file.bin"] {
+            "bios/xbox_hdd.qcow2", "nvram/gridlee/nvram", "data/vmu_save_A2.bin", "data/MK-51035_vmu_save_A1.bin", "memstick/PSP/SAVEDATA/game/file.bin",
+            // Core 3.3.0: xbased, Mednafen, MAME, Flycast's console memory, Dolphin's states and Miis, Vita3K and shadPS4.
+            "hdd/E/UDATA/4d530004/save.xbx", "sav/Game.0.mcr", "sav/Game.bkr", "mcs/Game.mc0", "sta/gridlee/1.sta", "hiscore/gridlee.hi",
+            "data/dc_nvmem.bin", "User/StateSaves/GALE01.s01", "User/Wii/shared2/menu/FaceLib/RFL_DB.dat",
+            "portable/fs/ux0/user/00/savedata/PCSA00001/SAVE.BIN", "user/savedata/1/CUSA00001/save.dat"] {
             assert!(player_data(Path::new(path)), "{path}");
         }
-        for path in ["resources/GameIndex.bin", "Sys/GC/font_western.bin", "duckstation.exe"] {
+        for path in ["resources/GameIndex.bin", "Sys/GC/font_western.bin", "duckstation.exe",
+            "Sys/Wii/shared2/sys/SYSCONF", "plugins/hiscore/init.lua", "plugins/data/init.lua"] {
             assert!(!player_data(Path::new(path)), "{path}");
         }
     }

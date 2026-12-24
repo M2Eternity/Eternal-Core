@@ -57,6 +57,10 @@ test("nothing is read or downloaded before he opens the game's cheats", () => {
   // Patch lists come by themselves only with his switch, off at first.
   assert.match(read("../settings.ts"), /emuPatches: false,/);
   assert.match(read("../../../src-tauri/src/widescreen_patches.rs"), /if !crate::eternal::emu_launch::patches_by_themselves\(&app\) \{ return; \}/);
+  // The original Xbox's too: at each start, after an import and when a game opens.
+  const xbased = read("../../../src-tauri/src/xbased_game_improvements.rs");
+  assert.match(xbased, /fn apply_all_in_background\(app: AppHandle\) \{\n[^\n]*spawn_blocking\(move \|\| \{\n\s*if !crate::eternal::aster_guards::xbox_patches_by_themselves\(&app\) \{ return; \}/);
+  assert.match(xbased, /pub\(crate\) fn apply_for_screen[^{]*\{\n[^\n]*\n\s*if !crate::eternal::aster_guards::xbox_patches_by_themselves\(app\) \{ return Ok\(None\); \}/);
 });
 
 test("words", () => {

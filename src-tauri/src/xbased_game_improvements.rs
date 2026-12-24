@@ -517,6 +517,8 @@ fn wide_preference(app: &AppHandle, game_id: &str) -> bool {
 /// Picks the game's patches for the screen it is played on, unless the player chose them. `Ok(None)`
 /// when nothing changed. Blocking: called while a launch is prepared and from background workers.
 pub(crate) fn apply_for_screen(app: &AppHandle, root: &Path, game_id: &str, rom: &Path) -> Result<Option<String>, String> {
+    // Core 3.3.0: only with his switch; what he chose himself in a game's Improvements stays either way.
+    if !crate::eternal::aster_guards::xbox_patches_by_themselves(app) { return Ok(None); }
     let Some(title) = title(rom) else { return Ok(None) };
     let note = note_path(root, &title);
     let previous = fs::read_to_string(&note).unwrap_or_default();
@@ -539,6 +541,7 @@ pub(crate) fn apply_for_screen(app: &AppHandle, root: &Path, game_id: &str, rom:
 /// had get theirs at the first start of this version), after the move from xemu and after an import.
 pub(crate) fn apply_all_in_background(app: AppHandle) {
     tauri::async_runtime::spawn_blocking(move || {
+        if !crate::eternal::aster_guards::xbox_patches_by_themselves(&app) { return; } // Core 3.3.0: his switch, off at first
         let games: Vec<(String, PathBuf, PathBuf)> = {
             let state = app.state::<AppState>();
             let user = state.user.lock().unwrap();

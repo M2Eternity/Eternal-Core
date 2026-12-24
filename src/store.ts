@@ -1766,6 +1766,7 @@ export function wireEvents() {
       const media = { brand: "saves", gameId }; // Core: kept in Activities (eternal/shell/notices.ts)
       if (outcome === "downloaded") notify(t("{store} saves restored for {name}", { name, store }), "good", "system", false, media);
       else if (outcome === "uploaded") notify(t("Saves for {name} uploaded to {store}", { name, store }), "good", "system", false, media);
+      else if (outcome === "onedrive") void import("./eternal/saves/oneDriveSaves").then(({ savesInOneDrive }) => savesInOneDrive(name, gameId)); // Core 3.3.0: said once for each game
       // A conflict is never a toast: the player chooses the copy in SaveConflictSheet.
     }),
     api.on("linked-library-refreshed", () => {

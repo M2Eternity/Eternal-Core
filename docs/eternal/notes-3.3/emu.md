@@ -10,6 +10,11 @@
 - `cemu_graphics.rs`: `mod core_choices`; `emulation_textures.rs` re-exports it as `core_cemu`.
 - `components/GameQuickMenu.tsx`: with Core's marks the menu asks the web for nothing, and its row opens Forge.
 - `components/EmulationConsoleMark.tsx`: Core's drawn badge for sega-cd, fbneo, dos, scummvm.
+- `xbased_game_improvements.rs` `apply_for_screen`, `apply_all_in_background`: xbased's patches only with `eternal.emuPatches` (`aster_guards::xbox_patches_by_themselves`).
+- `emulator_portable.rs` `PLAYER_FOLDERS`: folders at the top of an emulator that are the player's when a version is swapped. A new package needs its save folder there (or in `player_data`).
+- `rpcs3_trophies.rs` `save_disk`, `vita3k_trophies.rs` `save_storage`, `xenia_achievements.rs` `storage_settings` (now `pub(crate)`): read by `emu_save_folders.rs`.
+- `cloud_saves.rs` `tell_onedrive`, `cloud_saves_epic.rs` `Failure::OneDrive`, `cloud_saves_epic_folders.rs` `held_by_onedrive`, one line in `store.ts`: one kept notice for a game whose saves OneDrive holds.
+- `art_cleanup.rs` `clean` takes `web` as an Option: None leaves the web pictures out.
 - Check at each merge: any new caller of `write_emulator_config`'s siblings (direct `fs::write` into an emulator), any new list Aster downloads by itself, a badge file for the four systems (then Core's drawing still wins in `variant="badge"`).
 
 ## LAYOUT.md
@@ -20,6 +25,8 @@
 - `src/eternal/emulation/xboxMove.tsx`: X on the Xbox page, xemu to xbased and back.
 - `src-tauri/src/eternal/xbox_move.rs` (inside emulators.rs as `core_xbox`): how xemu was set up, in `<emulators>\xbox-before-xbased.json`.
 - `src-tauri/src/eternal/emu_own_saves.rs`: mGBA's and melonDS's saves beside the games (backup, move, sync).
+- `src-tauri/src/eternal/emu_save_folders.rs`: where each emulator's own settings say its saves are (backup, move, sync), cards kept apart, and the choices Core's copy needs to read them. A copy that was used but whose saves aren't found is never switched.
+- `src-tauri/src/eternal/xemu_files.rs`: xemu's boot ROM, BIOS, hard disk and EEPROM: readiness and the move.
 - `src-tauri/src/eternal/cemu_choices.rs` (inside cemu_graphics.rs): a pack's `[Preset]` choices in Cemu's settings.xml.
 - Commands: `emu_xbox_state`, `emu_xbox_back`, `emu_cemu_choices`, `emu_cemu_choose`, `emu_patches_now`.
 - Settings: `cheatGames` and `cheatsAsked` (hardcore off while a cheat is on, `emu_launch::hardcore_wanted`), `emuPatches` (off), `arcadeWith`.
