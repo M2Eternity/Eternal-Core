@@ -5667,6 +5667,10 @@ async fn restore_request(app: AppHandle, restore_foreground: Option<bool>, reque
     { let _ = (app, restore_foreground, request_id); Ok(true) }
 }
 
+/// Core: a game stopped under the Control Center, in any of the three ways, goes on (Core closing, Quick Resume taking over).
+#[cfg(windows)]
+pub(crate) fn let_game_go() { native::thaw_under_panel(std::ptr::null_mut()); }
+
 #[cfg(windows)]
 pub(crate) fn panel_pending() -> bool { native::restoring_host() || native::current_request().is_some() }
 

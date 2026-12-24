@@ -233,7 +233,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   // Steam to Library, the streaming services to Streaming's own home.
   if (coreMarksOn() && all) {
     if (category === "system") out = [...movedGamingRows("system", all.gaming), ...out];
-    if (category === "controllers") out = [...out, ...movedGamingRows("controllers", all.gaming, all.devices)];
+    if (category === "controllers") out = [...out, ...movedGamingRows("controllers", all.gaming, all.devices, setFlow)];
     if (category === "library") out = [...out, ...(coreDeviceRows("gaming", setFlow) as unknown as R[])];
     if (category === "streaming") out = streamingRows(all.gaming, setFlow);
   }
@@ -281,6 +281,9 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   if (category === "cinema") insert("shoulder-seek", stremioNextRows(setFlow)); // Core 2.0.0: next episode, preferred source
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "video" && coreMarksOn()) insert("hdr", hdrRows()); // 2.1.0: Keep HDR on; 3.3.0: right under HDR
+  if (category === "center" && coreMarksOn()) out = [...out, ...([{ kind: "group", label: t("Games") }, { kind: "toggle", id: "core-pause-under-panel",
+    label: t("Pause the game under the Control Center"), detail: t("The game stops while the Control Center is open, and goes on when it closes. Never with an anti-cheat."),
+    value: eternalSettings().pauseUnderPanel === true, set: (pauseUnderPanel) => void setEternal({ pauseUnderPanel }) }] satisfies CoreRow[] as unknown as R[])]; // 3.3.0
   if (category === "audio") insert("system-microphone-volume", micRows(setFlow)); // 2.5.0: the controller's mic; 3.2.0: Microphones
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");

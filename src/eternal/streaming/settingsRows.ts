@@ -4,6 +4,7 @@
 import { t } from "../../i18n";
 import { useCoreSecrets } from "../coreApi";
 import { eternalSettings, setEternal, type EternalSettings } from "../settings";
+import { controllerDriverRows } from "../devices/drivers"; // 3.3.0
 import { addLibraryApps, configureVibepollo, restartVibepollo, setVibepolloRunning, useVibepollo } from "./vibepollo";
 
 type Row =
@@ -22,7 +23,7 @@ const TO_STREAMING = ["gaming-stream-services"];
 const pick = <R extends AnyRow>(rows: R[] | undefined, ids: string[]) => ids.flatMap((id) => rows?.filter((row) => row.id === id) ?? []);
 
 /** The Gaming Mode rows another section takes in Core, under its own small headings. */
-export function movedGamingRows<R extends AnyRow>(category: string, gaming: R[] | undefined, devices?: R[]): R[] {
+export function movedGamingRows<R extends AnyRow>(category: string, gaming: R[] | undefined, devices?: R[], setFlow: (flow: string) => void = () => {}): R[] {
   if (!gaming?.length) return [];
   const group = (label: string) => ({ kind: "group", label } as unknown as R);
   if (category === "system") {
@@ -33,7 +34,7 @@ export function movedGamingRows<R extends AnyRow>(category: string, gaming: R[] 
   if (category === "controllers") {
     // 3.3.0 (Aster 1.2's Devices page): opening Home with a button combination, and the virtual controller drivers.
     const home = [...pick(gaming, TO_CONTROLLERS), ...pick(devices, ["home-combo", "home-shortcut"])];
-    const drivers = devices?.filter((row) => row.id?.startsWith("controller-driver-")) ?? [];
+    const drivers = controllerDriverRows(devices?.filter((row) => row.id?.startsWith("controller-driver-")) ?? [], setFlow); // asked first, removable
     return [...(home.length ? [group(t("Home button")), ...home] : []), ...(drivers.length ? [group(t("Controller drivers")), ...drivers] : [])];
   }
   if (category === "streaming") return pick(gaming, TO_STREAMING);

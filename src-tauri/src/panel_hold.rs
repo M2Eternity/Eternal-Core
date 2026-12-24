@@ -76,6 +76,8 @@ impl Still {
                 CloseHandle(state);
             }
         }
+        // Core: never stopped in a way only Core could undo (eternal/aster_guards.rs). Dropping `self` closes the handle.
+        if !crate::eternal::aster_guards::may_stop_for_good(crate::launcher::exe_of(pid).as_deref()) { return Err(0); }
         note(Some((pid, birth)));
         let answer = NtSuspendProcess(self.process);
         if answer < 0 {
@@ -175,8 +177,8 @@ pub(crate) fn release_before_return(window: HWND) {
 pub(crate) fn hold(app: &AppHandle, window: HWND, pid: u32, birth: u64) {
     if pid == 0 || pid == std::process::id() { return; }
     release("another panel");
-    // Core: off, but for Flycast (eternal/aster_guards.rs).
-    if !crate::eternal::aster_guards::pauses_under_panel(crate::launcher::exe_of(pid).as_deref()) { return; }
+    // Core: a switch, off at first, but for Flycast; never a game Quick Resume holds (eternal/aster_guards.rs).
+    if !crate::eternal::aster_guards::pauses_under_panel(pid, crate::launcher::exe_of(pid).as_deref()) { return; }
     let turn = TURN.fetch_add(1, Ordering::AcqRel) + 1;
     WANTED.store(pid, Ordering::Release);
     let (app, window) = (app.clone(), window as isize);

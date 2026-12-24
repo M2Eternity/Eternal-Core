@@ -2297,6 +2297,28 @@ namespace Aster.Setup {
       internal Func<bool> Present;
       /// <summary>Core 2.4.0: the part of a NuGet package (a zip) that is the installer to run, an MSI.</summary>
       internal string PackagePart;
+      /// <summary>Core 3.3.0: its Windows service, the name the note of a removal carries (driver_removal.rs).</summary>
+      internal string Service;
+    }
+
+    // Core 3.3.0: a driver he took out in Settings › Controllers isn't brought back by an update. Running this setup is
+    // asking for it again, so that clears the note. Same key and value names as src-tauri/src/eternal/driver_removal.rs.
+    private const string Notes = @"SOFTWARE\Eternal\Core";
+    private static bool TakenOut(Installer driver) {
+      if (driver.Service == null) return false;
+      try {
+        using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(Notes)) {
+          object value = key == null ? null : key.GetValue("Without" + driver.Service);
+          return value is int && (int)value == 1;
+        }
+      } catch (Exception) { return false; }
+    }
+    private static void Wanted(Installer driver) {
+      if (driver.Service == null) return;
+      try {
+        using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(Notes, true))
+          if (key != null) key.DeleteValue("Without" + driver.Service, false);
+      } catch (Exception) { }
     }
 
     // Core 2.4.0: Microsoft's GameInput, which Core's controller reader (SDL 3.4) uses for Xbox pads so their Share button
@@ -2316,6 +2338,7 @@ namespace Aster.Setup {
       Url = "https://github.com/nefarius/HidHide/releases/download/v1.5.230.0/HidHide_1.5.230_x64.exe",
       Sha256 = "f4bbbcb82e6258641b887c74bc81c4c5f66e4aa811808dfc304347687b7605f6",
       File = "HidHide_1.5.230_x64.exe",
+      Service = "HidHide",
       Present = delegate { return ServiceExists("HidHide") || System.IO.File.Exists(HidHideCli()); }
     };
 
@@ -2324,6 +2347,7 @@ namespace Aster.Setup {
       Url = "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe",
       Sha256 = "89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a",
       File = "ViGEmBus_1.22.0_x64_x86_arm64.exe",
+      Service = "ViGEmBus",
       Present = delegate { return ServiceExists("ViGEmBus"); }
     };
 
@@ -2350,6 +2374,9 @@ namespace Aster.Setup {
       if (!(PreferVibeshine && VibeshinePresent())) wanted.Add(ViGEmBus);
       wanted.Add(GameInput); // Core 2.4.0
       foreach (var driver in wanted) {
+        // Core 3.3.0: `step` is null in an update, which never undoes a removal.
+        if (step == null && TakenOut(driver)) continue;
+        if (step != null) Wanted(driver);
         if (driver.Present()) continue;
         if (step != null) step("StepDrivers");
         try {
