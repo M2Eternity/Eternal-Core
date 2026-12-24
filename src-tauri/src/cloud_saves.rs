@@ -324,8 +324,9 @@ async fn run(app: &AppHandle, game: &Game, phase: Phase, resolution: Option<&Res
                 let at = crate::model::now();
                 // A copy the player chose to replace is kept for good; a plain sync keeps the newest five.
                 let kept = if phase == Phase::Resolve {
-                    local::keep_aside(&location.root, &backups, &game.id, "local", at, &files).map(|_| ())
-                } else { local::back_up(&location.root, &backups, &key, at).map(|_| ()) };
+                    local::keep_aside(&location.root, &backups, &game.id, "local", at, &files)
+                } else { local::back_up(&location.root, &backups, &key, at) }
+                    .map(|copy| crate::eternal::store_saves::note(&game.id, "local", &location.root, copy.as_deref())); // Core 3.3.0: so it can be brought back
                 if let Err(error) = kept {
                     if phase == Phase::Resolve {
                         failure::warn(Code::SaveBackupFailed, &format!("saves {}: this PC's copy not kept, nothing downloaded ({})", game.id, error.kind()));
@@ -428,7 +429,8 @@ async fn keep_cloud_copy(http: &reqwest::Client, (user, client, access): (&str, 
     std::fs::create_dir(&work.0).map_err(|_| "could not stage save")?;
     download_into(http, user, client, access, &location.name, &work.0, cloud).await?;
     let files = local::list(&work.0).map_err(|_| "could not read the copy")?;
-    local::keep_aside(&work.0, backups, game, "cloud", crate::model::now(), &files).map_err(|error| error.kind().to_string())?;
+    let kept = local::keep_aside(&work.0, backups, game, "cloud", crate::model::now(), &files).map_err(|error| error.kind().to_string())?;
+    crate::eternal::store_saves::note(game, "cloud", &location.root, kept.as_deref()); // Core 3.3.0
     Ok(())
 }
 

@@ -1248,7 +1248,7 @@ pub fn start(app: &AppHandle, id: &str, already_installed: bool, location: Optio
         #[cfg(not(windows))]
         let connection = || true;
         #[cfg(windows)]
-        let own_session = crate::aurelia_steam::linked(); // Core 3.3.0: false while its switch is off (eternal/direct_downloads.rs)
+        let own_session = crate::aurelia_steam::linked_app(appid); // Core 3.3.0: his switch, for this game (eternal/direct_downloads.rs)
         #[cfg(not(windows))]
         let own_session = false;
         #[cfg_attr(not(windows), allow(unused_mut))]
@@ -1276,7 +1276,7 @@ pub fn start(app: &AppHandle, id: &str, already_installed: bool, location: Optio
             match outcome {
                 crate::aurelia_steam::Outcome::Installed(total) => return job.finish(&app, &id, "done", total, None),
                 crate::aurelia_steam::Outcome::Canceled => {
-                    crate::aurelia_library::drop_partial(appid); // Core 3.3.0: Cancel leaves nothing behind
+                    crate::eternal::direct_jobs::gone(&id); // Core 3.3.0: his Cancel leaves nothing of it behind
                     return job.finish(&app, &id, "canceled", 0, None);
                 }
                 crate::aurelia_steam::Outcome::Failed(error) => return job.finish_with(&app, &id, "error", 0, Some(&typed(error))),
@@ -1293,7 +1293,8 @@ pub fn start(app: &AppHandle, id: &str, already_installed: bool, location: Optio
         if crate::eternal::aster_guards::core_takes_steam_installs() {
             let name = crate::find_game(&app.state::<AppState>(), &id).map(|game| game.name).unwrap_or_default();
             drop(job);
-            crate::eternal::steam_install::begin(&app, &id, &name);
+            if own_session { crate::eternal::direct_jobs::handed_to_steam(&app, &id); } // says so in one line
+            crate::eternal::steam_install::begin_in(&app, &id, &name, location.as_deref());
             return;
         }
         if route == Route::Wizard {
@@ -1470,6 +1471,7 @@ pub async fn cancel(app: &AppHandle, id: &str) -> Result<(), String> {
 #[cfg(windows)]
 pub(crate) fn cancel_direct(id: &str) {
     crate::eternal::download_queue::cancel_over_pause(id);
+    crate::eternal::direct_jobs::cancel_asked(id);
     detach(id);
     if let Ok(appid) = appid_of(id) { crate::aurelia_steam::cancel(appid); }
     crate::eternal::download_queue::poke();

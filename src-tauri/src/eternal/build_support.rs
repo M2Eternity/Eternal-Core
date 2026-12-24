@@ -103,7 +103,7 @@ tauri_build::try_build(
                 "pad_pictures_state", "pad_pictures_pick", "pad_check_save", "pad_check_list", "pad_check_rumble", "wiimote_check_buzz", "wiimote_buzz_set",
                 "control_gyro_calibrate", "control_gyro_state", "control_flick_test", "control_hud_state", "control_hud_jarvis",
                 "control_steam_layouts", "control_steam_layout_use", "control_profile_places", "control_profile_export", "control_profile_files", "control_profile_import",
-                "steam_size_before",
+                "steam_size_before", "steam_sizes_known",
                 "ytm_playlists", "ytm_add_to_playlist", "ytm_credits", "music_lyrics_timed",
                 "saves_status", "saves_turn_on", "saves_before_play", "saves_after_play", "saves_before_resume", "saves_choose",
                 "romm_pair_state", "romm_pair", "romm_forget_password", "romm_unpair",
@@ -122,6 +122,9 @@ tauri_build::try_build(
                 "emu_core_copies", "emu_move_copy", "emu_xbox_to_xbased",
                 "core_screens", "core_screen_try", "core_screen_keep", "core_screen_done",
                 "core_drivers", "core_driver_remove",
+                "direct_downloads_state", "direct_downloads_set", "direct_downloads_try", "direct_downloads_usual",
+                "install_places", "install_place_ready", "steam_licence_before", "steam_licence_agree",
+                "store_saves", "store_saves_bring_back",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

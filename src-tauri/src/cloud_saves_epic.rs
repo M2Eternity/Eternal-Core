@@ -214,11 +214,14 @@ async fn sync_game(app: &AppHandle, game: &Game, phase: Phase, resolution: Optio
             folders::safe_target(&backups)?;
             // A copy the player chose to replace is kept for good; a plain sync keeps the newest five.
             if phase == Phase::Resolve {
-                if local::keep_aside(&root, &backups, &game.id, "local", now(), &inventory.files)?.is_some() {
+                let kept = local::keep_aside(&root, &backups, &game.id, "local", now(), &inventory.files)?;
+                crate::eternal::store_saves::note(&game.id, "local", &root, kept.as_deref()); // Core 3.3.0: so it can be brought back
+                if kept.is_some() {
                     failure::log("INFO", Code::SaveBackupKept, &format!("saves {}: this PC's copy kept in Save backups before the cloud's", game.id));
                 }
             } else {
-                local::back_up_files(&root, &backups, &key, now(), &inventory.files)?;
+                let kept = local::back_up_files(&root, &backups, &key, now(), &inventory.files)?;
+                crate::eternal::store_saves::note(&game.id, "local", &root, kept.as_deref()); // Core 3.3.0
             }
             if inventory.marker != fingerprint(&root, &filters)? { return Err(Failure::Changed); }
             restore::commit(&staged, &root).map_err(restore_failure)?;
@@ -233,7 +236,9 @@ async fn sync_game(app: &AppHandle, game: &Game, phase: Phase, resolution: Optio
                 let copy = staged.files_root();
                 let backups = state.dir().join(BACKUPS);
                 folders::safe_target(&backups)?;
-                if local::keep_aside(&copy, &backups, &game.id, "cloud", now(), &local::list(&copy)?)?.is_some() {
+                let kept = local::keep_aside(&copy, &backups, &game.id, "cloud", now(), &local::list(&copy)?)?;
+                crate::eternal::store_saves::note(&game.id, "cloud", &root, kept.as_deref()); // Core 3.3.0
+                if kept.is_some() {
                     failure::log("INFO", Code::SaveBackupKept, &format!("saves {}: the cloud's copy kept in Save backups before this PC's", game.id));
                 }
             }

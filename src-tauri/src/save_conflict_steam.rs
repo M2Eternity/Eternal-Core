@@ -115,7 +115,7 @@ fn plain_name(name: &str) -> String {
 
 /// Steam Cloud's root names for Auto-Cloud files and their number in Steam's record, for the roots
 /// `steam_root_folder` can place on Windows.
-fn root_number(token: &str) -> Option<u32> {
+pub(crate) fn root_number(token: &str) -> Option<u32> {
     Some(match token.to_ascii_lowercase().as_str() {
         "gameinstall" => 1,
         "winmydocuments" => 2,

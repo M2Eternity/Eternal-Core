@@ -1,3 +1,4 @@
+import { refreshDirect, ubisoftWarning } from "../eternal/devices/directStores"; // Core 3.3.0
 import { useEffect, useRef, useState } from "react";
 import { useEaConnection } from "../useEaConnection";
 import { api } from "../api";
@@ -143,11 +144,14 @@ export function ExternalStoreLink({ provider, initialStatus, onStatus, onClose }
   if (provider === "ubisoft" && status?.available) actions.push(ubisoftAccount != null
     ? { id: "ubisoft-out", icon: "signout", label: t("Sign out of the Ubisoft account"), run: () => void run("ubisoft-out", async () => {
       publish(await ubisoftSignOut());
+      void refreshDirect(); // Core 3.3.0
       useStore.setState({ games: await api.getLibrary(false) });
       if (mounted.current) toast(t("Signed out of {service}", { service: "Ubisoft" }));
     }) }
     : { id: "ubisoft-in", icon: "signin", label: t("Sign in to install with Aster"), run: () => void run("ubisoft-in", async () => {
+      if (!await ubisoftWarning()) return; // Core 3.3.0: said before the sign-in, with a way to leave
       publish(await linkUbisoftAccount());
+      void refreshDirect();
       useStore.setState({ games: await api.getLibrary(false) });
     }) });
   if (galaxy) actions.push({ id: "galaxy", icon: "sync", label: t("Link GOG Galaxy library"), run: () => void run("galaxy", async () => {

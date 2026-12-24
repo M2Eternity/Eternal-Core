@@ -283,6 +283,10 @@ pub fn pause_asked(id: &str) -> bool {
     true
 }
 
+/// The running one was asked to stop: true to stay paused, false to let another go first (eternal/direct_jobs.rs writes it down).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn stopping(id: &str) -> Option<bool> { line().entry(id).and_then(|entry| entry.stop).map(|stop| stop == Stop::Pause) }
+
 /// Cancel wins over a pause that hasn't taken hold.
 pub fn cancel_over_pause(id: &str) { if let Some(entry) = line().entry(id) { entry.stop = None; } }
 

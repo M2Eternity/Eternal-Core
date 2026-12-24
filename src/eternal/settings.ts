@@ -283,6 +283,8 @@ export interface EternalSettings {
   /** Core 3.2.0 (V1, Ways to watch X › Use this service first): the debrid service ("Real-Debrid" …) whose ways lead the list
    *  and give the Best match; empty: every service the same. A name only. */
   streamServiceFirst?: string;
+  /** Core 3.3.0 (board T25Install, "Core remembers the last drive you used"): the Steam library picked last on the install sheet. */
+  installSteamLibrary?: string;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -418,6 +420,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   steamQuietRestart: false,
   jarvisNotThis: [],
   streamServiceFirst: "",
+  installSteamLibrary: "",
 };
 
 export function eternalSettings(): Required<EternalSettings> {

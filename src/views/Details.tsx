@@ -1,5 +1,6 @@
 import { coreSteamRowPress } from "../eternal/devices/steamInstall"; // Core 2.1.0
 import { isSteamDirect } from "../eternal/devices/directStores"; import { openCoreGamePage } from "../eternal/game/pages"; import { openSteamDownloads } from "../eternal/devices/steamHandoff"; // Core 3.3.0
+import { coreMarksOn } from "../eternal/shell/marks"; // Core 3.3.0
 import { CoreAchievementsStat, TimeToBeatStat, coreGameActions, timeToBeat, useHltb } from "../eternal/game/gamePage"; // Core: the game page (src/eternal/game)
 import { aboutSize, useSizeBefore } from "../eternal/game/sizeBefore"; // Core 3.1.0 (L1)
 import { useCompletedOn } from "../eternal/game/complete";
@@ -1216,7 +1217,7 @@ export function Details() {
             else void startInstall(game, choosing.anyway, packages, undefined, origin);
           }} />
         )}
-        {askingInstall && (
+        {askingInstall && !coreMarksOn() && ( /* Core 3.3.0: Core's own sheet is in CoreViews (board T25Install) */
           <StoreInstallDialog key="store-install" game={game} onClose={() => useStore.setState({ installAsk: null })}
             onInstall={(choice, origin) => void startInstall(game, askingInstall.anyway, askingInstall.packages, choice, origin)} />
         )}

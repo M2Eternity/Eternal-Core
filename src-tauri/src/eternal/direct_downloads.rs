@@ -1,69 +1,236 @@
-//! Core 3.3.0: his switch per store for Aster 1.2's direct downloads, both OFF until he turns them on.
+//! Core 3.3.0: his switch per store for Aster 1.2's direct downloads (Steam, Ubisoft), both OFF until he turns them on.
 //!
-//! - Steam (`eternal.directSteam`): Aster's own Steam session (aurelia_steam.rs, aurelia_library.rs, a QR sign-in) downloads,
-//!   updates, checks and moves games without the Steam app. Off, Core's silent route through the Steam app stays in charge
-//!   (eternal/steam_install.rs, steam_remote.rs), and it's the backup when the direct route declines a game.
-//! - Ubisoft (`eternal.directUbisoft`): Aster's own Ubisoft installs (ubisoft_direct/). Off, or not signed in, Ubisoft
-//!   Connect installs as before.
+//! - Steam: Aster's own Steam session (aurelia_steam.rs, a QR sign-in) downloads without the Steam app. Off, Core's silent
+//!   route through the Steam app stays in charge (steam_install.rs, steam_remote.rs); it is also the backup.
+//! - Ubisoft: Aster's own Ubisoft installs (ubisoft_direct/). Off, or not signed in, Ubisoft Connect installs as before.
 //!
-//! Both live with Core's other settings (`settings.aster.eternal`), written by the page (src/eternal/settings.ts,
-//! src/eternal/devices/directStores.ts), so there is one copy of each. The two flags here follow it: store.rs calls `note`
-//! when the settings are read at start and each time they are saved. They're flags and not a look into the settings because
-//! the gates are asked from places that already hold the settings' lock.
+//! "One game first" (direct_rules.rs): turning a store on tries it on one game he picks; every other game goes today's way
+//! until that one installed, shows in the store's app, started, and started again after Windows restarted, and he pressed
+//! "make it the usual way". The state is this file's alone (`Data\core-direct.json`), not a setting, so restoring settings
+//! never turns a store on. Nothing of a sign-in is in it.
 //!
-//! The switch only says whether the direct route may be used; signing in is separate, so turning it off never signs him
-//! out. It is asked in the few functions everything else goes through: `aurelia_steam::linked`, `linked_now` and `linked_for`
-//! (which its cloud reads use), and `ubisoft_direct::signed_in`, so a new caller of those is covered by itself.
+//! The switch says which game may go the direct way; signing in is separate, so turning it off never signs him out. The gates
+//! are asked in the few functions everything else goes through: `aurelia_steam::linked*` and `ubisoft_direct::signed_in`.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
 
-use crate::store::Settings;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager};
 
-static STEAM: AtomicBool = AtomicBool::new(false);
-static UBISOFT: AtomicBool = AtomicBool::new(false);
+use super::direct_rules::{Facts, Mode, StoreState, Trial};
+use crate::store::AppState;
 
-/// Whether Steam games may download through Aster's own Steam session.
-pub fn steam_on() -> bool { STEAM.load(Ordering::Acquire) }
+const FILE: &str = "core-direct.json";
+const LOG: &str = "[core:direct]";
 
-/// Whether Ubisoft games may install through Aster's own Ubisoft session.
-pub fn ubisoft_on() -> bool { UBISOFT.load(Ordering::Acquire) }
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Stores { steam: StoreState, ubisoft: StoreState }
 
-/// What the settings say, (Steam, Ubisoft): only a plain `true` turns one on.
-fn switches(settings: &Settings) -> (bool, bool) {
-    let eternal = settings.aster.as_ref().and_then(|aster| aster.get("eternal"));
-    let on = |key: &str| eternal.and_then(|eternal| eternal.get(key)).and_then(serde_json::Value::as_bool).unwrap_or(false);
-    (on("directSteam"), on("directUbisoft"))
+static STORES: Mutex<Option<Stores>> = Mutex::new(None);
+
+fn path() -> PathBuf { crate::paths::get().data().join(FILE) }
+
+/// Asked from places that hold Aster's own locks, so nothing here takes another lock.
+fn with<T>(work: impl FnOnce(&mut Stores) -> T) -> T {
+    let mut stores = STORES.lock().unwrap_or_else(|error| error.into_inner());
+    let stores = stores.get_or_insert_with(|| std::fs::read(path()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default());
+    let before = stores.clone();
+    let answer = work(stores);
+    if *stores != before { crate::store::write_json(&path(), stores); }
+    answer
 }
 
-/// store.rs, after the settings were read or saved.
-pub fn note(settings: &Settings) {
-    let (steam, ubisoft) = switches(settings);
-    let changed = STEAM.swap(steam, Ordering::AcqRel) != steam;
-    let changed = UBISOFT.swap(ubisoft, Ordering::AcqRel) != ubisoft || changed;
-    if changed {
-        let word = |on: bool| if on { "on" } else { "off" };
-        crate::log::info(&format!("[core:direct] direct downloads: Steam {}, Ubisoft {}", word(steam), word(ubisoft)));
+fn store_of<'a>(stores: &'a mut Stores, name: &str) -> Option<&'a mut StoreState> {
+    match name { "steam" => Some(&mut stores.steam), "ubisoft" => Some(&mut stores.ubisoft), _ => None }
+}
+
+fn source(id: &str) -> &str { id.split(':').next().unwrap_or_default() }
+
+// ---- The gates ----
+
+/// Direct is the usual way for every Steam game.
+pub fn steam_usual() -> bool { with(|stores| stores.steam.mode == Mode::Usual) }
+
+/// The switch is on at all, the trial included.
+pub fn steam_any() -> bool { with(|stores| stores.steam.mode != Mode::Off) }
+
+/// This Steam game may go the direct way.
+pub fn steam_for(appid: u32) -> bool { with(|stores| stores.steam.allows(&format!("steam:{appid}"))) }
+
+/// This Steam game goes the direct way now: allowed and signed in.
+pub fn steam_goes_direct(id: &str) -> bool {
+    #[cfg(windows)]
+    { id.strip_prefix("steam:").and_then(|id| id.parse().ok()).is_some_and(crate::aurelia_steam::linked_app_now) }
+    #[cfg(not(windows))]
+    { let _ = id; false }
+}
+
+/// This Ubisoft game (its Aster id) may go the direct way.
+pub fn ubisoft_for(id: &str) -> bool { with(|stores| stores.ubisoft.allows(id)) }
+
+// ---- What happened to the trial's game ----
+
+fn changed(app: &AppHandle) { let _ = app.emit("core-direct", serde_json::json!({ "kind": "state" })); }
+
+/// Core's own download of this game ended with the game installed.
+pub fn installed(app: &AppHandle, id: &str) {
+    let now = crate::model::now();
+    if with(|stores| store_of(stores, source(id)).is_some_and(|store| store.installed(id, now))) {
+        crate::log::info(&format!("{LOG} trial: {id} installed directly"));
     }
+    changed(app);
+}
+
+/// Core's own download of this game failed or was refused.
+pub fn refused(app: &AppHandle, id: &str) {
+    if with(|stores| store_of(stores, source(id)).is_some_and(|store| store.refused(id))) {
+        crate::log::info(&format!("{LOG} trial: {id} couldn't be downloaded directly"));
+    }
+    changed(app);
+}
+
+/// The store's own app has the game on record.
+fn seen(id: &str) -> bool {
+    #[cfg(windows)]
+    {
+        use winreg::{enums::*, RegKey};
+        let Some((source, number)) = id.split_once(':') else { return false };
+        return match source {
+            "steam" => number.parse().is_ok_and(crate::aurelia_steam::steam_lists),
+            // Connect's own list of installed games, with the game's folder in it.
+            "ubisoft" => number.bytes().all(|byte| byte.is_ascii_digit())
+                && RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(format!(r"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs\{number}")).ok()
+                    .and_then(|key| key.get_value::<String, _>("InstallDir").ok())
+                    .is_some_and(|dir| crate::client_lifecycle::ubisoft_state_installed(std::path::Path::new(&dir)) == Some(true)),
+            _ => false,
+        };
+    }
+    #[cfg(not(windows))]
+    { let _ = id; false }
+}
+
+fn boot() -> i64 { sysinfo::System::boot_time() as i64 }
+
+/// mod.rs setup: watches the trial's game, only while there is one.
+pub fn start(app: &AppHandle) {
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("core-direct-trial".into()).spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(10));
+        let Some(state) = app.try_state::<AppState>() else { continue };
+        for name in ["steam", "ubisoft"] {
+            let Some(trial) = with(|stores| store_of(stores, name).and_then(|store| store.trial.clone())) else { continue };
+            if trial.installed == 0 || !trial.failed.is_empty() || trial.again > 0 { continue; }
+            let facts = Facts {
+                installed: crate::find_game(&state, &trial.id).is_some_and(|game| game.installed),
+                seen: trial.seen > 0 || seen(&trial.id),
+                running: state.running.lock().unwrap_or_else(|error| error.into_inner()).iter().any(|run| run.id == trial.id && run.detected),
+                boot: boot(),
+            };
+            if with(|stores| store_of(stores, name).is_some_and(|store| store.look(facts, crate::model::now()))) {
+                let step = with(|stores| store_of(stores, name).map(|store| store.step()));
+                crate::log::info(&format!("{LOG} trial: {} now {step:?}", trial.id));
+                changed(&app);
+            }
+        }
+    });
+}
+
+// ---- For the page (src/eternal/devices/directStores.ts) ----
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreView {
+    mode: Mode,
+    signed_in: bool,
+    trial: Option<Trial>,
+    step: Option<super::direct_rules::Step>,
+    proven: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    steam: StoreView,
+    ubisoft: StoreView,
+    /// Direct Steam downloads under way or paused.
+    jobs: Vec<String>,
+}
+
+async fn signed_in(app: &AppHandle, store: &str) -> bool {
+    match store {
+        "ubisoft" => crate::ubisoft_direct::has_session(&app.state::<AppState>()),
+        #[cfg(windows)]
+        "steam" => crate::aurelia_steam::signed_in_here(app).await,
+        _ => false,
+    }
+}
+
+async fn view(app: &AppHandle) -> View {
+    let (steam_in, ubisoft_in) = (signed_in(app, "steam").await, signed_in(app, "ubisoft").await);
+    let one = |store: StoreState, signed_in: bool| StoreView {
+        mode: store.mode, signed_in,
+        step: (store.mode == Mode::Trying).then(|| store.step_now(boot())),
+        trial: store.trial, proven: store.proven,
+    };
+    let stores = with(|stores| stores.clone());
+    View { steam: one(stores.steam, steam_in), ubisoft: one(stores.ubisoft, ubisoft_in), jobs: super::direct_jobs::ids() }
+}
+
+#[tauri::command]
+pub async fn direct_downloads_state(app: AppHandle) -> View { view(&app).await }
+
+#[tauri::command]
+pub async fn direct_downloads_set(app: AppHandle, store: String, on: bool) -> Result<View, String> {
+    let signed_in = !on || signed_in(&app, &store).await;
+    with(|stores| store_of(stores, &store).ok_or("Unknown store")?.switch(on, signed_in))?;
+    crate::log::info(&format!("{LOG} {store}: {}", if on { "on" } else { "off" }));
+    changed(&app);
+    Ok(view(&app).await)
+}
+
+/// The one game a store is tried on: his, from that store, not installed yet.
+#[tauri::command]
+pub async fn direct_downloads_try(app: AppHandle, store: String, id: String) -> Result<View, String> {
+    let game = crate::find_game(&app.state::<AppState>(), &id).filter(|game| game.source == store && source(&id) == store)
+        .ok_or("That game isn't in your library")?;
+    if game.installed { return Err("Pick a game that isn't installed yet".into()); }
+    with(|stores| store_of(stores, &store).ok_or("Unknown store")?.pick(&id, &game.name))?;
+    crate::log::info(&format!("{LOG} {store}: trying {id} first"));
+    changed(&app);
+    Ok(view(&app).await)
+}
+
+/// His press on "Make it the usual way", once the trial is through.
+#[tauri::command]
+pub async fn direct_downloads_usual(app: AppHandle, store: String) -> Result<View, String> {
+    with(|stores| store_of(stores, &store).ok_or("Unknown store")?.make_usual())?;
+    crate::log::info(&format!("{LOG} {store}: direct is the usual way now"));
+    changed(&app);
+    Ok(view(&app).await)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn settings(eternal: serde_json::Value) -> Settings {
-        Settings { aster: Some(serde_json::json!({ "eternal": eternal })), ..Default::default() }
+    #[test]
+    fn a_missing_or_strange_file_means_both_are_off() {
+        assert_eq!(serde_json::from_str::<Stores>("{}").unwrap(), Stores::default());
+        assert!(serde_json::from_str::<Stores>(r#"{"steam":{"mode":"on"}}"#).is_err());
+        assert_eq!(Stores::default().steam.mode, Mode::Off);
     }
 
     #[test]
-    fn both_are_off_until_he_turns_them_on() {
-        assert_eq!(switches(&Settings::default()), (false, false));
-        assert_eq!(switches(&settings(serde_json::json!({}))), (false, false));
-        assert_eq!(switches(&settings(serde_json::json!({ "directSteam": "true", "directUbisoft": 1 }))), (false, false));
-    }
-
-    #[test]
-    fn each_store_has_its_own_switch() {
-        assert_eq!(switches(&settings(serde_json::json!({ "directSteam": true }))), (true, false));
-        assert_eq!(switches(&settings(serde_json::json!({ "directSteam": false, "directUbisoft": true }))), (false, true));
+    fn the_state_survives_a_restart_of_core() {
+        let mut stores = Stores::default();
+        stores.steam.switch(true, true).unwrap();
+        stores.steam.pick("steam:1", "Celeste").unwrap();
+        stores.steam.installed("steam:1", 100);
+        let text = serde_json::to_string(&stores).unwrap();
+        assert_eq!(serde_json::from_str::<Stores>(&text).unwrap(), stores);
+        assert_eq!(stores.ubisoft.mode, Mode::Off);
     }
 }
