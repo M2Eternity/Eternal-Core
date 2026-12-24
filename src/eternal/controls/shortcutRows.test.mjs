@@ -65,8 +65,8 @@ test("the mouse and keyboard mode's map, in the pad's own words (3.3.0)", () => 
   assert.equal(row("xbox", "core-mouse").press, "Xbox + RS");
   assert.equal(row("dualsense", "core-mouse").detail, "△: the keyboard");
   assert.deepEqual(mouseRows("xbox").map((entry) => `${entry.press}: ${entry.does}`), [
-    "Left stick: Move the pointer", "Right stick: Scroll", "A: Click", "X: Right click", "B: Escape", "Y: Keyboard",
-    "Menu: Enter", "D-pad: Arrow keys", "LB / RB: Back or forward", "LT / RT: Quieter or louder", "Hold Y: Keyboard"]);
+    "Left stick: Move the pointer", "Right stick: Scroll", "A: Click", "X: Right click", "B: Escape", "Y: Keyboard on screen",
+    "Menu: Enter", "D-pad: Arrow keys", "LB / RB: Back and forward", "LT / RT: Quieter or louder", "Hold Y: Keyboard on screen"]);
   // A pad with no stick to click has no way into the mode: the row says so. Its buttons still have their words.
   assert.equal(row("n64", "core-mouse").dim, "No stick to click");
   assert.equal(row("n64", "mouse-keyboard").dim, undefined);

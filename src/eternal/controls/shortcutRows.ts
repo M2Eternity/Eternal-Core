@@ -42,12 +42,12 @@ const MOUSE_MAP: readonly { id: string; parts: readonly PadPart[]; does: string;
   { id: "click", parts: ["a"], does: "Click", detail: "hold: drag" },
   { id: "right", parts: ["x"], does: "Right click" },
   { id: "escape", parts: ["b"], does: "Escape" },
-  { id: "keyboard", parts: ["y"], does: "Keyboard" },
+  { id: "keyboard", parts: ["y"], does: "Keyboard on screen" },
   { id: "enter", parts: ["menu"], does: "Enter" },
   { id: "arrows", parts: ["up", "down", "left", "right"], does: "Arrow keys" },
-  { id: "pages", parts: ["lb", "rb"], does: "Back or forward" },
+  { id: "pages", parts: ["lb", "rb"], does: "Back and forward" },
   { id: "volume", parts: ["lt", "rt"], does: "Quieter or louder" },
-  { id: "apps", parts: ["y"], held: true, does: "Keyboard", detail: "in apps and web pages, mode off" },
+  { id: "apps", parts: ["y"], held: true, does: "Keyboard on screen", detail: "in apps and web pages, mode off" },
 ];
 /** Pure: that map in this pad's words. Only a part the pad lacks dims a row: on their own the N64's C buttons are X and Y. */
 export function mouseRows(kind: string | null | undefined): ListRow[] {

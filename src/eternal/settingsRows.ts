@@ -2,6 +2,7 @@
 // on the rows of the open section). Adds OLED black, the starfield and Home info to Appearance, and hides Spotify everywhere (Vonn: YouTube Music is the music service).
 import { errorText, t } from "../i18n";
 import { toast } from "../store";
+import { xboxAgainRows } from "./accounts/xboxAgain"; // Core 3.3.0
 import { directRows } from "./devices/directStores"; // Core 3.3.0
 import { eternalSettings, setEternal, type EternalSettings } from "./settings";
 import { rommSignedIn, useCoreSecrets } from "./coreApi";
@@ -289,6 +290,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     label: t("Pause the game under the Control Center"), detail: t("The game stops while the Control Center is open, and goes on when it closes. Never with an anti-cheat."),
     value: eternalSettings().pauseUnderPanel === true, set: (pauseUnderPanel) => void setEternal({ pauseUnderPanel }) }] satisfies CoreRow[] as unknown as R[])]; // 3.3.0
   if (category === "audio") insert("system-microphone-volume", micRows(setFlow)); // 2.5.0: the controller's mic; 3.2.0: Microphones
+  if (category === "accounts" && coreMarksOn()) insert("acc-xbox", xboxAgainRows() as unknown as CoreRow[]); // 3.3.0: every game bought
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");
     const ggdeals = useCoreSecrets.getState().set.includes("ggdeals-key"); // Core 1.3.0: key-site prices

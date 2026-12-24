@@ -53,6 +53,7 @@ import { quiet, reportProblem } from "../notices/problem"; // Core 3.0.0 (M6): f
 import { refreshSteamDesktop, useSteamDesktop } from "../controls/steamDesktop"; // Core 3.1.0 (A6); 3.2.0: restarts via steamQuiet
 import { steamDesktopRow } from "../controls/steamDesktopWords.ts";
 import { DriverFlow, refreshCoreDrivers, useCoreDrivers } from "./drivers"; // Core 3.3.0
+import { useXboxAgain } from "../accounts/xboxAgain"; // Core 3.3.0
 import { useDirectStores } from "./directStores"; // Core 3.3.0
 import { refreshSteamQuiet, restartSteamQuietly, setSteamOverlay, useSteamQuiet } from "./steamQuiet"; // Core 3.2.0 (P3, P4)
 import { overlayRowDetail, steamQuietRow } from "./steamQuietWords.ts";
@@ -159,6 +160,7 @@ export function useCoreDevices(active: boolean, category: string): { context?: R
   useAmdDriver((s) => s.driver);
   useCoreDrivers((s) => s.own); useCoreDrivers((s) => s.removing); // Core 3.3.0: Controller drivers
   useStore((s) => s.settings?.aster?.eternal);
+  useXboxAgain((s) => s.busy); // Core 3.3.0: Settings › Accounts
   useDirectStores(); // Core 3.3.0: Settings › Library's two direct download switches
   useMotionSettings(active, category); // 1.4.0: the LG TV's rows (motion/settingsRows.ts)
   useForgeLegacySettings(active, category); // 3.0.0: "Bring over Forge Legacy's mods again" (forge/legacyImport.ts)
