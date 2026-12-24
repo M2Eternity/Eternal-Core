@@ -31,6 +31,7 @@ import { SaveScreens } from "./saves/SaveScreens"; // Core 3.1.0: the signed-off
 import { ReplyPanel } from "./party/ReplyViews"; // Core 3.2.0 (M32Reply)
 import { PartyBack } from "./party/PartyBack"; // Core 3.2.0 (M32Party)
 import { SendToPhoneLayer } from "./phone/SendToPhone"; // Core 3.2.0 (M32Phone)
+import { MoveFromEmuDeck } from "./emulation/MoveFromEmuDeck"; // Core 3.2.0 (tour E5, board Tour31Cores)
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -88,5 +89,6 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <ReplyPanel />{/* 3.2.0: a spoken Discord reply in Core, A sends (party/ReplyViews.tsx, board M32Reply) */}
     <PartyBack />{/* 3.2.0: "Friends can hear you" once the voice panel has gone (party/, board M32Party) */}
     <SendToPhoneLayer />{/* 3.2.0: Send to your phone, a QR code and the file over the home Wi-Fi (phone/, board M32Phone) */}
+    <MoveFromEmuDeck />{/* 3.2.0: Move from EmuDeck to Core, each console on Core's own checked copy (emulation/, board Tour31Cores) */}
   </>;
 }

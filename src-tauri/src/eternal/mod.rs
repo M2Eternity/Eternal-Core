@@ -160,6 +160,7 @@ pub mod phone_send; // Core 3.2.0 (M32Phone): a clip or screenshot to his phone 
 pub mod core_folders; // Core 3.2.0, his rule: "Nothing should ever be saved to OneDrive" (Core's own files in %LOCALAPPDATA%\Core)
 pub mod steam_quiet; // Core 3.2.0 (P3, P4): Steam's overlay off, and the quiet moment for every change to Steam's files
 pub mod shop_check; // Core 3.2.0 (T1): each shop's search address checked once per build; its home page where search is refused
+pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up every emulator itself, EmuDeck's saves copied first
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1304,7 +1305,8 @@ pub fn init() -> TauriPlugin<Wry> {
             mic::core_mic_list, mic::core_mic_order, mic::core_mic_meter, mic::core_mic_hear_yourself,
             home_lights::ha_lights_read, home_lights::ha_lights_start, home_lights::ha_lights_end, home_lights::ha_lights_following,
             phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop,
-            steam_quiet::steam_quiet_status, steam_quiet::steam_quiet_restart])
+            steam_quiet::steam_quiet_status, steam_quiet::steam_quiet_restart,
+            emu_move::emu_core_copies, emu_move::emu_move_copy])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing

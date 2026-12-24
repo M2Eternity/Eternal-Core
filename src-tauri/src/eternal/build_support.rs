@@ -117,6 +117,7 @@ tauri_build::try_build(
                 "ha_lights_read", "ha_lights_start", "ha_lights_end", "ha_lights_following",
                 "phone_send_start", "phone_send_status", "phone_send_stop",
                 "steam_quiet_status", "steam_quiet_restart",
+                "emu_core_copies", "emu_move_copy",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

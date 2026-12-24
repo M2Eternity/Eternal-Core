@@ -184,6 +184,25 @@ pub fn in_emulator_documents(emulator: &str, relative: &str) -> Option<PathBuf> 
     emulator_documents(emulator, &[relative]).map(|documents| documents.join(relative))
 }
 
+// ——— Where Documents really is (tour F1) ———
+
+/// Core 3.2.0 (tour F1): one line saying where Windows' Documents really is and whether it's in OneDrive, beside
+/// `%USERPROFILE%\Documents` when that's another folder. Pure. Nothing is moved because of it (F2 waits for his yes).
+pub fn documents_line(known: Option<&Path>, profile: Option<&Path>, roots: &[PathBuf]) -> String {
+    let Some(known) = known.or(profile) else { return "Windows didn't say where Documents is".to_owned() };
+    let mut line = format!("Windows' Documents is {} (in OneDrive: {})", known.display(), if in_onedrive(known, roots) { "yes" } else { "no" });
+    if let Some(profile) = profile.filter(|profile| lower(profile) != lower(known)) {
+        line.push_str(&format!("; %USERPROFILE%\\Documents is {} (in OneDrive: {})", profile.display(), if in_onedrive(profile, roots) { "yes" } else { "no" }));
+    }
+    line.push_str(". Nothing is moved because of it");
+    line
+}
+
+/// The line for this PC (the tour report's self-checks and the start-up log).
+pub fn documents_where() -> String {
+    documents_line(known_documents().as_deref(), profile_documents().as_deref(), &onedrive_roots())
+}
+
 // ——— Copying the old places once ———
 
 /// Pure: copies the files in `from` into `to` (folders too), never over a file already there, never deleting anything.
@@ -254,6 +273,7 @@ fn copy_once(root: &Path, key: &str, relative: &str, to: &Path) {
 /// which it still reads in place, and a copy would show every capture twice.
 pub fn start() {
     let _ = std::thread::Builder::new().name("core-folders".into()).spawn(|| {
+        crate::log::info(&format!("[core:folders] {}", documents_where())); // Core 3.2.0 (tour F1)
         let Some(root) = root() else { return };
         if let Some(to) = tour_reports() { copy_once(&root, "tour-reports", OLD_TOUR_REPORTS, &to); }
         if let Some(to) = profiles() { copy_once(&root, "profiles", OLD_PROFILES, &to); }
@@ -285,6 +305,18 @@ mod tests {
         assert!(in_onedrive(Path::new(r"E:\Cloud\Mine\Documents"), &roots));
         assert!(in_onedrive(Path::new(r"e:/cloud/mine"), &roots));
         assert!(!in_onedrive(Path::new(r"E:\Cloud\Mine2\Documents"), &roots));
+    }
+
+    #[test]
+    fn documents_line_says_where_and_whether_onedrive() {
+        let roots = vec![PathBuf::from(r"C:\Users\vonn\OneDrive")];
+        let moved = documents_line(Some(Path::new(r"C:\Users\vonn\OneDrive\Documents")), Some(Path::new(r"C:\Users\vonn\Documents")), &roots);
+        assert!(moved.starts_with(r"Windows' Documents is C:\Users\vonn\OneDrive\Documents (in OneDrive: yes)"), "{moved}");
+        assert!(moved.contains(r"%USERPROFILE%\Documents is C:\Users\vonn\Documents (in OneDrive: no)"), "{moved}");
+        assert!(moved.ends_with("Nothing is moved because of it"));
+        let home = documents_line(Some(Path::new(r"C:\Users\vonn\Documents")), Some(Path::new(r"c:/users/vonn/documents")), &roots);
+        assert_eq!(home, r"Windows' Documents is C:\Users\vonn\Documents (in OneDrive: no). Nothing is moved because of it");
+        assert_eq!(documents_line(None, None, &roots), "Windows didn't say where Documents is");
     }
 
     #[test]

@@ -1344,3 +1344,12 @@ Added in 3.2.0 (tour fixes, motion: build/3.2-tmotion), each marked `Core 3.2.0`
 - `src/useDeviceControls.ts` (new hotspot): `lastAudio` seeds the audio reading as `lastQuick` already seeds the volume;
   `pollDeviceStatus(host, read, firstAfterMs = 0)` and `useDeviceControls(..., settleMs = 0)` can hold the first reading
   until an opening move has finished. Defaults keep Aster's behaviour.
+
+Added in 3.2.0 (tour fixes, build/3.2-temu), each marked `Core 3.2.0`:
+
+- `src-tauri/src/pad_battery.rs`: `paused()` leaves out a running Steam tool (`eternal::steam_types::running_is_tool`), so
+  Lossless Scaling no longer pauses the controllers' battery reading. One line in the `.any(...)`.
+- `src-tauri/src/emulator_portable.rs`: `Package::executable()` (a `pub(crate)` getter for the program's file name, read by
+  `eternal/emu_move.rs`).
+- `src/views/Library.tsx` is NOT touched: the console page finds its scroll as its own parent (E1), so the ref swap between
+  the justified and column layouts no longer matters to it.
