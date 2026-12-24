@@ -446,7 +446,6 @@ fn subject_for(app: &AppHandle, id: &str, needs_native_configuration: bool) -> R
             let extension = rom.extension().and_then(|ext| ext.to_str()).unwrap_or_default().to_ascii_lowercase();
             let serial = crate::rom_signatures::game_code(&rom, &extension, "ps2");
             let textures = textures_folder(&root);
-            if crate::eternal::core_folders::is_onedrive(&textures) { return Ok(Subject::Unsupported); } // Core 3.3.0
             (root, textures, serial)
         }
         Emulator::Ppsspp => {
@@ -481,6 +480,8 @@ fn subject_for(app: &AppHandle, id: &str, needs_native_configuration: bool) -> R
             (user, textures, crate::rom_signatures::verified_azahar_program_id(&rom))
         }
     };
+    // Core 3.3.0: never write to OneDrive, wherever the emulator's own settings put its textures.
+    if crate::eternal::core_folders::is_onedrive(&textures) { return Ok(Subject::Unsupported); }
     let Some(serial) = serial else { return Ok(Subject::Unidentified); };
     Ok(Subject::Game(Target { emulator, rom, serial, binary, root, textures }))
 }

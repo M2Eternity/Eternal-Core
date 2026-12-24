@@ -20,6 +20,7 @@ import { useRommLibrary } from "../romm/rommLibrary";
 import { shortConsole } from "../romm/rommLibrary";
 import { quiet } from "../notices/problem";
 import { consolesToCheck, playLabel, actionLabel, readySummary, type ReadyState } from "./readinessRules";
+import { consoleShortName, tileName } from "./consoleShort";
 import { openCoreMove, setUpConsole } from "./coreSetup"; // Core 3.2.0 (tour E3/E5)
 
 export type ConsoleReady = { console: string; name: string; state: ReadyState; line: string; emulator: string | null; profileId: string | null };
@@ -143,7 +144,8 @@ export function readinessRows(setFlow: (flow: string) => void): Row[] {
     ...ordered.map((entry): Row => {
       const emulator = emulatorOf(entry);
       return {
-        kind: "button", id: "core-ready-" + entry.console, label: shortConsole(entry.name),
+        kind: "button", id: "core-ready-" + entry.console,
+        label: tileName(entry.console) ? consoleShortName(entry.console, entry.name) : shortConsole(entry.name), // 3.3.0: the board's names for the four new systems
         value: busy && (busy === entry.console || busy === entry.emulator) ? t("Working on it…") : t(actionLabel(entry.state, romm)),
         detail: entry.state === "ready" ? emulator ?? undefined
           : entry.state === "emulator" ? `${t("No emulator yet")} · ${entry.line}` : emulator ? `${emulator} · ${entry.line}` : entry.line,
