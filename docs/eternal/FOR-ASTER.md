@@ -533,6 +533,12 @@ How to keep this list:
   and bare addresses are hidden (versions stay); the city goes on the list of personal words.
 - **Where:** src-tauri/src/diagnostics.rs, src-tauri/src/diagnostics/stream.rs.
 
+## 52. An HDR switch goes back after 10 seconds unless the caller confirms it (Core 3.3.0)
+- **What:** `set_display_hdr` starts the 10 s preview of a display change. A caller that never calls `finish_display_mode` loses
+  the change, with nothing in the function's name or comment to say so; Core's own HDR switches ran into it after the merge.
+- **Fix:** a word in its doc comment (Core calls `finish_display_mode` after its own switches).
+- **Where:** src-tauri/src/display_modes.rs.
+
 ## 53. A Steam install without the Steam window that stops midway (Aster 1.2, Core 3.3.0)
 - **What:** (a) `aurelia_steam.rs` `download` asks for the game's whole size again on a second try, and holds that whole size
   while its files fill the folder, so a half-done 100 GB game needs 100 GB more, and other installs see that room as taken.
