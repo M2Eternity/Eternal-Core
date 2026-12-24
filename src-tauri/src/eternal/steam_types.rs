@@ -73,6 +73,9 @@ pub fn is_tool_type(kind: &str) -> bool {
 const KNOWN_TOOLS: &[u32] = &[993090, 228980];
 /// Ids already handed to a background read, so each is read once.
 static ASKED: Mutex<Option<HashSet<u32>>> = Mutex::new(None);
+/// What each background read found (tool or not), kept for the run: CACHE is dropped whenever Steam rewrites appinfo.vdf,
+/// and ASKED never reads an id twice, so without this an id would count as a game for the rest of the run.
+static RESOLVED: Mutex<Option<HashMap<u32, bool>>> = Mutex::new(None);
 
 /// Core 3.2.0 (tour C3): whether a running item (`steam:<appid>`) is a Steam tool or application rather than a game, so
 /// things that pause "while a game runs" (the controllers' battery reading) don't pause for Lossless Scaling. Never reads
@@ -82,8 +85,16 @@ pub fn running_is_tool(id: &str) -> bool {
     if KNOWN_TOOLS.contains(&appid) { return true; }
     let cached = CACHE.lock().ok().and_then(|cache| cache.as_ref().and_then(|(_, known)| known.get(&appid).cloned()));
     if let Some(kind) = cached { return is_tool_type(&kind); }
+    if let Some(tool) = RESOLVED.lock().ok().and_then(|resolved| resolved.as_ref().and_then(|map| map.get(&appid).copied())) { return tool; }
     let fresh = ASKED.lock().map(|mut asked| asked.get_or_insert_with(HashSet::new).insert(appid)).unwrap_or(false);
-    if fresh { let _ = std::thread::Builder::new().name("core-steam-type".into()).spawn(move || { types_for(&[appid]); }); }
+    if fresh {
+        let _ = std::thread::Builder::new().name("core-steam-type".into()).spawn(move || {
+            if let Some(kind) = types_for(&[appid]).get(&appid) {
+                let tool = is_tool_type(kind);
+                if let Ok(mut resolved) = RESOLVED.lock() { resolved.get_or_insert_with(HashMap::new).insert(appid, tool); }
+            }
+        });
+    }
     false
 }
 
