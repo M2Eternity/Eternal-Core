@@ -76,7 +76,7 @@ pub(crate) fn stamped_words(text: &str, line_start: u64, offset: i64) -> (String
 /// (or five seconds on when the length isn't known). Pure.
 pub(crate) fn parse_lrc(text: &str, length_ms: Option<u64>) -> Vec<Line> {
     let mut offset: i64 = 0;
-    let mut stamped: Vec<(u64, String)> = Vec::new();
+    let mut stamped: Vec<(u64, String, Vec<Word>)> = Vec::new();
     for raw in text.lines() {
         let mut rest = raw.trim();
         let mut stamps: Vec<u64> = Vec::new();
