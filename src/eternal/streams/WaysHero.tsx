@@ -30,7 +30,8 @@ const wayLabel = (info: StreamInfo) => [qualityWord(info), info.provider].filter
 
 /** The plain line under Play: what the chosen source is like. */
 function bestLine(info: StreamInfo, isBest: boolean) {
-  if (!isBest) return info.speed === "fast" ? t("Starts fast") : t("Might take a moment to start");
+  // 3.2.0 (V2): a debrid link it still has to fetch is never "Starts fast".
+  if (!isBest) return info.readiness === "ready" ? (info.speed === "fast" ? t("Starts fast") : t("Ready now")) : t("Has to download first");
   return (info.height ?? 0) >= 2160 ? t("Best picture, starts fast") : t("Best picture here, starts fast");
 }
 
