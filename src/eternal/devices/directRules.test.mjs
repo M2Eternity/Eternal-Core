@@ -122,5 +122,8 @@ test("Pause, Resume and Cancel ask the direct download first", () => {
   const lib = read("../../../src-tauri/src/lib.rs");
   assert.match(lib, /async fn cancel_install[^{]*\{\s+if eternal::direct_jobs::pause/);
   assert.match(lib, /direct_jobs::known\(&id\) \{ return eternal::direct_jobs::resume/);
-  assert.match(read("../../../src-tauri/src/eternal/mod.rs"), /direct_jobs::cancel\(&app, &id\) \{ return "removed"; \}/);
+  // Cancel: one in the line ends through its worker, one from before a restart of Core here (eternal/steam_install.rs).
+  const cancel = read("../../../src-tauri/src/eternal/steam_install.rs");
+  assert.match(cancel, /None if super::direct_jobs::cancel\(app, id\) => return "asked"/);
+  assert.match(cancel, /Some\(Route::SteamDirect\) => \{ crate::steam_install::cancel_direct\(id\); return "asked"; \}/);
 });

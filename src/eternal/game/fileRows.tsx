@@ -18,7 +18,7 @@ import { errorText, language, t } from "../../i18n";
 import { cancelInstall, gameById, toast, useStore } from "../../store";
 import type { Game } from "../../types";
 import { installLabel, size, SOURCE_NAME } from "../../util";
-import { useDirectStores } from "../devices/directStores";
+import { directUsual, useDirectStores } from "../devices/directStores";
 import { coreSteamCancel } from "../devices/steamInstall";
 import { useDownloadLine } from "../downloads/queue";
 import { useResume } from "../resume/api";
@@ -59,7 +59,7 @@ export function useGameFileRows(game: Game, pc: boolean, inLibrary: boolean): Ga
   const install = useStore((state) => state.installs[game.id]);
   const line = useDownloadLine((state) => state.line.find((row) => row.id === game.id));
   const move = useGameMove(game.id);
-  const direct = useDirectStores((state) => state.steam);
+  const direct = useDirectStores((state) => directUsual(state.steam)); // as Rust asks (aurelia_library.rs `linked_now`): not during the trial
   const languages = useGameLanguages(installed ? game : null);
   const ways = useStore((state) => game.source === "steam" ? state.settings?.aster?.steamLaunchWays?.[game.id] : undefined);
   const [places, setPlaces] = useState<{ id: string; list: MoveDestination[] | null; lost?: boolean }>();

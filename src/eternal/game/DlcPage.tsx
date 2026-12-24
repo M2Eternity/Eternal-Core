@@ -23,7 +23,7 @@ import { toast, useStore } from "../../store";
 import type { Game } from "../../types";
 import { installLabel, SOURCE_NAME } from "../../util";
 import { core } from "../coreApi";
-import { useDirectStores } from "../devices/directStores";
+import { directUsual, useDirectStores } from "../devices/directStores";
 import { useDownloadLine } from "../downloads/queue";
 import { useResume } from "../resume/api";
 import { buyOnXbox, loadDlc, openBuy, useBuy, useStorePrices } from "../storefront/data";
@@ -169,7 +169,7 @@ function SteamDlcPage({ game, onClose }: { game: Game; onClose: () => void }) {
   }, []);
 
   // 3.3.0: with direct Steam downloads on, Core knows what he owns without Steam's window, and fetches one itself.
-  const direct = useDirectStores((state) => state.steam) && live.installed;
+  const direct = useDirectStores((state) => directUsual(state.steam)) && live.installed;
   const mine = useGameDlcs(direct ? live : null);
   const installs = useAddOnInstall(live, () => { prefetchGameExtras(live); setReads((n) => n + 1); });
   const missing = (dlc: Dlc) => mine.find((entry) => entry.id === String(dlc.appid) && entry.owned && !entry.installed);

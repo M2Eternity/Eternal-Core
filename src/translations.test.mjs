@@ -179,6 +179,9 @@ const invariantKeys = new Map([
   ["720p", "Standard notation for a video resolution."],
   ["1080p", "Standard notation for a video resolution."],
   ["4K", "Standard notation for a video resolution."],
+  // Core 3.3.0: the notification themes go through t() so that Aster's own reads Core; these two are brands.
+  ["Android", "Google's operating system brand, a notification theme."],
+  ["GOG Galaxy", "CD Projekt's launcher brand, a notification theme."],
 ]);
 const identicalIn = new Map([
   ["Album", { it: "The music catalog uses « Album ».", fr: "The music catalog uses « Album ».",
