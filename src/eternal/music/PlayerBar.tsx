@@ -9,6 +9,7 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import { api } from "../../api";
 import { t } from "../../i18n";
 import { barLayoutLine, type BarLayout } from "./barLayout";
+import { usePlayerChipAwayWhile } from "./chip/chipAway";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon } from "./icons";
 import { player, usePlayer } from "./player";
 import { Art, useFocusProps } from "./ui";
@@ -39,6 +40,9 @@ export function PlayerBar({ active }: { active: boolean }) {
     }); });
     return () => cancelAnimationFrame(frame);
   }, [shown]);
+  // 3.2.0 (P1 with M2): while this card shows, the top bar's music chip stays away, so the music never shows twice (the
+  // Music tab is also left out by name in chipRules.ts; this covers any other place the card is drawn).
+  usePlayerChipAwayWhile("music-bar", shown && active);
   if (!current) return null;
   const at = current.duration > 0 ? Math.min(1, Math.max(0, current.position / current.duration)) : 0;
   const next = queue[0];

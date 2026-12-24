@@ -74,4 +74,6 @@ test("M2's hook: a page with its own player keeps the chip away by name", () => 
   const away = read("./chipAway.ts");
   assert.match(away, /export function holdPlayerChipAway\(who: string\)/);
   assert.match(away, /export function usePlayerChipAwayWhile\(who: string, on: boolean\)/);
+  // The Music page's pinned card (M2) holds it while it shows.
+  assert.match(read("../PlayerBar.tsx"), /usePlayerChipAwayWhile\("music-bar", shown && active\)/);
 });
