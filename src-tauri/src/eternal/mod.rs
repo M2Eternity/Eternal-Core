@@ -1064,7 +1064,7 @@ async fn shortcut_mute() -> Result<(), String> { tauri::async_runtime::spawn_blo
 
 /// The capture button on or off, where captures go (None: Videos › Captures) and the running game's name.
 #[tauri::command]
-fn capture_configure(enabled: bool, folder: Option<String>, game: Option<String>) { capture::configure(enabled, folder, game); }
+fn capture_configure(enabled: bool, folder: Option<String>, game: Option<String>, page: Option<String>) { capture::configure(enabled, folder, game, page); }
 
 /// The capture button of a pad Core's page reads itself (SDL's pads are read in Rust).
 #[tauri::command]
