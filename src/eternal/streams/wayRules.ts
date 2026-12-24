@@ -126,3 +126,21 @@ export function waysBelow(total: number, focusedRow: number, shown = 4): number 
   const last = Math.max(shown - 1, focusedRow);
   return Math.max(0, total - (last + 1));
 }
+
+// ---- 3.2.0 (his yes, 24 Dec): the HDR tag on a way and on Play best match's line ----
+
+export type HdrTag = "Dolby Vision" | "HDR10";
+/** Letters and digits on both sides make a word; dots, dashes, underscores, spaces and brackets split one. */
+const ALONE_BEFORE = "(?<![A-Za-z0-9])";
+const ALONE_AFTER = "(?![A-Za-z0-9])";
+const DOLBY_VISION = new RegExp(`${ALONE_BEFORE}(?:dolby[ ._-]?vision|dovi|dv)${ALONE_AFTER}(?![ ._-]?rip${ALONE_AFTER})`, "i");
+// "HDR10+", "HDR10Plus", "HDR10", "HDR" (bare HDR is HDR10); never "HDRip" or "HDR-Rip", which are releases, not HDR.
+const HDR10 = new RegExp(`${ALONE_BEFORE}hdr(?:10(?:\\+|plus)?)?(?:${ALONE_AFTER}|(?<=\\+))(?![ ._-]?rip${ALONE_AFTER})`, "i");
+
+/** What the TV gets from a way, read from the add-on's own words (name, title, description, file name): "Dolby Vision"
+ *  wins over HDR10 when a release carries both; HDR10+ shows as HDR10 (the LG C9 plays its HDR10 base); none: no tag. */
+export function hdrTagOf(text: string): HdrTag | undefined {
+  if (DOLBY_VISION.test(text)) return "Dolby Vision";
+  if (HDR10.test(text)) return "HDR10";
+  return undefined;
+}

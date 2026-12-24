@@ -11,7 +11,7 @@
 // - V1: every real way, not one row per quality and add-on (everything came through AIOStreams, so 1080p showed once).
 //   Only identical files are hidden. The ways are grouped by quality on chips with counts (4K · 6, 1080p · 12 …), which
 //   L2 and R2 switch. A row says only whether it's "Ready now" or "Has to download first", and its size; the Best match
-//   carries its tag. Four rows show, the rest follow the focus ("8 more in 1080p, ready ones first"). Service, picture,
+//   carries its tag (3.2.0, his yes on 24 Dec: and "Dolby Vision" or "HDR10" when it has it, a quiet tag). Four rows show, the rest follow the focus ("8 more in 1080p, ready ones first"). Service, picture,
 //   sound, language, subtitles and release group are on X (WayOptions.tsx).
 // - V3: it opens straight in its final layout: Play best match shimmers while the add-ons answer ("Asking your add-ons"),
 //   the chips and four quiet rows already in place; no small spinner in an empty middle. When the ways land, the button's
@@ -44,6 +44,11 @@ export function qualityWord(info: StreamInfo) {
 export function ReadyLabel({ info }: { info: StreamInfo }) {
   const ready = info.readiness === "ready";
   return <span className="core-ways-ready" data-ready={ready || undefined}>{ready ? CHECK : CLOCK}{ready ? t("Ready now") : t("Has to download first")}</span>;
+}
+
+/** 3.2.0 (his yes, 24 Dec): "Dolby Vision" or "HDR10" when the way has it, a small quiet tag (wayRules.ts hdrTagOf). */
+export function HdrTag({ info }: { info: StreamInfo }) {
+  return info.hdrTag ? <span className="core-ways-tag is-hdr">{info.hdrTag}</span> : null;
 }
 
 /** The line under Play: what the chosen way is like, and the countdown when there is one. */
@@ -153,7 +158,7 @@ export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown
           <p className="core-ways-best is-waiting">{t("Asking your add-ons")}</p>
           <p className="core-ways-sub">{t("The best match starts as soon as one is ready.")}</p>
         </> : <>
-          <p className="core-ways-best"><strong>{qualityWord(lead.info)}</strong><ReadyLabel info={lead.info} />{lead.info.size && <span className="core-ways-size">· {lead.info.size}</span>}</p>
+          <p className="core-ways-best"><strong>{qualityWord(lead.info)}</strong><HdrTag info={lead.info} /><ReadyLabel info={lead.info} />{lead.info.size && <span className="core-ways-size">· {lead.info.size}</span>}</p>
           <p className="core-ways-sub">{leadLine(lead.info, isBest, countdown)}</p>
         </>}
       </div>
@@ -176,6 +181,7 @@ export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown
               data-cinema-focus={rowId(way)} disabled={!way.playable} onFocus={() => onFocus(rowId(way))} onClick={() => press(way, rowId(way))}>
               <ReadyLabel info={way.info} />
               {way.index === bestIndex && <span className="core-ways-tag">{t("Best match")}</span>}
+              <HdrTag info={way.info} />
               <span className="core-ways-row-size">{way.info.size ?? ""}</span>
             </button>)}
         </div>

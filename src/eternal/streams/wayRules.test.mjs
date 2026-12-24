@@ -1,7 +1,7 @@
 // Core 3.2.0 (V1, V2): what a way to watch is. Run with: node --test src/eternal/streams/wayRules.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clockHasRun, groupOf, identityOf, pickWords, releaseGroupOf, serviceOf, uniqueWays, wayFacts } from "./wayRules.ts";
+import { clockHasRun, groupOf, hdrTagOf, identityOf, pickWords, releaseGroupOf, serviceOf, uniqueWays, wayFacts } from "./wayRules.ts";
 
 test("V2: a debrid link it still has to fetch is never ready; a cached one is, for any service", () => {
   const https = { direct: true, torrent: false };
@@ -55,4 +55,21 @@ test("V3: the starting screen names the step it waits on", async () => {
   assert.equal(waysBelow(12, 0), 8);
   assert.equal(waysBelow(12, 6), 5);
   assert.equal(waysBelow(3, 0), 0);
+});
+
+test("HDR tag: Dolby Vision wins, bare HDR is HDR10, HDRip is not HDR", () => {
+  assert.equal(hdrTagOf("The.Long.Signal.2160p.DV.HDR.x265-ORCHID.mkv"), "Dolby Vision");
+  assert.equal(hdrTagOf("4K · Dolby Vision · Atmos"), "Dolby Vision");
+  assert.equal(hdrTagOf("Show.S02E04.2160p.DoVi.mkv"), "Dolby Vision");
+  assert.equal(hdrTagOf("dolby.vision 2160p"), "Dolby Vision");
+  assert.equal(hdrTagOf("[DV] 2160p"), "Dolby Vision");
+  assert.equal(hdrTagOf("Movie.2160p.HDR10+.mkv"), "HDR10");
+  assert.equal(hdrTagOf("Movie 2160p HDR10Plus"), "HDR10");
+  assert.equal(hdrTagOf("Movie.2160p.HDR10.HEVC"), "HDR10");
+  assert.equal(hdrTagOf("Movie_HDR_2160p"), "HDR10");
+  assert.equal(hdrTagOf("4K HDR | 12.1 GB"), "HDR10");
+  // Inside other words, or a rip's name: no tag.
+  for (const text of ["Movie.720p.HDRip.x264", "Movie HDR-Rip", "Movie.DVDRip.XviD", "DV-Rip", "UHDR", "ADV 1080p", "SDR 1080p WEB", "1080p WEB-DL"]) {
+    assert.equal(hdrTagOf(text), undefined, text);
+  }
 });

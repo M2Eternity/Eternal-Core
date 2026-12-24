@@ -4,7 +4,7 @@
 // is only shown in the full details (X). Everything here is read from the add-on's own text.
 import type { Stream, Subtitle } from "../../stremio";
 import { cinemaStreamDetails, mediaLanguageTag } from "../../views/cinemaStreamDetails";
-import { groupOf, identityOf, wayFacts, type QualityGroup, type Readiness } from "./wayRules";
+import { groupOf, hdrTagOf, identityOf, wayFacts, type HdrTag, type QualityGroup, type Readiness } from "./wayRules";
 
 export type Speed = "fast" | "pause" | "slow";
 export type QualityFilter = "best" | "4k" | "1080p" | "720p";
@@ -48,6 +48,8 @@ export type StreamInfo = {
   releaseGroup?: string;
   group: QualityGroup;
   identity: string;
+  /** 3.2.0: "Dolby Vision" or "HDR10" when the add-on's words say so (wayRules.ts hdrTagOf): the one tag a row adds. */
+  hdrTag?: HdrTag;
 };
 
 const SPEED_FAST = 50;
@@ -138,7 +140,8 @@ export function streamInfo(stream: Stream, locale: string): StreamInfo {
   return { height, pill, dolbyVision, hdr10Plus, hdr10, hlg, picture, videoCodec, channels, atmos, audioCodec, sound, size, sizeBytes,
     seeders, instant, speed, languages, provider: stream.provider, fileName: fileName ?? details.name,
     readiness: facts.readiness, uncachedMarked: facts.uncachedMarked, service: facts.service, releaseGroup: facts.group, group: groupOf(height),
-    identity: identityOf({ infoHash: stream.infoHash, fileIdx: stream.fileIdx, url: stream.url, fileName: fileName ?? details.name, sizeBytes }) };
+    identity: identityOf({ infoHash: stream.infoHash, fileIdx: stream.fileIdx, url: stream.url, fileName: fileName ?? details.name, sizeBytes }),
+    hdrTag: hdrTagOf(text) };
 }
 
 /** What the LG C9 shows best: up to 4K, Dolby Vision and HDR10 (HDR10+ plays as its HDR10 base). */
