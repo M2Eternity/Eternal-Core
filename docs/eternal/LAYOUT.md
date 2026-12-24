@@ -564,9 +564,8 @@ the song. Core now reads the page instead of waiting for it to speak.
   page | through its own message)`. The page counts its posts (`sent`, `failedPosts`, `postError`).
 - **Self-check** (Settings › Health › Music): "Page driver installed" (`check_driver`) and "Page messages reach Core"
   (`check_messages`, a ping; red names the broken half, `messages_verdict`); the backup is checked on its own.
-- **Strip** (`src/eternal/music/strip/`): `NowPlayingStrip` (mounted in CoreViews) at the bottom left of every page while
-  something plays and 10 min after a pause, never a focus stop; rules in `stripRules.ts` (tested). `html.core-strip-on`
-  pads the active view's bottom. The play/pause shortcut calls `musicPlayPause()` (player.ts); `usePlayerPulse` lights
+- **Strip** (2.5.0 to 3.1.0; since 3.2.0 the top bar's chip, `src/eternal/music/chip/`, see "Pages in 3.2.0"): shows
+  while something plays and 10 min after a pause, never a focus stop; rules in `chipRules.ts` (tested). The play/pause shortcut calls `musicPlayPause()` (player.ts); `usePlayerPulse` lights
   the strip after a press.
 - **Screens**: Full player with no lyrics shows a plain "Up next" heading (no lone tab); the visualiser re-reads the
   player 450 ms after a press (MusicStageHost); Search has "Moods and genres" once (the row ends with "All moods and
@@ -1191,3 +1190,32 @@ Wi-Fi only, nothing is uploaded).
 - **Log**: `[core:folders]` lines say where Core's own files go, which Documents folder each emulator is read from, a
   picked folder refused, and each old place copied (paths only).
 
+
+## Pages in 3.2.0: the tour fixes (build/3.2-tpages; review31 P1, G1, S1, S2, J1, L1, L2; boards Tour31Player, Tour31Trailer, Tour31Search)
+
+- **The music player in the top bar** (P1, `src/eternal/music/chip/`): `PlayerChip` is mounted in `TopBar.tsx` just before
+  the clock (Core's look only). Rules in `chipRules.ts` (shown, lit, folds, the words after the title; `chip.test.mjs`).
+  It folds to its cover when the page's tab row (`.topbar .section-ribbon-outlet .filter-track`) overflows, and opens
+  again only when the row would fit with it full; a new song shows its title beside a folded chip for 4 s. Hidden in a
+  game, full-screen video, the big picture in picture, Warp/boot/sleep/screensaver, the Control Center, the visualiser,
+  while Activities' drop is open, while the game page shows its trailer, on the Music tab, and whenever a page holds it
+  away: `chipAway.ts` (`usePlayerChipAwayWhile("music-bar", shown)` is the hook for the Music page's pinned bar, M2).
+  Pages reserve nothing: `--core-page-strip` is 0 in frame.css and the 3.1.0 lifts (Home's shelf, the Store's focus
+  line, Media's info line, Continue watching) are gone. Log: `[core:music] chip: in the top bar at ...`.
+- **The game page fades into its trailer** (G1, `src/eternal/game/trailerView.tsx`, one line in `Details.tsx`): rules in
+  `trailerViewRules.ts`, state in `trailerViewState.ts` (read by the chip). After 8 s idle with the background trailer on
+  screen (`.bg .bg-trailer-layer.is-shown` or the YouTube backdrop), `html.core-trailer-view` fades the page, top bar and
+  hints over 0.8 s and lifts the shade; `html.core-trailer-back` brings them back in 0.3 s. A `Layer.modal` input layer
+  takes the first press, its release and repeats (1.2 s at most). Sound through `claimTrailerAudio` (none while music
+  plays). Not on a running or suspended game's page, over Options/sheets/pickers, while typing, or in the screensaver.
+  Log: `[core:game] trailer view on/off (game, why)`.
+- **One keyboard** (S2, `src/eternal/keyboard/`): `useCoreKeyboardDock` (called from `InlineKeyboard.tsx`) marks the panel
+  `data-core-kb="prompt" | "field" | "search"`; `keyboard.css` gives every one 54 px black keys (612 px), no footer room;
+  a field's keys dock under it (`dockRules.ts dockUnder`), a prompt's field runs across the top with the keys under it on
+  the left (`html.core-kb-prompt` moves Settings' rows to the right of the keys). `TextPrompt` takes `search` and
+  `onInput`; Settings' search shows results live. Log: `[core:keyboard] prompt|field|search: keys at ...`.
+- **Search before typing** (S1, `CoreSearch.tsx`, rules in `search/emptyRules.ts`): Jump back in (five covers), the
+  library's parts as chips (open their tab), suggested searches that find something, recent searches; all focus stops.
+- **J1** (jarvis/hub.css): the Talk pane keeps the panes' clip with its margin. **L1** (`library-stores.css`): the
+  Other stores filter takes the Store's small pills. **L2** (Rust, `epic_steps.rs`): Epic items not filed as games are left
+  out, more picture kinds tried; `[core:epic] library: left out "..."` / `no picture from Epic for "..."`.

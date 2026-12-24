@@ -602,6 +602,21 @@ Added in 3.2.0 (ask from anywhere, build/3.2-anywhere), marked `Core 3.2.0`:
 - `src/components/AsterIcon.tsx`: one path, `paths.phone`, after `paths.folderMusic` (the phone on the notice that says home
   asked for something; `brand: "phone"` in `notify`).
 
+Added in 3.2.0 (tour fixes, pages, build/3.2-tpages), each marked `Core 3.2.0`:
+
+- `src/components/TopBar.tsx`: one import and `{core && <PlayerChip />}` in the status cluster just before the clock (P1:
+  the music player's chip, `eternal/music/chip/`).
+- `src/views/Details.tsx` (G1): one import and one line, `<CoreTrailerView ... />` just before `.details-page` (the page
+  fades into its trailer, `eternal/game/trailerView.tsx`).
+- `src/components/InlineKeyboard.tsx` (S2): one import and `useCoreKeyboardDock(panel, field, search, suspended)` after
+  `useTextEntry` (Core's small keyboard docked under its field, `eternal/keyboard/dock.ts`; data attributes only).
+- `src/components/TextPrompt.tsx` (S2): two optional props, `search` (forwarded to InlineKeyboard) and `onInput` (told of
+  each change, for live results); `setValue` wraps the state setter to call it.
+- `src/views/Settings.tsx` (S2): `coreMarksOn` imported; `searchBefore` ref; the search prompt passes `search` and `onInput`
+  in Core's look (results follow as you type) and B on an empty box puts the last search back.
+- `src-tauri/src/external_stores.rs` (L2): in `epic_library`, items Epic doesn't file as games are left out and the cover
+  comes from `eternal::epic_steps::epic_cover` (more of Epic's picture kinds); both logged once.
+
 ## Known limits
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever

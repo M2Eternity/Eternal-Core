@@ -73,9 +73,10 @@ test("S1: search is solid black, the keyboard docks on the left under the field,
   assert.match(search, /className="core-s-live"/);
   const css = read("./search/core-search.css");
   assert.match(css, /:root:not\(\.core-aster-mode\) \.core-search \{ background: #000; \}/);
-  assert.match(css, /\.aster-inline-keyboard\.core-s-dock \{\n  inset: 18rem auto auto var\(--pad-x, 6\.5rem\); width: 44\.5rem; padding: 0;/);
+  // 3.2.0 (S2, board Tour31Search): the same 612 px keyboard as every box, docked under the group chips.
+  assert.match(css, /\.aster-inline-keyboard\.core-s-dock\[data-core-kb\] \{\n  position: fixed; inset: 18\.125rem auto auto var\(--pad-x, 6\.5rem\); padding: 0;/);
   assert.match(css, /\.aster-inline-keyboard\.core-s-dock::before \{ content: none; \}/);
-  assert.match(css, /\.core-search\.is-typing \.core-s-results \{ left: 56rem; top: 18rem;/);
+  assert.match(css, /\.core-search\.is-typing \.core-s-results \{ left: 48\.25rem; top: 18rem;/);
   assert.match(css, /\.core-s-chip\.core-pill\.is-active::after \{ content: none; \}/);
   const keyboard = read("../components/inline-keyboard.css");
   assert.match(keyboard, /:root:not\(\.core-aster-mode\) \.aster-inline-keyboard \{ padding-bottom: var\(--core-page-gap, 2\.25rem\); \}/);
