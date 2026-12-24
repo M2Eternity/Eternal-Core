@@ -149,7 +149,9 @@ async fn check_shop(app: &AppHandle, plain: &str) -> Option<Answer> {
     }
     answer.works = working(&answer.search);
     answer.home = status_of(app, &home).await;
-    remember(app, plain, &answer);
+    // No answer at all (no network, or the hidden page couldn't open): not kept, so the next press or Core's next start
+    // checks again instead of treating the shop as unchecked-but-known for the rest of this build.
+    if answer.home != 0 || answer.search.iter().any(|status| *status != 0) { remember(app, plain, &answer); }
     Some(answer)
 }
 
