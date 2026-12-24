@@ -11,7 +11,7 @@
 // - V1: every real way, not one row per quality and add-on (everything came through AIOStreams, so 1080p showed once).
 //   Only identical files are hidden. The ways are grouped by quality on chips with counts (4K · 6, 1080p · 12 …), which
 //   L2 and R2 switch. A row says only whether it's "Ready now" or "Has to download first", and its size; the Best match
-//   carries its tag. Four rows show, the rest follow the focus ("8 more in 1080p, ready ones first"). Service, picture,
+//   carries its tag (3.2.0, his yes on 24 Dec: and "Dolby Vision" or "HDR10" when it has it, a quiet tag). Four rows show, the rest follow the focus ("8 more in 1080p, ready ones first"). Service, picture,
 //   sound, language, subtitles and release group are on X (WayOptions.tsx).
 // - V3: it opens straight in its final layout: Play best match shimmers while the add-ons answer ("Asking your add-ons"),
 //   the chips and four quiet rows already in place; no small spinner in an empty middle. When the ways land, the button's
@@ -46,6 +46,11 @@ export function ReadyLabel({ info }: { info: StreamInfo }) {
   return <span className="core-ways-ready" data-ready={ready || undefined}>{ready ? CHECK : CLOCK}{ready ? t("Ready now") : t("Has to download first")}</span>;
 }
 
+/** 3.2.0 (his yes, 24 Dec): "Dolby Vision" or "HDR10" when the way has it, a small quiet tag (wayRules.ts hdrTagOf). */
+export function HdrTag({ info }: { info: StreamInfo }) {
+  return info.hdrTag ? <span className="core-ways-tag is-hdr">{info.hdrTag}</span> : null;
+}
+
 /** The line under Play: what the chosen way is like, and the countdown when there is one. */
 function leadLine(info: StreamInfo, isBest: boolean, countdown?: Countdown) {
   const what = isBest ? t("Best picture that starts fast.") : info.readiness === "ready" ? t("Ready to play.") : t("It has to download first, so it may take a while.");
@@ -66,7 +71,7 @@ function Ring({ fill }: { fill: number }) {
 
 let loggedWays = "";
 
-export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown, loading = false, active = true }: {
+export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown, loading = false, active = true, ringWhileWaiting = false }: {
   /** Candidate pictures for the still, best first (CinemaArt's sources). */
   picture: (pixels: number) => (string | null | undefined)[];
   /** Every source, in Ways to watch's order (Best match first, ready ones before those that have to download). */
@@ -80,6 +85,9 @@ export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown
   loading?: boolean;
   /** Whether this screen has the controller (L2/R2 switch the quality chips). */
   active?: boolean;
+  /** 3.2.0 (board Tour31Ways): while the add-ons answer, the focus ring already sits on Play best match, where the focus
+   *  lands (the episode's own page, where nothing else can take the focus meanwhile). */
+  ringWhileWaiting?: boolean;
 }) {
   // V1: one of each file (the same torrent and file, link, or name and size), in the order given.
   const unique = useMemo(() => uniqueWays(ways.map((way) => way.info.identity)).map((at) => ways[at]), [ways]);
@@ -133,7 +141,7 @@ export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown
   const press = (way: HeroWay, id = way.focusId) => { onFocus(id); way.play(); };
 
   const isBest = !!lead && lead.index === bestIndex;
-  const leadFocused = !!lead && focused === lead.focusId;
+  const leadFocused = loading ? ringWhileWaiting && active : !!lead && focused === lead.focusId;
   return <div className={`core-ways-hero${loading ? " is-loading" : ""}`}>
     <div className="core-ways-picture">
       <CinemaArt sources={picture} className="core-ways-still" />
@@ -153,7 +161,7 @@ export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown
           <p className="core-ways-best is-waiting">{t("Asking your add-ons")}</p>
           <p className="core-ways-sub">{t("The best match starts as soon as one is ready.")}</p>
         </> : <>
-          <p className="core-ways-best"><strong>{qualityWord(lead.info)}</strong><ReadyLabel info={lead.info} />{lead.info.size && <span className="core-ways-size">· {lead.info.size}</span>}</p>
+          <p className="core-ways-best"><strong>{qualityWord(lead.info)}</strong><HdrTag info={lead.info} /><ReadyLabel info={lead.info} />{lead.info.size && <span className="core-ways-size">· {lead.info.size}</span>}</p>
           <p className="core-ways-sub">{leadLine(lead.info, isBest, countdown)}</p>
         </>}
       </div>
@@ -164,8 +172,9 @@ export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown
         </div>
         <div className="core-ways-chips" role="tablist" aria-label={t("Quality")}>
           <Glyph b="lt" size={0.82} />
-          {QUALITY_GROUPS.map(({ id, label }) => <span key={id} role="tab" aria-selected={!loading && id === group}
-            className={`core-ways-chip${!loading && id === group ? " is-on" : ""}${!loading && !counts[id] ? " is-empty" : ""}`}>
+          {/* 3.2.0 (board Tour31Ways): the first frame already lights the chip it opens on (1080p until the ways say otherwise). */}
+          {QUALITY_GROUPS.map(({ id, label }) => <span key={id} role="tab" aria-selected={id === group}
+            className={`core-ways-chip${id === group ? " is-on" : ""}${!loading && !counts[id] ? " is-empty" : ""}`}>
             {loading ? t(label) : `${t(label)} · ${counts[id]}`}
           </span>)}
           <Glyph b="rt" size={0.82} />
@@ -176,6 +185,7 @@ export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown
               data-cinema-focus={rowId(way)} disabled={!way.playable} onFocus={() => onFocus(rowId(way))} onClick={() => press(way, rowId(way))}>
               <ReadyLabel info={way.info} />
               {way.index === bestIndex && <span className="core-ways-tag">{t("Best match")}</span>}
+              <HdrTag info={way.info} />
               <span className="core-ways-row-size">{way.info.size ?? ""}</span>
             </button>)}
         </div>

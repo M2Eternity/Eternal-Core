@@ -34,7 +34,7 @@ function controller() {
     HOME_BUTTONS, chordOwnsInput, homeButtonsDown, homeShortcutIndex,
     corePipChord() { chords.push(["pip"]); }, coreCaptureButton() {},
     lastPadPress: 0, lastKeyboardOrPointerAt: 0, recentNativeInput: null, recentBrowserInput: null,
-    deferredBrowserInput: null, browserClaim: null, onKey() {}, onMouseSide() {}, markActivity() {},
+    deferredBrowserInput: null, browserClaim: null, onKey() {}, onMouseSide() {}, markActivity() {}, noteRawPad() {}, // Core 3.2.0: rawIdleFor's pad reader
     installMouseIdle() {}, lastInput: 0,
   });
   api.setCoreChord((_pad, phase, button, held, withView) => chords.push([phase, button, [...held].sort().join("+"), withView]));

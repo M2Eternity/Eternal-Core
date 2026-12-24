@@ -9,6 +9,10 @@
    ways to watch with its count, the quality chips (L2 and R2), four 64 px gunmetal rows and how many more. While the
    add-ons answer, the same layout shimmers (V3): no lone spinner. Only transform and opacity move. */
 .core-ways-side { min-width: 0; max-width: 51rem; }
+/* 3.2.0 (final check against the approved board Tour31Ways, 24 Dec): 48 px between the picture and the column, and the
+   picture edged with a thin light line (no drop shadow on the black page). */
+.core-ways-hero { gap: 3rem; }
+.core-ways-picture { box-shadow: 0 0 0 1px rgb(244 244 241 / .1); }
 .core-ways-lead { display: flex; flex-direction: column; align-items: stretch; }
 .core-ways-play {
   position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 6rem; padding: 0 1.875rem; overflow: hidden;
@@ -76,6 +80,9 @@
 .core-ways-row.is-focused, .core-ways-row:focus-visible { outline: none; box-shadow: var(--ui-focus-ring), 0 0 1.375rem var(--ui-accent-glow); }
 .core-ways-row:disabled { opacity: .5; }
 .core-ways-tag { display: inline-flex; align-items: center; height: 1.75rem; padding: 0 .6875rem; border-radius: .5rem; background: rgb(224 49 74 / .2); color: #FF8A9C; font-size: 1rem; font-weight: 700; }
+/* 3.2.0 (his yes, 24 Dec): the HDR tag, the Best match tag's shape in a neutral, quieter grey; also on Play best match's line. */
+.core-ways-tag.is-hdr { background: rgb(244 244 241 / .1); color: rgb(244 244 241 / .78); }
+.core-ways-best .core-ways-tag { align-self: center; }
 .core-ways-row-size { margin-left: auto; font-size: 1.5rem; font-weight: 650; color: rgb(244 244 241 / .72); font-variant-numeric: tabular-nums; }
 .core-ways-row.is-skeleton { background: rgb(35 40 46 / .55); }
 .core-ways-row.is-skeleton > i { display: block; height: 1.375rem; width: 13.75rem; border-radius: .5rem; background: rgb(244 244 241 / .08); }

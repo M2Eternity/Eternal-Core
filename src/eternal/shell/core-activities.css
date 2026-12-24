@@ -336,6 +336,13 @@
 .core-activity-drop :is(.activity-row-detail, .activity-speed) { font-size: .875rem; }
 .core-activity-drop .core-activity-row .batch-dialog-bar { left: 5.125rem; right: 1rem; bottom: .625rem; }
 .core-activity-drop .core-activity-more.is-one-line { padding: 0 .625rem; height: 1.75rem; }
+/* 3.2.0 (final check against the approved board Tour31Activities, 24 Dec): titles 19 px and their second line 15 px, the
+   text 16 px after the art, the time level with the title at the row's top right, the Christmas line 15 px. */
+.core-activity-drop .core-activity-row { gap: 1rem; }
+.core-activity-drop .activity-title { font-size: 1.1875rem; }
+.core-activity-drop :is(.activity-row-detail, .activity-speed) { font-size: .9375rem; }
+.core-activity-drop .core-activity-row > .core-activity-when { align-self: flex-start; margin-top: 1.0625rem; }
+.core-activity-drop .core-drophead-canon .core-clockhead-canon { font-size: .9375rem; }
 @media (prefers-reduced-motion: reduce) { .core-activity-drop.is-opening, .core-activity-drop.is-closing { animation: none; } }
 @media (prefers-reduced-motion: reduce) {
   .core-activity-drop:is(.is-opening, .is-closing) * { animation: none; }
