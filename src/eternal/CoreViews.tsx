@@ -29,6 +29,7 @@ import { LegacyLeftovers } from "./forge/LegacyLeftovers"; // Core 3.0.0 (R3): p
 import { UninstallAsk } from "./game/uninstallAsk"; // Core 3.1.0 (L2): hold A to uninstall a Steam game, no Steam pop-up
 import { SavesSheet } from "./saves/SavesSheet"; // Core 3.1.0: save questions and the RomM pairing offer
 import { SaveScreens } from "./saves/SaveScreens"; // Core 3.1.0: the signed-off save screens (M31Saves, M31Travel, M31TwoSaves, M31Handhelds, M31Pair)
+import { SendToPhoneLayer } from "./phone/SendToPhone"; // Core 3.2.0 (M32Phone)
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -83,5 +84,6 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <PlayBlockedSheet />{/* 3.1.0: why a file won't start, and Try anyway (emulation/readiness.tsx, board M31Ready) */}
     <DiscPicker />{/* 3.1.0: the discs of the game you're playing, from Activities or Now Playing (emulation/) */}
     <SaveScreens />{/* 3.1.0: Saves, Handhelds, Connect to RomM, the two-saves question, the save on its way (saves/SaveScreens.tsx) */}
+    <SendToPhoneLayer />{/* 3.2.0: Send to your phone, a QR code and the file over the home Wi-Fi (phone/, board M32Phone) */}
   </>;
 }
