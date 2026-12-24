@@ -178,7 +178,7 @@ test("sources: mute is a set, the give-back is guarded, the reply hooks are in p
   assert.match(reply, /pressSends\(press, state, inCenter\)/);
   assert.match(reply, /discordApi\("send", \{ channel: to\.channel, text \}\)/);
   const panel = read("../controls/VoicePanel.tsx");
-  assert.match(panel, /if \(takeSpokenReply\(words\)\) \{ close\(\); return; \}/);
+  assert.match(panel, /if \((?:!toHome && )?takeSpokenReply\(words\)\) \{ close\(\); return; \}/);
   assert.match(panel, /<PartyLine \/>/);
   const views = read("./ReplyViews.tsx");
   assert.match(views, /sendReply\("a", inCenter\)/);

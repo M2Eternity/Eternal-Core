@@ -497,6 +497,18 @@ function runPending() {
     return;
   }
   if (pending.kind === "switch") {
+    // 3.2.0 join: the phone may have answered the same question first (anywhere/anywhere.ts asks through Home Assistant). If
+    // the game asked about is no longer running, nothing is suspended here: with no game left running the one asked for
+    // opens, otherwise things have changed and he's told so.
+    const running = gamesRunning(useStore.getState()).map((entry) => entry.id);
+    if (!running.includes(pending.from)) {
+      const game = gameById(pending.id);
+      if (running.includes(pending.id)) { log("[core:voice] the game asked for is already running"); return; }
+      if (running.length || !game) { log("[core:voice] things changed since the question: nothing suspended", "warn"); done("", t("Things have changed since I asked, sir. I've left them as they are."), null); return; }
+      openGameDetails(game);
+      void launchFromDetails(game);
+      return;
+    }
     // Suspended, never closed: a game that can't be suspended stays as it is and he's told why.
     void suspendGame(pending.from).then(() => {
       log("[core:voice] suspended the running game, opening the one asked for");
