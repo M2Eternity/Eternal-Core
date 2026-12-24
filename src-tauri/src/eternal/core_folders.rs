@@ -93,7 +93,8 @@ pub fn root() -> Option<PathBuf> {
         let known_local = known(&windows_sys::Win32::UI::Shell::FOLDERID_LocalAppData).map(|local| local.join(ROOT_NAME));
         #[cfg(not(windows))]
         let known_local: Option<PathBuf> = None;
-        let drive = std::env::current_exe().ok().and_then(|exe| exe.ancestors().last().map(Path::to_path_buf))
+        let exe = std::env::current_exe().ok();
+        let drive = exe.as_deref().and_then(|exe| exe.ancestors().last()).map(Path::to_path_buf)
             .filter(|top| top.to_string_lossy().len() <= 3).map(|top| top.join(ROOT_NAME));
         let candidates = [env_local, known_local, drive];
         let roots = onedrive_roots();
@@ -155,12 +156,19 @@ fn has_data(dir: &Path) -> bool { std::fs::read_dir(dir).map(|mut entries| entri
 /// where they hold files, else the one where they exist, else the first (the known folder, where the emulator itself
 /// looks). Answers the folder and why.
 pub fn pick_documents(candidates: &[PathBuf], relatives: &[&str]) -> Option<(PathBuf, &'static str)> {
-    let score = |base: &PathBuf, test: fn(&Path) -> bool| relatives.iter().filter(|relative| test(&base.join(relative))).count();
-    let best = |test: fn(&Path) -> bool| candidates.iter().map(|base| (base, score(base, test)))
-        .fold(None::<(&PathBuf, usize)>, |best, (base, n)| if n > 0 && best.is_none_or(|(_, top)| n > top) { Some((base, n)) } else { best });
-    if let Some((base, _)) = best(has_data) { return Some((base.clone(), "it holds the data")); }
-    if let Some((base, _)) = best(Path::is_dir) { return Some((base.clone(), "the folder is there")); }
+    if let Some(base) = best_of(candidates, relatives, has_data) { return Some((base, "it holds the data")); }
+    if let Some(base) = best_of(candidates, relatives, Path::is_dir) { return Some((base, "the folder is there")); }
     candidates.first().map(|base| (base.clone(), "neither has it yet; where Windows says Documents is"))
+}
+
+/// The candidate where the most of `relatives` pass `test` (the first on a tie), if any pass.
+fn best_of(candidates: &[PathBuf], relatives: &[&str], test: fn(&Path) -> bool) -> Option<PathBuf> {
+    let mut best: Option<(&PathBuf, usize)> = None;
+    for base in candidates {
+        let n = relatives.iter().filter(|relative| test(&base.join(relative))).count();
+        if n > 0 && best.is_none_or(|(_, top)| n > top) { best = Some((base, n)); }
+    }
+    best.map(|(base, _)| base.clone())
 }
 
 /// The Documents folder an emulator's data is in (logged once per emulator and choice).
