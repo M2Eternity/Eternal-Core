@@ -56,7 +56,11 @@ impl Page {
     fn signed_out(self, body: &str) -> bool {
         match self {
             Self::ChatToken => !body.contains("\"logged_in\":true"),
-            _ => body.contains("\"logged_in\":false"),
+            // Core 3.3.0: Steam answers a signed-out visitor with empty lists here (every account holds a package), and
+            // without a token there.
+            Self::OwnedIds => body.contains("\"logged_in\":false") || body.contains("\"rgOwnedPackages\":[]"),
+            Self::StoreToken => body.contains("\"logged_in\":false") || body.contains("\"token\":null"),
+            Self::GamesToken(_) => body.contains("\"logged_in\":false"),
         }
     }
 }
@@ -105,8 +109,19 @@ pub(crate) async fn read(app: &tauri::AppHandle, page: Page) -> Result<String, &
 
 /// The page's trimmed text, and with `cookie` the steamLoginSecure cookie's value for the page's site, read from the
 /// browser's own cookie store once the page has loaded (WebView2's cookie manager; never through the page).
+///
+/// Core 3.3.0: with a QR sign-in Steam's page can't renew the web session itself, which lasts a day: signed out, it is renewed
+/// from that sign-in (at most every ten minutes, aurelia_steam.rs) and the page is read once more.
 #[cfg(windows)]
 pub(crate) async fn read_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<PageRead, &'static str> {
+    let read = load_page(app, page, cookie).await;
+    if !matches!(&read, Ok(read) if page.signed_out(&read.body)) || !crate::aurelia_steam::renew_after_sign_out(app).await { return read; }
+    crate::log::info(&format!("{} {}{}: signed out; renewed from the QR sign-in, reading it again", super::steam_remote::LOG, page.origin(), page.log_path()));
+    load_page(app, page, cookie).await
+}
+
+#[cfg(windows)]
+async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<PageRead, &'static str> {
     use std::time::Duration;
     use tauri::webview::PageLoadEvent;
     use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
@@ -221,5 +236,8 @@ mod tests {
         assert!(!Page::ChatToken.signed_out("{\"logged_in\":true,\"token\":\"x\"}"));
         assert!(Page::StoreToken.signed_out("{\"logged_in\":false}"));
         assert!(!Page::StoreToken.signed_out("{\"success\":1,\"token\":\"x\"}"));
+        assert!(Page::StoreToken.signed_out("{\"success\":1,\"token\":null}"));
+        assert!(Page::OwnedIds.signed_out("{\"rgOwnedApps\":[],\"rgOwnedPackages\":[],\"rgWishlist\":[]}"));
+        assert!(!Page::OwnedIds.signed_out("{\"rgOwnedApps\":[],\"rgOwnedPackages\":[0],\"rgWishlist\":[]}"));
     }
 }

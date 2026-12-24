@@ -532,3 +532,19 @@ How to keep this list:
 - **Fix:** city, place, address and name count as private, the weather place's numbers read "«set»", names are scrubbed too
   and bare addresses are hidden (versions stay); the city goes on the list of personal words.
 - **Where:** src-tauri/src/diagnostics.rs, src-tauri/src/diagnostics/stream.rs.
+
+## 53. A Steam install without the Steam window that stops midway (Aster 1.2, Core 3.3.0)
+- **What:** (a) `aurelia_steam.rs` `download` asks for the game's whole size again on a second try, and holds that whole size
+  while its files fill the folder, so a half-done 100 GB game needs 100 GB more, and other installs see that room as taken.
+  (b) Any `restore_session` failure, a PC without network included, counts as "using Steam instead". (c) `aurelia_library.rs`
+  `uninstall` removes the record's `installdir` without looking whether another `appmanifest` in that library names the same
+  folder (Half-Life and its add-ons do).
+- **Fix (Core 3.3.0):** the room asked for is the size less what the folder holds, and the reservation gets that folder
+  (`Reservation::within`); no answer from Steam is tried again and never handed over; a shared folder is left to Steam.
+- **Where:** src-tauri/src/aurelia_steam.rs, store_disk_space.rs, aurelia_library.rs, eternal/direct_rules.rs `after_trouble`.
+
+## 54. Steam started in the middle of a move (Aster 1.2, Core 3.3.0)
+- **What:** a game launch waits for `aurelia_library.rs`'s gate, but `steam_update_client.rs` `owner_or_start` doesn't: with
+  Steam closed for a move, an update or the install sheet's drive list starts it over the files being moved.
+- **Fix (Core 3.3.0):** `start_permit`: every other start of Steam waits a moment for an update going in and is refused in a move.
+- **Where:** src-tauri/src/aurelia_library.rs, src-tauri/src/steam_update_client.rs.

@@ -1208,11 +1208,10 @@ pub(crate) fn start(app: &AppHandle, g: &Game, choice: InstallChoice) -> Result<
                 Err(error) => Err(error),
             };
             // Core 3.3.0: stopped to pause, or to let another go first. The files and the place in the line stay, and it
-            // goes on from them, as after a crash (eternal/download_queue.rs).
-            if result.as_ref().is_err_and(|error| error.is(Code::StoreCanceled)) {
-                // The token first: a cancel pressed now clears the pause and sets it again.
-                token.store(false, Ordering::Release);
-                if crate::eternal::download_queue::pause_asked(&g.id) {
+            // goes on from them, as after a crash (eternal/download_queue.rs). Whatever the store called that stop: a
+            // connection cut by it can come back as a network error, and what is really wrong shows again on its next turn.
+            if result.is_err() {
+                if paused_by_line(&token, || crate::eternal::download_queue::pause_asked(&g.id)) {
                     if let Some((percent, done, total)) = latest {
                         let _ = note_pending(app.state::<AppState>().dir(), &g.id, |r| r.checkpoint(percent, done, total));
                     }
@@ -1232,11 +1231,14 @@ pub(crate) fn start(app: &AppHandle, g: &Game, choice: InstallChoice) -> Result<
                 // prevents a resume of this id. If cancellation won, hold the
                 // store until cleanup and the terminal notification have finished.
                 let mut held = Some(ticket);
-                if !job.pause(&token, || {
+                while !job.pause(&token, || {
                     progress_failure(&app, &g, "paused", record.percent, record.downloaded, record.total, error);
                     drop(held.take());
                 }) {
+                    // Core 3.3.0: a pause that came at this very moment has nothing left to stop; only Cancel ends it.
+                    if paused_by_line(&token, || crate::eternal::download_queue::pause_asked(&g.id)) { continue; }
                     cancel_download(&app, &g).await;
+                    break;
                 }
                 return;
             }
@@ -1262,6 +1264,26 @@ pub(crate) fn start(app: &AppHandle, g: &Game, choice: InstallChoice) -> Result<
         drop(ticket);
     });
     Ok(())
+}
+/// Core 3.3.0: whether the stop came from the line (a pause, or another goes first) and not from Cancel. The token is
+/// cleared before the line is asked: Cancel takes the line's stop away and sets the token, in that order, so one pressed at
+/// any moment here still counts.
+fn paused_by_line(token: &AtomicBool, asked: impl FnOnce() -> bool) -> bool {
+    let set = token.swap(false, Ordering::AcqRel);
+    if asked() { return true; }
+    if set { token.store(true, Ordering::Release); }
+    false
+}
+#[test]
+fn a_pause_keeps_the_download_and_a_cancel_at_the_same_moment_still_wins() {
+    let token = AtomicBool::new(true);
+    assert!(paused_by_line(&token, || true) && !token.load(Ordering::Acquire));
+    token.store(true, Ordering::Release);
+    assert!(!paused_by_line(&token, || false) && token.load(Ordering::Acquire));
+    // Cancel pressed while the line answers: the pause holds, and the token ends it at its next look.
+    assert!(paused_by_line(&token, || { token.store(true, Ordering::Release); true }) && token.load(Ordering::Acquire));
+    token.store(false, Ordering::Release);
+    assert!(!paused_by_line(&token, || false) && !token.load(Ordering::Acquire));
 }
 async fn cancel_download(app: &AppHandle, g: &Game) {
     match discard_download(app, &g.id).await {

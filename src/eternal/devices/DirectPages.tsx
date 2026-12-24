@@ -97,7 +97,7 @@ function SteamPage() {
         <ol className="core-dd-steps">
           <li><i>1</i><div><b>{t("Open the Steam app on your phone")}</b><small>{t("Signed in to the account your games are on")}</small></div></li>
           <li><i>2</i><div><b>{t("Tap Steam Guard, then Scan a QR code")}</b><small>{t("The shield at the bottom of the app")}</small></div></li>
-          <li><i>3</i><div><b>{t("Point it at the code and approve")}</b><small>{t("It shows there as Aster. Core moves on by itself")}</small></div></li>
+          <li><i>3</i><div><b>{t("Point it at the code and approve")}</b><small>{t("It shows there as Core. This page moves on by itself")}</small></div></li>
         </ol>
         <div className="core-dd-keeps">{SHIELD}<div><b>{t("Your password stays in the Steam app")}</b><small>{t("Core keeps only the sign-in, locked with a key in Windows' own Credential Manager")}</small></div></div>
         {phase !== "done" && <span className="core-dd-button core-sv-focus is-focused" role="button" data-ui-click="" onClick={press}>{phase === "failed" ? t("New code") : t("Not now")}</span>}

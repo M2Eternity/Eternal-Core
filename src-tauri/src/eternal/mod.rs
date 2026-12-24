@@ -209,7 +209,8 @@ async fn steam_controller_state() -> steam_controller::ControllerState {
 
 #[tauri::command]
 async fn steam_controller_start_steam() -> Result<(), String> {
-    steam_controller::start_steam()
+    // Core 3.3.0: it can wait a moment for Steam, so not on an async thread.
+    tauri::async_runtime::spawn_blocking(steam_controller::start_steam).await.map_err(|error| error.to_string())?
 }
 
 /// Core 3.3.0: the signed-in account's Xbox friends, who's on and what they play. Read only; at most once every 45 s.
@@ -231,6 +232,7 @@ async fn steam_wishlist(language: String) -> Result<Vec<crate::model::Game>, Str
 #[tauri::command]
 async fn steam_store_open(app: AppHandle, appid: u32, wishlist: Option<bool>) -> Result<(), String> {
     if appid == 0 { return Err("Not a Steam game".into()); }
+    store_window::signed_in(&app).await; // Core 3.3.0
     // An async command, so building the window doesn't block the main thread (WebView2 on Windows).
     store_window::open(&app, appid, wishlist.unwrap_or(false))
 }
@@ -307,6 +309,7 @@ async fn buy_at_shop(app: AppHandle, appid: u32, shop: String, name: Option<Stri
 /// never kept or logged.
 #[tauri::command]
 async fn steam_activate_product(app: AppHandle, key: Option<String>) -> Result<(), String> {
+    store_window::signed_in(&app).await; // Core 3.3.0
     buy::activate(&app, key)
 }
 

@@ -62,6 +62,9 @@ pub fn set_remote_control(enabled: bool) -> Result<(), String> {
 /// Closes Steam the way Steam closes itself (`-shutdown`), runs `while_closed`, and starts it again
 /// in the background. Only ever called from Vonn's own press.
 pub fn restart(while_closed: impl FnOnce()) -> Result<(), String> {
+    // Core 3.3.0: neither a move nor an update that needs Steam closed starts in between, and it never starts Steam into one.
+    #[cfg(windows)]
+    let _permit = crate::aurelia_library::start_permit_here()?;
     let client = close()?;
     while_closed();
     std::process::Command::new(&client).arg("-silent").spawn().map(|_| ()).map_err(|error| format!("Couldn't start Steam: {error}"))

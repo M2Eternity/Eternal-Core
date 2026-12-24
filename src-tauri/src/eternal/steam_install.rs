@@ -524,6 +524,8 @@ async fn other_place(appid: u32) -> Option<String> {
 
 fn begin_kept(app: &tauri::AppHandle, id: &str, name: &str) -> &'static str {
     let Some(appid) = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0) else { return "failed" };
+    // Core 3.3.0: whoever asked, this download is Steam's from here (one the direct way has in the line stays that way's).
+    if super::download_queue::route(id) != Some(super::download_queue::Route::SteamDirect) { super::direct_jobs::left_to_steam(id); }
     let after_cancel = super::steam_remote::cancelled(appid);
     let claim = Claim::take(appid, &STARTING);
     if claim.is_none() && !after_cancel {

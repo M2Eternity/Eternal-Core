@@ -146,7 +146,7 @@ const WATCH_SCRIPT: &str = r#"
       var box = document.getElementById("rdCheckbox");
       if (box && !box.checked) box.checked = true;
       var device = document.querySelector("input[name='deviceName']");
-      if (device && !device.value) device.value = "Aster";
+      if (device && !device.value) device.value = "Core";
       if (tries >= 240) clearInterval(poll);
     }, 250);
   }

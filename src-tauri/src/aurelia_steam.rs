@@ -23,6 +23,7 @@ use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use aurelia::core::models::{DepotPlatform, DownloadProgressState, DownloadState, QrEvent};
+use aurelia::core::error::{classify, ErrorKind};
 use aurelia::steam_client::{DlcSelection, InstallOptions, LaunchOptionInfo, SteamClient};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -31,7 +32,8 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::install::{self, Progress};
 use crate::model::Game;
 use crate::store::AppState;
-use crate::store_game_operations::disk_space::{self, Reservation};
+use crate::eternal::direct_rules::{after_trouble, still_to_write, After, Trouble}; // Core 3.3.0
+use crate::store_game_operations::disk_space;
 
 const BASE: u64 = 76561197960265728;
 const UNAVAILABLE: &str = "Installs without the Steam window are unavailable";
@@ -43,6 +45,10 @@ pub(crate) const WEB_FAILED: &str = "Steam approved the sign-in, but its web ses
 pub(crate) const NO_ROOM: &str = "Not enough disk space";
 pub(crate) const INCOMPLETE: &str = "The download without the Steam window didn't finish";
 pub(crate) const UNVERIFIED: &str = "Steam's record of this game wasn't written";
+// Core 3.3.0: why a direct download rests, on its row.
+const NO_ANSWER: &str = "Steam didn't answer. Check the internet connection, then resume";
+const TOO_OFTEN: &str = "Steam asks Core to wait a while. Resume later";
+const UNREAD: &str = "Core couldn't read this game's size from Steam. Resume to try again";
 pub(crate) const RESTART_STEAM: &str = "Steam needs to restart once to finish setting up this game. Close Steam and open it again, then play";
 const START_FAILED: &str = "Couldn't start the game";
 
@@ -229,6 +235,7 @@ fn token_lifetime(token: &str) -> u64 {
 /// instead of sitting beside it. Core 2.4.0: Steam's reads have a browser profile of their own
 /// (eternal/web_profiles.rs), so the cookies go there, never into the main window's.
 async fn set_web_cookies(app: &AppHandle, steam_id: u64, token: &str) -> Result<(), String> {
+    let _one = WEB_WINDOW.lock().await;
     let window = crate::eternal::web_profiles::blank_window(app, crate::eternal::web_profiles::STEAM).ok_or(WEB_FAILED)?;
     let age = token_lifetime(token);
     let cookies: Vec<String> = WEB_HOSTS.iter().map(|host| format!(
@@ -243,7 +250,53 @@ async fn set_web_cookies(app: &AppHandle, steam_id: u64, token: &str) -> Result<
     }).await.map_err(|_| WEB_FAILED)?.map_err(|error| {
         crate::log::warn("steam: the web session cookie wasn't saved");
         error.to_owned()
-    })
+    })?;
+    *WEB_UNTIL.lock().unwrap_or_else(|e| e.into_inner()) = Some((steam_id, Instant::now() + Duration::from_secs(age)));
+    Ok(())
+}
+
+/// Core 3.3.0: the hidden window over Steam's browser profile has one label, so one user at a time.
+static WEB_WINDOW: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// Core 3.3.0: until when the web session put there in this run lasts, and whose it is.
+static WEB_UNTIL: Mutex<Option<(u64, Instant)>> = Mutex::new(None);
+
+/// Core 3.3.0: the account whose web session comes from the QR sign-in: the one Core shows for Steam.
+async fn web_account(app: &AppHandle) -> Option<u64> {
+    let account = linked_account_async().await?;
+    (aster_account(app) == Some(account)).then_some(account)
+}
+
+/// Core 3.3.0: a page of Steam's that Core read by itself said signed out (eternal/steam_web_read.rs): the QR sign-in's web
+/// session is renewed, as for Aster's own reads (steam_account_flow.rs). True when the page can be read again.
+pub(crate) async fn renew_after_sign_out(app: &AppHandle) -> bool {
+    let Some(account) = web_account(app).await else { return false };
+    renew_web_session(app, account).await == Renewal::Renewed
+}
+
+/// Core 3.3.0: before a window of Steam's opens for him (eternal/store_window.rs): the QR sign-in's web session is renewed
+/// when it ran out, which Steam's page can't do itself. Quick while it is there; never more than a few seconds.
+pub(crate) async fn keep_web_session(app: &AppHandle) {
+    let work = async {
+        let Some(account) = web_account(app).await else { return };
+        let soon = Instant::now() + Duration::from_secs(600);
+        if WEB_UNTIL.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|(whose, until)| whose == account && until > soon) { return; }
+        if web_cookie_there(app, account).await { return; }
+        let _ = renew_web_session(app, account).await;
+    };
+    if tokio::time::timeout(Duration::from_secs(12), work).await.is_err() { crate::log::info("steam: the web session wasn't renewed in time; the page opens as it is"); }
+}
+
+/// Core 3.3.0: Steam's browser profile still holds this account's web sign-in: a cookie past its time is gone from it.
+async fn web_cookie_there(app: &AppHandle, account: u64) -> bool {
+    let _one = WEB_WINDOW.lock().await;
+    let Some(window) = crate::eternal::web_profiles::blank_window(app, crate::eternal::web_profiles::STEAM) else { return false };
+    let Ok(site) = tauri::Url::parse("https://store.steampowered.com/") else { return false };
+    tauri::async_runtime::spawn_blocking(move || {
+        let there = window.cookies_for_url(site).is_ok_and(|cookies| cookies.iter()
+            .any(|cookie| cookie.name() == "steamLoginSecure" && cookie.value().starts_with(&account.to_string())));
+        let _ = window.destroy();
+        there
+    }).await.unwrap_or(false)
 }
 
 /// What renewing the web session from the saved QR sign-in came to.
@@ -264,7 +317,6 @@ pub(crate) enum Renewal {
 /// so an expired web session is renewed from the saved QR session, at most every 10 minutes.
 /// Errors are read with Aurelia's own classification (Aurelia by Drackrath).
 pub(crate) async fn renew_web_session(app: &AppHandle, account: u64) -> Renewal {
-    use aurelia::core::error::{classify, ErrorKind};
     static LAST: Mutex<Option<Instant>> = Mutex::new(None);
     if linked_account_async().await != Some(account) { return Renewal::NotLinked; }
     {
@@ -275,9 +327,7 @@ pub(crate) async fn renew_web_session(app: &AppHandle, account: u64) -> Renewal 
     let minted = on_runtime(async move {
         let mut client = SteamClient::new().map_err(|_| Renewal::Unavailable)?;
         if let Err(error) = client.restore_session().await {
-            let refused = matches!(classify(&error).kind,
-                ErrorKind::AuthRequired | ErrorKind::LoginExpired | ErrorKind::LoginDenied | ErrorKind::AccessDenied);
-            return Err(if refused { Renewal::Lost } else { Renewal::Unavailable });
+            return Err(if sign_in_refused(classify(&error).kind) { Renewal::Lost } else { Renewal::Unavailable });
         }
         // Steam answered for another account: the saved sign-in is no longer this person's.
         if client.steam_id() != Some(account) { return Err(Renewal::Lost); }
@@ -423,6 +473,9 @@ pub(crate) async fn signed_in_here(app: &AppHandle) -> bool {
     status(app, account).same_account
 }
 
+/// Core 3.3.0: there is a sign-in, but it couldn't be read just now (`saved_account`).
+pub(crate) fn sign_in_unread() -> bool { known_link().is_none() && session_file().is_file() }
+
 /// Core 3.3.0: the sign-in's file is the sealed one, its key in Windows' Credential Manager (session_crypto.rs). Without
 /// Credential Manager Aurelia would leave it readable; Core keeps no sign-in then.
 fn sealed_file() -> bool {
@@ -528,25 +581,82 @@ pub(crate) fn cancel(appid: u32) -> bool {
 pub(crate) enum Outcome {
     Installed(u64),
     Canceled,
-    /// Nothing was written. The usual Steam install can still run.
+    /// The usual Steam install takes it (Core 3.3.0: also with files on the disk, which Steam goes on from).
     Unavailable(&'static str),
     Failed(String),
+    /// Core 3.3.0: it rests, paused, with what it has: why, and whether it goes on by itself once Core starts again.
+    Kept { why: &'static str, by_itself: bool },
+}
+
+/// Core 3.3.0: how one run of a download ended; eternal/direct_rules.rs `after_trouble` says what becomes of it.
+enum Ran { Installed(u64), Stopped, Trouble(Trouble) }
+
+/// Core 3.3.0: how long until the next try, and how long a run has to last to count as one that worked for a while.
+const AGAIN_IN: Duration = Duration::from_secs(30);
+const GOOD_RUN: Duration = Duration::from_secs(300);
+
+fn unanswered(kind: ErrorKind) -> bool {
+    matches!(kind, ErrorKind::Offline | ErrorKind::NetworkTimeout | ErrorKind::Timeout)
+}
+
+/// Steam itself refused the saved sign-in; anything else may be the network's fault.
+fn sign_in_refused(kind: ErrorKind) -> bool {
+    matches!(kind, ErrorKind::AuthRequired | ErrorKind::LoginExpired | ErrorKind::LoginDenied | ErrorKind::AccessDenied)
 }
 
 /// Download a new install into `root`, a Steam library, reporting through the progress pill.
 /// Runs on the caller's thread until the download ends.
-pub(crate) fn install(app: &AppHandle, id: &str, appid: u32, root: &str, player: u32, space: &OnceLock<Reservation>) -> Outcome {
+pub(crate) fn install(app: &AppHandle, id: &str, appid: u32, root: &str, player: u32) -> Outcome {
     if !linked_app(appid) { return Outcome::Unavailable("not-linked"); } // Core 3.3.0: his switch, for this game
     let Ok(rt) = runtime() else { return Outcome::Unavailable("unavailable") };
     let (_active, stop) = Active::register(appid);
-    crate::eternal::direct_jobs::begun(id, root, player); // Core 3.3.0: so a restart of Core knows this download is direct
+    use crate::eternal::direct_jobs as jobs; // Core 3.3.0: written down, so a restart of Core knows this download is direct
+    jobs::begun(id);
+    // A press between its turn and here found nothing to stop.
+    if jobs::stop_wanted(id) { stop.store(true, Ordering::Release); }
     crate::log::info(&format!("steam downloads {id}: starting"));
-    let outcome = match rt.block_on(download(app, id, appid, Path::new(root), player, space, &stop)) {
-        // Stopped by the player: never hand it to Steam instead.
-        Outcome::Unavailable(_) if stop.load(Ordering::Acquire) => Outcome::Canceled,
-        outcome => outcome,
+    let (mut tries, mut refused) = (0u32, false);
+    // Core 3.3.0: what stops it early is judged by eternal/direct_rules.rs `after_trouble`; its files are never forgotten.
+    let outcome = loop {
+        let began = Instant::now();
+        let ran = if stop.load(Ordering::Acquire) { Ran::Stopped } else { rt.block_on(download(app, id, appid, Path::new(root), player, &stop)) };
+        let trouble = match ran {
+            Ran::Installed(total) => break Outcome::Installed(total),
+            Ran::Trouble(trouble) if !stop.load(Ordering::Acquire) => trouble,
+            // Stopped by the player: never hand it to Steam instead.
+            _ => break Outcome::Canceled,
+        };
+        if began.elapsed() >= GOOD_RUN { tries = 0; }
+        let (why, word) = match trouble {
+            Trouble::NoAnswer => (NO_ANSWER, "no answer"),
+            Trouble::TooOften => (TOO_OFTEN, "too often"),
+            Trouble::SignIn => (NOT_CONFIRMED, "session"),
+            Trouble::SteamHasIt => (INCOMPLETE, "steam has it"),
+            Trouble::Unread => (UNREAD, "unread"),
+            Trouble::Refused => (INCOMPLETE, "refused"),
+            Trouble::NoRoom => (NO_ROOM, "no room"),
+            Trouble::Unfinished => (INCOMPLETE, "unfinished"),
+            Trouble::Unrecorded => (UNVERIFIED, "unrecorded"),
+        };
+        match after_trouble(trouble, jobs::has_files(id), tries) {
+            After::Again => {
+                tries += 1;
+                crate::log::info(&format!("steam downloads {id}: {word}; try {tries} failed, again in {} s", AGAIN_IN.as_secs()));
+                let next = Instant::now() + AGAIN_IN;
+                jobs::show(app, id, "pending");
+                let at = (crate::model::now().max(0) as u64 + AGAIN_IN.as_secs()) * 1000;
+                install::show_phase(app, id, Some(install::Phase::Retrying { at }));
+                while Instant::now() < next && !stop.load(Ordering::Acquire) { std::thread::sleep(Duration::from_millis(250)); }
+                install::show_phase(app, id, None);
+                // Signed out or switched off meanwhile: Steam's app takes it.
+                if !stop.load(Ordering::Acquire) && !linked_app(appid) { break Outcome::Unavailable("not-linked"); }
+            }
+            After::Keep { refused: over } => { refused = over; break Outcome::Kept { why, by_itself: matches!(trouble, Trouble::NoAnswer | Trouble::TooOften) }; }
+            After::Steam { refused: over } => { refused = over; break Outcome::Unavailable(word); }
+            After::Fail { refused: over } => { refused = over; break Outcome::Failed(why.into()); }
+        }
     };
-    crate::eternal::direct_jobs::ended(app, id, &outcome); // Core 3.3.0
+    jobs::ended(app, id, &outcome, refused);
     match &outcome {
         Outcome::Installed(total) => {
             crate::log::info(&format!("steam downloads {id}: installed total={total}"));
@@ -555,6 +665,7 @@ pub(crate) fn install(app: &AppHandle, id: &str, appid: u32, root: &str, player:
         Outcome::Canceled => crate::log::info(&format!("steam downloads {id}: stopped")),
         Outcome::Unavailable(why) => crate::log::info(&format!("steam downloads {id}: using Steam instead ({why})")),
         Outcome::Failed(error) => crate::log::warn(&format!("steam downloads {id}: {error}")),
+        Outcome::Kept { why, .. } => crate::log::info(&format!("steam downloads {id}: rests with what it has ({why})")),
     }
     outcome
 }
@@ -567,23 +678,34 @@ fn report(app: &AppHandle, id: &str, state: &str, downloaded: u64, total: u64) {
     install::publish_steam(app, Progress { id: id.to_owned(), state: state.to_owned(), percent, downloaded, total, error: None, error_code: None }, true, 0);
 }
 
-async fn download(app: &AppHandle, id: &str, appid: u32, root: &Path, player: u32, space: &OnceLock<Reservation>,
-    stop: &AtomicBool) -> Outcome {
-    let Ok(mut client) = SteamClient::new() else { return Outcome::Unavailable("unavailable") };
-    if client.restore_session().await.is_err() { return Outcome::Unavailable("session") }
-    // The game must belong to the player signed in to the Steam client on this PC.
-    if client.steam_id() != Some(BASE + u64::from(player)) { return Outcome::Unavailable("other-account"); }
-    report(app, id, "pending", 0, 0);
-    let Ok(estimate) = client.estimate_install_size(appid, DepotPlatform::Windows, &DlcSelection::All).await else {
-        return Outcome::Unavailable("size");
-    };
-    let Ok(admission) = disk_space::begin(root).await else { return Outcome::Failed(NO_ROOM.into()) };
-    // An unreadable free space is left to the download, which stops on a full disk.
-    if admission.free.is_some_and(|free| free.saturating_sub(admission.reserved) < estimate.disk_size) {
-        return Outcome::Failed(NO_ROOM.into());
+async fn download(app: &AppHandle, id: &str, appid: u32, root: &Path, player: u32, stop: &AtomicBool) -> Ran {
+    use crate::eternal::direct_jobs as jobs; // Core 3.3.0
+    jobs::show(app, id, "pending");
+    let Ok(mut client) = SteamClient::new() else { return Ran::Trouble(Trouble::Unread) };
+    if let Err(error) = client.restore_session().await {
+        return Ran::Trouble(match classify(&error).kind {
+            ErrorKind::RateLimited => Trouble::TooOften,
+            kind if sign_in_refused(kind) => Trouble::SignIn,
+            _ => Trouble::NoAnswer,
+        });
     }
-    let _ = space.set(admission.reserve(None, estimate.disk_size));
-    if stop.load(Ordering::Acquire) { return Outcome::Canceled; }
+    // The game must belong to the player signed in to the Steam client on this PC.
+    if client.steam_id() != Some(BASE + u64::from(player)) { return Ran::Trouble(Trouble::Unread); }
+    let estimate = match client.estimate_install_size(appid, DepotPlatform::Windows, &DlcSelection::All).await {
+        Ok(estimate) => estimate,
+        Err(error) => return Ran::Trouble(match declined(classify(&error).kind) { Trouble::Refused => Trouble::Unread, other => other }),
+    };
+    // Core 3.3.0: what it already wrote is on the disk, so a resumed one needs room only for the rest. The room is held for
+    // this run alone, as the other stores do: a paused one takes nothing from the next.
+    let known = id.to_owned();
+    let (dir, held) = tokio::task::spawn_blocking(move || jobs::on_disk(&known)).await.unwrap_or((None, 0));
+    let Ok(admission) = disk_space::begin(root).await else { return Ran::Trouble(Trouble::NoRoom) };
+    // An unreadable free space is left to the download, which stops on a full disk.
+    if admission.free.is_some_and(|free| free.saturating_sub(admission.reserved) < still_to_write(estimate.disk_size, held)) {
+        return Ran::Trouble(Trouble::NoRoom);
+    }
+    let space = admission.reserve(dir, estimate.disk_size);
+    if stop.load(Ordering::Acquire) { return Ran::Stopped; }
 
     let shared = Arc::new(std::sync::RwLock::new(DownloadState::default()));
     let abort = shared.read().map(|state| state.abort_signal.clone()).unwrap_or_default();
@@ -594,10 +716,14 @@ async fn download(app: &AppHandle, id: &str, appid: u32, root: &Path, player: u3
     };
     let mut events = match client.install_game(appid, DepotPlatform::Windows, options, shared.clone()).await {
         Ok(events) => events,
-        Err(_) => return Outcome::Unavailable("refused"),
+        Err(error) => return Ran::Trouble(declined(classify(&error).kind)),
     };
-    // Core 3.3.0: the folder it writes to, for Cancel.
-    crate::eternal::direct_jobs::folder(id, shared.read().ok().and_then(|state| state.install_dir.clone()));
+    // Core 3.3.0: the folder it writes to, for Cancel, and so that what it writes comes off the room held for it.
+    let folder = shared.read().ok().and_then(|state| state.install_dir.clone());
+    let _space = match folder {
+        Some(dir) => { jobs::folder(id, &dir); space.within(dir) }
+        None => space,
+    };
     let mut wrote = false;
     let mut total = estimate.disk_size;
     let mut next_report = Instant::now();
@@ -605,17 +731,16 @@ async fn download(app: &AppHandle, id: &str, appid: u32, root: &Path, player: u3
         if stop.load(Ordering::Acquire) { abort.store(true, Ordering::Release); }
         let event = match tokio::time::timeout(Duration::from_millis(500), events.recv()).await {
             Err(_) => continue,
-            Ok(None) => return if stop.load(Ordering::Acquire) { Outcome::Canceled } else { Outcome::Failed(INCOMPLETE.into()) },
+            Ok(None) => return if stop.load(Ordering::Acquire) { Ran::Stopped } else { Ran::Trouble(Trouble::Unfinished) },
             Ok(Some(event)) => event,
         };
         match event.state {
             DownloadProgressState::Completed => break,
             DownloadProgressState::Failed => {
-                if stop.load(Ordering::Acquire) { return Outcome::Canceled; }
+                if stop.load(Ordering::Acquire) { return Ran::Stopped; }
                 crate::log::warn(&format!("steam downloads {id}: Aurelia stopped kind={:?}", event.error_kind));
-                if !wrote { return Outcome::Unavailable("refused"); }
-                let full = event.error_kind == Some(aurelia::core::error::ErrorKind::DiskFull);
-                return Outcome::Failed(if full { NO_ROOM.into() } else { INCOMPLETE.into() });
+                let trouble = declined(event.error_kind.unwrap_or(ErrorKind::Unknown));
+                return Ran::Trouble(if wrote && trouble == Trouble::Refused { Trouble::Unfinished } else { trouble });
             }
             DownloadProgressState::Queued => {}
             state => {
@@ -633,11 +758,22 @@ async fn download(app: &AppHandle, id: &str, appid: u32, root: &Path, player: u3
     }
     let record = root.join("steamapps").join(format!("appmanifest_{appid}.acf"));
     if !crate::library::steam::read_title_manifest(appid, &record).is_some_and(|m| m.installed()) {
-        return Outcome::Failed(UNVERIFIED.into());
+        return Ran::Trouble(Trouble::Unrecorded);
     }
     let dir = shared.read().ok().and_then(|state| state.install_dir.clone());
     remember_install(&client, appid, dir).await;
-    Outcome::Installed(total)
+    Ran::Installed(total)
+}
+
+/// Core 3.3.0: what an error of Aurelia's own download means for it.
+fn declined(kind: ErrorKind) -> Trouble {
+    match kind {
+        ErrorKind::DiskFull => Trouble::NoRoom,
+        ErrorKind::SteamDownloading => Trouble::SteamHasIt,
+        ErrorKind::RateLimited => Trouble::TooOften,
+        kind if unanswered(kind) => Trouble::NoAnswer,
+        _ => Trouble::Refused,
+    }
 }
 
 /// How the game starts while the open Steam hasn't read its appmanifest yet.
