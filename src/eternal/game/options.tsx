@@ -34,6 +34,7 @@ import { sheetBox } from "./sheetBox";
 import { useIsSuspended } from "../resume/api";
 import { openQuickResumePage } from "../resume/open";
 import { useWalkthroughRow } from "./leftOff"; // 3.0.0: Walkthrough left the page for this sheet
+import { openStoreSaves } from "../saves/StoreSaves"; import { storeSavesFor } from "../saves/storeSaveRules"; import { steamSavesHere } from "../devices/directStores"; // 3.3.0
 import { askUninstall } from "./uninstallAsk"; // 3.1.0 (L2): Core's own confirm for a Steam uninstall
 import { openSavesFor } from "../saves/screens"; // 3.1.0 (board M31Saves): Options › Saves on an emulated game's page
 import { useLightsOptionItem } from "../lights/lightsRows"; // 3.2.0 (board M32Lights)
@@ -124,6 +125,9 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
     // 3.1.0 (board M31Saves): every save this game has made, where each came from, and one hold to go back.
     ...(rom && inLibrary ? [{ id: "core-saves", label: t("Saves"), icon: SAVES, sub: t("Every save, and going back to one"), chevron: true,
       run: () => { close(); openSavesFor(game); } }] : []),
+    // 3.3.0 (board T25CloudSave): a store game's save backups, the last five.
+    ...(!rom && inLibrary && storeSavesFor(game, steamSavesHere()) ? [{ id: "core-store-saves", label: t("Saves"), icon: SAVES, sub: t("Backups of this game's save"), chevron: true,
+      run: () => { close(); openStoreSaves(game); } }] : []),
     ...(sheet ? [] : forgeRows), // Aster mode: Forge's rows with Core's first ones
     // Core 2.4.0: a suspended game's Options lead to every suspended game (Close all is there).
     ...(suspended ? [{ id: "core-quick-resume", label: t("Quick Resume"), icon: MOON, sub: t("Every suspended game, and Close all"), chevron: true,

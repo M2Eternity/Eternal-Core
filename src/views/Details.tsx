@@ -1,5 +1,5 @@
 import { coreSteamRowPress } from "../eternal/devices/steamInstall"; // Core 2.1.0
-import { isSteamDirect, useDirectStores } from "../eternal/devices/directStores"; import { openSteamDownloads } from "../eternal/devices/steamHandoff"; // Core 3.3.0
+import { coreMarksOn } from "../eternal/shell/marks"; import { directUsual, isSteamDirect, useDirectStores } from "../eternal/devices/directStores"; import { openSteamDownloads } from "../eternal/devices/steamHandoff"; // Core 3.3.0
 import { CoreAchievementsStat, TimeToBeatStat, coreGameActions, timeToBeat, useHltb } from "../eternal/game/gamePage"; // Core: the game page (src/eternal/game)
 import { aboutSize, useSizeBefore } from "../eternal/game/sizeBefore"; // Core 3.1.0 (L1)
 import { useCompletedOn } from "../eternal/game/complete";
@@ -518,7 +518,7 @@ export function Details() {
   const [pickingEdition, setPickingEdition] = useState(false);
   // A GOG or Steam game's DLC, in the same list as a Store game's editions (Andrea, 21 Dec).
   // Core 3.3.0: a Steam game's DLC stay in its Options (game/DlcPage.tsx, through Steam); this list only with direct Steam on.
-  const steamDirect = useDirectStores((s) => s.steam);
+  const steamDirect = useDirectStores((s) => directUsual(s.steam));
   const gameDlcs = useGameDlcs(game?.source === "steam" && !steamDirect ? null : game);
   const [pickingDlc, setPickingDlc] = useState(false);
   // Its languages too, so the game's Properties have them ready.
@@ -1217,7 +1217,7 @@ export function Details() {
             else void startInstall(game, choosing.anyway, packages, undefined, origin);
           }} />
         )}
-        {askingInstall && (
+        {askingInstall && !coreMarksOn() && ( /* Core 3.3.0: Core's own sheet is in CoreViews (board T25Install) */
           <StoreInstallDialog key="store-install" game={game} onClose={() => useStore.setState({ installAsk: null })}
             onInstall={(choice, origin) => void startInstall(game, askingInstall.anyway, askingInstall.packages, choice, origin)} />
         )}

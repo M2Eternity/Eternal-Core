@@ -63,17 +63,17 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 
 // Core: what store.ts, util.ts and Details.tsx ask Core. `direct`: Steam's direct download switch is on and signed in, the
 // way Aster's own flow below runs; off (Core's default), Core's quiet route through Steam takes the install.
-const core = (calls, direct) => ({
+const core = (calls, direct, sheet) => ({
   steamPhase: noop, steamPhaseLabel: noop, steamHoldLabel: noop, coreSteamRowPress: () => false, isSteamDirect: () => direct,
-  steamDirectReady: async () => direct, steamDirectStarted: noop, steamDirectEnded: noop, steamDirectBackup: () => false,
-  directStoreOn: () => direct, storeAsksWhere: game => !!game.managedInstall, askStoreAccount: () => false, steamHandoff: () => false,
+  steamDirectReady: async () => direct, steamDirectStarted: noop, steamDirectEnded: noop, steamDirectBackup: () => null,
+  directAllows: () => direct, ubisoftDirectBackup: () => false, ubisoftDirectStarted: noop, ubisoftWarning: async () => true, coreMarksOn: () => sheet, storeAsksWhere: game => !!game.managedInstall, askStoreAccount: () => false, steamHandoff: () => false,
   coreSteamInstall: async game => { calls.push(["coreSteamInstall", game.id]); return "started"; },
   followUntilInstalled: async () => null, askCancel: game => calls.push(["askCancel", game.id]), openSteamDownloads: noop,
   rommPageActions: noop, isSteamStoreGame: game => game.source === "steam" && !!game.tags?.includes("store"),
   coreStoreActions: () => [{ id: "buy", label: "Buy", primary: true, run: noop }], withPlayCheck: actions => actions, coreGameActions: noop, isEmulatedGame: () => false,
 });
 
-function fixture(direct = true) {
+function fixture(direct = true, sheet = false) {
   const calls = [], notices = [];
   const installStarts = new Map();
   const state = { detailsId: game.id, installs: {}, uninstalling: [], running: [], games: [game], catalog: [],
@@ -92,7 +92,7 @@ function fixture(direct = true) {
     },
   });
   const result = script.runInNewContext({
-    ...core(calls, direct),
+    ...core(calls, direct, sheet),
     React, t, api, isTauri: true, toast: message => notices.push(message), errorText: String,
     get: () => state, set: value => Object.assign(state, typeof value === "function" ? value(state) : value),
     gameById: id => state.games.find(g => g.id === id),
@@ -163,6 +163,16 @@ test("Core: with Steam's direct switch off, Core's quiet route takes the install
   assert.deepEqual(ui.calls, [["coreSteamInstall", game.id]]);
   assert.equal(ui.state.installs[game.id].state, "pending");
   assert.deepEqual(ui.notices, []);
+});
+
+test("Core 3.3.0: Core's install sheet asks for the drive first, whoever downloads the game", async () => {
+  const ui = fixture(false, true);
+  ui.actions(available)[0].run();
+  await settle();
+  assert.equal(ui.state.installAsk.id, game.id);
+  assert.deepEqual(ui.calls, []);
+  await ui.startInstall(available, true, undefined, { location: "D:\\Library" });
+  assert.deepEqual(ui.calls, [["coreSteamInstall", game.id]]);
 });
 
 test("network failure shows a warning, clears only pending entries and never opens a store", async () => {

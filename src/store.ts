@@ -26,7 +26,8 @@ import { linkUbisoftAccount } from "./asterApi";
 import type { StoreUpdate, UpdateSource } from "./storeUpdates";
 import { steamHandoff, steamHandoffNotice } from "./eternal/devices/steamHandoff"; // Core: Steam updates hand-off
 import { coreSteamCancel, coreSteamInstall } from "./eternal/devices/steamInstall"; // Core: Steam downloads out of sight
-import { directStoreOn, isSteamDirect, steamDirectBackup, steamDirectEnded, steamDirectReady, steamDirectStarted } from "./eternal/devices/directStores"; // Core 3.3.0: Aster's direct downloads, a switch per store
+import { directAllows, steamDirectBackup, steamDirectEnded, steamDirectReady, steamDirectStarted, ubisoftDirectBackup, ubisoftDirectStarted, ubisoftWarning } from "./eternal/devices/directStores"; // Core 3.3.0: Aster's direct downloads, a switch per store
+import { coreMarksOn } from "./eternal/shell/marks"; // Core 3.3.0: Core's install sheet (board T25Install)
 import { saveBeforeClose } from "./eternal/game/closing"; // Core: save before closing an emulator
 import { isParked, updateHold } from "./eternal/resume/parked"; // Core 2.1.0: Quick Resume (a leaf, no imports)
 import { decideSetup, settingsSaySetUp } from "./eternal/setup/setupMark"; // Core 2.4.0: Setup's mark in the settings file (a leaf)
@@ -1446,8 +1447,8 @@ async function launchSelected(game: Game, origin?: ActivityOrigin, details = fal
   if (!game.installed) {
     if (get().installs[game.id]) return set({ detailsId: game.id });
     // Ask for the destination before starting a new download.
-    // Core 3.3.0: a Steam game asks too, but only when its direct download is on and signed in (eternal/devices/directStores.ts).
-    if (storeAsksWhere(game) || (game.source === "steam" && await steamDirectReady())) return set({ detailsId: game.id, installAsk: { id: game.id, anyway: true } });
+    // Core 3.3.0: a Steam game asks too, whoever downloads it (board T25Install); in Aster's look only for a direct download.
+    if (storeAsksWhere(game) || (game.source === "steam" && (coreMarksOn() || await steamDirectReady(game.id)))) return set({ detailsId: game.id, installAsk: { id: game.id, anyway: true } });
     if (askStoreAccount(game)) return;
     if (game.source === "steam" || externalInstall(game.source)) {
       if (game.source !== "steam") // Core: Steam downloads say their own line (src/eternal/devices/steamInstall.ts)
@@ -1815,14 +1816,14 @@ export async function checkAccess(game: Game) {
 }
 
 /** Core 3.3.0: whether an install asks for its folder and language first: the games Aster downloads itself, and Ubisoft's
- *  only with Ubisoft's own switch on. */
+ *  only where Ubisoft's own switch lets them. */
 export const storeAsksWhere = (game: Game) => !!game.managedInstall
-  && (game.source !== "ubisoft" || directStoreOn("ubisoft") || get().installs[game.id]?.state === "paused");
+  && (game.source !== "ubisoft" || directAllows("ubisoft", game.id) || get().installs[game.id]?.state === "paused");
 
 /** A Ubisoft game Aster could install itself if the account were signed in: asks for it instead of
  *  opening Ubisoft Connect. */
 export function askStoreAccount(game: Game) {
-  if (!directStoreOn("ubisoft")) return false; // Core 3.3.0: Ubisoft Connect installs it as before
+  if (game.source === "ubisoft" && !directAllows("ubisoft", game.id)) return false; // Core 3.3.0: Ubisoft Connect installs it as before
   if (game.source !== "ubisoft" || game.installed || game.managedInstall || get().installs[game.id]) return false;
   set({ accountAsk: game.id });
   return true;
@@ -1840,11 +1841,9 @@ export function installThroughClient(id: string) {
 /** Epic's answers that mean Aster has no download for this game: Epic's own launcher can still install it, on a PC that has it. */
 const epicClientFallback = new Set(["epic.no_download", "epic.catalog_missing"]);
 
-/** Ubisoft's answers that end Aster's own install before it downloads anything: Ubisoft Connect can still do it. */
-const ubisoftClientFallback = new Set(["ubisoft.unavailable", "ubisoft.no_download", "ubisoft.not_owned"]);
-
 /** Signs in on Ubisoft's page, then goes on with Aster's own install. */
 export async function installWithAccount(id: string) {
+  if (!await ubisoftWarning()) return set({ accountAsk: null }); // Core 3.3.0: said before the sign-in, with a way to leave
   await linkUbisoftAccount();
   set({ games: await api.getLibrary(false) });
   // Closed or changed while the sign-in was open: the account stays, nothing starts.
@@ -1885,16 +1884,17 @@ export async function startInstall(game: Game, anyway = false, chosen?: string[]
   try {
     if (origin && !previous && get().installs[game.id]) rememberActivityOrigin(`install:${game.id}`, origin);
     // Core 3.3.0: Aster's direct Steam download only with its switch on and its session there; otherwise Core's own way.
-    const direct = game.source === "steam" && !game.installed && !options?.client && await steamDirectReady();
+    const direct = game.source === "steam" && !game.installed && !options?.client && await steamDirectReady(game.id);
     if (direct) {
       if (get().installs[game.id] !== now) return;
-      steamDirectStarted(game.id);
+      steamDirectStarted(game.id, options?.location);
     } else {
-      const core = await coreSteamInstall(game); // Core: Steam downloads out of sight (src/eternal/devices/steamInstall.ts)
+      const core = await coreSteamInstall(game, options?.location); // Core: Steam downloads out of sight (src/eternal/devices/steamInstall.ts)
       if (core) return void (core === "stop" && dropInstall(game.id));
     }
     // Core 3.3.0: without Ubisoft's own switch, Ubisoft Connect installs it as always, signed in to Ubisoft here or not.
-    const viaConnect = game.source === "ubisoft" && !game.installed && !directStoreOn("ubisoft");
+    const viaConnect = game.source === "ubisoft" && !game.installed && !directAllows("ubisoft", game.id);
+    if (game.source === "ubisoft" && !game.installed && !viaConnect && !options?.client) ubisoftDirectStarted(game.id); // Core 3.3.0
     await api.installGame(game.id, chosen, viaConnect ? { ...options, client: true } : options);
   } catch (e) {
     if (game.source === "steam" && get().installs[game.id] !== now) return;
@@ -1904,12 +1904,14 @@ export async function startInstall(game: Game, anyway = false, chosen?: string[]
       if (get().installs[game.id] !== now) return;
       set((s) => ({ installs: { ...s.installs, [game.id]: previous } }));
     } else dropInstall(game.id);
-    if (steamDirectBackup(game, errorText(e))) return startInstall(game, true, chosen, { client: true }, origin); // Core 3.3.0: Core's quiet way through Steam is the backup
+    const backup = steamDirectBackup(game, errorText(e)); // Core 3.3.0: Core's quiet way through Steam is the backup, on the same drive
+    if (backup) return startInstall(game, true, chosen, backup, origin);
     if (game.source === "steam" && steamHandoff(e)) return; // Core: Steam's Downloads page
     // The saved Ubisoft session is gone: the sign-in opens here, not somewhere in Settings.
     if (game.source === "ubisoft" && String(e instanceof Error ? e.message : e).startsWith("Sign in to Ubisoft")) {
       return set({ accountAsk: game.id });
     }
+    if (game.source === "ubisoft" && ubisoftDirectBackup(game, undefined, errorText(e))) return startInstall(game, true, chosen, { client: true }, origin); // Core 3.3.0
     const feedback = launcherInstallFeedback(game.source, e);
     if (feedback) toast(feedback, "warn", "installs", game.id);
     else toast(errorText(e), "warn", "installs", game.id);
@@ -2074,7 +2076,7 @@ export function askCancel(game: Game) {
     return;
   }
   if (!game.managedInstall && (game.source === "steam" || externalInstall(game.source))) {
-    if (game.source === "steam" && isTauri && !isSteamDirect(game.id)) return void coreSteamCancel(game); // Core: out of Steam's queue, Steam stays hidden
+    if (game.source === "steam" && isTauri) return void coreSteamCancel(game); // Core: out of Steam's queue, Steam stays hidden; 3.3.0: a direct download too (eternal/direct_jobs.rs)
     return void api.cancelInstall(game.id).catch((e) => toast(errorText(e), "warn", "installs", game.id));
   }
   if (install.downloaded < 1024 ** 2 && !(game.managedInstall && install.state === "paused")) return void cancelInstall(game);
@@ -2227,14 +2229,13 @@ async function installProgress(p: InstallProgress) {
       return;
     }
     // Core 3.3.0: a direct Steam download that didn't work goes on through Steam's app, quietly (Core's own way).
-    if (p.state === "error" && !p.update && !game.installed && steamDirectBackup(game, p.error ?? "", p.errorCode)) {
-      return startInstall(game, true, undefined, { client: true });
-    }
+    const backup = p.state === "error" && !p.update && !game.installed ? steamDirectBackup(game, p.error ?? "", p.errorCode) : null;
+    if (backup) return startInstall(game, true, undefined, backup);
     if (p.state === "error" && game.source === "steam" && steamHandoff(p.error)) return; // Core: Steam's Downloads page
     // Andrea, 23 Dec: when Aster's own way doesn't work, the other program's right screen opens instead of an error.
-    if (p.state === "error" && !p.update && !game.installed && game.source === "ubisoft" && ubisoftClientFallback.has(p.errorCode ?? "")) {
+    if (p.state === "error" && !p.update && !game.installed && game.source === "ubisoft" && ubisoftDirectBackup(game, p.errorCode, p.error ?? "")) { // Core 3.3.0: any failure Connect wouldn't share, said in one line
       api.log("info", `install ${game.id}: Aster's own install ended with ${p.errorCode}, Ubisoft Connect opens`);
-      return installThroughClient(game.id);
+      return startInstall(game, true, undefined, { client: true });
     }
     if (p.state === "error" && !p.update && !game.installed && game.source === "epic" && epicClientFallback.has(p.errorCode ?? "")) {
       // Without Epic's launcher on this PC the player reads why Aster's install ended, as before.

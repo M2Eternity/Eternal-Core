@@ -471,13 +471,17 @@ pub fn begin(app: &tauri::AppHandle, id: &str, name: &str) -> &'static str { beg
 /// Core 3.3.0 (board T25Install, "Steam does it out of sight, on that same drive"): the same, into the Steam library he picked
 /// on the install sheet. Kept for this run, so trying again goes to the same drive.
 pub fn begin_in(app: &tauri::AppHandle, id: &str, name: &str, place: Option<&str>) -> &'static str {
-    if let Some(appid) = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()) {
-        if let Ok(mut places) = PLACES.lock() {
-            places.retain(|(game, _)| *game != appid);
-            if let Some(place) = place.filter(|place| !place.trim().is_empty()) { places.push((appid, place.to_owned())); }
-        }
-    }
+    keep_place(id, place);
     begin_kept(app, id, name)
+}
+
+/// Core 3.3.0: the library a game goes to, kept for this run (direct_jobs.rs too: Steam takes over on the same drive).
+pub(super) fn keep_place(id: &str, place: Option<&str>) {
+    let Some(appid) = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()) else { return };
+    if let Ok(mut places) = PLACES.lock() {
+        places.retain(|(game, _)| *game != appid);
+        if let Some(place) = place.filter(|place| !place.trim().is_empty()) { places.push((appid, place.to_owned())); }
+    }
 }
 
 static PLACES: std::sync::Mutex<Vec<(u32, String)>> = std::sync::Mutex::new(Vec::new());

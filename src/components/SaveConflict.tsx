@@ -13,6 +13,7 @@ import { size } from "../util";
 import { AccountCard } from "./AccountCard";
 import { AsterIcon } from "./AsterIcon";
 import { HintBar, useHints } from "./Hints";
+import { SaveChooser } from "../eternal/saves/StoreSaves"; // Core 3.3.0: Core's own sheet (board T25CloudSave)
 import "./save-conflict.css";
 
 /** What Aster could read of one copy. Missing values are shown as unavailable, never estimated.
@@ -187,7 +188,7 @@ export function SaveConflictSheet() {
   };
   return <AnimatePresence>
     {question && <div key={question.ask} className="save-conflict">
-      <SaveConflictChooser name={game?.name ?? ""} local={question.local} cloud={question.cloud}
+      <SaveChooser kept={(keep) => !question.noCopy?.includes(keep)} whole={!question.localPartial} name={game?.name ?? ""} local={question.local} cloud={question.cloud}
         priority={Layer.modal + 6} busy={question.working ? t(question.working === "local" ? "Copying this PC's saves…" : "Copying the Steam Cloud save…")
           : sent === question.ask ? t("Applying your choice…") : undefined}
         note={(keep) => steamCopyNote(keep, !!question.noCopy?.includes(keep), !!question.localPartial)}

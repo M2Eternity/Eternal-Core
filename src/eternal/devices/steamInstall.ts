@@ -18,6 +18,7 @@ import { notify } from "../../notifications";
 import { downloadNotice } from "../activities/downloadNotice";
 import type { Game } from "../../types";
 import { cancelEnd } from "../downloads/rules";
+import { isSteamDirect } from "./directStores"; // Core 3.3.0
 import { noteDownloadTarget, openDownloadsCheck } from "../downloads/check";
 import { coreLog } from "../downloads/log";
 import { setSteamPhase, steamPhase, steamRowPress, whenPending, whenStale } from "./steamPhase";
@@ -140,14 +141,14 @@ export async function showSteamRow(target: { id: string; name: string }) {
   setSteamPhase(target.id, { phase: "starting" });
 }
 
-async function begin(game: Game): Promise<string> {
+async function begin(game: Game, place?: string): Promise<string> {
   // invoke directly: coreApi.ts reads the store, and store.ts calls this.
   const { invoke } = await import("@tauri-apps/api/core");
   await listen();
   names.set(game.id, game.name);
   noteDownloadTarget({ id: game.id, name: game.name });
   setSteamPhase(game.id, { phase: "starting" });
-  return invoke<string>("plugin:eternal|steam_install_begin", { id: game.id, name: game.name });
+  return invoke<string>("plugin:eternal|steam_install_begin", { id: game.id, name: game.name, place });
 }
 
 /**
@@ -157,12 +158,12 @@ async function begin(game: Game): Promise<string> {
  * Steam's own window up. 2.0.0 (1.4.0 tour): Core no longer waits on Steam: it starts the download in its own task
  * and returns at once; the row keeps Core's words for each step. 2.1.0: see steamPhase.ts for the words.
  */
-export async function coreSteamInstall(game: Game): Promise<"started" | "stop" | null> {
+export async function coreSteamInstall(game: Game, place?: string): Promise<"started" | "stop" | null> {
   if (!isTauri || game.source !== "steam" || game.installed) return null;
   said.delete(game.id);
   let answer: string;
   try {
-    answer = await begin(game);
+    answer = await begin(game, place); // 3.3.0: `place`, the Steam library picked on the install sheet
   } catch (error) {
     // 1.4.0: never Aster's install, which brings Steam's own window up ("Waiting for Steam").
     coreLog("warn", "[core:downloads] steam install", game.id, error);
@@ -274,6 +275,7 @@ function sayCancel(kind: keyof typeof CANCEL, game: { id: string; name: string }
  * minutes later): Cancel stops all of Core's work for the game and removes the row, saying what Steam really did.
  */
 export async function coreSteamCancel(game: Game): Promise<void> {
+  const own = isSteamDirect(game.id); // 3.3.0: a direct download; its own "canceled" says it
   let state = "failed";
   try {
     const { invoke } = await import("@tauri-apps/api/core");
@@ -284,5 +286,5 @@ export async function coreSteamCancel(game: Game): Promise<void> {
   coreLog("info", "[core:downloads] cancel", game.id, state);
   const end = cancelEnd(state);
   if (end.drop) { setSteamPhase(game.id, null); said.delete(game.id); void touchRow(game.id, true); }
-  sayCancel(end.say, game);
+  if (!own) sayCancel(end.say, game);
 }

@@ -31,6 +31,9 @@ import { SaveScreens } from "./saves/SaveScreens"; // Core 3.1.0: the signed-off
 import { ReplyPanel } from "./party/ReplyViews"; // Core 3.2.0 (M32Reply)
 import { PartyBack } from "./party/PartyBack"; // Core 3.2.0 (M32Party)
 import { SendToPhoneLayer } from "./phone/SendToPhone"; // Core 3.2.0 (M32Phone)
+import { DirectLayer } from "./devices/DirectPages"; // Core 3.3.0 (T25SteamSignIn)
+import { InstallSheet } from "./devices/InstallSheet"; // Core 3.3.0 (T25Install)
+import { StoreSavesPage } from "./saves/StoreSaves"; // Core 3.3.0 (T25CloudSave)
 import { MoveFromEmuDeck } from "./emulation/MoveFromEmuDeck"; // Core 3.2.0 (tour E5, board Tour31Cores)
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
@@ -89,6 +92,9 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <ReplyPanel />{/* 3.2.0: a spoken Discord reply in Core, A sends (party/ReplyViews.tsx, board M32Reply) */}
     <PartyBack />{/* 3.2.0: "Friends can hear you" once the voice panel has gone (party/, board M32Party) */}
     <SendToPhoneLayer />{/* 3.2.0: Send to your phone, a QR code and the file over the home Wi-Fi (phone/, board M32Phone) */}
+    <InstallSheet />{/* 3.3.0: where a game goes, its size and licence, who downloads it (devices/, board T25Install) */}
+    <StoreSavesPage />{/* 3.3.0: a store game's save backups, from its Options (saves/, board T25CloudSave) */}
+    <DirectLayer />{/* 3.3.0: direct downloads: Steam's QR sign-in, the word before Ubisoft's, the one game to try (devices/) */}
     <MoveFromEmuDeck />{/* 3.2.0: Move from EmuDeck to Core, each console on Core's own checked copy (emulation/, board Tour31Cores) */}
   </>;
 }

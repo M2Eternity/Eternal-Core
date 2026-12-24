@@ -98,6 +98,7 @@ pub fn begun(id: &str, root: &str, player: u32) {
         job.paused = false;
     });
     asked(id, None);
+    super::steam_install::keep_place(id, Some(root)); // Steam takes over on the same drive if this fails
     save();
 }
 
