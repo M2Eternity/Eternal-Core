@@ -114,6 +114,7 @@ tauri_build::try_build(
                 "saves_history", "saves_go_back", "saves_overview", "handhelds_list",
                 "romm_pair_start", "romm_pair_poll", "romm_pair_cancel",
                 "core_mic_list", "core_mic_order", "core_mic_meter", "core_mic_hear_yourself",
+                "ha_lights_read", "ha_lights_start", "ha_lights_end", "ha_lights_following",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

@@ -125,3 +125,6 @@ import { watchParty } from "./party/party";
 import { watchReplies } from "./party/reply";
 watchParty();
 watchReplies();
+// Core 3.2.0 (board M32Lights): the room follows a game or a film through Home Assistant, lights and scenes only (lights/).
+import { watchLights } from "./lights/lights";
+watchLights();

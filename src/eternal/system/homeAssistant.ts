@@ -67,8 +67,24 @@ async function publish(entity: Entity, state: string, attributes: Sent["attribut
   }
 }
 
-async function fire(kind: string, data: Record<string, string> = {}) {
+/** Core 3.2.0: Core's own events (a game or a film starting or ending), for whatever follows them in Core too (the lights,
+ *  lights/lights.ts). Called before Home Assistant is told; a listener never stops the event. */
+const coreEventListeners = new Set<(kind: string, data: Record<string, string>) => void>();
+export function onCoreEvent(listener: (kind: string, data: Record<string, string>) => void): () => void {
+  coreEventListeners.add(listener);
+  return () => { coreEventListeners.delete(listener); };
+}
+
+function tellCore(kind: string, data: Record<string, string>) {
+  for (const listener of coreEventListeners) { try { listener(kind, data); } catch (error) { console.warn("[core] core event listener", error); } }
+}
+
+/** `homeHears` false: only Core's own listeners hear it (3.2.0 join: What home may ask's Movie mode switch keeps a film from
+ *  home, but the lights' own switch still decides whether the room follows the film). */
+async function fire(kind: string, data: Record<string, string> = {}, homeHears = true) {
   if (!haConfigured()) return;
+  tellCore(kind, data);
+  if (!homeHears) return;
   await core("ha_fire", { address: eternalSettings().haUrl, kind, data }).catch(quiet("ha", "Home Assistant didn't get Core's event"));
 }
 
@@ -99,7 +115,7 @@ function shareVideo() {
   const state = useStore.getState();
   const now = useCoreHold.getState().video || (state.youtubeSiteOpen && !state.youtubeSiteBackground);
   // 3.2.0: movie mode is one of What home may ask's switches, so the events follow it as the entity does.
-  if (now !== video) { video = now; if (eternalSettings().haAllow.movie !== false) void fire(now ? "video_started" : "video_ended"); }
+  if (now !== video) { video = now; void fire(now ? "video_started" : "video_ended", {}, eternalSettings().haAllow.movie !== false); }
   void publish("binary_sensor.core_video", now ? "on" : "off");
 }
 

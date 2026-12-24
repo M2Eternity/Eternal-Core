@@ -262,6 +262,13 @@ export interface EternalSettings {
   /** Core 3.2.0 (M32Party): each friend's own volume as he last set it in Core (Discord user id → 0 to 200), put back once
    *  per call when Discord's own copy differs (party/party.ts). */
   partyVolumes?: Record<string, number>;
+  /** Core 3.2.0 (board M32Lights): Settings › Home Assistant › Lights that follow the game. A scene (or lights at one level) for
+   *  games and one for films, only after sunset unless `afterSunset` is off, the room back as it was at the end, one line on
+   *  the TV, and a game's own scene from its Options (game id → choice; null: no change for that game). lights/lightsRules.ts. */
+  homeLights?: import("./lights/lightsRules").LightsSettings;
+  /** Core 3.2.0 (board M32Jarvis): Jarvis's Today cards he answered "Not this one" to (keys from jarvis/todayRules.ts), so he
+   *  never brings them up again. Newest last, at most 300. */
+  jarvisNotThis?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -390,6 +397,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   micPick: null,
   partyTurnDown: true,
   partyVolumes: {},
+  homeLights: {},
+  jarvisNotThis: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

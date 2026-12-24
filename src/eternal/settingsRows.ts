@@ -34,6 +34,7 @@ import { useSaves } from "./saves/api";
 import { VERSIONS_FLOW } from "./emulation/emulatorVersions";
 import { versionState } from "./emulation/consoleModel"; // Core 3.1.0: saves, pairing, versions, PS2 card
 import { readinessRows } from "./emulation/readiness"; // Core 3.1.0: Consoles, ready or what each lacks
+import { lightsRows } from "./lights/lightsRows"; // Core 3.2.0 (board M32Lights)
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -236,6 +237,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     if (category === "streaming") out = streamingRows(all.gaming, setFlow);
   }
   if (category === "homeAssistant") out = [...out, ...(homeAssistantRows(setFlow) as unknown as R[])];
+  if (category === "homeAssistant") insert("core-ha-how", lightsRows(setFlow) as unknown as CoreRow[]); // Core 3.2.0: lights that follow the game, its own group
   // Core 1.4.0: the Library's tabs in any order (libraryTabs.tsx).
   if (category === "library") out = [...out, ...([{ kind: "button", id: "core-library-tabs", label: t("Library tabs"),
     detail: t("Put Steam, Favorites, VR, Complete, Installed and Other Stores in any order"),

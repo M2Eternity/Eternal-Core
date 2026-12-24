@@ -1094,3 +1094,41 @@ Boards M32Party, M32Reply and M32Motion's "In a call" (signed off 24 Dec). Every
   86% and dim to a third one after another, then spring back; "Friends can't hear you" slides in, "Friends can hear you" rises in
   green. Reduce Motion keeps the fades.
 - Logs: `[core:party] …` only (what happened: muted, back, a reply drafted, sent or left), never what he said, a message or a name.
+
+## Home in 3.2.0: lights that follow the game, and Today's three new cards (build/3.2-home; boards M32Lights, M32Jarvis, M32Motion)
+
+- **Lights** (`src/eternal/lights/`, Rust `src-tauri/src/eternal/home_lights.rs`): the room changes when a game or a film starts and
+  comes back when it ends. It listens to the events Core already fires for Home Assistant (`system/homeAssistant.ts` `fire`, now with
+  `onCoreEvent` listeners): `game_started`/`game_ended`, `video_started`/`video_ended`. A game wins over a film; one game to the next
+  leaves the room as it is (`lightsRules.ts` `roomStep`). The choice is a scene or some lights at one level (`LightChoice`), for games
+  and for films, or a game's own from its Options (`lightsRows.tsx` `useLightsOptionItem`, a row in `game/options.tsx`).
+  Settings live in `eternal.homeLights` (`lightsPrefs`).
+- **Only lights and scenes**: every service call goes through `home_lights.rs` `call`, which asks `allowed` first: `light.turn_on`,
+  `light.turn_off`, `scene.turn_on`, each only on entities of its own domain. Locks, covers (the garage), alarms, scripts and every
+  other domain are refused and logged (`refused light.x (only lights and scenes)`). Tests on both sides guard it.
+- **After sunset**: `sun.sun` (below_horizon), else the sun's height from Home Assistant's own latitude and longitude (`sun_altitude`,
+  tested against New York's sunset), else the page's clock (6 PM to 6 AM). Settings › Lights › Only after sunset turns it off.
+- **The room back as it was**: Rust reads every light before the change and 2.5 s after it (the lights it touched: the scene's own
+  list plus any that changed). At the end, each light that still looks as Core left it goes back (`restore_call`: on/off,
+  brightness, colour temperature or colour); one he changed by hand is left alone (`split_back`). Nothing is written to disk.
+  "When it ends: Leave them as they are" only forgets.
+- **Motion** (M32Motion "The room follows"): every call carries `transition: 1`, so the lights take a full second each way; the
+  page's drawing of the room crossfades its three looks over the same second (opacity only, `lights.css` `--core-lights-dur`).
+- **The line on the TV**: one notice as the room changes (the scene's name, "The lights followed Ember Reach", three wordings in
+  turn, an amber bulb); nothing when it comes back. Settings › Lights › Say it on the TV.
+- **The page** (`LightsPage.tsx`, flow `core:lights`, a row in Settings › Home Assistant under its own Lights group): the room on
+  the left, six rows on the right; A picks (a sheet of Home Assistant's scenes, or its lights with a level that steps down by press),
+  X is Options with Try it first (the change once for four seconds, then back) and Look again. With no scenes and no lights at home
+  (his house today): the board's empty state, "No scenes at home yet", with Look again.
+- Commands: `ha_lights_read`, `ha_lights_start {choice, kind, onlyDark, clockDark}`, `ha_lights_end {restore}`, `ha_lights_following`.
+  Logs: `[core:home] lights: …` (the choice's name, how many lights, how long; never the token).
+- **Today's three new cards** (`jarvis/todayCards.tsx`, pure rules `jarvis/todayRules.ts`): Watch next (Stremio's Continue watching
+  as Home reads it, `home/continueRules.ts`), Close to finishing (HowLongToBeat's main story against his play time: at most two
+  hours or a quarter left, played in the last 90 days, not complete; a bar of how far he's played and trophies to go) and Your PC
+  needs (the Health page's problems with their one-press fixes, and a game drive under 10 % or 40 GB free; "Nothing at all" in
+  green when all is well, once Health has run). They come first; the weather, the car and the rest fill the fourth place. Each
+  adds its line to the briefing, now headed by the part of his day. A on Watch next plays it in Streaming, on Close to finishing
+  opens the game, on Your PC needs opens "What your PC needs" (each problem with its fix, then All good: drives, backups,
+  controllers). X on a card is its Options (the card's name as the title) with **Not this one**: the key goes into
+  `eternal.jarvisNotThis` (newest last, at most 300) and that suggestion never comes back. Logs: `[core:home] jarvis today: …`,
+  kinds and counts only.
