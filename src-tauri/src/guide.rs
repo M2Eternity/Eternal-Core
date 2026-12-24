@@ -925,6 +925,7 @@ mod native {
     }
 
     const SDL_INIT_GAMEPAD: u32 = 0x00002000;
+    const SDL_GAMEPAD_BUTTON_BACK: c_int = 4; // Core: View/Select (Jarvis, capture)
     const SDL_GAMEPAD_BUTTON_GUIDE: c_int = 5;
     // SDL 3.4.16 (Core 2.4.0; 3.2.26 before), from SOUTH through MISC6: still 26.
     const SDL_GAMEPAD_BUTTON_COUNT: c_int = 26;
