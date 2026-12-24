@@ -12,6 +12,7 @@
 // T13RomOptions and T13Dlc: Game settings and DLC first; Mark as complete, and on a ROM a red Uninstall that takes
 // a second press like every other game's (Vonn: "the same word as other games"), last. Install stays the main
 // button on a ROM's page until the ROM is here.
+import { offersDlc } from "../../gameLanguages"; // Core 3.3.0
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { emulatedGameSettings } from "../../emulator";
 import { errorText, t } from "../../i18n";
@@ -110,6 +111,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   if (game.kind === "app" || game.site || isSteamUtility(game)) return none;
   const rom = isEmulatedGame(game);
   const steam = game.source === "steam" && inLibrary && (game.steamAppId ?? Number(game.sourceId)) > 0;
+  const addOns = steam || inLibrary && offersDlc(game); // 3.3.0 (T25Dlc): also GOG and Epic games Core installed, and Xbox
   const again = t("Press {button} again", { button: faceLabel("a") });
   // Core 2.0.0: Forge's Mods profile (and Play patched/original), src/eternal/forge/tile.tsx; in the sheet, `mods`.
   const forgeRows = inLibrary ? forgeOptionItems(game) : [];
@@ -117,7 +119,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
     ...rommVersionItems(game), // Core 2.4.0: a RomM game's other regions and revisions (one tile per game)
     ...(inLibrary ? [{ id: "core-game-settings", label: t("Game settings"), icon: SETTINGS, sub: t("Performance, launch options, controls"), chevron: true,
       run: () => openCoreGamePage("settings", game) }] : []),
-    ...(steam ? [{ id: "core-dlc", label: t("DLC"), icon: DLC, sub: t("Add-ons you own, and the rest"), chevron: true, run: () => openCoreGamePage("dlc", game) }] : []),
+    ...(addOns ? [{ id: "core-dlc", label: t("DLC"), icon: DLC, sub: t("Add-ons you own, and the rest"), chevron: true, run: () => openCoreGamePage("dlc", game) }] : []),
     // 3.0.0 (2.5.0 tour, review L2, board Tour25GameView): Walkthrough, once he has watched one, beside DLC and Forge.
     ...(walkthrough ? [{ ...walkthrough, run: () => { close(); walkthrough.run(); } }] : []),
     ...(lights ? [lights] : []), // 3.2.0 (board M32Lights): "One game its own scene? Its Options have one."

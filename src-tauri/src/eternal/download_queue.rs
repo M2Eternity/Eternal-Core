@@ -168,7 +168,8 @@ fn line() -> MutexGuard<'static, Line> { LINE.lock().unwrap_or_else(|e| e.into_i
 #[serde(rename_all = "camelCase")]
 pub struct Row { pub id: String, pub route: Route, pub state: State, /** It can pause, waiting or running. */ pub pauses: bool }
 
-/// Downloaded, waiting for Steam to be free (a game runs or is suspended) to go in: "update", "language" or "dlc".
+/// Downloaded, waiting for Steam to be free (a game runs or is suspended) to go in: "update", "language" or "dlc". Or the
+/// programs a store ships with a game: "extras" while they wait for a game to close, "extrasRunning" while they run.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Staged { pub id: String, pub what: &'static str }
@@ -177,14 +178,29 @@ pub struct Staged { pub id: String, pub what: &'static str }
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot { pub line: Vec<Row>, pub staged: Vec<Staged> }
 
+/// The games whose shipped programs (Visual C++, DirectX…) wait or run (store_game_operations.rs `run_prerequisites`).
+static EXTRAS: Mutex<Vec<(String, bool)>> = Mutex::new(Vec::new());
+fn lock_extras() -> std::sync::MutexGuard<'static, Vec<(String, bool)>> { EXTRAS.lock().unwrap_or_else(|e| e.into_inner()) }
+
+/// `Some(running)` puts a game's programs on the page, None takes them off.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn extras(id: &str, now: Option<bool>) {
+    {
+        let mut extras = lock_extras();
+        extras.retain(|(game, _)| game != id);
+        if let Some(running) = now { extras.push((id.to_owned(), running)); }
+    }
+    poke();
+}
+
 pub fn snapshot() -> Snapshot {
     let rows = line().0.iter().map(|entry| Row {
         id: entry.id.clone(), route: entry.route, state: entry.state, pauses: entry.state != State::Running || entry.route.pauses(),
     }).collect();
+    #[allow(unused_mut)]
+    let mut staged: Vec<Staged> = lock_extras().iter().map(|(id, running)| Staged { id: id.clone(), what: if *running { "extrasRunning" } else { "extras" } }).collect();
     #[cfg(windows)]
-    let staged = crate::aurelia_library::staged().into_iter().map(|(id, what)| Staged { id, what }).collect();
-    #[cfg(not(windows))]
-    let staged = Vec::new();
+    staged.extend(crate::aurelia_library::staged().into_iter().map(|(id, what)| Staged { id, what }));
     Snapshot { line: rows, staged }
 }
 

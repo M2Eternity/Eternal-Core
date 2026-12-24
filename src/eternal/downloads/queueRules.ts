@@ -79,8 +79,12 @@ export function queueSummary(rows: readonly { place: Place; bytes?: number }[], 
     count("paused") && say.t("{n} paused", { n: count("paused") }), all && say.t("{size} in all", { size: say.size(all) })].filter(Boolean).join(" · ");
 }
 
+/** What waits after its download. "extras": the programs its store ships with the game (Visual C++, DirectX). */
+export type StagedWhat = "update" | "language" | "dlc" | "extras" | "extrasRunning";
 /** A Steam download already on this PC, waiting for Steam to be free: the game in the way, or Steam itself. */
-export function stagedWords(what: "update" | "language" | "dlc", game: string | undefined, t: Say["t"]): string {
+export function stagedWords(what: StagedWhat, game: string | undefined, t: Say["t"]): string {
+  if (what === "extrasRunning") return t("Setting up what the game needs (Visual C++, DirectX)");
+  if (what === "extras") return `${game ? t("Waiting for {game} to close", { game }) : t("Waiting for the game to close")} · ${t("then sets up what it needs")}`;
   const rest = t(what === "dlc" ? "then the DLC goes in by itself" : what === "language" ? "then the language changes by itself" : "then the update goes in by itself");
   return `${game ? t("Waiting for {game} to close", { game }) : t("Waiting for Steam to be free")} · ${rest}`;
 }

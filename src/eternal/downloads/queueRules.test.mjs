@@ -65,6 +65,8 @@ test("the summary counts, and adds the size only when it is known", () => {
 test("a download waiting for a game says which, then finishes by itself", () => {
   assert.equal(stagedWords("update", "Elden Ring", say.t), "Waiting for Elden Ring to close · then the update goes in by itself");
   assert.equal(stagedWords("dlc", undefined, say.t), "Waiting for Steam to be free · then the DLC goes in by itself");
+  assert.equal(stagedWords("extras", "Elden Ring", say.t), "Waiting for Elden Ring to close · then sets up what it needs");
+  assert.equal(stagedWords("extrasRunning", undefined, say.t), "Setting up what the game needs (Visual C++, DirectX)");
 });
 
 test("Steam's Cancel: a new game either way, Core's own changes, never an update Steam is on", () => {

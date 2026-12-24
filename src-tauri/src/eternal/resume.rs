@@ -163,6 +163,12 @@ pub fn in_use(app: &AppHandle, id: &str) -> bool {
         .is_some_and(|state| state.running.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|session| session.id == id))
 }
 
+/// Core 3.3.0: any game runs or is suspended: nothing may come over it (a store's own setup programs wait).
+pub fn any_in_use(app: &AppHandle) -> bool {
+    any_parked() || app.try_state::<crate::store::AppState>()
+        .is_some_and(|state| !state.running.lock().unwrap_or_else(|e| e.into_inner()).is_empty())
+}
+
 /// Core 3.3.0: Core's app, once this module started (never in Setup's uninstall run).
 pub fn app() -> Option<&'static AppHandle> { APP.get() }
 

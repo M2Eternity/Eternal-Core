@@ -1129,7 +1129,7 @@ async fn install_one(app: &AppHandle, g: &Game, choice: &InstallChoice, cancel: 
         crate::failure::warn(Code::StoreCleanupFailed, &format!("install {} committed with stale journal", g.id));
     }
     #[cfg(windows)]
-    run_prerequisites(store, g, &dir, &row);
+    run_prerequisites(app, store, g, &dir, &row);
     Ok(())
 }
 
@@ -1138,7 +1138,7 @@ async fn install_one(app: &AppHandle, g: &Game, choice: &InstallChoice, cancel: 
 /// It runs after the game is installed and never fails the install; Windows asks for an administrator if
 /// the program needs one.
 #[cfg(windows)]
-fn run_prerequisites(store: Store, g: &Game, dir: &Path, row: &Value) {
+fn run_prerequisites(app: &AppHandle, store: Store, g: &Game, dir: &Path, row: &Value) {
     let quoted = |args: Vec<String>| args.into_iter()
         .map(|arg| if arg.contains(' ') && !arg.contains('"') { format!("\"{arg}\"") } else { arg }).collect::<Vec<_>>().join(" ");
     let listed: Vec<(String, String)> = match store {
@@ -1157,13 +1157,21 @@ fn run_prerequisites(store: Store, g: &Game, dir: &Path, row: &Value) {
         checked_exe(dir, &program).map(|exe| (exe, args))
     }).collect();
     if steps.is_empty() { return; }
-    let id = g.id.clone();
-    std::thread::spawn(move || for (exe, args) in steps {
+    let (app, id) = (app.clone(), g.id.clone());
+    std::thread::spawn(move || {
+      // Core 3.3.0: Windows may ask for an administrator, so never over a game; Activities says they wait, then run.
+      use crate::eternal::{download_queue::extras, resume::any_in_use};
+      if any_in_use(&app) { extras(&id, Some(false)); }
+      while any_in_use(&app) { std::thread::sleep(std::time::Duration::from_secs(5)); }
+      extras(&id, Some(true));
+      for (exe, args) in steps {
         let name = exe.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         match crate::uninstall::run_installer(&exe, &args, std::time::Duration::from_secs(900)) {
             Ok(code) => crate::log::info(&format!("install {id}: {name}, shipped with the game, was run after the install (exit {code:?})")),
             Err(error) => crate::log::warn(&format!("install {id}: {name}, shipped with the game, was not run: {error}")),
         }
+      }
+      extras(&id, None);
     });
 }
 pub(crate) fn start(app: &AppHandle, g: &Game, choice: InstallChoice) -> Result<(), String> {

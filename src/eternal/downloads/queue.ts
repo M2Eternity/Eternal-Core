@@ -11,10 +11,11 @@ import { coreSteamCancel } from "../devices/steamInstall";
 import { steamPhase } from "../devices/steamPhase";
 import { quiet } from "../notices/problem";
 import { useResume } from "../resume/api";
+import { setCoreGameSettings } from "../game/prefs";
 import type { Source } from "../../types";
-import { inOrder, placeOf, stagedWords, steamCanCancel, type Act, type Download, type LineRow, type Place, type Say } from "./queueRules";
+import { inOrder, placeOf, stagedWords, steamCanCancel, type Act, type Download, type LineRow, type Place, type Say, type StagedWhat } from "./queueRules";
 
-type Staged = { id: string; what: "update" | "language" | "dlc" };
+type Staged = { id: string; what: StagedWhat };
 type Snapshot = { line: LineRow[]; staged: Staged[] };
 export const useDownloadLine = create<Snapshot>(() => ({ line: [], staged: [] }));
 export const say: Say = { t, size, speed: speedText };
@@ -37,6 +38,14 @@ if (isTauri) {
     if (["done", "untracked", "canceled", "error"].includes((payload as { state: string }).state)) readLine();
   });
 }
+
+// Game settings › Check the files says when it last ran, and how it ended.
+const noteCheck = (payload: unknown) => {
+  const { id, ok, error } = payload as { id?: string; ok?: boolean; error?: string };
+  if (!id || !gameById(id) || (!ok && error)) return; // it didn't run to its end
+  void setCoreGameSettings(id, { filesChecked: { at: Date.now(), ok: ok === true } }).catch(quiet("downloads", "the check's day wasn't kept"));
+};
+if (isTauri) { api.on("steam-files-checked", noteCheck); api.on("ubisoft-files-checked", noteCheck); }
 
 export function queueAct(id: string, action: Act) {
   void call<void>("download_queue_act", { id, action }).catch((error) => toast(errorText(error), "warn", "installs", id));
@@ -87,11 +96,12 @@ function stagedRows(staged: readonly Staged[], rows: readonly ActivityRow[]): Qu
     const game = gameById(id);
     if (!game) return [];
     const words = stagedWords(what, inTheWay(), t);
-    const place: Place = { section: "now", route: "steamLibrary", acts: [] };
+    const steam = game.source === "steam"; // else its store's own programs (Visual C++, DirectX)
+    const place: Place = { section: "now", route: steam ? "steamLibrary" : "store", acts: [] };
     return [{ id: `core-staged:${id}`, kind: "install", state: "processing", title: game.name, gameId: id, icon: "install-start",
       image: game.art.squareCover?.[0] ?? game.art.cover[0], secondary: words, progress: { done: 1, total: 1, unit: "percent" },
       open: () => useStore.setState({ detailsId: id, overlay: null }),
-      queue: { place, download: { store: SOURCE_NAME.steam, steam: true, place, done: 0, total: 0, step: words } } }];
+      queue: { place, download: { store: SOURCE_NAME[game.source], steam, place, done: 0, total: 0, step: words } } }];
   });
 }
 
