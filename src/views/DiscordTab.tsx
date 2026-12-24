@@ -1201,7 +1201,7 @@ export function DiscordTab({ active, embedded }: { active: boolean; embedded?: {
   }
 
   const counts: Partial<Record<Section, number>> = state ? { servers: guilds.length, dms: dms.length, friends: friendsOnline.length } : {};
-  const tabs = SECTIONS.map(({ id, label }) => ({ id, label: t(label), count: counts[id] }));
+  const tabs = SECTIONS.map(({ id, label }) => ({ id, label: t(id === "dms" && coreMarksOn() ? "Messages" : label), count: counts[id] })); // Core 3.3.0: the word Steam uses too
   return <main ref={root} className={"aster-tab-page discord-tab" + (embedded ? " is-embedded" : "")} aria-label="Discord" aria-busy={!state}
     onFocus={onFocusIn} onContextMenu={onMessageContextMenu} data-section={section} inert={!!viewing || !!visibleAuthor}>
     {embedded

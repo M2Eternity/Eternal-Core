@@ -23,4 +23,6 @@ export const widgetSpan = (_id: string) => 1;
 /** Core 2.1.0: widgets Core no longer shows. Performance moved into Now Playing's extended view (the game's slot);
  *  its settings keep their keys (corePerfOverlay, corePerformancePinned, coreOptiGames, coreLosslessChoices). The id
  *  stays in the lists so a saved order keeps its place; Aster mode still offers the card. */
-export const RETIRED_CORE_WIDGETS: readonly string[] = ["performance"];
+// Core 3.3.0 (board T25FriendsServices): Aster's Steam Friends card too; Steam's friends are a page of the Friends widget
+// (friends/FriendsCard.tsx, the id "discord").
+export const RETIRED_CORE_WIDGETS: readonly string[] = ["performance", "steamFriends"];

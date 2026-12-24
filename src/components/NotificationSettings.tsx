@@ -8,6 +8,8 @@ import type { PanelRow } from "./PanelList";
 import { useStore } from "../store";
 import { setSteamFriendNotify } from "../steamFriendNotices";
 import { steamFriendNotifySettings, type SteamFriendNotifySettings } from "../steamFriendNoticeModel";
+import { coreSteamNotify } from "../eternal/friends/friendsRules"; // Core 3.3.0
+import { useCoreMarks } from "../eternal/shell/marks"; // Core 3.3.0
 
 function dropdown<T extends string | number | null>(
   id: string, label: string, value: T, options: readonly T[],
@@ -37,7 +39,8 @@ const STEAM_EVENTS: readonly (readonly [keyof SteamFriendNotifySettings, string]
 export function useNotificationSettingsRows(): NotificationRow[] {
   const preferences = useNotifications((state) => state.preferences);
   const global = useNotifications((state) => state.global);
-  const steamEvents = steamFriendNotifySettings(useStore((state) => state.settings?.aster?.steamFriendNotify));
+  const core = useCoreMarks(); // Core 3.3.0: the same defaults as the Friends page
+  const steamEvents = steamFriendNotifySettings(coreSteamNotify(useStore((state) => state.settings?.aster?.steamFriendNotify), core));
   const seconds = (ms: number) => new Intl.NumberFormat(language(), { style: "unit", unit: "second", unitDisplay: "short" }).format(ms / 1000);
   return [
     dropdown("theme", t("Notification theme"), global.theme, themes, (theme) => NOTICE_THEMES[theme], (theme) => {

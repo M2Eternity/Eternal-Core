@@ -119,6 +119,7 @@ tauri_build::try_build(
                 "phone_send_start", "phone_send_status", "phone_send_stop",
                 "steam_quiet_status", "steam_quiet_restart",
                 "emu_core_copies", "emu_move_copy", "emu_xbox_to_xbased",
+                "xbox_friends_read", "xbox_game_bar_open",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

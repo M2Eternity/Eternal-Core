@@ -278,6 +278,9 @@ export interface EternalSettings {
   /** Core 3.2.0 (V1, Ways to watch X › Use this service first): the debrid service ("Real-Debrid" …) whose ways lead the list
    *  and give the Best match; empty: every service the same. A name only. */
   streamServiceFirst?: string;
+  /** Core 3.3.0 (board T25FriendsChat): Friends › Steam › Notifications › A friend starts a game. Off at first; the other
+   *  four switches are Aster's own (steamFriendNotify). */
+  steamFriendStarts?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -411,6 +414,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   steamQuietRestart: false,
   jarvisNotThis: [],
   streamServiceFirst: "",
+  steamFriendStarts: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {
