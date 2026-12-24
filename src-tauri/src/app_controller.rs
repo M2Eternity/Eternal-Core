@@ -741,8 +741,9 @@ impl AppController {
             return DialogStep::Stay;
         }
         if matches!(scope, Scope::ManualConfiguration | Scope::AssistedSetup) { return DialogStep::Stay; }
-        // Core: Y is the keyboard by hand here (guide.rs), and B is Esc already.
-        if crate::external_keyboard::manual_scope(scope) { buttons[3] = false; }
+        // Core: Y is the keyboard by hand here (guide.rs), and B is Esc already. It still counts as a held button, so a
+        // bumper pressed with it doesn't change the page of a setup window.
+        let keyboard_by_hand = crate::external_keyboard::manual_scope(scope);
         // Home and its chords (volume, screenshots) belong to Aster, which reads the same pad.
         if scope == Scope::ElevatedApp && unsafe { pressed(pad, 5) } {
             self.held = buttons;
@@ -788,6 +789,7 @@ impl AppController {
 
         for (index, control) in CONTROLS.into_iter().enumerate() {
             let down = buttons[index];
+            if index == 3 && keyboard_by_hand { continue; } // Core
             // Andrea, 22 Dec: inside a game the pad's mouse moved and scrolled, but its clicks and keys did
             // nothing. A press and its release sent in the same instant is a click for a window, and nothing
             // for a game, which reads its buttons once a frame. With the pad's mouse turned on by hand, a

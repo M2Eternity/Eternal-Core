@@ -393,7 +393,8 @@ mod tests {
         let names: std::collections::HashSet<_> = Code::ALL.iter().map(|code| code.as_str()).collect();
         assert_eq!(names.len(), Code::ALL.len());
         for name in names {
-            assert!(name.bytes().all(|b| b.is_ascii_lowercase() || b == b'.' || b == b'_'), "{name}");
+            // Core: digits too, an emulator's own name has one ("rpcs3.ps_button_cleared").
+            assert!(name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_'), "{name}");
             assert!(name == "unclassified" || name.split('.').count() == 2, "{name}");
         }
     }
