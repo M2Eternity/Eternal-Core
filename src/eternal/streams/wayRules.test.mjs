@@ -39,3 +39,20 @@ test("V2: each pick is named in the log; a clock that has run 1.5 s counts as st
   assert.equal(clockHasRun(3, 4.4), false);
   assert.equal(clockHasRun(3, 4.5), true);
 });
+
+test("V3: the starting screen names the step it waits on", async () => {
+  const { startingSteps, startingFill, waysBelow } = await import("./wayRules.ts");
+  const debrid = { service: "Real-Debrid", readiness: "ready", torrent: false, nextAfter: true };
+  const opening = startingSteps(debrid, "opening");
+  assert.deepEqual(opening.labels, ["Add-ons", "Real-Debrid", "Buffering"]);
+  assert.equal(opening.at, 1);
+  assert.equal(opening.message, "{service} is getting it ready");
+  assert.equal(startingSteps({ ...debrid, readiness: "download" }, "opening").message, "{service} is downloading it first");
+  assert.equal(startingSteps(debrid, "buffering").message, "Buffering a few seconds");
+  assert.equal(startingSteps({ readiness: "download", torrent: true, nextAfter: false }, "opening").labels[1], "People sharing it");
+  assert.equal(startingSteps(null, "opening").message, "Opening the link");
+  assert.equal(startingFill(1), 0.5);
+  assert.equal(waysBelow(12, 0), 8);
+  assert.equal(waysBelow(12, 6), 5);
+  assert.equal(waysBelow(3, 0), 0);
+});

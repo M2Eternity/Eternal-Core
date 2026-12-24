@@ -37,8 +37,26 @@ test("E1: on box art the install mark is a small chip on the art's edge", () => 
   assert.match(css, /\.core-install-mark\.is-edge \{\n  left: 0; bottom: 0; height: 1\.5rem;[^}]*border-radius: 0 \.625rem 0 0;/);
 });
 
-test("V2: the searching orb while Ways to watch loads is about 8rem in Core's look", () => {
-  assert.match(read("../views/StreamingTab.tsx"), /<AsterSearching key="sources"[^>]*size=\{core \? "8rem" : undefined\}/);
+// 3.2.0 (3.1.0 tour V3, board Tour31Ways): no orb at all in Core's look; Ways to watch opens in its final layout, shimmering.
+test("V3: Ways to watch opens in its final layout while the add-ons answer, no searching orb in Core's look", () => {
+  const tab = read("../views/StreamingTab.tsx");
+  assert.match(tab, /sourcesLoading && !core && <AsterSearching key="sources"/);
+  assert.match(tab, /\(streams\.length > 0 \|\| sourcesLoading\) && core && current && <WaysHero/);
+  assert.match(tab, /loading=\{sourcesLoading && !streams\.length\}/);
+  const hero = read("./streams/WaysHero.tsx");
+  assert.match(hero, /t\("Asking your add-ons"\)/);
+  assert.match(hero, /is-skeleton/);
+  const css = read("./streams/ways-hero.css");
+  assert.match(css, /\.core-ways-play\.is-waiting::after \{[^}]*animation: core-ways-shimmer/);
+  assert.match(css, /prefers-reduced-motion/);
+  assert.match(css, /data-animations-off/);
+  // V1: rows say only ready or not and the size; L2/R2 switch the quality chips through the controls map.
+  assert.match(hero, /subTabs: \(side\)/);
+  assert.match(hero, /t\("Ready now"\)/);
+  assert.match(hero, /t\("Has to download first"\)/);
+  assert.match(read("./streams/WayOptions.tsx"), /t\("Use this service first"\)/);
+  // The starting screen names the step it waits on.
+  assert.match(read("./streams/Starting.tsx"), /startingSteps\(way/);
 });
 
 test("R1: no search box beside GameBanana; a search is one quiet line, cleared from X's sheet", () => {

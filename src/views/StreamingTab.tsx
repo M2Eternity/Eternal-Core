@@ -6,6 +6,7 @@ import { useNextEpisodePlayback, type NextPick } from "../eternal/streams/useNex
 import { sortByPreference, useSourceRanker } from "../eternal/streams/sourcePrefs";
 import { StreamFullDetails, WaysToWatchRow } from "../eternal/streams/WaysToWatch";
 import { WaysHero } from "../eternal/streams/WaysHero";
+import { WayOptions } from "../eternal/streams/WayOptions"; // Core 3.2.0 (V1)
 import { TitleOptions } from "../eternal/streams/TitleOptions"; // Core 2.3.0: Start on a title opens Options, downloads first
 import { TitleSheet } from "../eternal/streams/TitleSheet"; // Core 2.4.0: X on a whole show or film
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../eternal/ui/OptionsSheet"; // Core 2.3.0
@@ -2109,13 +2110,14 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const WaysRow = core ? CoreWayRow : WaysToWatchRow; // Core 1.4.0: the whole row plays, the icon at its right downloads
   const sourceSection = (route === "detail" && !isSeries || route === "sources") && sourceId && <section className="cinema-source-results" aria-label={t("Ways to watch")}>
     {!core && <h2>{t("Ways to watch")}</h2>}{/* Core 2.2.0: Play best match already says it */}
-    <AnimatePresence>{sourcesLoading && <AsterSearching key="sources" className="cinema-searching" caption={core ? undefined : c("Checking playback sources…")} size={core ? "8rem" : undefined} />}</AnimatePresence>{/* Core 2.5.0: the animation alone; 3.1.0 (V2): about 8rem, not 4.2 */}
+    <AnimatePresence>{sourcesLoading && !core && <AsterSearching key="sources" className="cinema-searching" caption={c("Checking playback sources…")} />}</AnimatePresence>{/* Core 3.2.0 (V3): Core's look opens Ways to watch in its final layout instead (WaysHero loading) */}
     {sourcesError && <div className="cinema-source-error">
       <p role="alert">{c("Could not load playback sources")}</p>
       <div className="cinema-tools">{button("retry-sources", c("Retry"), () => setSourceResult(undefined))}</div>
     </div>}
     {/* Core 2.1.0: led by the picture, Play best match, the other ways in plain words (src/eternal/streams/WaysHero.tsx). */}
-    {streams.length > 0 && core && current && <WaysHero focused={focused} onFocus={remember} bestIndex={ways.best} countdown={countdown}
+    {(streams.length > 0 || sourcesLoading) && core && current && <WaysHero focused={focused} onFocus={remember} bestIndex={ways.best} countdown={countdown}
+      loading={sourcesLoading && !streams.length} active={active && !modal}
       picture={(pixels) => [route === "sources" && selectedEpisode ? safeMediaUrl(selectedEpisode.thumbnail) : undefined, stremioArtwork(current.meta.background, "background", pixels)]}
       ways={ways.order.map((index) => ({ index, focusId: "stream:" + (sourceId ?? "") + ":" + activeProvider + ":" + index + ":watch", info: ways.infos[index],
         playable: isPlayable(visibleStreams[index]), play: () => playWay(index) }))} />}
@@ -2424,7 +2426,11 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         : section === "library" && itemFromFocus && isSaved(itemFromFocus) ? [{ id: "remove-library", label: c("Remove from library"), detail: itemFromFocus.meta.name, danger: true, run: () => saveItem(itemFromFocus) }]
         : []} />}{/* Core 1.4.0: removing lives in Options */}
     </AnimatePresence>
-    {wayStream && wayDetails !== undefined && <StreamFullDetails info={ways.infos[wayDetails]} subtitles={subtitleNames(wayStream, subtitles, language())}
+    {core && wayStream && wayDetails !== undefined && <WayOptions open info={ways.infos[wayDetails]} subtitles={subtitleNames(wayStream, subtitles, language())}
+      play={isPlayable(wayStream) ? () => playWay(wayDetails) : undefined}
+      download={supportedTorrent(wayStream) || (cinemaDownloadsAvailable && !!directLink(wayStream)) ? () => download(wayStream, undefined) : undefined}
+      onClose={() => setWayDetails(undefined)} />}{/* Core 3.2.0 (V1): X on a way, the one sheet */}
+    {!core && wayStream && wayDetails !== undefined && <StreamFullDetails info={ways.infos[wayDetails]} subtitles={subtitleNames(wayStream, subtitles, language())}
       watch={isPlayable(wayStream) ? () => pickStream(wayStream) : undefined}
       download={supportedTorrent(wayStream) || (cinemaDownloadsAvailable && !!directLink(wayStream)) ? () => download(wayStream, undefined) : undefined}
       onClose={() => setWayDetails(undefined)} />}{/* Core: Full details */}

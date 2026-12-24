@@ -99,3 +99,30 @@ export function clockHasRun(first: number | undefined, now: number): boolean {
 
 /** V2: a way picked by hand gets this long to show a first picture before the next way is tried. */
 export const HAND_GRACE_MS = 20_000;
+
+// ---- 3.2.0 (V3, board Tour31Ways): the starting screen names the step it waits on ----
+
+/** The way being opened, as the starting screen tells it. */
+export type StartingWay = { service?: string; readiness: Readiness; torrent: boolean; provider?: string; nextAfter: boolean };
+export type StartingStage = "opening" | "buffering";
+
+/** The three steps (add-ons, then the debrid service or the people sharing it or the link, then buffering), which one it
+ *  waits on (0 to 2), and what to say. Words come back untranslated with their values, for t(). */
+export function startingSteps(way: StartingWay | null, stage: StartingStage): { labels: string[]; at: number; message: string; values: Record<string, string> } {
+  const service = way?.service;
+  const middle = service ?? (way?.torrent ? "People sharing it" : "The link");
+  const at = stage === "buffering" ? 2 : 1;
+  const message = at === 2 ? "Buffering a few seconds"
+    : service ? (way?.readiness === "ready" ? "{service} is getting it ready" : "{service} is downloading it first")
+    : way?.torrent ? "Finding people sharing it" : "Opening the link";
+  return { labels: ["Add-ons", middle, "Buffering"], at, message, values: service ? { service } : {} };
+}
+
+/** How full the starting line is at a step: a fifth for asking the add-ons, half at the service, most while buffering. */
+export function startingFill(at: number): number { return Math.min(1, 0.2 + 0.3 * at); }
+
+/** The Other ways list: how many of a group's rows are below the four in view (the window follows the focused row). */
+export function waysBelow(total: number, focusedRow: number, shown = 4): number {
+  const last = Math.max(shown - 1, focusedRow);
+  return Math.max(0, total - (last + 1));
+}

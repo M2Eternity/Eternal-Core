@@ -269,6 +269,9 @@ export interface EternalSettings {
   /** Core 3.2.0 (board M32Jarvis): Jarvis's Today cards he answered "Not this one" to (keys from jarvis/todayRules.ts), so he
    *  never brings them up again. Newest last, at most 300. */
   jarvisNotThis?: string[];
+  /** Core 3.2.0 (V1, Ways to watch X › Use this service first): the debrid service ("Real-Debrid" …) whose ways lead the list
+   *  and give the Best match; empty: every service the same. A name only. */
+  streamServiceFirst?: string;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -399,6 +402,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   partyVolumes: {},
   homeLights: {},
   jarvisNotThis: [],
+  streamServiceFirst: "",
 };
 
 export function eternalSettings(): Required<EternalSettings> {

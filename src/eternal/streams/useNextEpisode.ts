@@ -23,6 +23,7 @@ import type { UpNext } from "./NextEpisodeCard";
 import { bingeGroupOf, episodeCode, isReleased, nextCandidates, NEXT_TRIES, START_GRACE_MS, TORRENT_GRACE_MS } from "./nextUp";
 import { streamInfo } from "./streamInfo";
 import { HAND_GRACE_MS, pickWords } from "./wayRules";
+import { setStartingWay } from "./startingWay";
 import { qualityWord } from "./WaysHero";
 import { nextEpisodeGaveUp, nextEpisodeStarted, publishPipUpNext, type PipSeries } from "./pipNext";
 import { episodeOrder } from "../media/pipEpisodes";
@@ -159,6 +160,10 @@ export function useNextEpisodePlayback(host: NextHost) {
       if (current.index > 0) toast(current.hand ? t("That one didn't start in 20 s. Trying the next way.")
         : t(NOTES[Math.min(current.index, NOTES.length) - 1], { source }), "info", "stremio");
       current.tried = { at: performance.now(), words: wayWords(stream) };
+      // 3.2.0 (V3): the starting screen names the step it waits on (the debrid service, the people sharing it, the link).
+      const opened = streamInfo(stream, language());
+      setStartingWay({ service: opened.service, readiness: opened.readiness, torrent: !!stream.infoHash, provider: stream.provider,
+        nextAfter: !!current.hand && current.index + 1 < candidates.length });
       const mine = token.current;
       const index = current.index;
       hostRef.current.pick(stream, { video, back, subtitles,
