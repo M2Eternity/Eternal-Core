@@ -251,6 +251,11 @@ export interface EternalSettings {
   /** Core 3.1.0 (M31Guitar): his guitar's whammy and tilt, for Guitar Hero II only (`gh2`) or every guitar game (`all`), and
    *  which of the two the page edits (`scope`). Read by Rust (eternal/guitar.rs) when Guitar Hero II starts. */
   guitar?: import("./control/guitar/guitarModel").GuitarSettings;
+  /** Core 3.2.0 (M32Mics): his order of mics ("dji", "dualsense", "id:<Windows id>"); empty: the clip-on, then the DualSense,
+   *  then the usual mic (src-tauri/src/eternal/mic_order.rs). */
+  micOrder?: string[];
+  /** Core 3.2.0 (M32Mics): "Always use this one": the Windows id of the mic he picked, which wins over the order. */
+  micPick?: string | null;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -375,6 +380,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   saveSync: false,
   picture: {},
   guitar: {},
+  micOrder: [],
+  micPick: null,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

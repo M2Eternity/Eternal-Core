@@ -1277,3 +1277,11 @@ Added in 3.1.0 (consoles and PS4, build/3.1-consoles), each marked `Core 3.1.0`:
   (`shadPS4.exe`, ps4), and `discover` adds shadPS4's own game folders.
 - `src-tauri/src/emulator_portable.rs`: the `shadps4` package (v.0.21.0, pinned), `shadps4` in PORTABLE, its data folder
   `user`, and its GitHub release asset (`shadps4-win64-sdl-*.zip`).
+
+Added in 3.2.0 (voice, build/3.2-voice), each marked `Core 3.2.0`:
+
+- `src/components/Keyboard.tsx` (new hotspot): one import from `eternal/voice/SpeakKey`; in `useKeyboard`, `useSpeakKey(...)`
+  and the action row through `withSpeakKey(...)` (the Speak key by Space, board M32Speak; the row is exactly Aster's when the
+  key doesn't show: passwords, codes, sign-ins, an external editor, outside the app); `"speak"` in `Special` and its `press`
+  case; A while it listens stops it; the key's face (`SpeakKeyFace`) and the line under the keyboard (`SpeakLine`).
+  `actionColumns` takes any row of widths.

@@ -310,7 +310,13 @@ pub struct Assistants { pub agents: Vec<Agent>, pub pipelines: Vec<Pipeline>, pu
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct Reply { pub speech: String, pub conversation_id: Option<String>, pub failed: bool, pub ms: u64 }
+pub struct Reply { pub speech: String, pub conversation_id: Option<String>, pub failed: bool, pub ms: u64,
+    /// Core 3.2.0 (M32Natural): home's assistant asked something back and waits for the answer (Home Assistant's
+    /// `continue_conversation`), so Core keeps the mic open for four seconds after he speaks.
+    pub asks_back: bool }
+
+/// Core 3.2.0: whether Home Assistant says its assistant is waiting for an answer (`continue_conversation`, 2025.4 and later).
+fn asks_back(body: &Value) -> bool { body.get("continue_conversation").and_then(Value::as_bool).unwrap_or(false) }
 
 fn short(value: Option<&Value>, length: usize) -> Option<String> {
     let text: String = value?.as_str()?.chars().filter(|c| !c.is_control()).take(length).collect();
@@ -423,8 +429,9 @@ pub async fn ask(address: &str, words: &str, context: Option<&str>, agent: Optio
     let answer: Value = response.json().await.map_err(|_| "Home Assistant's answer didn't read".to_owned())?;
     let (speech, conversation_id, failed) = read_reply(&answer).ok_or("Home Assistant's answer didn't read")?;
     let ms = started.elapsed().as_millis() as u64;
-    crate::log::info(&format!("[core:jarvis] home answered in {ms} ms{}", if failed { " (an error)" } else { "" }));
-    Ok(Reply { speech, conversation_id, failed, ms })
+    let back = !failed && asks_back(&answer);
+    crate::log::info(&format!("[core:jarvis] home answered in {ms} ms{}{}", if failed { " (an error)" } else { "" }, if back { ", and asks back" } else { "" }));
+    Ok(Reply { speech, conversation_id, failed, ms, asks_back: back })
 }
 
 // ——— Jarvis's voice (Core 2.3.0, the owner's answer 22 Dec: "your home's voice, through Home Assistant") ———
@@ -1098,6 +1105,9 @@ mod tests {
         let reply = read_reply(&json!({"response": {"speech": {"plain": {"speech": "Sixty hours, sir."}}, "response_type": "query_answer"}, "conversation_id": "abc"}));
         assert_eq!(reply, Some((String::from("Sixty hours, sir."), Some(String::from("abc")), false)));
         let error = read_reply(&json!({"response": {"speech": {"plain": {"speech": "Sorry"}}, "response_type": "error"}}));
+        assert!(asks_back(&json!({"response": {}, "continue_conversation": true})), "3.2.0: home asks back");
+        assert!(!asks_back(&json!({"response": {}, "continue_conversation": false})));
+        assert!(!asks_back(&json!({"response": {}})), "older Home Assistant: no field, no follow-up from the flag");
         assert_eq!(error.map(|(_, _, failed)| failed), Some(true));
         assert!(agent_ok("conversation.latveria") && agent_ok("01JABCDEF") && !agent_ok("a b") && !agent_ok(""));
     }
