@@ -479,3 +479,9 @@ How to keep this list:
   example `unins000.exe`) starts a play session.
 - **Fix (Core 3.1.0):** a folder match skips uninstallers and cleaners (`is_cleaner`); exe names the game lists still match.
 - **Where:** src-tauri/src/launcher.rs, src-tauri/src/eternal/steam_uninstall.rs.
+
+- **Mesen2's firmware folder with OneDrive folder backup on** (Core 3.2.0): `emulator_bios.rs` `default_folder` builds
+  Mesen2's folder from `%USERPROFILE%\Documents`, but Mesen2 (like Dolphin, PCSX2 and DuckStation) uses the Documents
+  folder Windows names (`FOLDERID_Documents`), which OneDrive's folder backup moves to `%USERPROFILE%\OneDrive\Documents`.
+  Fix: ask `SHGetKnownFolderPath(FOLDERID_Documents)` first (the file already has `windows_known_directory`), fall back to
+  the profile path.

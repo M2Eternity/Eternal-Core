@@ -36,7 +36,6 @@ pub struct TourReport {
     pub scrubbed: usize,
 }
 
-const FOLDER: &str = "Core tour reports";
 /// A log bigger than this is cut to its last part (the newest lines matter most).
 const MAX_FILE_BYTES: usize = 24 * 1024 * 1024;
 
@@ -626,12 +625,14 @@ pub async fn core_tour_report(app: AppHandle, health: Option<Value>, music: Opti
     let now = local_now();
     let saved = format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", now.0, now.1, now.2, now.3, now.4, now.5);
     let checks = self_checks(&app, health, music, voice, &saved).await;
-    let documents = app.path().document_dir().map_err(|_| "Couldn't find your Documents folder".to_owned())?;
-    let folder = documents.join(FOLDER);
+    // Core 3.2.0, his rule "Nothing should ever be saved to OneDrive": Core's own folder (%LOCALAPPDATA%\Core\Tour
+    // reports), never Documents, which OneDrive may hold. Reports already in Documents are copied over once (core_folders).
+    let folder = super::core_folders::tour_reports().ok_or_else(|| "Couldn't find a folder on this PC for it".to_owned())?;
+    crate::log::info(&format!("[core:folders] tour report goes to {}", folder.display()));
     let version = app.package_info().version.to_string();
     let logs = crate::paths::get().logs().to_path_buf();
     let report = tauri::async_runtime::spawn_blocking(move || -> Result<TourReport, String> {
-        std::fs::create_dir_all(&folder).map_err(|error| format!("Couldn't make {FOLDER} in Documents ({error})"))?;
+        std::fs::create_dir_all(&folder).map_err(|error| format!("Couldn't make the {} folder ({error})", super::core_folders::TOUR_REPORTS))?;
         let mut target = folder.join(report_name(&version, now));
         let mut copy = 2;
         while target.exists() && copy < 100 {

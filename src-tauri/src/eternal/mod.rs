@@ -157,6 +157,7 @@ pub mod guitar; // Core 3.1.0: his CRKD Gibson guitar (Guitar Hero II in PCSX2, 
 pub mod mic_order; // Core 3.2.0: which mic Jarvis listens on (the clip-on, the DualSense, the usual mic; his pick wins)
 pub mod home_lights; // Core 3.2.0 (board M32Lights): lights that follow the game; lights and scenes only
 pub mod phone_send; // Core 3.2.0 (M32Phone): a clip or screenshot to his phone over the home Wi-Fi, by QR code
+pub mod core_folders; // Core 3.2.0, his rule: "Nothing should ever be saved to OneDrive" (Core's own files in %LOCALAPPDATA%\Core)
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1302,6 +1303,7 @@ pub fn init() -> TauriPlugin<Wry> {
             home_lights::ha_lights_read, home_lights::ha_lights_start, home_lights::ha_lights_end, home_lights::ha_lights_following,
             phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop])
         .setup(|app, _api| {
+            core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
             resume::init(app); // Core 2.1.0: Quick Resume picks up games still suspended from before Core restarted

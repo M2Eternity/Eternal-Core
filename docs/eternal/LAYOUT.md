@@ -53,6 +53,7 @@ First used by the Club tab (1.2.0), after Emulation.
 | Installer | Aster Setup | Core Setup, `Core-Setup.exe`, Program Files\Core (text rebranded at build time) |
 | Version | Aster's | Core's own, from 1.0.0 (VERSIONING.md) |
 | Data folder | `%LOCALAPPDATA%\Aster` | unchanged, shared with upstream Aster |
+| Core's own files | (none) | `%LOCALAPPDATA%\Core` (Captures, Tour reports, Profiles, Club, Saves, Control, …); never a known folder or OneDrive (DESIGN.md rule 3, `core_folders.rs`) |
 
 The data folder and the two named mutexes
 (`LoZazaMastro.Aster.SignInLauncher`, `LoZazaMastro.Aster.WindowsUpdateInstall`) still match
@@ -464,7 +465,7 @@ uploads and YouTube Music episodes, with YouTube Music's own queue as Up next.
 ## Tour report, the controller's mic and mic mute (2.5.0, build/2.5-sys)
 
 - **Tour report** (`src-tauri/src/eternal/tour_report.rs`, command `core_tour_report`; page side `src/eternal/system/tourReport.ts`):
-  Settings › Health › Save a tour report, and Start (More) on the Activities page. One zip in `Documents\Core tour reports\`
+  Settings › Health › Save a tour report, and Start (More) on the Activities page. One zip in `%LOCALAPPDATA%\Core\Tour reports\` (before 3.2.0: `Documents\Core tour reports\`, copied over once and kept)
   named `Core <version> tour report <date> <hh-mm-ss>.zip`: aster.log, aster.old.log / aster-*.log, control-center-input.log,
   `self-checks.json` and `.txt` (the Health page's rows, which the page runs and sends; Windows' own health reads; the Downloads
   check; the Music self-check's last full run, or a light run that plays nothing), and `about this report.txt`. Every text
@@ -740,7 +741,8 @@ Boards M3Gyro, M3GyroFeel, M3Pads, M3Trackpads, M3Radial, M3Sets, M3Press, M3Lay
   and adds what they send. The profile keeps them as `gyro`, `pads`, `presses`, `sets` and `rumble.feel` (model.rs, sanitized).
 - Layouts and files: `layouts.rs` reads your own Steam layouts (Steam Controller Configs and Steam Cloud's 241100 folder; the
   account folder's number is never logged or shown), converts them for the controller in your hands (KeyValues parser, tested)
-  and saves profiles as `<name>, <controller>.core-profile.json` in Documents\Core\Profiles or `Core Profiles` on a USB stick.
+  and saves profiles as `<name>, <controller>.core-profile.json` in `%LOCALAPPDATA%\Core\Profiles` ("This PC"; before 3.2.0 Documents\Core\Profiles, copied over once and still read) or
+  `Core Profiles` on a USB stick.
 - Over the game: `hud.rs` opens two click-through windows that never take focus, `core-hud-jarvis` (top left: the voice
   panel's state, mirrored by src/eternal/control/gyro/jarvisHud.ts from VoicePanel.tsx's `useTalk`) and `core-hud-pad` (the
   radial menu at the bottom right, a set's or a pick's name under the clock). Page: index.html?overlay=core-hud&role=…
@@ -1158,3 +1160,34 @@ Wi-Fi only, nothing is uploaded).
   a small hook). Over a game Core comes forward for the panel (`guide_show_main`) and goes back to the game when it closes.
 - No phone, no network: "This PC isn't on your home network" in place of the code. After 25 s with no phone, a line under the
   code says the phone must be on this Wi-Fi and that Windows may ask once to let Core through (its firewall prompt).
+
+## Never OneDrive in 3.2.0 (his standing rule, 24 Dec: "Nothing should ever be saved to OneDrive I don't use it")
+
+- **Where Core's own files go** (`src-tauri/src/eternal/core_folders.rs`): `root()` is `%LOCALAPPDATA%\Core` (then Windows'
+  Local AppData folder, then a `Core` folder at the root of the drive Core runs from), chosen once per run, never a path in
+  OneDrive (a folder named `OneDrive`, `OneDrive - …`, `OneDrive-…`, or inside `%OneDrive%`, `%OneDriveConsumer%`,
+  `%OneDriveCommercial%`). Why there: it's where Core already keeps Club, Saves, RomM, Control and Quick Resume data; Local
+  AppData is never moved by OneDrive's folder backup; it has no `.aster-root` marker, so uninstalling never wipes it.
+  - Captures: `Captures\` (capture.rs `folder()`: the folder he picked unless it's in OneDrive, else this). Game Bar's
+    `Videos\Captures` is Windows' folder; Core still reads it in place (captures.rs) but no longer saves there. A picked
+    folder that turned out to be in OneDrive is still read. Captures aren't copied (they'd show twice in Media).
+  - Tour reports: `Tour reports\` (tour_report.rs). Profiles: `Profiles\` (control/layouts.rs place "documents", shown as
+    "This PC"; the old Documents\Core\Profiles is listed as `old:N`, a file already copied shows once).
+  - Backups: a chosen folder in OneDrive is passed over (points stay in `%LOCALAPPDATA%\Aster\Core Backups`).
+- **Copied once** (`start()`, at Core's start, off the main thread): `Documents\Core tour reports` and
+  `Documents\Core\Profiles`, from either Documents folder, into the new folders; never over a file already there, never
+  moving or deleting; noted in `%LOCALAPPDATA%\Core\folders-copied.json` (a copy with a file it couldn't read is tried
+  again next start).
+- **Emulators** (their data stays where it is): `documents_candidates()` is Windows' known Documents folder (which
+  OneDrive may have moved; it's where Dolphin, PCSX2, DuckStation, PPSSPP, Xenia and Mesen2 look) then
+  `%USERPROFILE%\Documents`; `emulator_documents(name, relatives)` picks the one that holds the emulator's data (else the
+  known one). Used by backup.rs (copy and restore), ps2_card.rs, romm_files.rs (Xenia content), saves/places.rs
+  (DuckStation and Dolphin cards, both read), captures.rs (emulator screenshots, both read), emulator_hotkeys.rs (first
+  settings file found), forge/saves.rs (`<winDocuments>` in both) and emulator_bios.rs (Mesen2; Aster file, UPSTREAM.md).
+  Notes on moving each emulator's data local: the 3.1 tour review's `causes/onedrive-emulators.md`.
+- **Page**: `src/eternal/system/folders.ts` `inOneDrive()` refuses a OneDrive folder in Where captures go and Where backups
+  go; test `folders.test.mjs`. Rust tests in core_folders.rs (a OneDrive-looking path is refused, the root never is one,
+  the Documents folder with the data wins, copying never overwrites or deletes).
+- **Log**: `[core:folders]` lines say where Core's own files go, which Documents folder each emulator is read from, a
+  picked folder refused, and each old place copied (paths only).
+

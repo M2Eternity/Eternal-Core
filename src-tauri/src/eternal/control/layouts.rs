@@ -435,21 +435,13 @@ pub const SUFFIX: &str = ".core-profile.json";
 #[serde(rename_all = "camelCase")]
 pub struct Place { pub id: String, pub label: String, pub sub: String, pub usb: bool }
 
-#[cfg(windows)]
-fn documents() -> Option<PathBuf> {
-    use std::{ffi::OsString, os::windows::ffi::OsStringExt};
-    use windows_sys::Win32::{System::Com::CoTaskMemFree, UI::Shell::{SHGetKnownFolderPath, FOLDERID_Documents}};
-    let mut raw = std::ptr::null_mut();
-    let ok = unsafe { SHGetKnownFolderPath(&FOLDERID_Documents, 0, std::ptr::null_mut(), &mut raw) } == 0;
-    let path = (ok && !raw.is_null()).then(|| {
-        let len = (0..).take_while(|&i| unsafe { *raw.add(i) } != 0).count();
-        PathBuf::from(OsString::from_wide(unsafe { std::slice::from_raw_parts(raw, len) }))
-    });
-    unsafe { CoTaskMemFree(raw as _) };
-    path
-}
-#[cfg(not(windows))]
-fn documents() -> Option<PathBuf> { std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Documents")) }
+/// Core 3.2.0, his rule "Nothing should ever be saved to OneDrive": profiles saved on this PC go to Core's own folder
+/// (%LOCALAPPDATA%\Core\Profiles), never Documents. The old Documents\Core\Profiles (either Documents) is still read
+/// as "old:N" places, and copied over once (core_folders::start).
+fn this_pc() -> Option<PathBuf> { super::super::core_folders::profiles() }
+
+/// The old places, under either Documents folder, that still hold profiles.
+fn old_places() -> Vec<PathBuf> { super::super::core_folders::old_places(super::super::core_folders::OLD_PROFILES) }
 
 /// Removable drives: (root like "D:\", free bytes).
 #[cfg(windows)]
@@ -470,7 +462,8 @@ fn usb_drives() -> Vec<(PathBuf, u64)> {
 fn usb_drives() -> Vec<(PathBuf, u64)> { Vec::new() }
 
 fn place_dir(id: &str) -> Option<PathBuf> {
-    if id == "documents" { return documents().map(|dir| dir.join("Core").join("Profiles")); }
+    if id == "documents" { return this_pc(); }
+    if let Some(n) = id.strip_prefix("old:").and_then(|n| n.parse::<usize>().ok()) { return old_places().into_iter().nth(n); }
     let letter = id.strip_prefix("usb:")?.chars().next().filter(char::is_ascii_uppercase)?;
     usb_drives().into_iter().find(|(root, _)| root.to_string_lossy().starts_with(letter)).map(|(root, _)| root.join("Core Profiles"))
 }
@@ -478,7 +471,7 @@ fn place_dir(id: &str) -> Option<PathBuf> {
 #[tauri::command]
 pub async fn control_profile_places() -> Vec<Place> {
     tauri::async_runtime::spawn_blocking(|| {
-        let mut places = vec![Place { id: "documents".into(), label: "Documents".into(), sub: "Core › Profiles".into(), usb: false }];
+        let mut places = vec![Place { id: "documents".into(), label: "This PC".into(), sub: "Core › Profiles".into(), usb: false }];
         for (root, free) in usb_drives() {
             let letter = root.to_string_lossy().chars().next().unwrap_or('?');
             places.push(Place { id: format!("usb:{letter}"), label: "USB stick".into(), sub: format!("{letter}: · {} GB free", free / 1_000_000_000), usb: true });
@@ -546,8 +539,10 @@ fn missing_on(profile: &Profile, kind: &str) -> usize {
 pub async fn control_profile_files(kind: String) -> Vec<ProfileFileEntry> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut places = vec!["documents".to_owned()];
+        places.extend((0..old_places().len()).map(|n| format!("old:{n}"))); // 3.2.0: the old Documents place, still read
         places.extend(usb_drives().into_iter().map(|(root, _)| format!("usb:{}", root.to_string_lossy().chars().next().unwrap_or('?'))));
         let mut out = Vec::new();
+        let mut here = std::collections::HashSet::new(); // 3.2.0: a file copied over from the old place shows once
         for place in places {
             let Some(dir) = place_dir(&place) else { continue };
             let Ok(entries) = std::fs::read_dir(&dir) else { continue };
@@ -555,6 +550,8 @@ pub async fn control_profile_files(kind: String) -> Vec<ProfileFileEntry> {
                 let path = entry.path();
                 let file = path.file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned();
                 if !file.to_ascii_lowercase().ends_with(".json") { continue; }
+                let key = file.to_lowercase();
+                if place == "documents" { here.insert(key); } else if place.starts_with("old:") && !here.insert(key) { continue; }
                 let read = std::fs::metadata(&path).ok().filter(|meta| meta.len() < 1_000_000).and_then(|_| std::fs::read_to_string(&path).ok());
                 match read.as_deref().map(read_profile_file) {
                     Some(Ok(profile)) => {

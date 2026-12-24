@@ -11,6 +11,7 @@ import { refreshBackups } from "./backup";
 import { HealthPage } from "./HealthPage";
 import { RestorePointsPage } from "./RestorePoints";
 import { testHomeAssistant } from "./homeAssistant";
+import { inOneDrive, ONEDRIVE_REFUSED } from "./folders"; // Core 3.2.0: never OneDrive
 
 /** A full path on a drive (D:\Backups) or a network share (\\serverv3\backups). */
 const fullPath = (text: string) => /^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/.test(text.trim()) && !/(^|[\\/])\.\.([\\/]|$)/.test(text);
@@ -30,6 +31,7 @@ export function SystemFlow({ flow, onClose }: { flow: string; onClose: () => voi
         if (value === null) return onClose();
         const folder = value.trim();
         if (folder && !fullPath(folder)) { toast(t("That needs to be a full path, like D:\\Backups or \\\\server\\share"), "warn"); return; }
+        if (folder && inOneDrive(folder)) { toast(t(ONEDRIVE_REFUSED), "warn"); return; } // 3.2.0: never OneDrive (his rule)
         void setEternal({ backupFolder: folder }).then(refreshBackups);
         onClose();
       }} />;

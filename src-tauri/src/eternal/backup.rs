@@ -95,7 +95,8 @@ fn valid_folder(text: &str) -> Option<PathBuf> {
 
 /// Where new points go: the chosen folder when it's reachable, else this PC.
 fn destination(folder: &str) -> (PathBuf, &'static str) {
-    if let Some(chosen) = valid_folder(folder).filter(|path| path.is_dir()) {
+    // 3.2.0, his rule "Nothing should ever be saved to OneDrive": a chosen folder in OneDrive isn't used; points stay on this PC.
+    if let Some(chosen) = valid_folder(folder).filter(|path| path.is_dir() && super::core_folders::chosen_ok("backups", path)) {
         let root = chosen.join(FOLDER);
         if std::fs::create_dir_all(&root).is_ok() { return (root, "folder"); }
     }
@@ -462,7 +463,6 @@ fn xemu_hdd(program: &Path) -> Option<PathBuf> {
 
 fn copy_emulators(point_dir: &Path, emulators: &[EmulatorPlace]) -> Vec<String> {
     let mut budget = EMULATOR_BUDGET;
-    let documents = std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("Documents"));
     let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
     let mut done = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -471,6 +471,9 @@ fn copy_emulators(point_dir: &Path, emulators: &[EmulatorPlace]) -> Vec<String> 
         let (beside, in_documents) = emulator_folders(&place.preset);
         let program = PathBuf::from(&place.executable);
         let Some(base) = program.parent().filter(|_| program.is_absolute()) else { continue };
+        // 3.2.0: the Documents folder that holds this emulator's data (Windows' known folder, which OneDrive may have moved,
+        // or %USERPROFILE%\Documents), not always the second.
+        let documents = if in_documents.is_empty() { None } else { super::core_folders::emulator_documents(&place.preset, in_documents) };
         let mut copied = false;
         let keep = |relative: &Path| keeps(&place.preset, relative);
         let target = point_dir.join("emulators").join(&place.preset);
@@ -513,7 +516,9 @@ fn restore_emulator(point_dir: &Path, place: &EmulatorPlace) -> Result<(), Strin
     let (beside, in_documents) = emulator_folders(&place.preset);
     let program = PathBuf::from(&place.executable);
     let base = program.parent().filter(|_| program.is_absolute()).ok_or("That emulator isn't on this PC")?;
-    let documents = std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("Documents"));
+    // 3.2.0: back where the emulator keeps it now (the Documents folder that holds its data, else where Windows says
+    // Documents is, which is where the emulator looks). Where the emulator keeps its data isn't changed.
+    let documents = if in_documents.is_empty() { None } else { super::core_folders::emulator_documents(&place.preset, in_documents) };
     let mut budget = u64::MAX;
     let source = point_dir.join("emulators").join(&place.preset);
     for relative in beside {

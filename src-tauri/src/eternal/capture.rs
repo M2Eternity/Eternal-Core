@@ -192,10 +192,19 @@ pub(crate) fn videos_folder() -> Option<PathBuf> {
 #[cfg(not(windows))]
 pub(crate) fn videos_folder() -> Option<PathBuf> { None }
 
-/// Game Bar's folder, where Core's own captures go too unless another folder was chosen.
+/// Game Bar's folder (Windows writes there, not Core). Core read it and, before 3.2.0, saved its own captures there too;
+/// it's still read in place (captures.rs), so nothing made before disappears.
 pub(crate) fn game_bar_folder() -> Option<PathBuf> { videos_folder().map(|videos| videos.join("Captures")) }
 
-pub(crate) fn folder() -> Option<PathBuf> { config(|c| c.folder.clone()).or_else(game_bar_folder) }
+/// The folder he picked in Settings, as he picked it (still read for what was saved there before).
+pub(crate) fn chosen_folder() -> Option<PathBuf> { config(|c| c.folder.clone()) }
+
+/// Where Core's own captures go. Core 3.2.0, his rule "Nothing should ever be saved to OneDrive": the folder he picked
+/// when it isn't in OneDrive, else Core's own folder (%LOCALAPPDATA%\Core\Captures). Never Videos, which OneDrive's
+/// folder backup can move.
+pub(crate) fn folder() -> Option<PathBuf> {
+    chosen_folder().filter(|path| super::core_folders::chosen_ok("captures", path)).or_else(super::core_folders::captures)
+}
 
 /// "2026-12-20 21-12-03", local time, the way Game Bar names its files.
 #[cfg(windows)]
@@ -217,7 +226,7 @@ fn file_safe(name: &str) -> String {
 }
 
 fn next_path(game: &str, extension: &str) -> Result<PathBuf, String> {
-    let folder = folder().ok_or("There's no Videos folder to save into")?;
+    let folder = folder().ok_or("There's no folder on this PC to save into")?;
     std::fs::create_dir_all(&folder).map_err(|_| "Couldn't open the captures folder".to_owned())?;
     let base = format!("{} {}", file_safe(game), stamp());
     let mut path = folder.join(format!("{base}.{extension}"));

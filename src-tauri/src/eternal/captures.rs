@@ -102,21 +102,6 @@ fn emulator_name(folder: &Path) -> Option<&'static str> {
     EMULATOR_FOLDERS.iter().map(|(emulator, _)| *emulator).find(|emulator| name.contains(&emulator.to_ascii_lowercase()))
 }
 
-#[cfg(windows)]
-fn documents() -> Option<PathBuf> {
-    use std::{ffi::OsString, os::windows::ffi::OsStringExt};
-    use windows_sys::Win32::{System::Com::CoTaskMemFree, UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath}};
-    let mut raw = std::ptr::null_mut();
-    let ok = unsafe { SHGetKnownFolderPath(&FOLDERID_Documents, 0, std::ptr::null_mut(), &mut raw) } == 0;
-    let path = (ok && !raw.is_null()).then(|| {
-        let len = (0..).take_while(|&i| unsafe { *raw.add(i) } != 0).count();
-        PathBuf::from(OsString::from_wide(unsafe { std::slice::from_raw_parts(raw, len) }))
-    });
-    unsafe { CoTaskMemFree(raw as _) };
-    path
-}
-#[cfg(not(windows))]
-fn documents() -> Option<PathBuf> { None }
 
 pub(crate) fn list(app: &AppHandle) -> Vec<Capture> {
     let mut found: Vec<Capture> = Vec::new();
@@ -147,7 +132,10 @@ pub(crate) fn list(app: &AppHandle) -> Vec<Capture> {
     // Game Bar's folder (and Core's chosen folder, for captures made before the index).
     let mut capture_folders = vec![];
     if let Some(folder) = super::capture::game_bar_folder() { capture_folders.push((folder, "gamebar")); }
-    if let Some(folder) = super::capture::folder() { capture_folders.push((folder, "core")); }
+    let saving_to = super::capture::folder();
+    if let Some(folder) = saving_to.clone() { capture_folders.push((folder, "core")); }
+    // 3.2.0: a folder he picked before that turned out to be in OneDrive isn't saved to any more, but what's in it still shows.
+    if let Some(folder) = super::capture::chosen_folder().filter(|chosen| saving_to.as_ref() != Some(chosen)) { capture_folders.push((folder, "core")); }
     for (folder, source) in capture_folders {
         let mut list = Vec::new();
         files(&folder, 0, &mut list);
@@ -186,7 +174,8 @@ pub(crate) fn list(app: &AppHandle) -> Vec<Capture> {
             }
         }
     }
-    if let Some(documents) = documents() {
+    // 3.2.0: both Documents folders (where Windows says it is, which OneDrive may have moved, and %USERPROFILE%\Documents).
+    for documents in super::core_folders::documents_candidates() {
         for (emulator, sub) in DOCUMENTS { let candidate = documents.join(sub); if candidate.is_dir() { emulator_roots.push((emulator.to_owned(), candidate)); } }
     }
     for (emulator, root) in emulator_roots {

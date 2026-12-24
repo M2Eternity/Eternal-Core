@@ -1296,3 +1296,9 @@ Added in 3.2.0 (voice, build/3.2-voice), each marked `Core 3.2.0`:
   key doesn't show: passwords, codes, sign-ins, an external editor, outside the app); `"speak"` in `Special` and its `press`
   case; A while it listens stops it; the key's face (`SpeakKeyFace`) and the line under the keyboard (`SpeakLine`).
   `actionColumns` takes any row of widths.
+
+Added in 3.2.0 (his rule "Nothing should ever be saved to OneDrive", join), marked `Core 3.2.0`:
+
+- `src-tauri/src/emulator_bios.rs`: Mesen2's Documents folder is looked up through `eternal::core_folders::in_emulator_documents`
+  (Windows' known Documents folder or `%USERPROFILE%\Documents`, whichever holds Mesen2's folder) before Aster's own
+  `%USERPROFILE%\Documents\Mesen2`. One line.
