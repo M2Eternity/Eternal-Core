@@ -114,7 +114,13 @@ async function begin() {
     saveMarker({ channel: plan.channel, muted: plan.mute, volume: plan.turnDown, at: Date.now() });
     if (plan.mute) {
       current.weMuted = await setMute(true);
-      if (!current.weMuted) log("Discord didn't mute you for Jarvis", "warn");
+      if (!current.weMuted) {
+        // Discord's answer can be lost after its one press landed: if the call reads muted now (it read unmuted a moment ago),
+        // Core counts it as its own mute, so it's given back at the end and he's never left muted.
+        const after = await readCall();
+        if (after?.muted === true && after.deafened !== true && after.channelId === plan.channel) current.weMuted = true;
+        log(current.weMuted ? "Discord's answer was lost, but the call reads muted: Core will give the mic back" : "Discord didn't mute you for Jarvis", "warn");
+      }
     }
     if (plan.turnDown) {
       const ok = await discordVoiceVolume(plan.channel, "output", plan.turnDown.to).catch(() => false);
