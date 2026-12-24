@@ -158,6 +158,7 @@ pub mod mic_order; // Core 3.2.0: which mic Jarvis listens on (the clip-on, the 
 pub mod home_lights; // Core 3.2.0 (board M32Lights): lights that follow the game; lights and scenes only
 pub mod phone_send; // Core 3.2.0 (M32Phone): a clip or screenshot to his phone over the home Wi-Fi, by QR code
 pub mod core_folders; // Core 3.2.0, his rule: "Nothing should ever be saved to OneDrive" (Core's own files in %LOCALAPPDATA%\Core)
+pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up every emulator itself, EmuDeck's saves copied first
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1301,7 +1302,8 @@ pub fn init() -> TauriPlugin<Wry> {
             romm_pair::romm_pair_start, romm_pair::romm_pair_poll, romm_pair::romm_pair_cancel,
             mic::core_mic_list, mic::core_mic_order, mic::core_mic_meter, mic::core_mic_hear_yourself,
             home_lights::ha_lights_read, home_lights::ha_lights_start, home_lights::ha_lights_end, home_lights::ha_lights_following,
-            phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop])
+            phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop,
+            emu_move::emu_core_copies, emu_move::emu_move_copy])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing

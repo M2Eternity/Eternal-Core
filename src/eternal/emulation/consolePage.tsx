@@ -37,7 +37,8 @@ import {
   collectionChips, consoleColors, continueGames, countLine, headRows, hoursWords, pickGames, showsEmptyCard, whenWords,
   type HeadRow, type PageGame, type RommCollection, type ServerRom,
 } from "./consoleModel";
-import { refreshReadiness, useReadiness } from "./readiness";
+import { fixConsole, refreshReadiness, useReadiness } from "./readiness";
+import { coreTargetFor, setupLine } from "./coreSetupRules"; // Core 3.2.0 (tour E3)
 import { ConsoleOptions } from "./consoleOptions";
 import "./console-page.css";
 
@@ -220,7 +221,10 @@ export function CoreConsolePage({ console, index, active }: {
   const chips = useMemo(() => collectionChips(all, server, collections ?? []), [all, server, collections]);
   const empty = !!console && showsEmptyCard(all, !!showAll[console]);
   const noGames = !!console && all.length === 0;
-  const rows = useMemo(() => headRows(recent.length, chips.length, empty || noGames), [recent.length, chips.length, empty, noGames]);
+  // Core 3.2.0 (tour E3): a console that isn't ready has one button, "Set up <console>", first and focused first.
+  const fixable = !!readiness && readiness.state !== "ready";
+  const busy = useReadiness((state) => !!state.busy && (state.busy === console || state.busy === readiness?.emulator));
+  const rows = useMemo(() => headRows(recent.length, chips.length, empty || noGames, fixable), [recent.length, chips.length, empty, noGames, fixable]);
   const chosenChip = Math.max(0, chips.findIndex((chip) => chip.id === (console ? pick[console] ?? null : null)));
 
   // The page on screen, for Library's Up; a new console opens on Continue playing (or its first row).
@@ -231,8 +235,9 @@ export function CoreConsolePage({ console, index, active }: {
   useEffect(() => {
     if (!on || !console) return;
     refreshPage();
-    // Opens on what he was playing; with nothing to continue, the first row there is (or the grid, when there's none).
-    useConsolePage.setState({ head: { row: "continue", col: 0 } });
+    // Opens on its set-up button when it isn't ready (3.2.0), else on what he was playing; with nothing to continue, the
+    // first row there is (or the grid, when there's none).
+    useConsolePage.setState({ head: { row: "setup", col: 0 } });
   }, [on, console]);
   useEffect(() => () => useConsolePage.setState({ shown: null, head: null }), []);
 
@@ -303,6 +308,10 @@ export function CoreConsolePage({ console, index, active }: {
   };
   const select = () => {
     if (!row || !console) return;
+    if (row === "setup") {
+      if (readiness && !busy) fixConsole(readiness);
+      return;
+    }
     if (row === "continue") {
       const game = recent[col];
       if (!game) return;
@@ -327,7 +336,7 @@ export function CoreConsolePage({ console, index, active }: {
   }, Layer.view + 1, !!row);
   useMeanings("screen", { select: () => { select(); return "silent"; }, options: () => { if (console) useConsolePage.setState({ options: console }); return "silent"; } },
     Layer.view + 1, !!row);
-  const hints: Hint[] = [["a", row === "continue" ? "Play" : row === "empty" ? (noGames ? "Console options" : "Show all") : "Select"],
+  const hints: Hint[] = [["a", row === "setup" ? "Set up" : row === "continue" ? "Play" : row === "empty" ? (noGames ? "Console options" : "Show all") : "Select"],
     ["x", "Console options"], [["lb", "rb"], "Consoles"]];
   useHints(hints, Layer.view + 1, !!row);
 
@@ -346,8 +355,15 @@ export function CoreConsolePage({ console, index, active }: {
     <h2 className="core-console-name" title={t(emulationConsoleName(console))}>{t(name === console ? consoleShortName(console, name) : name)}</h2>
     <div className="core-console-sub">
       <span>{t(countLine(serverCount, here))}</span>
-      {readiness && <span className={`core-console-ready${ready ? "" : " is-missing"}`}>{ready ? CHECK : ALERT}{t(ready ? "Ready to play" : readiness.line)}</span>}
+      {readiness && ready && <span className="core-console-ready">{CHECK}{t("Ready to play")}</span>}
     </div>
+    {readiness && !ready && <div className="core-console-setup-row" style={at(0)}>
+      <button type="button" className={`core-console-setup${focused("setup", 0) ? " is-focused" : ""}${busy ? " is-busy" : ""}`}
+        onClick={() => { useConsolePage.setState({ head: { row: "setup", col: 0 } }); if (!busy) fixConsole(readiness); }}>
+        {ALERT}<span>{t(busy ? "Setting up {console}…" : readiness.state === "bios" ? "Get {console}'s system files" : "Set up {console}", { console: t(name) })}</span>
+      </button>
+      <span className="core-console-setup-line">{t(setupLine(readiness.state, readiness.emulator, !!coreTargetFor(console, readiness.emulator)) || readiness.line)}</span>
+    </div>}
     {recent.length > 0 && <section className="core-console-section">
       <h3>{t("Continue playing")}</h3>
       <div className="core-console-cards">

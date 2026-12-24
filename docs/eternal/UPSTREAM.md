@@ -1306,3 +1306,12 @@ Added in 3.2.0 (his rule "Nothing should ever be saved to OneDrive", join), mark
   destination in OneDrive is refused with a line, nothing written.
 - `src-tauri/src/aster_backup.rs` (3.2.0 review): `create_aster_backup` refuses a destination in OneDrive before anything is
   written (`core_folders::is_onedrive`, which also knows OneDrive moved under another name).
+
+Added in 3.2.0 (tour fixes, build/3.2-temu), each marked `Core 3.2.0`:
+
+- `src-tauri/src/pad_battery.rs`: `paused()` leaves out a running Steam tool (`eternal::steam_types::running_is_tool`), so
+  Lossless Scaling no longer pauses the controllers' battery reading. One line in the `.any(...)`.
+- `src-tauri/src/emulator_portable.rs`: `Package::executable()` (a `pub(crate)` getter for the program's file name, read by
+  `eternal/emu_move.rs`).
+- `src/views/Library.tsx` is NOT touched: the console page finds its scroll as its own parent (E1), so the ref swap between
+  the justified and column layouts no longer matters to it.

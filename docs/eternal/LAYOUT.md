@@ -1191,3 +1191,38 @@ Wi-Fi only, nothing is uploaded).
 - **Log**: `[core:folders]` lines say where Core's own files go, which Documents folder each emulator is read from, a
   picked folder refused, and each old place copied (paths only).
 
+
+## Emulation tour fixes in 3.2.0 (build/3.2-temu; his 3.1.0 tour E1 to E5, F1, C1 to C4; boards Tour31Cores, Tour31Widgets)
+
+- **E1 console page header** (`src/eternal/emulation/consolePage.tsx`): the page finds the grid's scroll as its own parent
+  (it is always `.grid-scroll`'s first child) and pads it in a layout effect keyed on `[on, console]`, never on Library's
+  ref object (Library swaps two refs between its justified and column layouts, and a child's layout effect runs before the
+  parent's new ref is attached). The bloom reads the same element (`useConsoleScroll`). Logged once per console:
+  `[core:console] <console>: head <px>, grid padding set`. Library.tsx is untouched.
+- **E2 names** (`consoleShort.ts` `consoleTitle`): the catalog's names (readiness carries them), a copy as the fallback.
+- **E3 "Set up <console>"**: the readiness line on the console page is one focusable button, first and focused first
+  (`headRows(..., setup)`). It and the Consoles rows in Settings run `coreSetup.ts` `setUpConsole`: Core's own checked copy
+  (installed with Core's pinned package; RetroArch brings its checked cores pack), the saves of a copy he already had for it
+  copied in first (`emu_move_copy`), the console's emulator pointed at Core's copy with its program path set explicitly
+  (`coreMovedFrom` keeps the old path in the profile), system files from his RomM. EmuDeck's copy is never touched. An
+  emulator Core has no checked copy of keeps the old route. Readiness's line for a missing core names no core (the log does).
+- **E4**: `romm_target.rs` `installer_preset` maps `xenia-canary` to Core's `xenia` (Xenia Canary) and `mupen64plus` to
+  RetroArch with its checked `mupen64plus_next` core; `set_up_for` puts a RetroArch with the console's core, then Core's own
+  copy (`cores_own_copy`), first.
+- **E5 Move from EmuDeck to Core** (`MoveFromEmuDeck.tsx`, `coreSetup.ts`, `src-tauri/src/eternal/emu_move.rs`; Settings ›
+  Emulation › Move from EmuDeck to Core): one row per saved emulator that isn't Core's own, with a switch; Start moving runs
+  them one after another, each in Activities. Per emulator: a restore point first (`backup.rs` `keep_before_move`, kind
+  `before-move`, kept for good), then saves and save states (backup.rs's folders; beside, Documents or AppData; RetroArch's
+  own `savefile_directory`) and settings that name no EmuDeck folder (controller setups, per-game settings, RetroArch's
+  sort choices) are copied, never over a newer file, each checked by size and SHA-256; the original Xbox's disk image is
+  copied and named in Core's xemu.toml; Core's Xenia is made portable. Then system files from RomM and the switch. Any file
+  that doesn't check out stops that console before the switch. The emulators must be closed. Only emulators with a pinned
+  package move (the same list in Rust and `coreSetupRules.ts` `CHECKED`, tested).
+- **F1** (`core_folders.rs` `documents_where`): one log line at start and a "Documents:" line in the tour report's
+  self-checks: where Windows' Documents is, whether it is in OneDrive, and `%USERPROFILE%\Documents` when it differs.
+  Nothing moves (F2 waits for his yes).
+- **C1 to C4 Core Control widget** (`control/ControlWidget.tsx`, `widgetLines.ts`, board Tour31Widgets): one pad per page;
+  the drawing larger on a floor shadow, a press lights it while the card has the focus (live reading only then); the short
+  name from kinds.json; battery percent with the connection, a dim outline when unknown; "Game sees: …" or, on a pad that
+  isn't player 1, "A makes it player 1" (A does it). The profile sits in the card's heading (`heading.tsx`). Page dots keep
+  the shared 14 px. C3: `pad_battery.rs` `paused()` leaves out Steam tools (`steam_types.rs` `running_is_tool`).

@@ -485,3 +485,9 @@ How to keep this list:
   folder Windows names (`FOLDERID_Documents`), which OneDrive's folder backup moves to `%USERPROFILE%\OneDrive\Documents`.
   Fix: ask `SHGetKnownFolderPath(FOLDERID_Documents)` first (the file already has `windows_known_directory`), fall back to
   the profile path.
+
+- **A Steam tool counted as a running game pauses the controllers' battery reading** (Core 3.2.0, tour C3):
+  `pad_battery.rs` `paused()` is true while any non-`app:` item is in `running`. A Steam tool started from Steam (Lossless
+  Scaling, app 993090) is tracked like a game, so a pad whose level only Windows knows (an Xbox pad over XInput) shows no
+  battery all session. Fix: leave out Steam apps whose appinfo type is a tool or application (Core reads Steam's
+  `appcache\appinfo.vdf`, eternal/steam_types.rs `running_is_tool`), or don't track tools as sessions at all.
