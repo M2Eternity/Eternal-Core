@@ -226,13 +226,15 @@ pub(crate) fn let_steam_read_new_installs(app: &AppHandle) {
     std::thread::spawn(move || {
         let start = Instant::now();
         let mut said = "";
-        while start.elapsed() < Duration::from_secs(1800) {
+        // Core 3.3.0: as long as it takes (he may play all evening), and the row in Activities says why it waits.
+        while start.elapsed() < Duration::from_secs(24 * 60 * 60) {
             std::thread::sleep(Duration::from_secs(5));
             if !crate::aurelia_steam::any_waiting() { break; }
             let held = match take_steam(&app, Hold::Update, true) {
                 Ok(held) => held,
                 Err(reason) => {
                     if reason != said { crate::log::info(&format!("[steam.install] Steam restarts to read the new game when it is free ({reason})")); }
+                    if reason != said { crate::eternal::direct_jobs::restart_waits(&app, reason); }
                     said = reason;
                     continue;
                 }

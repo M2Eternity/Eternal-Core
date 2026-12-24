@@ -138,9 +138,12 @@ fn queue_first_expression(appid: u32) -> String {
 /// 9, 10) the wizard gets up to 45 s. Once Steam lists the download it goes to the front of Steam's queue and starts
 /// unless another download is running, which Steam's own queue then shows ahead of it ("2nd in line").
 #[cfg_attr(not(windows), allow(dead_code))]
-fn install_expression(appid: u32) -> String {
+fn install_expression(appid: u32, place: Option<&str>) -> String {
+    // Core 3.3.0: the library he picked on the install sheet, as JSON text (null: Steam's own choice, as before).
+    let place = serde_json::to_string(&place).unwrap_or_else(|_| "null".into());
     format!(
         "{PAGE_GUARD} && (async () => {{
+            const place = {place};
             const installs = globalThis.SteamClient?.Installs;
             const downloads = globalThis.SteamClient?.Downloads;
             if (['OpenInstallWizard', 'RegisterForShowInstallWizard', 'ContinueInstall'].some((name) => typeof installs?.[name] !== 'function')
@@ -179,6 +182,14 @@ fn install_expression(appid: u32) -> String {
                     return Number.isInteger(n) && n >= 0 ? n : 0;
                 }} catch {{ return 0; }}
             }};
+            const same = (a, b) => String(a ?? '').replace(/\\//g, '\\\\').replace(/\\\\+$/, '').toLowerCase() === String(b ?? '').replace(/\\//g, '\\\\').replace(/\\\\+$/, '').toLowerCase();
+            const placeFolder = async () => {{
+                try {{
+                    const folders = await globalThis.SteamClient?.InstallFolder?.GetInstallFolders?.();
+                    const n = Number((Array.isArray(folders) ? folders : []).find((folder) => same(folder?.strFolderPath, place))?.nFolderIndex);
+                    return Number.isInteger(n) && n >= 0 ? n : -1;
+                }} catch {{ return -1; }}
+            }};
             const refresh = async () => {{
                 if (typeof installs.GetInstallManagerInfo !== 'function') return;
                 try {{ const now = await installs.GetInstallManagerInfo(); if (now && typeof now === 'object') info = now; }} catch {{}}
@@ -210,7 +221,9 @@ fn install_expression(appid: u32) -> String {
                     if ([1, 2, 5, 9, 10].includes(step)) end = Math.max(end, Math.min(hard, Date.now() + 5000));
                     if (step === 7 && presses < 3 && Date.now() - pressed > 1500) {{
                         presses += 1; pressed = Date.now();
-                        const folder = folderOf(info) >= 0 ? folderOf(info) : await defaultFolder();
+                        const folder = place !== null ? await placeFolder() : folderOf(info) >= 0 ? folderOf(info) : await defaultFolder();
+                        // 3.3.0: never on another drive than the one he picked.
+                        if (folder < 0 || (place !== null && typeof installs.SetInstallFolder !== 'function')) {{ await cancel(); return {{ state: 'no_place', step, before }}; }}
                         if (typeof installs.SetInstallFolder === 'function') {{ try {{ await installs.SetInstallFolder(folder); }} catch {{}} }}
                         await noShortcuts();
                         await installs.ContinueInstall();
@@ -453,7 +466,33 @@ impl Drop for Claim {
 /// once. The row stays in the Library and follows each step as Core's own words (`core-steam-install`).
 /// Core 2.3.0: no longer refused when "Let Core run Steam updates" is off: the remote route and the last resort don't
 /// need Steam's UI connection. Core 2.4.0: a press after Cancel waits for the cancelled start to stop, then starts fresh.
-pub fn begin(app: &tauri::AppHandle, id: &str, name: &str) -> &'static str {
+pub fn begin(app: &tauri::AppHandle, id: &str, name: &str) -> &'static str { begin_kept(app, id, name) }
+
+/// Core 3.3.0 (board T25Install, "Steam does it out of sight, on that same drive"): the same, into the Steam library he picked
+/// on the install sheet. Kept for this run, so trying again goes to the same drive.
+pub fn begin_in(app: &tauri::AppHandle, id: &str, name: &str, place: Option<&str>) -> &'static str {
+    if let Some(appid) = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()) {
+        if let Ok(mut places) = PLACES.lock() {
+            places.retain(|(game, _)| *game != appid);
+            if let Some(place) = place.filter(|place| !place.trim().is_empty()) { places.push((appid, place.to_owned())); }
+        }
+    }
+    begin_kept(app, id, name)
+}
+
+static PLACES: std::sync::Mutex<Vec<(u32, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// The library he picked, when it isn't the one Steam uses by itself: only then a route that can't choose a drive is passed over.
+#[cfg(windows)]
+async fn other_place(appid: u32) -> Option<String> {
+    let place = PLACES.lock().ok()?.iter().find(|(game, _)| *game == appid).map(|(_, place)| place.clone())?;
+    let plain = |text: &str| text.replace('/', "\\").trim_end_matches('\\').to_lowercase();
+    let libraries = crate::steam_install::libraries().await.ok()?;
+    let default = libraries.iter().find(|library| library.is_default)?;
+    (libraries.len() > 1 && plain(&default.location) != plain(&place)).then_some(place)
+}
+
+fn begin_kept(app: &tauri::AppHandle, id: &str, name: &str) -> &'static str {
     let Some(appid) = id.strip_prefix("steam:").and_then(|n| n.parse::<u32>().ok()).filter(|n| *n > 0) else { return "failed" };
     let after_cancel = super::steam_remote::cancelled(appid);
     let claim = Claim::take(appid, &STARTING);
@@ -597,9 +636,12 @@ async fn install_with(app: &tauri::AppHandle, id: &str, name: &str, steps: bool)
         return Outcome::of("started");
     }
 
-    // 1. Steam's Remote Downloads.
+    // 1. Steam's Remote Downloads. Core 3.3.0: they can't be told a drive, so one he picked other than Steam's own skips them.
+    let place = other_place(appid).await;
     let speak = |phase: &'static str| if steps { say(app, id, phase, None, None) };
-    let remote_why = match remote::install(app, id, appid, &speak).await {
+    let asked = if place.is_some() { remote::Asked::Fallback(remote::Fallback::InstallFailed, "another drive was picked".into()) }
+        else { remote::install(app, id, appid, &speak).await };
+    let remote_why = match asked {
         remote::Asked::Taken(instance) => {
             crate::log::info(&format!("{LOG} {id}: route: Remote Downloads"));
             if steps { watch_remote(app.clone(), id.to_owned(), appid, instance); }
@@ -688,6 +730,7 @@ pub(super) async fn in_client(app: &tauri::AppHandle, id: &str, appid: u32, name
         tokio::time::sleep(Duration::from_millis(1500)).await;
     }
 
+    let place = other_place(appid).await; // Core 3.3.0
     // Core 2.3.0: a leftover record (an earlier try, Steam's own Install window, a Cancel) goes back into Steam's queue
     // and starts, with no window.
     if remote::record_of(record(appid)) == remote::Record::Leftover {
@@ -711,7 +754,9 @@ pub(super) async fn in_client(app: &tauri::AppHandle, id: &str, appid: u32, name
 
     // First: one call that queues the download with no window at all. Kept only if Steam really lists it and makes
     // its record.
-    if let Some(quiet) = ask(&queue_first_expression(appid), left().min(Duration::from_secs(15))).await {
+    // Core 3.3.0: not when he picked another drive than Steam's own; this call can't say which.
+    let quiet = if place.is_some() { None } else { ask(&queue_first_expression(appid), left().min(Duration::from_secs(15))).await };
+    if let Some(quiet) = quiet {
         let state = quiet["state"].as_str().unwrap_or("unreachable");
         crate::log::info(&format!("{LOG} {id}: queue with no window: {state}{}", quiet["detail"].as_str().filter(|d| !d.is_empty()).map(|d| format!(" ({d})")).unwrap_or_default()));
         if state == "started" && quiet["listed"].as_bool() == Some(true) {
@@ -729,7 +774,7 @@ pub(super) async fn in_client(app: &tauri::AppHandle, id: &str, appid: u32, name
     if remote::cancelled(appid) { return Client::Cancelled; }
 
     // The wizard, out of sight, once, in what is left of the minute.
-    let answer = ask(&install_expression(appid), left()).await;
+    let answer = ask(&install_expression(appid, place.as_deref()), left()).await;
     let state = answer.as_ref().and_then(|value| value["state"].as_str()).unwrap_or("unreachable");
     let number = |key: &str| answer.as_ref().and_then(|value| value[key].as_i64()).unwrap_or(-1);
     let shortcuts = answer.as_ref().and_then(|value| value["shortcuts"].as_array())
@@ -791,7 +836,7 @@ pub(super) async fn last_resort(app: &tauri::AppHandle, id: &str, appid: u32, na
     if steps { say(app, id, "restarting", None, None); }
     let had_record = crate::library::steam::manifest_path(appid).is_some();
     let stub = if had_record { None } else {
-        match remote::write_stub(appid, name) {
+        match remote::write_stub(appid, name, other_place(appid).await.as_deref()) {
             Ok(path) => { crate::log::info(&format!("{LOG} {id}: wrote a fresh install record (StateFlags 1026) in {}", path.parent().map(|p| p.display().to_string()).unwrap_or_default())); Some(path) }
             Err(error) => { crate::log::warn(&format!("{LOG} {id}: quiet restart: {error}")); return Outcome::stopped("no_record", Some(error)); }
         }
@@ -1060,10 +1105,10 @@ mod tests {
 
     #[test]
     fn the_wizard_is_asked_only_on_steams_own_page_and_never_answers_the_players_steps() {
-        for text in [install_expression(570), ready_expression(570), queue_expression(570), queue_first_expression(570)] {
+        for text in [install_expression(570, None), ready_expression(570), queue_expression(570), queue_first_expression(570)] {
             assert!(text.starts_with(PAGE_GUARD));
         }
-        let text = install_expression(570);
+        let text = install_expression(570, None);
         assert!(text.contains("OpenInstallWizard([570])"));
         assert!(text.contains("[3, 4, 6, 8, 11, 12, 13].includes(step)"));
         // Continue only on the folder step, at most three times.
@@ -1079,7 +1124,7 @@ mod tests {
     /// the game. A Complete left from an earlier install isn't this one, and a wizard Steam doesn't list isn't started.
     #[test]
     fn the_wizard_never_calls_a_leftover_complete_started() {
-        let text = install_expression(570);
+        let text = install_expression(570, None);
         assert!(text.contains("before = Number((await installs.GetInstallManagerInfo())?.eInstallState)"));
         assert!(text.contains("if (step !== before) moved = true;"));
         assert!(text.contains("step === 14 && (moved || presses > 0)"));

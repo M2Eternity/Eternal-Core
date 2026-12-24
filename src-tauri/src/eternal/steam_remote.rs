@@ -1634,10 +1634,14 @@ pub(crate) fn libraries(root: &std::path::Path) -> Vec<std::path::PathBuf> {
 }
 
 /// Writes the stub record (temp file and rename; never over an existing record). Answers its path.
-pub(crate) fn write_stub(appid: u32, name: &str) -> Result<std::path::PathBuf, String> {
+pub(crate) fn write_stub(appid: u32, name: &str, place: Option<&str>) -> Result<std::path::PathBuf, String> {
     let root = crate::library::steam::steam_root().ok_or("Steam isn't installed")?;
     let choices: Vec<_> = libraries(&root).into_iter().map(|apps| { let free = crate::store_game_operations::free_bytes(&apps); (apps, free) }).collect();
-    let apps = pick_library(&choices).ok_or("No Steam library found")?;
+    // Core 3.3.0: the library he picked on the install sheet, when it is one of Steam's; else the one with the most room.
+    let picked = place.map(|place| std::path::Path::new(place).join("steamapps").to_string_lossy().replace('/', "\\").to_lowercase());
+    let named = choices.iter().find(|(apps, _)| Some(apps.to_string_lossy().replace('/', "\\").to_lowercase()) == picked).map(|(apps, _)| apps.clone());
+    if picked.is_some() && named.is_none() { return Err("The drive you picked isn't one of Steam's libraries any more".into()); }
+    let apps = named.or_else(|| pick_library(&choices)).ok_or("No Steam library found")?;
     let path = apps.join(format!("appmanifest_{appid}.acf"));
     if path.exists() { return Err("A record is already there".into()); }
     let temp = apps.join(format!("appmanifest_{appid}.acf.core-tmp"));

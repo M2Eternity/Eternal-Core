@@ -230,7 +230,7 @@ pub(crate) fn pending_signed_in(data: &Path) -> HashSet<String> {
     let _guard = PENDING_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     read_pending(data).into_keys().filter(|id| id.starts_with("gog:")
         // Core 3.3.0: with Ubisoft's switch off, Ubisoft Connect takes over (eternal/direct_downloads.rs).
-        || id.starts_with("ubisoft:") && crate::eternal::direct_downloads::ubisoft_on()).collect()
+        || id.starts_with("ubisoft:") && crate::eternal::direct_downloads::ubisoft_for(id)).collect()
 }
 
 pub(crate) fn handles_install(game: &Game, signed_in: bool, interrupted: &HashSet<String>) -> bool {
@@ -241,7 +241,7 @@ pub(crate) fn installable(state: &AppState, game: &Game) -> bool {
     let needs_session = matches!(game.source.as_str(), "gog" | "ubisoft");
     let session = match game.source.as_str() {
         "gog" => gog_signed_in(state),
-        "ubisoft" => crate::ubisoft_direct::signed_in(state),
+        "ubisoft" => crate::ubisoft_direct::signed_in(state, &game.id),
         _ => false,
     };
     if !needs_session || session || game.installed {
@@ -254,7 +254,7 @@ fn gog_signed_in(state: &AppState) -> bool {
 }
 
 /// Game folders chosen in the install dialog, most recent first.
-fn chosen_roots(app: &AppHandle) -> Vec<PathBuf> {
+pub(crate) fn chosen_roots(app: &AppHandle) -> Vec<PathBuf> {
     let file = app.state::<AppState>().dir().join(LOCATIONS);
     fs::read(file).ok().and_then(|d| serde_json::from_slice::<Vec<String>>(&d).ok()).unwrap_or_default()
         .into_iter().map(PathBuf::from).filter(|p| p.is_absolute()).collect()
@@ -702,7 +702,7 @@ pub(crate) fn signed_in(app: &AppHandle, g: &Game) -> bool {
         Some(Store::Epic) => crate::external_stores::epic_signed_in(&app.state::<AppState>()),
         Some(Store::Gog) => gog_signed_in(&app.state::<AppState>()),
         Some(Store::Amazon) => app.state::<AppState>().user.lock().unwrap().accounts.amazon_linked && amazon_games::signed_in(app),
-        Some(Store::Ubisoft) => crate::ubisoft_direct::signed_in(&app.state::<AppState>()),
+        Some(Store::Ubisoft) => crate::ubisoft_direct::signed_in(&app.state::<AppState>(), &g.id),
         None => false,
     }
 }
@@ -1241,6 +1241,7 @@ pub(crate) fn start(app: &AppHandle, g: &Game, choice: InstallChoice) -> Result<
             Ok(()) => {
                 update(&app, &g, true);
                 crate::log::info(&format!("install {} done", g.id));
+                if store == Store::Ubisoft { crate::eternal::direct_downloads::installed(&app, &g.id); } // Core 3.3.0: one step of its trial
                 progress(&app, &g, "done", 100.0, 0, 0, None)
             }
             Err(e) if e.is(Code::StoreCanceled) => cancel_download(&app, &g).await,
@@ -1249,6 +1250,8 @@ pub(crate) fn start(app: &AppHandle, g: &Game, choice: InstallChoice) -> Result<
                 if let Err(left) = discard_download(&app, &g.id).await {
                     crate::failure::warn(Code::StoreCleanupFailed, &format!("install {} cleanup failed: {left}", g.id));
                 }
+                // Core 3.3.0: a full or unwritable drive says nothing about the direct way (eternal/direct_downloads.rs).
+                if store == Store::Ubisoft && !e.is(Code::UbisoftNoSpace) && !e.is(Code::UbisoftWriteFailed) { crate::eternal::direct_downloads::refused(&app, &g.id); }
                 progress_failure(&app, &g, "error", 0.0, 0, 0, &e)
             }
         }

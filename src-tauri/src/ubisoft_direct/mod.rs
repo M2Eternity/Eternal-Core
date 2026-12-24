@@ -73,8 +73,8 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 /// One renewal at a time, whoever asks: two at once would race to save different tickets.
 static SESSION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// The account session the sign-in page received. Kept sealed in the profile
-/// (`Accounts::ubisoft_session`), never logged.
+/// The account session the sign-in page received. Core 3.3.0: kept in Windows' Credential Manager
+/// (eternal/ubisoft_session.rs) and in memory (`Accounts::ubisoft_session`), never logged.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub(crate) struct Session {
     #[serde(default)]
@@ -107,10 +107,10 @@ fn stored(state: &AppState) -> Option<Session> {
     serde_json::from_str::<Session>(raw).ok().filter(Session::usable)
 }
 
-/// Whether a Ubisoft account is signed in to Aster, for its own installs. Core 3.3.0: and his switch for them is on; off,
-/// Ubisoft Connect does everything as before (eternal/direct_downloads.rs).
-pub(crate) fn signed_in(state: &AppState) -> bool {
-    crate::eternal::direct_downloads::ubisoft_on() && has_session(state)
+/// Whether a Ubisoft account is signed in to Aster, for its own installs. Core 3.3.0: and his switch lets this game (its
+/// Aster id) go that way; otherwise Ubisoft Connect does everything as before (eternal/direct_downloads.rs).
+pub(crate) fn signed_in(state: &AppState, id: &str) -> bool {
+    crate::eternal::direct_downloads::ubisoft_for(id) && has_session(state)
 }
 
 /// Core 3.3.0: whether a Ubisoft account is signed in at all, whatever the switch says.
@@ -126,22 +126,16 @@ pub(crate) fn account_name(state: &AppState) -> Option<String> {
 pub(crate) fn save(state: &AppState, session: &Session) -> Result<(), String> {
     let text = serde_json::to_string(session).map_err(|_| "Could not save the Ubisoft account")?;
     let mut user = state.user.lock().unwrap();
-    let previous = std::mem::replace(&mut user.accounts.ubisoft_session, text);
-    if let Err(error) = state.save_user_checked(&user) {
-        user.accounts.ubisoft_session = previous;
-        return Err(error);
-    }
+    crate::eternal::ubisoft_session::keep(&text)?; // Core 3.3.0: Credential Manager, not the user file
+    user.accounts.ubisoft_session = text;
     Ok(())
 }
 
 pub(crate) fn sign_out(state: &AppState) -> Result<(), String> {
     let mut user = state.user.lock().unwrap();
     if user.accounts.ubisoft_session.is_empty() { return Ok(()); }
-    let previous = std::mem::take(&mut user.accounts.ubisoft_session);
-    if let Err(error) = state.save_user_checked(&user) {
-        user.accounts.ubisoft_session = previous;
-        return Err(error);
-    }
+    crate::eternal::ubisoft_session::forget()?; // Core 3.3.0
+    user.accounts.ubisoft_session.clear();
     Ok(())
 }
 
@@ -153,11 +147,10 @@ fn lose(app: &AppHandle, session: &Session) {
         let mut user = state.user.lock().unwrap();
         let current = serde_json::from_str::<Session>(&user.accounts.ubisoft_session).ok();
         if current.is_some_and(|current| current.ticket == session.ticket) {
-            let previous = std::mem::take(&mut user.accounts.ubisoft_session);
-            if state.save_user_checked(&user).is_err() {
-                user.accounts.ubisoft_session = previous;
-                false
-            } else { true }
+            // Core 3.3.0: out of Credential Manager first.
+            let gone = crate::eternal::ubisoft_session::forget().is_ok();
+            if gone { user.accounts.ubisoft_session.clear(); }
+            gone
         } else { false }
     };
     if cleared {

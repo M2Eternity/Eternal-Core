@@ -1247,7 +1247,7 @@ pub fn start(app: &AppHandle, id: &str, already_installed: bool, location: Optio
         #[cfg(not(windows))]
         let connection = || true;
         #[cfg(windows)]
-        let own_session = crate::aurelia_steam::linked(); // Core 3.3.0: false while its switch is off (eternal/direct_downloads.rs)
+        let own_session = crate::aurelia_steam::linked_app(appid); // Core 3.3.0: his switch, for this game (eternal/direct_downloads.rs)
         #[cfg(not(windows))]
         let own_session = false;
         #[cfg_attr(not(windows), allow(unused_mut))]
@@ -1263,6 +1263,8 @@ pub fn start(app: &AppHandle, id: &str, already_installed: bool, location: Optio
             let root = location.clone().unwrap_or_default();
             match crate::aurelia_steam::install(&app, &id, appid, &root, player.get(), &job.2) {
                 crate::aurelia_steam::Outcome::Installed(total) => return job.finish(&app, &id, "done", total, None),
+                // Core 3.3.0: Pause stops it too, and leaves the row paused (eternal/direct_jobs.rs).
+                crate::aurelia_steam::Outcome::Canceled if crate::eternal::direct_jobs::is_paused(&id) => { drop(job); return crate::eternal::direct_jobs::show_paused(&app, &id); }
                 crate::aurelia_steam::Outcome::Canceled => return job.finish(&app, &id, "canceled", 0, None),
                 crate::aurelia_steam::Outcome::Failed(error) => return job.finish_with(&app, &id, "error", 0, Some(&typed(error))),
                 crate::aurelia_steam::Outcome::Unavailable(_) => {
@@ -1278,7 +1280,8 @@ pub fn start(app: &AppHandle, id: &str, already_installed: bool, location: Optio
         if crate::eternal::aster_guards::core_takes_steam_installs() {
             let name = crate::find_game(&app.state::<AppState>(), &id).map(|game| game.name).unwrap_or_default();
             drop(job);
-            crate::eternal::steam_install::begin(&app, &id, &name);
+            if own_session { crate::eternal::direct_jobs::handed_to_steam(&app, &id); } // says so in one line
+            crate::eternal::steam_install::begin_in(&app, &id, &name, location.as_deref());
             return;
         }
         if route == Route::Wizard {

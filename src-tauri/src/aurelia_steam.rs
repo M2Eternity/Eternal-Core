@@ -332,6 +332,13 @@ async fn qr_sign_in(app: &AppHandle, expected: Option<u64>, web: bool)
             let _ = client.logout().await;
             return Err(OTHER_ACCOUNT.to_owned());
         }
+        if !sealed_file() { // Core 3.3.0: never a readable sign-in on the disk
+            if let Some(token) = session.refresh_token.as_ref() { let _ = client.revoke_refresh_token(token.expose()).await; }
+            let _ = client.logout().await;
+            let _ = aurelia::core::config::delete_session().await;
+            crate::log::warn("steam downloads: Windows' Credential Manager didn't take the key; the sign-in wasn't kept");
+            return Err("Windows' Credential Manager didn't answer, so Core didn't keep the sign-in. Try again".to_owned());
+        }
         let token = if web {
             match client.web_access_token().await {
                 Ok(token) => Some(token),
@@ -396,14 +403,38 @@ pub(crate) fn forget() {
 }
 
 pub(crate) fn linked() -> bool {
-    // Core 3.3.0: the direct route only with its switch on, asked here for every caller (eternal/direct_downloads.rs).
-    crate::eternal::direct_downloads::steam_on() && linked_account().is_some()
+    // Core 3.3.0: only once direct is his usual way for Steam, asked here for every caller (eternal/direct_downloads.rs).
+    crate::eternal::direct_downloads::steam_usual() && linked_account().is_some()
+}
+
+/// Core 3.3.0: `linked`, for one game: also true for the one direct downloads are being tried on.
+pub(crate) fn linked_app(appid: u32) -> bool {
+    crate::eternal::direct_downloads::steam_for(appid) && linked_account().is_some()
+}
+
+/// Core 3.3.0: `linked_now`, for one game.
+pub(crate) fn linked_app_now(appid: u32) -> bool {
+    crate::eternal::direct_downloads::steam_for(appid) && known_link().flatten().is_some()
+}
+
+/// Core 3.3.0: whether this QR sign-in is there, for the Steam account Core shows, whatever the switch says.
+pub(crate) async fn signed_in_here(app: &AppHandle) -> bool {
+    let account = linked_account_async().await;
+    status(app, account).same_account
+}
+
+/// Core 3.3.0: the sign-in's file is the sealed one, its key in Windows' Credential Manager (session_crypto.rs). Without
+/// Credential Manager Aurelia would leave it readable; Core keeps no sign-in then.
+fn sealed_file() -> bool {
+    std::fs::read_to_string(session_file()).ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .is_some_and(|file| file["keyring"] == true && file["ciphertext"].as_str().is_some_and(|text| !text.is_empty()))
 }
 
 /// Like linked(), without reading the session: for async code, where reading it would block.
 /// False until something read it once in this run.
 pub(crate) fn linked_now() -> bool {
-    crate::eternal::direct_downloads::steam_on() && known_link().flatten().is_some()
+    crate::eternal::direct_downloads::steam_usual() && known_link().flatten().is_some() // Core 3.3.0
 }
 
 /// One Steam Cloud file of a game, as the cloud has it: its name in Steam Cloud and when it was written there.
@@ -417,7 +448,8 @@ pub(crate) enum CloudFailure {
 
 /// Whether the saved session is for the Steam user signed in on this PC (`player`, as in userdata).
 pub(crate) async fn linked_for(player: u32) -> bool {
-    crate::eternal::direct_downloads::steam_on() && linked_account_async().await == Some(BASE + u64::from(player))
+    // Core 3.3.0: for his cloud saves, from the moment the switch is on (the trial counts).
+    crate::eternal::direct_downloads::steam_any() && linked_account_async().await == Some(BASE + u64::from(player))
 }
 
 /// A game's files in Steam Cloud, downloaded with the saved session through Aurelia's Steam Cloud client
@@ -504,15 +536,17 @@ pub(crate) enum Outcome {
 /// Download a new install into `root`, a Steam library, reporting through the progress pill.
 /// Runs on the caller's thread until the download ends.
 pub(crate) fn install(app: &AppHandle, id: &str, appid: u32, root: &str, player: u32, space: &OnceLock<Reservation>) -> Outcome {
-    if !linked() { return Outcome::Unavailable("not-linked"); }
+    if !linked_app(appid) { return Outcome::Unavailable("not-linked"); } // Core 3.3.0: his switch, for this game
     let Ok(rt) = runtime() else { return Outcome::Unavailable("unavailable") };
     let (_active, stop) = Active::register(appid);
+    crate::eternal::direct_jobs::begun(id, root, player); // Core 3.3.0: so a restart of Core knows this download is direct
     crate::log::info(&format!("steam downloads {id}: starting"));
     let outcome = match rt.block_on(download(app, id, appid, Path::new(root), player, space, &stop)) {
         // Stopped by the player: never hand it to Steam instead.
         Outcome::Unavailable(_) if stop.load(Ordering::Acquire) => Outcome::Canceled,
         outcome => outcome,
     };
+    crate::eternal::direct_jobs::ended(app, id, &outcome); // Core 3.3.0
     match &outcome {
         Outcome::Installed(total) => {
             crate::log::info(&format!("steam downloads {id}: installed total={total}"));
@@ -528,6 +562,7 @@ pub(crate) fn install(app: &AppHandle, id: &str, appid: u32, root: &str, player:
 fn report(app: &AppHandle, id: &str, state: &str, downloaded: u64, total: u64) {
     let downloaded = downloaded.min(total);
     let percent = if total > 0 { (100.0 * downloaded as f64 / total as f64) as f32 } else { 0.0 };
+    crate::eternal::direct_jobs::reached(id, downloaded, total); // Core 3.3.0
     // With the Steam controls the row offers Pause, which stops this download (cancel below).
     install::publish_steam(app, Progress { id: id.to_owned(), state: state.to_owned(), percent, downloaded, total, error: None, error_code: None }, true, 0);
 }
@@ -561,6 +596,8 @@ async fn download(app: &AppHandle, id: &str, appid: u32, root: &Path, player: u3
         Ok(events) => events,
         Err(_) => return Outcome::Unavailable("refused"),
     };
+    // Core 3.3.0: the folder it writes to, for Cancel.
+    crate::eternal::direct_jobs::folder(id, shared.read().ok().and_then(|state| state.install_dir.clone()));
     let mut wrote = false;
     let mut total = estimate.disk_size;
     let mut next_report = Instant::now();
@@ -708,7 +745,7 @@ fn steam_instance() -> Option<(u32, u64)> {
 }
 
 /// Steam marks the games it has read as installed under its own registry key.
-fn steam_lists(appid: u32) -> bool {
+pub(crate) fn steam_lists(appid: u32) -> bool { // Core 3.3.0: also asked by the trial (eternal/direct_downloads.rs)
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
     RegKey::predef(HKEY_CURRENT_USER).open_subkey(format!(r"Software\Valve\Steam\Apps\{appid}")).ok()
         .and_then(|key| key.get_value::<u32, _>("Installed").ok()) == Some(1)

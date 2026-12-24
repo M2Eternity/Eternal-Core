@@ -249,7 +249,8 @@ pub(super) async fn available_updates(app: &AppHandle) -> Vec<(String, String)> 
         let current = recorded_manifest(&dir, &row);
         installed.push((g, current));
     }
-    if installed.is_empty() || !direct::signed_in(&app.state::<AppState>()) || direct::client_running() { return Vec::new(); }
+    installed.retain(|(g, _)| direct::signed_in(&app.state::<AppState>(), &g.id)); // Core 3.3.0: his switch decides per game
+    if installed.is_empty() || direct::client_running() { return Vec::new(); }
     let Ok((mut demux, owned)) = connect(app, false).await else { return Vec::new() };
     let mut found = Vec::new();
     for (g, current) in installed {
@@ -332,7 +333,7 @@ fn update_failed(app: &AppHandle, g: &Game, failure: &Failure) {
 /// Starts a queued update to the build `expected` (from `available_updates`).
 pub(super) fn start_update(app: &AppHandle, g: &Game, expected: String) -> Result<(), String> {
     if !managed(app, g) || !g.installed { return Err(BAD.into()); }
-    if !direct::signed_in(&app.state::<AppState>()) { return Err(sign_in_needed(g).into()); }
+    if !direct::signed_in(&app.state::<AppState>(), &g.id) { return Err(sign_in_needed(g).into()); }
     if app.state::<AppState>().running.lock().unwrap().iter().any(|r| r.id == g.id) { return Err(RUNNING.into()); }
     if expected.is_empty() || expected.len() > 128 { return Err("The available update changed. Check for updates again.".into()); }
     let token = Arc::new(AtomicBool::new(false));
@@ -392,7 +393,7 @@ fn files_of(app: &AppHandle, g: &Game) -> Option<(PathBuf, bool)> {
 /// Whether Aster can check this game's files: signed in, and the game installed by Aster or by
 /// Ubisoft Connect with its manifest in the folder.
 pub(crate) fn can_verify(app: &AppHandle, g: &Game) -> bool {
-    g.source == "ubisoft" && provider(g).is_some() && direct::signed_in(&app.state::<AppState>()) && files_of(app, g).is_some()
+    g.source == "ubisoft" && provider(g).is_some() && direct::signed_in(&app.state::<AppState>(), &g.id) && files_of(app, g).is_some()
 }
 
 async fn run_verify(app: &AppHandle, g: &Game, cancel: &Arc<AtomicBool>) -> Result<Checked, Failure> {

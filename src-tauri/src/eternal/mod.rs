@@ -161,7 +161,12 @@ pub mod phone_send; // Core 3.2.0 (M32Phone): a clip or screenshot to his phone 
 pub mod core_folders; // Core 3.2.0, his rule: "Nothing should ever be saved to OneDrive" (Core's own files in %LOCALAPPDATA%\Core)
 pub mod steam_quiet; // Core 3.2.0 (P3, P4): Steam's overlay off, and the quiet moment for every change to Steam's files
 pub mod shop_check; // Core 3.2.0 (T1): each shop's search address checked once per build; its home page where search is refused
-pub mod direct_downloads; // Core 3.3.0: his switch per store for Aster's direct downloads (Steam, Ubisoft), both off at first
+pub mod direct_downloads; // Core 3.3.0: his switch per store for Aster's direct downloads (Steam, Ubisoft), both off at first; one game tried first
+pub mod direct_rules; // Core 3.3.0: the direct downloads' rules alone (the trial, a restart of Core, the kept sign-in's parts)
+pub mod direct_jobs; // Core 3.3.0: direct Steam downloads across a restart of Core; Pause, Resume and Cancel act on them
+pub mod ubisoft_session; // Core 3.3.0: the Ubisoft sign-in in Windows' Credential Manager, never in user.json
+pub mod install_places; // Core 3.3.0 (T25Install): the drives, their room and Steam's licence for the install sheet
+pub mod store_saves; // Core 3.3.0 (T25CloudSave): a store game's save backups, the last five, and bringing one back
 pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up every emulator itself, EmuDeck's saves copied first
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
@@ -609,8 +614,10 @@ async fn steam_downloads_open(app: AppHandle) -> Result<(), String> {
 /// Core 2.0.0: a Steam download started in its own task; answers at once (accepted, off or failed) and reports each
 /// step as `core-steam-install` (eternal/steam_install.rs).
 #[tauri::command]
-async fn steam_install_begin(app: AppHandle, id: String, name: String) -> &'static str {
-    steam_install::begin(&app, &id, &name.chars().take(120).collect::<String>())
+async fn steam_install_begin(app: AppHandle, id: String, name: String, place: Option<String>) -> &'static str {
+    // Core 3.3.0: `place`, the Steam library picked on the install sheet; without one, a Retry keeps the one picked before.
+    let name = name.chars().take(120).collect::<String>();
+    match place { Some(place) => steam_install::begin_in(&app, &id, &name, Some(&place)), None => steam_install::begin(&app, &id, &name) }
 }
 
 /// Which of these Steam apps support VR, and which need a headset, as Steam's store says (eternal/vr.rs).
@@ -768,6 +775,7 @@ async fn steam_dlc_switch(appid: u32, dlc: u32, enabled: bool) -> &'static str {
 async fn steam_download_cancel(app: AppHandle, id: String) -> &'static str {
     // Core 2.3.0: only a download Core started for a game that wasn't installed is removed; the rest leave the queue.
     // Core 2.4.0: answers "never", "removed", "kept" or "unknown" (eternal/steam_install.rs cancel).
+    if direct_jobs::cancel(&app, &id) { return "removed"; } // Core 3.3.0: Core's own download, Steam has no part in it
     steam_install::cancel(&app, &id).await
 }
 
@@ -1300,7 +1308,7 @@ pub fn init() -> TauriPlugin<Wry> {
             control::hud::control_hud_state, control::hud::control_hud_jarvis,
             control::layouts::control_steam_layouts, control::layouts::control_steam_layout_use, control::layouts::control_profile_places,
             control::layouts::control_profile_export, control::layouts::control_profile_files, control::layouts::control_profile_import,
-            steam_size::steam_size_before,
+            steam_size::steam_size_before, steam_size::steam_sizes_known,
             ytm_page::ytm_playlists, ytm_page::ytm_add_to_playlist, ytm_page::ytm_credits, lyrics::music_lyrics_timed,
             saves::saves_status, saves::saves_turn_on, saves::saves_before_play, saves::saves_after_play, saves::saves_before_resume, saves::saves_choose,
             romm_pair::romm_pair_state, romm_pair::romm_pair, romm_pair::romm_forget_password, romm_pair::romm_unpair,
@@ -1316,6 +1324,9 @@ pub fn init() -> TauriPlugin<Wry> {
             home_lights::ha_lights_read, home_lights::ha_lights_start, home_lights::ha_lights_end, home_lights::ha_lights_following,
             phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop,
             steam_quiet::steam_quiet_status, steam_quiet::steam_quiet_restart,
+            direct_downloads::direct_downloads_state, direct_downloads::direct_downloads_set, direct_downloads::direct_downloads_try, direct_downloads::direct_downloads_usual,
+            install_places::install_places, install_places::install_place_ready, install_places::steam_licence_before, install_places::steam_licence_agree,
+            store_saves::store_saves, store_saves::store_saves_bring_back,
             emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
@@ -1330,6 +1341,8 @@ pub fn init() -> TauriPlugin<Wry> {
             home_keys::start(app); // Core 3.0.0: Steam's and Game Bar's own Home buttons off while Gaming Mode is on, back when it's off
             steam_quiet::start(app); // Core 3.2.0 (P3, P4): Steam's overlay off and the quiet moment for Steam's files
             shop_check::start(app); // Core 3.2.0 (T1): the shops' addresses checked once per build, a few minutes after start
+            direct_jobs::start(app); // Core 3.3.0: direct Steam downloads a restart of Core interrupted go on, or come back paused
+            direct_downloads::start(app); // Core 3.3.0: follows the one game a store's direct downloads are tried on
             Ok(())
         })
         .build()
