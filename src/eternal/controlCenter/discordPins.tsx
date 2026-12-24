@@ -257,7 +257,7 @@ export function CoreDiscordCard({ state, conversations, active, leave, priority 
     if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocusKey("");
   }}>
     <header className="core-dpins-head">
-      <strong><DiscordMark />{t("Discord")}</strong>
+      <strong><DiscordMark />{t("Friends")}</strong>{/* 3.3.0 (T25FriendsServices): one Friends card, the mark says whose */}
       <span>{online.length ? t("{count} online", { count: online.length }) : ""}</span>
     </header>
     <p className="core-dpins-label">{t("Pinned")}</p>

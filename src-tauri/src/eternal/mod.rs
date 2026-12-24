@@ -173,6 +173,7 @@ pub mod install_places; // Core 3.3.0 (T25Install): the drives, their room and S
 pub mod store_saves; // Core 3.3.0 (T25CloudSave): a store game's save backups, the last five, and bringing one back
 pub mod emu_own_saves; // Core 3.3.0: mGBA's and melonDS's saves beside the games: backup, move, sync
 pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up every emulator itself, EmuDeck's saves copied first
+pub mod xbox_friends; // Core 3.3.0: the Xbox page of Friends (read only) and its Game Bar row
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -210,6 +211,14 @@ async fn steam_controller_state() -> steam_controller::ControllerState {
 async fn steam_controller_start_steam() -> Result<(), String> {
     steam_controller::start_steam()
 }
+
+/// Core 3.3.0: the signed-in account's Xbox friends, who's on and what they play. Read only; at most once every 45 s.
+#[tauri::command]
+async fn xbox_friends_read(app: AppHandle) -> xbox_friends::XboxFriends { xbox_friends::read(&app).await }
+
+/// Core 3.3.0: Game Bar over what's in front, the way Win + G does. Only from his press on the Xbox page's last row.
+#[tauri::command]
+async fn xbox_game_bar_open() -> Result<(), String> { xbox_friends::open_game_bar().await }
 
 /// The player's Steam wishlist as store entries, in their order.
 #[tauri::command]
@@ -1385,7 +1394,8 @@ pub fn init() -> TauriPlugin<Wry> {
             install_places::install_places, install_places::install_place_ready, install_places::steam_licence_before, install_places::steam_licence_agree,
             store_saves::store_saves, store_saves::store_saves_bring_back,
             emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased,
-            emu_move::emu_xbox_state, emu_move::emu_xbox_back, emu_cemu_choices, emu_cemu_choose, emu_patches_now])
+            emu_move::emu_xbox_state, emu_move::emu_xbox_back, emu_cemu_choices, emu_cemu_choose, emu_patches_now,
+            xbox_friends_read, xbox_game_bar_open])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing

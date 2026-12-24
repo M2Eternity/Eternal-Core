@@ -295,6 +295,9 @@ export interface EternalSettings {
   streamServiceFirst?: string;
   /** Core 3.3.0 (board T25Install, "Core remembers the last drive you used"): the Steam library picked last on the install sheet. */
   installSteamLibrary?: string;
+  /** Core 3.3.0 (board T25FriendsChat): Friends › Steam › Notifications › A friend starts a game. Off at first; the other
+   *  four switches are Aster's own (steamFriendNotify). */
+  steamFriendStarts?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -435,6 +438,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   jarvisNotThis: [],
   streamServiceFirst: "",
   installSteamLibrary: "",
+  steamFriendStarts: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

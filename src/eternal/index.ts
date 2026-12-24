@@ -128,3 +128,6 @@ watchReplies();
 // Core 3.2.0 (board M32Lights): the room follows a game or a film through Home Assistant, lights and scenes only (lights/).
 import { watchLights } from "./lights/lights";
 watchLights();
+// Core 3.3.0 (boards T25Friends…): the Friends tab's name and icon, where Discord's openings land, "A friend starts a game".
+import { watchFriends } from "./friends";
+watchFriends();

@@ -125,6 +125,7 @@ tauri_build::try_build(
                 "install_places", "install_place_ready", "steam_licence_before", "steam_licence_agree",
                 "store_saves", "store_saves_bring_back",
                 "emu_core_copies", "emu_move_copy", "emu_xbox_to_xbased", "emu_xbox_state", "emu_xbox_back", "emu_cemu_choices", "emu_cemu_choose", "emu_patches_now",
+                "xbox_friends_read", "xbox_game_bar_open",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

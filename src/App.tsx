@@ -108,7 +108,7 @@ const YouTubeMusicTab = lazy(() => import("./views/YouTubeMusicTab").then((modul
 const StreamingTab = lazy(() => import("./views/StreamingTab").then((module) => ({ default: module.StreamingTab })));
 // Core: the For You tab is the Jarvis tab, Core's copy of Tonight.tsx (src/eternal/jarvis/JarvisTab.tsx).
 const TonightTab = lazy(() => import("./eternal/jarvis/JarvisTab").then((module) => ({ default: module.JarvisTab })));
-const DiscordTab = lazy(() => import("./views/DiscordTab").then((module) => ({ default: module.DiscordTab })));
+const DiscordTab = lazy(() => import("./eternal/friends/FriendsTab").then((module) => ({ default: module.FriendsTab }))); // Core 3.3.0: Discord, Steam and Xbox on one page (Aster mode: Discord alone)
 const MusicStageHost = lazy(() => import("./components/MusicStageHost").then((module) => ({ default: module.MusicStageHost })));
 
 // These follow the store themselves; a tab changing is no reason to render all of them again.
@@ -1674,7 +1674,7 @@ export function App() {
       <OnDemandView keepAlive warm={warm.has("streaming")} selected={view === "streaming"} homeLoader="default" loaderActive={viewActive}>
         {(selected, setWaiting) => <StreamingTab active={viewActive && selected} setHomeWaiting={setWaiting} />}
       </OnDemandView>
-      <OnDemandView keepAlive selected={view === "discord"}>{(selected) => <DiscordTab active={viewActive && selected} />}</OnDemandView>
+      <OnDemandView keepAlive selected={view === "discord"}>{(selected) => <DiscordTab selected={selected} active={viewActive && selected} />}</OnDemandView>
       <CoreViews view={view} active={viewActive} covered={coreOverCovered} Host={OnDemandView} />
       <CoreControls available={coreShellAvailable} booting={coreBooting} fullScreenVideo={cinemaPlayerOpen} dashboard={dashboard}
         orbitAvailable={orbitAvailable} view={view} shellShortcuts={shellShortcuts} navigationOpen={navigationOpen}

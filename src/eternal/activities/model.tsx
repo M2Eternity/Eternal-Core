@@ -29,6 +29,8 @@ import { runCoreNotice } from "../storefront/afterBuy";
 import { runProblemAction } from "../notices/problem"; // Core 3.0.0: A on a problem notice runs its fix
 import { openHealthPage } from "../system/health";
 import { asNumber, asNumberRecord, readChoice, writeChoice } from "../system/pageChoices"; // Core 2.4.0
+import { ServiceMark } from "../friends/icon"; // Core 3.3.0 (T25FriendsChat): the small mark says where a message came from
+import { noticeService, openFriendsFor, opensFriends } from "../friends/noticeOpen"; // Core 3.3.0
 import { usePlayingDiscs } from "../emulation/discs"; // Core 3.1.0 (board M31Disc)
 
 export const NOTICE_LIMIT = 40;
@@ -202,7 +204,9 @@ export function NoticeRow({ notice, count, fresh, twoLine, focused, now }: { not
   const download = downloadLines(notice, (id) => gameById(id)?.name);
   const game = download && notice.media?.gameId ? gameById(notice.media.gameId) : undefined;
   const title = download?.title ?? noticeText(notice);
-  const detail = download?.detail ?? (notice.media?.detail && notice.media.detail !== noticeText(notice) ? notice.media.detail : noticeCategoryText(notice));
+  // 3.3.0: a friend's notice doesn't say its name or game twice ("Rhea is online" over "Rhea").
+  const repeats = !!noticeService(notice) && !!notice.media?.detail && noticeText(notice).includes(notice.media.detail);
+  const detail = download?.detail ?? (notice.media?.detail && !repeats && notice.media.detail !== noticeText(notice) ? notice.media.detail : noticeCategoryText(notice));
   const art = game ? [...(game.art.squareCover ?? []), ...game.art.cover] : [];
   const icon = art.length
     ? <span className="activity-art" aria-hidden="true"><Img className="activity-art-image" srcs={art} fallback={<NoticeIcon notice={notice} />} edge={160} cacheLocalCover decodeBeforeReveal /></span>
@@ -215,7 +219,7 @@ export function NoticeRow({ notice, count, fresh, twoLine, focused, now }: { not
       <ActivityTitle title={title} still={!focused} />
       <span className="activity-row-detail">{detail}{count > 1 ? ` · ${t("{n} times", { n: count })}` : ""}</span>
     </span>
-    {now ? <span className="core-activity-when">{t("Now")}</span> : <RowWhen at={notice.at} focused={focused} />}
+    {now ? noticeService(notice) ? <ServiceMark service={noticeService(notice)!} /> : <span className="core-activity-when">{t("Now")}</span> : <RowWhen at={notice.at} focused={focused} />}
   </>;
   return <>
     {icon}
@@ -274,7 +278,7 @@ export function useActivityModel(active: boolean, close: () => void) {
   const run = (action: NonNullable<ActivityRow["action"]>["run"]) => {
     void Promise.resolve().then(action).catch((error) => toast(errorText(error), "warn"));
   };
-  const opensNotice = (notice: Notice) => notice.media?.open === "aster-update" || notice.media?.open === "core-health" || !!(notice.media?.gameId && gameById(notice.media.gameId));
+  const opensNotice = (notice: Notice) => opensFriends(notice) || notice.media?.open === "aster-update" || notice.media?.open === "core-health" || !!(notice.media?.gameId && gameById(notice.media.gameId));
   const activate = (entry: Entry) => {
     if (entry.kind === "update") {
       const game = gameById(entry.game.id);
@@ -287,6 +291,7 @@ export function useActivityModel(active: boolean, close: () => void) {
       if (runCoreNotice(entry.notice) || runProblemAction(entry.notice)) return "silent" as const;
       if (entry.notice.media?.open === "aster-update") { close(); openAsterUpdates(); return; }
       if (entry.notice.media?.open === "core-health") { close(); openHealthPage(); return; }
+      if (opensFriends(entry.notice)) { close(); openFriendsFor(entry.notice); return; } // 3.3.0
       const game = entry.notice.media?.gameId ? gameById(entry.notice.media.gameId) : undefined;
       if (!game) return "edge" as const;
       close();

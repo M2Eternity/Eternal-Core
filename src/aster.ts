@@ -1,6 +1,7 @@
 import { MUSIC_TAB_ALWAYS, SPOTIFY_HIDDEN } from "./eternal/services";
 import { CORE_WIDGETS, CORE_WIDGETS_1_4, CORE_WIDGETS_2_0 } from "./eternal/controlCenter/ids"; // Core: Core's widgets
 
+import { coreFriendsTab } from "./eternal/friends/tabRule"; // Core 3.3.0
 import { addEternalTabs, coreStoreTabs, placeNewEternalTabs, zoneTabs } from "./eternal/tabs";
 import type { InterfaceMusicSettings } from "./interfaceMusic";
 import { api, isTauri } from "./api";
@@ -79,7 +80,7 @@ export function tabOptions(settings: Settings | null, accounts: AccountsStatus |
     streaming: links.stremio || links.cinemaOffline,
     spotify: !SPOTIFY_HIDDEN && (links.spotifyWeb || links.spotifyProfile || links.spotifyConnect), // Core: YouTube Music is the music service
     youtubeMusic: links.youtubeMusic && !MUSIC_TAB_ALWAYS, // Core: YouTube Music lives inside the Music tab
-    discord: accounts?.discordLinked === true,
+    discord: accounts?.discordLinked === true || coreFriendsTab(settings, accounts), // Core 3.3.0: Friends, for Steam or Xbox alone too
   };
   const tabs: TabOption[] = BUILTIN_TABS.map((tab) => {
     const media = HOME_MEDIA.find((entry) => entry.id === tab.id);
