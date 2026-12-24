@@ -239,6 +239,9 @@ export interface EternalSettings {
   cheatsAsked?: string[];
   /** Core 3.3.0: Settings › Emulation › New game patches by themselves (PCSX2, RPCS3, Xenia). Off: only when he asks. */
   emuPatches?: boolean;
+  /** Core 3.3.0 (board T25Systems): a game both MAME and FinalBurn Neo have shows once; this is his pick from X (the game's
+   *  name, arcadeTwins.ts twinKey → "arcade" or "fbneo"). Unset: the copy on this PC, else the one he played last. */
+  arcadeWith?: Record<string, string>;
   /** Core 3.0.0 (emulation item 9): Settings › Emulation › Console startup screens: PS2's BIOS screen, and GameCube's when
    *  his own IPL.bin is in Dolphin's folder. Off: games start straight away. */
   consoleIntros?: boolean;
@@ -406,6 +409,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   cheatGames: [],
   cheatsAsked: [],
   emuPatches: false,
+  arcadeWith: {},
   consoleIntros: true,
   wiiRealRemote: true,
   selectForGame: [],

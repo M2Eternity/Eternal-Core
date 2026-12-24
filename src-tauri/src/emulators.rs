@@ -3379,14 +3379,16 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
                     Ok(outcome) => crate::log::emulation("INFO", "config", &game.id, format_args!("RPCS3 database: {outcome}")),
                     Err(error) => crate::log::emulation("WARN", "config", &game.id, format_args!("RPCS3 database: {error}; launching with the global settings")),
                 }
-                match crate::rpcs3_patches::enable(&root) {
+                // Core 3.3.0: only with his switch, as the list itself; otherwise the patches he turned on in Forge stay as he left them.
+                let patches_on = crate::eternal::emu_launch::patches_on(&state.user.lock().unwrap().settings);
+                if patches_on { match crate::rpcs3_patches::enable(&root) {
                     Ok(outcome) => crate::log::emulation("INFO", "config", &game.id, format_args!("RPCS3 patches: {outcome}")),
                     Err(error) => crate::log::emulation("WARN", "config", &game.id, format_args!("RPCS3 patches: {error}")),
-                }
+                } }
                 // The list is refreshed in the background for the next launch; this one uses what is on disk.
                 let (patch_root, game_id) = (root.clone(), game.id.clone());
                 // Core 3.3.0: only with his switch (Settings › Emulation › Game patches).
-                if crate::eternal::emu_launch::patches_on(&state.user.lock().unwrap().settings) { tauri::async_runtime::spawn(async move {
+                if patches_on { tauri::async_runtime::spawn(async move {
                     match crate::rpcs3_patches::refresh(patch_root.clone()).await {
                         Ok(true) => {
                             let outcome = crate::rpcs3_patches::enable(&patch_root).unwrap_or_else(|error| error.to_owned());

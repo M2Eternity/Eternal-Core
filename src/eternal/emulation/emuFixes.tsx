@@ -3,15 +3,42 @@
 // - Settings › Emulation › Console startup screens (item 9) and Wii Remote in Wii games (item 17, the Nunchuk).
 // - Game settings › Emulator › Hardcore achievements (item 6), one switch per game, off by default.
 import { useMemo } from "react";
-import { t } from "../../i18n";
+import { errorText, t } from "../../i18n";
 import type { PanelRow } from "../../components/PanelList";
 import type { Game } from "../../types";
-import { toast } from "../../store";
+import { toast, useStore } from "../../store";
+import { core } from "../coreApi";
 import { eternalSettings, setEternal, useEternal } from "../settings";
 
 type Row =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
+  | { kind: "button"; id: string; label: string; detail?: string; run: () => void }
   | { kind: "group"; label: string };
+
+/** Core 3.3.0: the emulators whose patch lists Core can bring up to date (its own copies only). */
+const PATCHED = ["pcsx2", "rpcs3", "xenia"];
+
+/** The newest patch lists, at his press (emu_patches_now): nothing in them is turned on. */
+async function patchesNow() {
+  toast(t("Getting the newest game patches"), "info");
+  try {
+    const { done, failed } = await core<{ done: string[]; failed: string[] }>("emu_patches_now");
+    if (failed.length) toast(t("{names} couldn't be reached. Try again later", { names: failed.join(", ") }), "warn");
+    else toast(done.length ? t("{names} have the newest patches", { names: done.join(", ") }) : t("None of Core's own emulators here use patch lists"), done.length ? "good" : "info");
+  } catch (error) { toast(errorText(error), "warn"); }
+}
+
+function patchRows(on: boolean): Row[] {
+  if (!useStore.getState().settings?.aster?.emulatorProfiles?.some((profile) => PATCHED.includes(profile.preset))) return [];
+  return [
+    { kind: "toggle", id: "core-emu-patches", label: t("New game patches by themselves"),
+      detail: on ? t("PCSX2, RPCS3 and Xenia get new widescreen and fix lists in the background, and the ones that sharpen the picture start on")
+        : t("Off: patch lists come only when you ask. Cheats are never turned on for you"),
+      value: on, set: (emuPatches) => void setEternal({ emuPatches }) },
+    { kind: "button", id: "core-emu-patches-now", label: t("Get the newest game patches now"),
+      detail: t("PCSX2, RPCS3 and Xenia. You choose which are on, on each game's Forge page"), run: () => void patchesNow() },
+  ];
+}
 
 /** The two Emulation switches, after the shortcuts and sources. */
 export function emuFixRows(): Row[] {
@@ -28,6 +55,7 @@ export function emuFixRows(): Row[] {
         ? t("A Wii Remote that's on through the DolphinBar (mode 4) plays as the real thing, Nunchuk included. A controller takes over when no remote is on")
         : t("A controller always plays as the Wii Remote"),
       value: prefs.wiiRealRemote, set: (wiiRealRemote) => void setEternal({ wiiRealRemote }) },
+    ...patchRows(prefs.emuPatches),
   ];
 }
 

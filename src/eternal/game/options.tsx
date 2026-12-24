@@ -36,6 +36,7 @@ import { openQuickResumePage } from "../resume/open";
 import { useWalkthroughRow } from "./leftOff"; // 3.0.0: Walkthrough left the page for this sheet
 import { askUninstall } from "./uninstallAsk"; // 3.1.0 (L2): Core's own confirm for a Steam uninstall
 import { openSavesFor } from "../saves/screens"; // 3.1.0 (board M31Saves): Options › Saves on an emulated game's page
+import { arcadeItems } from "../emulation/arcade"; // 3.3.0 (board T25Systems)
 import { useLightsOptionItem } from "../lights/lightsRows"; // 3.2.0 (board M32Lights)
 import "./options.css";
 import { CURVE, SEC } from "../look/motion";
@@ -114,6 +115,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   // Core 2.0.0: Forge's Mods profile (and Play patched/original), src/eternal/forge/tile.tsx; in the sheet, `mods`.
   const forgeRows = inLibrary ? forgeOptionItems(game) : [];
   const first: Item[] = [
+    ...arcadeItems(game, close), // Core 3.3.0: a game MAME and FinalBurn Neo both have: which one plays it
     ...rommVersionItems(game), // Core 2.4.0: a RomM game's other regions and revisions (one tile per game)
     ...(inLibrary ? [{ id: "core-game-settings", label: t("Game settings"), icon: SETTINGS, sub: t("Performance, launch options, controls"), chevron: true,
       run: () => openCoreGamePage("settings", game) }] : []),

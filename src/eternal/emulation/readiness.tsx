@@ -90,8 +90,8 @@ export async function ps4Setup(executable: string): Promise<Ps4Setup | null> {
 
 async function biosFromRomm(entry: ConsoleReady) {
   const url = eternalSettings().rommUrl;
-  const secrets = useCoreSecrets.getState().set;
-  if (!url || !secrets.includes("romm-username")) {
+  // Core 3.3.0: paired by code counts as connected; a system file only ever comes from his own RomM or the BIOS folder.
+  if (!url || !rommSignedIn(useCoreSecrets.getState().set)) {
     toast(t("Put {console}'s BIOS in the BIOS folder (Settings › Emulation), or connect your RomM", { console: shortConsole(entry.name) }), "warn");
     return;
   }

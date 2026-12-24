@@ -90,7 +90,7 @@ pub fn resolve(p: &PictureSettings, profile: &str, game: &str, console: Option<&
 // ——— Consoles ———
 
 /// The consoles drawn for a tube TV (240p era): they get the CRT look.
-const TUBE: [&str; 8] = ["nes", "fds", "snes", "master-system", "mega-drive", "n64", "ps1", "saturn"];
+const TUBE: [&str; 9] = ["nes", "fds", "snes", "master-system", "mega-drive", "n64", "ps1", "saturn", "sega-cd"]; // 3.3.0: Sega CD
 /// Black frames as a trial, through the BFI Presenter add-on.
 pub const TRIAL_CONSOLES: [&str; 2] = ["ps2", "ps3"];
 

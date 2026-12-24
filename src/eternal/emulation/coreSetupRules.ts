@@ -7,7 +7,8 @@ import { consoleShortName } from "./consoleShort.ts";
 
 /** The emulators Core installs from its own pinned, checksummed packages (src-tauri/src/emulator_portable.rs). */
 export const CHECKED = new Set(["flycast", "xbased", "xemu", "ppsspp", "xenia", "pcsx2", "rpcs3", "retroarch", "dolphin", "cemu", "azahar", "eden",
-  "vita3k", "duckstation", "mednafen", "shadps4", "mame"]);
+  "vita3k", "duckstation", "mednafen", "shadps4", "mame",
+  "mgba", "mesen", "melonds"]); // Core 3.3.0: Aster 1.2 has a checked package for these three too
 
 /** RetroArch's core for each console it plays, from Core's checked cores pack (emulator_portable.rs RETROARCH_PLATFORMS). */
 export const RETROARCH_CORES: Record<string, { core: string; extensions: string[] }> = {
@@ -114,6 +115,9 @@ export function groupName(consoles: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
+
+/** Core 3.3.0: emulators whose saves are beside the games, so a move leaves them where they are (emu_own_saves.rs). */
+export const SAVES_BESIDE_GAMES = new Set(["mgba", "melonds"]);
 
 const LABELS: Record<string, string> = { retroarch: "RetroArch", dolphin: "Dolphin", pcsx2: "PCSX2", xenia: "Xenia Canary", cemu: "Cemu", azahar: "Azahar",
   eden: "Eden", ppsspp: "PPSSPP", rpcs3: "RPCS3", vita3k: "Vita3K", duckstation: "DuckStation", mednafen: "Mednafen", shadps4: "shadPS4", mame: "MAME",

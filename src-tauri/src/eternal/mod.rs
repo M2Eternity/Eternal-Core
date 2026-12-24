@@ -356,6 +356,37 @@ async fn emu_cemu_choices(app: AppHandle, id: String) -> Result<Vec<crate::emula
     crate::emulators::emulation_textures::core_cemu::read(&app, &id).await
 }
 
+/// Core 3.3.0: what "Get the newest game patches now" brought up to date, by emulator.
+#[derive(serde::Serialize, Default)]
+struct PatchesNow { done: Vec<&'static str>, failed: Vec<&'static str> }
+
+/// Core 3.3.0, Settings › Emulation: the newest patch lists for Core's own PCSX2, RPCS3 and Xenia, at his press. Nothing in
+/// them is turned on.
+#[tauri::command]
+async fn emu_patches_now(app: AppHandle) -> PatchesNow {
+    let root = crate::emulator_portable::directory();
+    let mut out = PatchesNow::default();
+    if root.join("pcsx2").join("resources").join("patches.zip").is_file() {
+        match crate::widescreen_patches::widescreen_patches_download(app).await {
+            Ok(_) => out.done.push("PCSX2"),
+            Err(error) => { crate::log::warn(&format!("[core:emu] PCSX2's patches: {error}")); out.failed.push("PCSX2"); }
+        }
+    }
+    if root.join("rpcs3").join("rpcs3.exe").is_file() {
+        match crate::rpcs3_patches::refresh(root.join("rpcs3")).await {
+            Ok(_) => out.done.push("RPCS3"),
+            Err(error) => { crate::log::warn(&format!("[core:emu] RPCS3's patches: {error}")); out.failed.push("RPCS3"); }
+        }
+    }
+    if root.join("xenia").join("xenia_canary.exe").is_file() {
+        crate::emulator_portable::xenia_patches::provide_when_opened().await;
+        let there = std::fs::read_dir(root.join("xenia").join("patches")).is_ok_and(|mut entries| entries.next().is_some());
+        if there { out.done.push("Xenia"); } else { out.failed.push("Xenia"); }
+    }
+    crate::log::info(&format!("[core:emu] game patches at his press: {} up to date, {} not", out.done.join(", "), out.failed.join(", ")));
+    out
+}
+
 #[tauri::command]
 async fn emu_cemu_choose(app: AppHandle, id: String, key: String, category: String, value: String) -> Result<(), String> {
     crate::emulators::emulation_textures::core_cemu::choose(&app, &id, key, category, value).await
@@ -1329,7 +1360,7 @@ pub fn init() -> TauriPlugin<Wry> {
             phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop,
             steam_quiet::steam_quiet_status, steam_quiet::steam_quiet_restart,
             emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased,
-            emu_move::emu_xbox_state, emu_move::emu_xbox_back, emu_cemu_choices, emu_cemu_choose])
+            emu_move::emu_xbox_state, emu_move::emu_xbox_back, emu_cemu_choices, emu_cemu_choose, emu_patches_now])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
