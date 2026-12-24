@@ -628,6 +628,14 @@ Added in 3.2.0 (media tour fixes, build/3.2-tmedia), each marked `Core 3.2.0`:
 - `src/views/CinemaPlayer.tsx`: in `NativePlayback`, the same 1.5 s clock check calls `showFrame` (V2).
 - `src/views/CinemaLoadingScreen.tsx`: passes `phase={phase}` to `CoreStarting` (the starting screen names its step, V3).
 
+Added in 3.2.0 (final check, build/3.2-join), each marked `Core 3.2.0`:
+
+- `src/input.ts`: `rawIdleFor()` and `noteRawPad(pad)` (any press at all: every pad button and stick leaving the middle, from
+  both pad sources, through `eternal/controls/rawPress.ts`; any key at the top of `onKey`; a mouse click or the wheel in
+  `point`). Ways to watch's countdown reads it; `idleFor` is unchanged.
+- `src/views/StreamingTab.tsx`: `armAsk`, counted up on each ask to watch and added to the countdown's key, so a stopped
+  countdown never starts again on coming back, and a new ask always does.
+
 ## Known limits
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever

@@ -45,3 +45,9 @@ export function nextPhase(phase: AutoplayPhase, now: { ready: boolean; idleMs: n
     default: return phase;
   }
 }
+
+/** 3.2.0: whether the countdown is still live (waiting for the Best match, or counting): only then can a press, leaving
+ *  the screen or the window losing the focus stop it. */
+export function countsDown(phase: AutoplayPhase): boolean {
+  return phase === "waiting" || phase === "counting";
+}

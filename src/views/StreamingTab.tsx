@@ -1049,8 +1049,10 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   /** A: an episode's own page of playback sources. The list's scroll is kept for B. Core 2.2.0: `watch` when he
    *  asked to watch it, which lets its Best match count down and play by itself (streams/autoplay.ts). */
   const [autoArm, setAutoArm] = useState<string | null>(null);
+  const [armAsk, setArmAsk] = useState(0); // Core 3.2.0: each ask to watch is its own countdown (a stopped one never restarts)
   const selectEpisode = (video: Video, watch = false) => {
     setAutoArm(watch && current ? playingId(current.meta, video) : null);
+    if (watch) setArmAsk((n) => n + 1);
     if (route === "detail" && current) detailScroll.current[`detail:${cinemaId(current)}`] = viewport.current?.scrollTop ?? 0;
     setSeason(seasonOf(video));
     setEpisode(video);
@@ -1873,7 +1875,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   // the next best way as the next episode does (streams/autoplay.ts). Core's look only; never back from the player.
   const bestStream = ways.best >= 0 ? visibleStreams[ways.best] : undefined;
   const onWays = route === "sources" || route === "detail" && !isSeries;
-  const countdown = useBestMatchAutoplay(core && active && tabShown && onWays && !!sourceId && autoArm === sourceId ? autoArm : null,
+  const countdown = useBestMatchAutoplay(core && active && tabShown && onWays && !!sourceId && autoArm === sourceId ? `${autoArm}#${armAsk}` : null,
     !!bestStream && opensInPlayer(bestStream), !sourcesLoading, () => {
       const best = ways.best >= 0 ? visibleStreams[ways.best] : undefined;
       if (!best || !opensInPlayer(best)) return;
@@ -2041,7 +2043,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     if (isSeries) { if (episode) selectEpisode(episode, true); return; }
     const stream = ways.best >= 0 ? visibleStreams[ways.best] : undefined;
     if (stream && isPlayable(stream)) return pickStream(stream);
-    if (sourcesLoading && sourceId) setAutoArm(sourceId); // Core 2.2.0: plays by itself once a way turns up
+    if (sourcesLoading && sourceId) { setAutoArm(sourceId); setArmAsk((n) => n + 1); } // Core 2.2.0: plays by itself once a way turns up
     toast(t(sourcesLoading ? "Still finding a way to watch it." : "No way to watch this one yet."), "info", "stremio");
   };
   // Core 2.4.0: X's Options on a whole show or film (streams/TitleSheet.tsx). Playing from a tile opens the title's page
