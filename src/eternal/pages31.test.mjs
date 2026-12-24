@@ -59,6 +59,12 @@ test("V3: Ways to watch opens in its final layout while the add-ons answer, no s
   assert.match(hero, /<strong>\{qualityWord\(lead\.info\)\}<\/strong><HdrTag info=\{lead\.info\} \/>/);
   assert.match(hero, /t\("Best match"\)\}<\/span>\}\n\s*<HdrTag info=\{way\.info\} \/>/);
   assert.match(css, /\.core-ways-tag\.is-hdr \{ background: rgb\(244 244 241 \/ \.1\)/);
+  // Final check against the approved board: the first frame already rings Play best match on an episode's page and lights
+  // the chip it opens on; 48 px between the picture and the column, the picture edged with a thin line.
+  assert.match(hero, /const leadFocused = loading \? ringWhileWaiting && active : /);
+  assert.match(hero, /className=\{`core-ways-chip\$\{id === group \? " is-on" : ""\}/);
+  assert.match(tab, /ringWhileWaiting=\{route === "sources"\}/);
+  assert.match(css, /\.core-ways-hero \{ gap: 3rem; \}/);
   // The starting screen names the step it waits on.
   assert.match(read("./streams/Starting.tsx"), /startingSteps\(way/);
 });

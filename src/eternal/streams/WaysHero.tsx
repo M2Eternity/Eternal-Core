@@ -71,7 +71,7 @@ function Ring({ fill }: { fill: number }) {
 
 let loggedWays = "";
 
-export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown, loading = false, active = true }: {
+export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown, loading = false, active = true, ringWhileWaiting = false }: {
   /** Candidate pictures for the still, best first (CinemaArt's sources). */
   picture: (pixels: number) => (string | null | undefined)[];
   /** Every source, in Ways to watch's order (Best match first, ready ones before those that have to download). */
@@ -85,6 +85,9 @@ export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown
   loading?: boolean;
   /** Whether this screen has the controller (L2/R2 switch the quality chips). */
   active?: boolean;
+  /** 3.2.0 (board Tour31Ways): while the add-ons answer, the focus ring already sits on Play best match, where the focus
+   *  lands (the episode's own page, where nothing else can take the focus meanwhile). */
+  ringWhileWaiting?: boolean;
 }) {
   // V1: one of each file (the same torrent and file, link, or name and size), in the order given.
   const unique = useMemo(() => uniqueWays(ways.map((way) => way.info.identity)).map((at) => ways[at]), [ways]);
@@ -138,7 +141,7 @@ export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown
   const press = (way: HeroWay, id = way.focusId) => { onFocus(id); way.play(); };
 
   const isBest = !!lead && lead.index === bestIndex;
-  const leadFocused = !!lead && focused === lead.focusId;
+  const leadFocused = loading ? ringWhileWaiting && active : !!lead && focused === lead.focusId;
   return <div className={`core-ways-hero${loading ? " is-loading" : ""}`}>
     <div className="core-ways-picture">
       <CinemaArt sources={picture} className="core-ways-still" />
@@ -169,8 +172,9 @@ export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown
         </div>
         <div className="core-ways-chips" role="tablist" aria-label={t("Quality")}>
           <Glyph b="lt" size={0.82} />
-          {QUALITY_GROUPS.map(({ id, label }) => <span key={id} role="tab" aria-selected={!loading && id === group}
-            className={`core-ways-chip${!loading && id === group ? " is-on" : ""}${!loading && !counts[id] ? " is-empty" : ""}`}>
+          {/* 3.2.0 (board Tour31Ways): the first frame already lights the chip it opens on (1080p until the ways say otherwise). */}
+          {QUALITY_GROUPS.map(({ id, label }) => <span key={id} role="tab" aria-selected={id === group}
+            className={`core-ways-chip${id === group ? " is-on" : ""}${!loading && !counts[id] ? " is-empty" : ""}`}>
             {loading ? t(label) : `${t(label)} · ${counts[id]}`}
           </span>)}
           <Glyph b="rt" size={0.82} />

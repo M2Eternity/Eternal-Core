@@ -2119,7 +2119,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     </div>}
     {/* Core 2.1.0: led by the picture, Play best match, the other ways in plain words (src/eternal/streams/WaysHero.tsx). */}
     {(streams.length > 0 || sourcesLoading) && core && current && <WaysHero focused={focused} onFocus={remember} bestIndex={ways.best} countdown={countdown}
-      loading={sourcesLoading && !streams.length} active={active && !modal}
+      loading={sourcesLoading && !streams.length} active={active && !modal} ringWhileWaiting={route === "sources"}
       picture={(pixels) => [route === "sources" && selectedEpisode ? safeMediaUrl(selectedEpisode.thumbnail) : undefined, stremioArtwork(current.meta.background, "background", pixels)]}
       ways={ways.order.map((index) => ({ index, focusId: "stream:" + (sourceId ?? "") + ":" + activeProvider + ":" + index + ":watch", info: ways.infos[index],
         playable: isPlayable(visibleStreams[index]), play: () => playWay(index) }))} />}

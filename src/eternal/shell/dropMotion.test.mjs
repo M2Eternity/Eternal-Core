@@ -92,3 +92,11 @@ test("3.2.0 (tour P5): R3 opens on the press; from Search one press opens and th
   assert.match(drop, /if \(intent === "open"\) \{ if \(!shown\)/, "an open never closes what is out");
   assert.match(drop, /if \(intent === "close"\) \{ if \(opened\) close\(\); return; \}/);
 });
+
+test("P5, final check against the approved board: row text sizes, the gap after the art, the time at the top right", () => {
+  const final = css.slice(css.indexOf("/* 3.2.0 (final check against the approved board Tour31Activities"));
+  assert.match(final, /\.core-activity-drop \.activity-title \{ font-size: 1\.1875rem; \}/, "19 px titles");
+  assert.match(final, /\.core-activity-drop :is\(\.activity-row-detail, \.activity-speed\) \{ font-size: \.9375rem; \}/, "15 px second line");
+  assert.match(final, /\.core-activity-drop \.core-activity-row \{ gap: 1rem; \}/, "16 px after the 56 px art");
+  assert.match(final, /\.core-activity-drop \.core-activity-row > \.core-activity-when \{ align-self: flex-start;/);
+});

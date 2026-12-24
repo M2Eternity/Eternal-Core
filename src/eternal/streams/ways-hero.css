@@ -9,6 +9,10 @@
    ways to watch with its count, the quality chips (L2 and R2), four 64 px gunmetal rows and how many more. While the
    add-ons answer, the same layout shimmers (V3): no lone spinner. Only transform and opacity move. */
 .core-ways-side { min-width: 0; max-width: 51rem; }
+/* 3.2.0 (final check against the approved board Tour31Ways, 24 Dec): 48 px between the picture and the column, and the
+   picture edged with a thin light line (no drop shadow on the black page). */
+.core-ways-hero { gap: 3rem; }
+.core-ways-picture { box-shadow: 0 0 0 1px rgb(244 244 241 / .1); }
 .core-ways-lead { display: flex; flex-direction: column; align-items: stretch; }
 .core-ways-play {
   position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 6rem; padding: 0 1.875rem; overflow: hidden;
