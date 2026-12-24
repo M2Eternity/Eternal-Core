@@ -1304,3 +1304,5 @@ Added in 3.2.0 (his rule "Nothing should ever be saved to OneDrive", join), mark
   `%USERPROFILE%\Documents\Mesen2`. One line.
 - `src/components/AsterBackupPanel.tsx`: one import from `eternal/system/folders` and one branch in `choose`: a backup
   destination in OneDrive is refused with a line, nothing written.
+- `src-tauri/src/aster_backup.rs` (3.2.0 review): `create_aster_backup` refuses a destination in OneDrive before anything is
+  written (`core_folders::is_onedrive`, which also knows OneDrive moved under another name).

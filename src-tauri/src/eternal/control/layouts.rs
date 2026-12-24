@@ -493,6 +493,8 @@ pub fn file_name(profile: &Profile) -> String {
 pub async fn control_profile_export(id: String, place: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let profile = super::store::get(&id).ok_or("That profile isn't saved yet")?;
+        // 3.2.0: the old Documents places are read only (Documents may be in OneDrive); new files go to This PC or a stick.
+        if place.starts_with("old:") { return Err("Save it to This PC or a USB stick".into()); }
         let dir = place_dir(&place).ok_or("That place isn't there any more")?;
         std::fs::create_dir_all(&dir).map_err(|_| "Core couldn't make the Profiles folder there")?;
         let name = file_name(&profile);
