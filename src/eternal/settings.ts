@@ -275,6 +275,9 @@ export interface EternalSettings {
   /** Core 3.2.0 (P3, P4): his yes once to quiet restarts: Core may restart Steam in the background, only with nothing running,
    *  to give it Core's settings (set by his first press of "Restart Steam quietly"). */
   steamQuietRestart?: boolean;
+  /** Core 3.2.0 (V1, Ways to watch X › Use this service first): the debrid service ("Real-Debrid" …) whose ways lead the list
+   *  and give the Best match; empty: every service the same. A name only. */
+  streamServiceFirst?: string;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -407,6 +410,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   jarvisNotThis: [],
   steamOverlay: false,
   steamQuietRestart: false,
+  streamServiceFirst: "",
 };
 
 export function eternalSettings(): Required<EternalSettings> {

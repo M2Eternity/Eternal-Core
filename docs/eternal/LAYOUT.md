@@ -1282,3 +1282,37 @@ Wi-Fi only, nothing is uploaded).
   page with a plain reason (already used, already owned, too many tries, region, needs the base game, not valid; else Steam's own
   words) that stays until OK; Core never tries again. The prompt shows only the key's last four ("•••••-•••••-7QX4") and says
   "Found on your clipboard after the shop closed. Core keeps no copy." Steam's answer is logged as a reason code only.
+
+## Media in 3.2.0: music, lyrics, Ways to watch, the Media widget (build/3.2-tmedia; tour items M1 to M4, V1 to V3, C5)
+
+- **Next and Previous** (`src-tauri/src/eternal/ytm_player.js` `step()`, pure `stepPlan()`): they no longer click YouTube
+  Music's own buttons. They pick the next or previous song in the page's queue the way choosing from Up next does
+  (`SET_INDEX`), check after 2.5 s, else play the list again from that song by address and check after 6 s more, else put
+  the queue back and say it's stuck. Previous more than 3 s in restarts the song. `ytm_player.rs` logs which way each
+  press went once (`[core:music] next: queue …`), re-reads the page 3 s after a press and logs the page's last lines when
+  nothing new plays. The music self-check runs Next live even while music plays (then Previous and a seek back).
+- **Music card** (`src/eternal/music/bar.css`): the music page's card is fixed to the screen's foot
+  (`--cm-bar-bottom`), the list scrolls above it. `PlayerBar.tsx` logs `[core:music] bar: …` (where the card sits and
+  whether it covers the list, `barLayout.ts`), and the tour report carries it as the `music-bar` row.
+- **Lyrics** (`src-tauri/src/eternal/lyrics.rs`): LRCLIB is asked several readings of a song (`readings()`: channel and
+  upload noise stripped, "Artist - Title" uploads split both ways, then a free-text search), at most 7 asks; word stamps
+  in enhanced LRC are kept (`Line.words`); "no lyrics" is kept 6 h, not a week (cache version 2). Page side
+  (`lyricsTiming.ts`): the word sweep uses word stamps when there are some, else syllable counts; plain lyrics scroll
+  slowly with the song (`plainScroll.ts`, paused 8 s after he scrolls).
+- **Ways to watch** (board Tour31Ways, redrawn; `src/eternal/streams/WaysHero.tsx`, `ways-hero.css`, `WayOptions.tsx`):
+  opens straight in its final layout (Play best match shimmers while ways are found). The lead shows the best match's
+  picture, quality, "Ready now" or "Has to download first" and size. Under it "Other ways to watch", grouped by quality
+  (`QUALITY_GROUPS` in `wayRules.ts`) on L2/R2 chips with counts, ready ones first. X opens the sheet with service,
+  picture, sound, language, subtitles and release group, and Play this way / Download this way / Use this service first
+  (setting `streamServiceFirst`, ranks that service's ways first).
+- **Debrid links** (`wayRules.ts` `wayFacts`, `streamInfo.ts`): a debrid link that is marked uncached, or not marked
+  cached, is "Has to download first", never Starts fast, and ranks after ready ones. A way picked by hand gets 20 s
+  (`HAND_GRACE_MS`), then the next way starts with a toast. Each pick is logged (`[core:streams] picked … → first frame
+  in N ms | gave up after N s`). As Aster 1.2: a stream shows once its clock has run 1.5 s (`clockHasRun`, MpvPlayback
+  and CinemaPlayer) instead of failing at 35 s.
+- **Starting screen** (`Starting.tsx`, `startingWay.ts`): names the step it waits on (finding the way, the service
+  getting it ready, the first picture), three step marks and a fill line; after 10 s "Taking longer than usual · the next
+  way starts at 20 s".
+- **Media widget** (`src/eternal/controlCenter/media.tsx`): the latest capture is a 16:9 picture with its caption on its
+  own line under it, naming the game or the Core page it was taken on (`capturePage.ts`; capture.rs stores the page with
+  each Core capture, `index_name`).
