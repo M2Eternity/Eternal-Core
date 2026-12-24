@@ -19,6 +19,10 @@ import { savePicture } from "./picture";
 import { lookOf } from "./consoleModel";
 import { ConsolePicture, FlashAsk } from "./consolePicture";
 import { useXboxAsking, useXboxRows, XboxAsk } from "./xboxMove"; // Core 3.3.0
+import type { SavedEmulatorProfile } from "../../emulator";
+
+/** One list for every render: a selector that makes a new one each time never settles and takes the page down. */
+const NO_PROFILES: SavedEmulatorProfile[] = [];
 
 const LOOK_WORDS = { sharp: "Sharp", tube: "Tube TV", handheld: "Handheld screen" } as const;
 /** Consoles whose start screen Core can skip (Settings › Emulation › Console startup screens). */
@@ -39,7 +43,7 @@ export function ConsoleOptions({ console, onClose }: { console: string; onClose:
   const intros = useEternal("consoleIntros");
   const entry = useReadiness((state) => state.list?.find((item) => item.console === console));
   const versions = useSaves((state) => state.versions);
-  const profiles = useStore((state) => state.settings?.aster?.emulatorProfiles ?? []);
+  const profiles = useStore((state) => state.settings?.aster?.emulatorProfiles) ?? NO_PROFILES;
   const [page, setPage] = useState(false);
   const [ask, setAsk] = useState(false);
   const xbox = useXboxRows(console);

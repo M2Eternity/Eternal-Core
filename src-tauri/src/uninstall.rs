@@ -91,7 +91,7 @@ fn steam_install_confirmed(text: &str, appid: u32, folder: &str) -> bool {
 /// Steam removes the files; the manifest going away says it's done. It sits two folders above the
 /// game: steamapps/common/<game>.
 #[cfg(windows)]
-fn steam(app: &AppHandle, game: &Game) -> Result<(), String> {
+fn steam(app: &AppHandle, game: &Game, window: bool) -> Result<(), String> {
     use crate::steam_update_client::removal::{request_uninstall, UninstallRequest};
     let appid: u32 = game.source_id.parse().ok().filter(|id| *id > 0).ok_or(WHERE)?;
     let _removal = SteamRemoval::claim(appid).ok_or("Steam is busy with this game. Try again when it has finished")?;
@@ -136,6 +136,8 @@ fn steam(app: &AppHandle, game: &Game) -> Result<(), String> {
     // Steam's own window finishes the removal: in front and followed by the pad, as for an install.
     let mut handed = false;
     match outcome {
+        // Core: Steam comes to the front only once he has pressed the button that says so.
+        UninstallRequest::Unsupported | UninstallRequest::Prompted if !window => return Err(STEAM_ASKS.into()),
         UninstallRequest::Accepted | UninstallRequest::Lost => {}
         // No link to Steam's page on this PC: the address every launcher uses (Playnite, Lutris).
         UninstallRequest::Unsupported => {
@@ -178,11 +180,16 @@ fn steam(app: &AppHandle, game: &Game) -> Result<(), String> {
     Err("Steam is taking too long to uninstall this game".into())
 }
 
+/// Core 3.3.0: what `steam_fallback` answers when only Steam's own window can remove the game. Nothing was removed.
+#[cfg(windows)]
+pub(crate) const STEAM_ASKS: &str = "Steam has to ask about this in its own window";
+
 /// Core 3.1.0 (L2): only the fallback, when Steam didn't take Core's request in the background (eternal/steam_uninstall.rs):
 /// Steam's own page is asked, and its window only when it wants an answer, followed for the controller. Runs until it's over.
+/// Core 3.3.0: `window` is his own press on "Open Steam's window"; without it Steam stays behind and this answers STEAM_ASKS.
 #[cfg(windows)]
-pub(crate) fn steam_fallback(app: &AppHandle, game: &Game) -> Result<(), String> {
-    steam(app, game).inspect_err(|error| {
+pub(crate) fn steam_fallback(app: &AppHandle, game: &Game, window: bool) -> Result<(), String> {
+    steam(app, game, window).inspect_err(|error| {
         // Steam's explicit replies are logged by steam(). Cover the
         // checks before and after the request without logging error text.
         if let Some(reason) = incomplete_removal(error) {

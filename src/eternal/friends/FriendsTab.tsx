@@ -12,7 +12,7 @@ import { useMeanings } from "../controls/useMeanings";
 import { useCoreMarks } from "../shell/marks";
 import { FriendsHead } from "./FriendsHead";
 import { discordSectionFor, FRIEND_SERVICES, openingService, placeOfDiscord, turnFriends, type FriendsService } from "./friendsRules";
-import { showService, useFriendsPage } from "./open";
+import { showService, useFirstService, useFriendsPage } from "./open";
 import { SteamPane } from "./SteamPane";
 import { steamUnreadNow } from "./steamEvents";
 import { XboxPane } from "./XboxPane";
@@ -39,7 +39,9 @@ function CoreFriends({ active, selected }: { active: boolean; selected: boolean 
   // A store he switched off in Settings has no page here.
   const services = useMemo(() => FRIEND_SERVICES.filter((entry) => entry === "discord" || sources?.[entry] !== false), [sources]);
   const page = useFriendsPage();
-  const service: FriendsService = services.includes(page.service) ? page.service : "discord";
+  const first = useFirstService();
+  const wanted = page.chosen ? page.service : first;
+  const service: FriendsService = services.includes(wanted) ? wanted : "discord";
   const discord = useRef<HTMLDivElement>(null);
   const discordSeen = useRef(false);
   if (selected && service === "discord") discordSeen.current = true;
@@ -56,8 +58,9 @@ function CoreFriends({ active, selected }: { active: boolean; selected: boolean 
   // Opened: where something asked for, else the last service, else the one with something unread. Before the first frame.
   useLayoutEffect(() => {
     if (!selected) return;
-    const { asked, service: last } = useFriendsPage.getState();
+    const { asked, chosen, service: kept } = useFriendsPage.getState();
     if (asked) return;
+    const last = chosen ? kept : first;
     const next = openingService(last, { discord: discordUnread(), steam: services.includes("steam") ? steamUnreadNow() : 0 });
     if (next !== last) showService(next, { place: "messages" });
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps

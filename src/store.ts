@@ -1763,8 +1763,9 @@ export function wireEvents() {
     api.on("cloud-saves", (payload) => {
       const { gameId, name, outcome, store: source } = payload as { gameId: string; name: string; outcome: string; store?: string };
       const store = source === "epic" ? "Epic Games" : "GOG";
-      if (outcome === "downloaded") toast(t("{store} saves restored for {name}", { name, store }), "good", "system", gameId);
-      else if (outcome === "uploaded") toast(t("Saves for {name} uploaded to {store}", { name, store }), "good", "system", gameId);
+      const media = { brand: "saves", gameId }; // Core: kept in Activities (eternal/shell/notices.ts)
+      if (outcome === "downloaded") notify(t("{store} saves restored for {name}", { name, store }), "good", "system", false, media);
+      else if (outcome === "uploaded") notify(t("Saves for {name} uploaded to {store}", { name, store }), "good", "system", false, media);
       // A conflict is never a toast: the player chooses the copy in SaveConflictSheet.
     }),
     api.on("linked-library-refreshed", () => {

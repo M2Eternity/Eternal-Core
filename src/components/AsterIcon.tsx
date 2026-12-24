@@ -100,6 +100,8 @@ const paths: Record<string, string> = {
   systemMuted: "M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5 M16 10l4 4m0 -4l-4 4",
   micInput: "M9 5a3 3 0 0 1 3 -3a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3a3 3 0 0 1 -3 -3l0 -5 M5 10a7 7 0 0 0 14 0 M8 21l8 0 M12 17l0 4",
   micLevel: "M15 12.9a5 5 0 1 0 -3.902 -3.9 M15 12.9l-3.902 -3.899l-7.513 8.584a2 2 0 1 0 2.827 2.83l8.588 -7.515",
+  // Core 3.3.0: a game's saves (Tabler «device-floppy»), for their notices.
+  saves: "M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2 M12 14m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M14 4v4h-6v-4",
   displayBrightness: "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M12 5l0 -2 M17 7l1.4 -1.4 M19 12l2 0 M17 17l1.4 1.4 M12 19l0 2 M7 17l-1.4 1.4 M6 12l-2 0 M7 7l-1.4 -1.4",
 };
 

@@ -388,19 +388,38 @@ pub fn effective_mode(game: &GameRef) -> GameMode {
         if eternal_setting("controlShowAll").and_then(|value| value.as_bool()).unwrap_or(false) {
             mode = "direct".into(); reason = Some("Your controllers are shown to every program".into());
         } else if !hidhide::installed() || vpad::driver().is_none() {
-            mode = "direct".into(); reason = Some("Core Control's drivers aren't installed yet".into());
+            mode = "direct".into(); reason = Some(NO_DRIVERS.into());
         }
     }
     GameMode { mode, chosen, reason }
+}
+
+/// Why a game meant for Core Control gets its controllers as they are: its drivers aren't there.
+const NO_DRIVERS: &str = "Core Control's drivers aren't installed yet";
+
+/// Pure: whether Aster may plug in its own Xbox pad by itself for a game Core Control didn't take. Only where the drivers
+/// are missing: every other reason is a choice that the game sees the real controller (his Direct or Steam Input, "Show my
+/// controllers to every program", the guitar, the Wii Remote, Steam Input's own actions).
+fn stands_in_alone(mode: &GameMode) -> bool { mode.mode == "direct" && mode.reason.as_deref() == Some(NO_DRIVERS) }
+
+/// launcher.rs's question before Aster's automatic Xbox pad. What he turned on in the game's Properties isn't asked here.
+pub fn automatic_pad_allowed(game: &crate::model::Game) -> bool { stands_in_alone(&effective_mode(&reference(game))) }
+
+/// Whether Core Control has this game's controllers now: no second virtual pad is plugged in beside its own.
+pub fn has_session(game_id: &str) -> bool {
+    RUNTIME.lock().unwrap_or_else(|error| error.into_inner()).sessions.contains_key(game_id)
+}
+
+fn reference(game: &crate::model::Game) -> GameRef {
+    GameRef { id: game.id.clone(), name: game.name.clone(), source: game.source.clone(),
+        source_id: game.source_id.clone(), emulation_platform: game.emulation_platform.clone() }
 }
 
 /// Before a game starts (launcher.rs): true when Core Control takes the game's controllers, so Aster's own
 /// DualSense-as-Xbox pad stays out of the way. Hides the pads and plugs in the virtual ones now, because many
 /// games look for controllers only as they start.
 pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<Weak<()>>) -> bool {
-    let reference = GameRef { id: game.id.clone(), name: game.name.clone(), source: game.source.clone(),
-        source_id: game.source_id.clone(), emulation_platform: game.emulation_platform.clone() };
-    let mode = effective_mode(&reference);
+    let mode = effective_mode(&reference(game));
     crate::log::info(&format!("[core] control: {} runs with {}{}", game.id, mode.mode,
         mode.reason.as_ref().map(|why| format!(" ({why})")).unwrap_or_default()));
     if mode.mode != "core" { return false; }
@@ -918,6 +937,18 @@ mod tests {
         assert!(take_players(&mut players, &[&guitar].into_iter().filter(|pad| plays(pad)).collect::<Vec<_>>()).is_empty());
         // Guitar Hero II, Clone Hero, YARG: the game reads the guitar, so it isn't hidden; other pads still are.
         assert!(!hides(&guitar, true) && hides(&xbox, true) && plays(&xbox));
+    }
+
+    #[test]
+    fn asters_own_pad_stands_in_only_where_the_drivers_are_missing() {
+        let mode = |mode: &str, chosen: Option<&str>, reason: Option<&str>| GameMode { mode: mode.into(), chosen: chosen.map(Into::into), reason: reason.map(Into::into) };
+        assert!(stands_in_alone(&mode("direct", None, Some(NO_DRIVERS))));
+        assert!(stands_in_alone(&mode("direct", Some("core"), Some(NO_DRIVERS))));
+        assert!(!stands_in_alone(&mode("direct", Some("direct"), None)), "his own choice");
+        assert!(!stands_in_alone(&mode("direct", None, Some("Your controllers are shown to every program"))));
+        assert!(!stands_in_alone(&mode("direct", None, Some("Dolphin takes the Wii Remote itself"))));
+        assert!(!stands_in_alone(&mode("steam", Some("steam"), None)));
+        assert!(!stands_in_alone(&mode("core", None, None)));
     }
 
     #[test]

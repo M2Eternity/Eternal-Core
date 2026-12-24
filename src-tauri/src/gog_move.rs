@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf, Prefix};
 use std::time::{Duration, Instant};
 
 const GAMES: &str = r"SOFTWARE\WOW6432Node\GOG.com\Games";
-const TASK: &str = r"\Aster\Setup controller";
+use crate::setup_pad::TASK; // Core: one name for it (the setup registers "\Core\…", brand_setup.py; Aster's copy here said "\Aster\…")
 const REQUEST_AGE: Duration = Duration::from_secs(10);
 // The elevated side compares the registered programs in both folders before it answers.
 const REPLY_WAIT: Duration = Duration::from_secs(40);
@@ -255,6 +255,43 @@ pub(crate) fn run_task() -> bool {
     crate::setup_pad::task_trusted() && schtasks(&["/Run", "/TN", TASK])
 }
 
+/// Core 3.3.0: the task is only there when he ticked it in the setup. Without it Windows asks, as it does for the controller
+/// in a setup (setup_pad.rs `start`): the same copy, started the same way, for the one request waiting. The request is kept
+/// fresh while the question is on screen. For what he presses himself (moving a GOG game), never for work in the background.
+fn run_asking(request: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    if !crate::setup_pad::task_trusted() { return false; }
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let wide = |text: &std::ffi::OsStr| text.encode_wide().chain([0]).collect::<Vec<u16>>();
+    let (file, verb, args) = (wide(exe.as_os_str()), wide("runas".as_ref()), wide("--setup-pad-task".as_ref()));
+    let answered = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| while !answered.load(Ordering::Acquire) {
+            let _ = std::fs::OpenOptions::new().write(true).open(request).and_then(|file| file.set_modified(std::time::SystemTime::now()));
+            std::thread::sleep(Duration::from_millis(500));
+        });
+        let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+        info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+        info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+        info.lpVerb = verb.as_ptr();
+        info.lpFile = file.as_ptr();
+        info.lpParameters = args.as_ptr();
+        let started = unsafe { ShellExecuteExW(&mut info) } != 0;
+        answered.store(true, Ordering::Release);
+        if !info.hProcess.is_null() { unsafe { CloseHandle(info.hProcess); } }
+        crate::log::info(if started { "gog move: Windows asked, and the change was allowed" } else { "gog move: Windows' question was refused or didn't come up" });
+        started
+    })
+}
+
+/// The task is there and runs with administrator rights: work nobody is waiting for may use it (ubisoft_installs.rs).
+pub(crate) fn task_ready() -> bool {
+    crate::setup_pad::task_trusted() && runs_elevated(task_xml().as_deref(), account_rights())
+}
+
 /// The task's definition as schtasks prints it (UTF-16 or the console's code page).
 fn task_xml() -> Option<String> {
     use std::os::windows::process::CommandExt;
@@ -312,14 +349,14 @@ fn runs_elevated(xml: Option<&str>, rights: Rights) -> bool {
     highest && rights != Rights::Standard
 }
 
-/// Whether GOG's keys can be changed through the elevated task, as the session started, and now
-/// (checked again at most once a minute).
+/// Whether GOG's keys can be changed, as the session started, and now (checked again at most once a minute). Core 3.3.0: with
+/// the task, or with Windows asking on an account that can say yes (`run_asking`).
 pub(crate) enum Availability { Never, Lost, Ready }
 
 pub(crate) fn availability() -> Availability {
     static AT_START: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     static CHECKED: std::sync::Mutex<Option<(Instant, bool)>> = std::sync::Mutex::new(None);
-    let check = || crate::setup_pad::task_trusted() && runs_elevated(task_xml().as_deref(), account_rights());
+    let check = || crate::setup_pad::task_trusted() && account_rights() != Rights::Standard;
     let mut checked = CHECKED.lock().unwrap_or_else(|e| e.into_inner());
     let at_start = *AT_START.get_or_init(|| {
         let value = check();
@@ -346,7 +383,7 @@ pub(crate) fn point_keys(id: &str, from: &Path, to: &Path) -> Result<(), ()> {
     let nonce = format!("{:016x}", hasher.finish());
     let request = Request { nonce: nonce.clone(), id: id.to_owned(), from: from.to_owned(), to: to.to_owned() };
     std::fs::write(dir.join("request"), serde_json::to_vec(&request).map_err(|_| ())?).map_err(|_| ())?;
-    if !run_task() {
+    if !(task_ready() && run_task()) && !run_asking(&dir.join("request")) {
         let _ = std::fs::remove_file(dir.join("request"));
         return Err(());
     }

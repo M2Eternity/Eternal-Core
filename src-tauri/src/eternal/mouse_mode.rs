@@ -2,8 +2,8 @@
 //! app_controller.rs `Scope::Anywhere`), on Home + R3 in Core with its keyboard on Y. This file holds what Core adds:
 //! - the crimson ring round the pointer for as long as it's on, so he can always see that it is;
 //! - it never lingers: back on Core's own screen for a second, it is off for every program;
-//! - "Mouse mode when it opens", per game (settings `aster.eternal.mouseOnOpen`): on by itself for something that only
-//!   works with a mouse, and off again when he leaves it;
+//! - "Mouse mode when it opens", per game (settings `aster.eternal.mouseOnOpen`): on by itself, once as it opens, for
+//!   something that only works with a mouse; off again when he leaves it or turns it off;
 //! - hold Y opens the keyboard in an app or a web page, where a tap on Y is Esc.
 
 use std::time::{Duration, Instant};
@@ -58,12 +58,14 @@ impl BackInCore {
 /// Pure: when to ask whose window came to the front. Core can take a moment to know a game's program after its window shows, so
 /// it asks again every 0.4 s for 20 s, and not once more after the answer until another program has been in front.
 #[derive(Default)]
-pub struct Opened { front: u32, since: Option<Instant>, asked: Option<Instant>, done: bool }
+pub struct Opened { front: u32, since: Option<Instant>, asked: Option<Instant>, done: bool,
+    /// The programs that already opened with the mode on, by process and when it started.
+    opened: Vec<(u32, Option<u64>)> }
 
 impl Opened {
     /// `open`: a program of someone else's is in front, with nothing of Core's over it.
     pub fn look(&mut self, now: Instant, front: u32, open: bool) -> bool {
-        if self.front != front { *self = Self { front, ..Self::default() }; }
+        if self.front != front { *self = Self { front, opened: std::mem::take(&mut self.opened), ..Self::default() }; }
         if self.done || front == 0 || !open { return false; }
         let since = *self.since.get_or_insert(now);
         if now.saturating_duration_since(since) > Duration::from_secs(20) { self.done = true; return false; }
@@ -72,6 +74,15 @@ impl Opened {
         true
     }
     pub fn known(&mut self) { self.done = true; }
+
+    /// The mode starts by itself once per program (`created`: when it started, as a process id is used again): one he turned
+    /// it off in, or came back to from Core, doesn't get it again. True the first time.
+    pub fn first(&mut self, pid: u32, created: Option<u64>) -> bool {
+        if self.opened.contains(&(pid, created)) { return false; }
+        if self.opened.len() >= 32 { self.opened.remove(0); }
+        self.opened.push((pid, created));
+        true
+    }
 }
 
 /// Pure: whether the settings turn the mode on for this game when it opens.
@@ -254,6 +265,19 @@ mod tests {
         assert!(opened.look(at(start, 9000), 7, true), "he came back to it");
         assert!(!opened.look(at(start, 40_000), 7, true), "never known: it stops asking");
         assert!(!opened.look(start, 0, true));
+    }
+
+    #[test]
+    fn it_starts_once_per_program() {
+        let start = Instant::now();
+        let mut opened = Opened::default();
+        assert!(opened.look(start, 7, true));
+        assert!(opened.first(7, Some(100)));
+        assert!(!opened.look(at(start, 100), 1, false), "Core for a moment");
+        assert!(opened.look(at(start, 900), 7, true));
+        assert!(!opened.first(7, Some(100)), "he turned it off there: it stays off");
+        assert!(opened.first(7, Some(200)), "a later program with the same process id");
+        assert!(opened.first(8, None) && !opened.first(8, None));
     }
 
     #[test]

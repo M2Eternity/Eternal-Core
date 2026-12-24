@@ -1239,6 +1239,8 @@ mod native {
             let mut keyboard_hold = crate::eternal::mouse_mode::HoldY::default();
             let mut back_in_core = crate::eternal::mouse_mode::BackInCore::default();
             let mut mouse_opened = crate::eternal::mouse_mode::Opened::default();
+            // Core 3.3.0: the program in front that the pad drives (a launcher, a web page, an app), as of the last pass.
+            let mut app_window = 0isize;
             let mut keyboard_click = None;
             let mut scan = Instant::now() - Duration::from_secs(1);
             let mut foreground_game = ForegroundGame::default();
@@ -1725,13 +1727,16 @@ mod native {
                 // Core 3.0.0 (M3Jarvis): a game whose page keeps a held Select for itself gets it (Jarvis is Home + Select there).
                 // Core 3.3.0: also in mouse mode over any program (Aster opens its keyboard there; in Core that's Y).
                 let mouse_mode = !panel_open && pad_mouse.get(window_pid(foreground)) == Some(true);
-                let (talk, game_sees_select) = if (mouse_mode || over_game && !crate::eternal::control::select_for_game()) && !home_held && !was_held {
+                // Core 3.3.0: and over a launcher, a web page or an app the pad drives (app_window), once the pad isn't Core's page's.
+                let in_app = elsewhere && !gameplay && !panel_open && app_window != 0 && app_window == foreground as isize;
+                let (talk, game_sees_select) = if crate::eternal::home_keys::select_is_jarvis(mouse_mode, over_game,
+                    crate::eternal::control::select_for_game(), in_app) && !home_held && !was_held {
                     select_gate.step(now, select_down, home_frame.buttons & !crate::eternal::home_keys::bits::VIEW != 0)
                 } else { (select_gate.pause(), select_down) };
                 if let Some(talk) = talk {
                     use crate::eternal::home_keys::TalkEvent;
                     let phase = match talk { TalkEvent::Start => "start", TalkEvent::Stop => "stop", TalkEvent::Cancel => "cancel" };
-                    crate::log::info(&format!("[core:jarvis] Select over a game: {phase}"));
+                    crate::log::info(&format!("[core:jarvis] Select over {}: {phase}", if over_game { "a game" } else { "a program" }));
                     let _ = app.emit_to("main", "core-jarvis-talk", serde_json::json!({ "phase": phase, "from": "select" }));
                 }
                 if select_down {
@@ -2148,13 +2153,15 @@ mod native {
                     }
                     last_owner = front_owner;
                 }
-                // Core (T25MouseMode): on by itself for a game he chose it for, once per time it comes to the front; off for
-                // every program once he is back on Core's own screen.
+                // Core (T25MouseMode): on by itself for a game he chose it for, once as it opens (3.3.0: turned off by hand, it
+                // stays off for as long as that program runs); off for every program once he is back on Core's own screen.
                 if mouse_opened.look(now, front_owner, !aster && !panel_open && !crate::launch_curtain::covering_main()) {
                     let id = crate::launcher::front_id(foreground);
                     if id.is_some() { mouse_opened.known(); }
-                    if pad_mouse.get(front_owner).is_none() && id.is_some_and(|id| crate::eternal::mouse_mode::on_open(&app, &id)) {
-                        pad_mouse.set(front_owner, crate::launch_curtain::live_process_creation(front_owner), true);
+                    let created = crate::launch_curtain::live_process_creation(front_owner);
+                    if id.is_some_and(|id| crate::eternal::mouse_mode::on_open(&app, &id)) && mouse_opened.first(front_owner, created)
+                        && pad_mouse.get(front_owner).is_none() {
+                        pad_mouse.set(front_owner, created, true);
                         crate::app_hints::mouse_started();
                         crate::log::info(&format!("[core:mouse] on for pid={front_owner}: his choice for this game"));
                         let _ = app.emit_to("main", "aster-pad-control-toggle", Some(true));
@@ -2205,6 +2212,7 @@ mod native {
                 }
                 if (gameplay && forced != Some(true)) || call_target.is_some() {
                     crate::app_hints::tick(&app, foreground as isize, None, false, false, false);
+                    app_controller.reset(); // Core 3.3.0: a mouse button held as the call came never stays down behind its notice
                     // Keep the keyboard responsive during a call even without a gamepad.
                     std::thread::sleep(Duration::from_millis(8));
                     continue;
@@ -2227,6 +2235,7 @@ mod native {
                     Some(true) => scope.or(Some(Scope::Anywhere)),
                     None => scope,
                 };
+                app_window = if scope.is_some() && !aster { foreground as isize } else { 0 }; // Core 3.3.0: Select is Jarvis there
                 let origin = scope.filter(|_| !pads.is_empty()).and_then(|scope| Origin::tracked(foreground, scope));
                 let typing = external_keyboard::present_for(&app, origin);
                 // Core: Y is the keyboard by hand (his map: View is Jarvis, everywhere), for a field Windows says nothing about, in
@@ -4155,7 +4164,8 @@ mod native {
                     return deny("initial monitor geometry");
                 }
                 // Item 52: the panel animates like the rest of Aster, whatever Windows says (motion.rs).
-                crate::motion::follow(window.as_ref());
+                // Core: not in Core, where Windows' own setting counts (eternal/aster_guards.rs).
+                if crate::eternal::aster_guards::MOTION_WHATEVER_WINDOWS_SAYS { crate::motion::follow(window.as_ref()); }
                 NewWindowResponse::Create { window }
             }
             Err(error) => {

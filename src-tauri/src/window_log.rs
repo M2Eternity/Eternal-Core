@@ -5,7 +5,8 @@
 //! Only real windows: visible, top level, bigger than a tooltip, looked at once they have settled. The title is
 //! written as well, except for programs whose titles are the player's own business (web pages, chats, mail,
 //! documents, folders): there only the program's name is kept, because players send this file to others.
-//! Steam's windows are all named (Andrea, 23 Dec): which Steam window came up is what a report needs.
+//! Steam's windows are named (Andrea, 23 Dec): which Steam window came up is what a report needs. Core 3.3.0: only Steam's
+//! own standing ones (`STEAMS_OWN`). A chat's window is titled with the friend's name, and this log is sent to others.
 
 use std::{collections::HashMap, sync::Mutex, time::{Duration, Instant}};
 use windows_sys::Win32::{
@@ -45,6 +46,12 @@ const PRIVATE: &[&str] = &["chrome", "msedge", "firefox", "opera", "opera_gx", "
     "soffice.bin", "notepad", "notepad++", "obsidian", "notion", "code", "explorer", "windowsterminal", "cmd", "powershell",
     "pwsh", "conhost", "openconsole", "photos", "vlc", "mpc-hc64", "keepass", "keepassxc", "bitwarden", "1password"];
 
+/// Core 3.3.0: the titles Steam gives its own windows, the only ones of its that are written down.
+const STEAMS_OWN: &[&str] = &["steam", "steam big picture mode", "big picture mode", "friends list", "friends & chat", "special offers",
+    "steam settings", "settings", "sign in to steam", "steam sign in", "steam guard", "steam - news", "steam - self updater", "steam - update news",
+    "steam cloud", "steam cloud sync conflict", "steam dialog", "install", "uninstall", "launch options", "screenshot uploader",
+    "recordings & screenshots", "downloads", "controller settings", "controller layout", "shutdown", "steam - error", "steam support"];
+
 fn program(executable: &str) -> &str {
     let name = executable.rsplit(['\\', '/']).next().unwrap_or(executable);
     name.len().checked_sub(4).filter(|&at| name.is_char_boundary(at) && name[at..].eq_ignore_ascii_case(".exe"))
@@ -59,6 +66,7 @@ fn shown_title(program: &str, title: &str) -> String {
     if PRIVATE.contains(&name.as_str()) || (name == "applicationframehost" && title.contains(" - ")) { return "title not recorded".into(); }
     // An address, an account or a file path has no place in a log that is sent around.
     if title.contains('@') || title.contains(":\\") || title.contains("://") { return "title not recorded".into(); }
+    if matches!(name.as_str(), "steam" | "steamwebhelper") && !STEAMS_OWN.contains(&title.to_lowercase().as_str()) { return "title not recorded".into(); }
     let short: String = title.chars().take(LONGEST_TITLE).collect();
     format!("«{}»", crate::log::emulation_line(&short))
 }
@@ -255,6 +263,9 @@ mod tests {
         assert_eq!(shown_title("explorer", "Documents"), "title not recorded");
         assert_eq!(shown_title("steamwebhelper", "Special Offers"), "«Special Offers»");
         assert_eq!(shown_title("steamwebhelper", "Steam"), "«Steam»");
+        // Core 3.3.0: a chat's window carries the friend's name.
+        assert_eq!(shown_title("steamwebhelper", "Sam"), "title not recorded");
+        assert_eq!(shown_title("Steam", "Sam and Alex"), "title not recorded");
         for private in ["someone@example.com", r"C:\Users\someone\save", "https://example.com/x"] {
             assert_eq!(shown_title("launcher", private), "title not recorded");
         }

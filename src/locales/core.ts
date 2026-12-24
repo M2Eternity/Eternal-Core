@@ -95,6 +95,10 @@ const entries: [string, ...(string | Plural)[]][] = [
     "Когда вы запускаете трек из Музыки, Aster переходит на экран «Сейчас играет». На треки, запущенные из музыкального виджета в Центре управления, это не влияет."],
   // 3.3.0, the keyboard in his apps and web pages (components/AppHints.tsx: "Hold Y: Keyboard").
   ["Hold", "Tieni premuto", "Maintenir", "Halten", "Mantén pulsado", "Удерживать"],
+  // 3.3.0, components/GamePadTypeField.tsx: Aster's Devices page is Controllers in Core.
+  ["Install it in Settings > Controllers > Controller drivers, then turn this option on again.", "Installalo in Impostazioni > Controller > Driver dei controller, poi riattiva questa opzione.",
+    "Installez-le dans Paramètres > Manettes > Pilotes de manette, puis réactivez cette option.", "Installiere ihn unter Einstellungen > Controller > Controller-Treiber und schalte diese Option dann wieder ein.",
+    "Instálalo en Ajustes > Mandos > Controladores de mandos y vuelve a activar esta opción.", "Установите его в разделе «Настройки > Контроллеры > Драйверы геймпадов», затем снова включите этот параметр."],
   // 3.3.0, a Steam friend starts a game (eternal/friends/index.ts).
   ["{name} started {game}", "{name} ha avviato {game}", "{name} a lancé {game}", "{name} hat {game} gestartet", "{name} ha iniciado {game}", "{name} играет в {game}"],
   ["{name} started a game", "{name} ha avviato un gioco", "{name} a lancé un jeu", "{name} hat ein Spiel gestartet", "{name} ha iniciado un juego", "{name} начинает игру"],

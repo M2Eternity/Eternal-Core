@@ -10,6 +10,7 @@ import { SaveConflictChooser, type SaveCopy, type SaveSide } from "../../compone
 import { useHints } from "../../components/Hints";
 import { errorText, t } from "../../i18n";
 import { Layer, useInput, type Action } from "../../input";
+import { notify } from "../../notifications";
 import { toast, useStore } from "../../store";
 import type { Game } from "../../types";
 import { CONFIRM_MS } from "../controls/map";
@@ -115,10 +116,10 @@ function Page({ game }: { game: Game }) {
     setFocus(index);
     setBusy(true);
     void core("store_saves_bring_back", { id: game.id, key: copy.key }).then(async () => {
-      toast(t("That save is back. The one it replaced is in this list."), "good", "system", game.id);
+      notify(t("That save is back. The one it replaced is in this list."), "good", "system", false, { brand: "saves", gameId: game.id });
       setFocus(0);
       await read();
-    }, (error) => toast(errorText(error), "warn", "system", game.id)).finally(() => setBusy(false));
+    }, (error) => notify(errorText(error), "warn", "system", false, { brand: "saves", gameId: game.id })).finally(() => setBusy(false));
   };
   useInput((action: Action, repeat, phase) => {
     if (phase === "release") return "silent";

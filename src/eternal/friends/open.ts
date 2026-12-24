@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { discordTabOpenListeners } from "../../discord";
 import { useStore } from "../../store";
 import { useCoreMarks } from "../shell/marks";
-import { serviceOr, type FriendsPlace, type FriendsService } from "./friendsRules";
+import { firstSignedIn, serviceOr, type FriendsPlace, type FriendsService } from "./friendsRules";
 import { steamFriendsOn, xboxFriendsOn } from "./tabRule";
 
 const LAST = "core.friends.last";
@@ -15,6 +15,8 @@ const keep = (key: string, value: string) => { try { localStorage.setItem(key, v
 
 type FriendsPage = {
   service: FriendsService;
+  /** He (or something he pressed) has been on a service before; without that, `useFirstService` says where the page opens. */
+  chosen: boolean;
   place: FriendsPlace;
   /** The Steam chat that is open: the friend's opaque key. */
   steamChat: string;
@@ -24,12 +26,12 @@ type FriendsPage = {
   card: FriendsService;
 };
 export const useFriendsPage = create<FriendsPage>(() => ({
-  service: serviceOr(read(LAST)), place: "friends", steamChat: "", asked: false, card: serviceOr(read(CARD)),
+  service: serviceOr(read(LAST)), chosen: !!read(LAST), place: "friends", steamChat: "", asked: false, card: serviceOr(read(CARD)),
 }));
 
 export function showService(service: FriendsService, patch: Partial<Pick<FriendsPage, "place" | "steamChat" | "asked">> = {}) {
   keep(LAST, service);
-  useFriendsPage.setState({ service, ...patch });
+  useFriendsPage.setState({ service, chosen: true, ...patch });
 }
 export function showCardPage(card: FriendsService) {
   keep(CARD, card);
@@ -51,6 +53,14 @@ export function followDiscordOpenings() {
 /** Which of Steam and Xbox have someone signed in. */
 export const useSteamFriendsOn = () => useStore((state) => steamFriendsOn(state.settings, state.accounts));
 export const useXboxFriendsOn = () => useStore((state) => xboxFriendsOn(state.settings, state.accounts));
+
+/** Where the page opens with nothing kept: the first service signed in. */
+export function useFirstService(): FriendsService {
+  const discord = useStore((state) => state.accounts?.discordLinked === true);
+  const steam = useSteamFriendsOn();
+  const xbox = useXboxFriendsOn();
+  return firstSignedIn({ discord, steam, xbox });
+}
 
 /** Core's look: the Friends card shows for Steam or Xbox alone too (src/widgetAvailability.ts). */
 export function useCoreFriendsWidget(): boolean {

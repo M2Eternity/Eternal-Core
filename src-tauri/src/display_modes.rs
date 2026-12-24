@@ -560,7 +560,14 @@ mod native {
         use tauri::Manager;
         if !game.installed || game.is_app() { return None; }
         let state = app.state::<crate::store::AppState>();
-        let enabled = state.user.lock().ok()?.settings.aster.as_ref()?.get("gameHdr")?.get(&game.id)?.as_bool()?;
+        let enabled = {
+            let user = state.user.lock().ok()?;
+            let aster = user.settings.aster.as_ref()?;
+            // Core: its own HDR per game (src/eternal/game/hdr.ts) switches the display; this one only in Aster mode.
+            if !crate::eternal::aster_guards::aster_mode(aster) { return None; }
+            let chosen = aster.get("gameHdr")?.get(&game.id)?.as_bool()?;
+            chosen
+        };
         if state.running.lock().ok()?.iter().any(|entry| entry.id == game.id)
             || crate::gaming_mode::streaming_session() { return None; }
         let preview = PREVIEW.lock().ok()?;

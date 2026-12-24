@@ -45,6 +45,7 @@ import { updateRuntimeIcon } from "../runtimeIcon";
 import { eyeSound, introSound, sound } from "../sound";
 import { beginHomeIntro, introPupil } from "../homeIntro";
 import { transitionTheme } from "../themeTransition";
+import { ASTER_SHORTCUTS_IN_SETUP } from "../eternal/asterGuards"; // Core
 import { closeSetup, setupDone, commitSettings, isGame, saveSettings, toast, useStore } from "../store";
 import { guideLines, accentLines } from "../components/setupGuideLines";
 import type { AsterSettings, Game } from "../types";
@@ -56,7 +57,8 @@ import "../components/startup-welcome.css";
 const ALL_STEPS = ["language", "appearance", "artwork", "iidb", "games", "folders", "coverShape", "emulationCoverShape", "emulation", "retroAchievements", "music", "streaming", "discord", "weather", "news", "gameBar", "padShortcuts", "setupPad", "start", "done"] as const;
 // Andrea (173): emulated games follow the games' cover shape, so their own step is no longer shown.
 // Andrea, 21 Dec: the controller in game installers is part of accepting the setup's terms, so its step is gone too.
-const STEPS: readonly (typeof ALL_STEPS)[number][] = ALL_STEPS.filter((step) => step !== "emulationCoverShape" && step !== "setupPad");
+const STEPS: readonly (typeof ALL_STEPS)[number][] = ALL_STEPS.filter((step) => step !== "emulationCoverShape" && step !== "setupPad"
+  && (ASTER_SHORTCUTS_IN_SETUP || step !== "padShortcuts")); // Core: its own shortcuts, not these
 const STEP_LABEL: Record<(typeof STEPS)[number], string> = {
   language: "Language", appearance: "Appearance", games: "Libraries", folders: "Your games", emulation: "Emulation", retroAchievements: "RetroAchievements", music: "Music", streaming: "Stremio", discord: "Discord", weather: "Weather",
   coverShape: "Game cover shape", emulationCoverShape: "Emulated game cover shape", news: "News", artwork: "SteamGridDB", iidb: "iiDB", gameBar: "Xbox Game Bar", padShortcuts: "Controller shortcuts", setupPad: "Game installers", start: "Startup mode", done: "Let's start",

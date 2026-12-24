@@ -505,3 +505,30 @@ How to keep this list:
 - **Fix:** leave out Steam apps whose appinfo type is a tool or application (Core reads Steam's `appcache\appinfo.vdf`,
   eternal/steam_types.rs `running_is_tool`), or don't track tools as sessions at all.
 - **Where:** src-tauri/src/pad_battery.rs.
+
+## 48. A Steam game is refused while Steam is still starting (Aster 1.2, Core 3.3.0)
+- **What:** `launch_game` (lib.rs) stops at `steam_access::verify` with "Steam requires your confirmation" while Steam runs
+  with nobody signed in yet (`ActiveUser` 0), in the seconds after it opened. `steam_play.rs` lets exactly that case through
+  on purpose, but the launch never gets that far.
+- **Reproduce:** start Steam, press Play on a Steam game in Aster within a few seconds.
+- **Fix:** `NOT_SIGNED_IN` goes on with a log line; every other answer still stops the launch.
+- **Where:** src-tauri/src/lib.rs `launch_game`.
+
+## 49. A mouse button can stay down while a call's notice is up (Aster 1.1, Core 3.3.0)
+- **What:** the controller loop leaves early while a Discord or Steam call rings (`call_target`), without resetting the
+  `AppController`. A held A (the left button) in an app or in mouse mode stays pressed until the notice goes.
+- **Fix:** `app_controller.reset()` before that `continue`.
+- **Where:** src-tauri/src/guide.rs.
+
+## 50. Friends' names reach aster.log through Steam's chat windows (Aster 1.2, Core 3.3.0)
+- **What:** `window_log.rs` writes every title of steam.exe and steamwebhelper.exe; a chat's window is titled with the
+  friend's name, and the log is sent with reports.
+- **Fix:** only a short list of Steam's own titles is written, else "title not recorded".
+- **Where:** src-tauri/src/window_log.rs `shown_title`.
+
+## 51. Export diagnostics can say where the player lives (Aster 1.2, Core 3.3.0)
+- **What:** `changed_settings` shows short texts and every number as they are: the weather's city and its place's latitude
+  and longitude. The names of JSON values never pass the scrubber, and an IP address is hidden only with its port.
+- **Fix:** city, place, address and name count as private, the weather place's numbers read "«set»", names are scrubbed too
+  and bare addresses are hidden (versions stay); the city goes on the list of personal words.
+- **Where:** src-tauri/src/diagnostics.rs, src-tauri/src/diagnostics/stream.rs.

@@ -861,6 +861,15 @@ fn launch_skip_known(app: AppHandle, id: String) -> LauncherSkip {
     LauncherSkip { known: how.is_some(), how }
 }
 
+/// Core 3.3.0: his press on "open Steam's window", where the background couldn't uninstall a Steam game (steam_uninstall.rs).
+#[tauri::command]
+fn steam_uninstall_window(app: AppHandle, id: String) -> Result<(), String> {
+    use tauri::Manager;
+    let game = crate::find_game(&app.state::<crate::store::AppState>(), &id).filter(|game| game.source == "steam").ok_or("Not a Steam game")?;
+    steam_uninstall::in_steams_window(&app, &game);
+    Ok(())
+}
+
 /// A ROM's Uninstall: its files to the Recycle Bin (never deleted outright).
 #[tauri::command]
 async fn rom_to_recycle_bin(paths: Vec<String>) -> Result<usize, String> {
@@ -1310,7 +1319,7 @@ pub fn init() -> TauriPlugin<Wry> {
             lgtv_discover, lgtv_pair, lgtv_status, lgtv_forget, lgtv_wake, lgtv_sleep, lgtv_switch, lgtv_turn_on,
             fps_status, fps_setup, fps_reading, perf_overlay_set, opti_state, opti_install, opti_remove, opti_configure,
             lossless_profile_save, steam_input_open, guide_videos, guide_chapters, guide_list, guide_read,
-            steam_dlc_list, steam_dlc_switch, steam_download_cancel, steam_controller_layout, launch_skip_known, rom_to_recycle_bin,
+            steam_dlc_list, steam_dlc_switch, steam_download_cancel, steam_controller_layout, launch_skip_known, rom_to_recycle_bin, steam_uninstall_window,
             boxart_clean, boxart_region_set, emulator_save_state,
             steam_owns, steam_follow_downloads,
             podcast_search, podcast_feed,

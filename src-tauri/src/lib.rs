@@ -3418,7 +3418,11 @@ async fn launch_game(app: AppHandle, id: String, curtain_hold_ms: Option<u64>, c
     }
     let initial = find_game(&app.state::<AppState>(), &id).ok_or("Game not found — refresh the library")?;
     if initial.source == "steam" {
-        steam_access::verify(&app.state::<AppState>())?;
+        // Core 3.3.0: a Steam that is still starting has nobody signed in yet. The launch goes on, as steam_play.rs lets it.
+        match steam_access::verify(&app.state::<AppState>()) {
+            Err(error) if error == steam_access::NOT_SIGNED_IN => log::info(&format!("Steam launch {id}: nobody signed in to Steam yet, handed to Steam anyway")),
+            other => other?,
+        }
         if initial.steam_license_revoked || initial.steam_family_copies > 0 {
             let copies = initial.steam_family_copies;
             let pool = initial.steam_family_pool_size;
@@ -3921,7 +3925,7 @@ pub fn run() {
             if !isolated_qa { audio_devices::watch_devices(app.handle().clone()); }
             art_shrink::start();
             if !isolated_qa { art_cleanup::start(app.handle().clone()); }
-            if !isolated_qa && eternal::aster_guards::PLAYTIME_GOES_TO_STORES { playtime_sync::start(app.handle()); } // Core: off
+            if !isolated_qa { playtime_sync::start(app.handle()); }
             startup_trace::mark("services-ready");
             #[cfg(windows)]
             fullscreen_layout::install(app.handle());
@@ -3948,7 +3952,7 @@ pub fn run() {
             linked_folders::watch(app.handle().clone());
             library::watch::start(app.handle().clone());
             emulator_portable::update_in_background(app.handle().clone());
-            dualsense_support::watch(app.handle().clone());
+            if eternal::aster_guards::ASKS_PCGAMINGWIKI_ABOUT_EVERY_GAME { dualsense_support::watch(app.handle().clone()); } // Core: off
             emulators::xbased_setup::migrate_in_background(app.handle().clone());
             widescreen_patches::refresh_in_background(app.handle().clone());
             bios_folder::watch(app.handle().clone());

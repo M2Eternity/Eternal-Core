@@ -544,7 +544,16 @@ fn public(value: serde_json::Value, scrub: &mut stream::Scrubber) -> serde_json:
     match value {
         Value::String(text) => Value::String(scrub.text(&text).unwrap_or_else(|| "[withheld]".to_owned())),
         Value::Array(items) => Value::Array(items.into_iter().map(|item| public(item, scrub)).collect()),
-        Value::Object(map) => Value::Object(map.into_iter().map(|(key, item)| (key, public(item, scrub))).collect()),
+        // Core 3.3.0: the names too: Core keeps some settings by a device's or an account's own name.
+        Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (key, item) in map {
+                let name = scrub.key(&key);
+                let place = (1..).map(|n| if n == 1 { name.clone() } else { format!("{name} ({n})") }).find(|place| !out.contains_key(place)).unwrap_or(key);
+                out.insert(place, public(item, scrub));
+            }
+            Value::Object(out)
+        }
         other => other,
     }
 }
@@ -563,9 +572,13 @@ fn changed_settings(now: &serde_json::Value, fresh: &serde_json::Value) -> serde
             return;
         }
         let lower = path.to_ascii_lowercase();
-        let private = ["key", "token", "secret", "password", "session", "account", "user", "folder", "path", "dir"]
+        let private = ["key", "token", "secret", "password", "session", "account", "user", "folder", "path", "dir",
+            "address", "name", "city", "place", "host", "url", "mac", "certificate"] // Core 3.3.0
             .iter().any(|word| lower.contains(word));
+        // Core 3.3.0: where the weather is for says where he lives.
+        let where_he_is = ["weatherplace", "latitude", "longitude"].iter().any(|word| lower.contains(word));
         let shown = match now {
+            Value::Number(_) if where_he_is => Value::String("«set»".to_owned()),
             Value::Bool(_) | Value::Number(_) | Value::Null => now.clone(),
             Value::String(text) if !private && !text.is_empty() && text.len() <= 32
                 && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')) => now.clone(),
@@ -578,6 +591,20 @@ fn changed_settings(now: &serde_json::Value, fresh: &serde_json::Value) -> serde
     let mut out = serde_json::Map::new();
     walk("", now, fresh, &mut out);
     Value::Object(out)
+}
+
+/// Core 3.3.0: what the settings hold that says who and where he is: his TV's address on the network, his name in the Retro
+/// Games Club and the place his weather is for. Taken out wherever a report has them, the log's lines too.
+fn personal_settings(aster: &serde_json::Value) -> Vec<String> {
+    let text = |path: &str| aster.pointer(path).and_then(serde_json::Value::as_str).map(str::trim).filter(|text| !text.is_empty());
+    let mut out: Vec<String> = ["/eternal/lgtv/address", "/eternal/lgtv/mac", "/eternal/clubName", "/weatherPlace/name", "/weatherPlace/district"]
+        .into_iter().filter_map(text).map(str::to_owned).collect();
+    if let Some(city) = text("/weatherCity") {
+        out.push(city.to_owned());
+        // "Springfield, IL": the town alone too.
+        out.extend(city.split_once(',').map(|(town, _)| town.trim().to_owned()));
+    }
+    out
 }
 
 /// What Aster's own data says, read while the report is prepared: which accounts are linked
@@ -609,6 +636,7 @@ fn aster_state(app: &tauri::AppHandle) -> (serde_json::Value, Vec<String>, std::
             (Ok(now), Ok(fresh)) => changed_settings(&now, &fresh),
             _ => serde_json::Value::Null,
         };
+        if let Some(aster) = user.settings.aster.as_ref() { personal.extend(personal_settings(aster)); } // Core 3.3.0
         let added = serde_json::json!({"games": user.custom.len(), "linkedFolders": user.linked_game_folders.len(),
             "apps": user.apps.len()});
         (linked, settings, added)
@@ -862,8 +890,9 @@ pub(crate) async fn export_aster_diagnostics(
                 ("state", value(state)),
                 ("gamingMode", value(crate::gaming_mode::diagnostics(&app))),
                 ("display", json(serde_json::to_value(display_capabilities()))),
-                // Home always plays its complete animations; the Windows setting stays in `client`.
-                ("homeMotion", value(serde_json::json!({ "preference": "full", "reduced": false }))),
+                // Aster's Home always plays its complete animations; the Windows setting stays in `client`. Core follows Windows.
+                ("homeMotion", value(if crate::eternal::aster_guards::MOTION_WHATEVER_WINDOWS_SAYS { serde_json::json!({ "preference": "full", "reduced": false }) }
+                    else { serde_json::json!({ "preference": "windows" }) })),
                 ("client", json(serde_json::to_value(&client))),
             ])),
             ("network", value(network.into())),
@@ -905,6 +934,22 @@ mod tests {
             "odd": "[withheld]",
         }));
         assert_eq!(scrub.withheld, 1);
+    }
+
+    #[test]
+    fn a_report_says_nothing_of_who_and_where_he_is() {
+        let aster = serde_json::json!({ "weatherCity": "Springfield, IL", "weatherPlace": { "id": 4250542, "name": "Springfield", "latitude": 39.8, "longitude": -89.6 },
+            "eternal": { "lgtv": { "address": "192.168.1.20", "name": "Den", "mac": "aa:bb" }, "clubName": "RetroSam" } });
+        let personal = personal_settings(&aster);
+        for word in ["192.168.1.20", "RetroSam", "Springfield", "Springfield, IL"] { assert!(personal.iter().any(|known| known == word), "{word}"); }
+        assert!(personal_settings(&serde_json::json!({ "eternal": { "clubName": " " } })).is_empty());
+        let changed = changed_settings(&serde_json::json!({ "aster": aster }), &serde_json::Value::Null).to_string();
+        for word in ["192.168", "Den", "RetroSam", "Springfield", "39.8", "89.6", "4250542"] { assert!(!changed.contains(word), "{word}"); }
+        let mut scrub = stream::Scrubber::new(personal);
+        let shown = public(serde_json::json!({ "RetroSam's pad": 1, "192.168.1.20": true, "steamgriddbApiKey": "«set»", "line": "club: RetroSam at 192.168.1.77" }), &mut scrub);
+        assert_eq!(shown, serde_json::json!({ "«user»'s pad": 1, "«user»": true, "steamgriddbApiKey": "«set»", "line": "club: «user» at «ip»" }));
+        let same = public(serde_json::json!({ "retrosam": 1, "RETROSAM": 2 }), &mut scrub);
+        assert_eq!(same.as_object().map(|map| map.len()), Some(2), "two names that read the same both stay");
     }
 
     #[test]

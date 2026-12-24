@@ -15,3 +15,12 @@ export const WIDGET_SOURCE_BY_TRIGGERS: boolean = false;
 export const ASTER_STARTUP: Readonly<Record<"padShortcutsNote" | "steamQrOffer" | "xboxSignInOffer" | "setupPadPermission", boolean>> = {
   padShortcutsNote: false, steamQrOffer: false, xboxSignInOffer: false, setupPadPermission: false,
 };
+
+/** Aster 1.1 tells every page that Windows wants full motion, whatever it says (motion.rs), and its Home shelf always moves.
+ *  Off in Core: Windows' Animation effects setting (Settings › Accessibility › Visual effects) reaches every page, as in
+ *  3.2.0. The Control Center's window is the Rust half: aster_guards.rs, same name. */
+export const MOTION_WHATEVER_WINDOWS_SAYS: boolean = false;
+
+/** Aster's first setup teaches its own four controller shortcuts (views/Setup.tsx, step "padShortcuts"). Off in Core, where
+ *  those buttons do other things: Core's own list is Home + L3, and Settings › Controllers › Shortcuts. */
+export const ASTER_SHORTCUTS_IN_SETUP: boolean = false;

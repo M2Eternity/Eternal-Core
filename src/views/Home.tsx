@@ -33,6 +33,7 @@ import { warmLibraryCovers } from "./Library";
 import { useLayoutChanges } from "../layoutChanges";
 import { installBarPercent, installLabel, lastPlayed, playedTime } from "../util";
 import { HltbStat, useEternalHome } from "../eternal/home";
+import { MOTION_WHATEVER_WINDOWS_SAYS } from "../eternal/asterGuards"; // Core 3.3.0
 import { HomeSuspendedTag, useSuspendedAt, useSuspendedIds } from "../eternal/home/suspended"; // Core 2.2.0
 import { corePicksDown } from "../eternal/motion/canon"; // Core
 import { coreContinueDown } from "../eternal/home/continueWatching"; // Core 2.4.0; 3.0.0: back to 2.4.0's peek and rise (review L3)
@@ -182,6 +183,7 @@ export function Home({ active, measureMotion = active }: { active: boolean; meas
   const list = useQuickResumeFirst(useCoreRailDownloads(useMemo(() => shelf(games, running, new Set(installing.split(",")), catalog, pins, sources, pinAdded, storeGames, removed),
     [games, running, installing, catalog, pins, sources, pinAdded, storeGames, removed])), suspendedIds); // Core 2.0.0: RomM and My sources downloads join the rail; 2.4.0: Quick Resume first
   const rem = useRem();
+  const reduceMotion = useReducedMotion() && !MOTION_WHATEVER_WINDOWS_SAYS; // Core: Windows' setting counts on the shelf too
   const aspects = useEmulationCoverAspects(!square && games.some((game) => !!game.emulationPlatform));
 
   // Focus follows a game, not a slot: the shelf reorders when something gets played.
@@ -435,7 +437,7 @@ export function Home({ active, measureMotion = active }: { active: boolean; meas
   }
   const extra = widthOf(list[c]) * (scale - 1) * rem;
   const xOf = (i: number) => starts[i] - starts[c] + (i > c ? extra : 0);
-  const shelfMotion = performance.now() - shelfMove.current.at < 140
+  const shelfMotion = reduceMotion ? { duration: 0 } : performance.now() - shelfMove.current.at < 140
     ? { type: "spring" as const, ...railSpringAt(shelfMove.current.interval) } : spring.rail;
 
   return (
@@ -464,7 +466,7 @@ export function Home({ active, measureMotion = active }: { active: boolean; meas
       </AnimatePresence>
       </div>
 
-      <MotionConfig reducedMotion="never">
+      <MotionConfig reducedMotion={MOTION_WHATEVER_WINDOWS_SAYS ? "never" : "user"}>
       <div className="shelf" data-dir={dir > 0 ? "r" : "l"} onWheel={(event) => {
         if (!active || event.ctrlKey) return;
         const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);

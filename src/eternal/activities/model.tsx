@@ -35,7 +35,8 @@ import { usePlayingDiscs } from "../emulation/discs"; // Core 3.1.0 (board M31Di
 
 export const NOTICE_LIMIT = 40;
 /** Notices that stand for an update (Core's own, the Steam client, the Radeon driver): holding X keeps them. */
-export const updateNotice = (notice: Notice) => notice.media?.open === "aster-update" || coreKeptNotice(notice);
+export const updateNotice = (notice: Notice) => notice.media?.open === "aster-update"
+  || (coreKeptNotice(notice) && notice.media?.brand !== "saves"); // 3.3.0: what happened to a save is kept, but he can clear it
 const stateLabels = {
   queued: "Queued", running: "In progress", processing: "In progress", paused: "Paused", stopping: "Canceling…",
 };

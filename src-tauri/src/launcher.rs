@@ -872,13 +872,16 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
             .and_then(serde_json::Value::as_bool);
         // Steam handles its own controller. Outside Steam we can reuse the Xbox
         // bridge, if already available, without installing a device or a driver.
-        let steam_controller = crate::guide::steam_controller_connected()
+        // Core 3.3.0: none of it by itself where the game is to see the real controller (Direct, "Show my controllers to every
+        // program", the guitar, the Wii Remote): only what he turned on in the game's Properties.
+        let alone = crate::eternal::control::automatic_pad_allowed(game);
+        let steam_controller = alone && crate::guide::steam_controller_connected()
             && !game.source.eq_ignore_ascii_case("steam") && !crate::guide::physical_dualsense_connected();
         let bridged = steam_controller || crate::guide::xbox_bridge_pad_connected();
         // The player's own choice first; without one, a DualSense the game can't read becomes an Xbox pad.
-        let automatic = enabled.is_none() && crate::guide::physical_dualsense_connected();
+        let automatic = alone && enabled.is_none() && crate::guide::physical_dualsense_connected();
         if automatic { crate::dualsense_support::ensure(app, game, Duration::from_millis(2500)); }
-        let wanted = enabled.unwrap_or_else(|| game_store_app(game) || automatic && crate::dualsense_support::needs_xbox_pad(app, game));
+        let wanted = enabled.unwrap_or_else(|| alone && game_store_app(game) || automatic && crate::dualsense_support::needs_xbox_pad(app, game));
         if automatic { crate::log::info(&format!("input/dualsense-as-xbox game={} automatic={wanted}", game.id)); }
         if let Some(guard) = curtain.as_ref().filter(|_| steam_controller || wanted) {
             crate::xbox360_pad::choose(app, &game.id);
@@ -2880,7 +2883,7 @@ pub fn spawn_tracker(app: AppHandle) {
                     }
                     None => {
                         let (game, launched_at, started_at) = started(&app, id);
-                        let playtime_target = (game && crate::eternal::aster_guards::PLAYTIME_GOES_TO_STORES).then(|| crate::playtime_sync::target(&app, id)).flatten();
+                        let playtime_target = game.then(|| crate::playtime_sync::target(&app, id)).flatten();
                         sessions.insert(id.clone(), Session { since: Instant::now(), started_at, playtime_target,
                             misses: 0, credited_minutes: 0, game, launched_at });
                         #[cfg(windows)]

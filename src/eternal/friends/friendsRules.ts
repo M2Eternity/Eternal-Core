@@ -33,6 +33,11 @@ export function serviceOr(value: unknown, fallback: FriendsService = "discord"):
   return FRIEND_SERVICES.find((service) => service === value) ?? fallback;
 }
 
+/** Nothing kept from before: the page opens on the first service someone is signed in to, not on Discord's sign-in. */
+export function firstSignedIn(on: Readonly<Record<FriendsService, boolean>>): FriendsService {
+  return FRIEND_SERVICES.find((service) => on[service]) ?? "discord";
+}
+
 /** The place a Discord section stands for. Servers are Discord's alone: from there he lands on Friends. */
 export function placeOfDiscord(section: string | undefined, before: FriendsPlace = "friends"): FriendsPlace {
   return section === "dms" ? "messages" : section === "settings" ? "settings" : section === "friends" || section === "servers" ? "friends" : before;
