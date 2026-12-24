@@ -99,13 +99,21 @@ pub fn status() -> Status {
 
 /// Ends the page now (the panel closed, or a new code replaces it). Whatever is on its way stops.
 pub fn stop() {
-    let had = SESSION.lock().ok().and_then(|mut session| session.take()).is_some();
-    GENERATION.fetch_add(1, Ordering::SeqCst);
-    set(|state| {
-        state.open = false;
-        state.url = None;
-        if matches!(state.state.as_str(), "waiting" | "sending") { state.state = "closed".into(); }
-    });
+    // Under the session's lock (session, then state, the order everything here takes them in), so a page that is opening
+    // at this moment either opens before and dies here, or sees the new generation and never opens.
+    let had = match SESSION.lock() {
+        Ok(mut session) => {
+            let had = session.take().is_some();
+            GENERATION.fetch_add(1, Ordering::SeqCst);
+            set(|state| {
+                state.open = false;
+                state.url = None;
+                if matches!(state.state.as_str(), "waiting" | "sending") { state.state = "closed".into(); }
+            });
+            had
+        }
+        Err(_) => { GENERATION.fetch_add(1, Ordering::SeqCst); false }
+    };
     if had { log("closed: the code is dead"); }
 }
 
@@ -363,6 +371,9 @@ async fn reply(stream: &mut tokio::net::TcpStream, status: &str, kind: &str, bod
 /// why there is none.
 pub async fn start(app: AppHandle, paths: Vec<String>) -> Status {
     stop();
+    // If the panel closes (or a newer pick starts) while this one is still reading Media and the adapters, the
+    // generation moves on and this page must not open: a code nobody can see would stay live for ten minutes.
+    let asked_at = GENERATION.load(Ordering::SeqCst);
     let count = paths.len();
     let paths: Vec<String> = paths.into_iter().take(MAX_FILES).collect();
     let app_for_list = app.clone();
@@ -399,16 +410,27 @@ pub async fn start(app: AppHandle, paths: Vec<String>) -> Status {
     let mut random = [0u8; 16];
     if getrandom::getrandom(&mut random).is_err() { log("no randomness for a one-time code"); return failed("start", listing); }
     let token: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
-    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let generation = asked_at + 1;
     let total: u64 = files.iter().map(|file| file.bytes).sum();
     let network = if nic.kind == ETHERNET { "ethernet" } else { "wifi" };
     let url = format!("http://{}:{port}/{token}/", nic.address);
     let coverage = files.iter().map(|file| Coverage::new(file.bytes)).collect();
-    if let Ok(mut session) = SESSION.lock() {
-        *session = Some(Session { generation, token, files, coverage, started: Instant::now(), inflight: Arc::new(AtomicU64::new(0)) });
-    }
     let status = Status { open: true, state: "waiting".into(), url: Some(url), files: listing, total, expires_in: LIFETIME.as_secs(), network: Some(network.into()), ..Default::default() };
-    set(|state| *state = status.clone());
+    let opened = match SESSION.lock() {
+        Ok(mut session) => {
+            if GENERATION.compare_exchange(asked_at, generation, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                *session = Some(Session { generation, token, files, coverage, started: Instant::now(), inflight: Arc::new(AtomicU64::new(0)) });
+                set(|state| *state = status.clone());
+                true
+            } else { false }
+        }
+        Err(_) => false,
+    };
+    if !opened {
+        log("closed before the page opened: no code");
+        drop(listener);
+        return Status { state: "closed".into(), ..Default::default() };
+    }
     log(&format!("open for {} file(s), {} in all, on the {network} adapter (port {port}); closes in {} minutes",
         status.files.len(), size_text(total), LIFETIME.as_secs() / 60));
     tauri::async_runtime::spawn(serve(listener, nic, generation));
@@ -434,7 +456,8 @@ async fn serve(listener: tokio::net::TcpListener, nic: Nic, generation: u64) {
             if refused <= 3 { log("refused a connection from outside the home network"); }
             continue;
         }
-        let Ok(permit) = slots.clone().acquire_owned().await else { break };
+        // A short wait for a free slot too, so the ten minutes and a close are still seen while phones hold every slot.
+        let Ok(Ok(permit)) = tokio::time::timeout(Duration::from_millis(400), slots.clone().acquire_owned()).await else { continue };
         tauri::async_runtime::spawn(async move {
             let _permit = permit;
             let _ = tokio::time::timeout(Duration::from_secs(3600), answer(stream, generation)).await;
