@@ -1132,3 +1132,29 @@ Boards M32Party, M32Reply and M32Motion's "In a call" (signed off 24 Dec). Every
   controllers). X on a card is its Options (the card's name as the title) with **Not this one**: the key goes into
   `eternal.jarvisNotThis` (newest last, at most 300) and that suggestion never comes back. Logs: `[core:home] jarvis today: …`,
   kinds and counts only.
+
+## Phone in 3.2.0: Send to your phone (build/3.2-phone)
+
+Board M32Phone and M32Motion's "Point your phone at it" (signed off 24 Dec; his choice: files go to the phone over the home
+Wi-Fi only, nothing is uploaded).
+
+- Rust: `src-tauri/src/eternal/phone_send.rs`. `phone_send_start(paths)` keeps only captures the Media page lists
+  (`captures::known_paths`), picks this PC's home network address (`adapters()`: GetIpAddrTable + GetIfEntry + GetBestInterface;
+  `pick()`: the way out's adapter when it is Ethernet or Wi-Fi with a private IPv4 address and no VPN, else the first such adapter
+  that is no VPN and no virtual machine's; Tailscale's 100.64/10 and public addresses never), binds a random port on that address
+  only, and answers only phones on the same subnet (`same_network`). The address is `http://<ip>:<port>/<token>/`, a 128-bit
+  token in the path: one file is served there straight (Content-Disposition attachment, Range requests answered), several get a
+  black page listing them (`/<token>/<n>` each). No listing, nothing else reachable. The page closes when every byte of every file
+  has reached the phone (`Coverage`), after ten minutes, or on `phone_send_stop`. `phone_send_status` for the panel. Log lines
+  `[core:phone]`: events only (opened, a phone asked, file n sent in ms, refused, run out, closed), never the token, the address or
+  a path.
+- Front end, `src/eternal/phone/`: `SendToPhone.tsx` (the panel, mounted once in CoreViews: the code drawn in eight lines that
+  slide in 36 ms apart and wipe away 24 ms apart to the tick when the file lands, then the panel closes; X "Several at once" is
+  an OptionsSheet of his captures; B closes and the code dies; A makes a new code after it ran out or failed), `state.ts` (who
+  opened it, the Rust calls, the capture notice's Home + X), `words.ts` (every line, pure and node-tested in `phone.test.mjs`),
+  `offer.tsx` ("Home, then X to your phone" on the capture notice, main and overlay windows), `items.tsx`, `phone.css`.
+- Where it opens: Media › X › Send to your phone, the viewer's X sheet, and the capture notice: Home + X while the notice shows
+  (and 1.5 s after) sends that capture instead of running his Home + X shortcut (controls/shortcuts.ts `takeShortcutWhileShown`,
+  a small hook). Over a game Core comes forward for the panel (`guide_show_main`) and goes back to the game when it closes.
+- No phone, no network: "This PC isn't on your home network" in place of the code. After 25 s with no phone, a line under the
+  code says the phone must be on this Wi-Fi and that Windows may ask once to let Core through (its firewall prompt).

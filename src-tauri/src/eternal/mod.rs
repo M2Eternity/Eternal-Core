@@ -156,6 +156,7 @@ pub mod ps4; // Core 3.1.0: PS4 through shadPS4 ("Add PS4 to 3.1.0")
 pub mod guitar; // Core 3.1.0: his CRKD Gibson guitar (Guitar Hero II in PCSX2, what Windows calls it, dial on 9)
 pub mod mic_order; // Core 3.2.0: which mic Jarvis listens on (the clip-on, the DualSense, the usual mic; his pick wins)
 pub mod home_lights; // Core 3.2.0 (board M32Lights): lights that follow the game; lights and scenes only
+pub mod phone_send; // Core 3.2.0 (M32Phone): a clip or screenshot to his phone over the home Wi-Fi, by QR code
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1298,7 +1299,8 @@ pub fn init() -> TauriPlugin<Wry> {
             saves::saves_history, saves::saves_go_back, saves::saves_overview, saves::handhelds::handhelds_list,
             romm_pair::romm_pair_start, romm_pair::romm_pair_poll, romm_pair::romm_pair_cancel,
             mic::core_mic_list, mic::core_mic_order, mic::core_mic_meter, mic::core_mic_hear_yourself,
-            home_lights::ha_lights_read, home_lights::ha_lights_start, home_lights::ha_lights_end, home_lights::ha_lights_following])
+            home_lights::ha_lights_read, home_lights::ha_lights_start, home_lights::ha_lights_end, home_lights::ha_lights_following,
+            phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

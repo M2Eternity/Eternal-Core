@@ -220,6 +220,14 @@ fn known(app: &AppHandle, path: &str) -> Option<PathBuf> {
     list(app).into_iter().find(|capture| capture.path.to_lowercase() == wanted).map(|capture| PathBuf::from(capture.path))
 }
 
+/// Core 3.2.0 (Send to your phone, phone_send.rs): of these paths, the ones `list` has (one listing for all of them), in
+/// the order asked. Only these files may leave the PC for his phone.
+pub(crate) fn known_paths(app: &AppHandle, paths: &[String]) -> Vec<PathBuf> {
+    let listed: HashMap<String, String> = list(app).into_iter().map(|capture| (capture.path.to_lowercase(), capture.path)).collect();
+    let mut seen = HashSet::new();
+    paths.iter().filter_map(|path| listed.get(&path.to_lowercase())).filter(|path| seen.insert(path.to_lowercase())).map(PathBuf::from).collect()
+}
+
 /// Share: the file goes on the clipboard, ready to paste into a chat, a mail or a folder.
 pub(crate) fn copy(app: &AppHandle, path: &str) -> Result<(), String> {
     let path = known(app, path).ok_or("That capture is gone")?;
