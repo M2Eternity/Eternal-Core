@@ -182,11 +182,17 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
     else if (active) open();
     else waitingToOpen.current = performance.now(); // Orbit is folding away: open as soon as it has
   };
-  // The logo was pressed, or R3.
+  // The logo was pressed, or R3. 3.2.0 (tour P5): R3 says whether it opens or closes (the shell reads what is on screen),
+  // so an R3 never toggles the wrong way when this thought it was open while nothing showed (3.1.0, from Search).
   useEffect(() => {
     if (presses === lastPresses.current && r3 === lastR3.current) return;
+    const fromR3 = r3 !== lastR3.current;
     lastPresses.current = presses;
     lastR3.current = r3;
+    const intent = fromR3 ? useCoreShell.getState().activitiesIntent : undefined;
+    if (intent) useCoreShell.setState({ activitiesIntent: undefined });
+    if (intent === "open") { if (!shown) { if (active) open(); else waitingToOpen.current = performance.now(); } return; }
+    if (intent === "close") { if (opened) close(); return; }
     toggle();
   }); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

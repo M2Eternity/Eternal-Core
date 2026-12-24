@@ -62,6 +62,21 @@ test("R3 with the drop open logs a close (3.0.0 logged it as another open, lifte
   const close = shell.indexOf('if (action === "r3" && !held && activitiesDropOpen())');
   assert.ok(close > 0);
   assert.ok(close < shell.indexOf("coreLiftNext(base)"), "it closes before anything is lifted");
-  assert.match(shell.slice(close, close + 200), /log\(`R3 → Activities closed\$\{done \? "" : ": not now"\}`\);\n    return;/);
+  assert.match(shell.slice(close, close + 400), /log\(`R3 → Activities closed\$\{done \? "" : ": not now"\}`\);\n    return;/);
   assert.match(shell, /document\.querySelector\("\.core-activity-drop:not\(\.is-closing\)"\)/);
+});
+
+test("3.2.0 (tour P5): R3 opens on the press; from Search one press opens and the next closes", () => {
+  const shell = read("../controls/shellButtons.ts");
+  assert.match(shell, /const early = action === "r3" && !activitiesDropOpen\(\);\n  if \(early\) void act\(action, false, from\);/,
+    "the drop opens as R3 goes down");
+  assert.match(shell, /tap: \(\) => \{ if \(!early\) void act\(action, false, from\); \}/, "the release doesn't open it a second time");
+  assert.match(shell, /hold: \(\) => \{ void act\(action, true, early \? whereFrom\(\) : from\); \}/, "a hold still opens all activities");
+  const search = shell.indexOf('useStore.getState().overlay === "search"');
+  assert.ok(search > 0 && search < shell.indexOf("coreLiftNext(base)"), "Search steps aside before the drop opens");
+  assert.match(shell, /activitiesIntent: "open"/);
+  assert.match(shell, /activitiesIntent: "close"/);
+  const drop = read("./CoreActivities.tsx");
+  assert.match(drop, /if \(intent === "open"\) \{ if \(!shown\)/, "an open never closes what is out");
+  assert.match(drop, /if \(intent === "close"\) \{ if \(opened\) close\(\); return; \}/);
 });
