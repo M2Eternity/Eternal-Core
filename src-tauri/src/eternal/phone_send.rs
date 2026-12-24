@@ -72,7 +72,6 @@ struct Session {
     token: String,
     files: Vec<Served>,
     coverage: Vec<Coverage>,
-    network: Nic,
     started: Instant,
     /// Bytes on their way in open responses (for the progress line).
     inflight: Arc<AtomicU64>,
@@ -406,7 +405,7 @@ pub async fn start(app: AppHandle, paths: Vec<String>) -> Status {
     let url = format!("http://{}:{port}/{token}/", nic.address);
     let coverage = files.iter().map(|file| Coverage::new(file.bytes)).collect();
     if let Ok(mut session) = SESSION.lock() {
-        *session = Some(Session { generation, token, files, coverage, network: nic.clone(), started: Instant::now(), inflight: Arc::new(AtomicU64::new(0)) });
+        *session = Some(Session { generation, token, files, coverage, started: Instant::now(), inflight: Arc::new(AtomicU64::new(0)) });
     }
     let status = Status { open: true, state: "waiting".into(), url: Some(url), files: listing, total, expires_in: LIFETIME.as_secs(), network: Some(network.into()), ..Default::default() };
     set(|state| *state = status.clone());
