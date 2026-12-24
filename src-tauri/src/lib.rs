@@ -1033,7 +1033,7 @@ async fn xbox_available_updates(state: State<'_, AppState>) -> Result<Vec<String
 fn start_xbox_update(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
     let game = find_game(&state, &id).filter(|game| game.installed && game.source == "xbox")
         .ok_or("Windows can't update this Xbox game")?;
-    if state.running.lock().unwrap().iter().any(|running| running.id == id) { return Err("Close the game before updating it".into()); }
+    if eternal::resume::in_use(&app, &id) { return Err("Close the game before updating it".into()); } // Core 3.3.0: also one in Quick Resume
     install::start_update(&app, &id, &game.source_id)
 }
 
@@ -1042,14 +1042,14 @@ async fn start_steam_update(app: AppHandle, state: State<'_, AppState>, id: Stri
     steam_access::verify(&state)?;
     let game = find_game(&state, &id).filter(|game| game.installed && game.source == "steam")
         .ok_or("Game not found — refresh the library")?;
-    if state.running.lock().unwrap().iter().any(|running| running.id == game.id) {
+    if eternal::resume::in_use(&app, &game.id) { // Core 3.3.0: also one in Quick Resume
         return Err("Close the game before updating it".into());
     }
     if game.steam_license_revoked { return Err(steam_access::REVOKED.into()); }
     // With Aurelia's Steam session the update downloads without Steam's window.
     #[cfg(windows)]
     if aurelia_library::take_update(&app, &game.id) { return Ok(()); }
-    steam_install::start_update(&app, &game.id).await
+    eternal::download_queue::steam_update(&app, &game.id).await // Core 3.3.0: Steam is asked when its turn comes
 }
 
 /// Update all: Steam takes every listed update into its own queue at once, scheduled ones included, and
@@ -1059,14 +1059,16 @@ async fn queue_steam_updates(app: AppHandle, state: State<'_, AppState>, ids: Ve
     steam_access::verify(&state)?;
     let appids: Vec<u32> = ids.iter()
         .filter(|id| find_game(&state, id).is_some_and(|game| game.installed && game.source == "steam" && !game.steam_license_revoked))
-        .filter(|id| !state.running.lock().unwrap().iter().any(|running| &running.id == *id))
+        .filter(|id| !eternal::resume::in_use(&app, id)) // Core 3.3.0: also one in Quick Resume
         .filter_map(|id| id.strip_prefix("steam:")?.parse().ok()).collect();
     #[cfg(windows)]
     {
         // Aurelia takes what it can; Steam's queue gets the rest.
         let (taken, appids): (Vec<u32>, Vec<u32>) = appids.into_iter()
             .partition(|appid| aurelia_library::take_update(&app, &format!("steam:{appid}")));
-        let mut started = if appids.is_empty() { Vec::new() } else { steam_install::queue_updates(&app, &appids).await? };
+        // Core 3.3.0: Steam is asked for each when its turn comes; one it doesn't take says so on its row.
+        eternal::download_queue::steam_updates(&app, &appids);
+        let mut started = appids;
         started.extend(taken);
         Ok(started.into_iter().map(|appid| format!("steam:{appid}")).collect())
     }
@@ -1100,6 +1102,7 @@ async fn managed_available_updates(app: AppHandle, sources: Vec<String>) -> Vec<
 #[tauri::command]
 fn start_managed_update(app: AppHandle, state: State<'_, AppState>, game_id: String, expected_version: String) -> Result<(), String> {
     let game = find_game(&state, &game_id).ok_or("Game not found — refresh the library")?;
+    if eternal::resume::in_use(&app, &game_id) { return Err("Close the game before updating it".into()); } // Core 3.3.0: also one in Quick Resume
     store_game_operations::start_update(&app, &game, expected_version)
 }
 
@@ -1191,7 +1194,7 @@ async fn installs(app: AppHandle) -> Result<Vec<install::ProgressEvent>, String>
 
 #[tauri::command]
 async fn uninstall_game(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<bool, String> {
-    if state.running.lock().unwrap().iter().any(|r| r.id == id) {
+    if eternal::resume::in_use(&app, &id) { // Core 3.3.0: also one in Quick Resume
         return Err("Close the game first".into());
     }
     if library::moving::is_moving(&id) { return Err(MOVING.into()); }
@@ -1207,9 +1210,11 @@ const MOVING: &str = "This game is moving. Wait for the move to finish, or cance
 /// "aster:game-move-progress"; `cancel_game_move` stops the copy and leaves the game where it was.
 #[tauri::command]
 async fn move_installed_game(app: AppHandle, state: State<'_, AppState>, id: String, destination: String) -> Result<(), String> {
-    if state.running.lock().unwrap().iter().any(|r| r.id == id) {
+    if eternal::resume::in_use(&app, &id) { // Core 3.3.0: also one in Quick Resume
         return Err("Close the game first".into());
     }
+    // Core 3.3.0: nor while something of it downloads or waits in the queue, which writes to the folder it has now.
+    if eternal::download_queue::route(&id).is_some() { return Err("This game is still in the download queue".into()); }
     let game = find_game(&state, &id).filter(|g| g.installed).ok_or("Game not found — refresh the library")?;
     // While the files move, library scans keep the game as it was: one entry, installed, with
     // the same id and everything the player set for it.
@@ -1257,6 +1262,7 @@ fn ubisoft_can_verify(app: AppHandle, state: State<'_, AppState>, id: String) ->
 /// again only what differs, through the store queue.
 #[tauri::command]
 fn ubisoft_verify_game(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
+    if eternal::resume::in_use(&app, &id) { return Err("Close the game first".into()); } // Core 3.3.0: also one in Quick Resume
     let game = find_game(&state, &id).filter(|g| g.installed).ok_or("Game not found — refresh the library")?;
     if matches!(game.source.as_str(), "epic" | "gog") {
         if library::moving::is_moving(&id) { return Err(MOVING.into()); }

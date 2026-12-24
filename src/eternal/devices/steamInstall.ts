@@ -78,6 +78,11 @@ function listen(): Promise<void> {
     const name = names.get(id) ?? "";
     coreLog("info", "[core:downloads] step", id, phase, payload.ahead ?? "", payload.reason ?? "");
     switch (phase) {
+      case "licence": // 3.3.0: the agreement opens in Core (components/SteamLicense.tsx); a notice, in case a game is in front
+        downloadNotice({ id, name }, t("Steam wants its agreement read. It's open in Core"), "info");
+        setSteamPhase(id, { phase });
+        return void touchRow(id, false);
+      case "line": // 3.3.0 (T25Queue): not its turn yet
       case "steam": case "starting": case "asking": case "accepted": case "app": case "taken": case "disk": case "needs_you":
         if (phase === "needs_you") say("needs_you", id, name);
         setSteamPhase(id, { phase });
@@ -263,7 +268,8 @@ const CANCEL = {
   unknown: "Stopped on Core's side. Check Steam's Downloads page once",
   failed: "Stopped on Core's side. Steam didn't answer just now",
 } as const;
-function sayCancel(kind: keyof typeof CANCEL, game: { id: string; name: string }) {
+function sayCancel(kind: keyof typeof CANCEL | "asked", game: { id: string; name: string }) {
+  if (kind === "asked") return; // 3.3.0: Core's own download says "canceled" itself
   downloadNotice(game, t(CANCEL[kind]), kind === "never" || kind === "removed" ? "info" : "warn");
 }
 

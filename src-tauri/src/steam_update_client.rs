@@ -814,6 +814,16 @@ fn verify_expression(appid: u32) -> String {
     )
 }
 
+/// Core 3.3.0: the licence Core's own hidden install wizard stopped on, shown in Aster's reader (eternal/steam_install.rs
+/// `read_licence`). True: every agreement was accepted by his own press and Steam has it on record. False: declined.
+pub(crate) async fn read_install_licence(app: &tauri::AppHandle, appid: u32, folder: u64, location: String, page: u64) -> Result<bool, String> {
+    use tauri::Manager;
+    let session = TransferSession::current().map_err(|_| "Steam isn't signed in".to_owned())?;
+    let revision = app.state::<crate::store::AppState>().user.lock().unwrap_or_else(|e| e.into_inner()).accounts.steam_revision;
+    let mut request = licenses::Request::Install { folder, location, page, session: Some(session), revision };
+    licenses::ask(app, appid, &mut request).await.map_err(String::from)
+}
+
 /// Ask the open Steam (or a closed one, started in the background) to check a game's files, without
 /// any Steam window. Err when Steam's page isn't reachable or doesn't offer the check.
 pub(crate) async fn verify_app(appid: u32, user: u32) -> Result<(), String> {

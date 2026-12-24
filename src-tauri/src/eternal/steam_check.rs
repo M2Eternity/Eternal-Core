@@ -296,6 +296,7 @@ mod run {
                         let (downloading, line) = evidence(app, appid, None, 90).await;
                         done(line, downloading)
                     }
+                    Ok(install::Client::Licence(_)) => done("Steam wants its agreement read first. Press Download on the game: it opens in Core".into(), false), // Core 3.3.0
                     Ok(install::Client::NeedsYou(_)) => done("Steam asks for you in its own window. A on the row opens Steam".into(), false),
                     Ok(install::Client::Failed(detail)) => stopped(format!("Steam refused: {}", detail.unwrap_or_else(|| "no reason given".into()))),
                     Ok(install::Client::No(why)) => stopped(format!("Steam never took it ({why})")),
