@@ -95,6 +95,9 @@ const entries: [string, ...(string | Plural)[]][] = [
     "Когда вы запускаете трек из Музыки, Aster переходит на экран «Сейчас играет». На треки, запущенные из музыкального виджета в Центре управления, это не влияет."],
   // 3.3.0, the keyboard in his apps and web pages (components/AppHints.tsx: "Hold Y: Keyboard").
   ["Hold", "Tieni premuto", "Maintenir", "Halten", "Mantén pulsado", "Удерживать"],
+  // 3.3.0, a Steam friend starts a game (eternal/friends/index.ts).
+  ["{name} started {game}", "{name} ha avviato {game}", "{name} a lancé {game}", "{name} hat {game} gestartet", "{name} ha iniciado {game}", "{name} играет в {game}"],
+  ["{name} started a game", "{name} ha avviato un gioco", "{name} a lancé un jeu", "{name} hat ein Spiel gestartet", "{name} ha iniciado un juego", "{name} начинает игру"],
 ];
 
 export const coreStrings: Record<string, Catalog> = Object.fromEntries(

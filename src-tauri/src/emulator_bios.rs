@@ -1940,7 +1940,7 @@ fn copy_new(source: &Path, target: &Path) -> Result<ImportState, Failure> {
         }
         return Err(COLLISION.into());
     }
-    if crate::eternal::core_folders::is_onedrive(target) { return Err(COPY_ERROR); } // Core 3.3.0: never write to OneDrive
+    if crate::eternal::core_folders::is_onedrive(target) { return Err(COPY_ERROR.into()); } // Core 3.3.0: never write to OneDrive
     let length = source.metadata().map_err(|_| READ_ERROR)?.len();
     if length == 0 || length > limit {
         return Err(NOT_THIS_EMULATOR);
