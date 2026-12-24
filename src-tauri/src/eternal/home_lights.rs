@@ -333,7 +333,7 @@ pub async fn start(address: &str, choice: &Choice, kind: &str, only_dark: bool, 
                 crate::log::warn(&format!("[core:home] lights: {kind} started, but its scene is gone from Home Assistant"));
                 return Ok(Outcome { done: "missing".into(), ..Outcome::default() });
             };
-            let state = all.as_array().and_then(|list| list.iter().find(|state| state.get("entity_id").and_then(Value::as_str) == Some(id)).cloned());
+            let state = all.as_array().and_then(|list| list.iter().find(|state| state.get("entity_id").and_then(Value::as_str) == Some(id.as_str())).cloned());
             let named = state.as_ref().map(scene_lights).unwrap_or_default();
             (scene.name.clone(), named, call(address, "scene", "turn_on", json!({ "entity_id": id, "transition": TRANSITION_S })).await)
         }
@@ -345,8 +345,8 @@ pub async fn start(address: &str, choice: &Choice, kind: &str, only_dark: bool, 
             }
             let level = if level.is_finite() { level.clamp(0.0, 100.0).round() } else { 30.0 };
             let name = if level <= 0.0 { "Lights off".to_owned() } else { format!("Lights at {level}%") };
-            let result = if level <= 0.0 { call(address, "light", "turn_off", json!({ "entity_id": ids, "transition": TRANSITION_S })).await }
-                else { call(address, "light", "turn_on", json!({ "entity_id": ids, "brightness_pct": level, "transition": TRANSITION_S })).await };
+            let result = if level <= 0.0 { call(address, "light", "turn_off", json!({ "entity_id": ids.clone(), "transition": TRANSITION_S })).await }
+                else { call(address, "light", "turn_on", json!({ "entity_id": ids.clone(), "brightness_pct": level, "transition": TRANSITION_S })).await };
             (name, ids, result)
         }
     };
@@ -358,7 +358,7 @@ pub async fn start(address: &str, choice: &Choice, kind: &str, only_dark: bool, 
     let after_all = lights_of(&states(address).await.unwrap_or(Value::Null));
     let ids = touched(&named, &before, &after_all);
     let keep = |list: &[LightState]| list.iter().filter(|light| ids.contains(&light.id)).cloned().collect::<Vec<_>>();
-    let (before, after) = (keep(&before), keep(&after_all));
+    let (before, after) = (keep(before.as_slice()), keep(after_all.as_slice()));
     let ms = started.elapsed().as_millis() as u64;
     crate::log::info(&format!("[core:home] lights: {kind} started, \"{name}\" on ({} light{} changed, read back in {ms} ms)",
         after.len(), if after.len() == 1 { "" } else { "s" }));
