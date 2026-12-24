@@ -40,7 +40,7 @@ export function useNotificationSettingsRows(): NotificationRow[] {
   const steamEvents = steamFriendNotifySettings(useStore((state) => state.settings?.aster?.steamFriendNotify));
   const seconds = (ms: number) => new Intl.NumberFormat(language(), { style: "unit", unit: "second", unitDisplay: "short" }).format(ms / 1000);
   return [
-    dropdown("theme", t("Notification theme"), global.theme, themes, (theme) => NOTICE_THEMES[theme], (theme) => {
+    dropdown("theme", t("Notification theme"), global.theme, themes, (theme) => t(NOTICE_THEMES[theme]), /* Core: its own name */ (theme) => {
       setNotificationGlobal({ theme });
       previewNotification("achievements");
     }),

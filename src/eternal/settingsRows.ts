@@ -13,7 +13,7 @@ import { libraryTabsLabel } from "./libraryTabs";
 
 import { withMotionRows } from "./motion/settingsRows";
 import { gameEmulationRows, gameLibraryRows } from "./game/settingsRows";
-import { movedGamingRows, streamingRows } from "./streaming/settingsRows";
+import { movedGamingHome, movedGamingRows, streamingRows } from "./streaming/settingsRows";
 import { coreMarksOn } from "./shell/marks";
 import { foundEmulatorRows, shortcutRows } from "./emulation/emulators";
 import { sourceRows } from "./emulation/sources";
@@ -163,8 +163,10 @@ export function coreCategories<C extends readonly [string, ...unknown[]]>(catego
 }
 
 /** 2.0.0: a route to a category Core folds into another (Game themes into Customization). */
-export function coreCategoryRoute<T extends string>(category: T): T {
-  return !coreMarksOn() ? category : category === "gameThemes" ? "artwork" as T : category === "devices" ? "controllers" as T : category; // 3.3.0: Devices is Controllers
+export function coreCategoryRoute<T extends string>(category: T, rowId?: string): T {
+  if (!coreMarksOn()) return category;
+  if (category === "gaming") return (movedGamingHome(rowId) ?? "system") as T; // 3.3.0: Gaming Mode's rows, where they went in 1.4.0
+  return category === "gameThemes" ? "artwork" as T : category === "devices" ? "controllers" as T : category; // 3.3.0: Devices is Controllers
 }
 
 /** 2.0.0: Customization, in Core: Aster's Artwork rows, then Game themes, then the launch (Warp, the launch sound's
@@ -269,6 +271,8 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     // graphics) and its Widescreen Patches download stay here.
     out = out.filter((row) => row.id !== "emulation-textures-manage" && row.id !== "emulation-textures-download");
   }
+  // 3.3.0: signing in to RetroAchievements is a row of Accounts; it isn't shown a second time here.
+  if (category === "emulation" && coreMarksOn()) out = out.filter((row) => row.id !== "retro-achievements");
   if (category === "emulation") out = [...out, ...(emuFixRows() as unknown as R[])]; // Core 3.0.0: startup screens, Wii Remote in Wii games
   if (category === "emulation") { // Core 3.1.0: Saves follow you, the PS2 card, each installed emulator's last version (saves/rows.tsx)
     out = [...out, ...(saveRows() as unknown as R[]), ...(ps2Rows() as unknown as R[])];

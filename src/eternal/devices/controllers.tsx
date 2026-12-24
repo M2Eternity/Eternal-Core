@@ -145,7 +145,7 @@ export function useCoreDevices(active: boolean, category: string): { context?: R
     void refreshCoreDrivers(); // Core 3.3.0
     return () => { live = false; window.clearTimeout(timer); };
   }, [controllers]);
-  useEffect(() => { if (active && category === "gaming") { void refreshSteamTools(); void refreshSteamQuiet(); } }, [active, category]);
+  useEffect(() => { if (active && (category === "gaming" || category === "library")) { /* 3.3.0: in Core these rows are in Library */ void refreshSteamTools(); void refreshSteamQuiet(); } }, [active, category]);
   useEffect(() => controllers ? watchControl() : undefined, [controllers]); // Core 2.0.0: Core Control's players and drivers
   useEffect(() => { if (active && category === "system") void refreshAmdDriver(); }, [active, category]); // 1.3.0: in System
   // Subscriptions only: a change re-renders Settings, whose rows read these stores.

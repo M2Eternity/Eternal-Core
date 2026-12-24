@@ -22,6 +22,13 @@ const TO_STREAMING = ["gaming-stream-services"];
 
 const pick = <R extends AnyRow>(rows: R[] | undefined, ids: string[]) => ids.flatMap((id) => rows?.filter((row) => row.id === id) ?? []);
 
+/** 3.3.0: the category that has one of them, for a link that still names Gaming Mode. */
+export function movedGamingHome(rowId: string | undefined): string | undefined {
+  if (!rowId) return undefined;
+  return TO_CONTROLLERS.includes(rowId) ? "controllers" : TO_STREAMING.includes(rowId) ? "streaming"
+    : TO_SYSTEM_START.includes(rowId) || TO_SYSTEM_POINTER.includes(rowId) ? "system" : undefined;
+}
+
 /** The Gaming Mode rows another section takes in Core, under its own small headings. */
 export function movedGamingRows<R extends AnyRow>(category: string, gaming: R[] | undefined, devices?: R[], setFlow: (flow: string) => void = () => {}): R[] {
   if (!gaming?.length) return [];
