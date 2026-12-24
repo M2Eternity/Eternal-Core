@@ -1232,7 +1232,12 @@ mod tests {
         }
         let text = install_expression(570, None);
         assert!(text.contains("OpenInstallWizard([570])"));
-        assert!(text.contains("[3, 4, 6, 8, 11, 12, 13].includes(step)"));
+        assert!(text.contains("[3, 4, 6, 11, 12, 13].includes(step)) return { state: 'needs_you'"));
+        // 3.3.0: the licence step (8) is still the player's: it leaves the wizard on its own, before any Continue, with the
+        // install it belongs to, so Core can show the text itself.
+        let licence = text.find("if (step === 8)").expect("the licence step");
+        let left = licence + text[licence..].find("return { state: 'needs_you', step, before, folder, location, page:").expect("handed over");
+        assert!(left < text.find("ContinueInstall()").unwrap() && left < text.find("step === 7 && presses < 3").unwrap());
         // Continue only on the folder step, at most three times.
         assert_eq!(text.matches("ContinueInstall()").count(), 1);
         assert!(text.contains("step === 7 && presses < 3"));
