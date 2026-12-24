@@ -586,6 +586,11 @@ Added in 3.1.0 (saves, pairing, emulator versions, build/3.1-saves), each marked
   previous version to `eternal::emu_keep::keep_previous` instead of recycling it; `update_in_background` asks
   `emu_keep::may_update` before an update and tells `emu_keep::updated` after one.
 
+Added in 3.2.0 (ask from anywhere, build/3.2-anywhere), marked `Core 3.2.0`:
+
+- `src/components/AsterIcon.tsx`: one path, `paths.phone`, after `paths.folderMusic` (the phone on the notice that says home
+  asked for something; `brand: "phone"` in `notify`).
+
 ## Known limits
 
 - The workflow token can't push commits that change files in `.github/workflows`. If upstream ever

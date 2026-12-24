@@ -5,11 +5,12 @@
 // part can be turned off in Settings › Home Assistant. Security actions (locks, the garage, the alarm) never run
 // from Core: the Rust side answers only "sleep" and "launch" (src-tauri/src/eternal/home_assistant.rs).
 // Core 2.2.0: holding Y asks Jarvis at home through the same address and token (src/eternal/jarvis/home.ts).
+// Core 3.2.0 (board M32Anywhere): home may ask for more (open and resume games, play/pause/skip, volume, search), each
+// behind its switch in Settings › Home Assistant › What home may ask; the asks are answered in ../anywhere/anywhere.ts.
 import { create } from "zustand";
 import { api, isTauri } from "../../api";
 import { errorText, t } from "../../i18n";
-import { notify } from "../../notifications";
-import { gamesRunning, launchFromDetails, openGameDetails, isGame, useStore } from "../../store";
+import { gamesRunning, useStore } from "../../store";
 import { useMusic } from "../../music";
 import { useServiceLinks } from "../../serviceLinks";
 import { youtubeMusicPlayer } from "../../youtubeMusic";
@@ -97,7 +98,8 @@ let video = false;
 function shareVideo() {
   const state = useStore.getState();
   const now = useCoreHold.getState().video || (state.youtubeSiteOpen && !state.youtubeSiteBackground);
-  if (now !== video) { video = now; void fire(now ? "video_started" : "video_ended"); }
+  // 3.2.0: movie mode is one of What home may ask's switches, so the events follow it as the entity does.
+  if (now !== video) { video = now; if (eternalSettings().haAllow.movie !== false) void fire(now ? "video_started" : "video_ended"); }
   void publish("binary_sensor.core_video", now ? "on" : "off");
 }
 
@@ -126,32 +128,18 @@ async function shareControllers() {
 }
 
 // ——— What Home Assistant may ask ———
+// Core 3.2.0: the asks are answered in ../anywhere/anywhere.ts (its switches, its notice, its reply to home).
 
-type Command = { action: "sleep" | "launch"; game?: string | null };
-
-const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+type Command = import("../anywhere/anywhereRules").HomeCommand;
 
 async function answer(command: Command) {
-  const prefs = eternalSettings();
-  const state = useStore.getState();
-  if (command.action === "sleep") {
-    if (!prefs.haAllow.sleep) return;
-    if (gamesRunning(state).length) return void notify(t("The house went to sleep. I stayed up: a game is running."), "info", "system");
-    await haGoingToSleep();
-    const { sleepPc } = await import("../controlCenter/power");
-    return void sleepPc().catch(quiet("ha", "the PC didn't go to sleep when Home Assistant asked"));
-  }
-  if (command.action === "launch" && command.game) {
-    if (!prefs.haAllow.launch) return;
-    const wanted = fold(command.game);
-    const games = state.games.filter(isGame);
-    const game = games.find((entry) => fold(entry.name) === wanted) ?? games.find((entry) => fold(entry.name).startsWith(wanted))
-      ?? games.find((entry) => fold(entry.name).includes(wanted));
-    if (!game) return void notify(t("Home Assistant asked for {game}, which isn't in your library.", { game: command.game }), "warn", "system");
-    if (gamesRunning(state).length) return void notify(t("Home Assistant asked for {game}. Close the game that's running first.", { game: game.name }), "info", "system");
-    openGameDetails(game);
-    await launchFromDetails(game);
-  }
+  const { answerHome } = await import("../anywhere/anywhere");
+  await answerHome(command);
+}
+
+/** Any of the asks on (the listener runs only then). */
+function anyAskOn(allow: Record<string, boolean | undefined>) {
+  return ["sleep", "launch", "media", "volume", "search"].some((key) => allow[key] !== false);
 }
 
 // ——— Running the bridge ———
@@ -199,7 +187,7 @@ async function start() {
     if (now - tick > 3 * 60_000) { delete last["binary_sensor.core_awake"]; void publish("binary_sensor.core_awake", "on"); void fire("awake"); }
     tick = now;
   }, 60_000));
-  if (prefs.haAllow.sleep || prefs.haAllow.launch) {
+  if (anyAskOn(prefs.haAllow)) {
     const { listen } = await import("@tauri-apps/api/event");
     const off = await listen<Command>("core-ha-command", ({ payload }) => void answer(payload));
     if (runningFor !== key) { off(); return; }

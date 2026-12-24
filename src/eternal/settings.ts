@@ -116,7 +116,8 @@ export interface EternalSettings {
   /** Home Assistant: its address (the token lives in Credential Manager), what Core shares, what it may ask. */
   haUrl?: string;
   haShare?: Record<"playing" | "music" | "streaming" | "awake" | "controllers", boolean>;
-  haAllow?: Record<"movie" | "sleep" | "launch", boolean>;
+  /** 3.2.0 (board M32Anywhere): media, volume and search joined; a key missing from an older save reads as on, as drawn. */
+  haAllow?: Record<"movie" | "sleep" | "launch", boolean> & Partial<Record<"media" | "volume" | "search", boolean>>;
   /** Core 1.4.0, capture: the capture button on (press: screenshot, hold: clip), and where captures go ("" =
    *  Videos › Captures, beside Game Bar's). */
   captureButton?: boolean;
@@ -322,7 +323,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   backupLastNight: "",
   haUrl: "",
   haShare: { playing: true, music: true, streaming: true, awake: true, controllers: true },
-  haAllow: { movie: true, sleep: true, launch: true },
+  haAllow: { movie: true, sleep: true, launch: true, media: true, volume: true, search: true },
   captureButton: true,
   captureFolder: "",
   captureGameBarAsked: false,

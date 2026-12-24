@@ -992,3 +992,30 @@ newer one without asking, backs up before the first sync, and syncs nothing unti
   `savesModel.test.mjs`). The options sheet (SavesSheet) keeps the first send of a game and the pairing offers.
 - Where they open: Settings › Emulation › Saves and › Handhelds (rows in saves/rows.tsx), Connect to RomM (the RomM group's row),
   a ROM's Options › Saves (game/options.tsx).
+
+## Ask from anywhere in 3.2.0 (build/3.2-anywhere, board M32Anywhere)
+
+Jarvis on his phone or in the kitchen asks Core through Home Assistant, and the TV does it.
+- **Rust** (`home_assistant.rs` `command`): the `core_command` allowlist is sleep, launch/open, resume, media (play, pause,
+  toggle, next, previous; also as their own actions), volume (`level` 0 to 100 or `step` up/down), mute/unmute, search and
+  answer (`yes`). Each may carry `id` (letters, digits, `-`, `_`; echoed in the reply) and `from` ("phone", or a room).
+  A lock, the garage or the alarm, by action name or in the words (`security_ask`), reads as `refused`; an unknown action
+  with an id reads as `unknown`, so home hears an answer. `reply` joined `EVENTS_OUT`. Log: `[core:anywhere] home asked:
+  <kind>`, never the game, words or room.
+- **Front end** (`src/eternal/anywhere/`): `anywhereRules.ts` (pure, `anywhereRules.test.mjs`) decides: the switch for each
+  kind, the notice's "Asked from your phone" line, what opening means now (`planOpen`: open, resume, already, ask, askVideo,
+  not installed, can't suspend, not found), the two-minute question, the lines Core says (they turn, `vary`) and the log
+  line. `anywhere.ts` does it: `answerHome` (called from `system/homeAssistant.ts`), one notice under the clock with
+  `brand: "phone"` (then it goes), the game opening 0.4 s after the notice (M32Motion), and every answer back through
+  `ha_fire` as `core_event` type `reply` `{ id, kind, result, text }` for Jarvis to say on the phone.
+- **A game running**: the TV isn't touched; the reply is "X is running. Shall I suspend it first?" and only an `answer`
+  with `yes` that fits the waiting question (same id or none, under two minutes, the same game still in front) suspends it
+  and opens the other. A game that can't be suspended is left running and said so; a spoken yes never closes one. A film
+  playing full screen asks too ("Stop it and open X?"); yes pauses it.
+- **Play, pause and skip**: picture in picture first (`core:pip-command`, Next = next episode), then the full-screen player
+  (mpv `pause`), then the music engine (YouTube Music, files, podcasts). Nothing playing: says so.
+- **Settings** › Home Assistant › What home may ask (`WhatHomeMayAsk.tsx`, flow `core:ha-may-ask`): six switches as drawn
+  (`haAllow`: launch, media, volume, search, movie, sleep; a key missing from an older save reads as on) and the fixed line
+  "Locks, garage, alarm: only on your phone". X: all on / all off. Movie mode also gates the `video_started`/`video_ended`
+  events now, as it did the entity.
+- **Latveria**: `homeassistant/packages/core_anywhere.yaml` (M2ljay/Eternal-Latveria PR) holds the scripts Jarvis calls.
