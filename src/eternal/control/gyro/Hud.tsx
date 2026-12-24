@@ -9,8 +9,10 @@ import { t } from "../../../i18n";
 import { core } from "../../coreApi";
 import { LineIcon, pickIcon } from "./icons";
 import "./hud.css";
+import { BackCard, QuietLine, ReplyHud } from "../../party/PartyParts"; // Core 3.2.0 (M32Party, M32Reply)
+import type { HudExtra } from "../../party/hudView";
 
-type JarvisView = { phase: string; words: string; answer: string; note: string | null; from: string | null; ringAt?: number | null; burst?: boolean };
+type JarvisView = { phase: string; words: string; answer: string; note: string | null; from: string | null; ringAt?: number | null; burst?: boolean; extra?: HudExtra | null };
 type PadView = { radial: { picks: [string, string][]; under: number | null } | null; note: string | null };
 
 function useHudState<T>(role: "jarvis" | "pad"): T | null {
@@ -50,9 +52,33 @@ function HudRing({ at, burst }: { at: number; burst: boolean }) {
   </span>;
 }
 
+/** Core 3.2.0: Jarvis's panel with the party line under him (M32Party), a spoken reply (M32Reply), or the card as friends hear him again. */
+function PartyHud({ view, extra }: { view: JarvisView; extra: HudExtra }) {
+  if (extra.kind === "reply") return <div className="core-hud-reply" role="status" aria-live="polite">
+    <span className="core-hud-mark" aria-hidden="true"><i /></span>
+    <ReplyHud to={extra.to} text={extra.text} note={extra.note} keys={extra.keys} line={extra.line} leave={extra.leave} />
+  </div>;
+  if (extra.kind === "back") return <div className="core-hud-back"><BackCard line={extra.line} sub={extra.sub} friends={extra.friends} warn={extra.warn} /></div>;
+  const listening = view.phase === "listening";
+  const thinking = view.phase === "thinking";
+  const small = listening ? t("Listening") : view.words ? t("You · “{words}”", { words: view.words }) : t("Jarvis");
+  const main = listening ? (view.words || t("Go ahead, sir.")) : view.answer || (thinking ? t("One moment, sir.") : "");
+  return <div className={`core-hud-party is-${view.phase}`} role="status" aria-live="polite">
+    <div className="core-hud-party-top">
+      <span className={`core-hud-mark${thinking ? " is-thinking" : ""}`} aria-hidden="true"><i />{view.ringAt != null && <HudRing at={view.ringAt} burst={!!view.burst} />}</span>
+      <div className="core-hud-lines"><span className="core-hud-small">{small}</span><span className="core-hud-main">{main}</span>
+        {view.note && <span className="core-hud-note">{view.note}</span>}</div>
+      {listening && <Wave />}
+    </div>
+    {extra.back ? <BackCard line={extra.line} sub={extra.sub} friends={extra.friends} warn={extra.warn} />
+      : <QuietLine line={extra.line} sub={extra.sub} friends={extra.friends} twoMics={extra.twoMics} />}
+  </div>;
+}
+
 function JarvisPanel() {
   const view = useHudState<JarvisView>("jarvis");
   if (!view || view.phase === "idle") return null;
+  if (view.extra) return <PartyHud view={view} extra={view.extra} />;
   const listening = view.phase === "listening";
   const thinking = view.phase === "thinking";
   const muted = view.phase === "muted";

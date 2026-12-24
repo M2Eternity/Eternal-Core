@@ -256,6 +256,12 @@ export interface EternalSettings {
   micOrder?: string[];
   /** Core 3.2.0 (M32Mics): "Always use this one": the Windows id of the mic he picked, which wins over the order. */
   micPick?: string | null;
+  /** Core 3.2.0 (M32Party): turn friends down in a Discord call while he talks to Jarvis and while Jarvis answers (the
+   *  Discord card's switch in Control Center). On by default. */
+  partyTurnDown?: boolean;
+  /** Core 3.2.0 (M32Party): each friend's own volume as he last set it in Core (Discord user id → 0 to 200), put back once
+   *  per call when Discord's own copy differs (party/party.ts). */
+  partyVolumes?: Record<string, number>;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -382,6 +388,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   guitar: {},
   micOrder: [],
   micPick: null,
+  partyTurnDown: true,
+  partyVolumes: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {

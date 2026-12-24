@@ -585,6 +585,17 @@ Added in 3.1.0 (saves, pairing, emulator versions, build/3.1-saves), each marked
 - `src-tauri/src/emulator_portable.rs`: `INSTALL` and `replace_installed` are `pub(crate)`; `replace_installed` hands the
   previous version to `eternal::emu_keep::keep_previous` instead of recycling it; `update_in_background` asks
   `emu_keep::may_update` before an update and tells `emu_keep::updated` after one.
+Added in 3.2.0 (Jarvis in a party, spoken Discord replies, build/3.2-party), each marked `Core 3.2.0`:
+
+- `src-tauri/src/discord_api.js`: `localVolume` / `inputDeviceName` / `withVolumes` (each friend's own volume and the call's mic
+  name in the voice read: `users[].volume`, `userVolumes`, `inputDevice`), and two ops in `run`'s switch: `voice-self-mute`
+  (a set, never a toggle) and `voice-user-volume` (the client's own `setLocalVolume`).
+- `src-tauri/src/discord_account.rs`: the two ops in `api_request` (and their test lines).
+- `src/discordData.ts`: the two ops in `DiscordApiOp`; `volume` on `DiscordVoiceUser`; `userVolumes`, `inputDevice` on
+  `DiscordVoiceState`.
+- `src/components/DiscordWidget.tsx`: `Stop.side` (left/right on a friend's volume), `CorePartyRows` in place of the call's
+  list of names while Core's look is on, and a "Volume" hint on such a row.
+- `src/components/QuickMenu.tsx`: `<CoreReplyCard … />` after the extended widget (a spoken reply waiting for its press).
 
 Added in 3.2.0 (ask from anywhere, build/3.2-anywhere), marked `Core 3.2.0`:
 
