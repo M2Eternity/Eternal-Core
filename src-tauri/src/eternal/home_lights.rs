@@ -90,6 +90,8 @@ struct Active {
     name: String,
     before: Vec<LightState>,
     after: Vec<LightState>,
+    /// The reading after the change came back. When it didn't, every light in `before` goes back at the end.
+    checked: bool,
 }
 
 fn active() -> &'static tokio::sync::Mutex<Option<Active>> {
@@ -149,6 +151,18 @@ pub fn read_light(state: &Value) -> Option<LightState> {
     })
 }
 
+/// Whether a scene names something Core must never change: a lock, a cover (the garage), an alarm, a valve, or a script or
+/// automation that could do anything. Running such a scene from Core would do those too, so it's never offered or run.
+pub fn scene_reaches_security(state: &Value) -> bool {
+    state.get("attributes").and_then(|a| a.get("entity_id")).and_then(Value::as_array).is_some_and(|list| {
+        list.iter().filter_map(Value::as_str).any(|id| {
+            let domain = id.split('.').next().unwrap_or("");
+            matches!(domain, "lock" | "cover" | "alarm_control_panel" | "valve" | "script" | "automation" | "button" | "siren")
+                || super::home_assistant::is_security(domain, None)
+        })
+    })
+}
+
 /// The lights a scene names, as Home Assistant lists them in its `entity_id` attribute (only `light.*`).
 fn scene_lights(state: &Value) -> Vec<String> {
     state.get("attributes").and_then(|a| a.get("entity_id")).and_then(Value::as_array)
@@ -167,7 +181,7 @@ pub fn read_targets(states: &Value) -> (Targets, Option<bool>) {
         if id == "sun.sun" {
             sun = match state.get("state").and_then(Value::as_str) { Some("below_horizon") => Some(true), Some("above_horizon") => Some(false), _ => None };
         } else if entity_ok(id, "scene") {
-            if state.get("state").and_then(Value::as_str) == Some("unavailable") { continue; }
+            if state.get("state").and_then(Value::as_str) == Some("unavailable") || scene_reaches_security(state) { continue; }
             found.scenes.push(Target { id: id.to_owned(), name: name(), on: false, level: None, lights: scene_lights(state).len() });
         } else if let Some(light) = read_light(state) {
             if !light.available { continue; }
@@ -355,15 +369,32 @@ pub async fn start(address: &str, choice: &Choice, kind: &str, only_dark: bool, 
         return Err(error);
     }
     tokio::time::sleep(std::time::Duration::from_millis(SETTLE_MS)).await;
-    let after_all = lights_of(&states(address).await.unwrap_or(Value::Null));
-    let ids = touched(&named, &before, &after_all);
-    let keep = |list: &[LightState]| list.iter().filter(|light| ids.contains(&light.id)).cloned().collect::<Vec<_>>();
-    let (before, after) = (keep(before.as_slice()), keep(after_all.as_slice()));
+    // The reading after the change, tried three times: without it the end wouldn't know which lights to put back.
+    let mut read_back: Option<Vec<LightState>> = None;
+    for attempt in 0..3 {
+        if attempt > 0 { tokio::time::sleep(std::time::Duration::from_millis(1_000)).await; }
+        if let Ok(all) = states(address).await { read_back = Some(lights_of(&all)); break; }
+    }
+    let checked = read_back.is_some();
+    let (before, after) = match read_back {
+        Some(after_all) => {
+            let ids = touched(&named, &before, &after_all);
+            let keep = |list: &[LightState]| list.iter().filter(|light| ids.contains(&light.id)).cloned().collect::<Vec<_>>();
+            (keep(before.as_slice()), keep(after_all.as_slice()))
+        }
+        None => {
+            // Home Assistant didn't answer the read-back: the lights it was asked to change are taken as changed exactly
+            // as asked, so the end still puts them back (a hand change in between can't be told apart then).
+            crate::log::warn(&format!("[core:home] lights: {kind} started, but the read-back didn't answer; the named lights will still go back"));
+            (before.iter().filter(|light| named.contains(&light.id)).cloned().collect(), Vec::new())
+        }
+    };
+
     let ms = started.elapsed().as_millis() as u64;
     crate::log::info(&format!("[core:home] lights: {kind} started, \"{name}\" on ({} light{} changed, read back in {ms} ms)",
         after.len(), if after.len() == 1 { "" } else { "s" }));
-    let changed = after.len();
-    *slot = Some(Active { kind: kind.to_owned(), name: name.clone(), before, after });
+    let changed = if checked { after.len() } else { before.len() };
+    *slot = Some(Active { kind: kind.to_owned(), name: name.clone(), before, after, checked });
     Ok(Outcome { done: "changed".into(), name: Some(name), changed, left: 0, ms })
 }
 
@@ -377,8 +408,19 @@ pub async fn end(address: &str, restore: bool) -> Result<Outcome, String> {
         crate::log::info(&format!("[core:home] lights: {} ended, the room stays as \"{}\" left it (his choice)", was.kind, was.name));
         return Ok(Outcome { done: "left".into(), name: Some(was.name), ..Outcome::default() });
     }
-    let now = lights_of(&states(address).await?);
-    let (back, left) = split_back(&was.after, &now);
+    let now = match states(address).await {
+        Ok(all) => lights_of(&all),
+        Err(error) => {
+            // Home Assistant didn't answer: keep what Core changed, so the next end (or a restart of the page) still puts
+            // the room back instead of forgetting it.
+            crate::log::warn(&format!("[core:home] lights: {} ended, but Home Assistant didn't answer; the room will go back on the next try", was.kind));
+            *slot = Some(was);
+            return Err(error);
+        }
+    };
+    let (back, left) = if was.checked { split_back(&was.after, &now) } else {
+        (was.before.iter().filter(|light| now.iter().any(|current| current.id == light.id)).map(|light| light.id.clone()).collect(), Vec::new())
+    };
     let mut restored = 0;
     for id in &back {
         let Some(before) = was.before.iter().find(|light| &light.id == id) else { continue };
@@ -452,6 +494,9 @@ mod tests {
             {"entity_id": "scene.game_night", "state": "2026-12-24T20:00:00", "attributes": {"friendly_name": "Game night", "entity_id": ["light.sofa", "light.tv_strip", "switch.fan"]}},
             {"entity_id": "scene.film", "state": "unknown", "attributes": {"friendly_name": "Film"}},
             {"entity_id": "scene.gone", "state": "unavailable", "attributes": {"friendly_name": "Gone"}},
+            {"entity_id": "scene.goodnight", "state": "unknown", "attributes": {"friendly_name": "Goodnight", "entity_id": ["light.sofa", "lock.front_door"]}},
+            {"entity_id": "scene.leaving", "state": "unknown", "attributes": {"friendly_name": "Leaving", "entity_id": ["light.hall", "cover.garage_door"]}},
+            {"entity_id": "scene.movie_script", "state": "unknown", "attributes": {"friendly_name": "Movie", "entity_id": ["script.anything"]}},
             {"entity_id": "light.sofa", "state": "on", "attributes": {"friendly_name": "Sofa", "brightness": 128, "color_mode": "color_temp", "color_temp_kelvin": 2700}},
             {"entity_id": "light.tv_strip", "state": "off", "attributes": {"friendly_name": "TV strip"}},
             {"entity_id": "light.broken", "state": "unavailable", "attributes": {}},
@@ -460,6 +505,7 @@ mod tests {
         ]);
         let (found, sun) = read_targets(&states);
         assert_eq!(sun, Some(true));
+        // A scene that would also reach a lock, the garage or a script is never offered.
         assert_eq!(found.scenes.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), vec!["Film", "Game night"]);
         assert_eq!(found.scenes[1].lights, 2); // the switch isn't a light
         assert_eq!(found.lights.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), vec!["light.sofa", "light.tv_strip"]);
