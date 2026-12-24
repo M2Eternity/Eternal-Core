@@ -2,9 +2,11 @@
 // the work at each launch (src-tauri/src/eternal/emu_launch.rs); these are the switches:
 // - Settings › Emulation › Console startup screens (item 9) and Wii Remote in Wii games (item 17, the Nunchuk).
 // - Game settings › Emulator › Hardcore achievements (item 6), one switch per game, off by default.
+import { useMemo } from "react";
 import { t } from "../../i18n";
 import type { PanelRow } from "../../components/PanelList";
 import type { Game } from "../../types";
+import { toast } from "../../store";
 import { eternalSettings, setEternal, useEternal } from "../settings";
 
 type Row =
@@ -37,10 +39,23 @@ export function hardcoreList(list: readonly string[], id: string, on: boolean): 
 
 const toggle = (on: boolean) => <span aria-hidden="true" className={`switch${on ? " on" : ""}`}><span /></span>;
 
+/** Core 3.3.0: the games that really play with hardcore: their switch is on and none of their cheats is (emu_launch.rs). */
+export function useHardcoreGames(): string[] {
+  const list = useEternal("hardcoreGames");
+  const cheats = useEternal("cheatGames");
+  return useMemo(() => list.filter((id) => !cheats.includes(id)), [list, cheats]);
+}
+
 /** Game settings › Emulator: the game's hardcore achievements switch (only emulators that count RetroAchievements use it). */
 export function useHardcoreRows(game: Game, rom: boolean): PanelRow[] {
   const list = useEternal("hardcoreGames");
+  const cheats = useEternal("cheatGames");
   if (!rom) return [];
+  // Core 3.3.0 (board T25Cheats): hardcore and cheats exclude each other, with one line why.
+  if (cheats.includes(game.id)) {
+    const why = t("Off while this game has a cheat on. Turn its cheats off in Forge and hardcore can come back");
+    return [{ id: "hardcore", label: t("Hardcore achievements"), detail: why, checked: false, value: toggle(false), run: () => toast(why, "info") }];
+  }
   const on = list.includes(game.id);
   return [{
     id: "hardcore", label: t("Hardcore achievements"),

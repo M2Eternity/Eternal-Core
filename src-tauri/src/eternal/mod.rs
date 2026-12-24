@@ -350,6 +350,17 @@ async fn secret_status() -> Vec<String> {
         .chain(vault::get_held(romm_pair::TOKEN).map(|_| romm_pair::TOKEN.to_string())).collect()
 }
 
+/// Core 3.3.0: the choices of the Cemu graphics packs that are on for a game (cemu_choices.rs), and one of them set.
+#[tauri::command]
+async fn emu_cemu_choices(app: AppHandle, id: String) -> Result<Vec<crate::emulators::emulation_textures::core_cemu::Choice>, String> {
+    crate::emulators::emulation_textures::core_cemu::read(&app, &id).await
+}
+
+#[tauri::command]
+async fn emu_cemu_choose(app: AppHandle, id: String, key: String, category: String, value: String) -> Result<(), String> {
+    crate::emulators::emulation_textures::core_cemu::choose(&app, &id, key, category, value).await
+}
+
 #[tauri::command]
 async fn romm_platforms(address: String) -> Result<Vec<romm::Platform>, String> {
     romm::platforms(&address).await
@@ -1318,7 +1329,7 @@ pub fn init() -> TauriPlugin<Wry> {
             phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop,
             steam_quiet::steam_quiet_status, steam_quiet::steam_quiet_restart,
             emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased,
-            emu_move::emu_xbox_state, emu_move::emu_xbox_back])
+            emu_move::emu_xbox_state, emu_move::emu_xbox_back, emu_cemu_choices, emu_cemu_choose])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing

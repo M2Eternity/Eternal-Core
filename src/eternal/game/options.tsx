@@ -194,7 +194,7 @@ const ASTER_SUBS: Record<string, string> = {
   theme: "Music on the game's page",
   curtain: "What shows while it starts",
   emulator: "This game's emulator settings",
-  enhancements: "Texture packs and fixes",
+  enhancements: "Cheats, patches and texture packs",
 };
 
 /** The sheet's order (2.0.0, board T15Game); Aster mode and apps keep Aster's list as it is. */

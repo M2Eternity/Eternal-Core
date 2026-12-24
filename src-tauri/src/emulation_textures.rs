@@ -36,6 +36,7 @@ mod texture_rar;
 mod dolphin_zip;
 #[path = "game_enhancements.rs"]
 pub(crate) mod game_enhancements;
+pub(crate) use game_enhancements::cemu_graphics::core_choices as core_cemu; // Core 3.3.0
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Emulator {
