@@ -505,3 +505,9 @@ How to keep this list:
 - **Fix:** leave out Steam apps whose appinfo type is a tool or application (Core reads Steam's `appcache\appinfo.vdf`,
   eternal/steam_types.rs `running_is_tool`), or don't track tools as sessions at all.
 - **Where:** src-tauri/src/pad_battery.rs.
+
+## 52. An HDR switch goes back after 10 seconds unless the caller confirms it (Core 3.3.0)
+- **What:** `set_display_hdr` starts the 10 s preview of a display change. A caller that never calls `finish_display_mode` loses
+  the change, with nothing in the function's name or comment to say so; Core's own HDR switches ran into it after the merge.
+- **Fix:** a word in its doc comment (Core calls `finish_display_mode` after its own switches).
+- **Where:** src-tauri/src/display_modes.rs.

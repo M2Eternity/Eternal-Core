@@ -72,6 +72,8 @@ the starfield and the marks rest only while a game's window is in front of Core 
 never counts). Tools are one rule everywhere: `isTool` in src/eternal/utilities.ts. Not yet swapped: the setup guide's small cartoon scenes (components/asterScenes, the eye with props) and
 the emulation setup's intro art, which draw the «a» themselves.
 
+Aster 1.2 (or later) and Core 3.3.0 beside each other would write the same settings, library and sign-ins: never install both.
+
 ## Core Control (2.0.0)
 
 Rust in `src-tauri/src/eternal/control/` (session and commands in `mod.rs`, profiles `model.rs`/`store.rs`, the mapping
@@ -343,6 +345,9 @@ has Watch beside it, which opens Core's YouTube page.
   (`src/eternal/system/RestoreSheet.tsx`). Copies and restore points never take settings that look reset.
 ## Steam downloads in 2.4.0: the Downloads check and honest rows (build/2.4-dl)
 
+This is the usual way, and the backup of a direct download (3.3.0, "Direct downloads" below). Since 3.3.0 it starts when the game's
+turn comes in the one queue ("Download queue" below), on the drive he picked (`begin_in`), and its last resort, a quiet restart,
+also waits two minutes after a game closed (`aster_guards::steam_must_stay`).
 - **Routes, in order** (`src-tauri/src/eternal/steam_install.rs` `install_with`): Steam's Remote Downloads
   (`steam_remote.rs`), then one 60-second try in Steam's app (`in_client`, silent, only with "Let Core run Steam updates"),
   then the quiet restart (`last_resort`), only with no game running or suspended; while one is, the row says `blocked` and
@@ -358,7 +363,7 @@ has Watch beside it, which opens Core's YouTube page.
   Steam sign-in's own storage.
 - **The check** (`src-tauri/src/eternal/steam_check.rs`, commands `steam_download_check` and `steam_download_try`;
   front end `src/eternal/downloads/`: `check.ts` state, `DownloadsCheck.tsx` the page, `layer.tsx` mounted in
-  CoreViews.tsx, `rules.ts` the row's pure rules). Settings › Gaming Mode › Steam › Check downloads, X › Check why on a
+  CoreViews.tsx, `rules.ts` the row's pure rules). Settings › Library › Steam › Check downloads, X › Check why on a
   Steam row in Activities, and A on a row that hasn't changed for 20 s. Every line is logged as `[core:downloads] check:`.
   "Steam is downloading it" comes only from Steam's own figures (`steam_remote::steam_is_downloading`).
 - **Rows** (`src/eternal/devices/steamPhase.ts`, `steamInstall.ts`): one line per step (`asking`, `accepted`, `app`, `taken`,
@@ -429,7 +434,11 @@ and a half of the view.
 - **Uploads** play in YouTube Music's own player in Core's page (below); `Source::Page`, `Audio::open_page` and the
   page's `pageLoad`/`pageState`/`pageControl` are gone.
 - The music source choice is `eternal.musicSource` in the settings file (source.ts; the 2.3.0 page storage value is
-  carried over once).
+  carried over once). Since 3.3.0 what played last is kept across restarts too (`activeSource.ts`, Aster 1.2's
+  `musicLastSource`), so the widget opens on it. The widget's sources change with their buttons; L2 and R2 are the volume there
+  (`asterGuards.ts` `WIDGET_SOURCE_BY_TRIGGERS`). Aster's L2/R2 between its library's filters is in Aster mode only.
+- Settings › Music › Open Now playing when a track starts (3.3.0, `musicAutoStage`, off): a song started in the Music tab opens
+  the full player (player.ts).
 
 ## Music: YouTube Music's own player (2.4.0, build/2.4-musicpage)
 
@@ -451,8 +460,11 @@ uploads and YouTube Music episodes, with YouTube Music's own queue as Up next.
   the page), `after_failure` (two failed starts in a row: the backup, or for an upload no backup), `press_line`,
   `optimistic_now`/`optimistic_queue` (a press shows at once). The page is kept on show with a normal memory target while
   it holds a song; it reports `throttled`, `paused` (by itself), `frozen` and `visibility`, each logged.
-- **Backup** youtube_music.rs's own player with ytm_prefetch.rs, account-free (yt-dlp, no account; the page's player
-  answer is no longer asked for); uploads have no backup (`NO_BACKUP_FOR_UPLOADS`).
+- **Backup** youtube_music.rs's own player with ytm_prefetch.rs, account-free; uploads have no backup
+  (`NO_BACKUP_FOR_UPLOADS`). Since 3.3.0 each song's address is asked in this order: Aster 1.2's two fast ways (youtube_audio.rs
+  `quick`: YouTube's own app route, then its embedded player; half a second where they answer), then yt-dlp's clients
+  (about ten seconds). Aster's ways through his account stay off (`aster_guards::YOUTUBE_ACCOUNT_AUDIO`), and its warm-up runs
+  only while the backup is in use.
 - **Volume, mixer, visualiser**: Core's volume is the page player's own; the Sound menu's player row is named "YouTube
   Music" while it plays (playerVolume.ts); the visualiser meters the page's WebView2 browser process (provider_visuals.rs,
   Windows process loopback).
@@ -1242,7 +1254,7 @@ Wi-Fi only, nothing is uploaded).
   Control Center's rise is a CSS transform animation (`core-cc-rising`), the page behind it is hidden with `visibility`
   once the rise has landed, and its device readings start from the last ones and land 420 ms after it opens. The
   Emulation page no longer re-publishes an unchanged RomM list on every visit, and matches server tiles against the
-  library without a pass per tile. Library scrolling is left for the Aster 1.2 merge.
+  library without a pass per tile. Library scrolling is Aster 1.2's since 3.3.0.
 
 ## Steam in 3.2.0: X stays Core's, Steam stays quiet, shops that refuse search, the key step (build/3.2-tsteam; tour fixes P3, P4, T1, T2, B2)
 
@@ -1308,8 +1320,9 @@ Wi-Fi only, nothing is uploaded).
 - **Debrid links** (`wayRules.ts` `wayFacts`, `streamInfo.ts`): a debrid link that is marked uncached, or not marked
   cached, is "Has to download first", never Starts fast, and ranks after ready ones. A way picked by hand gets 20 s
   (`HAND_GRACE_MS`), then the next way starts with a toast. Each pick is logged (`[core:streams] picked … → first frame
-  in N ms | gave up after N s`). As Aster 1.2: a stream shows once its clock has run 1.5 s (`clockHasRun`, MpvPlayback
-  and CinemaPlayer) instead of failing at 35 s.
+  in N ms | gave up after N s`). A stream whose picture is never confirmed shows once its clock has run (1.5 s in mpv, 1 s in the
+  browser player) instead of failing at 35 s: Aster's own `revealRunning` and `showIfRunning` since 3.3.0 (Core's
+  `clockHasRun` is gone).
 - **Starting screen** (`Starting.tsx`, `startingWay.ts`): names the step it waits on (finding the way, the service
   getting it ready, the first picture), three step marks and a fill line; after 10 s "Taking longer than usual · the next
   way starts at 20 s".
@@ -1351,3 +1364,112 @@ Wi-Fi only, nothing is uploaded).
   name from kinds.json; battery percent with the connection, a dim outline when unknown; "Game sees: …" or, on a pad that
   isn't player 1, "A makes it player 1" (A does it). The profile sits in the card's heading (`heading.tsx`). Page dots keep
   the shared 14 px. C3: `pad_battery.rs` `paused()` leaves out Steam tools (`steam_types.rs` `running_is_tool`).
+
+## Aster 1.2.0 in Core 3.3.0
+
+How the merge was done, what stays off and the lines in Aster's files: UPSTREAM.md, "3.3.0: Aster 1.2.0 merged". The next six
+sections are what Core built on it (the thirteen T25 boards, "Lock in all 13", 24 Dec).
+
+## Direct downloads, the install sheet, two different saves (3.3.0; boards T25SteamSignIn, T25Install, T25CloudSave)
+
+- **Direct downloads**: Core downloads a Steam or Ubisoft game itself. A switch per store, off at first (Settings › Library › Direct
+  downloads). One game first: installed, listed by the store's app, started, and started again after a Windows restart; then his
+  press makes it the usual way. A direct download that fails goes on in the store's app and says so in one line.
+  - `src-tauri/src/eternal/direct_rules.rs`: the rules alone (trial steps, restart of Core, the kept sign-in's parts), with tests.
+  - `direct_downloads.rs`: the switches and the trial (`Data\core-direct.json`), the gates, the watcher, event `core-direct`.
+  - `direct_jobs.rs`: direct Steam downloads across a restart (`Data\core-direct-jobs.json`): pause, resume, cancel, clearing.
+  - `src/eternal/devices/`: `directRules.ts` (words and sums, tests), `directStores.ts` (state, settings rows, backup lines),
+    `DirectPages.tsx` (QR page, Ubisoft warning, one game first).
+- **Sign-ins**: Steam's QR session is Aurelia's file, sealed with a key in Credential Manager; Ubisoft's whole sign-in is in Credential
+  Manager (`ubisoft_session.rs`: `Core/ubisoft-session`, `-a1`..`-b12`), moved once from user.json. Neither is ever logged.
+- **Install sheet**, every store: `src/eternal/devices/InstallSheet.tsx`, `direct.css`; Rust `install_places.rs` (drives and room,
+  Steam's licence text), `steam_size.rs` (also the download size and many sizes at once). X: the store's app from the start,
+  another folder, the language.
+- **Two different saves** (Steam with the direct sign-in on; Epic and GOG games Core installed): `src-tauri/src/eternal/store_saves.rs`
+  (backups noted in `Data\core-save-copies.json`, the last 5, bring back), `src/eternal/saves/storeSaveRules.ts` (tests),
+  `StoreSaves.tsx` (the choice; Options › Saves), `store-saves.css`. Emulated games' saves are the RomM sync's, never these.
+
+## Download queue, game settings, DLC (3.3.0; boards T25Queue, T25GameSettings, T25Dlc)
+
+**Download queue** (`src-tauri/src/eternal/download_queue.rs`, `src/eternal/downloads/queue.ts`, `queueRules.ts`; log `[core:queue]`):
+- One line for every store, one download at a time. Activities shows Now, Next (numbered), Paused, then Updates ready. A
+  Steam row says "Core is downloading it" (direct) or "Steam is downloading it".
+- X: Pause, Resume, Download now, Move up, Move down, Take out of the queue or Cancel, only what the route can do. Hold A
+  picks a row up, the D-pad moves it, A drops it.
+- Pause works on new Epic, GOG, Amazon, Ubisoft and direct Steam games. Updates and file checks have only Cancel: they would
+  start over. The line isn't kept over a restart of Core.
+- Not in the line, since their own program downloads: Xbox, the EA app, Battle.net, Ubisoft Connect, updates Steam starts.
+- Steam keeps its turn while it works: 5 minutes without a byte, 20 while installing, or its own pause let the next one go.
+- "Waiting for {game} to close": a finished Steam change waits for Steam to be free. A store's own setup programs (Visual
+  C++, DirectX) wait the same way, since Windows may ask for an administrator.
+- A Steam licence shows in Core's reader during a silent install; phase "licence". Declined: the install ends and says so.
+
+**Game settings** (`game/fileRows.tsx`, `fileRowRules.ts`): Files (Where it's installed, Check the files, Language, PCGamingWiki) and
+In your Library (Sort as, Tag); How it starts and Its program sit under Launch. A row a store can't do stays and says why.
+
+**DLC** (`game/DlcPage.tsx`, `dlcRules.ts`): one page for Steam, GOG, Epic and Xbox, from Options and from the game page's DLC
+button (B returns to where it was opened).
+- Steam: switches and Buy as before. With direct downloads the usual way, turning on a missing one downloads it in Core, and the
+  list works without Steam's window.
+- GOG, Epic, Xbox: Install on an owned one, a green check on an installed one, no switch (none can be taken off alone). GOG
+  brings every missing owned one at once. One not owned opens its store page; there are no prices or sizes.
+
+## Friends (3.3.0; boards T25Friends, T25FriendsChat, T25FriendsServices)
+
+- `src/eternal/friends/`: the one Friends page (view id `discord`, unchanged) and widget (id `discord`, unchanged).
+  `friendsRules.ts` rules and tests; `tabRule.ts` when the tab shows; `open.ts` which service, and `openFriends()`;
+  `FriendsTab.tsx` + `FriendsHead.tsx` L2/R2, Discord's own tab kept inside; `SteamPane.tsx`, `XboxPane.tsx` the two pages (also
+  drawn in the Control Center's larger view); `FriendsCard.tsx` the widget (the right stick turns it); `parts.tsx` faces, rows, the
+  call bar; `columns.ts` the focus; `steamEvents.ts`, `xbox.ts` the reads; `noticeOpen.ts` a notice's mark and what A opens;
+  `index.ts` the tab's name and "A friend starts a game" (setting `steamFriendStarts`).
+- Steam's messages and calls go through the Steam app on this PC with "Let Core run Steam updates" on, and only while Core is in front.
+- `src-tauri/src/eternal/xbox_friends.rs`: `xbox_friends_read` (people hub, then Microsoft's documented services; read only,
+  45 s kept, rests when Xbox Live says so) and `xbox_game_bar_open`. The log gets counts and states, never a name, id or token.
+- Kept on this PC in localStorage: `core.friends.last`, `core.friends.card`, `core.friends.steamSeen`, `core.friends.steamRecent`
+  (opaque per-account keys and times, never a name or a word).
+- `steamFriends` is in `RETIRED_CORE_WIDGETS`: hidden in Core's look, its id stays in saved lists.
+- There is no way to write on Xbox anywhere, and no Messages tab there: Microsoft documents no way for another app. A test keeps it
+  so until the owner says yes.
+
+## The screen, mouse mode, settings, drivers (3.3.0; boards T25Screen, T25MouseMode)
+
+- `src-tauri/src/eternal/screen_choice.rs`: the picked screen for every Core window, the 15 s trial (in Rust, so a dead page still
+  goes back), a screen that goes and returns.
+- `src/eternal/screens/`: the picture, the question, the rows of Settings › Video (only with more than one screen). `chosen.ts` is
+  what HDR reads.
+- `src-tauri/src/eternal/mouse_mode.rs`: the ring, when the mode ends, "Mouse mode when it opens", hold Y.
+- `src/eternal/mouse/`: the pill (`pill.ts` when, `MousePill.tsx` how) and the per-game row for PC games (`opens.tsx`, in Game settings ›
+  Controls).
+- `src/eternal/controls/shortcutRows.ts` `mouseRows`: the mode's button map, for the Home + L3 list and Settings › Controllers ›
+  Shortcuts.
+- `src-tauri/src/eternal/driver_removal.rs`, `src/eternal/devices/drivers.tsx`, `driverRules.ts`: Settings › Controllers › Controller
+  drivers: asked first, and removable.
+- `src/eternal/settingsSearch.ts`, `settingsSearchRules.ts`: Settings' search goes through Core's pages.
+- `src/eternal/accounts/xboxAgain.ts`: Settings › Accounts, the quiet row for the new Xbox sign-in.
+- Commands: `core_screens`, `core_screen_try`, `core_screen_keep`, `core_screen_done`, `core_drivers`, `core_driver_remove`. Event:
+  `core-screens`.
+- Settings: `outputDisplay` and `outputMainInGaming` (Aster's); `eternal.mouseOnOpen` (game ids), `eternal.pauseUnderPanel` (off).
+- Registry: `HKLM\SOFTWARE\Eternal\Core` `WithoutHidHide`, `WithoutViGEmBus` (taken out by him; Core's setup clears them), beside
+  `ControllerAccess` (the setup's "Use my controller in administrator windows too").
+
+## Emulation in 3.3.0 (boards T25Cheats, T25Systems)
+
+- `src/eternal/forge/cheatRules.ts`: tells cheats, patches and Cemu packs apart, the short list, hardcore rules. The page is
+  `ForgePage.tsx` › Installed for a ROM.
+- `src/eternal/emulation/systemMarks.tsx` + `system-marks.css`: the drawings of Sega CD, FinalBurn Neo, MS-DOS and ScummVM (tab badge,
+  tile badge, page banner). `consoleShort.ts` `tileName`, `consoleModel.ts` `systemKind`.
+- `src/eternal/emulation/arcadeTwins.ts`, `arcade.tsx`: one tile for a game MAME and FinalBurn Neo both have; the pick is
+  `eternal.arcadeWith`.
+- `src/eternal/emulation/xboxMove.tsx`: X on the Xbox page, xemu to xbased and back. New original Xbox setups get xbased; an xemu
+  one stays until he asks.
+- `src-tauri/src/eternal/xbox_move.rs` (inside emulators.rs as `core_xbox`): how xemu was set up, in
+  `<emulators>\xbox-before-xbased.json`.
+- `src-tauri/src/eternal/emu_own_saves.rs`: mGBA's and melonDS's saves beside the games (backup, move, sync).
+- `src-tauri/src/eternal/cemu_choices.rs` (inside cemu_graphics.rs): a pack's `[Preset]` choices in Cemu's settings.xml.
+- Commands: `emu_xbox_state`, `emu_xbox_to_xbased`, `emu_xbox_back`, `emu_cemu_choices`, `emu_cemu_choose`, `emu_patches_now`.
+- Settings: `cheatGames` and `cheatsAsked` (hardcore off while a cheat is on, `emu_launch::hardcore_wanted`), `emuPatches` (off),
+  `arcadeWith`.
+- RomM: `romm.rs` `console_for` ("win"/"pc" is never MS-DOS; neogeo*, fbneo, fba are FinalBurn Neo), `platform_ids` (all platforms
+  of a console, for its BIOS).
+- Saves: `places::kind_for` refuses Sega CD, FinalBurn Neo, MS-DOS, ScummVM; `backup::beside_folder` is where a copy's folders
+  really are (RetroArch's settings, `portable` for Cemu, Vita3K, RPCS3).
