@@ -9,3 +9,4 @@ export function inOneDrive(path: string): boolean {
 
 /** What Core says when he picks one. */
 export const ONEDRIVE_REFUSED = "That folder is in OneDrive. Core keeps its files on this PC, so it stays where it was.";
+

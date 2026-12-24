@@ -1302,3 +1302,5 @@ Added in 3.2.0 (his rule "Nothing should ever be saved to OneDrive", join), mark
 - `src-tauri/src/emulator_bios.rs`: Mesen2's Documents folder is looked up through `eternal::core_folders::in_emulator_documents`
   (Windows' known Documents folder or `%USERPROFILE%\Documents`, whichever holds Mesen2's folder) before Aster's own
   `%USERPROFILE%\Documents\Mesen2`. One line.
+- `src/components/AsterBackupPanel.tsx`: one import from `eternal/system/folders` and one branch in `choose`: a backup
+  destination in OneDrive is refused with a line, nothing written.
