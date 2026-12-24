@@ -154,6 +154,7 @@ pub mod ps2_card; // Core 3.1.0 (item 18): PCSX2's folder memory card, copied fr
 pub mod picture; // Core 3.1.0: emulation items 7, 19, 21 (pictures for the TV, run-ahead, black frames)
 pub mod ps4; // Core 3.1.0: PS4 through shadPS4 ("Add PS4 to 3.1.0")
 pub mod guitar; // Core 3.1.0: his CRKD Gibson guitar (Guitar Hero II in PCSX2, what Windows calls it, dial on 9)
+pub mod mic_order; // Core 3.2.0: which mic Jarvis listens on (the clip-on, the DualSense, the usual mic; his pick wins)
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1150,10 +1151,12 @@ fn pip_big(app: AppHandle, on: bool, aspect: Option<f64>, ms: Option<u32>) -> Re
 
 /// Hold Y (Jarvis) or Y in Search: listens until `voice_stop` (Core 2.5.0: Core's own ears or Windows' service, voice.rs).
 /// `source`: "y", "view" or "search". Returns once the mic is really open, or with the reason it can't listen.
+/// Core 3.2.0: `auto` "follow" (after a question of Jarvis's) or "dictate" (the Speak key) ends it by itself.
 #[tauri::command]
-async fn voice_start(app: AppHandle, source: Option<String>) -> Result<(), String> {
+async fn voice_start(app: AppHandle, source: Option<String>, auto: Option<String>) -> Result<(), String> {
     let source = source.unwrap_or_else(|| "y".into());
-    tauri::async_runtime::spawn_blocking(move || voice::start(&app, &source)).await.map_err(|error| error.to_string())?
+    let auto = auto.as_deref().and_then(voice::Auto::named);
+    tauri::async_runtime::spawn_blocking(move || voice::start(&app, &source, auto)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -1292,7 +1295,8 @@ pub fn init() -> TauriPlugin<Wry> {
             guitar::guitar_state,
             ps4::ps4_setup, ps4::ps4_modules, romm_collections,
             saves::saves_history, saves::saves_go_back, saves::saves_overview, saves::handhelds::handhelds_list,
-            romm_pair::romm_pair_start, romm_pair::romm_pair_poll, romm_pair::romm_pair_cancel])
+            romm_pair::romm_pair_start, romm_pair::romm_pair_poll, romm_pair::romm_pair_cancel,
+            mic::core_mic_list, mic::core_mic_order, mic::core_mic_meter, mic::core_mic_hear_yourself])
         .setup(|app, _api| {
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off

@@ -992,3 +992,50 @@ newer one without asking, backs up before the first sync, and syncs nothing unti
   `savesModel.test.mjs`). The options sheet (SavesSheet) keeps the first send of a game and the pairing offers.
 - Where they open: Settings › Emulation › Saves and › Handhelds (rows in saves/rows.tsx), Connect to RomM (the RomM group's row),
   a ROM's Options › Saves (game/options.tsx).
+
+## Voice in 3.2.0 (build/3.2-voice; boards M32Natural, M32Speak, M32Mics and M32Motion's two voice moments)
+
+The voice slice owns the listening engine; the party and anywhere slices use its hooks (below). What he says is never kept:
+no transcript on disk, no words in any log line; `[core:voice]` / `[core:mic]` log events only.
+
+- **Requests that end by themselves** (`voice.rs`): `voice_start { source, auto }` with `auto` "follow" (`FOLLOW`: 4 s for him
+  to start, then until 0.7 s of quiet, 12 s at most) or "dictate" (`DICTATE`: until 1.5 s of quiet, 30 s at most, Core's own ears
+  show the words so far at each 0.45 s pause on a helper thread). `Ears` (pure, tested) reads the level: two readings at
+  `SPEECH_LEVEL` or louder in a row are his voice (event `speaking`, the ring bursts); nobody speaking in time gives up with
+  reason "silence" and nothing is recognised (silence is never a yes). Without a level meter (Windows' service) the clock decides.
+  `voice_duck { on, reason: "follow" }` holds the TV low from Jarvis's question until the follow-up ends.
+- **Hooks for other slices**: front end `src/eternal/voice/listen.ts`: `listenOnce({ source, auto, onWords?, onSpeaking? })`
+  (resolves `{ text, reason }`), `stopNow()`, `cancelNow()`, `isListening()`, `onListeningChange(listener)` (the party slice
+  mutes Discord while it's true). Rust: `voice::on_listening(|open| …)` and `voice::listening_now()`. Sources for the log:
+  "y", "view", "search", "follow", "key", "reply".
+- **Talking naturally** (`controls/VoicePanel.tsx`, rules `voice/follow.ts` + `follow.test.mjs`): a question of his own keeps
+  the mic open after he has finished speaking: home's assistant asking back (`home_assistant.rs` reads Home Assistant's
+  `continue_conversation` into `Reply.asks_back`; `jarvis/home.ts` `homeAsksBack()`), or a line ending in "?"; Core's own
+  "Suspend <game> and open <game>?" when a game is running (suspend only, `resume/api.ts suspendGame`; a game that can't be
+  suspended is left as it is, never closed); "Which one, sir?". The ring round his mark (`FollowRing`, two half rings turning
+  away, transform only; with animations off it fades) empties over 4 s and bursts when he speaks. Yes or A, no or B, silence lets
+  it go ("I'll leave it, sir.", never the same line twice running), anything else is a new request; home's question gets his
+  answer back in the same conversation. `NEEDS_A` (close, buy, delete, send) never take a spoken yes; closing still waits for A.
+- **Three close matches** (`voice/commands.ts` `closeMatches`, `fuzzyScore`, command `chooseGame`): sure of a name, it opens;
+  not sure, up to three cards, the one he plays most first (`playtime`, then last played), dealt one, two, three
+  (`ChoiceCards`, M32Motion: 400 ms pop, 70 ms apart), "the first one", a number, a name or A picks; the picked card steps
+  forward into the middle (0.5 s), then it opens (asking first if a game runs; not installed opens its page).
+- **Over a game**: `control/gyro/jarvisHud.ts` mirrors the ring (`ringAt`, `burst`; Rust `control/hud.rs` `JarvisView`) and the
+  close matches as one line into the panel over the game (`Hud.tsx` `HudRing`). A and B are left to the game: the panel acts on
+  them only while Core's window has the focus.
+- **The Speak key** (`voice/SpeakKey.tsx`, rules `voice/speakRules.ts` + `speakRules.test.mjs`; Aster's `components/Keyboard.tsx`
+  gains the small hook in UPSTREAM.md): a key by Space in Jarvis's cyan; dictation goes into the field at the cursor (the words
+  so far replace the last ones; maxLength kept); "Listening on the DualSense / Stop talking and it stops. A stops it sooner."
+  under the keyboard; muted, the key says so and how to unmute. Never on a password, code or sign-in: type password/email/tel/
+  number, autocomplete for passwords, usernames and one-time codes, numeric input, field names and labels about passwords, PINs,
+  keys and sign-ins, a dialog that mentions Windows' Credential Manager, or `data-core-secret`.
+- **Microphones** (Settings › Audio › Microphones, `system/MicsPage.tsx`, words `system/micsRules.ts` + `micsRules.test.mjs`,
+  page side `system/mics.ts`): every mic in his order, the live one with its level, the "In use" panel with how loud he is,
+  Hear yourself (three seconds, in memory only, played once), Always use this one, Change the order (hold A and move it, or the
+  options sheet). Rust: `mic_order.rs` (pure rules: the clip-on while it sends sound, then the DualSense, then the usual mic;
+  his pick wins; a clip-on's receiver is listened to for 0.4 s every 4 s only while it's plugged in, skipped after two silent
+  looks) feeding mic.rs's managing (it now switches straight from one mic to the next, keeping his own default to put back).
+  Commands: `core_mic_list`, `core_mic_order { order, picked }` (settings `eternal.micOrder`, `eternal.micPick`, told by
+  MicLayer before the switch is turned on), `core_mic_meter { on }` (event `core-mic-level`, renewed every 4 s, stops 8 s after
+  the last renewal), `core_mic_hear_yourself`. Event `core-mic-switch` gives the notice "Clip-on switched off · Using the
+  DualSense now".

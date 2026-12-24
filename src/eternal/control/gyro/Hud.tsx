@@ -4,12 +4,13 @@
 // - role=pad (M3Radial, M3Sets): the radial menu at the bottom right, or a set's or a pick's name under the clock.
 // Sized from the window (Rust scales it to the screen), so it reads the same at 1080p and 4K.
 import { useEffect, useState } from "react";
+import type React from "react";
 import { t } from "../../../i18n";
 import { core } from "../../coreApi";
 import { LineIcon, pickIcon } from "./icons";
 import "./hud.css";
 
-type JarvisView = { phase: string; words: string; answer: string; note: string | null; from: string | null };
+type JarvisView = { phase: string; words: string; answer: string; note: string | null; from: string | null; ringAt?: number | null; burst?: boolean };
 type PadView = { radial: { picks: [string, string][]; under: number | null } | null; note: string | null };
 
 function useHudState<T>(role: "jarvis" | "pad"): T | null {
@@ -37,6 +38,18 @@ function Wave() {
   return <span className="core-hud-wave" aria-hidden="true">{[0, 1, 2, 3, 4, 5, 6].map((n) => <i key={n} style={{ animationDelay: `${n * 90}ms` }} />)}</span>;
 }
 
+/** 3.2.0 (M32Natural, "Over a game too"): the follow-up's ring round his mark, emptying from the moment the mic opened (the main
+ *  window's clock and this one's are the same), bursting when he answers. Two half rings turning away: transform only. */
+function HudRing({ at, burst }: { at: number; burst: boolean }) {
+  const since = at > 0 ? Math.max(0, Date.now() - at) : 0;
+  const style = { "--core-hud-since": `-${since}ms` } as React.CSSProperties;
+  return <span className={`core-hud-ring${at > 0 ? " is-running" : ""}${burst ? " is-burst" : ""}`} style={style}>
+    <svg className="core-hud-ring-track" viewBox="0 0 120 120"><circle cx="60" cy="60" r="55" /></svg>
+    <span className="core-hud-ring-half is-right"><i><svg viewBox="0 0 120 120"><path d="M60 5a55 55 0 0 1 0 110" /></svg></i></span>
+    <span className="core-hud-ring-half is-left"><i><svg viewBox="0 0 120 120"><path d="M60 115a55 55 0 0 1 0 -110" /></svg></i></span>
+  </span>;
+}
+
 function JarvisPanel() {
   const view = useHudState<JarvisView>("jarvis");
   if (!view || view.phase === "idle") return null;
@@ -49,7 +62,7 @@ function JarvisPanel() {
     : t("Jarvis");
   const main = listening ? (view.words || t("Go ahead, sir.")) : view.answer || (thinking ? t("One moment, sir.") : "");
   return <div className={`core-hud-jarvis is-${view.phase}`} role="status" aria-live="polite">
-    <span className={`core-hud-mark${thinking ? " is-thinking" : ""}`} aria-hidden="true"><i /></span>
+    <span className={`core-hud-mark${thinking ? " is-thinking" : ""}`} aria-hidden="true"><i />{view.ringAt != null && <HudRing at={view.ringAt} burst={!!view.burst} />}</span>
     <div className="core-hud-lines">
       <span className="core-hud-small">{small}</span>
       <span className="core-hud-main">{main}</span>

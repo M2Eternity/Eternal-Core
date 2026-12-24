@@ -15,9 +15,13 @@ async function mirror() {
   const { useTalk } = await import("../../controls/VoicePanel");
   stop?.();
   let sent = "";
-  const send = (state: { phase: string; words: string; answer: string; note?: string | null; from?: string }) => {
+  const send = (state: { phase: string; words: string; answer: string; note?: string | null; from?: string;
+    follow?: { at: number | null; burst: boolean } | null; choices?: { name: string }[] }) => {
     const shown = showsOverGame(state.phase);
-    const view: JarvisView = { phase: shown ? state.phase : "idle", words: state.words, answer: state.answer, note: state.note ?? null, from: state.from ?? null };
+    // 3.2.0: the close matches as one line ("1 Ember Reach · 2 Emberfall"), and the follow-up's ring.
+    const note = state.phase === "choose" && state.choices?.length ? state.choices.map((choice, index) => `${index + 1} ${choice.name}`).join(" · ") : state.note ?? null;
+    const view: JarvisView = { phase: shown ? state.phase : "idle", words: state.words, answer: state.answer, note, from: state.from ?? null,
+      ringAt: state.follow ? state.follow.at ?? 0 : null, burst: !!state.follow?.burst };
     const key = JSON.stringify(view);
     if (key === sent) return;
     sent = key;

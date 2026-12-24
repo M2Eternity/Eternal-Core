@@ -47,6 +47,10 @@ pub struct JarvisView {
     pub note: Option<String>,
     /// home when home answers.
     pub from: Option<String>,
+    /// 3.2.0 (M32Natural): the follow-up's ring: when the mic opened (epoch ms; 0 while it opens), None without one.
+    pub ring_at: Option<u64>,
+    /// 3.2.0: he answered (the ring bursts).
+    pub burst: bool,
 }
 
 /// One loop's wishes from every player (mod.rs gathers them).
