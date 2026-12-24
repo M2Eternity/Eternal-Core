@@ -86,6 +86,13 @@ const entries: [string, ...(string | Plural)[]][] = [
     "Codes, Patches und Texturpakete funktionieren mit den hier eingerichteten Emulatoren; der dieses Spiels gehört nicht dazu.",
     "Los códigos, parches y paquetes de texturas funcionan con los emuladores configurados desde aquí; el de este juego no es uno de ellos.",
     "Коды, патчи и пакеты текстур работают с эмуляторами, настроенными отсюда; эмулятор этой игры не из их числа."],
+  // Core 3.3.0: Settings › Music, "Open Now playing when a track starts", without Spotify in the words (views/Settings.tsx).
+  ["When you start a track from Music, Aster goes to the Now playing screen. Tracks started from the music widget in the Control Center are not affected.",
+    "Quando avvii un brano da Musica, Aster passa alla schermata «In riproduzione». I brani avviati dal widget della musica nel pannello di controllo non cambiano comportamento.",
+    "Quand vous lancez un titre depuis Musique, Aster passe à l'écran « En lecture ». Les titres lancés depuis le widget musique du Centre de contrôle ne sont pas concernés.",
+    "Wenn du einen Titel in Musik startest, wechselt Aster zur Ansicht „Aktuelle Wiedergabe“. Titel, die über das Musik-Widget im Kontrollzentrum gestartet werden, sind davon nicht betroffen.",
+    "Cuando inicias una canción desde Música, Aster pasa a la pantalla «En reproducción». Las canciones iniciadas desde el widget de música del Centro de control no cambian.",
+    "Когда вы запускаете трек из Музыки, Aster переходит на экран «Сейчас играет». На треки, запущенные из музыкального виджета в Центре управления, это не влияет."],
 ];
 
 export const coreStrings: Record<string, Catalog> = Object.fromEntries(
