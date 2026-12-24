@@ -56,6 +56,11 @@ pub const ART_CLEANUP_TAKES_WEB_PICTURES: bool = false;
 /// Core installed itself: EmuDeck's and any other PCSX2 is left as it is.
 pub const PATCHES_FOR_EVERY_PCSX2: bool = false;
 
+/// Aster 1.2 writes its own defaults into the settings of every portable emulator it launches (emulator_native_settings.rs
+/// `apply_aster_defaults`). In Core a launch does that only to the copy Core installed: EmuDeck's and any other are changed
+/// only when he presses for it on the emulator's settings page.
+pub const DEFAULTS_FOR_EVERY_EMULATOR: bool = false;
+
 /// The owner's rule (22 and 24 Dec): Steam is never closed or restarted while a game runs or is suspended in Quick Resume,
 /// or for two minutes after one closed, nor while Aster's own library work has it. Why it must stay now, or None. Asked by
 /// everything that closes Steam: eternal/steam_tools.rs `close`, and aurelia_library.rs's own check (`busy_reason`) counts

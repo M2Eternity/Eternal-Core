@@ -61,7 +61,25 @@ pub struct Listing {
 
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct EmulatorPlace { pub preset: String, pub executable: String }
+pub struct EmulatorPlace {
+    pub preset: String,
+    pub executable: String,
+    /// Core 3.3.0: the folders its games are in, for the emulators that keep saves beside them (emu_own_saves.rs).
+    #[serde(default)]
+    pub folders: Vec<String>,
+}
+
+/// Core 3.3.0: one place for each emulator (the first program saved for it, as before), with every games folder it has.
+fn merged(emulators: &[EmulatorPlace]) -> Vec<EmulatorPlace> {
+    let mut out: Vec<EmulatorPlace> = Vec::new();
+    for place in emulators {
+        if let Some(known) = out.iter_mut().find(|known| known.preset == place.preset) {
+            if !known.executable.eq_ignore_ascii_case(&place.executable) { continue; }
+            for folder in &place.folders { if !known.folders.contains(folder) { known.folders.push(folder.clone()); } }
+        } else { out.push(place.clone()); }
+    }
+    out
+}
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -426,6 +444,8 @@ pub(crate) fn emulator_folders(preset: &str) -> (&'static [&'static str], &'stat
         "xenia" => (&["content"], &[r"Xenia\content"]),
         // Core 3.3.0: xbased's hard disk is a folder beside the program (its saves and the console's own settings).
         "xbased" => (&["hdd"], &[]),
+        // Core 3.3.0: Mesen, beside the program when portable, else in Documents (its two names there).
+        "mesen" => (&["Saves", "SaveStates"], &[r"MesenCE\Saves", r"MesenCE\SaveStates", r"Mesen2\Saves", r"Mesen2\SaveStates"]),
         _ => (&[], &[]),
     }
 }
@@ -464,16 +484,25 @@ pub(crate) fn xemu_hdd(program: &Path) -> Option<PathBuf> {
     Some(base.join(value)).filter(|path| path.is_file())
 }
 
+/// Core 3.3.0: where one of an emulator's folders beside its program really is: Cemu's, Vita3K's and RPCS3's are in their
+/// `portable` folder when it's there, RetroArch's where its settings say (so Sega CD's, FinalBurn Neo's, MS-DOS's and
+/// ScummVM's saves come along wherever they are).
+fn beside_folder(preset: &str, program: &Path, relative: &str) -> Option<PathBuf> {
+    let root = super::emu_move::data_root(program, preset)?;
+    if preset != "retroarch" { return Some(root.join(relative)); }
+    let config = std::fs::read_to_string(root.join("retroarch.cfg")).unwrap_or_default();
+    let key = if relative == "states" { "savestate_directory" } else { "savefile_directory" };
+    Some(super::emu_move::retroarch_dir(&config, key, &root, relative))
+}
+
 fn copy_emulators(point_dir: &Path, emulators: &[EmulatorPlace]) -> Vec<String> {
     let mut budget = EMULATOR_BUDGET;
     let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
     let mut done = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for place in emulators.iter().take(40) {
-        if !seen.insert(place.preset.clone()) { continue; }
+    for place in merged(emulators).iter().take(40) {
         let (beside, in_documents) = emulator_folders(&place.preset);
         let program = PathBuf::from(&place.executable);
-        let Some(base) = program.parent().filter(|_| program.is_absolute()) else { continue };
+        if !program.is_absolute() { continue; }
         // 3.2.0: the Documents folder that holds this emulator's data (Windows' known folder, which OneDrive may have moved,
         // or %USERPROFILE%\Documents), not always the second.
         let documents = if in_documents.is_empty() { None } else { crate::eternal::core_folders::emulator_documents(&place.preset, in_documents) };
@@ -481,7 +510,7 @@ fn copy_emulators(point_dir: &Path, emulators: &[EmulatorPlace]) -> Vec<String> 
         let keep = |relative: &Path| keeps(&place.preset, relative);
         let target = point_dir.join("emulators").join(&place.preset);
         for relative in beside {
-            let from = base.join(relative);
+            let Some(from) = beside_folder(&place.preset, &program, relative) else { continue };
             if from.is_dir() && copy_tree_where(&from, &target.join("beside").join(relative), &mut budget, Path::new(""), &keep).is_ok() { copied = true; }
         }
         if let Some(documents) = &documents {
@@ -496,6 +525,9 @@ fn copy_emulators(point_dir: &Path, emulators: &[EmulatorPlace]) -> Vec<String> 
                 if from.is_dir() && copy_tree_where(&from, &target.join("appdata").join(relative), &mut budget, Path::new(""), &keep).is_ok() { copied = true; }
             }
         }
+        // Core 3.3.0: mGBA's and melonDS's saves beside the games (or in the folder their settings name).
+        if super::emu_own_saves::beside_games(&place.preset)
+            && super::emu_own_saves::keep(&place.preset, &program, &place.folders, &target, &mut budget) { copied = true; }
         if place.preset == "xemu" {
             if let Some((disk, name)) = xemu_hdd(&program).and_then(|disk| disk.file_name().map(|name| (disk.clone(), name.to_owned()))) {
                 let size = std::fs::metadata(&disk).map(|meta| meta.len()).unwrap_or(u64::MAX);
@@ -518,7 +550,7 @@ fn copy_emulators(point_dir: &Path, emulators: &[EmulatorPlace]) -> Vec<String> 
 fn restore_emulator(point_dir: &Path, place: &EmulatorPlace) -> Result<(), String> {
     let (beside, in_documents) = emulator_folders(&place.preset);
     let program = PathBuf::from(&place.executable);
-    let base = program.parent().filter(|_| program.is_absolute()).ok_or("That emulator isn't on this PC")?;
+    if !program.is_absolute() || program.parent().is_none() { return Err("That emulator isn't on this PC".into()); }
     // 3.2.0: back where the emulator keeps it now (the Documents folder that holds its data, else where Windows says
     // Documents is, which is where the emulator looks). Where the emulator keeps its data isn't changed.
     let documents = if in_documents.is_empty() { None } else { crate::eternal::core_folders::emulator_documents(&place.preset, in_documents) };
@@ -526,7 +558,11 @@ fn restore_emulator(point_dir: &Path, place: &EmulatorPlace) -> Result<(), Strin
     let source = point_dir.join("emulators").join(&place.preset);
     for relative in beside {
         let from = source.join("beside").join(relative);
-        if from.is_dir() { copy_tree(&from, &base.join(relative), &mut budget).map_err(|_| "Couldn't put the saves back")?; }
+        let Some(into) = beside_folder(&place.preset, &program, relative) else { continue };
+        if from.is_dir() { copy_tree(&from, &into, &mut budget).map_err(|_| "Couldn't put the saves back")?; }
+    }
+    if super::emu_own_saves::beside_games(&place.preset) {
+        super::emu_own_saves::put_back(&place.preset, &program, &place.folders, &source)?;
     }
     if let Some(documents) = documents {
         for relative in in_documents {
@@ -706,7 +742,7 @@ pub async fn restore_saves(app: AppHandle, folder: String, id: String, item: Str
         let (before, mut kept) = new_point(&root, "before-restore", &version).map_err(|_| "Couldn't keep the current saves first".to_owned())?;
         if let Some(preset) = item.strip_prefix("emulator:") {
             if !point.emulators.iter().any(|name| name == preset) { return Err("That restore point has no saves for it".into()); }
-            let place = emulators.into_iter().find(|place| place.preset == preset).ok_or("That emulator isn't on this PC")?;
+            let place = merged(&emulators).into_iter().find(|place| place.preset == preset).ok_or("That emulator isn't on this PC")?;
             kept.emulators = copy_emulators(&before, std::slice::from_ref(&place));
             finish(&before, kept);
             restore_emulator(&dir, &place)
@@ -773,6 +809,24 @@ mod tests {
         std::fs::write(xemu.join("xemu.toml"), "[sys.files]\nhdd_path = 'xbox_hdd.qcow2'\n").unwrap();
         std::fs::write(xemu.join("xbox_hdd.qcow2"), b"disk").unwrap();
         assert_eq!(xemu_hdd(&xemu.join("xemu.exe")), Some(xemu.join("xbox_hdd.qcow2")));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn retroarch_and_portable_folders_are_the_ones_the_emulator_uses() {
+        let root = std::env::temp_dir().join(format!("core-backup-beside-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("ra")).unwrap();
+        std::fs::create_dir_all(root.join("cemu").join("portable")).unwrap();
+        std::fs::write(root.join("ra").join("retroarch.cfg"), "savefile_directory = \"my saves\"\n").unwrap();
+        let ra = root.join("ra").join("retroarch.exe");
+        assert_eq!(beside_folder("retroarch", &ra, "saves"), Some(root.join("ra").join("my saves")));
+        assert_eq!(beside_folder("retroarch", &ra, "states"), Some(root.join("ra").join("states")));
+        assert_eq!(beside_folder("cemu", &root.join("cemu").join("Cemu.exe"), "mlc01"), Some(root.join("cemu").join("portable").join("mlc01")));
+        for preset in ["xbased", "mesen"] { assert!(!emulator_folders(preset).0.is_empty(), "{preset}"); }
+        let place = |executable: &str, folder: &str| EmulatorPlace { preset: "mgba".into(), executable: executable.into(), folders: vec![folder.into()] };
+        let one = merged(&[place("C:/a/mGBA.exe", "D:/gb"), place("C:/A/mGBA.exe", "D:/gba"), place("C:/b/mGBA.exe", "D:/other")]);
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].folders, ["D:/gb", "D:/gba"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 

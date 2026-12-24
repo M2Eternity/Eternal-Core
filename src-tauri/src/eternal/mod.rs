@@ -162,6 +162,7 @@ pub mod core_folders; // Core 3.2.0, his rule: "Nothing should ever be saved to 
 pub mod steam_quiet; // Core 3.2.0 (P3, P4): Steam's overlay off, and the quiet moment for every change to Steam's files
 pub mod shop_check; // Core 3.2.0 (T1): each shop's search address checked once per build; its home page where search is refused
 pub mod direct_downloads; // Core 3.3.0: his switch per store for Aster's direct downloads (Steam, Ubisoft), both off at first
+pub mod emu_own_saves; // Core 3.3.0: mGBA's and melonDS's saves beside the games: backup, move, sync
 pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up every emulator itself, EmuDeck's saves copied first
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
@@ -1316,7 +1317,8 @@ pub fn init() -> TauriPlugin<Wry> {
             home_lights::ha_lights_read, home_lights::ha_lights_start, home_lights::ha_lights_end, home_lights::ha_lights_following,
             phone_send::phone_send_start, phone_send::phone_send_status, phone_send::phone_send_stop,
             steam_quiet::steam_quiet_status, steam_quiet::steam_quiet_restart,
-            emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased])
+            emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased,
+            emu_move::emu_xbox_state, emu_move::emu_xbox_back])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing

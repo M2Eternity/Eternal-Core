@@ -24,7 +24,9 @@ use super::backup::{appdata_folders, emulator_folders, keeps, xemu_hdd, Emulator
 
 /// The emulators Core installs from its own pinned packages (emulator_portable.rs `PORTABLE`).
 const PRESETS: &[&str] = &["flycast", "xbased", "xemu", "ppsspp", "xenia", "pcsx2", "rpcs3", "retroarch", "dolphin", "cemu", "azahar", "eden",
-    "vita3k", "duckstation", "mednafen", "shadps4", "mame"];
+    "vita3k", "duckstation", "mednafen", "shadps4", "mame",
+    // Core 3.3.0: the three Aster 1.2 added packages for.
+    "mgba", "mesen", "melonds"];
 
 /// Core's own copy of one emulator.
 #[derive(Serialize, Clone, Debug)]
@@ -74,10 +76,10 @@ pub struct Moved {
 
 // ——— Where an emulator keeps things ———
 
-/// Where an emulator's own data sits beside its program: Cemu and Vita3K use a `portable` folder when it's there.
+/// Where an emulator's own data sits beside its program: Cemu, Vita3K and RPCS3 use a `portable` folder when it's there.
 pub(crate) fn data_root(program: &Path, preset: &str) -> Option<PathBuf> {
     let base = program.parent()?.to_path_buf();
-    if matches!(preset, "cemu" | "vita3k") && base.join("portable").is_dir() { return Some(base.join("portable")); }
+    if matches!(preset, "cemu" | "vita3k" | "rpcs3") && base.join("portable").is_dir() { return Some(base.join("portable")); }
     Some(base)
 }
 
@@ -117,7 +119,8 @@ fn save_pairs(preset: &str, from: &Path, to: &Path) -> Vec<(PathBuf, PathBuf, bo
     for (index, relative) in beside.iter().enumerate() {
         let here = from_root.join(relative);
         let source = if here.is_dir() { Some(here) } else {
-            documents.get(index).and_then(|doc| docs.as_ref().map(|base| base.join(doc))).filter(|path| path.is_dir())
+            // An emulator with two names in Documents (Mesen) lists its folders once for each.
+            documents.iter().skip(index).step_by(beside.len()).filter_map(|doc| docs.as_ref().map(|base| base.join(doc))).find(|path| path.is_dir())
                 .or_else(|| appdata.get(index).and_then(|app| roaming.as_ref().map(|base| base.join(app))).filter(|path| path.is_dir()))
         };
         if let Some(source) = source {
@@ -178,6 +181,8 @@ struct Tally<'a> { moved: &'a mut Moved, copied: Vec<(PathBuf, PathBuf)>, seen: 
 /// deleting anything. Each copied file is remembered for the check.
 fn copy_newer(from: &Path, to: &Path, preset: &str, inside: &Path, tally: &mut Tally, kind: Kind) {
     let Ok(entries) = std::fs::read_dir(from) else { return };
+    // Core 3.3.0: his rule, nothing is ever saved to OneDrive.
+    if super::core_folders::is_onedrive(to) { tally.moved.failed.push(to.display().to_string()); return; }
     if std::fs::create_dir_all(to).is_err() { tally.moved.failed.push(to.display().to_string()); return; }
     for entry in entries.flatten() {
         tally.seen += 1;
@@ -250,13 +255,20 @@ pub fn copy_into_core(version: &str, backup_folder: &str, preset: &str, from: &s
     if !from_path.is_absolute() || !from_path.is_file() { return Err("The emulator to copy from isn't on this PC".into()); }
     if !crate::emulators::core_romm::cores_own_copy(preset, into) { return Err("That isn't Core's own copy of the emulator".into()); }
     if crate::emulators::core_romm::cores_own_copy(preset, from) { return Err("That one is already Core's own copy".into()); }
+    // Core 3.3.0: mGBA's and melonDS's saves stay beside the games, which don't move, so Core's copy finds them. One that
+    // keeps them in a folder of its own stays as it is: Core's copy wouldn't look there.
+    if let Some(folder) = super::emu_own_saves::save_folder(preset, &from_path) {
+        crate::log::info(&format!("[core:move] {preset}: not moved, its settings name a save folder of their own"));
+        return Err(format!("This copy keeps its saves in {}, where Core's copy wouldn't look, so it stays as it is", folder.display()));
+    }
     let names: Vec<String> = [&from_path, &into_path].iter().filter_map(|path| path.file_name()).map(|name| name.to_string_lossy().into_owned()).collect();
     if let Some(open) = running(&names) {
         crate::log::info(&format!("[core:move] {preset}: not started, {open} is open"));
         return Err(format!("Close {open} first, so its saves aren't in use"));
     }
     let point = super::backup::keep_before_move(version, backup_folder,
-        &EmulatorPlace { preset: preset.into(), executable: from.into() }, &EmulatorPlace { preset: preset.into(), executable: into.into() })?;
+        &EmulatorPlace { preset: preset.into(), executable: from.into(), folders: Vec::new() },
+        &EmulatorPlace { preset: preset.into(), executable: into.into(), folders: Vec::new() })?;
     let mut moved = Moved { point: Some(point.id.clone()), ..Moved::default() };
     let mut tally = Tally { moved: &mut moved, copied: Vec::new(), seen: 0 };
     for (source, target, states) in save_pairs(preset, &from_path, &into_path) {
@@ -374,31 +386,92 @@ pub async fn emu_move_copy(app: tauri::AppHandle, preset: String, from: String, 
         .map_err(|_| "The copy stopped".to_owned())?
 }
 
-/// Core 3.3.0: the original Xbox from xemu to xbased, only when he asks (Aster does it at start by itself; off in Core,
-/// aster_guards.rs `XBOX_MOVES_BY_ITSELF`). A restore point of xemu's hard disk image (every save) first, then Aster's own
-/// move: xbased installed, the console's settings file copied, the games started in xbased. xemu stays as it is, and its
-/// saves come over only from xbased's own Memory menu, which Aster's note then says.
+/// What the original Xbox move did.
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct XboxMoved {
+    /// The restore point of xemu's hard disk image, made first.
+    pub point: Option<String>,
+    /// The games that play with the other emulator now.
+    pub games: usize,
+    /// xemu has saves, which only xbased's own Memory menu can bring over.
+    pub saves_in_xemu: bool,
+}
+
+/// Core 3.3.0: whether the original Xbox here can move to xbased, or go back to xemu, and for how many games.
 #[tauri::command]
-pub async fn emu_xbox_to_xbased(app: tauri::AppHandle) -> Result<(), String> {
+pub async fn emu_xbox_state(app: tauri::AppHandle) -> crate::emulators::core_xbox::XboxState {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<crate::store::AppState>();
+        let user = state.user.lock().unwrap_or_else(|error| error.into_inner());
+        crate::emulators::core_xbox::state(&user)
+    }).await.unwrap_or_default()
+}
+
+/// The two Xbox emulators, closed: an open one holds its saves and writes its settings when it quits.
+fn xbox_closed() -> Result<(), String> {
+    match running(&["xemu.exe".to_owned(), "xbased.exe".to_owned()]) {
+        Some(open) => Err(format!("Close {open} first, so its saves aren't in use")),
+        None => Ok(()),
+    }
+}
+
+/// Core 3.3.0: the original Xbox from xemu to xbased, only when he asks (Aster does it at start by itself; off in Core,
+/// aster_guards.rs `XBOX_MOVES_BY_ITSELF`). A restore point of xemu's hard disk image (every save) first, and a note of how
+/// xemu was set up, then Aster's own move: xbased installed, the console's settings file copied, the games started in
+/// xbased. xemu stays as it is, and its saves come over only from xbased's own Memory menu, which Aster's note then says.
+#[tauri::command]
+pub async fn emu_xbox_to_xbased(app: tauri::AppHandle) -> Result<XboxMoved, String> {
     use tauri::Manager;
     let version = app.package_info().version.to_string();
     let folder = backup_folder(&app);
-    let places: Vec<EmulatorPlace> = {
+    let (settings, before) = {
         let state = app.state::<crate::store::AppState>();
         let user = state.user.lock().unwrap_or_else(|error| error.into_inner());
-        user.settings.aster.as_ref().and_then(|aster| aster.get("emulatorProfiles")).and_then(serde_json::Value::as_array)
-            .into_iter().flatten().filter(|profile| profile.get("preset").and_then(serde_json::Value::as_str) == Some("xemu"))
-            .filter_map(|profile| Some(EmulatorPlace { preset: "xemu".into(), executable: profile.get("executable")?.as_str()?.to_owned() }))
-            .collect()
+        (user.settings.clone(), crate::emulators::core_xbox::state(&user))
     };
+    let mut places: Vec<EmulatorPlace> = crate::emulators::core_saves::places(&settings).into_iter().filter(|place| place.preset == "xemu").collect();
+    places.dedup_by(|a, b| a.executable.eq_ignore_ascii_case(&b.executable));
     if places.is_empty() { return Err("No Xbox setup here plays with xemu".into()); }
-    let into = EmulatorPlace { preset: "xbased".into(),
+    let into = EmulatorPlace { preset: "xbased".into(), folders: Vec::new(),
         executable: crate::emulator_portable::directory().join("xbased").join("xbased.exe").to_string_lossy().into_owned() };
-    tauri::async_runtime::spawn_blocking(move || places.iter().try_for_each(|from|
-        super::backup::keep_before_move(&version, &folder, from, &into).map(|_| ()))).await
-        .map_err(|_| "Couldn't make the restore point".to_owned())??;
+    let (point, saves_in_xemu) = tauri::async_runtime::spawn_blocking(move || -> Result<(Option<String>, bool), String> {
+        xbox_closed()?;
+        let (mut first, mut saves) = (None, false);
+        for from in &places {
+            let has_saves = xemu_hdd(Path::new(&from.executable)).is_some();
+            let point = super::backup::keep_before_move(&version, &folder, from, &into)?;
+            // Nothing moves before every save has its copy.
+            if has_saves && point.emulators.is_empty() { return Err("xemu's hard disk couldn't be copied first, so nothing moved".into()); }
+            saves |= has_saves;
+            first.get_or_insert(point.id);
+        }
+        crate::emulators::core_xbox::remember(&settings, first.clone())?;
+        Ok((first, saves))
+    }).await.map_err(|_| "Couldn't make the restore point".to_owned())??;
     crate::log::info("[core:move] original Xbox: moving from xemu to xbased at his press");
-    crate::emulators::xbased_setup::move_when_asked(&app).await
+    if let Err(error) = crate::emulators::xbased_setup::move_when_asked(&app).await {
+        crate::log::warn(&format!("[core:move] original Xbox: not moved, the games still play with xemu ({error})"));
+        return Err(format!("The games still play with xemu: {error}"));
+    }
+    Ok(XboxMoved { point, games: before.games, saves_in_xemu })
+}
+
+/// Core 3.3.0: the way back, at his press: the games play with xemu as before the move. What was saved in xbased stays
+/// there, and xemu's own saves were never touched.
+#[tauri::command]
+pub async fn emu_xbox_back(app: tauri::AppHandle) -> Result<XboxMoved, String> {
+    use tauri::Emitter;
+    let handle = app.clone();
+    let games = tauri::async_runtime::spawn_blocking(move || {
+        xbox_closed()?;
+        crate::emulators::core_xbox::go_back(&handle)
+    }).await.map_err(|_| "The change stopped".to_owned())??;
+    // Aster's note about bringing the saves over is about xbased: it has nothing to say now.
+    crate::emulators::xbased_setup::xbox_saves_note_read().await;
+    let _ = app.emit_to("main", "aster:xbox-moved-to-xbased", serde_json::json!({ "back": true }));
+    Ok(XboxMoved { point: None, games, saves_in_xemu: false })
 }
 
 #[cfg(test)]
@@ -458,6 +531,7 @@ mod tests {
         let root = scratch("cemu");
         std::fs::create_dir_all(root.join("portable")).unwrap();
         assert_eq!(data_root(&root.join("Cemu.exe"), "cemu"), Some(root.join("portable")));
+        assert_eq!(data_root(&root.join("rpcs3.exe"), "rpcs3"), Some(root.join("portable")));
         assert_eq!(data_root(&root.join("Dolphin.exe"), "dolphin"), Some(root.clone()));
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -465,6 +539,9 @@ mod tests {
     #[test]
     fn only_checked_packages_are_offered() {
         assert!(PRESETS.contains(&"retroarch") && PRESETS.contains(&"xenia") && PRESETS.contains(&"dolphin"));
-        assert!(!PRESETS.contains(&"melonds") && !PRESETS.contains(&"mgba") && !PRESETS.contains(&"mupen64plus"));
+        // Core 3.3.0: Aster 1.2 has a checked package for these three too; N64's own emulator still has none.
+        assert!(PRESETS.contains(&"melonds") && PRESETS.contains(&"mgba") && PRESETS.contains(&"mesen") && !PRESETS.contains(&"mupen64plus"));
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        for preset in PRESETS { assert!(crate::emulator_portable::package(preset).is_some(), "{preset}"); }
     }
 }

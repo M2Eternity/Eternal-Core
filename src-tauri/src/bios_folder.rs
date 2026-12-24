@@ -250,6 +250,7 @@ fn azahar_keys(text: &str) -> bool { switch_keys(text) }
 
 /// Copies `source` to `target` unless it is already identical. Returns whether something was written.
 fn place(source: &Path, target: &Path) -> io::Result<bool> {
+    if crate::eternal::core_folders::is_onedrive(target) { return Err(io::Error::other("the folder is in OneDrive")); } // Core 3.3.0
     let parent = target.parent().ok_or_else(|| io::Error::other("no folder"))?;
     for path in parent.ancestors().filter(|path| !path.as_os_str().is_empty()) {
         match fs::symlink_metadata(path) {
