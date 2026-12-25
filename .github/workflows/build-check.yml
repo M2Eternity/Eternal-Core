@@ -196,6 +196,11 @@ jobs:
              webview2 = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
              defender = (Get-MpComputerStatus -ErrorAction SilentlyContinue).RealTimeProtectionEnabled } | ConvertTo-Json | Tee-Object "$env:WORK\out\runner.json"
           (New-Object -ComObject Shell.Application).MinimizeAll()
+      - name: The tour report's new reader, alone
+        shell: bash
+        run: |
+          cd scripts/eternal/perf/bootcheck && cargo test --target-dir /c/perf/bc 2>&1 | grep -v "^warning\|^ *|" | tail -20
+          cargo build --target-dir /c/perf/bc 2>/dev/null; ls -l /c/perf/bc/debug/bootcheck.exe
       - name: Measure
         shell: pwsh
         run: |
@@ -208,6 +213,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "perf-${{ matrix.copy }}", path: "C:\\perf\\out" }
+
+      # The numbers and the app's own log, as text in this job's log (artifacts can't be fetched where they're read).
+      - name: Results as text
+        if: always()
+        shell: bash
+        run: |
+          cd /c/perf/out && rm -f msi-*.log && tar cJf ../out.tar.xz . && ls -l ../out.tar.xz
+          echo "==BEGIN=="; base64 -w 3000 ../out.tar.xz; echo "==END=="
 
   windows:
     if: ${{ !inputs.quick && !inputs.perf }}

@@ -199,6 +199,10 @@ def PROBE(root, v, name):
         except Exception as e: out["cdp_error"] = str(e)
     try: a = counters() if ws else None
     except Exception as e: a = None; out["cdp_error"] = str(e)
+    check = os.path.join(WORK, "bc", "debug", "bootcheck.exe")
+    if os.path.exists(check):
+        mine = memory(root); mine["total"]["cpu_s"] = sum(Cpu(root).read().values())
+        out["bootcheck"] = [subprocess.run([check, str(root.pid)], capture_output=True, text=True).stdout.strip(), mine["total"]]; print("bootcheck", out["bootcheck"], flush=True)
     ta = threads(root.pid); t0 = time.time(); time.sleep(60); tb = threads(root.pid)
     out["seconds"] = time.time() - t0
     if a:
