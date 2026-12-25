@@ -40,9 +40,23 @@ pub struct HomePad {
     pub number: usize,
 }
 
-/// One controller on the monitor: the HidHide entries hidden for it (empty when its game is Core Control's, or none).
+/// One controller on the monitor: the HidHide entries hidden for it (empty when its game is Core Control's, or none), and its
+/// USB ids (a Core Control game that starts meanwhile hides every pad of its players' models by these).
 #[derive(Clone, Debug, Default)]
-struct OnMonitor { hidden: Vec<String>, number: usize }
+struct OnMonitor { hidden: Vec<String>, number: usize, ids: (u16, u16) }
+
+/// Core 3.3.0 (join review): a controller leaves the monitor (back to the TV, unplugged, or the monitor went). Its entries
+/// are shown again, unless a Core Control game started since and hides that model for its own virtual pads through the same
+/// HidHide record: showing them would let the game hear the real pad beside its virtual one. They then stay hidden until
+/// that game ends (its restore shows everything; `after_restore` hides again only pads still on the monitor).
+fn show_again(entry: &OnMonitor) {
+    if entry.hidden.is_empty() { return; }
+    if super::session_hides(entry.ids.0, entry.ids.1) {
+        crate::log::info(&format!("[core:screens] controller {} stays hidden until the Core Control game ends (its virtual pad plays)", entry.number));
+        return;
+    }
+    super::hidhide::show_pad(&entry.hidden);
+}
 
 static ON_MONITOR: Mutex<BTreeMap<u32, OnMonitor>> = Mutex::new(BTreeMap::new());
 /// The controller that pressed Home last (the page's own "move" and the double press both move this one).
@@ -114,7 +128,7 @@ pub fn move_pad(app: &AppHandle, pad: &HomePad) -> Option<Moved> {
     }
     let back = lock(&ON_MONITOR).remove(&pad.sdl_id);
     if let Some(entry) = back {
-        if !entry.hidden.is_empty() { super::hidhide::show_pad(&entry.hidden); }
+        show_again(&entry);
         crate::log::info(&format!("[core:screens] controller {number} moved to the TV{}", if entry.hidden.is_empty() { "" } else { " (shown to games again)" }));
         let moved = Moved { player: number, screen: "tv", stays: false, unplugged: false, may_hear: false };
         told(app, &moved);
@@ -135,7 +149,7 @@ pub fn move_pad(app: &AppHandle, pad: &HomePad) -> Option<Moved> {
         }
     };
     let how = hearing(session, shows_all, hidden.as_deref());
-    lock(&ON_MONITOR).insert(pad.sdl_id, OnMonitor { hidden: hidden.unwrap_or_default(), number });
+    lock(&ON_MONITOR).insert(pad.sdl_id, OnMonitor { hidden: hidden.unwrap_or_default(), number, ids: (pad.vendor, pad.product) });
     crate::log::info(&format!("[core:screens] controller {number} moved to the monitor ({})", match how {
         Hearing::Rests => "its virtual pad rests",
         Hearing::Unplugged => "hidden: a game reading it sees it unplugged",
@@ -189,7 +203,7 @@ fn forget_gone(connected: &impl Fn(u32) -> bool) {
     for entry in gone {
         crate::log::info(&format!("[core:screens] controller {} went away while on the monitor: it comes back on the TV", entry.number));
         if !entry.hidden.is_empty() {
-            let _ = std::thread::Builder::new().name("Core controller shown".into()).spawn(move || super::hidhide::show_pad(&entry.hidden));
+            let _ = std::thread::Builder::new().name("Core controller shown".into()).spawn(move || show_again(&entry));
         }
     }
 }
@@ -216,8 +230,7 @@ pub fn monitor_changed(app: &AppHandle, here: bool) {
     let had = std::mem::take(&mut *lock(&ON_MONITOR));
     if had.is_empty() { return; }
     crate::log::info(&format!("[core:screens] the monitor went away: {} controller(s) back on the TV", had.len()));
-    let hidden: Vec<String> = had.values().flat_map(|entry| entry.hidden.clone()).collect();
-    if !hidden.is_empty() { super::hidhide::show_pad(&hidden); }
+    for entry in had.values() { show_again(entry); }
     let _ = app.emit_to("main", "core-controller-screen", serde_json::json!({ "player": 0, "screen": "tv", "all": true }));
 }
 

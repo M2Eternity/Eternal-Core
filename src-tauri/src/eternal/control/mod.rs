@@ -618,6 +618,10 @@ pub fn player_of(sdl_id: u32) -> Option<usize> {
 }
 /// Core 3.3.0: a Core Control game runs (its real pads are hidden and its virtual pads rest for a controller on the monitor).
 pub fn session_active() -> bool { ACTIVE.load(Ordering::Acquire) }
+/// Core 3.3.0 (join review): a Core Control game keeps every pad with these USB ids hidden for its own virtual pads.
+pub fn session_hides(vendor: u16, product: u16) -> bool {
+    ACTIVE.load(Ordering::Acquire) && RUNTIME.lock().map(|runtime| runtime.hidden.contains(&(vendor, product))).unwrap_or(false)
+}
 /// Core 3.3.0: "Show my controllers to every program" is on: nothing is hidden, for the monitor either.
 pub fn shows_all() -> bool {
     RUNTIME.lock().map(|runtime| runtime.show_all).unwrap_or(false)
