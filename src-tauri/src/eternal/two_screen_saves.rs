@@ -279,8 +279,8 @@ fn melon_stem(rom: &Path) -> Result<String, String> {
 
 fn zip_names(path: &Path) -> Option<Vec<String>> {
     let archive = zip::ZipArchive::new(std::fs::File::open(path).ok()?).ok()?;
-    let names = archive.file_names().map(str::to_owned).collect();
-    Some(names)
+    let names = archive.file_names().map(|name| name.ok().map(|name| name.into_owned())).collect(); // one unreadable name: none
+    names
 }
 
 fn melon_place(program: &Path, rom: &Path) -> Result<PathBuf, String> {

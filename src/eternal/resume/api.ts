@@ -258,7 +258,7 @@ async function closeSuspended(id: string) {
 }
 
 /** Whether Close fully may end this suspended game frozen as it is. Never an emulated one: its save may still be unwritten. */
-const endsFrozen = (game: Parameters<typeof isEmulatedGame>[0] | undefined) => !game || !isEmulatedGame(game);
+const endsFrozen = (game: Parameters<typeof isEmulatedGame>[0] | null) => !!game && !isEmulatedGame(game); // one Core doesn't know wakes too: a save can't be got back
 
 /** 3.3.0 (I3): how long Close fully waits for Core's list of running games to drop a game it ended frozen. */
 const FORCE_GONE_MS = 3000;

@@ -9,7 +9,7 @@ const rust = read("../../../src-tauri/src/eternal/resume.rs");
 const quiet = read("../../../src-tauri/src/eternal/quiet_close.rs");
 
 test("a PC game ends frozen; an emulated one wakes and closes, so its save gets written", () => {
-  assert.match(api, /const endsFrozen = [^\n]*!game \|\| !isEmulatedGame\(game\)/);
+  assert.match(api, /const endsFrozen = [^\n]*!!game && !isEmulatedGame\(game\)/);
   assert.match(api, /if \(endsFrozen\(gameById\(id\)\)\) \{\n\s+await core\("resume_force_close", \{ id \}\);/);
   assert.match(api, /\} else \{\n[^\n]*\n\s+await closeRunning\(id\);/);
 });
