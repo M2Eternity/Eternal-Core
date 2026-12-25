@@ -254,7 +254,7 @@ few frames between tabs is dropped by design.
 ## Changes in guide.rs, launch_curtain.rs, emulators.rs and lib.rs
 
 **src-tauri/src/guide.rs**
-- `native::freeze_under_panel`: `main_watch::note_game_held(game.is_some())` (first).
+- `native::freeze_under_panel`: `main_watch::note_game_held` with whether a game really rests, after the hold (first).
 - `native::thaw_under_panel`: `main_watch::note_game_held(false)` (first).
 - `native::start` (the controller loop):
   - first: the Home frame reads a Valve pad's right stick through `home_guard::dial_reading` / `trackpad_like`; `dial_from`
