@@ -1610,4 +1610,8 @@ Aster downloads by itself, a badge file for the four systems (then Core's drawin
 - `window_log.rs` `STEAMS_OWN`; `diagnostics.rs` `personal_settings`, `diagnostics/stream.rs` `network_addresses`.
 - `store.ts`, `components/SaveConflict.tsx`: saves notices carry the brand "saves"; `components/AsterIcon.tsx` has its icon.
 - `views/Setup.tsx`: no "padShortcuts" step (`ASTER_SHORTCUTS_IN_SETUP`). `components/GamePadTypeField.tsx`: Settings > Controllers.
+- Motion (3.3.0, build/3.3-t-motion): `App.tsx` lazy tabs `memo(...)` inside their `lazy()`, `CoreViewsLayer`, `RetainedTab`'s
+  `shown`, `useSettledView`/`on(id)` for every tab's `active`; `views/CinemaExtras.tsx` `CinemaBackdropTrailer` holds still
+  under the Control Center (`covered`, `holding`, `held`); `vite.config.ts` adds `coreMotionSites()`. A new lazy tab from
+  Aster: wrap it in memo, and give it `on(id)`, not `viewActive && selected`.
 - Check at each merge: a new selector `?? []` in a zustand hook; a new caller of `gog_move::run_task`; a new log line with a window's title.
