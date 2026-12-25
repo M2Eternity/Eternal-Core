@@ -644,6 +644,9 @@ pub struct StickReader {
     /// The full push under way: its direction, when it began, and whether its hold has fired.
     push: Option<(Direction, Instant, bool)>,
     last_sent: Option<(f32, f32)>,
+    /// Core 3.3.0 (tour N3): a push ended without the stick coming back; the next one fires only after it rests near the centre.
+    /// A thumb sweeping round the Steam Controller's trackpad fired seven shortcuts in one second.
+    needs_rest: bool,
 }
 
 impl StickReader {
@@ -662,6 +665,7 @@ impl StickReader {
                 out.push(StickEvent::Hide);
             }
             self.last_sent = None;
+            self.needs_rest = false;
             return out;
         }
         if self.active.is_none() {
@@ -678,8 +682,9 @@ impl StickReader {
             out.push(StickEvent::Move { stick, x, y });
         }
         let size = magnitude(value);
+        if size < REST { self.needs_rest = false; }
         match self.push {
-            None if size >= FULL => {
+            None if size >= FULL && !self.needs_rest => {
                 let direction = direction_of(value);
                 self.push = Some((direction, now, false));
                 out.push(StickEvent::Fire { stick, direction, phase: Phase::Press });
@@ -688,6 +693,7 @@ impl StickReader {
                 let still = size >= LEFT_FULL && direction_of(value) == direction;
                 if !still {
                     self.push = None;
+                    self.needs_rest = size >= REST;
                     if lasts_while_held(stick, direction) || waits_for_hold(stick, direction) && !held {
                         out.push(StickEvent::Fire { stick, direction, phase: Phase::Release });
                     }
@@ -963,6 +969,19 @@ mod tests {
         let events = sticks(&[(0, true, (0, 0), (-32000, 0)), (500, true, (0, 0), (-32000, 0)), (600, false, (0, 0), (-32000, 0))]);
         assert_eq!(events[1..], [StickEvent::Fire { stick: Stick::Right, direction: Direction::Left, phase: Phase::Press },
             StickEvent::Fire { stick: Stick::Right, direction: Direction::Left, phase: Phase::Release }, StickEvent::Hide]);
+    }
+
+    #[test]
+    fn a_thumb_sweeping_round_the_pad_fires_once_until_it_rests() {
+        // His 5:59:25 PM burst: left, down, right, up, left, down, right in one second, never back at the centre.
+        let round = [(-32000, 0), (0, 32000), (32000, 0), (0, -32000), (-32000, 0), (0, 32000), (32000, 0)];
+        let mut steps: Vec<(u64, bool, (i16, i16), (i16, i16))> = vec![(0, true, (0, 0), (0, 0))];
+        steps.extend(round.iter().enumerate().map(|(index, &right)| (40 + index as u64 * 140, true, (0, 0), right)));
+        let fires = sticks(&steps).into_iter().filter(|event| matches!(event, StickEvent::Fire { phase: Phase::Press, .. })).count();
+        assert_eq!(fires, 1);
+        // Back at the centre, the next push fires again.
+        let again = sticks(&[(0, true, (0, 0), (0, -32000)), (40, true, (0, 0), (32000, 0)), (80, true, (0, 0), (0, 0)), (120, true, (0, 0), (32000, 0))]);
+        assert_eq!(again.iter().filter(|event| matches!(event, StickEvent::Fire { phase: Phase::Press, .. })).count(), 2);
     }
 
     #[test]

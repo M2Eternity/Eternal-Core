@@ -4499,6 +4499,7 @@ pub fn run() {
         .build(context)
         .expect("error while building Aster")
         .run(|app, event| {
+            eternal::main_watch::run_event(&event); // Core 3.3.0 (N1): what the run loop handles, for the where-stuck line
             if matches!(event, tauri::RunEvent::Exit) {
                 #[cfg(windows)]
                 guide::let_game_go(); // Core: a game stopped under the Control Center goes on

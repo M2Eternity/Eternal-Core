@@ -201,7 +201,7 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
       advancedAt = performance.now();
     };
     const report = (outcome: string) => {
-      api.log("info", `Cinema mpv startup source=${local ? "file" : "online"} phase=${phase} elapsed_ms=${Math.round(performance.now() - openedAt)} loaded=${fileLoaded} restarted=${restarted} clock=${clockAdvanced} seeking=${seeking} keyframe_retry=${resumeRetried} outcome=${outcome}`);
+      api.log("info", `Cinema mpv startup source=${local ? "file" : "online"} phase=${phase} elapsed_ms=${Math.round(performance.now() - openedAt)} loaded=${fileLoaded} restarted=${restarted} clock=${clockAdvanced} seeking=${seeking} keyframe_retry=${resumeRetried} duration=${Math.round(progress.current.duration || 0)} outcome=${outcome}`); // Core 3.3.0 (V3): the item's length
     };
     const giveUp = (reason: string) => {
       if (!alive || startedRef.current) return;
