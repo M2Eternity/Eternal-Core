@@ -605,10 +605,18 @@ pub fn pc_resumed<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let _ = app.emit_to("main", "core-pc-resumed", ());
 }
 
+/// Core 3.3.0 (review): whether Core can turn this TV on again (the wake packet needs its MAC address). Everything has to work
+/// without the TV's remote, so Core never turns off a TV it couldn't turn on.
+pub fn can_wake(tv: &Tv) -> bool { tv.mac.as_deref().and_then(parse_mac).is_some() }
+
 /// Core puts the PC to sleep: the TV turns off, but only while it shows Core's input.
 #[cfg(windows)]
 pub fn sleep(tv: &Tv) -> Outcome {
     use std::time::Duration;
+    if !can_wake(tv) {
+        crate::log::info("[core] LG TV: left on; its network address isn't known, so Core couldn't turn it on again");
+        return outcome("noWake");
+    }
     let input = tv.input.as_deref().and_then(normalize_input).unwrap_or_else(|| "HDMI_2".into());
     let mut session = match open(tv, Duration::from_secs(2)) { Ok(session) => session, Err(stop) => return stop };
     let app = session.foreground_app(Duration::from_secs(2));
@@ -685,6 +693,13 @@ mod tests {
         // Not read: the packet on Core's input (harmless if it's on), alone on another.
         assert_eq!(wake_step(power_of(None), true), WakeStep::Wake);
         assert_eq!(wake_step(power_of(Some("  ")), false), WakeStep::InUse);
+    }
+
+    #[test]
+    fn a_tv_core_cant_wake_is_never_turned_off() {
+        let tv = |mac: Option<&str>| Tv { address: "192.168.1.40".into(), mac: mac.map(str::to_owned), input: None, certificate: None };
+        assert!(can_wake(&tv(Some("aa:bb:cc:dd:ee:ff"))));
+        assert!(!can_wake(&tv(None)) && !can_wake(&tv(Some(""))) && !can_wake(&tv(Some("00:00:00:00:00:00"))));
     }
 
     #[test]

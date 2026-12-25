@@ -22,6 +22,11 @@ const HALF: Duration = Duration::from_secs(30);
 
 static VISIBLE: AtomicBool = AtomicBool::new(false);
 static MEASURING: AtomicBool = AtomicBool::new(false);
+/// Core 3.3.0 (review): the screen the dock should be on (Windows' name for it), while it should show at all.
+static WANTED: Mutex<Option<String>> = Mutex::new(None);
+/// Windows moved the dock off its screen (the monitor unplugged or renumbered) and it was hidden at once.
+static ASIDE: AtomicBool = AtomicBool::new(false);
+fn wanted() -> std::sync::MutexGuard<'static, Option<String>> { WANTED.lock().unwrap_or_else(|error| error.into_inner()) }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -92,7 +97,7 @@ pub fn set_shown(app: &AppHandle, show: bool, beside_game: bool) -> bool {
     let lower = if show { super::two_screens::layout(app).lower } else { None };
     let allowed = lower.is_some() && (!beside_game || gate_passed() || MEASURING.load(Ordering::Relaxed));
     match lower.filter(|_| allowed) {
-        Some(screen) => { place(app, screen); true }
+        Some(screen) => { *wanted() = Some(screen.device.clone()); place(app, screen); true }
         None => { hide(app); false }
     }
 }
@@ -104,6 +109,7 @@ fn place(app: &AppHandle, screen: super::screen_choice::Screen) {
         SWP_NOACTIVATE, SWP_SHOWWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW};
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
+        if wanted().is_none() { return; } // hidden again before this ran
         let window = handle.get_webview_window(LABEL).or_else(|| {
             let mut builder = WebviewWindowBuilder::new(&handle, LABEL, WebviewUrl::App("index.html?overlay=core-dock".into()))
                 .title("Core dock").visible(false).focused(false).focusable(false).decorations(false)
@@ -114,14 +120,30 @@ fn place(app: &AppHandle, screen: super::screen_choice::Screen) {
                 .and_then(|window| window.additional_browser_args.as_deref()) {
                 builder = builder.additional_browser_args(args);
             }
-            builder.build().map_err(|error| crate::log::warn(&format!("[core:dock] window unavailable ({error})"))).ok()
+            let window = builder.build().map_err(|error| crate::log::warn(&format!("[core:dock] window unavailable ({error})"))).ok()?;
+            // Core 3.3.0 (review): when the monitor goes, Windows moves its windows onto the TV, over the game. The dock hides in
+            // that same moment, not when the watch has made sure four seconds later (which also brings it back).
+            let watched = window.clone();
+            window.on_window_event(move |event| {
+                if !matches!(event, tauri::WindowEvent::Moved(_)) { return; }
+                let Ok(hwnd) = watched.hwnd() else { return };
+                if wanted().as_deref().is_some_and(|device| on_device(hwnd.0 as isize).is_none_or(|now| now.eq_ignore_ascii_case(device))) { return; }
+                ASIDE.store(true, Ordering::Release);
+                unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(hwnd.0, windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE) };
+            });
+            Some(window)
         });
         let Some(window) = window else { return };
         // Never takes the focus from the TV: the game or Core there keeps the controller and the keyboard.
         let placed = window.hwnd().is_ok_and(|hwnd| unsafe {
             let style = GetWindowLongPtrW(hwnd.0, GWL_EXSTYLE);
             SetWindowLongPtrW(hwnd.0, GWL_EXSTYLE, style | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize);
-            SetWindowPos(hwnd.0, HWND_NOTOPMOST, screen.x, screen.y, screen.width as i32, screen.height as i32, SWP_NOACTIVATE | SWP_SHOWWINDOW) != 0
+            let set = |flags| SetWindowPos(hwnd.0, HWND_NOTOPMOST, screen.x, screen.y, screen.width as i32, screen.height as i32, SWP_NOACTIVATE | flags) != 0;
+            // Placed first and shown once there. The second call is the size: coming from a TV with another scale, the window
+            // answers its new scale by resizing itself, and would fill only part of the monitor.
+            set(0);
+            ASIDE.store(false, Ordering::Release);
+            set(SWP_SHOWWINDOW)
         });
         if placed && !VISIBLE.swap(true, Ordering::SeqCst) {
             crate::log::info(&format!("[core:dock] shown on {} ({}x{})", screen.name, screen.width, screen.height));
@@ -132,9 +154,37 @@ fn place(app: &AppHandle, screen: super::screen_choice::Screen) {
 #[cfg(not(windows))]
 fn place(_app: &AppHandle, _screen: super::screen_choice::Screen) {}
 
+/// Windows' name for the screen a window is on.
+#[cfg(windows)]
+fn on_device(hwnd: isize) -> Option<String> {
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST};
+    let mut info = MONITORINFOEXW::default();
+    info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+    if unsafe { GetMonitorInfoW(MonitorFromWindow(hwnd as _, MONITOR_DEFAULTTONEAREST), (&mut info as *mut MONITORINFOEXW).cast::<MONITORINFO>()) } == 0 { return None; }
+    let end = info.szDevice.iter().position(|unit| *unit == 0).unwrap_or(info.szDevice.len());
+    Some(String::from_utf16_lossy(&info.szDevice[..end]))
+}
+
+/// The watch's look while the monitor is on (two_screens.rs): a dock Windows had moved away goes back to its screen.
+pub fn back_in_place(app: &AppHandle, screen: &super::screen_choice::Screen) {
+    if ASIDE.load(Ordering::Acquire) { follow(app, screen); }
+}
+
+/// The dock on this screen as it is now, if it should show.
+fn follow(app: &AppHandle, screen: &super::screen_choice::Screen) {
+    {
+        let mut wanted = wanted();
+        if wanted.is_none() { return; }
+        *wanted = Some(screen.device.clone());
+    }
+    place(app, screen.clone());
+}
+
 pub fn hide(app: &AppHandle) {
+    *wanted() = None;
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
+        if wanted().is_some() { return; } // shown again before this ran
         let Some(window) = handle.get_webview_window(LABEL) else { VISIBLE.store(false, Ordering::SeqCst); return };
         #[cfg(windows)]
         {
@@ -174,10 +224,16 @@ fn measure(app: &AppHandle) -> Result<Gate, String> {
     hide(app);
     std::thread::sleep(Duration::from_secs(2)); // the game's frame times settle without the dock
     let (off_frames, off_fps) = sample(HALF.as_secs());
-    set_shown(app, true, true);
+    let shown = set_shown(app, true, true);
     std::thread::sleep(Duration::from_secs(2));
-    let (on_frames, on_fps) = sample(HALF.as_secs());
+    let (on_frames, on_fps) = if shown { sample(HALF.as_secs()) } else { Default::default() };
     MEASURING.store(false, Ordering::SeqCst);
+    // Core 3.3.0 (review): the second half only counts with the dock really there; else "no cost" would let it stay beside games.
+    if !shown || !VISIBLE.load(Ordering::SeqCst) || ASIDE.load(Ordering::Acquire) {
+        crate::log::warn(&format!("[core:dock] frame-cost check beside {game}: the dock didn't stay on the monitor; nothing was measured"));
+        if !gate_passed() { hide(app); }
+        return Err("The dock didn't stay on the monitor, so nothing was measured".into());
+    }
     let (off, on) = (mean(&off_frames, 20), mean(&on_frames, 20));
     let measured = off.zip(on).and_then(|(off, on)| cost(off, on));
     let gate = Gate {
@@ -213,8 +269,12 @@ pub async fn core_dock_measure(app: AppHandle) -> Result<Gate, String> {
     result
 }
 
-/// The monitor went away: the dock goes with it (two_screens.rs's watch).
-pub fn monitor_changed(app: &AppHandle, here: bool) { if !here { hide(app); } }
+/// The monitor went away: the dock goes with it (two_screens.rs's watch). Core 3.3.0 (review): or it is somewhere
+/// else on the desktop now (the TV's resolution changed, the main screen swapped, Windows renumbered): it follows.
+pub fn monitor_changed(app: &AppHandle, here: bool) {
+    if !here { return hide(app); }
+    if let Some(screen) = super::two_screens::last().and_then(|layout| layout.lower) { follow(app, &screen); }
+}
 
 #[cfg(test)]
 mod tests {

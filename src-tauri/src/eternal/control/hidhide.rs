@@ -43,6 +43,12 @@ static WATCHDOG: Mutex<Option<std::process::Child>> = Mutex::new(None);
 /// so the record of what Core hid is never read and written by two at once.
 static CLI: Mutex<()> = Mutex::new(());
 static SEQUENCE: Mutex<()> = Mutex::new(());
+/// Core 3.3.0 (review): HidHide refused to show something again (its device was busy): the record still names it, and Core
+/// Control's 20 second check (control/mod.rs `init`) tries again, so a controller never waits for Core's next start.
+static OWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn owe(yes: bool) { OWED.store(yes, std::sync::atomic::Ordering::Release); }
+/// Something Core hid should be showing again and isn't yet.
+pub fn owes_restore() -> bool { OWED.load(std::sync::atomic::Ordering::Acquire) }
 /// Tries when HidHide says its device is busy (another program, such as HidHide's own Configuration Client, has it open).
 const BUSY_TRIES: u32 = 3;
 
@@ -206,7 +212,7 @@ pub fn hide(ids: &[(u16, u16)]) -> Result<Hidden, String> {
     let mut args = vec!["--app-reg".to_string(), exe.to_string_lossy().into_owned()];
     for path in &paths { args.push("--dev-hide".into()); args.push(path.clone()); }
     args.push("--cloak-on".into());
-    run(&args)?;
+    run(&args).inspect_err(|_| owe(true))?; // part of it may have been done: the record says what to undo
     let named: Vec<String> = found.iter().map(|(vendor, product)| format!("{vendor:04x}:{product:04x}")).collect();
     crate::log::info(&format!("[core] control: hid {} device entries from other programs ({})", paths.len(), named.join(", ")));
     Ok(Hidden { paths, ids: found })
@@ -216,18 +222,29 @@ pub fn hide(ids: &[(u16, u16)]) -> Result<Hidden, String> {
 pub fn restore() {
     let _piece = SEQUENCE.lock().unwrap_or_else(|error| error.into_inner());
     let record = read_record();
-    if record.devices.is_empty() && !record.cloak_was_off { stop_watchdog(); return; }
+    if record.devices.is_empty() && !record.cloak_was_off { owe(false); stop_watchdog(); return; }
     let mut args = Vec::new();
     for path in &record.devices { args.push("--dev-unhide".to_string()); args.push(path.clone()); }
     if record.cloak_was_off { args.push("--cloak-off".into()); }
     if !args.is_empty() {
         match run(&args) {
             Ok(_) => crate::log::info(&format!("[core] control: showed {} device entries again", record.devices.len())),
-            Err(error) => { crate::log::warn(&format!("[core] control: couldn't show the controllers again: {error}")); return; }
+            Err(error) => { crate::log::warn(&format!("[core] control: couldn't show the controllers again: {error}")); owe(true); return; }
         }
     }
     let _ = write_record(&Record::default());
+    owe(false);
     stop_watchdog();
+}
+
+/// Core 3.3.0 (review): Windows is ending the session (power_guard.rs). HidHide keeps its list over a restart and the watchdog
+/// goes with the session, so without this every game would miss the controller until Core starts again. Never holds Windows
+/// for more than 2.5 seconds; what couldn't be shown in time stays on the record for Core's next start.
+pub fn restore_before_end() {
+    if read_record().devices.is_empty() { return; }
+    let (done, wait) = std::sync::mpsc::channel();
+    let _ = std::thread::Builder::new().name("Core Control end".into()).spawn(move || { restore(); let _ = done.send(()); });
+    let _ = wait.recv_timeout(std::time::Duration::from_millis(2500));
 }
 
 /// Core 3.3.0 (second screen, his "Lock in both"): SDL's path for a pad read through HID is Windows' device interface
@@ -299,7 +316,7 @@ fn hide_entries(mut paths: Vec<String>) -> Result<Vec<String>, String> {
     let mut args = vec!["--app-reg".to_string(), exe.to_string_lossy().into_owned()];
     for path in &paths { args.push("--dev-hide".into()); args.push(path.clone()); }
     args.push("--cloak-on".into());
-    run(&args)?;
+    run(&args).inspect_err(|_| owe(true))?;
     crate::log::info(&format!("[core:screens] hid {} device entries of one controller while it's on the monitor", paths.len()));
     Ok(paths.into_iter().chain(already).collect())
 }
@@ -318,11 +335,32 @@ pub fn show_pad(paths: &[String]) {
     if last && record.cloak_was_off { args.push("--cloak-off".into()); }
     match run(&args) {
         Ok(_) => crate::log::info(&format!("[core:screens] showed {} device entries of one controller again", mine.len())),
-        // Left on the record: Core's next start, the watchdog or the session's end shows them.
-        Err(error) => { crate::log::warn(&format!("[core:screens] couldn't show a controller again yet: {error}")); return; }
+        // Left on the record: the 20 second check, Core's next start, the watchdog or the session's end shows them.
+        Err(error) => { crate::log::warn(&format!("[core:screens] couldn't show a controller again yet: {error}")); owe(true); return; }
     }
     if last { record.cloak_was_off = false; }
     if write_record(&record).is_ok() && last { stop_watchdog(); }
+}
+
+/// Pure: the watchdog's script. It waits for Core, then undoes what Core's own record says, as Core would. Core 3.3.0 (review):
+/// - HidHide takes one client at a time: refused, it tries again for 10 seconds, and the record is cleared only once HidHide
+///   took it. Before, one busy moment cleared the record with the controller still hidden, and nothing could show it again.
+/// - only a record this same Core wrote: after an update's restart the new Core may have put its own there meanwhile.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn watchdog_script(pid: u32, record: &str, cli: &str) -> String {
+    let quote = |text: &str| format!("'{}'", text.replace('\'', "''"));
+    let (record, cli) = (quote(record), quote(cli));
+    format!(
+        "try {{ Wait-Process -Id {pid} -ErrorAction SilentlyContinue }} catch {{}}; \
+         for ($i = 0; $i -lt 20; $i++) {{ \
+         try {{ $r = Get-Content -Raw -LiteralPath {record} -ErrorAction Stop | ConvertFrom-Json }} catch {{ Start-Sleep -Milliseconds 500; continue }}; \
+         if ($r.pid -ne {pid}) {{ exit }}; \
+         $a = @(); foreach ($d in $r.devices) {{ $a += '--dev-unhide'; $a += $d }}; \
+         if ($r.cloakWasOff) {{ $a += '--cloak-off' }}; \
+         if ($a.Count -eq 0) {{ exit }}; \
+         & {cli} @a; \
+         if ($LASTEXITCODE -eq 0) {{ Set-Content -LiteralPath {record} -Value '{{}}'; exit }}; \
+         Start-Sleep -Milliseconds 500 }}")
 }
 
 /// Starts the watchdog that shows the controllers again if Core's process ends without doing it.
@@ -332,15 +370,7 @@ pub fn start_watchdog() {
     let mut slot = WATCHDOG.lock().unwrap_or_else(|error| error.into_inner());
     if let Some(child) = slot.as_mut() { if matches!(child.try_wait(), Ok(None)) { return; } }
     let (Some(cli), Some(record)) = (cli(), record_path()) else { return };
-    let quote = |text: &str| format!("'{}'", text.replace('\'', "''"));
-    // Waits for Core, then reads Core's own record and undoes exactly that, as Core would.
-    let script = format!(
-        "try {{ Wait-Process -Id {pid} -ErrorAction SilentlyContinue }} catch {{}}; \
-         try {{ $r = Get-Content -Raw -LiteralPath {record} | ConvertFrom-Json }} catch {{ exit }}; \
-         $a = @(); foreach ($d in $r.devices) {{ $a += '--dev-unhide'; $a += $d }}; \
-         if ($r.cloakWasOff) {{ $a += '--cloak-off' }}; \
-         if ($a.Count -gt 0) {{ & {cli} @a; Set-Content -LiteralPath {record} -Value '{{}}' }}",
-        pid = std::process::id(), record = quote(&record.to_string_lossy()), cli = quote(&cli.to_string_lossy()));
+    let script = watchdog_script(std::process::id(), &record.to_string_lossy(), &cli.to_string_lossy());
     let spawn = |flags: u32| std::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", &script])
         .creation_flags(flags).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
@@ -370,6 +400,16 @@ mod tests {
         assert!(busy("HidHide refused: Error code 0x0005 at src\\FilterDriverProxy.cpp(33) `anonymous-namespace'::Device: Access is denied."));
         assert!(!busy("HidHide isn't installed"));
         assert!(!busy("HidHide doesn't list this controller"));
+    }
+
+    #[test]
+    fn the_watchdog_clears_the_record_only_once_hidhide_took_it_and_only_its_own_cores() {
+        let script = watchdog_script(4242, "C:\\Users\\O'Neil\\hidden.json", "C:\\HidHideCLI.exe");
+        assert!(script.contains("Wait-Process -Id 4242") && script.contains("if ($r.pid -ne 4242) { exit }"));
+        assert!(script.contains("'C:\\Users\\O''Neil\\hidden.json'"), "a quote in the path is doubled");
+        let (asked, taken, cleared) = (script.find("& 'C:").unwrap(), script.find("if ($LASTEXITCODE -eq 0)").unwrap(), script.find("Set-Content").unwrap());
+        assert!(asked < taken && taken < cleared);
+        assert_eq!(script.matches('{').count(), script.matches('}').count());
     }
 
     #[test]

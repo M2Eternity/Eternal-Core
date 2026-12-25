@@ -43,7 +43,7 @@ pub struct HomePad {
 /// One controller on the monitor: the HidHide entries hidden for it (empty when its game is Core Control's, or none), and its
 /// USB ids (a Core Control game that starts meanwhile hides every pad of its players' models by these).
 #[derive(Clone, Debug, Default)]
-struct OnMonitor { hidden: Vec<String>, number: usize, ids: (u16, u16) }
+struct OnMonitor { hidden: Vec<String>, number: usize, ids: (u16, u16), path: Option<String>, same_model: usize, refused: bool }
 
 /// Core 3.3.0 (join review): a controller leaves the monitor (back to the TV, unplugged, or the monitor went). Its entries
 /// are shown again, unless a Core Control game started since and hides that model for its own virtual pads through the same
@@ -59,6 +59,10 @@ fn show_again(entry: &OnMonitor) {
 }
 
 static ON_MONITOR: Mutex<BTreeMap<u32, OnMonitor>> = Mutex::new(BTreeMap::new());
+/// Core 3.3.0 (review): one change of screen at a time. Hiding takes HidHide up to a second, and in that time the monitor can
+/// go, the game can end or Home can be pressed twice again: whichever comes second waits, so a controller is never hidden
+/// after it already came back. Never taken in the controller loop.
+static MOVING: Mutex<()> = Mutex::new(());
 /// The controller that pressed Home last (the page's own "move" and the double press both move this one).
 static LAST_HOME: Mutex<Option<HomePad>> = Mutex::new(None);
 
@@ -117,6 +121,7 @@ fn told(app: &AppHandle, moved: &Moved) { let _ = app.emit_to("main", "core-cont
 
 /// Moves this controller to the other screen. None: no monitor (today's double Home applies).
 pub fn move_pad(app: &AppHandle, pad: &HomePad) -> Option<Moved> {
+    let _one = lock(&MOVING);
     if !crate::eternal::two_screens::present() { crate::eternal::two_screens::layout(app).lower.as_ref()?; }
     let player = super::player_of(pad.sdl_id);
     let number = player.map_or(pad.number.max(1), |index| index + 1);
@@ -134,7 +139,9 @@ pub fn move_pad(app: &AppHandle, pad: &HomePad) -> Option<Moved> {
         told(app, &moved);
         return Some(moved);
     }
-    // To the monitor. In a Core Control game its virtual pad rests; otherwise the real pad is hidden from games.
+    // To the monitor (awake: he looks there now). In a Core Control game its virtual pad rests; otherwise the real pad is
+    // hidden from games.
+    crate::eternal::screen_controls::wake_if_asleep(app);
     let session = player.is_some() && super::session_active();
     let shows_all = !session && super::shows_all();
     let hidden = if session || shows_all { None } else {
@@ -149,7 +156,8 @@ pub fn move_pad(app: &AppHandle, pad: &HomePad) -> Option<Moved> {
         }
     };
     let how = hearing(session, shows_all, hidden.as_deref());
-    lock(&ON_MONITOR).insert(pad.sdl_id, OnMonitor { hidden: hidden.unwrap_or_default(), number, ids: (pad.vendor, pad.product) });
+    lock(&ON_MONITOR).insert(pad.sdl_id, OnMonitor { hidden: hidden.unwrap_or_default(), number, ids: (pad.vendor, pad.product),
+        path: pad.path.clone(), same_model: pad.same_model, refused: false });
     crate::log::info(&format!("[core:screens] controller {number} moved to the monitor ({})", match how {
         Hearing::Rests => "its virtual pad rests",
         Hearing::Unplugged => "hidden: a game reading it sees it unplugged",
@@ -171,10 +179,16 @@ pub fn home_frame(app: &AppHandle, double: &mut DoubleHome, now: Instant, events
     forget_gone(&connected);
     let waits = open_allowed && crate::eternal::two_screens::present();
     if !waits && !double.waiting() { return; } // the monitor off: every Home event passes untouched, as today
-    if let Some(pad) = presses.first() { *lock(&LAST_HOME) = Some(pad.clone()); }
-    let out = double.step(now, events, waits);
+    // Core 3.3.0 (review): a double is the same controller pressed twice. Two people's single presses move nobody.
+    let (lead, same) = {
+        let mut last = lock(&LAST_HOME);
+        let (lead, same) = lead_of(presses, last.as_ref().map(|pad| pad.sdl_id));
+        if let Some(pad) = lead { *last = Some(pad.clone()); }
+        (lead, same)
+    };
+    let out = double.step(now, events, waits, same);
     if out.glow {
-        let screen = screen_of(presses.first().is_some_and(|pad| on_monitor(pad.sdl_id)));
+        let screen = screen_of(lead.is_some_and(|pad| on_monitor(pad.sdl_id)));
         let _ = app.emit_to("main", "core-home-glow", serde_json::json!({ "screen": screen }));
         if screen == "monitor" { let _ = app.emit_to("core-dock", "core-dock-glow", serde_json::json!({})); }
     }
@@ -182,13 +196,21 @@ pub fn home_frame(app: &AppHandle, double: &mut DoubleHome, now: Instant, events
         crate::log::info(&format!("[core:screens] Home: one press, the Control Center opens ({after} ms after it was let go, waiting for a second)"));
     }
     if out.double {
-        let pad = presses.first().cloned().or_else(|| lock(&LAST_HOME).clone());
-        if let Some(pad) = pad {
+        if let Some(pad) = lead.cloned() {
             crate::log::info("[core:screens] Home twice: the controller moves to the other screen");
             let app = app.clone();
             // HidHide's client takes a moment: never in the controller loop.
             let _ = std::thread::Builder::new().name("Core controller screen".into()).spawn(move || { move_pad(&app, &pad); });
         }
+    }
+}
+
+/// Pure: whose Home this press is, and whether it's the same controller as the press before. With two pressed together the
+/// one that pressed last leads (its second press counts), else the first connected.
+fn lead_of(presses: &[HomePad], last: Option<u32>) -> (Option<&HomePad>, bool) {
+    match presses.iter().find(|pad| Some(pad.sdl_id) == last) {
+        Some(pad) => (Some(pad), true),
+        None => (presses.iter().min_by_key(|pad| pad.sdl_id), false),
     }
 }
 
@@ -203,22 +225,33 @@ fn forget_gone(connected: &impl Fn(u32) -> bool) {
     for entry in gone {
         crate::log::info(&format!("[core:screens] controller {} went away while on the monitor: it comes back on the TV", entry.number));
         if !entry.hidden.is_empty() {
-            let _ = std::thread::Builder::new().name("Core controller shown".into()).spawn(move || show_again(&entry));
+            let _ = std::thread::Builder::new().name("Core controller shown".into()).spawn(move || { let _one = lock(&MOVING); show_again(&entry); });
         }
     }
 }
 
 /// A Core Control game ended and HidHide showed everything Core hid: a controller still on the monitor is hidden again
-/// (the same entries, so never its twin).
+/// (the same entries, so never its twin). Core 3.3.0 (review): one that only rested its virtual pad in that game is hidden
+/// now too, or the next Steam Input game would hear it from the monitor. Never while he shows every controller.
 pub fn after_restore() {
-    let entries: Vec<(u32, Vec<String>)> = lock(&ON_MONITOR).iter().filter(|(_, entry)| !entry.hidden.is_empty())
-        .map(|(id, entry)| (*id, entry.hidden.clone())).collect();
-    for (id, paths) in entries {
-        match super::hidhide::hide_paths(&paths) {
-            Ok(_) => { super::hidhide::start_watchdog(); crate::log::info(&format!("[core:screens] a controller still on the monitor is hidden again ({} entries)", paths.len())); }
+    let _one = lock(&MOVING);
+    let entries: Vec<(u32, OnMonitor)> = lock(&ON_MONITOR).iter().map(|(id, entry)| (*id, entry.clone())).collect();
+    if entries.is_empty() || super::shows_all() { return; }
+    for (id, entry) in entries.into_iter().filter(|(_, entry)| !entry.refused) {
+        let hidden = if entry.hidden.is_empty() { super::hidhide::hide_pad(entry.ids.0, entry.ids.1, entry.path.as_deref(), entry.same_model) }
+            else { super::hidhide::hide_paths(&entry.hidden) };
+        match hidden {
+            Ok(paths) if paths.is_empty() => {}
+            Ok(paths) => {
+                // Gone meanwhile (the loop forgets a controller at once): its entries aren't left hidden.
+                let kept = lock(&ON_MONITOR).get_mut(&id).map(|entry| entry.hidden = paths.clone()).is_some();
+                if !kept { super::hidhide::show_pad(&paths); continue; }
+                super::hidhide::start_watchdog();
+                crate::log::info(&format!("[core:screens] a controller still on the monitor is hidden again ({} entries)", paths.len()));
+            }
             Err(error) => {
                 crate::log::warn(&format!("[core:screens] a controller on the monitor couldn't be hidden again ({error}); a game reading it may hear it"));
-                if let Some(entry) = lock(&ON_MONITOR).get_mut(&id) { entry.hidden.clear(); }
+                if let Some(entry) = lock(&ON_MONITOR).get_mut(&id) { entry.hidden.clear(); entry.refused = true; }
             }
         }
     }
@@ -227,6 +260,7 @@ pub fn after_restore() {
 /// The monitor went away: every controller is back on the TV (and shown to games again).
 pub fn monitor_changed(app: &AppHandle, here: bool) {
     if here { return; }
+    let _one = lock(&MOVING);
     let had = std::mem::take(&mut *lock(&ON_MONITOR));
     if had.is_empty() { return; }
     crate::log::info(&format!("[core:screens] the monitor went away: {} controller(s) back on the TV", had.len()));
@@ -246,7 +280,7 @@ pub fn report() -> serde_json::Value {
 #[tauri::command]
 pub async fn core_controller_move(app: AppHandle) -> Option<Moved> {
     tauri::async_runtime::spawn_blocking(move || {
-        let pad = lock(&LAST_HOME).clone().unwrap_or_default();
+        let pad = lock(&LAST_HOME).clone()?;
         move_pad(&app, &pad)
     }).await.ok().flatten()
 }
@@ -284,6 +318,17 @@ mod tests {
         assert_eq!(hearing(false, false, Some(nothing)), Hearing::MayHear, "HidHide doesn't list it apart from its twin");
         assert_eq!(hearing(false, false, None), Hearing::MayHear, "HidHide missing or refused");
         assert_eq!(hearing(false, true, Some(hidden)), Hearing::MayHear, "his choice to show every controller wins");
+    }
+
+    #[test]
+    fn only_the_same_controller_twice_is_a_double() {
+        let pad = |sdl_id| HomePad { sdl_id, kind: "dualsense", ..Default::default() };
+        assert_eq!(lead_of(&[pad(3)], None), (Some(&pad(3)), false), "a first press");
+        assert_eq!(lead_of(&[pad(3)], Some(3)), (Some(&pad(3)), true));
+        assert_eq!(lead_of(&[pad(4)], Some(3)), (Some(&pad(4)), false), "someone else's Home");
+        assert_eq!(lead_of(&[pad(4), pad(3)], Some(4)), (Some(&pad(4)), true), "two together: the one that pressed before");
+        assert_eq!(lead_of(&[pad(4), pad(3)], None).0, Some(&pad(3)));
+        assert_eq!(lead_of(&[], Some(3)), (None, false));
     }
 
     #[test]

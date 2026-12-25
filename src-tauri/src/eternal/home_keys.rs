@@ -632,8 +632,10 @@ impl DoubleHome {
     pub fn waiting(&self) -> bool { self.pending.is_some() }
 
     /// Pure: one frame. `events` are the Home reader's for this frame and come back with a Tap held back, let through late
-    /// or dropped. `waits`: the monitor is on and a tap would open the Control Center (no panel showing).
-    pub fn step(&mut self, now: Instant, events: &mut Vec<HomeEvent>, waits: bool) -> DoubleOut {
+    /// or dropped. `waits`: the monitor is on and a tap would open the Control Center (no panel showing). `same`: this press
+    /// comes from the controller that pressed Home before; another controller's press is a new first press, and one Control
+    /// Center opens for the two.
+    pub fn step(&mut self, now: Instant, events: &mut Vec<HomeEvent>, waits: bool, same: bool) -> DoubleOut {
         let mut out = DoubleOut::default();
         let mut through = Vec::with_capacity(events.len());
         for event in events.drain(..) {
@@ -643,8 +645,9 @@ impl DoubleHome {
                     match self.pending {
                         Some((at, _)) if waits && now.saturating_duration_since(at) < DOUBLE_WAIT => {
                             self.pending = None;
-                            self.swallow = true;
-                            out.double = true;
+                            self.swallow = same;
+                            out.double = same;
+                            out.glow = !same;
                         }
                         _ => out.glow = waits,
                     }
@@ -864,7 +867,7 @@ mod tests {
     /// Core 3.3.0: one frame of the double-press rule, from a start instant and a millisecond offset.
     fn double_frame(rule: &mut DoubleHome, start: Instant, ms: u64, events: &[HomeEvent], waits: bool) -> (Vec<HomeEvent>, DoubleOut) {
         let mut events = events.to_vec();
-        let out = rule.step(start + Duration::from_millis(ms), &mut events, waits);
+        let out = rule.step(start + Duration::from_millis(ms), &mut events, waits, true);
         (events, out)
     }
 
@@ -947,6 +950,21 @@ mod tests {
         double_frame(&mut rule, start, 3000, &[HomeEvent::Down], true);
         let (events, _) = double_frame(&mut rule, start, 3050, &[HomeEvent::Tap { held_ms: 50 }], true);
         assert!(events.is_empty() && rule.waiting(), "a fresh first tap, held back as usual");
+    }
+
+    #[test]
+    fn two_controllers_pressing_once_each_move_nobody_and_open_one_control_center() {
+        let (mut rule, start) = (DoubleHome::default(), Instant::now());
+        double_frame(&mut rule, start, 0, &[HomeEvent::Down], true);
+        double_frame(&mut rule, start, 60, &[HomeEvent::Tap { held_ms: 60 }], true);
+        let mut events = vec![HomeEvent::Down];
+        let out = rule.step(start + Duration::from_millis(150), &mut events, true, false);
+        assert!(!out.double && out.glow);
+        double_frame(&mut rule, start, 210, &[HomeEvent::Tap { held_ms: 60 }], true);
+        let (events, _) = double_frame(&mut rule, start, 400, &[], true);
+        assert!(events.is_empty(), "the first tap is part of the second's");
+        let (events, _) = double_frame(&mut rule, start, 510, &[], true);
+        assert_eq!(events, vec![HomeEvent::Tap { held_ms: 60 }]);
     }
 
     #[test]

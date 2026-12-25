@@ -46,8 +46,10 @@ pub fn below<'a>(screens: &'a [Screen], tv: &Screen) -> Option<&'a Screen> {
 }
 
 /// Pure: which screen is the TV: the chosen one, else Windows' main one, else the first.
-pub fn tv_of<'a>(screens: &'a [Screen], chosen: Option<&str>) -> Option<&'a Screen> {
-    chosen.and_then(|id| screens.iter().find(|screen| screen.id == id))
+/// Core 3.3.0 (review): the chosen one also when Windows has just renumbered it (`same`); taking the main screen instead could
+/// name the TV "the lower screen" for a few seconds, and put the dock on it.
+pub fn tv_of<'a>(screens: &'a [Screen], chosen: Option<&str>, same: impl Fn(&str, &str) -> bool) -> Option<&'a Screen> {
+    super::screen_choice::pick(screens, chosen, same)
         .or_else(|| screens.iter().find(|screen| screen.primary))
         .or_else(|| screens.first())
 }
@@ -100,8 +102,13 @@ pub fn last() -> Option<Layout> { lock(&LAST).clone() }
 #[cfg(windows)]
 pub fn layout(app: &AppHandle) -> Layout {
     let screens = crate::display_modes::core_screens();
-    let chosen = super::screen_choice::chosen_id();
-    let Some(tv) = tv_of(&screens, chosen.as_deref()).cloned() else { return Layout { screens, ..Default::default() } };
+    // The saved choice when screen_choice.rs hasn't looked yet (Core just started).
+    let chosen = super::screen_choice::chosen_id().or_else(|| crate::display_modes::destination(app));
+    let Some(tv) = tv_of(&screens, chosen.as_deref(), crate::display_modes::same_screen).cloned() else {
+        // No screen at all for a moment (they all woke or slept): nothing under the TV either.
+        PRESENT.store(false, Ordering::Relaxed);
+        return Layout { screens, ..Default::default() };
+    };
     let picked = eternal_value(app, "lowerScreen").and_then(|value| value.as_str().map(str::to_owned));
     let (lower, auto) = lower_of(&screens, &tv, picked.as_deref(), crate::display_modes::same_screen);
     let lower = lower.cloned();
@@ -124,6 +131,18 @@ static LISTENERS: Mutex<Vec<Listener>> = Mutex::new(Vec::new());
 /// and takes its things back to the TV by itself.
 pub fn when_changed(listener: impl Fn(&AppHandle, bool) + Send + Sync + 'static) { lock(&LISTENERS).push(Box::new(listener)); }
 
+/// How many screens Windows has on: one number it keeps ready.
+#[cfg(windows)]
+fn screens_on() -> i32 {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CMONITORS};
+    unsafe { GetSystemMetrics(SM_CMONITORS) }
+}
+
+/// Where the lower screen is: its id and its place on the desktop. A TV that changes resolution moves the monitor under it
+/// without the monitor changing at all.
+type Spot = (String, i32, i32, u32, u32);
+fn spot_of(screen: &Screen) -> Spot { (screen.id.clone(), screen.x, screen.y, screen.width, screen.height) }
+
 /// Looks every two seconds; a change counts once it has held for two looks (a monitor waking comes and goes for a moment).
 pub fn start(app: &AppHandle) {
     // S1: a two-screen game's settings left by a crash go back; a monitor going away mid-game folds the game to the TV.
@@ -138,17 +157,21 @@ pub fn start(app: &AppHandle) {
         let app = app.clone();
         let _ = std::thread::Builder::new().name("Core second screen".into()).spawn(move || {
             while tauri::Manager::try_state::<crate::store::AppState>(&app).is_none() { std::thread::sleep(Duration::from_millis(250)); }
-            let mut known: Option<Option<String>> = None;
-            let mut seen: Option<Option<String>> = None;
+            let mut known: Option<Option<Spot>> = None;
+            let mut seen: Option<Option<Spot>> = None;
             loop {
-                let now = layout(&app);
-                let id = now.lower.as_ref().map(|screen| screen.id.clone());
+                // Core 3.3.0 (review): with one screen on there's nothing to read: no question to the display driver, every two
+                // seconds, on a PC without the monitor.
+                let now = if screens_on() < 2 && !present() { Layout::default() } else { layout(&app) };
+                let id = now.lower.as_ref().map(spot_of);
                 let steady = seen.as_ref() == Some(&id);
                 seen = Some(id.clone());
+                if let Some(screen) = now.lower.as_ref().filter(|_| steady) { super::dock::back_in_place(&app, screen); }
                 if steady && known.as_ref() != Some(&id) {
                     let first = known.is_none();
                     known = Some(id.clone());
                     let here = id.is_some();
+                    if !here { super::screen_controls::monitor_gone(); }
                     match (&now.lower, first) {
                         (Some(screen), _) => crate::log::info(&format!("[core:second] lower screen: {} ({}x{} at {},{}){}", screen.name,
                             screen.width, screen.height, screen.x, screen.y, if now.auto { ", found under the TV" } else { ", his pick" })),
@@ -250,8 +273,20 @@ mod tests {
     #[test]
     fn the_tv_is_the_chosen_screen_else_the_main_one() {
         let screens = [screen("desk", 0, 0, 1920, 1080), screen("tv", 1920, 0, 3840, 2160)];
-        assert_eq!(tv_of(&screens, Some("tv")).map(|s| s.id.as_str()), Some("tv"));
-        assert_eq!(tv_of(&screens, None).map(|s| s.id.as_str()), Some("desk"));
-        assert_eq!(tv_of(&screens, Some("gone")).map(|s| s.id.as_str()), Some("desk"));
+        let exact = |a: &str, b: &str| a == b;
+        assert_eq!(tv_of(&screens, Some("tv"), exact).map(|s| s.id.as_str()), Some("tv"));
+        assert_eq!(tv_of(&screens, None, exact).map(|s| s.id.as_str()), Some("desk"));
+        assert_eq!(tv_of(&screens, Some("primary"), exact).map(|s| s.id.as_str()), Some("desk"));
+        assert_eq!(tv_of(&screens, Some("gone"), exact).map(|s| s.id.as_str()), Some("desk"));
+        // Windows renumbered its screens a moment ago: still the TV, never the main one in its place.
+        let screens = [screen(r"\\.\DISPLAY1|desk", 0, 0, 1920, 1080), screen(r"\\.\DISPLAY3|tv", 1920, 0, 3840, 2160)];
+        assert_eq!(tv_of(&screens, Some(r"\\.\DISPLAY2|tv"), same).map(|s| s.x), Some(1920));
+    }
+
+    #[test]
+    fn a_monitor_moved_by_the_tvs_resolution_is_a_change() {
+        let (at_4k, at_1080) = (screen("desk", 960, 2160, 1920, 1080), screen("desk", 0, 1080, 1920, 1080));
+        assert_ne!(spot_of(&at_4k), spot_of(&at_1080));
+        assert_eq!(spot_of(&at_4k), spot_of(&at_4k.clone()));
     }
 }

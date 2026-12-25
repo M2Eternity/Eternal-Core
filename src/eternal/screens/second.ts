@@ -7,6 +7,7 @@
 import { create } from "zustand";
 import { isTauri } from "../../api";
 import { core } from "../coreApi";
+import { tvTurnedOff } from "../motion/lgtv";
 import type { CoreScreen } from "./rules.ts";
 
 export type SecondLayout = { screens: CoreScreen[]; tv: CoreScreen | null; lower: CoreScreen | null; auto: boolean; ask: boolean };
@@ -67,12 +68,19 @@ export async function refreshMonitor() {
   if (monitor) useSecond.setState({ monitor });
 }
 
+/** Whether a game or a film of his plays on the monitor (openSecond.tsx says, so this file doesn't import it back). */
+let monitorBusy: () => boolean = () => false;
+export function setMonitorBusy(asked: () => boolean) { monitorBusy = asked; }
+
 /** One TV action; the card shows the TV's answer. Throws the TV's word ("unreachable", "refused") when it didn't take it. */
 export async function tvDo(action: string, value?: unknown): Promise<TvState> {
   useSecond.setState({ busy: `tv:${action}` });
   try {
     const tv = await core<TvState>("core_tv_do", { action, value: value ?? null });
-    useSecond.setState({ tv });
+    useSecond.setState(action === "on" ? { tv, trouble: null } : { tv });
+    // His own "Turn off": without a remote, a later press brings the TV back (lgtvRules.ts).
+    if (action === "off") tvTurnedOff(true, () => monitorBusy());
+    else if (action === "on") tvTurnedOff(false);
     return tv;
   } finally { useSecond.setState({ busy: null }); }
 }

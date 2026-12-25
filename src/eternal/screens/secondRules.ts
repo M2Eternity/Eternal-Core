@@ -73,7 +73,8 @@ export function tvFailure(word: string): { title: string; line: string } {
     case "unreachable": return { title: "The TV isn't answering", line: "It's off the network. Press the button under the middle of the TV; Core takes it from there." };
     case "notPaired": return { title: "The TV doesn't know Core any more", line: "Pair it again in Settings › Video." };
     case "certificateChanged": return { title: "The TV looks different", line: "Pair it again in Settings › Video to be safe." };
-    case "inUse": case "otherInput": return { title: "The TV is on another input", line: "Core couldn't switch it back by itself. Press A and Core asks the TV again." };
+    case "inUse": case "otherInput": return { title: "The TV is on another input", line: "Core couldn't switch it back by itself. Say \"turn on the TV\" and Core asks it again." };
+    case "noWake": return { title: "The TV stays on", line: "Core doesn't know its network address, so it couldn't turn it on again. Pair it again in Settings › Video." };
     case "refused": return { title: "The TV said no", line: "It doesn't allow that from Core. Its own remote can do it." };
     default: return { title: "The TV didn't take that", line: "Try again in a moment." };
   }

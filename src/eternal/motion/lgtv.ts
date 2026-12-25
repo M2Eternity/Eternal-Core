@@ -17,7 +17,7 @@ import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "../../api";
 import { rawIdleFor } from "../../input";
-import { newWake, relightOnPress, wakeWords, WAKE_AFTER_START_S, WAKE_ON_PRESS_S } from "./lgtvRules";
+import { newWake, relightAfterHisOff, relightOnPress, wakeWords, WAKE_AFTER_START_S, WAKE_ON_PRESS_S } from "./lgtvRules";
 import { t } from "../../i18n";
 import { toast, useStore } from "../../store";
 import { core } from "../coreApi";
@@ -146,12 +146,13 @@ export async function lgtvAction(kind: "lgtv_turn_on" | "lgtv_switch") {
 }
 
 /** Core starts or the PC wakes: on, and on Core's input (unless it's on showing something else). 3.3.0: `seconds`, how long
- *  Rust keeps trying (2 minutes after start and after a resume). */
+ *  Rust keeps trying (2 minutes after start and after a resume). `ours`: Core turned the TV off itself, so bringing it back
+ *  doesn't depend on "Turn on with Core". */
 let lastWakeAt = 0;
 let waking = false;
-export async function lgtvOnWake(reason: string, seconds?: number) {
+export async function lgtvOnWake(reason: string, seconds?: number, ours = false) {
   const tv = configured();
-  if (!tv || !isTauri || !eternalSettings().lgtvWake || leftAlone(`on ${reason}`)) return;
+  if (!tv || !isTauri || !(ours || eternalSettings().lgtvWake) || leftAlone(`on ${reason}`)) return;
   if (waking) { console.info(`[core:tv] on ${reason}: a wake is already under way`); return; }
   // A stream that just woke the PC may not be noticed yet: ask the host before touching the TV.
   if (await streamLeavesTvAloneNow()) { console.info(`[core] LG TV on ${reason}: skipped, a stream is on and the TV is left alone`); return; }
@@ -160,13 +161,16 @@ export async function lgtvOnWake(reason: string, seconds?: number) {
   try {
     const result = await core<Outcome>("lgtv_wake", { tv: payload(tv), seconds: seconds ?? null });
     console.info(`[core:tv] on ${reason}: ${wakeWords(result.outcome, result.woke)}`);
-    if (result.outcome === "done") offByCore = false;
+    if (result.outcome === "done") { offByCore = false; offByHim = null; }
   } catch { /* logged on the Rust side */ }
   finally { waking = false; }
 }
 
 /** 3.3.0 (R2): Core's own screensaver turned the TV off; the next press brings it back. */
 let offByCore = false;
+/** 3.3.0 (review): he turned the TV off from Core, when, and whether something of his plays on the monitor. */
+let offByHim: { at: number; onMonitor: () => boolean } | null = null;
+export function tvTurnedOff(off: boolean, onMonitor: () => boolean = () => false) { offByHim = off ? { at: Date.now(), onMonitor } : null; }
 
 /** Core sleeps the PC: off, only while the TV shows Core. Never holds the sleep more than about 4 s. */
 export async function lgtvOnSleep() {
@@ -213,7 +217,10 @@ export function watchLgtv() {
       const idleBefore = now - quietSince;
       if (relightOnPress({ offByCore, idleBeforeMs: idleBefore - idle, sinceLastAskMs: now - lastPressAsk })) {
         lastPressAsk = now;
-        void lgtvOnWake(offByCore ? "a press after the screensaver turned it off" : `a press after ${Math.round((idleBefore - idle) / 60_000)} quiet minutes`, WAKE_ON_PRESS_S);
+        void lgtvOnWake(offByCore ? "a press after the screensaver turned it off" : `a press after ${Math.round((idleBefore - idle) / 60_000)} quiet minutes`, WAKE_ON_PRESS_S, offByCore);
+      } else if (offByHim && relightAfterHisOff({ sinceOffMs: now - idle - offByHim.at, sincePressAskMs: now - lastPressAsk, onMonitor: offByHim.onMonitor() })) {
+        lastPressAsk = now;
+        void lgtvOnWake("a press after he turned it off from Core", WAKE_ON_PRESS_S, true);
       }
       quietSince = now - idle;
     } else {
