@@ -24,6 +24,13 @@ on:
         description: "Only the type checks (throwaway branch build/3.3-check)"
         type: boolean
         default: false
+      perf:
+        description: "Only measure 3.2.0 against 3.3.0 (throwaway branch build/3.3-perf)"
+        type: boolean
+        default: false
+      perf_mode:
+        type: string
+        default: smoke
   workflow_call:
     inputs:
       merge_ref:
@@ -47,6 +54,7 @@ jobs:
   # whether Aster's code builds while it is being sorted; either failing fails the check.
   aster-sorting:
     name: Aster sorting
+    if: ${{ !inputs.perf }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -100,7 +108,7 @@ jobs:
             --body "Aster sorting gate: not mergeable yet (the sorting file isn't complete and signed off). Details: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
   quick:
-    if: ${{ inputs.quick }}
+    if: ${{ inputs.quick && !inputs.perf }}
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -131,8 +139,78 @@ jobs:
       - shell: bash
         run: '[ "${{ steps.tsc.outcome }}${{ steps.tests.outcome }}${{ steps.rust.outcome }}" = successsuccesssuccess ]'
 
+  # Throwaway (build/3.3-perf): A = 3.2.0 (82643eb), B = the 3.3.0 branch (1e2fc2a).
+  perf-page:
+    if: ${{ inputs.perf }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: { lfs: false, path: tools }
+      - uses: actions/checkout@v5
+        with: { lfs: false, path: A, ref: 82643ebacfb2922fd691444a9333954bf6d3cc8e }
+      - uses: actions/checkout@v5
+        with: { lfs: false, path: B, ref: 1e2fc2a877fd72d073cfc4c5e16c4efb5edd1941 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - shell: bash
+        run: |
+          mkdir out
+          for v in A B; do (cd $v && npm ci >/dev/null && npx vite build --manifest >/dev/null && node ../tools/scripts/eternal/perf/page.mjs dist ../out/page-$v.json); done
+      - uses: actions/upload-artifact@v4
+        with: { name: perf-page, path: out/ }
+
+  perf:
+    if: ${{ inputs.perf }}
+    runs-on: windows-latest
+    timeout-minutes: 180
+    permissions: { contents: read, actions: read }
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: ${{ fromJSON(inputs.perf_mode == 'full' && '[1,2]' || '[1]') }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WORK: C:\perf
+    steps:
+      - uses: actions/checkout@v5
+        with: { lfs: false }
+      - name: Fetch both versions
+        shell: bash
+        run: |
+          mkdir -p /c/perf/dl/A /c/perf/dl/B /c/perf/out && cd /c/perf/dl
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17804158547/zip > A.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17814917852/zip > B.zip
+          gh api -H "Accept: application/octet-stream" repos/$GITHUB_REPOSITORY/releases/assets/937041291 > release-3.2.0-Core-Setup.exe
+          7z x -y -oA A.zip >/dev/null; 7z x -y -oB B.zip >/dev/null
+          find . -type f -exec ls -l {} + | tee /c/perf/out/downloads.txt; sha256sum release-3.2.0-Core-Setup.exe A/*.exe | tee -a /c/perf/out/downloads.txt
+      - name: Install each once, for its real size
+        shell: pwsh
+        run: ./scripts/eternal/perf/install.ps1 -Work $env:WORK
+      - name: Runner
+        shell: pwsh
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem; $cpu = Get-CimInstance Win32_Processor
+          @{ image = "$env:ImageOS $env:ImageVersion"; os = $os.Caption + ' ' + $os.Version; cpu = "$($cpu.Name)"; cores = "$($cpu.NumberOfLogicalProcessors)"; ram = $os.TotalVisibleMemorySize
+             gpu = "$((Get-CimInstance Win32_VideoController).Name)"
+             webview2 = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
+             defender = (Get-MpComputerStatus -ErrorAction SilentlyContinue).RealTimeProtectionEnabled } | ConvertTo-Json | Tee-Object "$env:WORK\out\runner.json"
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+      - name: Measure
+        shell: pwsh
+        run: |
+          pip install --quiet psutil pillow websocket-client
+          python scripts/eternal/perf/measure.py $env:WORK ${{ inputs.perf_mode }}
+      - name: Windows' own errors
+        if: always()
+        shell: pwsh
+        run: Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1,2; StartTime = (Get-Date).AddHours(-3) } -ErrorAction SilentlyContinue | ? { $_.Message -match 'aster|webview' } | Select-Object -First 20 TimeCreated, ProviderName, Message | Format-List | Tee-Object "$env:WORK\out\events.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "perf-${{ matrix.copy }}", path: "C:\\perf\\out" }
+
   windows:
-    if: ${{ !inputs.quick }}
+    if: ${{ !inputs.quick && !inputs.perf }}
     runs-on: windows-latest
     timeout-minutes: 210
     steps:
