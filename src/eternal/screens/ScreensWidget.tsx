@@ -20,6 +20,8 @@ import { toast } from "../../store";
 import { inputLabel, monitorLine, pictureModes, screensCardShows, tvFailure, tvLine, tvPill, tvPower } from "./secondRules.ts";
 import { monitorDo, refreshMonitor, refreshTv, settleLater, tvDo, useSecond, useSecondPresent, type MonitorState, type TvState } from "./second";
 import { tellTvTrouble } from "./trouble";
+import { dockSection } from "./dock/dockRows"; // S3: the dock's rows
+import { useDock } from "./dock/DockFeed";
 import "./screens-widget.css";
 
 type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
@@ -88,6 +90,9 @@ export function ScreensPage({ back, leave, priority }: { back: () => void; leave
   const tv = useSecond((state) => state.tv);
   const monitor = useSecond((state) => state.monitor);
   const layout = useSecond((state) => state.layout);
+  useDock((state) => state.gate);
+  useDock((state) => state.measuring);
+  useEternal("dock"); useEternal("dockPin"); useEternal("dockLook");
   const tvSetUp = !!useEternal("lgtv")?.address;
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const anchor = useRef<HTMLDivElement>(null);
@@ -110,6 +115,7 @@ export function ScreensPage({ back, leave, priority }: { back: () => void; leave
   const sections: PanelSection[] = [];
   if (tvSetUp) sections.push(tvSection(tv, { volume, setVolume, tvBrightness, setTvBrightness, tvRun, setSheet }));
   if (layout?.lower) sections.push(monitorSection(layout.lower.name, monitor, { monBrightness, setMonBrightness, monRun, setSheet }));
+  if (layout?.lower) sections.push(dockSection());
   if (!sections.length) sections.push({ id: "none", title: t("Screens"), rows: [], note: t("Set up the TV in Settings › Video, or plug in a second screen.") });
 
   return <div ref={anchor} className="core-screens-page">

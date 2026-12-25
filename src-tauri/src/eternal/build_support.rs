@@ -126,7 +126,7 @@ tauri_build::try_build(
                 "store_saves", "store_saves_bring_back",
                 "emu_core_copies", "emu_move_copy", "emu_xbox_to_xbased", "emu_xbox_state", "emu_xbox_back", "emu_cemu_choices", "emu_cemu_choose", "emu_patches_now",
                 "xbox_friends_read", "xbox_game_bar_open",
-                "core_second_screen", "core_tv_state", "core_tv_do", "core_monitor_state", "core_monitor_do", "core_two_screens", "core_two_screens_swap",
+                "core_second_screen", "core_tv_state", "core_tv_do", "core_monitor_state", "core_monitor_do", "core_two_screens", "core_two_screens_swap", "core_dock_show", "core_dock_gate", "core_dock_measure",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

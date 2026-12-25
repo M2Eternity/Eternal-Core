@@ -309,6 +309,10 @@ export interface EternalSettings {
   twoScreensGames?: Record<string, boolean>;
   /** His pick for the lower screen (a screen id); empty: the screen under the TV, found by Core (two_screens.rs). */
   lowerScreen?: string;
+  /** Core 3.3.0 (S3, Tour32Dock): the dock on the monitor; its pinned page ("": follows the TV) and its look. */
+  dock?: boolean;
+  dockPin?: "" | "home" | "game" | "stremio" | "music";
+  dockLook?: "core" | "plain" | "game" | "jarvis";
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -457,6 +461,9 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   twoScreensSwap: false,
   twoScreensGames: {},
   lowerScreen: "",
+  dock: true,
+  dockPin: "",
+  dockLook: "core",
 };
 
 export function eternalSettings(): Required<EternalSettings> {

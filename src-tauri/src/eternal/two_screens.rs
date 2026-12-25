@@ -129,6 +129,7 @@ pub fn start(app: &AppHandle) {
     // S1: a two-screen game's settings left by a crash go back; a monitor going away mid-game folds the game to the TV.
     let _ = std::thread::Builder::new().name("Core two screens leftover".into()).spawn(super::two_screen_games::restore_leftover);
     when_changed(|app, here| if !here { super::two_screen_games::monitor_gone(app); });
+    when_changed(super::dock::monitor_changed); // S3: the dock goes with the monitor
     #[cfg(windows)]
     {
         use tauri::Emitter;
@@ -182,6 +183,8 @@ pub fn report(app: &AppHandle) -> serde_json::Value {
         // S1: whether DS games can move to melonDS, and the switches as he left them.
         map.insert("melonDsForTwoScreens".into(), super::two_screen_games::core_melonds().is_some().into());
         map.insert("twoScreenGames".into(), eternal_bool(app, "twoScreens", true).into());
+        // S3: the dock and its frame-cost gate (under 1% beside a game, or off beside games).
+        if let Some(more) = super::dock::report().as_object() { for (key, value) in more { map.insert(key.clone(), value.clone()); } }
     }
     out
 }
