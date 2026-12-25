@@ -25,6 +25,9 @@ import { activeChosen, chooseWidgetSource, useActiveMusicSource, type ActiveMusi
 import { applyQueueChange, type QueueChange } from "./queueOps";
 import { createHighlighter } from "./highlight";
 import { reportProblem } from "../notices/problem";
+// 3.3.0 (M3, the shell slice's PIP-follow hook): an episode Core opened in picture in picture takes the bar and its buttons.
+import { PIP_COMMAND_EVENT, PIP_STATE_EVENT, sendPipCommand, sendPipVolume, usePipState, type PipState } from "../media/pip";
+import { pipCommandFor, pipFollowed } from "./pipFollow";
 
 // ---- YouTube Music: the Rust player's events ----
 
@@ -116,8 +119,28 @@ function useTicking(on: boolean) {
   }, [on]);
 }
 
+/** 3.3.0 (M3): picture in picture's last state, for the actions (which run outside React). */
+let pipNow: PipState = { active: false };
+if (typeof window !== "undefined") {
+  window.addEventListener(PIP_STATE_EVENT, (event) => {
+    const detail = (event as CustomEvent<PipState>).detail;
+    if (detail && typeof detail.active === "boolean") pipNow = detail;
+  });
+}
+
+/** 3.3.0 (M3): what every bar shows while picture in picture plays an episode Core opened itself. */
+function pipView(pip: PipState): PlayerView | null {
+  const followed = pipFollowed(pip);
+  if (!followed) return null;
+  const current: NowItem = { key: itemKey("ytm", "episode", followed.id), kind: "episode", source: "ytm", id: followed.id, title: followed.title,
+    artist: followed.show, art: followed.art, duration: followed.duration, position: followed.position,
+    state: followed.playing ? "playing" : "paused", isUpload: false };
+  return { current, queue: [], shuffle: false, repeat: "off", volume: Math.round(pip.volume ?? 100), episode: true, canShuffle: false, canRepeat: false };
+}
+
 export function usePlayerState(active = true): PlayerView {
   useEffect(() => { listen(); }, []);
+  const followedPip = pipView(usePipState());
   const chosen = useActiveMusicSource();
   const ytm = useYtmPlayer();
   const music = useMusic();
@@ -153,6 +176,7 @@ export function usePlayerState(active = true): PlayerView {
       artist: episode.show, art: episode.art ?? null, path: episode.audio, position: podcast.position, duration: podcast.duration,
       state: podcast.playing ? "playing" : "paused", isUpload: false };
   }
+  if (followedPip) return followedPip; // 3.3.0 (M3)
   return {
     current, queue,
     shuffle: source === "youtubeMusic" ? !!ytm.now?.shuffle : source === "local" ? music.shuffle : false,
@@ -258,6 +282,7 @@ export const playerActions: PlayerActions = {
   next() { control("next"); },
   previous() { control("previous"); },
   seek(seconds) {
+    if (pipFollowed(pipNow)) { window.dispatchEvent(new CustomEvent(PIP_COMMAND_EVENT, { detail: { cmd: "seek-to", level: seconds } })); return; } // 3.3.0 (M3)
     const source = activeSource();
     if (source === "podcast") jumpPodcast(seconds - usePodcastPlayer.getState().position);
     else if (source === "local") seekMusic(seconds);
@@ -268,6 +293,7 @@ export const playerActions: PlayerActions = {
     }
   },
   setVolume(volume) {
+    if (pipFollowed(pipNow)) { sendPipVolume(volume); return; } // 3.3.0 (M3)
     const source = activeSource();
     if (source === "podcast") setPodcastVolume(volume / 100);
     else if (source === "local") setMusicVolume(volume);
@@ -332,6 +358,14 @@ export function playerHasSomething(): boolean { return activeSource() !== undefi
 function control(action: "play" | "pause" | "toggle" | "next" | "previous") {
   const source = activeSource();
   usePlayerPulse.setState({ at: Date.now() });
+  // 3.3.0 (M3): while the bar follows an episode in picture in picture, its buttons drive picture in picture.
+  const followed = pipFollowed(pipNow);
+  if (followed) {
+    const press = pipCommandFor(action, followed);
+    if (press?.cmd === "play-pause") sendPipCommand("play-pause");
+    else if (press) window.dispatchEvent(new CustomEvent(PIP_COMMAND_EVENT, { detail: { cmd: "seek-to", level: press.level } }));
+    return;
+  }
   if (source === "podcast") {
     if (action === "next") jumpPodcast(30);
     else if (action === "previous") jumpPodcast(-10);

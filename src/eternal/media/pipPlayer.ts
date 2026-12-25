@@ -55,6 +55,8 @@ import { useCoreHold } from "../shell/hold";
 import { avoidBox, cornerFor, type Box, type Context } from "./pipPlace"; // Core 2.4.0
 import { PipSeriesCopy, PIP_START_GRACE_MS, type PipEpisodeSource } from "./pipSeries";
 import type { PipCorner, PipSize, PipState } from "./pip";
+import type { PipEpisode } from "../music/pipFollow"; // 3.3.0 (M3)
+import { togglePodcast, usePodcastPlayer } from "../music/podcastPlayer"; // 3.3.0 (M3): an RSS episode pauses too
 import { BIG_IDLE_MS, BIG_ROW, bigMayFade, bigRowEnabled, pressActsWhileFaded, settleBigFocus, stepBigFocus, XBOX_BIG_LABELS, type BigButton, type BigPadLabels, type BigRowState } from "./pipBigRow";
 import { CONFIRM_MS } from "../controls/map";
 import { COUNTDOWN_SECONDS, PRESS_COUNTDOWN_SECONDS, nextUpPlan } from "../streams/nextUpRules"; // 2.4.0; 2.5.0 the pressed countdown
@@ -74,7 +76,7 @@ export type PipSource =
   | { kind: "mpv"; url: string; at: number; title: string; subtitles?: PipSubtitle[]; wish?: PipWish }
   /** 3.0.0 (L10): the window up at once with the picture's art while its address is still being looked up (fillPip). */
   | { kind: "waiting"; at: number; title: string; art?: string | null; subtitles?: undefined; wish?: undefined };
-type Report = { position: number; duration: number; playing: boolean; ended?: boolean; volume?: number;
+export type Report = { position: number; duration: number; playing: boolean; ended?: boolean; volume?: number;
   /** 2.4.0: where the file's marked credits begin, when it marks them. */
   credits?: number;
   /** 2.2.0: the address the window plays now, and the values of its subtitle and audio buttons. */
@@ -100,6 +102,10 @@ type Active = {
   series: boolean;
   /** 2.2.0: its own copy of that series, so the next episode needs no Streaming player. */
   own?: PipSeriesCopy;
+  /** 3.3.0 (M3): the podcast episode Core opened here itself; the bar and the top indicator follow it (music/pipFollow.ts). */
+  episode?: PipEpisode;
+  /** 3.3.0 (M3): what closing does with the music it paused (the opener decides; `resume` is the usual "play it again"). */
+  closed?: (report: Report, resume: () => void) => void;
 };
 let active: Active | null = null;
 /** 2.4.0: the corner before 2.4.0, from the page's own storage; only read as the starting point of both contexts. */
@@ -165,7 +171,8 @@ function publish() {
         // build/2.1-cc's Player card reads the detail line as `source`, and offers Next while a series has one.
         source: active.detail, ...upNextState(),
         // 2.2.0: what the Player's Subtitles and Audio buttons show (undefined: nothing to switch, null: subtitles off).
-        subtitles: active.report.tracks?.subtitles, audio: active.report.tracks?.audio, overVideo: overVideo || undefined }
+        subtitles: active.report.tracks?.subtitles, audio: active.report.tracks?.audio, overVideo: overVideo || undefined,
+        episode: active.episode }
     : { active: false };
   window.dispatchEvent(new CustomEvent("core:pip-state", { detail }));
 }
@@ -269,10 +276,16 @@ async function htmlTracks(element: HTMLVideoElement): Promise<{ subtitles?: PipS
 async function pauseMusic(): Promise<(() => void) | undefined> {
   const local = pauseLocalMusicForPreview();
   if (local) return () => void local(400);
+  // 3.3.0 (M3): an RSS podcast episode stops too (it played on under the video), and carries on after.
+  if (usePodcastPlayer.getState().playing) {
+    togglePodcast();
+    return () => { if (!usePodcastPlayer.getState().playing) togglePodcast(); };
+  }
   try {
     const session = await mediaSession(undefined, false, "youtubeMusic");
     if (session?.playing) {
       await mediaSession("pause", false, "youtubeMusic");
+      api.log("info", "[core:pip] paused YouTube Music's player for the video"); // 3.3.0 (M3): his log never said so
       return () => void mediaSession("play", false, "youtubeMusic").catch(() => {});
     }
   } catch { /* nothing to pause */ }
@@ -441,12 +454,14 @@ const BIG_KEEP_MS = 600;
 /** 2.5.0 (2.4.0 tour, Music › Podcasts: "watch should just open it in PIP"): a video Core found itself (not one already
  *  playing on a page) opens straight into the corner, with the music paused, as an episode picture in picture started
  *  itself ("own": the big view stands in for full screen). `from` names where it came from, for the log. */
-export async function openInPip(source: PipSource, from: string, detail?: string): Promise<boolean> {
+export async function openInPip(source: PipSource, from: string, detail?: string,
+  extra?: { episode?: PipEpisode; closed?: (report: Report, resume: () => void) => void }): Promise<boolean> {
   if (!isTauri || busy) return false;
   if (active) await closePip();
   busy = true;
   try {
-    active = { source, origin: { kind: "own" }, report: { position: source.at, duration: 0, playing: true }, series: false, detail };
+    active = { source, origin: { kind: "own" }, report: { position: source.at, duration: 0, playing: true }, series: false, detail,
+      episode: extra?.episode, closed: extra?.closed };
     resetNext();
     active.resumeMusic = await pauseMusic();
     stages = {};
@@ -462,7 +477,7 @@ export async function openInPip(source: PipSource, from: string, detail?: string
   } catch (error) {
     active = null;
     reportProblem({ area: "pip", what: t("Picture in picture didn't open"), why: t("The video's window didn't take its place in the corner"),
-      action: { label: t("Try again"), run: () => openInPip(source, from, detail) }, error });
+      action: { label: t("Try again"), run: () => openInPip(source, from, detail, extra) }, error });
     return false;
   } finally { busy = false; }
 }
@@ -577,11 +592,14 @@ export async function closePip() {
   try {
     const report = (await finalReport()) ?? was.report;
     if (was.origin.kind === "own") was.own?.record(report.position, report.duration); // 2.2.0: for Continue watching
+    // 3.3.0 (M3): its last place, published once more, so the episode's saved place is where it really got to.
+    if (was.episode) { was.report = { ...was.report, position: report.position, duration: report.duration || was.report.duration }; publish(); }
     ended();
     await core("pip_close", { front: false });
     if (was.origin.kind === "html" && was.origin.element.isConnected) was.origin.element.currentTime = report.position;
     else if (was.origin.kind === "mpv") await import("../../cinemaMpv").then((mpv) => mpv.command("seek", [report.position, "absolute"])).catch(() => {});
-    was.resumeMusic?.();
+    const resume = () => was.resumeMusic?.();
+    if (was.closed) was.closed(report, resume); else resume();
   } finally { busy = false; publish(); }
 }
 
@@ -1061,6 +1079,13 @@ function command(cmd: string, level?: number, id?: string) {
     case "toggle": case "play-pause": return void emitToPip("core-pip-command", { cmd: "play-pause" }).catch(() => {});
     case "seek+10": case "forward-10": return void emitToPip("core-pip-command", { cmd: "seek", by: 10 }).catch(() => {});
     case "seek-10": case "back-10": return void emitToPip("core-pip-command", { cmd: "seek", by: -10 }).catch(() => {});
+    // 3.3.0 (M3): the bar's seek line while it follows an episode here: `level` is the second to go to.
+    case "seek-to": {
+      if (!active || typeof level !== "number" || !Number.isFinite(level)) return;
+      const by = Math.round(level - active.report.position);
+      if (by) void emitToPip("core-pip-command", { cmd: "seek", by }).catch(() => {});
+      return;
+    }
     case "corner": return void move({ corner: CORNERS[(CORNERS.indexOf(place.corner) + 1) % CORNERS.length] });
     case "size": return void move({ size: SIZES[(SIZES.indexOf(place.size) + 1) % SIZES.length] });
     case "close": return void closePip();
