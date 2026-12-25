@@ -206,7 +206,7 @@ def PROBE(root, v, name):
             js = "JSON.stringify(performance.getEntriesByType('resource').map(e=>[e.name.replace(location.origin,''),e.initiatorType,e.decodedBodySize,Math.round(e.startTime),Math.round(e.responseEnd)]))"
             out["resources"] = json.loads(call("Runtime.evaluate", expression=js)["result"]["value"])
             out["animations"] = json.loads(call("Runtime.evaluate", expression="JSON.stringify(document.getAnimations().filter(a=>a.playState==='running').map(a=>[(a.animationName||a.constructor.name),(a.effect&&a.effect.target&&String(a.effect.target.className.baseVal??a.effect.target.className).slice(0,60))]).slice(0,60))")["result"]["value"])
-            out["viewport"] = call("Runtime.evaluate", expression="innerWidth+'x'+innerHeight+' focus='+document.hasFocus()+' '+document.visibilityState")["result"]["value"]
+            out["viewport"] = call("Runtime.evaluate", expression="matchMedia('(prefers-reduced-motion: reduce)').matches+' reduced '+innerWidth+'x'+innerHeight+' focus='+document.hasFocus()+' '+document.visibilityState")["result"]["value"]
         except Exception as e: out["cdp_error"] = str(e)
     try: a = counters() if ws else None
     except Exception as e: a = None; out["cdp_error"] = str(e)
@@ -247,8 +247,42 @@ def probes():
         run(v, f"probe-{v}", 185, [80, 180], env={"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": flags}, probe=True)
     kill_all()
 
+def animations_on():
+    """Windows Server has them off, so the page draws its reduced-motion version; a home PC has them on."""
+    for action in (0x1043,): user32.SystemParametersInfoW(action, 0, ctypes.c_void_p(1), 3)
+    v = wt.BOOL(); user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(v), 0); print("animations", bool(v.value), flush=True)
+
+def made_up_games(count=60):
+    """A library: programs added by hand, with made-up names, so Home is a real Home and opens from the saved library."""
+    folder = os.path.join(WORK, "games"); os.makedirs(folder, exist_ok=True); path = finish_setup(); d = json.load(open(path, encoding="utf-8"))
+    d["custom"] = []
+    for i in range(count):
+        sub = os.path.join(folder, f"Zqx Sample {i:02}"); os.makedirs(sub, exist_ok=True); exe = os.path.join(sub, f"zqxsample{i:02}.exe")
+        if not os.path.exists(exe): shutil.copy(os.path.join(os.environ["SystemRoot"], "System32", "where.exe"), exe)
+        d["custom"].append(dict(id=f"perf{i:02}", name=f"Zqx Sample {i:02}", path=exe, args=[]))
+    a = d["settings"]["aster"]; a["completedGuides"] = "navigation control-center-widgets control-center window-dashboard game-music launch-window artwork settings library keyboard".split()
+    json.dump(d, open(path, "w", encoding="utf-8"))
+
+def homes():
+    """Animations on, a library of made-up games, the guides done: closer to his Home."""
+    import winreg
+    animations_on()
+    for v in "AB": wipe(); run(v, f"warmup-{v}", 40)
+    for v in "AB":
+        wipe(); run(v, f"first-{v}1", 40); made_up_games(); run(v, f"settle-{v}1", 90); run(v, f"settle-{v}2", 40); stash(v, "")
+    for n in range(1, 4):
+        for v in ("AB" if n % 2 else "BA"): unstash(v, ""); time.sleep(4); run(v, f"normal-{v}{n}", 165, [90, 150])
+    for n in range(1, 7):
+        for v in ("AB" if n % 2 else "BA"): unstash(v, ""); time.sleep(4); run(v, f"quick-{v}{n}", 30)
+    flags = "--remote-debugging-port=9333 --remote-allow-origins=*"
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        with winreg.CreateKey(hive, r"SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments") as k: winreg.SetValueEx(k, "aster.exe", 0, winreg.REG_SZ, flags)
+    for v in "AB": unstash(v, ""); run(v, f"probe-{v}", 185, [80, 180], probe=True)
+    kill_all()
+
 def main():
     if MODE == "probe": return probes()
+    if MODE == "home": return homes()
     full = MODE == "full"
     cu = psutil.cpu_count(); info = dict(cpus=cu, ram=psutil.virtual_memory().total, mode=MODE, screen=[user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)])
     json.dump(info, open(os.path.join(OUT, "machine.json"), "w")); print(info)

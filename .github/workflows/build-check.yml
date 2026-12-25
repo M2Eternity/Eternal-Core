@@ -168,7 +168,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copy: ${{ fromJSON(inputs.perf_mode == 'full' && '[1,2]' || '[1]') }}
+        copy: ${{ fromJSON((inputs.perf_mode == 'full' || inputs.perf_mode == 'home') && '[1,2]' || '[1]') }}
     env:
       GH_TOKEN: ${{ github.token }}
       WORK: C:\perf
