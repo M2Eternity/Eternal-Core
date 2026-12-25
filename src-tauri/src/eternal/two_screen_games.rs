@@ -456,6 +456,9 @@ static LIVE: Mutex<Option<Live>> = Mutex::new(None);
 /// The emulator's window on the TV and the one on the monitor, once placed (0: none).
 static FIRST: AtomicIsize = AtomicIsize::new(0);
 static SECOND: AtomicIsize = AtomicIsize::new(0);
+/// Core 3.3.0 (review): the monitor went away during this game, so it plays on the TV alone until it ends: no pointer kept on a
+/// screen that isn't there, the right stick is the game's again, and Swap screens isn't offered.
+static FOLDED: AtomicBool = AtomicBool::new(false);
 
 fn live<T>(work: impl FnOnce(&mut Option<Live>) -> T) -> T { work(&mut LIVE.lock().unwrap_or_else(|e| e.into_inner())) }
 
@@ -477,6 +480,7 @@ pub fn tv_window_for(hwnd: isize) -> isize {
 pub struct SessionState { pub active: bool, pub system: Option<String>, pub game_id: Option<String>, pub swapped: bool }
 
 pub fn state() -> SessionState {
+    if FOLDED.load(Ordering::Relaxed) { return SessionState::default(); }
     live(|live| live.as_ref().map(|live| SessionState { active: true, system: Some(live.system.name().into()), game_id: Some(live.game_id.clone()), swapped: live.swap })
         .unwrap_or_default())
 }
@@ -511,6 +515,7 @@ pub fn prepare(app: &AppHandle, game_id: &str, preset: &str, platform: Option<&s
     live(|slot| *slot = Some(Live { system, game_id: game_id.to_owned(), tv: tv.clone(), lower: lower.clone(), swap, stop: stop.clone() }));
     FIRST.store(0, Ordering::Relaxed);
     SECOND.store(0, Ordering::Relaxed);
+    FOLDED.store(false, Ordering::Relaxed);
     {
         use tauri::Emitter;
         let _ = app.emit_to("main", "core-two-screens", serde_json::json!({ "kind": "started", "system": system.name() }));
@@ -541,6 +546,7 @@ pub fn prepare(app: &AppHandle, game_id: &str, preset: &str, platform: Option<&s
 /// The monitor went away mid-game: what was on it comes back to the TV (two_screens.rs's watch).
 pub fn monitor_gone(app: &AppHandle) {
     let Some(system) = live(|live| live.as_ref().map(|live| live.system)) else { return };
+    if FOLDED.swap(true, Ordering::Relaxed) { return; }
     touched(system);
     #[cfg(windows)]
     native::fold_to_tv(system);
@@ -550,6 +556,7 @@ pub fn monitor_gone(app: &AppHandle) {
 
 /// Swap screens, live: Azahar swaps its own pictures (F9); melonDS and Cemu change places on the two screens.
 pub fn swap_now() -> Result<SessionState, String> {
+    if FOLDED.load(Ordering::Relaxed) { return Err("The monitor is off, so there's nothing to swap".into()); }
     let (system, tv, lower, swapped) = live(|live| live.as_mut().map(|live| { live.swap = !live.swap; (live.system, live.tv.clone(), live.lower.clone(), live.swap) }))
         .ok_or("No two-screen game is running")?;
     crate::log::info(&format!("[core:twoscreens] swap screens ({}): {}", system.name(), if swapped { "lower screen on the TV" } else { "back as it was" }));
@@ -563,10 +570,13 @@ pub fn swap_now() -> Result<SessionState, String> {
 
 /// Core Control's hook (control/mod.rs): during a two-screen game, a pointer on the lower screen. The DualSense touchpad and
 /// the Steam Controller's right pad map spot for spot (a press touches); on a DS or 3DS game the right stick moves the pointer
-/// and R3 touches (Wii U games use the right stick, so there only the pads point). Answers the report the game gets.
-pub fn pointer(kind: &str, input: &super::control::engine::Input, mut report: super::control::engine::Report,
+/// and R3 touches (Wii U games use the right stick, so there only the pads point). Answers the report the game gets. `game`: the
+/// one in front; another game played while this one is suspended keeps its own right stick.
+pub fn pointer(game: Option<&str>, kind: &str, input: &super::control::engine::Input, mut report: super::control::engine::Report,
     extra: &mut super::control::engine::Extra) -> super::control::engine::Report {
-    let Some((system, lower)) = live(|live| live.as_ref().map(|live| (live.system, live.lower.clone()))) else { return report };
+    if FOLDED.load(Ordering::Relaxed) { return report; }
+    let Some((system, lower)) = live(|live| live.as_ref().filter(|live| points(&live.game_id, game)).map(|live| (live.system, live.lower.clone())))
+        else { return report };
     // The touchpad: absolute.
     let finger = match kind { "dualsense" => Some(input.motion.touch[0]), "steam" | "steam2026" => Some(input.motion.touch[1]), _ => None };
     if let Some(finger) = finger.filter(|finger| finger.down) {
@@ -589,6 +599,9 @@ pub fn pointer(kind: &str, input: &super::control::engine::Input, mut report: su
     }
     report
 }
+
+/// Pure: whether the two-screen game is the one in front.
+fn points(two_screen: &str, front: Option<&str>) -> bool { front == Some(two_screen) }
 
 /// Pure: a spot on a pad (0 to 1 each way) as a spot on the screen.
 pub fn spot(x: f32, y: f32, (left, top, width, height): (i32, i32, u32, u32)) -> (i32, i32) {
@@ -673,6 +686,9 @@ mod native {
                 let until = Instant::now() + Duration::from_secs(20);
                 while !flag.load(Ordering::Relaxed) && Instant::now() < until {
                     while PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 { TranslateMessage(&message); DispatchMessageW(&message); }
+                    // Core 3.3.0 (review): the monitor went: Windows moves this window onto the TV, over the game. It goes at once.
+                    let mut now = RECT { left: x, top: y, right: 0, bottom: 0 };
+                    if GetWindowRect(hwnd, &mut now) != 0 && (now.left, now.top) != (x, y) { break; }
                     std::thread::sleep(Duration::from_millis(16));
                 }
                 DestroyWindow(hwnd);
@@ -726,6 +742,7 @@ mod native {
         SECOND.store(second as isize, Ordering::Relaxed);
         // A moment for the emulator to finish drawing its windows.
         std::thread::sleep(Duration::from_millis(500));
+        if FOLDED.load(Ordering::Relaxed) { drop(cover); fold_to_tv(system); return; } // the monitor went while the game opened
         let full = match system {
             System::Ds => {
                 place(first, &tv);
@@ -755,7 +772,7 @@ mod native {
         crate::log::info(&format!("[core:twoscreens] {}: windows placed in {} ms; full screen {}", system.name(), started.elapsed().as_millis(),
             if full { "pressed with the window in front" } else { "pressed, but Windows kept another window in front (the window stays sized to the monitor)" }));
         // The pointer stays on the lower screen while the game is in front (let go whenever Core is).
-        while !stop.load(Ordering::Relaxed) {
+        while !stop.load(Ordering::Relaxed) && !FOLDED.load(Ordering::Relaxed) {
             let front = unsafe { GetForegroundWindow() };
             let in_game = !front.is_null() && system.pids().contains(&pid_of(front));
             if in_game && !CLIPPED.load(Ordering::Relaxed) {
@@ -773,8 +790,14 @@ mod native {
         let (first, second) = (FIRST.load(Ordering::Relaxed) as HWND, SECOND.load(Ordering::Relaxed) as HWND);
         release_cursor();
         match system {
-            System::ThreeDs if !first.is_null() => { front(first); press(&[VK_F10]); crate::log::info("[core:twoscreens] monitor gone: Azahar's next layout puts both screens on the TV"); }
-            System::WiiU if !first.is_null() => { front(first); press(&[VK_CONTROL, VK_TAB]); crate::log::info("[core:twoscreens] monitor gone: Cemu shows the GamePad on the TV (Ctrl+Tab)"); }
+            // Core 3.3.0 (review): the keys go only to the emulator's own window. A suspended game, or one behind another, isn't
+            // brought to the front for it, and the key never lands in the game he's playing.
+            System::ThreeDs | System::WiiU if !first.is_null() => {
+                let mine = system.pids().contains(&pid_of(unsafe { GetForegroundWindow() }));
+                if !mine || !front(first) { crate::log::info("[core:twoscreens] monitor gone: the emulator isn't in front, so its layout stays as it is"); return; }
+                if system == System::ThreeDs { press(&[VK_F10]); crate::log::info("[core:twoscreens] monitor gone: Azahar's next layout puts both screens on the TV"); }
+                else { press(&[VK_CONTROL, VK_TAB]); crate::log::info("[core:twoscreens] monitor gone: Cemu shows the GamePad on the TV (Ctrl+Tab)"); }
+            }
             System::Ds if !second.is_null() => { unsafe { ShowWindow(second, SW_MINIMIZE) }; crate::log::info("[core:twoscreens] monitor gone: melonDS's lower window is hidden; the next launch uses one screen"); }
             _ => {}
         }
@@ -829,6 +852,13 @@ mod tests {
         assert!(!wanted(true, false, None));
         assert!(wanted(false, false, Some(true)), "the game's own choice wins");
         assert!(!wanted(true, true, Some(false)));
+    }
+
+    #[test]
+    fn the_pointer_is_only_for_the_two_screen_game_in_front() {
+        assert!(points("rom-ds", Some("rom-ds")));
+        assert!(!points("rom-ds", Some("steam-1")), "the DS game is suspended: the other game keeps its right stick");
+        assert!(!points("rom-ds", None));
     }
 
     #[test]

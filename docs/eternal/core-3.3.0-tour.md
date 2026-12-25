@@ -167,6 +167,20 @@ the TV (shown to games again)`; `Home: one press, the Control Center opens (N ms
 `hid N device entries of one controller while it's on the monitor`; `the monitor went away: N controller(s) back on the TV`.
 Tour report: section "Second screen (the monitor under the TV)".
 
+**Review fixes**
+- A hidden controller always comes back: a refused HidHide call is tried again (the watchdog for 10 s, Core every 20 s) and the
+  record is cleared only once HidHide took it; shown again as Windows shuts down; one change of screen at a time.
+- Home twice counts for one controller, never two people's single presses. A controller on the monitor never takes P1. One that
+  rested in a Core Control game is hidden once that game ends.
+- The dock and the black cover hide the moment Windows moves them off the monitor. The dock follows when the TV's resolution
+  moves the monitor, fills it when the two screens have another scale, and leaves the monitor to a game or film opened there.
+  Its frame-cost check measures the dock drawing its page, and counts only if it stayed up.
+- A two-screen game whose monitor went plays on the TV alone until it ends (no pointer clip, the right stick is the game's).
+- A game opened on the monitor goes there for that launch only.
+- Core never turns off a TV it can't turn on again (no MAC address); a press 15 s or more after his own "Turn off" brings it back
+  (not while something of his plays on the monitor); "Turn on" also switches a TV on another input to Core.
+- One screen: no display question every 2 s, only Windows' screen count.
+
 **Only his PC can prove**: the Sceptre answering DDC/CI and the C9 answering picture settings; melonDS, Azahar and Cemu landing
 full screen on the monitor, how long placing takes, the cover never showing the desktop; RetroArch and melonDS save places for
 his DS games; the dock's measured cost beside a real game and that it never takes focus; a game opened on the monitor landing

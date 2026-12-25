@@ -16,8 +16,8 @@ use tauri::{AppHandle, Emitter, Manager};
 
 /// The game armed for its next launch, and since when (an arm older than two minutes is forgotten).
 static ARMED: Mutex<Option<(String, Instant)>> = Mutex::new(None);
-/// The game whose window is on the monitor now.
-static GAME: Mutex<Option<String>> = Mutex::new(None);
+/// The game whose window is on the monitor now, and the launch that put it there: its next launch goes to the TV again.
+static GAME: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 /// Picture in picture fills the monitor now.
 static FILM: Mutex<Option<String>> = Mutex::new(None);
 const ARM_FOR: Duration = Duration::from_secs(120);
@@ -29,15 +29,24 @@ pub fn armed_for(armed: Option<&(String, Instant)>, game_id: &str, now: Instant)
     armed.is_some_and(|(id, at)| id == game_id && now.duration_since(*at) < ARM_FOR)
 }
 
+/// Pure: whether this launch of the game is the one that is on the monitor.
+fn on_monitor_for(game: Option<&(String, Instant)>, game_id: &str, launch: Instant) -> bool {
+    game.is_some_and(|(id, at)| id == game_id && *at == launch)
+}
+
 fn running(app: &AppHandle, game_id: &str) -> bool {
     app.try_state::<crate::store::AppState>().is_some_and(|state| state.running.lock().is_ok_and(|rows| rows.iter().any(|row| row.id == game_id)))
 }
 
 /// Warp's placing asks where this game's window goes. Some(the monitor) for a game opened on the second screen; None leaves
-/// it to his screen choice, as always.
-pub fn launch_output(app: &AppHandle, game_id: &str) -> Option<String> {
-    if lock(&GAME).as_deref() == Some(game_id) {
+/// it to his screen choice, as always. `launch`: when this launch was asked for (it can place more than one window).
+pub fn launch_output(app: &AppHandle, game_id: &str, launch: Instant) -> Option<String> {
+    if on_monitor_for(lock(&GAME).as_ref(), game_id, launch) {
         return super::two_screens::layout(app).lower.map(|screen| screen.id);
+    }
+    {
+        let mut game = lock(&GAME);
+        if game.as_ref().is_some_and(|(id, _)| id == game_id) { *game = None; } // an earlier launch, over now
     }
     let now = Instant::now();
     let mut armed = lock(&ARMED);
@@ -48,7 +57,7 @@ pub fn launch_output(app: &AppHandle, game_id: &str) -> Option<String> {
         Some(screen) => {
             super::screen_controls::wake_if_asleep(app);
             crate::log::info(&format!("[core:second] {game_id} opens on {}; Core stays on the TV", screen.name));
-            *lock(&GAME) = Some(game_id.to_owned());
+            *lock(&GAME) = Some((game_id.to_owned(), launch));
             let _ = app.emit_to("main", "core-second-open", serde_json::json!({ "kind": "game", "id": game_id, "on": "monitor" }));
             Some(screen.id)
         }
@@ -67,7 +76,7 @@ fn tv_output(app: &AppHandle) -> Option<String> {
 }
 
 fn game_to_tv(app: &AppHandle, why: &str) -> bool {
-    let Some(id) = lock(&GAME).take() else { return false };
+    let Some((id, _)) = lock(&GAME).take() else { return false };
     #[cfg(windows)]
     if let Some(output) = tv_output(app) { crate::launch_curtain::move_game_to_display(&output); }
     crate::log::info(&format!("[core:second] {id} back on the TV ({why})"));
@@ -112,7 +121,13 @@ fn film_to_tv(app: &AppHandle, why: &str) -> bool {
 
 /// The monitor went away: the game and the film come back to the TV (two_screens.rs's watch).
 pub fn monitor_changed(app: &AppHandle, here: bool) {
-    if here { return; }
+    if here {
+        // Core 3.3.0 (review): the monitor is somewhere else on the desktop now (the TV's resolution changed, Windows
+        // renumbered its screens): the film goes on filling it.
+        #[cfg(windows)]
+        if lock(&FILM).is_some() && super::pip::is_open() { if let Some(target) = monitor_rect(app) { let _ = super::pip::glide(app, target, 0); } }
+        return;
+    }
     let game = game_to_tv(app, "the monitor went away");
     let film = film_to_tv(app, "the monitor went away");
     if game || film {
@@ -126,11 +141,11 @@ pub struct SecondOpen { pub game: Option<String>, pub armed: Option<String>, pub
 
 pub fn state(app: &AppHandle) -> SecondOpen {
     // A game that ended took its place on the monitor with it.
-    let ended = lock(&GAME).clone().filter(|id| !running(app, id));
+    let ended = lock(&GAME).clone().filter(|(id, _)| !running(app, id));
     if ended.is_some() { lock(&GAME).take(); }
     if lock(&FILM).is_some() && !super::pip::is_open() { lock(&FILM).take(); }
     SecondOpen {
-        game: lock(&GAME).clone(),
+        game: lock(&GAME).as_ref().map(|(id, _)| id.clone()),
         armed: lock(&ARMED).as_ref().filter(|(_, at)| at.elapsed() < ARM_FOR).map(|(id, _)| id.clone()),
         film: lock(&FILM).clone(),
     }
@@ -180,5 +195,15 @@ mod tests {
         assert!(!armed_for(armed.as_ref(), "steam-2", now));
         assert!(!armed_for(armed.as_ref(), "steam-1", now + Duration::from_secs(121)));
         assert!(!armed_for(None, "steam-1", now));
+    }
+
+    #[test]
+    fn the_monitor_is_for_that_launch_alone() {
+        let first = Instant::now();
+        let game = Some(("steam-1".to_owned(), first));
+        assert!(on_monitor_for(game.as_ref(), "steam-1", first), "its second window goes there too");
+        assert!(!on_monitor_for(game.as_ref(), "steam-1", first + Duration::from_secs(900)), "played again: on the TV");
+        assert!(!on_monitor_for(game.as_ref(), "steam-2", first));
+        assert!(!on_monitor_for(None, "steam-1", first));
     }
 }

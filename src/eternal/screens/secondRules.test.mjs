@@ -46,7 +46,7 @@ test("no TV and no monitor: no card, as today", () => {
 });
 
 test("each failure has its one fix, and no em dash", () => {
-  for (const word of ["unreachable", "notPaired", "certificateChanged", "otherInput", "refused", "failed"]) {
+  for (const word of ["unreachable", "noWake", "notPaired", "certificateChanged", "otherInput", "refused", "failed"]) {
     const { title, line } = tvFailure(word);
     assert.ok(title && line);
     assert.ok(!/—/.test(title + line));
