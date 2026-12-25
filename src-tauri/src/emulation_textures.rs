@@ -264,11 +264,39 @@ struct Target {
 }
 
 enum Subject {
-    /// The game's emulator has no packs Aster can install.
-    Unsupported,
+    /// The game's emulator has no packs Aster can install. Core 3.3.0 (3.2.0 tour F1): with the reason, so Forge can say
+    /// the real one instead of one sentence for six different causes.
+    Unsupported(Unsupported),
     /// PCSX2, but the image gave no serial (a compressed image, a homebrew disc).
-    Unidentified,
+    Unidentified(Unread),
     Game(Target),
+}
+
+/// Core 3.3.0 (3.2.0 tour F1): why a game's emulator offers no texture packs here.
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "kebab-case")]
+enum Why {
+    /// No saved emulator matches the game.
+    NoProfile,
+    /// The emulator has no texture packs in Core at all (RetroArch, Cemu, RPCS3, Xenia, Eden, Flycast, Mednafen, MAME…).
+    NoPacks,
+    /// Dolphin, DuckStation, PPSSPP or Azahar, but not Core's own portable copy (EmuDeck's, say).
+    NotCoresCopy,
+    /// A launch argument sends the emulator to another user folder, or can't be read.
+    Arguments,
+    /// The emulator's own folder couldn't be found, or isn't a plain path.
+    Folder,
+    /// The textures would land in OneDrive (never written to).
+    OneDrive,
+}
+
+struct Unsupported { why: Why, preset: String, profile: Option<String>, cores_copy: bool }
+struct Unread { preset: String, file_type: String }
+
+/// Whether a saved emulator's program is Core's own copy (directly in Core's Emulators\<preset> folder).
+fn in_cores_folder(binary: &Path, preset: &str) -> bool {
+    let Ok(root) = crate::emulator_portable::directory().join(preset).canonicalize() else { return false };
+    binary.canonicalize().ok().is_some_and(|found| found.parent() == Some(root.as_path()))
 }
 
 struct RpcPatchTarget { rom: PathBuf, binary: PathBuf, root: PathBuf }
@@ -381,32 +409,37 @@ fn subject(app: &AppHandle, id: &str) -> Result<Subject, String> {
 }
 
 fn subject_for(app: &AppHandle, id: &str, needs_native_configuration: bool) -> Result<Subject, String> {
-    let (rom, binary, emulator, portable) = {
+    let (rom, binary, emulator, portable, preset, profile_id, cores_copy) = {
         let state = app.state::<AppState>();
         let user = state.user.lock().unwrap();
         let game = emulated_title(&user, id).ok_or("Game not found")?;
         let profiles = saved_profiles(&user.settings);
-        let Some(profile) = game_profile(game, &profiles) else { return Ok(Subject::Unsupported); };
+        let Some(profile) = game_profile(game, &profiles) else {
+            return Ok(Subject::Unsupported(Unsupported { why: Why::NoProfile, preset: String::new(), profile: None, cores_copy: false }));
+        };
         let rom = PathBuf::from(game.rom_path.clone().unwrap_or_default());
         let binary = PathBuf::from(&profile.executable);
+        let preset = profile.preset.clone();
+        let cores_copy = in_cores_folder(&binary, &preset);
+        let no = |why: Why| Ok(Subject::Unsupported(Unsupported { why, preset: preset.clone(), profile: Some(profile.id.clone()), cores_copy }));
         let (emulator, portable) = match profile.preset.as_str() {
             "pcsx2" => {
                 if needs_native_configuration {
                     let configured = crate::launch_arguments::configured_text(&user.settings, id);
-                    let Ok(extra) = crate::launch_arguments::parse(configured) else { return Ok(Subject::Unsupported); };
+                    let Ok(extra) = crate::launch_arguments::parse(configured) else { return no(Why::Arguments); };
                     let launch = profile.launch_arguments(&rom);
                     let mut arguments = launch.iter().map(String::as_str).take_while(|arg| *arg != "--")
                         .chain(extra.iter().filter_map(|arg| arg.to_str())).take_while(|arg| *arg != "--");
                     // These options change or skip the executable identity used for the patch CRC.
                     if arguments.any(|arg| matches!(arg.split('=').next(), Some("-testconfig" | "-bios" | "-elf" | "-disc"))) {
-                        return Ok(Subject::Unsupported);
+                        return no(Why::Arguments);
                     }
                 }
                 (Emulator::Pcsx2, None)
             },
             "ppsspp" => {
                 let configured = crate::launch_arguments::configured_text(&user.settings, id);
-                let Ok(extra) = crate::launch_arguments::parse(configured) else { return Ok(Subject::Unsupported); };
+                let Ok(extra) = crate::launch_arguments::parse(configured) else { return no(Why::Arguments); };
                 let launch = profile.launch_arguments(&rom);
                 let arguments = launch.iter().map(String::as_str).chain(extra.iter().filter_map(|arg| arg.to_str()));
                 let root = super::ppsspp_video::managed(&binary, arguments);
@@ -415,74 +448,80 @@ fn subject_for(app: &AppHandle, id: &str, needs_native_configuration: bool) -> R
             // Only the portable Dolphin Aster manages, and only when no launch argument sends it to another user folder.
             "dolphin" => {
                 let configured = crate::launch_arguments::configured_text(&user.settings, id);
-                let Ok(extra) = crate::launch_arguments::parse(configured) else { return Ok(Subject::Unsupported); };
+                let Ok(extra) = crate::launch_arguments::parse(configured) else { return no(Why::Arguments); };
                 let launch = profile.launch_arguments(&rom);
                 let arguments = launch.iter().map(String::as_str).take_while(|arg| *arg != "--")
                     .chain(extra.iter().filter_map(|arg| arg.to_str())).take_while(|arg| *arg != "--");
-                if !super::managed_emulator(&binary, "dolphin", "Dolphin.exe", "portable.txt") || super::dolphin_uses_explicit_profile(arguments) {
-                    return Ok(Subject::Unsupported);
-                }
+                if !super::managed_emulator(&binary, "dolphin", "Dolphin.exe", "portable.txt") { return no(Why::NotCoresCopy); }
+                if super::dolphin_uses_explicit_profile(arguments) { return no(Why::Arguments); }
                 (Emulator::Dolphin, None)
             }
             // Only the portable DuckStation Aster manages: its folder holds the settings and the textures.
             "duckstation" => {
-                let Some(root) = super::duckstation_video::managed(&binary) else { return Ok(Subject::Unsupported); };
+                let Some(root) = super::duckstation_video::managed(&binary) else { return no(Why::NotCoresCopy); };
                 (Emulator::DuckStation, Some(root))
             }
             "azahar" => {
-                let Some(user) = super::azahar_video::managed(&binary) else { return Ok(Subject::Unsupported); };
+                let Some(user) = super::azahar_video::managed(&binary) else { return no(Why::NotCoresCopy); };
                 (Emulator::Azahar, Some(user))
             }
-            _ => return Ok(Subject::Unsupported),
+            _ => return no(Why::NoPacks),
         };
-        (rom, binary, emulator, portable)
+        (rom, binary, emulator, portable, preset, profile.id.clone(), cores_copy)
     };
+    let no = |why: Why| Ok(Subject::Unsupported(Unsupported { why, preset: preset.clone(), profile: Some(profile_id.clone()), cores_copy }));
     let (root, textures, serial) = match emulator {
         Emulator::Pcsx2 => {
             let documents = app.path().document_dir().ok();
             let Some(root) = pcsx2_root(&binary, documents.as_deref()).filter(|root| root.is_dir() && plain_path(root)) else {
-                return Ok(Subject::Unsupported);
+                return no(Why::Folder);
             };
             let extension = rom.extension().and_then(|ext| ext.to_str()).unwrap_or_default().to_ascii_lowercase();
-            let serial = crate::rom_signatures::game_code(&rom, &extension, "ps2");
+            // Core 3.3.0 (3.2.0 tour F2, Bully and God of War "unidentified"): the same reader the patches use, which opens
+            // compressed images (CHD, CSO) too, before the plain disc reader and the file name.
+            let serial = crate::rom_signatures::ps2_disc_serial(&rom)
+                .or_else(|| crate::rom_signatures::game_code(&rom, &extension, "ps2"));
             let textures = textures_folder(&root);
             (root, textures, serial)
         }
         Emulator::Ppsspp => {
-            let Some(root) = portable else { return Ok(Subject::Unsupported); };
+            let Some(root) = portable else { return no(Why::NotCoresCopy); };
             let textures = root.join("memstick/PSP/TEXTURES");
-            if !ppsspp::safe_path(&textures) { return Ok(Subject::Unsupported); }
+            if !ppsspp::safe_path(&textures) { return no(Why::Folder); }
             let serial = crate::rom_signatures::verified_psp_disc_id(&rom);
             (root, textures, serial)
         }
         Emulator::Dolphin => {
-            let Some(root) = dolphin::user_root(&binary) else { return Ok(Subject::Unsupported); };
+            let Some(root) = dolphin::user_root(&binary) else { return no(Why::NotCoresCopy); };
             let textures = dolphin::textures(&root);
-            if !ppsspp::safe_path(&textures) { return Ok(Subject::Unsupported); }
+            if !ppsspp::safe_path(&textures) { return no(Why::Folder); }
             let extension = rom.extension().and_then(|ext| ext.to_str()).unwrap_or_default().to_ascii_lowercase();
             // GameCube and Wii discs carry the same header: the platform name only picks the reader.
             let serial = crate::rom_signatures::game_code(&rom, &extension, "gc").map(|id| dolphin::key(&id));
             (root, textures, serial)
         }
         Emulator::DuckStation => {
-            let Some(root) = portable.filter(|root| plain_path(root)) else { return Ok(Subject::Unsupported); };
+            let Some(root) = portable.filter(|root| plain_path(root)) else { return no(Why::Folder); };
             let textures = duckstation::textures(&root);
-            if !ppsspp::safe_path(&textures) { return Ok(Subject::Unsupported); }
+            if !ppsspp::safe_path(&textures) { return no(Why::Folder); }
             let extension = rom.extension().and_then(|ext| ext.to_str()).unwrap_or_default().to_ascii_lowercase();
             let serial = crate::rom_signatures::verified_ps1_disc_id(&rom)
                 .or_else(|| crate::rom_signatures::game_code(&rom, &extension, "ps1"));
             (root, textures, serial)
         }
         Emulator::Azahar => {
-            let Some(user) = portable else { return Ok(Subject::Unsupported); };
+            let Some(user) = portable else { return no(Why::NotCoresCopy); };
             let textures = azahar::textures(&user);
-            if !ppsspp::safe_path(&textures) { return Ok(Subject::Unsupported); }
+            if !ppsspp::safe_path(&textures) { return no(Why::Folder); }
             (user, textures, crate::rom_signatures::verified_azahar_program_id(&rom))
         }
     };
     // Core 3.3.0: never write to OneDrive, wherever the emulator's own settings put its textures.
-    if crate::eternal::core_folders::is_onedrive(&textures) { return Ok(Subject::Unsupported); }
-    let Some(serial) = serial else { return Ok(Subject::Unidentified); };
+    if crate::eternal::core_folders::is_onedrive(&textures) { return no(Why::OneDrive); }
+    let Some(serial) = serial else {
+        let file_type = rom.extension().and_then(|ext| ext.to_str()).unwrap_or_default().to_ascii_lowercase();
+        return Ok(Subject::Unidentified(Unread { preset, file_type }));
+    };
     Ok(Subject::Game(Target { emulator, rom, serial, binary, root, textures }))
 }
 
@@ -577,6 +616,28 @@ pub(crate) struct TextureInfo {
     /// How many packs the list keeps for this game.
     #[serde(skip_serializing_if = "Option::is_none")]
     choices: Option<usize>,
+    /// Core 3.3.0 (3.2.0 tour F1): why there are no packs here, for an unsupported game.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<Why>,
+    /// Core 3.3.0: the saved emulator's preset (dolphin, cemu, retroarch…), for an unsupported or unread game.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    emulator: Option<String>,
+    /// Core 3.3.0: the saved emulator's id, so Forge can offer to move it to Core's copy.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    profile: Option<String>,
+    /// Core 3.3.0: whether that emulator is Core's own copy.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cores_copy: Option<bool>,
+    /// Core 3.3.0 (3.2.0 tour F2): the game file's type (chd, iso…) when its ID couldn't be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file_type: Option<String>,
+}
+
+impl TextureInfo {
+    fn blank() -> Self {
+        TextureInfo { state: State::None, serial: None, size: None, active: None, name: None, choices: None, reason: None, emulator: None,
+            profile: None, cores_copy: None, file_type: None }
+    }
 }
 
 /// Where Aster notes the pack it installed for the game (its name, size, SHA-1 and an inventory of its files).
@@ -602,8 +663,10 @@ fn installed_state(target: &Target) -> Option<State> {
 
 fn info(subject: &Subject, packs: Option<&Index>) -> TextureInfo {
     let target = match subject {
-        Subject::Unsupported => return TextureInfo { state: State::Unsupported, serial: None, size: None, active: None, name: None, choices: None },
-        Subject::Unidentified => return TextureInfo { state: State::Unidentified, serial: None, size: None, active: None, name: None, choices: None },
+        Subject::Unsupported(why) => return TextureInfo { state: State::Unsupported, reason: Some(why.why), emulator: Some(why.preset.clone()).filter(|preset| !preset.is_empty()),
+            profile: why.profile.clone(), cores_copy: Some(why.cores_copy), ..TextureInfo::blank() },
+        Subject::Unidentified(unread) => return TextureInfo { state: State::Unidentified, emulator: Some(unread.preset.clone()),
+            file_type: Some(unread.file_type.clone()).filter(|kind| !kind.is_empty()), ..TextureInfo::blank() },
         Subject::Game(target) => target,
     };
     let list = packs.and_then(|packs| packs.get(&target.serial)).filter(|list| !list.is_empty());
@@ -612,7 +675,7 @@ fn info(subject: &Subject, packs: Option<&Index>) -> TextureInfo {
     let active = (state == State::Installed).then(|| replacements_on(target));
     let name = (state == State::Installed).then(|| installed_name(target)).flatten()
         .map(|name| display_name(&name));
-    TextureInfo { state, serial: Some(target.serial.clone()), size: pack.map(|pack| pack.size), active, name, choices: list.map(Vec::len) }
+    TextureInfo { state, serial: Some(target.serial.clone()), size: pack.map(|pack| pack.size), active, name, choices: list.map(Vec::len), ..TextureInfo::blank() }
 }
 
 /// PCSX2 packs installed before Aster kept their names: the marker beside the pack has it.
@@ -1693,7 +1756,7 @@ mod tests {
     #[test]
     fn a_library_row_keeps_the_game_name_apart_from_the_pack_name() {
         let row = LibraryPack { id: "custom:1".into(), name: "Beyond Good & Evil".into(), pack_name: Some("BGE HD Remaster".into()),
-            textures: TextureInfo { state: State::Installed, serial: Some("SLUS-20763".into()), size: None, active: Some(true), name: None, choices: None } };
+            textures: TextureInfo { state: State::Installed, serial: Some("SLUS-20763".into()), size: None, active: Some(true), name: None, choices: None, ..TextureInfo::blank() } };
         let json = serde_json::to_value(&row).unwrap();
         assert_eq!(json["name"], "Beyond Good & Evil");
         assert_eq!(json["packName"], "BGE HD Remaster");

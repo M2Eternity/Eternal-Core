@@ -260,6 +260,14 @@ export type TexturePack = {
   name?: string;
   /** How many packs the list keeps for this game. */
   choices?: number;
+  /** Core 3.3.0 (3.2.0 tour F1): why there are no packs, for an unsupported game (emulation_textures.rs `Why`). */
+  reason?: "no-profile" | "no-packs" | "not-cores-copy" | "arguments" | "folder" | "one-drive";
+  /** Core 3.3.0: the saved emulator's preset, its id and whether it is Core's own copy. */
+  emulator?: string;
+  profile?: string;
+  coresCopy?: boolean;
+  /** Core 3.3.0 (F2): the game file's type when its ID couldn't be read. */
+  fileType?: string;
 };
 /** One of the packs the list keeps for a game; `id` installs this one. */
 export type TextureChoice = { id: string; name: string; size: number; installed: boolean };

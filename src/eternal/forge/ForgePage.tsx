@@ -53,7 +53,8 @@ import { thumbSrc } from "../../artLoader";
 import { useCoreTabBar } from "../shell/libraryBar";
 import { useCoreMarks } from "../shell/marks";
 import { clashPair, sortClashes } from "./clashRules";
-import { enhancementsLine, enhancementsState, type EnhancementsAnswer } from "./enhancementsRules";
+import { enhancementsLine, enhancementsState, enhancementsWhy, offersMove, type EnhancementsAnswer } from "./enhancementsRules";
+import { moveProfileToCore } from "../emulation/coreSetup"; // Core 3.3.0 (3.2.0 tour F1)
 import { emulationTexturePack, gameHasTexturePack, gameImprovements, saveGameImprovement, type GameImprovements, type TexturePack } from "../../emulator";
 import { core } from "../coreApi";
 import { eternalSettings, setEternal, useEternal } from "../settings";
@@ -305,11 +306,20 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   const emuKnown = emuAnswer?.id === game.id ? emuAnswer.answer : undefined;
   const emuState = enhancementsState(emuKnown);
   const emuOpens = emuState === "some";
+  // 3.3.0 (3.2.0 tour F1, F2): the real reason in plain words, or the counts; A moves a game that still plays from an old
+  // copy to Core's own (his press, the same move as Settings › Emulation's "Move from EmuDeck").
+  const emuMoves = offersMove(emuKnown);
   const emuLine = emuState === "checking" ? t("Checking what this game's emulator offers…")
-    : emuState === "unsupported" ? t("None here: this game's emulator isn't one set up from Core, so its codes and texture packs can't be changed from here.")
     : emuState === "error" ? t("Couldn't check: {why}", { why: emuKnown?.error ?? "" })
-    : emuState === "none" ? t("None found for this game.")
-    : t("The emulator's own: texture packs, Gecko and pnach codes, widescreen patches");
+    : emuKnown ? t(enhancementsWhy(emuKnown)) : "";
+  const moveEmulator = () => {
+    const profile = emuKnown?.texture?.profile;
+    if (!profile) return;
+    void moveProfileToCore(profile).then((started) => {
+      if (started) toast(t("Moving it to Core's copy. Activities shows how it's going."), "info");
+      setEmuAnswer(undefined);
+    });
+  };
 
   // ——— Lists per tab ———
   const mods = view?.mods ?? [];
@@ -458,7 +468,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
       if (focusedCheat) return pressCheat(focusedCheat);
       if (focusedRow?.kind === "all") { setAllCheats(true); setFocus(0); return; }
       if (focusedRow?.kind === "choice") return setPopup({ choice: focusedRow.choice });
-      if (focusedRow?.kind === "emulator") return emuOpens ? setPopup("emulator") : "silent" as const;
+      if (focusedRow?.kind === "emulator") return emuOpens ? setPopup("emulator") : emuMoves ? moveEmulator() : "silent" as const;
       return "silent" as const;
     }
     if (tab === "order") {
@@ -545,6 +555,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
       if (focusedRow?.kind === "framework") hints.push(["a", "Install"]);
       if (focusedRow?.kind === "job" && focusedRow.job.state === "nexus-page") hints.push(["a", "Open Nexus page"]);
       if (focusedRow?.kind === "emulator" && emuOpens) hints.push(["a", "Open"]);
+      if (focusedRow?.kind === "emulator" && !emuOpens && emuMoves) hints.push(["a", "Move to Core's copy"]);
       if (focusedMod && modClashes.length) hints.push(["dpadx", "Clashes"]);
       hints.push(["x", "Options"], ["b", "Back"]);
     }
@@ -625,6 +636,8 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
       : { id: "all-cheats", label: t("All {n} cheats", { n: cheats.length }), icon: SHEET_ICONS.list, chevron: true, run: () => { setAllCheats(true); setFocus(0); } });
     if (turnOff.length) itemRows.push({ id: "cheats-off", label: t("Turn all cheats off"), sub: t("Hardcore can come back then"), icon: SHEET_ICONS.close, run: () => void switchCheats(turnOff, false) });
     if (focusedRow?.kind === "emulator" && emuOpens) itemRows.push({ id: "emulator", label: t(emuTitle), icon: SHEET_ICONS.sliders, chevron: true, run: () => setPopup("emulator") });
+    if (focusedRow?.kind === "emulator" && !emuOpens && emuMoves) itemRows.push({ id: "emulator-move", label: t("Move to Core's copy"),
+      sub: t("Its saves and settings come along; the old copy stays as it was"), icon: SHEET_ICONS.play, run: moveEmulator });
     if (rom && view?.romPatched) itemRows.push({ id: "rom", label: t("When you press Play"), icon: SHEET_ICONS.play,
       value: view.romChoice === "original" ? t("Original") : t("Patched"), run: () => { flipRom(); return "stay"; } });
     if (focusedMod) itemRows.push({ id: "remove", label: t("Remove"), sub: t("Off in every profile; its files go to the Recycle Bin"), icon: SHEET_ICONS.trash, danger: true,

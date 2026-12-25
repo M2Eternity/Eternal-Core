@@ -14,7 +14,7 @@
 import { create } from "zustand";
 import { trackActivityTransfer } from "../../activityTransfers";
 import { isTauri } from "../../api";
-import { createEmulatorProfile, discoverEmulators, emulatorPresets, installEmulator, persistEmulatorProfiles, withRetroArchCore,
+import { createEmulatorProfile, discoverEmulators, emulationTexturePack, emulatorPresets, installEmulator, persistEmulatorProfiles, withRetroArchCore,
   type SavedEmulatorProfile } from "../../emulator";
 import { errorText, t } from "../../i18n";
 import { openAsterSettings } from "../../settingsRoute";
@@ -225,10 +225,40 @@ async function moveOne(row: MoveRow) {
     setStep(row.profileId, { state: "done", line });
     toast(t("{console} is ready", { console: name }) + " · " + line, "good");
     log(`${row.consoles.join(",")}: moved to Core's ${profile.preset}; the old copy is left as it was`);
+    void forgeCheck(row.consoles);
   } catch (error) {
     setStep(row.profileId, { state: "failed", line: errorText(error) });
     reportProblem({ what: t("{console} wasn't moved", { console: name }), why: errorText(error), area: "setup", error });
   } finally {
     job.finish();
   }
+}
+
+/** Core 3.3.0 (3.2.0 tour F1, "still says the emulator isn't set up"): after a move, Forge's check on one game of each console
+ *  moved, logged, so the next tour shows whether Core's copy now passes ("Forge check passed") or why not. Reads only. */
+async function forgeCheck(consoles: readonly string[]) {
+  for (const console of consoles) {
+    const game = useStore.getState().games.find((entry) => entry.emulationPlatform === console);
+    if (!game) continue;
+    try {
+      const answer = await emulationTexturePack(game.id);
+      const passed = answer.state !== "unsupported";
+      log(`${console}: Forge check ${passed ? "passed" : "didn't pass"} on one game (textures ${answer.state}${answer.reason ? `, reason ${answer.reason}` : ""}${answer.serial ? `, id ${answer.serial}` : ""})`);
+    } catch (error) { coreLog("warn", `[core:setup] ${console}: Forge check couldn't run`, error); }
+  }
+}
+
+/** Core 3.3.0 (3.2.0 tour F1): Forge's "Move to Core's copy" on a game that still plays from an old copy. The same move as
+ *  the Move from EmuDeck screen, for that one saved emulator, on his press. False when Core has no checked copy of it or a
+ *  move is already running. */
+export async function moveProfileToCore(profileId: string): Promise<boolean> {
+  await Promise.all([refreshCoreCopies(), refreshReadiness()]).catch(() => undefined);
+  const row = moveRows().find((entry) => entry.profileId === profileId);
+  if (!row || !row.checked || moving) {
+    log(`forge: no move for that emulator (${!row ? "not found" : !row.checked ? "no checked copy" : "a move is running"})`);
+    return false;
+  }
+  useCoreMove.setState((state) => ({ picked: { ...state.picked, [row.profileId]: true } }));
+  startMoving([row]);
+  return true;
 }
