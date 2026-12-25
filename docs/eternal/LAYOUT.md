@@ -1533,9 +1533,11 @@ Since the whole-build review (3.3.0):
   Music's page player (`gain` in ytm_player.js, `ytm_player::page_gain`, called from music_exclusive.rs). Log `[core:warp]
   music: level X applied to the page player`, once per quarter.
 - **FPS overlay (I1):** see the 2.5.0 section above (`tv_edge`).
-- **Close fully (I3):** quiet_close.rs hides the game's windows and moves them off every screen before it thaws, and
-  resume/api.ts's Close fully ends a suspended game at once (`resume_force_close`) without waking it; the old close is the
-  fallback. Log `[core:close] …: Close fully ended it at once, without waking it`.
+- **Close fully (I3):** resume/api.ts's Close fully ends a suspended game at once (`resume_force_close`) without waking it;
+  the old close is the fallback, and the way for an emulated game (`endsFrozen`: RetroArch writes the game's save only as it
+  closes). For those, quiet_close.rs moves the game's windows off every screen before it thaws, never hides them (only a
+  visible window is asked to close), and puts them back when the close fails (`failed`) or after 15 s. `force_close` lifts
+  the mute first (Windows keeps it for the game's next start) and keeps the game listed when Windows won't end it. Log `[core:close] …: Close fully ended it at once, without waking it`.
 - **Clock after the drawer (A1):** CoreActivities.tsx drops `data-core-clock-open` as the close starts and logs the clock's
   look at +0, 180, 400 and 1000 ms (`[core:activities] clock after close +N ms: …`).
 - **Game view black (G1):** trailerView.tsx's root class is `core-trailer-viewing` (`core-trailer-view` was also the overlay's

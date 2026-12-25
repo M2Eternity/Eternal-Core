@@ -23,6 +23,7 @@ import { eternalSettings, setEternal, useEternal } from "../settings";
 import { isTool } from "../utilities";
 import { setParked } from "./parked";
 import { size } from "../../util";
+import { isEmulatedGame } from "../../views/libraryView"; // Core 3.3.0: an emulated game writes its save as it closes
 import { beginQuietClose, closedLogLine, endQuietClose, LEAVE_MS } from "./quietClose";
 
 export interface SuspendedGame {
@@ -215,7 +216,10 @@ export async function closeGame(id: string, options: { fully: boolean; quiet?: b
  *  closed; then one notice under the clock with its cover: "<Game> closed · 4.7 GB freed", and the log line.
  *  Core 3.3.0 (his 3.2.0 tour I3, his default on the question): Close fully ends it at once, frozen as it is, without
  *  waking it. Waking it first let it draw a bright frame through the Control Center before it ended, and the label
- *  already says what wasn't saved is lost. */
+ *  already says what wasn't saved is lost.
+ *  An emulated game still closes the 3.2.0 way (`endsFrozen`): it's let go off screen (quiet_close.rs) and asked to close.
+ *  RetroArch writes the game's own save only as it closes, so ending it frozen lost a save made inside the game, and
+ *  "Save before closing an emulator" couldn't save. */
 async function closeSuspended(id: string) {
   const entry = useResume.getState().suspended.find((game) => game.id === id);
   const name = gameById(id)?.name ?? entry?.title ?? t("The game");
@@ -225,10 +229,15 @@ async function closeSuspended(id: string) {
   if (!reduced) await new Promise((done) => setTimeout(done, LEAVE_MS));
   let forced = false;
   try {
-    await core("resume_force_close", { id });
-    forced = true;
-    api.log("info", `[core:close] ${name}: Close fully ended it at once, without waking it`);
-    await goneFromRunning(id, FORCE_GONE_MS);
+    if (endsFrozen(gameById(id))) {
+      await core("resume_force_close", { id });
+      forced = true;
+      api.log("info", `[core:close] ${name}: Close fully ended it at once, without waking it`);
+      await goneFromRunning(id, FORCE_GONE_MS);
+    } else {
+      api.log("info", `[core:close] ${name}: an emulated game, so it wakes off screen to write its save, then closes`);
+      await closeRunning(id);
+    }
   } catch (error) {
     // It couldn't be ended frozen (it ended meanwhile, or Windows refused): the usual close, which says why if it fails.
     api.log("warn", `[core:close] ${name}: couldn't end it frozen (${errorText(error)}); closing it the usual way`);
@@ -248,6 +257,9 @@ async function closeSuspended(id: string) {
   }
 }
 
+/** Whether Close fully may end this suspended game frozen as it is. Never an emulated one: its save may still be unwritten. */
+const endsFrozen = (game: Parameters<typeof isEmulatedGame>[0] | undefined) => !game || !isEmulatedGame(game);
+
 /** 3.3.0 (I3): how long Close fully waits for Core's list of running games to drop a game it ended frozen. */
 const FORCE_GONE_MS = 3000;
 
@@ -263,10 +275,10 @@ function goneFromRunning(id: string, limit: number): Promise<void> {
   });
 }
 
-/** Ends a suspended game at once, frozen as it is (nothing saved): for one that won't close. */
-export async function forceCloseGame(id: string): Promise<void> {
-  try { await core("resume_force_close", { id }); }
-  catch (error) { notify(errorText(error), "warn"); }
+/** Ends a suspended game at once, frozen as it is (nothing saved): for one that won't close. False when Windows refused. */
+export async function forceCloseGame(id: string): Promise<boolean> {
+  try { await core("resume_force_close", { id }); return true; }
+  catch (error) { notify(errorText(error), "warn"); return false; }
 }
 
 /** The game's "Never suspend". Rust reads the same setting before every suspend. */

@@ -48,7 +48,9 @@ an error clip hands over; the C9's real power states and the TV coming on after 
 - P4: one volume pill, the same in Core and over a game.
 - P5: the music fade is 6 s, even in decibels, and now reaches YouTube Music's page player too.
 - I1: the FPS overlay sits near the TV's top edge, not under the clock bar.
-- I3: Close fully ends a suspended game at once without waking it; its windows are hidden first, so nothing flashes.
+- I3: Close fully ends a suspended game at once without waking it, so nothing flashes. An emulated game is the exception: it
+  wakes with its windows off screen, writes its save (RetroArch only does as it closes; the save state too, when that's on)
+  and closes. A game that couldn't be closed stays, its windows back where they were.
 - A1: the clock comes back with the drawer's fade; its look is logged after the close.
 - G1: the game view no longer goes black with a trailer (a class name clash); a trailer stuck for 1.5 s ends the view.
 - W1: a new picture in picture window waits hidden until its first frame, then settles in; a glide moves it without resizing
@@ -62,7 +64,7 @@ an error clip hands over; the C9's real power states and the TV coming on after 
 - N8: one hidden Steam reader window is kept for 90 s instead of making one per read (each one held the main thread for seconds).
 
 **Log lines**: `[core:music] chip: in the top bar at x=…`; `[core:warp] music: level 0.75 applied to the page player`;
-`[core:close] …: Close fully ended it at once, without waking it`; `[core:close] …: N window(s) hidden and moved off screen
+`[core:close] …: Close fully ended it at once, without waking it`; `[core:close] …: N window(s) moved off screen
 before it wakes`; `[core:activities] clock after close +N ms: …`; `trailer view on (…)` / `the trailer stopped for 1.5 s`;
 `[core:pip] window shown N ms after it was placed (first frame ready: …)`; `[core:pip] Home + left stick: moving` / `Home let go:
 settled at …`; `[core:pip] paused YouTube Music's player for the video`; `web sign-in: the hidden reader took N ms to open`.
@@ -252,7 +254,7 @@ few frames between tabs is dropped by design.
 ## Changes in guide.rs, launch_curtain.rs, emulators.rs and lib.rs
 
 **src-tauri/src/guide.rs**
-- `native::freeze_under_panel`: `main_watch::note_game_held(game.is_some())` (first).
+- `native::freeze_under_panel`: `main_watch::note_game_held` with whether a game really rests, after the hold (first).
 - `native::thaw_under_panel`: `main_watch::note_game_held(false)` (first).
 - `native::start` (the controller loop):
   - first: the Home frame reads a Valve pad's right stick through `home_guard::dial_reading` / `trackpad_like`; `dial_from`

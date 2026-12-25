@@ -14,7 +14,9 @@
 //!   agree. The stack is read from a thread of its own, with a time limit, so the watchdog's exit is never held by it.
 //!
 //! Nothing here touches a window or blocks the main thread: the breadcrumbs are a try_lock, and the stack is read with the
-//! main thread suspended for the few microseconds a GetThreadContext takes, with no allocation or lock while it is.
+//! main thread suspended for the few microseconds it takes to read its registers and copy the top of its stack, with no
+//! allocation or lock while it is. The copy is what gets walked: the main thread goes on meanwhile, and walking a stack that
+//! moves can follow a torn value to an address nobody owns, which would end Core.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -155,22 +157,30 @@ pub fn where_stuck(when: &str, silent_ms: u64, command: Option<(String, u64)>, b
         let first = stack::sample(thread);
         std::thread::sleep(std::time::Duration::from_millis(300));
         let second = stack::sample(thread);
-        let _ = send.send((first, second));
+        // Put into words here too: asking Windows a module's name can wait for the loader, which the stuck thread may hold.
+        let same = !first.is_empty() && first == second;
+        let more = (!same && !second.is_empty()).then(|| stack::words(&second));
+        let _ = send.send((same, stack::words(&first), more));
     });
     if spawned.is_err() { return; }
     match receive.recv_timeout(std::time::Duration::from_millis(budget_ms.max(200))) {
-        Ok((first, second)) => {
-            let same = !first.is_empty() && first == second;
-            crate::log::warn(&format!("[core:watch] main thread's stack ({}): {}", if same { "the same twice, 300 ms apart" } else { "moved between two samples" },
-                stack::words(&first)));
-            if !same && !second.is_empty() { crate::log::warn(&format!("[core:watch] main thread's stack, second sample: {}", stack::words(&second))); }
+        Ok((same, first, second)) => {
+            crate::log::warn(&format!("[core:watch] main thread's stack ({}): {first}", if same { "the same twice, 300 ms apart" } else { "moved between two samples" }));
+            if let Some(second) = second { crate::log::warn(&format!("[core:watch] main thread's stack, second sample: {second}")); }
         }
         Err(_) => crate::log::warn("[core:watch] main thread's stack couldn't be read in time"),
     }
 }
 
-/// Reading another thread's stack (x64 Windows): suspend it, take its registers, let it go, then walk the frames with the
-/// unwind tables of the modules it's in. Frames are module + offset; for Windows' own DLLs the nearest exported name too.
+/// Pure: a value from a copied stack, as the copy needs it. One that pointed into the `len` bytes at `from` points to the
+/// same place in the copy at `to`; everything else (return addresses, numbers) stays.
+#[cfg_attr(not(all(windows, target_arch = "x86_64")), allow(dead_code))]
+fn in_copy(value: u64, from: u64, to: u64, len: u64) -> u64 {
+    if value >= from && value - from < len { to + (value - from) } else { value }
+}
+
+/// Reading another thread's stack (x64 Windows): suspend it, take its registers and a copy of the top of its stack, let it
+/// go, then walk the frames in the copy with the unwind tables of the modules it's in. Frames are module + offset; for Windows' own DLLs the nearest exported name too.
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod stack {
     use std::ffi::c_void;
@@ -191,6 +201,9 @@ mod stack {
     const FROM_ADDRESS: u32 = 0x4;
     const UNCHANGED_REFCOUNT: u32 = 0x2;
     const MAX_FRAMES: usize = 24;
+    /// How much of the stack is copied, and the zeros after it: a frame's own reads never leave the buffer.
+    const COPIED: u64 = 128 * 1024;
+    const SPARE: u64 = 64 * 1024;
 
     /// CONTEXT must be 16-byte aligned for GetThreadContext.
     #[repr(C, align(16))]
@@ -204,17 +217,32 @@ mod stack {
             if thread.is_null() { return frames; }
             let mut context: Aligned = std::mem::zeroed();
             context.0.ContextFlags = CONTEXT_FULL_AMD64;
+            let mut region: MEMORY_BASIC_INFORMATION = std::mem::zeroed();
+            // u128s: the copy keeps the stack's own 16-byte alignment (one more for the offset within it).
+            let mut copy = vec![0u128; ((COPIED + SPARE) / 16 + 1) as usize];
+            let (mut from, mut low, mut length) = (0u64, 0u64, 0u64);
             // Nothing between suspend and resume allocates or takes a lock the main thread could hold.
             let suspended = SuspendThread(thread) != u32::MAX;
-            let read = suspended && GetThreadContext(thread, &mut context.0) != 0;
+            let mut read = suspended && GetThreadContext(thread, &mut context.0) != 0;
+            if read {
+                from = context.0.Rsp;
+                // The committed part of the stack from its pointer up.
+                read = VirtualQuery(from as *const c_void, &mut region, std::mem::size_of::<MEMORY_BASIC_INFORMATION>()) != 0;
+                if read {
+                    length = (region.BaseAddress as u64 + region.RegionSize as u64).saturating_sub(from).min(COPIED) & !7;
+                    low = copy.as_mut_ptr() as u64 + (from & 15);
+                    std::ptr::copy_nonoverlapping(from as *const u8, low as *mut u8, length as usize);
+                }
+            }
             if suspended { ResumeThread(thread); }
             CloseHandle(thread);
-            if !read { return frames; }
-            // The stack region the thread's stack pointer is in: a frame outside it ends the walk.
-            let mut region: MEMORY_BASIC_INFORMATION = std::mem::zeroed();
-            if VirtualQuery(context.0.Rsp as *const c_void, &mut region, std::mem::size_of::<MEMORY_BASIC_INFORMATION>()) == 0 { return frames; }
-            let low = region.AllocationBase as u64;
-            let high = region.BaseAddress as u64 + region.RegionSize as u64;
+            if !read || length == 0 || from & 7 != 0 { return frames; }
+            // The copy's own pointers into the stack, and the registers', now lead into the copy.
+            for word in std::slice::from_raw_parts_mut(low as *mut u64, (length / 8) as usize) { *word = super::in_copy(*word, from, low, length); }
+            let registers = &mut context.0;
+            for register in [&mut registers.Rsp, &mut registers.Rbp, &mut registers.Rbx, &mut registers.Rsi, &mut registers.Rdi,
+                &mut registers.R12, &mut registers.R13, &mut registers.R14, &mut registers.R15] { *register = super::in_copy(*register, from, low, length); }
+            let high = low + length;
             let mut history: UNWIND_HISTORY_TABLE = std::mem::zeroed();
             for _ in 0..MAX_FRAMES {
                 let pc = context.0.Rip;
@@ -317,6 +345,16 @@ mod tests {
         let line = describe(12_500, Some(("Control Center: shown over a game", 10_000)), Some(("guide_state".into(), 3)), Some(4_200));
         assert_eq!(line, "last step Control Center: shown over a game (2.5 s ago), page command guide_state running 3 s, a game held still under the Control Center for 4.2 s");
         assert_eq!(describe(5, None, None, None), "no step yet");
+    }
+
+    #[test]
+    fn a_copied_stacks_own_pointers_lead_into_the_copy() {
+        // 0x9000..0x9100 copied to 0x20000.
+        assert_eq!(in_copy(0x9000, 0x9000, 0x20000, 0x100), 0x20000);
+        assert_eq!(in_copy(0x90f8, 0x9000, 0x20000, 0x100), 0x200f8);
+        assert_eq!(in_copy(0x9100, 0x9000, 0x20000, 0x100), 0x9100, "past what was copied");
+        assert_eq!(in_copy(0x8ff8, 0x9000, 0x20000, 0x100), 0x8ff8);
+        assert_eq!(in_copy(0x7ff6_1234_5678, 0x9000, 0x20000, 0x100), 0x7ff6_1234_5678, "a return address");
     }
 
     #[test]

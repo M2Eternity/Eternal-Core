@@ -805,11 +805,26 @@ pub fn before_close(app: &AppHandle, id: &str) {
     }
 }
 
-/// Ends a suspended game at once, frozen as it is (no save). For a game that won't close.
+/// How long a game ended frozen gets to disappear (a big one takes a moment to let go of its memory).
+const END_WAIT: Duration = Duration::from_secs(3);
+
+/// Ends a suspended game at once, frozen as it is (no save). When Windows refuses, it stays in Quick Resume and this says so:
+/// dropped from the list, nothing could ever wake it again.
 pub fn force_close(app: &AppHandle, id: &str) -> Result<(), String> {
     let _guard = ops();
     let Some(entry) = entry(id) else { return Err("It isn't suspended any more.".into()) };
+    // Windows remembers a program's mute after it ends: left muted, the game would have no sound the next time it's played.
+    for &pid in &entry.muted { platform::unmute(pid); }
     for process in &entry.processes { platform::kill(*process); }
+    let deadline = Instant::now() + END_WAIT;
+    while platform::alive(entry.anchor) && Instant::now() < deadline { std::thread::sleep(Duration::from_millis(50)); }
+    if platform::alive(entry.anchor) {
+        crate::log::warn(&format!("[core] quick resume: Windows didn't let Core end {}; it stays suspended", entry.title));
+        return Err(format!("Windows didn't let Core end {}.", entry.title));
+    }
+    // A helper Windows wouldn't end is let go, so nothing stays frozen with nobody to wake it.
+    for process in &entry.processes { platform::thaw(*process); }
+    crate::launcher::mark_closed(id.to_owned());
     {
         let mut state = state();
         park_end(&mut state, id);
