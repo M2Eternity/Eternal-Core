@@ -241,6 +241,8 @@ pub fn init(app: &AppHandle) {
         loop {
             std::thread::sleep(Duration::from_secs(20));
             end_gone_sessions(Instant::now());
+            // Core 3.3.0 (review): HidHide was busy when a controller should have been shown again: once more.
+            if !ACTIVE.load(Ordering::Acquire) && hidhide::owes_restore() { hidhide::restore(); screens::after_restore(); }
             if ACTIVE.load(Ordering::Acquire) {
                 let show_all = eternal_setting("controlShowAll").and_then(|value| value.as_bool()).unwrap_or(false);
                 if !show_all && hidhide::installed() && vpad::driver().is_some() { steam::ensure_xbox_support_off(); }
@@ -701,7 +703,9 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
     let eligible: Vec<&LivePad> = live.iter().filter(|pad| pad.player > 0 && plays(pad) && runtime.hidden.contains(&(pad.vendor, pad.product))).collect();
     // 2.5.0: a pad becomes a player at its first press, in the order they're picked up, so a pad left on the desk (or a second
     // one charging) never becomes a second virtual pad the game sees. Whichever pad is picked up first takes P1's slot.
-    for (slot, pad) in take_players(&mut runtime.players, &eligible) {
+    // Core 3.3.0 (review): never one that is on the monitor, or a press there would take P1 from the controller on the TV.
+    let on_tv: Vec<&LivePad> = eligible.iter().copied().filter(|pad| !screens::on_monitor(pad.id)).collect();
+    for (slot, pad) in take_players(&mut runtime.players, &on_tv) {
         crate::log::info(&format!("[core] control: P{} is {} (picked up)", slot + 1, if pad.name.is_empty() { pad.kind } else { pad.name.as_str() }));
     }
 
@@ -749,7 +753,7 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
         }
         let (report, mut extra) = if owner.is_some() { engine::map(profile, &input, &mut player.state, now) } else { (engine::Report::default(), engine::Extra::default()) };
         // Core 3.3.0 (S1): during a two-screen game, player 1 points at the lower screen (touchpad, or right stick and R3).
-        let report = if owner.is_some() && index == 0 { crate::eternal::two_screen_games::pointer(source.kind, &input, report, &mut extra) } else { report };
+        let report = if owner.is_some() && index == 0 { crate::eternal::two_screen_games::pointer(focus.as_deref(), source.kind, &input, report, &mut extra) } else { report };
         // Core 3.3.0: a controller moved to the monitor rests the game's virtual pad (still plugged in: no disconnect).
         let report = if screens::on_monitor(source.id) { screens::rest(&mut extra); engine::Report::default() } else { report };
         // Core 3.0.0: flick stick's "Match your game" turn, once the game is in front again.
@@ -937,6 +941,9 @@ pub async fn control_show_all(on: bool) {
         runtime.injector.release();
         runtime.hidden.clear();
         std::thread::Builder::new().name("Core Control restore".into()).spawn(hidhide::restore).ok();
+    } else {
+        // Core 3.3.0: off again: a controller still on the monitor goes back to being hidden from games.
+        std::thread::Builder::new().name("Core Control restore".into()).spawn(screens::after_restore).ok();
     }
 }
 

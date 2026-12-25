@@ -69,8 +69,9 @@ bar, notices, music, small states) and the keyhole (boot and wake, Searching, fu
 screen), which morph into each other round a fixed heart. The top bar's ball is the Moon (shell/moon.ts), and
 the starfield and the marks rest only while a game's window is in front of Core or a video plays
 (shell/hold.ts, with the `animation_hold` command; since 1.4.0 a tool in front, such as Lossless Scaling or Steam,
-never counts). Tools are one rule everywhere: `isTool` in src/eternal/utilities.ts. Not yet swapped: the setup guide's small cartoon scenes (components/asterScenes, the eye with props) and
-the emulation setup's intro art, which draw the «a» themselves.
+never counts). Tools are one rule everywhere: `isTool` in src/eternal/utilities.ts. Not yet swapped: the props of the setup guide's small cartoon scenes (components/asterScenes), drawn for the eye, and
+the emulation setup's intro art, which draws the «a» itself. Setup's first and last screens say Core since 3.3.0: C, R and E round the
+guide's orb, which is the O (`src/eternal/setup/CoreName.tsx`, places in `coreNameRules.ts`); everywhere else CORE stands beside the orb.
 
 Aster 1.2 (or later) and Core 3.3.0 beside each other would write the same settings, library and sign-ins: never install both.
 
@@ -1532,9 +1533,11 @@ Since the whole-build review (3.3.0):
   Music's page player (`gain` in ytm_player.js, `ytm_player::page_gain`, called from music_exclusive.rs). Log `[core:warp]
   music: level X applied to the page player`, once per quarter.
 - **FPS overlay (I1):** see the 2.5.0 section above (`tv_edge`).
-- **Close fully (I3):** quiet_close.rs hides the game's windows and moves them off every screen before it thaws, and
-  resume/api.ts's Close fully ends a suspended game at once (`resume_force_close`) without waking it; the old close is the
-  fallback. Log `[core:close] …: Close fully ended it at once, without waking it`.
+- **Close fully (I3):** resume/api.ts's Close fully ends a suspended game at once (`resume_force_close`) without waking it;
+  the old close is the fallback, and the way for an emulated game (`endsFrozen`: RetroArch writes the game's save only as it
+  closes). For those, quiet_close.rs moves the game's windows off every screen before it thaws, never hides them (only a
+  visible window is asked to close), and puts them back when the close fails (`failed`) or after 15 s. `force_close` lifts
+  the mute first (Windows keeps it for the game's next start) and keeps the game listed when Windows won't end it. Log `[core:close] …: Close fully ended it at once, without waking it`.
 - **Clock after the drawer (A1):** CoreActivities.tsx drops `data-core-clock-open` as the close starts and logs the clock's
   look at +0, 180, 400 and 1000 ms (`[core:activities] clock after close +N ms: …`).
 - **Game view black (G1):** trailerView.tsx's root class is `core-trailer-viewing` (`core-trailer-view` was also the overlay's
@@ -1612,6 +1615,9 @@ below shows, runs or writes.
   (journal `two-screens-session.json` in Core's folder), the black cover on the monitor, the pointer kept there, Swap screens
   (Now Playing), the touchpad and right stick pointing at the lower screen (control/mod.rs). Settings `eternal.twoScreens`,
   `twoScreensDs`, `twoScreens3ds`, `twoScreensWiiU`, `twoScreensSwap`, `twoScreensGames`. Event `core-two-screens`.
+- `src-tauri/src/eternal/two_screen_saves.rs`: the DS save across to melonDS and back: the rule (`decide`, by the MD5 both sides
+  last had), the note of what's under way (`two-screens-saves.json` in Core's folder), the kept copies, both emulators' save places.
+  `saves/mod.rs` (`run`, `with_save_file`) and `emu_move.rs` wait for it first.
 - `src-tauri/src/eternal/dock.rs`, `src/eternal/screens/dock/`: the dock window (`index.html?overlay=core-dock`), fed by the main
   window (`DockFeed.tsx`, event `core-dock-feed`), its pages and four looks (`Dock.tsx`, `rules.ts`), its rows on the Screens card
   (`dockRows.ts`), and the frame-cost gate (`dock-gate.json` in Core's folder; under 1% beside a game or the dock stays off
@@ -1675,3 +1681,39 @@ below shows, runs or writes.
 - The six tour slices joined on build/3.3-aster 1e2fc2a. Combined notes: docs/eternal/core-3.3.0-tour.md.
 - `control::session_hides` (control/mod.rs): a controller leaving the monitor keeps its HidHide entries hidden while a Core
   Control game hides that model (screens.rs `show_again`).
+
+## Small windows load all of Core (looked at for 3.3.0, left for 3.4.0)
+
+`src/main.tsx` imports `App` statically, so every overlay (notices, the dial, HUD, mic badge, picture in picture, FPS, hints, keyboard,
+dock and covers) loads App's 1,270 files, though the notice window needs 138 and the dial 2. Loading `App` only in the last branch looks
+like one line, but it wasn't done without a build to look at, because (counted on the 3.3.0 sources):
+
+- **CSS order.** 59 of App's 198 stylesheets are also an overlay's or Core's (`import("./eternal")`). Split off, they load before App's
+  own 139; 1,153 pairs change places and 204 of those set the same property on the same class. The main window's look could change.
+- **Overlays lean on App's CSS**: the keyboard's `cc-hint-slot` and `cc-hint-reserve` (control-center.css), the hints' `hint-group`
+  (controller-hints.css, slim-hint.css), the notices' `aster-toast-icon` (eternal/anywhere/anywhere.css).
+- **Load order of the code.** Twelve files import each other in a ring (coreApi, eternal/settings, mouse/pill, system/recovery, …). App
+  enters it at one place, each overlay would enter at another; a wrong one is a crash at load, in that window only.
+- **The start.** `./eternal` has to run after App, as now, so its import can't simply run beside App's.
+
+What 3.4.0 should do, in this order, with a build and the render script to compare each window before and after:
+
+1. One file that imports App's stylesheets in today's order, imported by main.tsx in App's place, with a test that keeps it equal to App's
+   own order. Only the code splits then; no rule moves and no overlay loses one.
+2. `const app = isMain ? import("./App") : null` as main.tsx's first statement after its imports, then
+   `app.then(...)` waits for `import("./eternal")` and renders. Its chunk is preloaded, so the main window starts no later. Compare
+   `module-ready` and `welcome-ready` in startup_trace, and `gray_guard`'s first frame, with 3.3.0's.
+3. Open every overlay once in the built app (each `index.html?overlay=…`) and look for a load error, for the ring above.
+4. Then a test like the counts above: no overlay's graph reaches `src/App.tsx`.
+
+## OptiScaler's settings in 3.3.0 (build/3.3-opti)
+
+- `src-tauri/src/eternal/optiscaler_ini.rs`: every key and value name Core writes in OptiScaler.ini, in one place, pure, with tests
+  against `optiscaler_v0.9.5.ini` (a trimmed copy of the shipped one). A name is written only if the installed release's own ini
+  lists it (`Reference`: the copy unpacked in `%LOCALAPPDATA%\Core\Tools\OptiScaler\<version>`); the rest is logged as
+  `[core:optiscaler] <version> doesn't take …` and told to the player. `optiscaler.rs` keeps the files and the commands.
+- Frame generation is FGInput=upscaler with FGOutput=fsrfg (and HUDFix) or xefg since OptiScaler 0.9.0, FGType with [OptiFG]
+  Enabled before it. `optiscaler::start` corrects games set up before 3.3.0 once, never while one runs or is suspended.
+- It and Lossless Scaling's never stack, whichever comes on last (`perf/menus.tsx` `stopOptiFrames`, `configureOpti`, OptiMenu's `save`).
+- Not done: FGInput=dlssg or fsrfg for a game with frame generation of its own. Which one it runs can't be told from its files.
+- OptiScaler's main branch moves its runtimes into an `OptiScaler` folder and calls fsr31 `ffx`: both already handled.

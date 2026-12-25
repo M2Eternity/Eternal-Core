@@ -1566,7 +1566,9 @@ static CLOSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// can outlive it; that's when this returns an error.
 pub fn close(app: &AppHandle, id: &str) -> Result<(), String> {
     crate::eternal::resume::before_close(app, id); // Core 2.1.0: a suspended game is let go first, so it can save
-    close_session(app, id, false)
+    let closed = close_session(app, id, false);
+    if closed.is_err() { crate::eternal::quiet_close::failed(); } // Core 3.3.0: the game stays, so its windows come back
+    closed
 }
 
 /// Close every active game the tracker can identify, including games started elsewhere.
@@ -1793,7 +1795,7 @@ fn close_session(app: &AppHandle, id: &str, tracked_only: bool) -> Result<(), St
     Ok(())
 }
 
-fn mark_closed(id: String) {
+pub(crate) fn mark_closed(id: String) { // Core 3.3.0: resume.rs `force_close` too
     CLOSED.lock().unwrap_or_else(|e| e.into_inner()).push(id);
     #[cfg(windows)]
     if let Some(tracker) = TRACKER_THREAD.get() { tracker.unpark(); }

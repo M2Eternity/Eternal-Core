@@ -48,7 +48,9 @@ an error clip hands over; the C9's real power states and the TV coming on after 
 - P4: one volume pill, the same in Core and over a game.
 - P5: the music fade is 6 s, even in decibels, and now reaches YouTube Music's page player too.
 - I1: the FPS overlay sits near the TV's top edge, not under the clock bar.
-- I3: Close fully ends a suspended game at once without waking it; its windows are hidden first, so nothing flashes.
+- I3: Close fully ends a suspended game at once without waking it, so nothing flashes. An emulated game is the exception: it
+  wakes with its windows off screen, writes its save (RetroArch only does as it closes; the save state too, when that's on)
+  and closes. A game that couldn't be closed stays, its windows back where they were.
 - A1: the clock comes back with the drawer's fade; its look is logged after the close.
 - G1: the game view no longer goes black with a trailer (a class name clash); a trailer stuck for 1.5 s ends the view.
 - W1: a new picture in picture window waits hidden until its first frame, then settles in; a glide moves it without resizing
@@ -62,7 +64,7 @@ an error clip hands over; the C9's real power states and the TV coming on after 
 - N8: one hidden Steam reader window is kept for 90 s instead of making one per read (each one held the main thread for seconds).
 
 **Log lines**: `[core:music] chip: in the top bar at x=…`; `[core:warp] music: level 0.75 applied to the page player`;
-`[core:close] …: Close fully ended it at once, without waking it`; `[core:close] …: N window(s) hidden and moved off screen
+`[core:close] …: Close fully ended it at once, without waking it`; `[core:close] …: N window(s) moved off screen
 before it wakes`; `[core:activities] clock after close +N ms: …`; `trailer view on (…)` / `the trailer stopped for 1.5 s`;
 `[core:pip] window shown N ms after it was placed (first frame ready: …)`; `[core:pip] Home + left stick: moving` / `Home let go:
 settled at …`; `[core:pip] paused YouTube Music's player for the video`; `web sign-in: the hidden reader took N ms to open`.
@@ -137,10 +139,15 @@ card, notice, window or setting write appears.
 - R3: a Control Center card "Screens" (only with the LG TV set up or a second screen on): the TV over webOS (power, screen off
   with sound on, volume, mute, input, picture mode and brightness when the TV answers), the monitor over DDC/CI (brightness,
   input, sleep and wake). Jarvis: "TV on/off", "screen off", "mute the TV", "TV volume 20", "monitor on/off".
-- S1: with the monitor on, DS games play in standalone melonDS for that launch (RetroArch's save copied across when newer, and
-  back when the game wrote it; the replaced file kept as `<name>.before-two-screens`; never OneDrive), 3DS in Azahar's separate
-  windows, Wii U with Cemu's GamePad view on the monitor. Every emulator key is written for one launch and put back (also at the
-  next start after a crash). A black cover hides the monitor while the game opens; the pointer stays on the lower screen; the
+- S1: with the monitor on, DS games play in standalone melonDS for that launch (RetroArch's save copied across, and back when the
+  game closes, also after a crash, a power cut or Core closing first, and before RomM's sync). What both sides last agreed on
+  decides which save goes on, not the clock. The first replaced file stays as `<name>.before-two-screens` for good, later ones as
+  `<name>.last-two-screens`; two different saves are both kept. When a save can't go across safely (compressed, damaged, read-only,
+  in OneDrive, not clear which is newer, another DS core or emulator, launch options of its own), the game plays with RetroArch on
+  one screen, with a quiet notice when it's the save. RetroArch's automatic state is renamed once a newer save came back, so it can't load over
+  it. 3DS in Azahar's separate
+  windows, Wii U with Cemu's GamePad view on the monitor. Every emulator key is written for one launch and put back when the last
+  copy of that emulator closes (also after a crash); what he changed himself in the emulator during the game stays. A black cover hides the monitor while the game opens; the pointer stays on the lower screen; the
   touchpad and the right stick point. Settings › Video gets "Two-screen games" rows.
 - S3: the dock on the monitor (never focusable): Home, a game, Stremio, Music with synced lyrics, Idle; four looks. Beside a game
   it stays off until "Beside games" runs the 60 s frame-cost check, which must stay under 1%.
@@ -152,12 +159,27 @@ card, notice, window or setting write appears.
   Wii Remotes stay on the TV. If the monitor goes, everything comes back to the TV by itself.
 
 **Log lines**: `[core:screens] tv: …` / `monitor: …`; `[core:twoscreens] DS game …: top screen on …, lower screen on …`; `windows
-placed in N ms`; `ended: the emulator's settings are back as they were`; `RetroArch's save copied to melonDS`; `[core:dock] shown
+placed in N ms`; `ended: the emulator's settings are back as they were`; `RetroArch's save copied to melonDS for two screens`;
+`melonDS's save copied back to RetroArch`; `plays on one screen with retroarch: …` (why); `the save isn't back in RetroArch yet`; `[core:dock] shown
 on …`; `[core:dock] frame-cost check beside X: A ms without, B ms with, cost C%`; `[core:second] X opens on Y; Core stays on the
 TV`; `[core:screens] Home twice: the controller moves to the other screen`; `controller N moved to the monitor (…)` / `moved to
 the TV (shown to games again)`; `Home: one press, the Control Center opens (N ms after it was let go, waiting for a second)`;
 `hid N device entries of one controller while it's on the monitor`; `the monitor went away: N controller(s) back on the TV`.
 Tour report: section "Second screen (the monitor under the TV)".
+
+**Review fixes**
+- A hidden controller always comes back: a refused HidHide call is tried again (the watchdog for 10 s, Core every 20 s) and the
+  record is cleared only once HidHide took it; shown again as Windows shuts down; one change of screen at a time.
+- Home twice counts for one controller, never two people's single presses. A controller on the monitor never takes P1. One that
+  rested in a Core Control game is hidden once that game ends.
+- The dock and the black cover hide the moment Windows moves them off the monitor. The dock follows when the TV's resolution
+  moves the monitor, fills it when the two screens have another scale, and leaves the monitor to a game or film opened there.
+  Its frame-cost check measures the dock drawing its page, and counts only if it stayed up.
+- A two-screen game whose monitor went plays on the TV alone until it ends (no pointer clip, the right stick is the game's).
+- A game opened on the monitor goes there for that launch only.
+- Core never turns off a TV it can't turn on again (no MAC address); a press 15 s or more after his own "Turn off" brings it back
+  (not while something of his plays on the monitor); "Turn on" also switches a TV on another input to Core.
+- One screen: no display question every 2 s, only Windows' screen count.
 
 **Only his PC can prove**: the Sceptre answering DDC/CI and the C9 answering picture settings; melonDS, Azahar and Cemu landing
 full screen on the monitor, how long placing takes, the cover never showing the desktop; RetroArch and melonDS save places for
@@ -252,7 +274,7 @@ few frames between tabs is dropped by design.
 ## Changes in guide.rs, launch_curtain.rs, emulators.rs and lib.rs
 
 **src-tauri/src/guide.rs**
-- `native::freeze_under_panel`: `main_watch::note_game_held(game.is_some())` (first).
+- `native::freeze_under_panel`: `main_watch::note_game_held` with whether a game really rests, after the hold (first).
 - `native::thaw_under_panel`: `main_watch::note_game_held(false)` (first).
 - `native::start` (the controller loop):
   - first: the Home frame reads a Valve pad's right stick through `home_guard::dial_reading` / `trackpad_like`; `dial_from`

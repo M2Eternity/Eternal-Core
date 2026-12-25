@@ -249,16 +249,15 @@ async function forgeCheck(consoles: readonly string[]) {
 }
 
 /** Core 3.3.0 (3.2.0 tour F1): Forge's "Move to Core's copy" on a game that still plays from an old copy. The same move as
- *  the Move from EmuDeck screen, for that one saved emulator, on his press. False when Core has no checked copy of it or a
- *  move is already running. */
-export async function moveProfileToCore(profileId: string): Promise<boolean> {
+ *  the Move from EmuDeck screen, for that one saved emulator, on his press. Null once it has started, else why not, in words. */
+export async function moveProfileToCore(profileId: string): Promise<string | null> {
   await Promise.all([refreshCoreCopies(), refreshReadiness()]).catch(() => undefined);
   const row = moveRows().find((entry) => entry.profileId === profileId);
   if (!row || !row.checked || moving) {
     log(`forge: no move for that emulator (${!row ? "not found" : !row.checked ? "no checked copy" : "a move is running"})`);
-    return false;
+    return t(!row ? "That emulator isn't set up any more" : !row.checked ? "Core has no checked copy of this emulator." : "Another move is running. Try again when it's done.");
   }
   useCoreMove.setState((state) => ({ picked: { ...state.picked, [row.profileId]: true } }));
   startMoving([row]);
-  return true;
+  return null;
 }

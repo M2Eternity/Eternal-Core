@@ -24,7 +24,7 @@ test("the engine checks before it shows ahead or sends; the page and Rust hold t
   const control = engine.slice(engine.indexOf("function control("));
   assert.ok(control.indexOf("skipMerges(sentSkip") < control.indexOf("showAhead(1)"));
   const page = read("../../../src-tauri/src/eternal/ytm_player.js");
-  assert.ok(page.includes("stepMerge({ step: S.step, at: now(), sentAt: sentAt })"));
+  assert.ok(page.includes("stepMerge({ step: S.step, at: now(), sentAt: sentAt, playing: playingId(), state: code() })"));
   const rust = read("../../../src-tauri/src/eternal/ytm_player.rs");
   assert.ok(rust.includes('"sentAt": epoch_ms()'));
   assert.ok(rust.includes("skip_pending(state.press.as_ref()"));

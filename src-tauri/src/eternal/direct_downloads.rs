@@ -14,6 +14,8 @@
 //! Ubisoft also needs its store switched on (store_switch.rs); this switch isn't on the page until then.
 
 use std::path::PathBuf;
+#[cfg(windows)]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -57,6 +59,15 @@ pub fn steam_usual() -> bool { with(|stores| stores.steam.mode == Mode::Usual) }
 
 /// The switch is on at all, the trial included.
 pub fn steam_any() -> bool { with(|stores| stores.steam.mode != Mode::Off) }
+
+/// aurelia_library.rs `start`, at Core's start and whenever he turns the switch on: whether its worker (updates, file
+/// checks, languages and DLC through the direct session) starts now. Once per run, and never with the switch off: nothing can
+/// be queued for it then. Turned off again, it stays until Core closes, asleep, so a job already queued still ends.
+#[cfg(windows)]
+pub fn library_worker_starts() -> bool {
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    steam_any() && !STARTED.swap(true, Ordering::AcqRel)
+}
 
 /// This Steam game may go the direct way.
 pub fn steam_for(appid: u32) -> bool { with(|stores| stores.steam.allows(&format!("steam:{appid}"))) }
@@ -115,11 +126,27 @@ fn seen(id: &str) -> bool {
 
 fn boot() -> i64 { sysinfo::System::boot_time() as i64 }
 
-/// mod.rs setup: watches the trial's game, only while there is one.
+/// Whether the trial's watch runs.
+static WATCHING: Mutex<bool> = Mutex::new(false);
+
+impl Stores {
+    /// A store is being tried on one game: only then is there anything to watch.
+    fn trying(&self) -> bool { self.steam.mode == Mode::Trying || self.ubisoft.mode == Mode::Trying }
+}
+
+/// His switch, and direct_jobs.rs once the settings are there (the plugin's setup runs before Core knows its folders, so
+/// reading the state there would read the wrong ones): watches the trial's game while a store is being tried, and ends with it.
 pub fn start(app: &AppHandle) {
+    let mut watching = WATCHING.lock().unwrap_or_else(|error| error.into_inner());
+    if *watching || !with(|stores| stores.trying()) { return; }
     let app = app.clone();
-    let _ = std::thread::Builder::new().name("core-direct-trial".into()).spawn(move || loop {
+    *watching = std::thread::Builder::new().name("core-direct-trial".into()).spawn(move || loop {
         std::thread::sleep(Duration::from_secs(10));
+        {
+            // Under the same lock as the start, so a switch turned on just now finds it either running or gone.
+            let mut watching = WATCHING.lock().unwrap_or_else(|error| error.into_inner());
+            if !with(|stores| stores.trying()) { *watching = false; return; }
+        }
         let Some(state) = app.try_state::<AppState>() else { continue };
         for name in ["steam", "ubisoft"] {
             if !super::store_switch::shows(name) { continue; }
@@ -137,7 +164,7 @@ pub fn start(app: &AppHandle) {
                 changed(&app);
             }
         }
-    });
+    }).is_ok();
 }
 
 // ---- For the page (src/eternal/devices/directStores.ts) ----
@@ -191,6 +218,12 @@ pub async fn direct_downloads_set(app: AppHandle, store: String, on: bool) -> Re
     let signed_in = !on || signed_in(&app, &store).await;
     with(|stores| store_of(stores, &store).ok_or("Unknown store")?.switch(on, signed_in))?;
     crate::log::info(&format!("{LOG} {store}: {}", if on { "on" } else { "off" }));
+    if on {
+        // Neither runs while the switches are off.
+        start(&app);
+        #[cfg(windows)]
+        if crate::isolated_data_dir().is_none() { crate::aurelia_library::start(app.clone()); } // lib.rs: an isolated copy never touches Steam
+    }
     changed(&app);
     Ok(view(&app).await)
 }
@@ -225,6 +258,20 @@ mod tests {
         assert_eq!(serde_json::from_str::<Stores>("{}").unwrap(), Stores::default());
         assert!(serde_json::from_str::<Stores>(r#"{"steam":{"mode":"on"}}"#).is_err());
         assert_eq!(Stores::default().steam.mode, Mode::Off);
+    }
+
+    #[test]
+    fn the_trial_is_watched_only_while_a_store_is_tried() {
+        let mut stores = Stores::default();
+        assert!(!stores.trying());
+        stores.steam.switch(true, true).unwrap();
+        assert!(stores.trying());
+        stores.steam.mode = Mode::Usual;
+        assert!(!stores.trying());
+        stores.ubisoft.switch(true, true).unwrap();
+        assert!(stores.trying());
+        stores.ubisoft.switch(false, true).unwrap();
+        assert!(!stores.trying());
     }
 
     #[test]

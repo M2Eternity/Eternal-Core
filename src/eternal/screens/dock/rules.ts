@@ -93,10 +93,22 @@ export function dockWord(page: DockPage, pinned: boolean): string {
   return pinned ? `${word} (pinned)` : word;
 }
 
-/** Pure: whether the dock shows at all. Off by his switch, without the monitor, and beside a game until the check passed. */
-export function dockShows(input: { on: boolean; monitor: boolean; game: boolean; gatePassed: boolean }): boolean {
-  return input.on && input.monitor && (!input.game || input.gatePassed);
+/** Pure: whether the dock shows at all. Off by his switch, without the monitor, beside a game until the check passed, and
+ *  while the monitor shows something else (`taken`: a game or a film opened there, or a game's lower screen), so the dock is
+ *  never drawn under it, nor comes up over it. */
+export function dockShows(input: { on: boolean; monitor: boolean; game: boolean; gatePassed: boolean; taken?: boolean }): boolean {
+  return input.on && input.monitor && !input.taken && (!input.game || input.gatePassed);
 }
+
+/** Pure: whether the dock's window draws its page. During the frame-cost check Rust alone shows and hides it, and it has to
+ *  draw while it's up: an empty black window would cost nothing and pass for the real one. */
+export function dockDraws(input: { shows: boolean; measuring: boolean; shown: boolean }): boolean {
+  return input.measuring ? input.shown : input.shows;
+}
+
+/** A TV notice stays on the dock this long: nothing else tells Core that he has seen it. */
+export const TROUBLE_MS = 60_000;
+export function troubleShows(at: number | undefined, now: number): boolean { return at != null && now - at < TROUBLE_MS; }
 
 /** Pure: the Screens card's line about the check. */
 export function gateLine(gate: { passed: boolean; cost: number | null | undefined } | null): string {

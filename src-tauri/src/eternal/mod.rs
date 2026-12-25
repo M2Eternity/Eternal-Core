@@ -65,6 +65,7 @@ pub mod lgtv;
 pub mod presentmon;
 pub mod perf_overlay;
 pub mod optiscaler;
+pub mod optiscaler_ini; // Core 3.3.0: the keys and names Core writes in OptiScaler.ini
 pub mod lossless_profile;
 pub mod guides;
 // Core 2.0.0: the pad follows a second window of the same Edge (launcher.rs app_return::observe).
@@ -182,6 +183,7 @@ pub mod main_watch; // Core 3.3.0 (tour N1): where the main thread is stuck, a h
 pub mod home_guard; // Core 3.3.0 (tour N3): a Steam Controller trackpad never walks the Home + stick dial; Home held keeps touch and gyro from the game
 pub mod two_screens; // Core 3.3.0 (S1-S3, R3): the second screen: which one is the TV, the lower screen, the watch
 pub mod screen_controls; // Core 3.3.0 (R3, Tour32Screens): the TV and the monitor without a remote (webOS, DDC/CI)
+pub mod two_screen_saves; // Core 3.3.0 (S1): a DS game's save across to melonDS and back
 pub mod two_screen_games; // Core 3.3.0 (S1): DS, 3DS and Wii U on the TV and the monitor
 pub mod dock; // Core 3.3.0 (S3, Tour32Dock): the dock on the monitor, and its frame-cost gate
 pub mod second_open; // Core 3.3.0 (S2, Tour32Second): a game or a film opened on the monitor, Core on the TV
@@ -1446,7 +1448,7 @@ pub fn init() -> TauriPlugin<Wry> {
             shop_check::start(app); // Core 3.2.0 (T1): the shops' addresses checked once per build, a few minutes after start
             screen_choice::start(app); // Core 3.3.0: the chosen screen is followed (off, back, renumbered)
             direct_jobs::start(app); // Core 3.3.0: direct Steam downloads a restart of Core interrupted go on, or come back paused
-            direct_downloads::start(app); // Core 3.3.0: follows the one game a store's direct downloads are tried on
+            optiscaler::start(app); // Core 3.3.0: frame generation set before 3.3.0 moves to the keys OptiScaler reads now, once per game
             two_screens::start(app); // Core 3.3.0: the lower screen followed (on, off, renumbered); its pieces come back to the TV
             Ok(())
         })

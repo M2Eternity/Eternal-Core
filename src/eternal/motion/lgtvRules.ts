@@ -19,6 +19,14 @@ export function relightOnPress({ offByCore, idleBeforeMs, sinceLastAskMs }: { of
   return offByCore || idleBeforeMs >= DARK_AFTER_IDLE_MS;
 }
 
+/** Core 3.3.0 (review): how long after his own "Turn off" a press starts to count: closing the card is part of turning it off. */
+export const HIS_OFF_SETTLE_MS = 15_000;
+/** Core 3.3.0 (review): he turned the TV off from Core (the Screens card, Jarvis). There may be no remote to turn it on with, so
+ *  the next press brings it back, as after the screensaver; not while a game or a film of his plays on the monitor. */
+export function relightAfterHisOff({ sinceOffMs, sincePressAskMs, onMonitor }: { sinceOffMs: number; sincePressAskMs: number; onMonitor: boolean }): boolean {
+  return sinceOffMs >= HIS_OFF_SETTLE_MS && sincePressAskMs >= PRESS_GAP_MS && !onMonitor;
+}
+
 /** R1: whether a wake reason is a new one, or the same wake already asked for a moment ago (resume report + timer gap). */
 export function newWake(sinceLastWakeMs: number): boolean { return sinceLastWakeMs >= SAME_WAKE_MS; }
 

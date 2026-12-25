@@ -426,6 +426,7 @@ fn steam_appid(id: &str) -> Option<u32> {
 
 /// Starts the worker that checks, downloads and puts in updates, one job at a time.
 pub(crate) fn start(app: AppHandle) {
+    if !crate::eternal::direct_downloads::library_worker_starts() { return; } // Core 3.3.0: only with his switch on; also asked when he turns it on
     let _ = std::thread::Builder::new().name("steam-library".into()).spawn(move || worker(app));
 }
 

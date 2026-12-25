@@ -988,6 +988,10 @@ async function playOwnNext(was: Active, own: PipSeriesCopy) {
     publish();
     const started = await waitForPicture(source.url, PIP_START_GRACE_MS);
     if (active !== was) return;
+    if (started && own.errorClip(source, was.report.duration)) {
+      api.log("warn", `Core pip: source ${index + 1} is only an error clip (${Math.round(was.report.duration)} s long); the next one`);
+      continue;
+    }
     if (started) {
       own.advance(source);
       resetNext();

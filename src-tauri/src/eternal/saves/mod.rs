@@ -98,7 +98,8 @@ fn target(app: &AppHandle, id: &str, address: &str) -> Result<Target, (String, S
 
 // ---- This PC's side ----
 
-struct Disk { path: PathBuf, kept: PathBuf, late: Option<Late> }
+/// `locked`: the save is there but couldn't be read, so nothing may take its place (3.3.0).
+struct Disk { path: PathBuf, kept: PathBuf, late: Option<Late>, locked: bool }
 
 /// Core 3.1.0 (board M31Travel, "Up to 20 seconds of waiting, then the game starts anyway with the save on this TV"): one
 /// launch's mark that it stopped waiting for RomM. That launch's late sync never downloads (RomM's optimistic download would
@@ -139,28 +140,39 @@ fn modified(meta: &std::fs::Metadata) -> i64 {
     meta.modified().ok().and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |at| at.as_secs() as i64)
 }
 
+/// Core 3.3.0: written and on the disk before it's put in place, so a power cut never leaves an empty save under the right name.
+fn flushed(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut file = std::fs::File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
 impl rules::Local for Disk {
     fn read(&mut self) -> Option<(Vec<u8>, LocalView)> {
         let meta = std::fs::metadata(&self.path).ok().filter(|meta| meta.is_file() && meta.len() <= 256 * 1024 * 1024)?;
-        let bytes = std::fs::read(&self.path).ok()?;
+        let read = std::fs::read(&self.path);
+        self.locked = read.is_err();
+        let bytes = read.ok()?;
         Some((bytes.clone(), LocalView { hash: md5::hex(&bytes), modified: modified(&meta) }))
     }
     fn write(&mut self, bytes: &[u8]) -> Result<(), String> {
         let late = self.late.as_ref().map(|late| late.lock().unwrap_or_else(|e| e.into_inner()));
         if late.as_deref().copied() == Some(true) { return Err(LATE_LINE.into()); }
+        if self.locked { return Err("this PC's save is in use and couldn't be read, so it isn't replaced".into()); }
         let parent = self.path.parent().ok_or("no folder for the save")?;
         if crate::eternal::core_folders::is_onedrive(parent) { return Err("this emulator keeps its saves in OneDrive, where Core never writes".into()); } // Core 3.3.0
         std::fs::create_dir_all(parent).map_err(|error| format!("couldn't make the save folder ({error})"))?;
         let name = self.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         let fresh = parent.join(format!(".{name}.core-new"));
-        std::fs::write(&fresh, bytes).map_err(|error| format!("couldn't write the save ({error})"))?;
+        flushed(&fresh, bytes).map_err(|error| format!("couldn't write the save ({error})"))?;
         std::fs::rename(&fresh, &self.path).map_err(|error| format!("couldn't put the save in place ({error}); is the emulator open?"))
     }
     fn keep(&mut self, bytes: &[u8], from: &str) -> Result<(), String> {
         std::fs::create_dir_all(&self.kept).map_err(|error| format!("couldn't make the kept folder ({error})"))?;
         let name = self.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "save".into());
         let copy = self.kept.join(format!("{}-{from}-{name}", crate::model::now()));
-        std::fs::write(&copy, bytes).map_err(|error| format!("couldn't keep a copy ({error})"))?;
+        flushed(&copy, bytes).map_err(|error| format!("couldn't keep a copy ({error})"))?;
         log(&format!("kept a copy of the {} save in {}", if from == "pc" { "PC's" } else { "RomM" }, copy.display()));
         Ok(())
     }
@@ -272,6 +284,7 @@ static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 /// One sync of one game, blocking (run it with spawn_blocking). `pick`: his answer to a question.
 fn run(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>, late: Option<Late>) -> Answer {
+    super::two_screen_saves::wait(id); // Core 3.3.0 (S1): a DS game's save comes back from melonDS before RomM hears of it
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let _syncing = Syncing::start(id);
     run_locked(app, id, phase, pick, late)
@@ -318,9 +331,14 @@ fn run_locked(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>, late:
         log(&format!("{}: no save on RomM or this PC yet; Core learns its file the first time it's played here", target.title));
         return answer(id, "done", &target.title, "no save yet");
     };
+    // Core 3.3.0: a save that's there but can't be read must not count as none: RomM's would take its place without a copy.
+    if path.is_file() && std::fs::File::open(&path).is_err() {
+        warn(&format!("{}: this PC's save is in use and can't be read; nothing was synced", target.title));
+        return answer(id, "failed", &target.title, "this PC's save is in use");
+    }
     remote.file_name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     remote.size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
-    let mut disk = Disk { path: path.clone(), kept: Disk::kept_folder(&target.title), late };
+    let mut disk = Disk { path: path.clone(), kept: Disk::kept_folder(&target.title), late, locked: false };
     let mut known = rules::Known { baseline: record.baseline.clone(), baseline_at: record.baseline_at, chosen: record.chosen };
     let outcome = match pick {
         Some(pick) => rules::apply(pick, &mut known, &mut remote, &mut disk),
@@ -504,9 +522,10 @@ fn place_of(app: &AppHandle, id: &str, address: &str) -> Result<history::Place, 
 }
 
 /// Works on a game's save file with the same rules (and the same one-at-a-time lock) as a sync.
-fn with_save_file<T>(_id: &str, path: &Path, kept: &Path, work: impl FnOnce(&mut Disk) -> Result<T, String>) -> Result<T, String> {
+fn with_save_file<T>(id: &str, path: &Path, kept: &Path, work: impl FnOnce(&mut Disk) -> Result<T, String>) -> Result<T, String> {
+    super::two_screen_saves::wait(id); // Core 3.3.0 (S1)
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let mut disk = Disk { path: path.to_owned(), kept: kept.to_owned(), late: None };
+    let mut disk = Disk { path: path.to_owned(), kept: kept.to_owned(), late: None, locked: false };
     work(&mut disk)
 }
 

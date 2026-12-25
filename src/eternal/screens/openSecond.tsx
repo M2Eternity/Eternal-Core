@@ -12,7 +12,7 @@ import { core } from "../coreApi";
 import { coreLog } from "../downloads/log";
 import { PIP_STATE_EVENT, type PipState } from "../media/pip";
 import { togglePip } from "../media/pipPlayer";
-import { useSecond } from "./second";
+import { setMonitorBusy, useSecond } from "./second";
 
 export type SecondOpen = { game: string | null; armed: string | null; film: string | null };
 export const useSecondOpen = create<SecondOpen>(() => ({ game: null, armed: null, film: null }));
@@ -108,6 +108,10 @@ let watching = false;
 export function watchSecondOpen() {
   if (!isTauri || watching) return;
   watching = true;
+  setMonitorBusy(() => {
+    const { game, film } = useSecondOpen.getState();
+    return !!film || !!game && useStore.getState().running.some((entry) => entry.id === game);
+  });
   void refreshSecondOpen();
   // Streaming's player marks the page while it plays full screen (MpvPlayback.tsx).
   const html = document.documentElement;

@@ -496,11 +496,11 @@ mod native {
             if game.is_some() { crate::log::info("Control Center: the game is still starting, it is not stopped"); }
             return;
         }
-        crate::eternal::main_watch::note_game_held(game.is_some()); // Core 3.3.0 (N1): the where-stuck line says a game is held still
         if let Some(game) = game.filter(|_| !crate::app_controller::process_elevated(p.previous_pid)) {
-            return crate::panel_hold::hold(app, window, game.pid, game.created);
-        }
-        freeze_known(window, game.is_some());
+            crate::panel_hold::hold(app, window, game.pid, game.created);
+        } else { freeze_known(window, game.is_some()); }
+        // Core 3.3.0 (N1): the where-stuck line says a game is held still, only when one is (his switch for it starts off).
+        crate::eternal::main_watch::note_game_held(crate::panel_hold::active() || crate::setup_pad::holding() || FROZEN.load(Ordering::Acquire) != 0);
     }
 
     fn freeze_known(window: HWND, game: bool) {

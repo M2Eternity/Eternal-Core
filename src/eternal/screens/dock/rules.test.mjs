@@ -1,7 +1,7 @@
 // Core 3.3.0 (S3): the dock's rules. Run with: node --test src/eternal/screens/dock/rules.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BLACK_AFTER_MS, DIM_AFTER_MS, clockText, dockShows, dockWord, endsAt, frameLine, gateLine, idleStage, pickPage, playingFor, timeLeft, tintFrom } from "./rules.ts";
+import { BLACK_AFTER_MS, DIM_AFTER_MS, clockText, dockDraws, dockShows, dockWord, endsAt, frameLine, gateLine, idleStage, pickPage, playingFor, timeLeft, tintFrom, troubleShows } from "./rules.ts";
 
 const quiet = (ms) => ({ pin: "", game: false, film: false, song: false, quietMs: ms });
 
@@ -68,4 +68,24 @@ test("the card's words", () => {
 test("the game look's colour stays dark", () => {
   assert.equal(tintFrom(200, 100, 50), "rgb(90 45 23)");
   assert.equal(tintFrom(40, 20, 10), "rgb(40 20 10)");
+});
+
+test("the dock leaves the monitor to what plays there", () => {
+  const all = { on: true, monitor: true, game: false, gatePassed: true };
+  assert.equal(dockShows(all), true);
+  assert.equal(dockShows({ ...all, taken: true }), false);
+  assert.equal(dockShows({ ...all, game: true, taken: true }), false);
+});
+
+test("the frame-cost check measures the dock drawing, and nothing of it while it's hidden", () => {
+  assert.equal(dockDraws({ shows: false, measuring: true, shown: true }), true);
+  assert.equal(dockDraws({ shows: true, measuring: true, shown: false }), false);
+  assert.equal(dockDraws({ shows: false, measuring: false, shown: true }), false);
+  assert.equal(dockDraws({ shows: true, measuring: false, shown: false }), true);
+});
+
+test("a TV notice leaves the dock after a minute", () => {
+  assert.equal(troubleShows(undefined, 1000), false);
+  assert.equal(troubleShows(1000, 1000 + 59_000), true);
+  assert.equal(troubleShows(1000, 1000 + 60_000), false);
 });

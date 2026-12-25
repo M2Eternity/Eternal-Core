@@ -302,9 +302,12 @@
   }
   /** 3.3.0 (N5): whether a Next or Previous press goes ahead. "pending": one is still on its way (no result yet, under
    *  6 s): presses made meanwhile merge into it, so four quick presses never skip four songs. "late": the press reached
-   *  the page more than 3 s after Core sent it (`sentAt`, ms), so it would land on whatever plays by then. Else null. */
-  function stepMerge({ step, at, sentAt }) {
+   *  the page more than 3 s after Core sent it (`sentAt`, ms), so it would land on whatever plays by then. Else null.
+   *  The page only writes a result down when it checks (1.2 s and later), so a step whose new song (`playing`, with the
+   *  player's `state` playing or paused) is already there has arrived, and the next press goes ahead. */
+  function stepMerge({ step, at, sentAt, playing, state }) {
     if (Number(sentAt) > 0 && at - Number(sentAt) > 3000) return "late";
+    if (step && playing && playing !== step.from && (state === 1 || state === 2)) return null;
     if (step && step.result == null && at - Number(step.at) < 6000) return "pending";
     return null;
   }
@@ -420,7 +423,8 @@
     // 3.2.0 (M1): the last Next or Previous (which way it went, from and to, and how it ended), for Core's reads.
     step: null, stepToken: 0,
     // 3.3.0 (P5): Core's fade level on top of YouTube Music's own volume, and that volume as it was when the fade began.
-    gain: 1, gainBase: null, gaining: false, gainSaid: -1,
+    // `gainOwn` is the level the player itself had put on the <video> (`gainOn`), `gainSet` what the fade last put there.
+    gain: 1, gainBase: null, gaining: false, gainSaid: -1, gainOn: null, gainOwn: 1, gainSet: -1,
   };
   function keep() {
     try {
@@ -786,16 +790,28 @@
       S.silent = null;
     }
   }
-  /** 3.3.0 (P5): sets the <video>'s own volume to YouTube Music's volume times Core's fade level, without moving
-   *  YouTube Music's slider or its saved volume. Applied again whenever the player resets the element. */
+  /** 3.3.0 (P5): sets the <video>'s own volume to the level the player gave it times Core's fade level, without moving
+   *  YouTube Music's slider or its saved volume. Applied again whenever the player resets the element. The player's level
+   *  is read from the <video> itself, not worked out from the slider: YouTube plays loud songs under the slider's level
+   *  (its loudness levelling), and a fade that ended on the slider's own number left such a song louder than before. */
   function holdGain() {
     const element = media();
     if (!element || S.gainBase == null) return;
-    const want = gainedVolume(S.gainBase, S.gain);
-    if (Math.abs(element.volume - want) < 0.004) return;
+    if (element !== S.gainOn || Math.abs(element.volume - S.gainSet) >= 0.004) { S.gainOn = element; S.gainOwn = element.volume; }
+    const want = gainedVolume(S.gainOwn * 100, S.gain);
+    S.gainSet = want;
+    if (Math.abs(element.volume - want) < 0.0005) return;
     S.gaining = true;
     try { element.volume = want; } catch { /* a page without a player */ }
     S.gaining = false;
+  }
+  /** The fade is over: the player's own level back on the <video>, unless the player has set a new one meanwhile. */
+  function endGain(base) {
+    const player = movie();
+    if (!S.silent) player?.setVolume?.(base);
+    const element = media();
+    if (element && element === S.gainOn && Math.abs(element.volume - S.gainSet) < 0.004) element.volume = S.gainOwn;
+    S.gainOn = null; S.gainSet = -1;
   }
   function gainTo(value) {
     const gain = Math.min(1, Math.max(0, Number(value)));
@@ -807,13 +823,13 @@
     const quarter = Math.round(gain * 4);
     if (quarter !== S.gainSaid) {
       S.gainSaid = quarter;
-      remember(`gain ${gain.toFixed(2)}: the video plays at ${S.gainBase == null ? "its own volume" : gainedVolume(S.gainBase, gain).toFixed(2)}`);
+      remember(`gain ${gain.toFixed(2)} on YouTube Music's volume ${S.gainBase ?? "as it is"}`);
     }
     if (gain >= 1) {
       const base = S.gainBase;
       S.gainBase = null;
       S.gainSaid = -1;
-      if (base != null && !S.silent) { player?.setVolume?.(base); const element = media(); if (element) element.volume = gainedVolume(base, 1); }
+      if (base != null) endGain(base);
       return true;
     }
     holdGain();
@@ -829,7 +845,7 @@
       case "toggle": return control({ action: playingNow() && !S.elsewhere ? "pause" : "play" });
       case "next": case "previous": {
         // 3.3.0 (N5): a press while one is on its way merges into it; a press that arrives late is dropped.
-        const merged = stepMerge({ step: S.step, at: now(), sentAt: sentAt });
+        const merged = stepMerge({ step: S.step, at: now(), sentAt: sentAt, playing: playingId(), state: code() });
         if (merged) { say(`${action}: ${merged === "late" ? `reached the page ${now() - Number(sentAt)} ms after the press; dropped` : "pressed again while the last press is on its way; merged into it"}`); return true; }
         S.held = false; S.pressAt = now(); step(action === "next" ? 1 : -1); break;
       }

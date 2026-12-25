@@ -384,6 +384,8 @@ pub fn copy_into_core(version: &str, backup_folder: &str, preset: &str, from: &s
     if !from_path.is_absolute() || !from_path.is_file() { return Err("The emulator to copy from isn't on this PC".into()); }
     if !crate::emulators::core_romm::cores_own_copy(preset, into) { return Err("That isn't Core's own copy of the emulator".into()); }
     if crate::emulators::core_romm::cores_own_copy(preset, from) { return Err("That one is already Core's own copy".into()); }
+    // Core 3.3.0 (S1): a DS save still in melonDS comes back first, so the move copies the newest.
+    if matches!(preset, "retroarch" | "melonds") { super::two_screen_saves::settle_all(); }
     // Core 3.3.0: where every save is, before anything is made or copied; one Core can't find stops it here. mGBA's and
     // melonDS's stay beside the games, which don't move, or are in one folder their settings name (EmuDeck's).
     let looked = save_pairs(preset, &from_path, &into_path)

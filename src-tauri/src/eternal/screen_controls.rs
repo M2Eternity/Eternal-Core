@@ -122,8 +122,16 @@ pub fn tv_do(app: &AppHandle, action: &str, value: Option<Value>) -> Result<TvSt
             // The same wake Core uses when it starts (lgtv.rs): on, and on Core's input.
             let outcome = lgtv::wake(&tv);
             crate::log::info(&format!("[core:screens] TV: turn on asked ({})", outcome.outcome));
-            if outcome.outcome != "done" && outcome.outcome != "inUse" { return Err(outcome.outcome); }
+            // Core 3.3.0 (review): his own ask, on whatever the TV shows: Core's input, as the row says. The wake alone leaves a TV
+            // on another input as it is, and without a remote nothing could bring Core back.
+            let outcome = if outcome.outcome == "inUse" { lgtv::switch_now(&tv) } else { outcome };
+            if outcome.outcome != "done" { return Err(outcome.outcome); }
             None
+        }
+        // Core 3.3.0 (review): never off when Core couldn't turn it on again.
+        "off" if !lgtv::can_wake(&tv) => {
+            crate::log::warn("[core:screens] TV: turn off refused: its network address isn't known, so Core couldn't turn it on again");
+            return Err("noWake".into());
         }
         "off" => Some(("ssap://system/turnOff", None, "turned off".into())),
         "screenOff" => Some(("ssap://com.webos.service.tvpower/power/turnOffScreen", None, "screen off, sound on".into())),
@@ -405,6 +413,16 @@ pub fn monitor_do(app: &AppHandle, action: &str, value: Option<Value>) -> Result
     }
     #[cfg(not(windows))]
     { let _ = (lower, action, value); Err("Windows only".into()) }
+}
+
+/// Core 3.3.0 (review): the lower screen went away (two_screens.rs's watch). Put to sleep by cable and gone from Windows with it,
+/// Core can't wake it over that cable: its own button does, and Sleep isn't offered for it again.
+pub fn monitor_gone() {
+    let mut slot = KNOWN.lock().unwrap_or_else(|error| error.into_inner());
+    let Some(known) = slot.as_mut().filter(|known| known.asleep) else { return };
+    known.asleep = false;
+    known.sleep_refused = true;
+    crate::log::warn("[core:screens] monitor: asleep by cable, then Windows lost it; its own button wakes it, and Sleep isn't offered for it any more");
 }
 
 /// The dock, a two-screen game or a film opened there needs the monitor: a monitor Core put to sleep wakes first.

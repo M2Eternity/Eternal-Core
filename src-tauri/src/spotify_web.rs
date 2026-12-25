@@ -3,6 +3,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Url, Webview, WebviewUrl, WebviewWindowBuilder};
 use tauri::webview::NewWindowResponse;
+use crate::eternal::aster_guards::SPOTIFY_RUNS; // Core 3.3.0: off
 
 pub const OAUTH: &str = "spotify-authorization";
 const SITE: &str = "https://open.spotify.com/";
@@ -23,6 +24,7 @@ pub fn remember_browser_link(app: &AppHandle) -> Result<(), &'static str> {
 fn profile(_app: &AppHandle) -> std::path::PathBuf { crate::paths::get().webview("spotify-webview") }
 
 pub fn account_window(app: &AppHandle, label: &'static str, url: Url) -> Result<(), String> {
+    if !SPOTIFY_RUNS { return Err(WEB_ERROR.into()); } // Core 3.3.0
     if app.get_window("main").is_none() { return Err("Aster closed".into()); }
     if let Some(existing) = app.get_webview_window(label) {
         return existing.set_focus().map_err(|e| e.to_string());
@@ -51,12 +53,13 @@ pub fn close_windows(app: &AppHandle) {
 pub async fn spotify_web_status(app: AppHandle, caller: Webview) -> Result<bool, String> {
     if caller.label() != "main" { return Err("Invalid Spotify caller".into()); }
     let marker = profile(&app).join("aster-linked");
-    Ok(marker.is_file())
+    Ok(SPOTIFY_RUNS && marker.is_file()) // Core 3.3.0
 }
 
 #[tauri::command]
 pub async fn spotify_web_disconnect(app: AppHandle, caller: Webview) -> Result<(), String> {
     if caller.label() != "main" { return Err("Invalid Spotify caller".into()); }
+    if !SPOTIFY_RUNS { return Err(WEB_ERROR.into()); } // Core 3.3.0: it opens Spotify's page to sign out
     player_sounds(false);
     for label in [OAUTH, WEB_CATALOG, WEB_COLLECTION, WEB_SEARCH, WEB_LIBRARY, WEB_PLAYER] {
         if let Some(view) = app.get_webview_window(label) { let _ = view.close(); }
@@ -223,6 +226,7 @@ fn private_web(app: &AppHandle, label: &'static str, url: Url) -> Result<tauri::
 }
 
 fn hidden_web(app: &AppHandle, label: &'static str, url: Url, muted: bool) -> Result<tauri::WebviewWindow, String> {
+    if !SPOTIFY_RUNS { return Err(WEB_ERROR.into()); } // Core 3.3.0: every hidden Spotify page is made here
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title("Spotify").inner_size(1360.0,1080.0).data_directory(profile(app)).visible(false).focused(false).skip_taskbar(true)
         .devtools(false).on_navigation(is_provider).on_new_window(|_, _| NewWindowResponse::Deny);
@@ -378,7 +382,7 @@ pub async fn spotify_web_catalog(
     known: Option<Vec<String>>,
     reading_id: String,
 ) -> Result<serde_json::Value, String> {
-    if caller.label()!="main" || !profile(&app).join("aster-linked").is_file() {return Err(WEB_ERROR.into());}
+    if !SPOTIFY_RUNS || caller.label()!="main" || !profile(&app).join("aster-linked").is_file() {return Err(WEB_ERROR.into());}
     let url=web_target(&kind,&id)?;
     let (label,gate) = match kind.as_str() {
         "library" => (WEB_LIBRARY,&LIBRARY_GATE), "search" => (WEB_SEARCH,&SEARCH_GATE),

@@ -21,8 +21,10 @@ import { useFps } from "../../perf/state";
 import { agoText, useSuspendedGames } from "../../resume/api";
 import { useEternal } from "../../settings";
 import { monitorDo, useSecond } from "../second";
+import { useSecondOpen } from "../openSecond";
+import { useTwoScreenGame } from "../LowerScreen";
 import { notify } from "../../../notifications";
-import { dockShows, dockWord, endsAt, idleStage, pickPage, sameFeed, timeLeft, type DockFeed as Feed, type DockLook, type DockPin } from "./rules.ts";
+import { dockDraws, dockShows, dockWord, endsAt, idleStage, pickPage, sameFeed, timeLeft, troubleShows, type DockFeed as Feed, type DockLook, type DockPin } from "./rules.ts";
 
 export type DockGate = { passed: boolean; cost: number | null; game: string | null; at: number | null };
 export const useDock = create<{ gate: DockGate | null; shown: boolean; measuring: boolean }>(() => ({ gate: null, shown: false, measuring: false }));
@@ -79,16 +81,22 @@ function DockLive() {
   const session = playing[0];
   const game = session ? games.find((entry) => entry.id === session.id) : undefined;
   const beside = !!game;
-  const shows = dockShows({ on, monitor: true, game: beside, gatePassed: !!gate?.passed });
-  const weather = useShellWeather();
-  const player = usePlayerState(shows);
+  // A game or a film opened on the monitor, or a DS, 3DS or Wii U game's lower screen: the monitor is taken.
   const pip = usePipState();
+  const opened = useSecondOpen((state) => (!!state.film && pip.active) || (!!state.game && running.some((entry) => entry.id === state.game)));
+  const twoScreens = useTwoScreenGame((state) => !!state.session?.active);
+  const shows = dockShows({ on, monitor: true, game: beside, gatePassed: !!gate?.passed, taken: opened || twoScreens });
+  const measuring = useDock((state) => state.measuring);
+  const up = useDock((state) => state.shown);
+  const draws = dockDraws({ shows, measuring, shown: up });
+  const weather = useShellWeather();
+  const player = usePlayerState(draws);
   const current = player.current;
   // The dock's Music page: lyrics line by line (synced lyrics from LRCLIB, as the full player reads them).
   const lyrics = useSongLyrics(current ? { id: current.id, title: current.title, artist: current.artist, album: current.album, duration: current.duration } : null,
-    NO_YTM_LYRICS, shows && !!current);
+    NO_YTM_LYRICS, draws && !!current);
   const suspended = useSuspendedGames();
-  const { reading } = useFps(shows && beside);
+  const { reading } = useFps(draws && beside);
   const trouble = useSecond((state) => state.trouble);
   const [tick, setTick] = useState(0);
   const sent = useRef<Feed | null>(null);
@@ -113,13 +121,13 @@ function DockLive() {
     }, () => {});
   }, [shows, beside]);
   useEffect(() => {
-    if (!shows) return;
+    if (!draws) return;
     const timer = window.setInterval(() => setTick((value) => value + 1), SEND_MS);
     return () => window.clearInterval(timer);
-  }, [shows]);
+  }, [draws]);
 
   useEffect(() => {
-    if (!shows) { useSecond.setState({ dockWord: null }); return; }
+    if (!draws) { useSecond.setState({ dockWord: null }); return; }
     const song = player.current;
     const at = song && lyrics.synced ? lineAt(lyrics.lines, song.position * 1000) : -1;
     const line = at >= 0 ? lyrics.lines[at]?.text ?? null : null;
@@ -142,7 +150,7 @@ function DockLive() {
       film: film ? { title: film.title ?? "", detail: film.detail ?? film.source ?? null, left: timeLeft(film.position, film.duration),
         ends: endsAt(film.position, film.duration, now, hour12), next: film.upNext?.[0]?.title ?? null,
         nextIn: film.nextIn != null ? `Starts by itself · ${Math.ceil(film.nextIn / 60)} min` : null } : null,
-      trouble: trouble ? { title: trouble.title, line: trouble.line } : null,
+      trouble: trouble && troubleShows(trouble.at, now.getTime()) ? { title: trouble.title, line: trouble.line } : null,
       tint: null,
     };
     useSecond.setState({ dockWord: t(dockWord(page, !!pin && page === pin)) });
@@ -154,6 +162,6 @@ function DockLive() {
     sent.current = feed;
     lastSent.current = Date.now();
     void import("@tauri-apps/api/event").then(({ emitTo }) => emitTo("core-dock", "core-dock-feed", feed)).catch(() => {});
-  }, [shows, tick, pin, look, beside, game, session, player, pip, weather, suspended, reading, trouble, hour12, games, lyrics]);
+  }, [draws, tick, pin, look, beside, game, session, player, pip, weather, suspended, reading, trouble, hour12, games, lyrics]);
   return null;
 }

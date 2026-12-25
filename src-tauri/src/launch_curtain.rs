@@ -4775,7 +4775,7 @@ pub fn watch(app: AppHandle, game: Game, pid: Option<u32>, limit: Duration, hold
                     follow: None, observed: None,
                 });
                 // Core 3.3.0 (S2): a game opened on the second screen goes to the monitor; anything else to his screen.
-                if let Some(output) = crate::eternal::second_open::launch_output(&app, &game.id).or_else(|| crate::display_modes::destination(&app)) {
+                if let Some(output) = crate::eternal::second_open::launch_output(&app, &game.id, guard.requested_at).or_else(|| crate::display_modes::destination(&app)) {
                     if crate::display_modes::position_window(surface.hwnd, &output, surface.fullscreen) { continue; }
                 }
             }

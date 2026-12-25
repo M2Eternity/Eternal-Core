@@ -146,6 +146,9 @@ mod reader {
         pub bridge: Url,
         /// Set while the renewal page loads: only then does a page other than the answer lead back to it.
         pub renewing: Arc<AtomicBool>,
+        /// A page's content has begun to load in this read. The blocked navigation that hands an answer back ends as a "finished"
+        /// load too, of the page already there: without this it ran the script again, and could answer for the page before.
+        pub content: bool,
         pub send: tokio::sync::mpsc::UnboundedSender<Event>,
     }
 
@@ -155,8 +158,38 @@ mod reader {
     /// Set when a read failed and its window was closed: the next read never reuses a window that may still be closing (its
     /// Destroyed event would end that read as "closed"); it destroys it and opens a new one, as before 3.3.0.
     pub(super) static FRESH: AtomicBool = AtomicBool::new(false);
-    pub(super) fn send(event: Event) {
+    /// One read at a time, and the close planned after one never falls into the next.
+    pub(super) static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    /// The window now in use. One Core is done with is let go here before it closes, so nothing it still says (its Destroyed
+    /// event above all) reaches the read after it: one slow pass made every pass after it fail as "closed".
+    static WINDOW: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    pub(super) fn let_go() -> u64 { WINDOW.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1 }
+    fn in_use(window: u64) -> bool { WINDOW.load(std::sync::atomic::Ordering::Acquire) == window }
+
+    pub(super) fn send(window: u64, event: Event) {
+        if !in_use(window) { return; }
         if let Ok(turn) = TURN.lock() { if let Some(turn) = turn.as_ref() { let _ = turn.send.send(event); } }
+    }
+
+    /// What a page that has loaded calls for. The window is asked for it once TURN is let go: its events lock it again.
+    pub(super) enum Next { Script(String), Back(Url) }
+
+    /// The main thread, for every page load of the reader window.
+    pub(super) fn loaded(window: u64, finished: bool, url: &Url) -> Option<Next> {
+        if !in_use(window) { return None; }
+        let mut guard = TURN.lock().ok()?;
+        next(guard.as_mut()?, finished, url)
+    }
+
+    pub(super) fn next(turn: &mut Turn, finished: bool, url: &Url) -> Option<Next> {
+        if !finished { turn.content = true; return None; }
+        if !std::mem::take(&mut turn.content) || url.origin().ascii_serialization() != turn.origin { return None; }
+        if url.path() == turn.load_path { return Some(Next::Script(turn.script.clone())); }
+        // The renewal page loaded (Steam renewed the sign-in on the way): the answer again.
+        if turn.renewing.swap(false, std::sync::atomic::Ordering::SeqCst) { return Some(Next::Back(turn.load_target.clone())); }
+        // Core 2.4.0: Steam sent the page to its sign-in: signed out, said at once (not 30 s later).
+        if url.path().starts_with("/login") { let _ = turn.send.send(Event::Body("{\"logged_in\":false}".into())); }
+        None
     }
 }
 
@@ -166,15 +199,14 @@ const READER_KEEP: std::time::Duration = std::time::Duration::from_secs(90);
 
 #[cfg(windows)]
 async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<PageRead, &'static str> {
-    use reader::{Event, Turn, FRESH, GENERATION, TURN};
+    use reader::{Event, Next, Turn, FRESH, GENERATION, ONE, TURN};
     use std::sync::atomic::Ordering;
     use std::time::Duration;
     use tauri::webview::PageLoadEvent;
     use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
-    use tokio::sync::{mpsc, Mutex};
+    use tokio::sync::mpsc;
 
     // One hidden reader at a time; it shares Steam's own browser profile with Aster's Steam readers (2.4.0).
-    static ONE: Mutex<()> = Mutex::const_new(());
     let _one = ONE.lock().await;
     const LABEL: &str = "core-steam-read";
     GENERATION.fetch_add(1, Ordering::AcqRel);
@@ -190,7 +222,7 @@ async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<P
     let (send, mut recv) = mpsc::unbounded_channel();
     if let Ok(mut turn) = TURN.lock() {
         *turn = Some(Turn { script: read_script(&bridge, page), origin: target.origin().ascii_serialization(), load_target: target.clone(), load_path: page.path(),
-            bridge: bridge_url, renewing: renewing.clone(), send });
+            bridge: bridge_url, renewing: renewing.clone(), content: false, send });
     }
 
     let fresh = FRESH.swap(false, Ordering::AcqRel);
@@ -198,6 +230,7 @@ async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<P
         // Kept from a read a moment ago: only navigated (no new browser, nothing waits on the main thread).
         Some(window) if !fresh && window.navigate(target.clone()).is_ok() => window,
         other => {
+            let this = reader::let_go();
             if let Some(window) = other { let _ = window.destroy(); tokio::time::sleep(Duration::from_millis(200)).await; }
             let opening = std::time::Instant::now();
             let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(target.clone())).data_directory(profile());
@@ -209,15 +242,11 @@ async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<P
             let window = builder.title("Core").inner_size(800.0, 600.0)
                 .visible(false).focused(false).focusable(false).skip_taskbar(true)
                 .on_page_load(move |view, loaded| {
-                    if loaded.event() != PageLoadEvent::Finished { return; }
-                    let Ok(guard) = TURN.lock() else { return };
-                    let Some(turn) = guard.as_ref() else { return };
-                    if loaded.url().origin().ascii_serialization() != turn.origin { return; }
-                    if loaded.url().path() == turn.load_path { let _ = view.eval(turn.script.clone()); }
-                    // The renewal page loaded (Steam renewed the sign-in on the way): the answer again.
-                    else if turn.renewing.swap(false, Ordering::SeqCst) { let _ = view.navigate(turn.load_target.clone()); }
-                    // Core 2.4.0: Steam sent the page to its sign-in: signed out, said at once (not 30 s later).
-                    else if loaded.url().path().starts_with("/login") { let _ = turn.send.send(Event::Body("{\"logged_in\":false}".into())); }
+                    match reader::loaded(this, loaded.event() == PageLoadEvent::Finished, loaded.url()) {
+                        Some(Next::Script(script)) => { let _ = view.eval(script); }
+                        Some(Next::Back(target)) => { let _ = view.navigate(target); }
+                        None => {}
+                    }
                 })
                 .on_navigation(move |url| {
                     if url.host_str() != Some("aster.invalid") { return true; }
@@ -231,7 +260,7 @@ async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<P
                     }
                     false
                 }).build().map_err(|_| "no window")?;
-            window.on_window_event(move |event| { if matches!(event, tauri::WindowEvent::Destroyed) { reader::send(Event::Closed); } });
+            window.on_window_event(move |event| { if matches!(event, tauri::WindowEvent::Destroyed) { reader::send(this, Event::Closed); } });
             crate::log::info(&format!("{} web sign-in: the hidden reader took {} ms to open (kept {} s for the next read)",
                 super::steam_remote::LOG, opening.elapsed().as_millis(), READER_KEEP.as_secs()));
             window
@@ -269,13 +298,19 @@ async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<P
         }
     }
     // A reader that failed starts afresh next time; one that answered stays a while for the next read, then closes.
-    if result.is_err() { FRESH.store(true, Ordering::Release); let _ = window.close(); } else {
+    if result.is_err() { FRESH.store(true, Ordering::Release); reader::let_go(); let _ = window.close(); } else {
         let generation = GENERATION.load(Ordering::Acquire);
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(READER_KEEP).await;
+            let _one = ONE.lock().await;
             if GENERATION.load(Ordering::Acquire) != generation { return; }
-            if let Some(window) = app.get_webview_window(LABEL) { let _ = window.close(); }
+            if let Some(window) = app.get_webview_window(LABEL) {
+                // Closing takes the main thread a moment: a read that comes meanwhile opens its own.
+                FRESH.store(true, Ordering::Release);
+                reader::let_go();
+                let _ = window.close();
+            }
         });
     }
     // The page's address without its query (the games page's carries nothing secret, but no query is ever logged).
@@ -310,6 +345,29 @@ mod tests {
         assert!(Page::StoreToken.signed_out("{\"success\":1,\"token\":null}"));
         assert!(Page::OwnedIds.signed_out("{\"rgOwnedApps\":[],\"rgOwnedPackages\":[],\"rgWishlist\":[]}"));
         assert!(!Page::OwnedIds.signed_out("{\"rgOwnedApps\":[],\"rgOwnedPackages\":[0],\"rgWishlist\":[]}"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_blocked_answers_own_end_never_runs_the_script_again() {
+        use super::reader::{next, Event, Next, Turn};
+        let url = |text: &str| tauri::Url::parse(text).unwrap();
+        let (send, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let renewing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let target = url("https://steamcommunity.com/chat/clientjstoken");
+        let mut turn = Turn { script: "read".into(), origin: target.origin().ascii_serialization(), load_target: target.clone(), load_path: target.path().into(),
+            bridge: url("https://aster.invalid/core-steam/x"), renewing: renewing.clone(), content: false, send };
+        assert!(next(&mut turn, true, &target).is_none(), "the page of the read before, ending as this one begins");
+        assert!(next(&mut turn, false, &target).is_none());
+        assert!(matches!(next(&mut turn, true, &target), Some(Next::Script(script)) if script == "read"));
+        // Signed out: the renewal page is asked for, and the blocked answer's end comes first.
+        renewing.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(next(&mut turn, true, &target).is_none(), "no second signed-out answer");
+        next(&mut turn, false, &url("https://steamcommunity.com/my/"));
+        assert!(matches!(next(&mut turn, true, &url("https://steamcommunity.com/profiles/1/")), Some(Next::Back(back)) if back == target));
+        next(&mut turn, false, &url("https://steamcommunity.com/login/home/"));
+        assert!(next(&mut turn, true, &url("https://steamcommunity.com/login/home/")).is_none());
+        assert!(matches!(heard.try_recv(), Ok(Event::Body(body)) if body.contains("false")));
     }
 
     #[test]

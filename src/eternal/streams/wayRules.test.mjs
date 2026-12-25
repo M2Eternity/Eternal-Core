@@ -1,7 +1,8 @@
 // Core 3.2.0 (V1, V2): what a way to watch is. Run with: node --test src/eternal/streams/wayRules.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupOf, hdrTagOf, identityOf, pickWords, releaseGroupOf, serviceOf, uniqueWays, wayFacts } from "./wayRules.ts";
+import { readFileSync } from "node:fs";
+import { failedItem, groupOf, hdrTagOf, identityOf, pickWords, releaseGroupOf, serviceOf, titleRuntime, uniqueWays, wayFacts } from "./wayRules.ts";
 
 test("V2: a debrid link it still has to fetch is never ready; a cached one is, for any service", () => {
   const https = { direct: true, torrent: false };
@@ -133,4 +134,22 @@ test("3.3.0 V3: an add-on's error clip is a failed way, never the episode's end"
   assert.equal(hash, identityHash("u:https://example.invalid/secret/abc"));
   assert.ok(!hash.includes("secret") && hash.length < 14, hash);
   assert.notEqual(hash, identityHash("u:https://example.invalid/secret/abd"));
+});
+
+test("3.3.0 review: a special without its own length isn't judged by the show's", () => {
+  assert.equal(titleRuntime({ season: 2 }, "45 min"), 2700);
+  assert.equal(titleRuntime({ season: 2, runtime: 12 }, "45 min"), 720);
+  assert.equal(titleRuntime({ season: 0 }, "45 min"), undefined);
+  assert.equal(titleRuntime(undefined, "92 min"), 5520);
+  assert.equal(failedItem({ duration: 180, position: 4, ended: false, runtime: titleRuntime({ season: 0 }, "45 min") }), null, "a real 3-minute extra plays");
+  assert.equal(failedItem({ duration: 30, position: 4, ended: false, runtime: titleRuntime({ season: 0 }, "45 min") }), "clip");
+});
+
+test("3.3.0 review: an error clip's place never reaches Continue watching, and its end starts nothing", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.ok(read("../../views/StreamingTab.tsx").includes("if (!nextUp.progress(playing.url, position, duration)) record(playing, position, duration);"));
+  const hook = read("./useNextEpisode.ts");
+  const failed = hook.slice(hook.indexOf("done.failed = true;"));
+  assert.ok(failed.indexOf("clips.current.add(url)") < failed.indexOf("tryNext(true)"));
+  assert.match(hook, /errorClip\(duration: number\) \{\n\s*if \(clips\.current\.has\(playingUrl\.current\)\) return true;/);
 });

@@ -37,7 +37,9 @@ import type { Game } from "../../types";
 import { core, rommSignedIn, useCoreSecrets } from "../coreApi";
 import { useMeanings } from "../controls/useMeanings";
 import { eternalSettings, useEternal } from "../settings";
-import { useCoreMarks, useReducedMotionSetting } from "../shell/marks";
+import { coreMarksOn, useCoreMarks, useReducedMotionSetting } from "../shell/marks";
+import { SORTS } from "../../components/LibraryViewPanel"; // 3.3.0: the sort's own name
+import type { LibrarySort } from "../../views/libraryView";
 import { isRommServerGame, useRommLibrary } from "../romm/rommLibrary";
 import { quiet } from "../notices/problem";
 import { coreLog } from "../downloads/log";
@@ -47,7 +49,7 @@ import { scrollGridTo } from "../../hooks";
 import { navigationScrollBehavior } from "../../input";
 import { consoleShortName, consoleTitle } from "./consoleShort";
 import {
-  BESIDE_NAME, collectionChips, consoleColors, continueGames, countLine, gridCaption, headRows, hereFirst, hoursWords, nothingHere, onThisPc,
+  BESIDE_NAME, collectionChips, consoleColors, continueGames, countLine, gridCaption, headRows, hereFirst, hereRoom, hoursWords, nothingHere, onThisPc,
   pickGames, systemKind, whenWords,
   type HeadRow, type PageGame, type RommCollection, type ServerRom,
 } from "./consoleModel";
@@ -119,9 +121,21 @@ export function useConsolePickKey(): string {
   return JSON.stringify([pick, collections?.length ?? 0, tiles, arcade, onlyHere]);
 }
 
-/** Core 3.3.0 (E3): Library asks whether the head has the focus, so the grid leaves the scroll to it meanwhile. */
+/** Core 3.3.0 (review): the games on this PC first, after Library's own sort (which put every console back in plain A to Z);
+ *  each group keeps that sort. Aster mode and the mixed tabs: as Library sorted them. */
+export function consoleOrder(console: string | undefined, games: Game[]): Game[] {
+  return console && coreMarksOn() ? hereFirst(games.map((game) => ({ ...pageGame(game), game }))).map((entry) => entry.game) : games;
+}
+
+/** Core 3.3.0 (E3): Library asks whether the head has the focus, so the grid leaves the scroll to it meanwhile. A page whose
+ *  top part has nothing to focus (a ready console, all its games on RomM, no collections) leaves both to the grid. */
 export function useConsoleHeadFocused(): boolean {
-  return useConsolePage((state) => !!state.head && !!state.shown);
+  return useConsolePage((state) => !!state.head && !!state.shown?.rows.length);
+}
+
+/** Library: he moved in the grid, so a row that turns up in the top part later (RomM's chips) doesn't take the focus back. */
+export function coreGridMoved() {
+  if (useConsolePage.getState().head) useConsolePage.setState({ head: null });
 }
 
 /** Core 3.3.0 (E1, board Tour32Tabs): the mixed tabs that get the console page's frame. */
@@ -214,11 +228,13 @@ export function CoreConsoleBloom({ console, scroller }: { console: string | unde
  * The page's top part, drawn inside the grid's scroll. `index`: the tab's place on the bar (which side R1 came from),
  * `active`: the tab is on screen and nothing is over it. Its games are the tab's before its chip (consoleGames).
  */
-export function CoreConsolePage({ console, index, active, collection }: {
+export function CoreConsolePage({ console, index, active, collection, count, sort = "az" }: {
   /** `scroller`: Library's ref, kept for its call; the page reads its own parent (tour E1). */
   console: string | undefined; index: number; active: boolean; scroller?: RefObject<HTMLDivElement | null>;
   /** Core 3.3.0 (E1): All, Favorites or Installed, drawn in the same frame (no console: no readiness, chips or On this PC). */
   collection?: { id: string; label: string; games: Game[] };
+  /** 3.3.0 (review): what Library's grid holds after its sort and filter, and that sort, for the line over the grid. */
+  count?: number; sort?: LibrarySort;
 }) {
   const framed = !console && !!collection && collection.id in FRAMED_TABS;
   const key = console ?? (framed ? collection!.id : undefined);
@@ -252,15 +268,19 @@ export function CoreConsolePage({ console, index, active, collection }: {
   const serverCount = all.filter((game) => game.server).length + all.filter((game) => !game.server && server.some((rom) => rom.name === game.name)).length;
   // Core 3.3.0 (E3): Continue playing beside the name holds two; (E2) the On this PC row under it.
   const recent = useMemo(() => continueGames(games.map((game) => ({ ...pageGame(game), game })), BESIDE_NAME).map((entry) => entry.game), [games]);
-  const hereRow = useMemo(() => console ? onThisPc(games.map((game) => ({ ...pageGame(game), game }))).map((entry) => entry.game) : [], [console, games]);
+  const hereRow = useMemo(() => console ? onThisPc(games.map((game) => ({ ...pageGame(game), game })), hereRoom(recent.length)).map((entry) => entry.game) : [], [console, games, recent.length]);
   const chips = useMemo(() => console ? collectionChips(all, server, collections ?? []) : [], [console, all, server, collections]);
-  const nothingOnPc = !!console && nothingHere(all);
   const noGames = !!console && all.length === 0;
+  // 3.3.0 (review): Only on this PC with nothing on this PC leaves an empty grid; the card says so and opens the console's
+  // options, where the switch is (no tile and no row had the focus, so X did nothing there).
+  const onlyEmpty = !!console && !noGames && onlyHere && here === 0;
+  const nothingOnPc = !!console && !onlyEmpty && nothingHere(all);
+  const blank = noGames || onlyEmpty;
   // Core 3.2.0 (tour E3): a console that isn't ready has one button, "Set up <console>", first and focused first.
   const fixable = !!console && !!readiness && readiness.state !== "ready";
   const busy = useReadiness((state) => !!state.busy && (state.busy === console || state.busy === readiness?.emulator));
-  const rows = useMemo(() => headRows(recent.length, chips.length, noGames, fixable, hereRow.length),
-    [recent.length, chips.length, noGames, fixable, hereRow.length]);
+  const rows = useMemo(() => headRows(recent.length, chips.length, blank, fixable, hereRow.length),
+    [recent.length, chips.length, blank, fixable, hereRow.length]);
   const chosenChip = Math.max(0, chips.findIndex((chip) => chip.id === (console ? pick[console] ?? null : null)));
 
   // The page on screen, for Library's Up; a new console opens on Continue playing (or its first row).
@@ -322,9 +342,9 @@ export function CoreConsolePage({ console, index, active, collection }: {
   useEffect(() => {
     const root = scrollOf()?.closest(".library");
     root?.toggleAttribute("data-core-head", !!row);
-    root?.toggleAttribute("data-core-console-empty", on && noGames);
+    root?.toggleAttribute("data-core-console-empty", on && blank);
     return () => { root?.removeAttribute("data-core-head"); root?.removeAttribute("data-core-console-empty"); };
-  }, [!!row, on, noGames]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!row, on, blank]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Down out of the top part. Core 3.3.0 (E3): the focus goes to the grid, and the grid's own rule brings its first row
    *  into view from its real top (Library turns its follow back on); nothing here scrolls. */
   const toGrid = () => { useConsolePage.setState({ head: null }); };
@@ -362,7 +382,7 @@ export function CoreConsolePage({ console, index, active, collection }: {
     } else if (row === "chips") {
       const chip = chips[col];
       useConsolePage.setState((state) => ({ pick: { ...state.pick, [console]: chip?.id ?? null } }));
-    } else if (noGames) {
+    } else if (blank) {
       useConsolePage.setState({ options: console });
     }
   };
@@ -389,7 +409,7 @@ export function CoreConsolePage({ console, index, active, collection }: {
     const handheld = playedOn(game) === "handheld";
     return <span className="core-console-card-where">{handheld ? HANDHELD : TV}{`${t(handheld ? "Handheld" : "This TV")} · ${t(whenWords(game.lastPlayed ?? 0))}`}</span>;
   };
-  const caption = gridCaption(console ? (onlyHere ? here : all.length) : all.length, here, onlyHere, !console);
+  const caption = gridCaption(all.length, here, onlyHere, !console, console ? count : undefined);
 
   return <div ref={box} className={`core-console-head${console ? "" : " is-collection"}`}>{console && hasSystemMark(console) && <SystemBanner key={console} console={console} fade={motion === "fade"} />}<div className="core-console-inner" data-motion={motion} key={`${key}:${entry.key}`}>
     <div className="core-console-top">
@@ -433,10 +453,10 @@ export function CoreConsolePage({ console, index, active, collection }: {
         </div>
       </section>}
     </div>
-    {noGames ? <div className={`core-console-empty${focused("empty", 0) ? " is-focused" : ""}`} style={at(1)}>
+    {blank ? <div className={`core-console-empty${focused("empty", 0) ? " is-focused" : ""}`} style={at(1)}>
       <span className="core-console-empty-icon">{CLOUD}</span>
-      <strong>{t(console === "ps4" ? "No PS4 games here yet" : "No games for it yet")}</strong>
-      <span>{t(console === "ps4" ? "Put each game's folder (CUSA and its number) in shadPS4's game folder. Core finds them by itself." : "Its games show here once they're on this PC or your RomM.")}</span>
+      <strong>{t(onlyEmpty ? "None of its games are on this PC" : console === "ps4" ? "No PS4 games here yet" : "No games for it yet")}</strong>
+      <span>{t(onlyEmpty ? "Only on this PC is on for this console. Turn it off in Console options to see them all." : console === "ps4" ? "Put each game's folder (CUSA and its number) in shadPS4's game folder. Core finds them by itself." : "Its games show here once they're on this PC or your RomM.")}</span>
     </div> : chips.length > 1 && console ? <section className="core-console-section">
       <h3>{t("From RomM")}</h3>
       <div className="core-console-chips" role="tablist">
@@ -447,7 +467,7 @@ export function CoreConsolePage({ console, index, active, collection }: {
         </button>)}
       </div>
     </section> : null}
-    {!noGames && all.length > 0 && <div className="core-console-caption"><span>{t(caption)}</span><span>{t("A to Z")}</span></div>}
+    {!blank && all.length > 0 && <div className="core-console-caption"><span>{t(caption)}</span><span>{t(sort === "az" ? "A to Z" : SORTS[sort])}</span></div>}
     </div>
     {console && options === console && <ConsoleOptions console={console} onClose={() => useConsolePage.setState({ options: null })} />}
   </div>;

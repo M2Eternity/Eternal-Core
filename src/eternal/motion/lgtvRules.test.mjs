@@ -1,7 +1,7 @@
 // Core 3.3.0 (R1, R2): when Core asks the TV to come on. Run with: node --test src/eternal/motion/lgtvRules.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DARK_AFTER_IDLE_MS, newWake, PRESS_GAP_MS, relightOnPress, wakeWords } from "./lgtvRules.ts";
+import { DARK_AFTER_IDLE_MS, HIS_OFF_SETTLE_MS, newWake, PRESS_GAP_MS, relightAfterHisOff, relightOnPress, wakeWords } from "./lgtvRules.ts";
 
 test("R2: a press after the screensaver turned the TV off, or after a long quiet spell, brings it back", () => {
   assert.equal(relightOnPress({ offByCore: true, idleBeforeMs: 1000, sinceLastAskMs: Infinity }), true);
@@ -18,4 +18,12 @@ test("R1: one wake for Windows' resume report and the timer gap; the log says wh
   assert.equal(wakeWords("done", "already"), "the TV was already on");
   assert.equal(wakeWords("done", "screen"), "Core turned the TV's screen back on");
   assert.equal(wakeWords("inUse"), "inUse");
+});
+
+test("a TV he turned off from Core comes back with a later press, not with the one that closes the card", () => {
+  const later = { sinceOffMs: HIS_OFF_SETTLE_MS, sincePressAskMs: PRESS_GAP_MS, onMonitor: false };
+  assert.equal(relightAfterHisOff(later), true);
+  assert.equal(relightAfterHisOff({ ...later, sinceOffMs: 2000 }), false);
+  assert.equal(relightAfterHisOff({ ...later, sincePressAskMs: 5000 }), false);
+  assert.equal(relightAfterHisOff({ ...later, onMonitor: true }), false, "a film on the monitor, the TV off on purpose");
 });
