@@ -503,7 +503,8 @@ uploads and YouTube Music episodes, with YouTube Music's own queue as Up next.
 - **FPS overlay** (src-tauri/src/eternal/perf_overlay.rs): shown and hidden with Win32 alike (`SetWindowPos … SWP_SHOWWINDOW`,
   `ShowWindow(SW_HIDE)`); tao's own `hide()` was a no-op because tao never learned the window was shown. Off always wins (its
   hide ignores the show token) and closes the window. Over a game only: anything else in front hides it within the loop's
-  second. The top spots sit 7rem (at 1080 lines) lower, under Core's clock bar. Log lines `[core:overlay] shown over <exe>`
+  second. The top spots keep only a TV's edge (16 px at 1080 lines; 3.3.0, his 3.2.0 tour I1: they sat 7rem lower, under
+  Core's clock bar, which hid nothing over a game). Log lines `[core:overlay] shown over <exe>`
   and `[core:overlay] overlay hidden: visible=<what Windows says after the hide> (<why>)`, on change only. The Now Playing
   tile toggles Off and the last level (`overlayToggle`), L2/R2 step the level (`overlayStep`, overlayRules.ts).
 - **Control Center** (src/eternal/controlCenter/, widgets25.css): no Lossless Scaling button; dead quick-setting tiles are
@@ -1480,3 +1481,45 @@ Since the whole-build review (3.3.0):
   clearing. An entry goes only when installed, taken by Steam's app, or cancelled (then its folder first, its row after).
 - `src-tauri/src/eternal/emu_save_folders.rs`: where each emulator's own settings say its saves are (backup, move, sync), cards kept apart, and the choices Core's copy needs to read them. `missing`: a folder the settings name (or a link leads to) that isn't there stops a move, as settings that can't be read do; one with no saves yet moves with 0.
 - `src-tauri/src/eternal/xemu_files.rs`: xemu's boot ROM, BIOS, hard disk and EEPROM: readiness and the move.
+
+## Shell in 3.3.0 (build/3.3-t-shell; his 3.2.0 tour P1, P2, P4, P5, I1, I3, A1, G1, W1, W2, M3, N7, N8)
+
+- **Top bar with picture in picture (P1):** a Streaming film held by picture in picture (`html.core-pip-holds-stream`) no
+  longer hides the top bar or the hint bar: aster.css and cinema-player.css's hiding rules start with
+  `html:not(.core-pip-holds-stream)`, and App.tsx and Starfield.tsx read `useFilmOnScreen()` (streams/pipHome.ts: the player is
+  open and not held) instead of `useCinemaPlayerOpen()`.
+- **Music at the top (P2, Tour32TopMusic):** music/chip/: the top indicator keeps one width (23.75rem), sits on the clock's
+  line (`--core-chip-line-top`, read from `.topbar-clock`), never folds, and a long title scrolls once (Web Animations, after
+  1.2 s). Log `[core:music] chip: in the top bar at x=…, y=…, N px wide`.
+- **Music card (P2, Tour32MusicCard):** music/bar.css + PlayerBar.tsx: 96 px tall, 84 px up, 104 px in; buttons (all 52 px)
+  centred on the screen; the second line is the artist; Up next is text on the right; one 4 px line 68 px in from each side
+  with the times at its ends (`.cm-playerbar-time.is-at`, `.is-length`). barLayout.ts's foot check is a tenth of the screen.
+- **Volume pop-up (P4):** shell/VolumeMeter.tsx + volume-pill.css: one pill, in Core and over a game. The notice overlay
+  draws it (`CoreOverlayVolume`) when notice_overlay.rs's `coreLook` is on (not Aster mode, notices from the clock).
+- **Music fade (P5):** warpMusicRules.ts: 6 s, even in decibels (to -40 dB, then silence). The level also reaches YouTube
+  Music's page player (`gain` in ytm_player.js, `ytm_player::page_gain`, called from music_exclusive.rs). Log `[core:warp]
+  music: level X applied to the page player`, once per quarter.
+- **FPS overlay (I1):** see the 2.5.0 section above (`tv_edge`).
+- **Close fully (I3):** quiet_close.rs hides the game's windows and moves them off every screen before it thaws, and
+  resume/api.ts's Close fully ends a suspended game at once (`resume_force_close`) without waking it; the old close is the
+  fallback. Log `[core:close] …: Close fully ended it at once, without waking it`.
+- **Clock after the drawer (A1):** CoreActivities.tsx drops `data-core-clock-open` as the close starts and logs the clock's
+  look at +0, 180, 400 and 1000 ms (`[core:activities] clock after close +N ms: …`).
+- **Game view black (G1):** trailerView.tsx's root class is `core-trailer-viewing` (`core-trailer-view` was also the overlay's
+  own class, `position: fixed; opacity: 0`, so the whole page went black); a trailer stuck for 1.5 s ends the view
+  (`core-trailer-still` fades its layer). trailerViewRules.ts `pictureMoving`/`pictureStuck`.
+- **Picture in picture (W1, W2, Tour32Pip):** pip.rs: a new window waits hidden at its final place and shape until the page's
+  first frame (`core-pip-first-frame` → `pip_reveal`, 2.5 s at most), then the page settles in (`.core-pip.is-entering`). A
+  glide sets the size once (`glide_start`) and only moves after (`SWP_NOSIZE`). Outside games, Home + the left stick moves it
+  (`StickMove`, called once per frame from guide.rs), Home + the right stick sizes it, a thin outline shows
+  (`.core-pip.is-moving`), and letting Home go settles it against near edges (`Area::snap`) and keeps the place in
+  `eternal.pipSpot` (shares of the free room; X's corner clears it; it never dodges panels).
+- **Podcast in picture in picture (M3):** music/pipFollow.ts: while picture in picture plays an episode Core opened, YouTube
+  Music's page player is paused, and the top indicator, the Music card and every `usePlayer` screen show the episode and drive
+  picture in picture (playerEngine.ts's PIP-follow hook; −10 s, +30 s, play/pause, seek). ytmEpisode.ts saves its place every
+  10 s and on close.
+- **Steam Controller (N7):** steam_desktop.rs quiets Steam's Steam Controller desktop layouts too (`steam_controller_layout`,
+  every `group_source_bindings` "active" made "inactive"), upgrading files 3.2.0 quieted, and lists one still live.
+- **Steam web passes (N8):** steam_web_read.rs keeps one hidden reader window (`core-steam-read`) and navigates it, for 90 s
+  after the last read, instead of making a WebView2 window per read (each one held the main thread for seconds).
+
