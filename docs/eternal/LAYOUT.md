@@ -881,6 +881,11 @@ deletes there, and BIOS files come only from his own RomM's firmware.
 - `src-tauri/src/eternal/start_times.rs`: at each emulated launch a watcher logs `[core:start] emulator=… console=…
   window_ms=… first_frame_ms=… game="…"` (the frame only when PresentMon's capture is already running); the tour report's
   self-checks.txt gets a "Start times" section per emulator and game. Nothing in Core's screens shows or promises a time.
+- `src-tauri/src/eternal/boot_report.rs` (Core 3.3.0): Core's own starts for the tour report. One thread per start, asleep in
+  between, looks twice: after 2 minutes it reads this start's `startup native`/`startup web` lines and writes
+  `[core:startup] start version=… load_ms=… window_ms=… page_ms=… ready_ms=… home_ms=…`, and after 2 and 10 minutes
+  `[core:startup] at_min=… procs=… private_mb=… commit_mb=… threads=… handles=… cpu_s=… cpu_pct=… front=…` (Core, its aster*.exe
+  helpers and their web views; never a game). Numbers only. `self-checks.txt` sums them ("Core's own starts").
 ## Pictures for the TV, less delay, black frames (3.1.0, build/3.1-picture)
 
 Emulation items 7, 19 and 21 share one page and one set of launch settings: `src-tauri/src/eternal/picture.rs` (pure rules with
