@@ -101,8 +101,9 @@ fn film_to_tv(app: &AppHandle, why: &str) -> bool {
     if lock(&FILM).take().is_none() { return false; }
     #[cfg(windows)]
     if super::pip::is_open() {
-        // Back to its corner on the TV, where picture in picture lives.
-        let _ = super::pip::place(app, super::pip::Corner::BottomRight, super::pip::Size::Medium, None, 320);
+        // Back to its corner on the TV, where picture in picture lives. (3.3.0 join: pip::place took a sixth argument in the
+        // shell slice, Home + stick's kept spot; none here, as the screens slice placed it.)
+        let _ = super::pip::place(app, super::pip::Corner::BottomRight, super::pip::Size::Medium, None, 320, None);
     }
     crate::log::info(&format!("[core:second] the film is back in picture in picture on the TV ({why})"));
     let _ = app.emit_to("main", "core-second-open", serde_json::json!({ "kind": "film", "on": "tv" }));
