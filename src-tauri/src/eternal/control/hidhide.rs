@@ -32,6 +32,8 @@ pub struct Device {
     pub xusb: Option<String>,
     pub vendor: u16,
     pub product: u16,
+    /// Core 3.3.0: the physical controller this entry belongs to (HidHide's base container), so one pad's entries go together.
+    pub base: String,
 }
 
 static WATCHDOG: Mutex<Option<std::process::Child>> = Mutex::new(None);
@@ -139,7 +141,8 @@ pub fn parse_devices(json: &str) -> Vec<Device> {
                     let virtual_pad = upper.contains("VIBESHINE") || base.contains("VIBESHINE") || upper.starts_with("ROOT\\") || base.starts_with("ROOT\\");
                     if let (true, false, Some((vendor, product))) = (present, virtual_pad, ids) {
                         let xusb = map.get("xusbDeviceInstancePath").and_then(|v| v.as_str()).filter(|path| !path.is_empty()).map(str::to_owned);
-                        found.push(Device { instance: instance.to_owned(), xusb, vendor, product });
+                        let base = map.get("baseContainerDeviceInstancePath").and_then(|v| v.as_str()).unwrap_or("").to_owned();
+                        found.push(Device { instance: instance.to_owned(), xusb, vendor, product, base });
                     }
                 }
                 map.values().for_each(|item| walk(item, found));
@@ -227,6 +230,101 @@ pub fn restore() {
     stop_watchdog();
 }
 
+/// Core 3.3.0 (second screen, his "Lock in both"): SDL's path for a pad read through HID is Windows' device interface
+/// (`\\?\HID#VID_054C&PID_0CE6&MI_03#8&1a2b&0&0000#{guid}`), which names the same device as HidHide's instance path
+/// (`HID\VID_054C&PID_0CE6&MI_03\8&1A2B&0&0000`). None for a path that isn't one (an XInput slot, say).
+pub fn instance_of_path(path: &str) -> Option<String> {
+    let rest = path.strip_prefix("\\\\?\\").or_else(|| path.strip_prefix("\\\\.\\"))?;
+    let parts: Vec<&str> = rest.split('#').collect();
+    if parts.len() < 3 || parts[..3].iter().any(|part| part.is_empty()) { return None; }
+    Some(format!("{}\\{}\\{}", parts[0], parts[1], parts[2]).to_ascii_uppercase())
+}
+
+/// Pure: HidHide's entries for one controller, never another one's. The entry SDL's path names, with every entry of the
+/// same physical controller (its base container); without a path that matches, all entries with its USB ids, but only
+/// when no other controller of that model is connected (`same_model`: how many are, this one included).
+pub fn pad_entries(devices: &[Device], vendor: u16, product: u16, path: Option<&str>, same_model: usize) -> Vec<String> {
+    let model: Vec<&Device> = devices.iter().filter(|device| (device.vendor, device.product) == (vendor, product)).collect();
+    let named = path.and_then(instance_of_path)
+        .and_then(|instance| model.iter().find(|device| device.instance.eq_ignore_ascii_case(&instance)).copied());
+    let chosen: Vec<&Device> = match named {
+        Some(device) if !device.base.is_empty() => model.iter().copied().filter(|other| other.base.eq_ignore_ascii_case(&device.base)).collect(),
+        Some(device) => vec![device],
+        None if same_model <= 1 => model,
+        None => Vec::new(),
+    };
+    let mut paths: Vec<String> = Vec::new();
+    for device in chosen {
+        for path in std::iter::once(device.instance.clone()).chain(device.xusb.clone()) {
+            if !paths.contains(&path) { paths.push(path); }
+        }
+    }
+    paths
+}
+
+/// Core 3.3.0: hides one controller from every program but Core (a Steam Input or "Game sees your controller" game then sees
+/// it unplugged) while it is on the monitor. The same path as `hide`: the record is written first, Core is the one program
+/// allowed, the watchdog and `restore` put it back if Core goes. Returns the entries hidden (empty: HidHide doesn't list it).
+pub fn hide_pad(vendor: u16, product: u16, path: Option<&str>, same_model: usize) -> Result<Vec<String>, String> {
+    let _piece = SEQUENCE.lock().unwrap_or_else(|error| error.into_inner());
+    let devices = parse_devices(&run(&["--dev-gaming".into()])?);
+    let paths = pad_entries(&devices, vendor, product, path, same_model);
+    if paths.is_empty() { return Ok(Vec::new()); }
+    hide_entries(paths)
+}
+
+/// Core 3.3.0: these exact entries hidden again (a controller still on the monitor once a Core Control game showed
+/// everything again). The same path and record as `hide_pad`.
+pub fn hide_paths(paths: &[String]) -> Result<Vec<String>, String> {
+    let _piece = SEQUENCE.lock().unwrap_or_else(|error| error.into_inner());
+    if paths.is_empty() { return Ok(Vec::new()); }
+    hide_entries(paths.to_vec())
+}
+
+/// Hides these entries (the caller holds SEQUENCE): the record first, then HidHide, Core the one program allowed.
+fn hide_entries(mut paths: Vec<String>) -> Result<Vec<String>, String> {
+    if on(&run(&["--inv-state".into()])?, "--inv-on") {
+        return Err("HidHide is set up by another program (inverse mode), so Core left it alone".into());
+    }
+    let cloak_was_off = !on(&run(&["--cloak-state".into()])?, "--cloak-on");
+    let mut record = read_record();
+    let already: Vec<String> = paths.iter().filter(|path| record.devices.contains(path)).cloned().collect();
+    paths.retain(|path| !record.devices.contains(path));
+    if paths.is_empty() { return Ok(already); }
+    if record.devices.is_empty() { record.cloak_was_off = cloak_was_off; }
+    record.devices.extend(paths.iter().cloned());
+    record.pid = std::process::id();
+    write_record(&record)?;
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    let mut args = vec!["--app-reg".to_string(), exe.to_string_lossy().into_owned()];
+    for path in &paths { args.push("--dev-hide".into()); args.push(path.clone()); }
+    args.push("--cloak-on".into());
+    run(&args)?;
+    crate::log::info(&format!("[core:screens] hid {} device entries of one controller while it's on the monitor", paths.len()));
+    Ok(paths.into_iter().chain(already).collect())
+}
+
+/// Core 3.3.0: shows again only these entries (a controller back on the TV), and takes them off the record. The cloak goes
+/// back as it was once Core has nothing else hidden. Safe to call for entries that are no longer hidden.
+pub fn show_pad(paths: &[String]) {
+    let _piece = SEQUENCE.lock().unwrap_or_else(|error| error.into_inner());
+    let mut record = read_record();
+    let mine: Vec<String> = paths.iter().filter(|path| record.devices.contains(path)).cloned().collect();
+    if mine.is_empty() { return; }
+    let mut args = Vec::new();
+    for path in &mine { args.push("--dev-unhide".to_string()); args.push(path.clone()); }
+    record.devices.retain(|path| !mine.contains(path));
+    let last = record.devices.is_empty();
+    if last && record.cloak_was_off { args.push("--cloak-off".into()); }
+    match run(&args) {
+        Ok(_) => crate::log::info(&format!("[core:screens] showed {} device entries of one controller again", mine.len())),
+        // Left on the record: Core's next start, the watchdog or the session's end shows them.
+        Err(error) => { crate::log::warn(&format!("[core:screens] couldn't show a controller again yet: {error}")); return; }
+    }
+    if last { record.cloak_was_off = false; }
+    if write_record(&record).is_ok() && last { stop_watchdog(); }
+}
+
 /// Starts the watchdog that shows the controllers again if Core's process ends without doing it.
 #[cfg(windows)]
 pub fn start_watchdog() {
@@ -272,6 +370,30 @@ mod tests {
         assert!(busy("HidHide refused: Error code 0x0005 at src\\FilterDriverProxy.cpp(33) `anonymous-namespace'::Device: Access is denied."));
         assert!(!busy("HidHide isn't installed"));
         assert!(!busy("HidHide doesn't list this controller"));
+    }
+
+    #[test]
+    fn sdls_path_names_hidhides_entry() {
+        assert_eq!(instance_of_path("\\\\?\\HID#VID_054C&PID_0CE6&MI_03#8&1a2b&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}").as_deref(),
+            Some("HID\\VID_054C&PID_0CE6&MI_03\\8&1A2B&0&0000"));
+        assert_eq!(instance_of_path("XInput#0"), None);
+        assert_eq!(instance_of_path(""), None);
+    }
+
+    #[test]
+    fn one_controller_is_hidden_never_its_twin() {
+        let device = |instance: &str, base: &str| Device { instance: instance.into(), xusb: None, vendor: 0x054c, product: 0x0ce6, base: base.into() };
+        let devices = vec![
+            device("HID\\VID_054C&PID_0CE6&MI_03\\8&AAA&0&0000", "USB\\VID_054C&PID_0CE6\\5&ONE"),
+            device("HID\\VID_054C&PID_0CE6&MI_03\\8&AAA&0&0001", "USB\\VID_054C&PID_0CE6\\5&ONE"),
+            device("HID\\VID_054C&PID_0CE6&MI_03\\8&BBB&0&0000", "USB\\VID_054C&PID_0CE6\\5&TWO"),
+        ];
+        let first = "\\\\?\\hid#vid_054c&pid_0ce6&mi_03#8&aaa&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+        assert_eq!(pad_entries(&devices, 0x054c, 0x0ce6, Some(first), 2).len(), 2, "both entries of the first pad, none of the second");
+        assert!(pad_entries(&devices, 0x054c, 0x0ce6, Some(first), 2).iter().all(|path| path.contains("AAA")));
+        assert!(pad_entries(&devices, 0x054c, 0x0ce6, Some("XInput#1"), 2).is_empty(), "two of that model and no path: none");
+        assert_eq!(pad_entries(&devices[..2], 0x054c, 0x0ce6, None, 1).len(), 2, "the only one of its model: by its ids");
+        assert!(pad_entries(&devices, 0x045e, 0x0b13, None, 1).is_empty(), "another model");
     }
 
     #[test]

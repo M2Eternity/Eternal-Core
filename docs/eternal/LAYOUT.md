@@ -1504,8 +1504,14 @@ below shows, runs or writes.
 - `src-tauri/src/eternal/second_open.rs`, `src/eternal/screens/openSecond.tsx`: "Open on the second screen" for a game and a
   Stremio title, "Move to the TV", everything back when the monitor goes. Event `core-second-open`.
 - `src-tauri/src/eternal/control/screens.rs`, `src/eternal/screens/controllerScreen.ts`, `src/eternal/controls/home.ts`: each
-  controller on one screen; Home twice moves it (300 ms with the monitor on); the game's virtual pad rests for a controller on
-  the monitor. Event `core-controller-screen`.
+  controller on one screen; Home twice moves it. With the monitor on, the native Home reader holds the first tap up to 300 ms
+  for a second press (`home_keys.rs` `DoubleHome`, called from guide.rs through `screens::home_frame`), so a double press never
+  opens the Control Center; a glow on that controller's screen shows the press within 50 ms (`core-home-glow`: Core's window,
+  the notice window above a game, or the dock's `core-dock-glow`; CSS `screens/homeGlow.css`). A controller on the monitor:
+  in a Core Control game its virtual pad rests; with Steam Input or "Game sees your controller" its real pad is hidden through
+  `hidhide.rs` (`hide_pad`, `show_pad`, `hide_paths`; one pad by SDL's device path, never its twin) and shown again when it's
+  back, when it goes away, when the monitor goes, and after a Core Control game shows everything (`after_restore`). Guitar and
+  Wii Remotes stay on the TV. Events `core-controller-screen`, `core-home-glow`.
 - Commands: `core_second_screen`, `core_tv_state`, `core_tv_do`, `core_monitor_state`, `core_monitor_do`, `core_two_screens`,
   `core_two_screens_swap`, `core_dock_show`, `core_dock_gate`, `core_dock_measure`, `core_second_open_state`, `core_second_arm`,
   `core_second_move`, `core_controller_move`. Logs: `[core:second]`, `[core:screens]`, `[core:twoscreens]`, `[core:dock]`.

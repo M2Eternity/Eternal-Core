@@ -11,7 +11,9 @@ const DATE = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long"
 export function Dock() {
   const [feed, setFeed] = useState<DockFeed | null>(null);
   const [now, setNow] = useState(() => new Date());
-  const [marker, setMarker] = useState<{ text: string; at: number } | null>(null);
+  const [marker, setMarker] = useState<{ text: string; detail?: string; at: number } | null>(null);
+  // Home's first press, from a controller on the monitor, while the first tap waits for a second (F-screencontrols).
+  const [glow, setGlow] = useState(0);
   useEffect(() => {
     document.documentElement.classList.add("core-dock-window");
     let off = () => {};
@@ -19,7 +21,8 @@ export function Dock() {
     void import("@tauri-apps/api/event").then(({ listen }) => Promise.all([
       listen<DockFeed>("core-dock-feed", ({ payload }) => setFeed(payload), { target: "core-dock" }),
       // A controller moved here (Home twice): "Controller 1 is here" with a glow along the top, for 2 s.
-      listen<{ text: string }>("core-dock-marker", ({ payload }) => setMarker({ text: payload.text, at: Date.now() }), { target: "core-dock" }),
+      listen<{ text: string; detail?: string }>("core-dock-marker", ({ payload }) => setMarker({ text: payload.text, detail: payload.detail, at: Date.now() }), { target: "core-dock" }),
+      listen("core-dock-glow", () => setGlow(Date.now()), { target: "core-dock" }),
     ])).then((stops) => { const stop = () => stops.forEach((each) => each()); if (live) off = stop; else stop(); }, () => {});
     return () => { live = false; off(); };
   }, []);
@@ -42,7 +45,9 @@ export function Dock() {
       {feed.page === "music" && feed.song && <MusicPage feed={feed} now={now} />}
       {feed.page === "idle" && <IdlePage feed={feed} now={now} />}
     </div>
-    {marker && now.getTime() - marker.at < 2000 && <div className="core-dock-marker" role="status" key={marker.at}><span>{marker.text}</span></div>}
+    {marker && now.getTime() - marker.at < (marker.detail ? 3500 : 2000) && <div className="core-dock-marker" role="status" key={marker.at}>
+      <span>{marker.text}{marker.detail && <small>{marker.detail}</small>}</span></div>}
+    {glow > 0 && <div className="core-dock-glow" key={glow} aria-hidden="true" />}
     {feed.trouble && <div className="core-dock-notice" role="status"><strong>{feed.trouble.title}</strong><span>{feed.trouble.line}</span></div>}
   </div>;
 }

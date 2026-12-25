@@ -84,3 +84,11 @@ html.core-dock-window, html.core-dock-window body { margin: 0; background: #000;
 .core-dock-marker span { margin-top: 3vh; padding: 1vh 2vh; border-radius: 999px; background: #23282E; font-size: 2.6vh; font-weight: 700;
   box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .22); }
 @keyframes core-dock-marker { from { opacity: 0; transform: translateY(calc(-1vh * var(--core-travel, 1))); } to { opacity: 1; transform: none; } }
+/* Core 3.3.0 (F-screencontrols): Home's first press from a controller on the monitor, while it waits for a second: a soft glow
+   along the top within 50 ms, gone in under a second. Opacity only; the dock draws it beside a game too (nothing else moves). */
+.core-dock-marker small { display: block; margin-top: .4vh; font-size: 1.8vh; font-weight: 500; opacity: .75; text-align: center; }
+.core-dock-glow { position: absolute; inset: 0 0 auto 0; height: 9vh; pointer-events: none;
+  background: radial-gradient(60% 100% at 50% 0%, color-mix(in srgb, var(--dock-accent, #E0314A) 50%, transparent) 0%, transparent 100%);
+  animation: core-dock-glow 800ms var(--core-ease-out, ease) both; }
+@keyframes core-dock-glow { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .core-dock-glow { animation-duration: 500ms; } }

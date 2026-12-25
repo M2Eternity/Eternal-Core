@@ -77,3 +77,17 @@ test("the Lower screen choice: found under the TV, his pick, his pick off, or as
   const ask = lowerChoices({ screens: [tvScreen, monitor, { id: "c", name: "Other" }], tv: tvScreen, lower: null, auto: false, ask: true }, "", names);
   assert.equal(ask.display, "Choose one");
 });
+
+test("the controller marker says where it landed and how games hear it", async () => {
+  const { markerText, markerDetail, tvNoticeText } = await import("./secondRules.ts");
+  const monitor = { player: 2, screen: "monitor", stays: false };
+  assert.equal(markerText(monitor), "Controller 2 is here");
+  assert.equal(tvNoticeText(monitor), "Controller 2 is on the monitor");
+  assert.equal(markerDetail(monitor), "", "Core Control's game: its pad rests, nothing to add");
+  assert.equal(markerDetail({ ...monitor, unplugged: true }), "Games see it as unplugged until it's back on the TV");
+  assert.equal(markerDetail({ ...monitor, mayHear: true }), "A game reading it directly may still hear it");
+  assert.equal(markerText({ player: 1, screen: "tv", stays: true }), "This controller stays on the TV");
+  assert.equal(markerDetail({ player: 1, screen: "tv", stays: true, unplugged: true }), "");
+  assert.equal(markerText({ player: 0, screen: "tv", stays: false, all: true }), "Every controller is on the TV");
+  assert.equal(tvNoticeText({ player: 3, screen: "tv", stays: false }), "Controller 3 is here");
+});

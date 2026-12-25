@@ -671,6 +671,11 @@ Added in 3.3.0 (the second screen, build/3.3-t-screens), each marked `Core 3.3.0
 - `src-tauri/src/launch_curtain.rs`: `candidate_for_cover` skips a two-screen game's window on the monitor
   (`two_screen_games::is_second_window`); the game's first placing asks `second_open::launch_output` before
   `display_modes::destination` (a game opened on the second screen).
+- `src-tauri/src/guide.rs`: `home_double` beside `home_events`, and one block right after `home_reader.step(...)` that builds the
+  pressing pads (`HomePad`) on a new press and calls `eternal::control::screens::home_frame` (with the monitor off it returns at
+  once and every Home event passes as before). Nothing in the Control Center's own open path changed.
+- `src/components/NoticeOverlay.tsx`: a notice whose media says `homeGlow` draws Core's glow (`screens/homeGlow.css`) instead of
+  a banner (no clock, no room taken).
 - `src/eternal/streams/TitleOptions.tsx`, `src/eternal/game/options.tsx`, `src/eternal/controlCenter/slot.tsx`,
   `src/eternal/CoreViews.tsx`, `src/eternal/media/overlays.tsx` (Core files, listed because other slices share them): one row or
   one mount each, additive.

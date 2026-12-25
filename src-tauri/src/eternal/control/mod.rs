@@ -606,8 +606,22 @@ fn release_hiding(runtime: &mut Runtime) {
     if runtime.hidden.is_empty() && runtime.hide_failed.is_none() { return; }
     runtime.hidden.clear();
     runtime.hide_failed = None;
-    // HidHide's client takes a moment; never in the controller loop.
-    std::thread::Builder::new().name("Core Control restore".into()).spawn(hidhide::restore).ok();
+    // HidHide's client takes a moment; never in the controller loop. Core 3.3.0: a controller still on the monitor is hidden
+    // again after (the game that comes next must not hear it either).
+    std::thread::Builder::new().name("Core Control restore".into()).spawn(|| { hidhide::restore(); screens::after_restore(); }).ok();
+}
+
+/// Core 3.3.0 (second screen): the Core Control player a real pad plays as (0 = P1), while a Core Control game runs.
+pub fn player_of(sdl_id: u32) -> Option<usize> {
+    if !ACTIVE.load(Ordering::Acquire) { return None; }
+    RUNTIME.lock().unwrap_or_else(|error| error.into_inner()).players.iter().position(|player| player.sdl_id == Some(sdl_id))
+}
+/// Core 3.3.0: a Core Control game runs (its real pads are hidden and its virtual pads rest for a controller on the monitor).
+pub fn session_active() -> bool { ACTIVE.load(Ordering::Acquire) }
+/// Core 3.3.0: "Show my controllers to every program" is on: nothing is hidden, for the monitor either.
+pub fn shows_all() -> bool {
+    RUNTIME.lock().map(|runtime| runtime.show_all).unwrap_or(false)
+        || eternal_setting("controlShowAll").and_then(|value| value.as_bool()).unwrap_or(false)
 }
 
 /// The controller loop's call (guide.rs), every time round while `wanted()`.
@@ -733,8 +747,7 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
         // Core 3.3.0 (S1): during a two-screen game, player 1 points at the lower screen (touchpad, or right stick and R3).
         let report = if owner.is_some() && index == 0 { crate::eternal::two_screen_games::pointer(source.kind, &input, report, &mut extra) } else { report };
         // Core 3.3.0: a controller moved to the monitor rests the game's virtual pad (still plugged in: no disconnect).
-        screens::seen(index, source.kind, source.buttons);
-        let report = if screens::on_monitor(index) { screens::rest(&mut extra); engine::Report::default() } else { report };
+        let report = if screens::on_monitor(source.id) { screens::rest(&mut extra); engine::Report::default() } else { report };
         // Core 3.0.0: flick stick's "Match your game" turn, once the game is in front again.
         extra.mouse.0 += gyro::test_turn(now, owner.is_some() && index == 0);
         hud_frame.take(&extra);

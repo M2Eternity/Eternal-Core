@@ -13,6 +13,7 @@ import { AsterIcon } from "./AsterIcon";
 import "../notifications.css";
 import "./discord-incoming-call.css";
 import "./notice-overlay.css";
+import "../eternal/screens/homeGlow.css"; // Core 3.3.0: Home's first press while the monitor is on (eternal/screens/controllerScreen.ts)
 
 type Shown = Notice & { theme: NoticeTheme; position: NotificationPosition; stay: number; size?: NotificationSize; sample?: number };
 type Ring = { id: number; caller?: string | null; avatar?: string | null; theme: NoticeTheme; position: NotificationPosition; revision: number; options?: boolean; gaming?: boolean; device?: "keys" | "pad"; profile?: PadProfile; pending?: string | null; error?: string | null };
@@ -46,6 +47,7 @@ export function NoticeOverlay() {
   const [readAloud, setReadAloud] = useState(true);
   const [call, setCall] = useState<Ring | null>(null);
   const [banners, setBanners] = useState<Shown[]>([]);
+  const [homeGlow, setHomeGlow] = useState(0); // Core 3.3.0: a glow, not a banner (no clock, no room taken)
   useLayoutEffect(() => {
     clocks.sync(banners, visible);
     // The native window has its own hide deadline. Renew it only if layout
@@ -88,6 +90,7 @@ export function NoticeOverlay() {
       setReadAloud(pending.readAloud !== false);
       for (const entry of pending.notices.map(shown)) {
         if (!entry) continue;
+        if ((entry.media as { homeGlow?: boolean } | undefined)?.homeGlow) { setHomeGlow(Date.now()); continue; } // Core 3.3.0
         // The volume is one banner that follows the level: each change replaces it and counts its time again.
         const follows = entry.media?.volume !== undefined || entry.media?.padControl !== undefined || entry.media?.controller?.padId !== undefined;
         // Retain the last sample after expiry so a delayed answer cannot
@@ -133,6 +136,7 @@ export function NoticeOverlay() {
       {readAloud && banners.filter(entry => visible.has(entry.id) && !entry.media?.volume)
         .map(entry => <p key={entry.id}>{spoken(entry)}</p>)}
     </div>
+    {homeGlow > 0 && <div className="core-home-glow" key={homeGlow} aria-hidden="true" />}
     <div ref={surface} className="aster-notifications" data-size={(banners.at(-1)?.size ?? 100) === 100 ? undefined : banners.at(-1)?.size} aria-live="polite">
       {NOTIFICATION_POSITIONS.map((anchor) => <div key={anchor} className={`toasts toast-${anchor}`}>
         {call && call.position === anchor && <NotificationBanner key={call.id}

@@ -102,3 +102,28 @@ export function lowerChoices(layout: LayoutLike, picked: string, names: Map<stri
   if (layout?.ask) return { selected: "auto", display: "Choose one", line: "Core can't tell which screen is under the TV. Pick it here", options };
   return { selected: "auto", display: found ?? "None found", line: found ? "Found under the TV" : "No screen sits under the TV", options };
 }
+
+// ——— The controller lock (tour32/causes/F-screencontrols.md, board Tour32Second, his "Lock in both") ———
+
+/** What Rust says after Home twice moved a controller (src-tauri/src/eternal/control/screens.rs `Moved`). */
+export type ControllerMoved = { player: number; screen: "tv" | "monitor"; stays: boolean; all?: boolean; unplugged?: boolean; mayHear?: boolean };
+
+/** Pure: the marker on the screen the controller lands on (the dock on the monitor, a 2 s notice on the TV). */
+export function markerText(moved: ControllerMoved): string {
+  if (moved.all) return "Every controller is on the TV";
+  if (moved.stays) return "This controller stays on the TV";
+  return `Controller ${moved.player} is here`;
+}
+
+/** Pure: the marker's second line, when the game hears it differently while it's on the monitor. Empty: nothing to say. */
+export function markerDetail(moved: ControllerMoved): string {
+  if (moved.all || moved.stays || moved.screen !== "monitor") return "";
+  if (moved.unplugged) return "Games see it as unplugged until it's back on the TV";
+  if (moved.mayHear) return "A game reading it directly may still hear it";
+  return "";
+}
+
+/** Pure: the notice on the TV for a controller that went to the monitor (the TV can't see the dock's marker). */
+export function tvNoticeText(moved: ControllerMoved): string {
+  return moved.screen === "monitor" && !moved.stays && !moved.all ? `Controller ${moved.player} is on the monitor` : markerText(moved);
+}
