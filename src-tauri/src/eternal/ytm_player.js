@@ -837,6 +837,9 @@
       case "volume": {
         const level = Math.round(Math.min(100, Math.max(0, Number(value) || 0)));
         if (S.silent) { S.silent.volume = level; break; }
+        // 3.3.0 (join review): a volume change during a fade becomes the fade's base, so the fade keeps going from it and
+        // its end doesn't put the old volume back (the snapshot reports the base while a fade runs).
+        if (S.gainBase != null) S.gainBase = level;
         player?.setVolume?.(level);
         if (level > 0) player?.unMute?.();
         break;

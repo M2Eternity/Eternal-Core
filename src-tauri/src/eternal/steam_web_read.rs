@@ -152,6 +152,9 @@ mod reader {
     pub(super) static TURN: Mutex<Option<Turn>> = Mutex::new(None);
     /// Bumped by every read; a close planned after a read happens only if no read came since.
     pub(super) static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    /// Set when a read failed and its window was closed: the next read never reuses a window that may still be closing (its
+    /// Destroyed event would end that read as "closed"); it destroys it and opens a new one, as before 3.3.0.
+    pub(super) static FRESH: AtomicBool = AtomicBool::new(false);
     pub(super) fn send(event: Event) {
         if let Ok(turn) = TURN.lock() { if let Some(turn) = turn.as_ref() { let _ = turn.send.send(event); } }
     }
@@ -163,7 +166,7 @@ const READER_KEEP: std::time::Duration = std::time::Duration::from_secs(90);
 
 #[cfg(windows)]
 async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<PageRead, &'static str> {
-    use reader::{Event, Turn, GENERATION, TURN};
+    use reader::{Event, Turn, FRESH, GENERATION, TURN};
     use std::sync::atomic::Ordering;
     use std::time::Duration;
     use tauri::webview::PageLoadEvent;
@@ -190,9 +193,10 @@ async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<P
             bridge: bridge_url, renewing: renewing.clone(), send });
     }
 
+    let fresh = FRESH.swap(false, Ordering::AcqRel);
     let window = match app.get_webview_window(LABEL) {
         // Kept from a read a moment ago: only navigated (no new browser, nothing waits on the main thread).
-        Some(window) if window.navigate(target.clone()).is_ok() => window,
+        Some(window) if !fresh && window.navigate(target.clone()).is_ok() => window,
         other => {
             if let Some(window) = other { let _ = window.destroy(); tokio::time::sleep(Duration::from_millis(200)).await; }
             let opening = std::time::Instant::now();
@@ -265,7 +269,7 @@ async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<P
         }
     }
     // A reader that failed starts afresh next time; one that answered stays a while for the next read, then closes.
-    if result.is_err() { let _ = window.close(); } else {
+    if result.is_err() { FRESH.store(true, Ordering::Release); let _ = window.close(); } else {
         let generation = GENERATION.load(Ordering::Acquire);
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
