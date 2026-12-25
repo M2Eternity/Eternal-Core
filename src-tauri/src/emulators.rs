@@ -2689,6 +2689,7 @@ fn two_screen_ds_profile(app: &AppHandle, game_id: &str, platform: Option<&str>,
             extensions: ["nds", "dsi", "srl", "zip", "7z"].map(str::to_owned).to_vec(), arguments: vec!["{rom}".into()],
             kind: "files".into(), preset: "melonds".into(), bios_folder: profile.bios_folder.clone(), auto_system_files: false,
             psp_render_scale: None, psp_texture: None, dolphin_anisotropy: None, pcsx2_texture_filter: None, duckstation_texture_filter: None,
+            core_moved_from: None, // 3.3.0 join: the pages slice's field (F1)
         }));
     let Some(melon) = melon else {
         crate::log::info(&format!("[core:twoscreens] DS {game_id}: melonDS isn't installed, so the game plays on one screen with {}", profile.preset));
