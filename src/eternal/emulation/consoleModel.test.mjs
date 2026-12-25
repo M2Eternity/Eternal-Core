@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   collectionChips, consoleColors, continueGames, countLine, headRows, hoursWords, lookFits, lookOf, nameKey, pickGames, romIdsOf,
-  showsEmptyCard, whenWords, versionState, keptWords, canGoBack,
+  nothingHere, hereFirst, onThisPc, gridCaption, whenWords, versionState, keptWords, canGoBack,
 } from "./consoleModel.ts";
 import { effectiveValue, toggled, blackFramesTurnedOn } from "./pictureModel.ts";
 
@@ -59,14 +59,22 @@ test("From RomM: his collections with this console's games, in RomM's order, All
   assert.equal(nameKey("Final Fantasy VI (USA) [!]"), "final fantasy vi");
 });
 
-test("a console with nothing here opens on the calm card until he asks for all of it", () => {
-  assert.equal(showsEmptyCard([tile(1, "a"), tile(2, "b")], false), true);
-  assert.equal(showsEmptyCard([tile(1, "a"), tile(2, "b")], true), false);
-  assert.equal(showsEmptyCard([tile(1, "a"), game("x", "b")], false), false);
-  assert.equal(showsEmptyCard([], false), false);
+test("3.3.0 (E2): nothing is hidden; the games on this PC come first and lead the head, Only on this PC narrows it", () => {
+  assert.equal(nothingHere([tile(1, "a"), tile(2, "b")]), true);
+  assert.equal(nothingHere([tile(1, "a"), game("x", "b")]), false);
+  assert.equal(nothingHere([]), false);
+  const list = [tile(1, "Alpha"), game("x", "Bravo"), tile(2, "Charlie"), game("y", "Delta")];
+  assert.deepEqual(hereFirst(list).map((entry) => entry.name), ["Bravo", "Delta", "Alpha", "Charlie"]);
+  assert.deepEqual(hereFirst(list, true).map((entry) => entry.name), ["Bravo", "Delta"]);
+  assert.deepEqual(onThisPc([{ ...game("a", "A"), lastPlayed: 5 }, { ...game("b", "B"), lastPlayed: 9 }, tile(3, "C")]).map((entry) => entry.name), ["B", "A"]);
+  assert.equal(gridCaption(39, 3, false, false), "All 39 games · on this PC first");
+  assert.equal(gridCaption(39, 0, false, false), "All 39 games");
+  assert.equal(gridCaption(39, 3, true, false), "Only on this PC · 3");
+  assert.equal(gridCaption(1240, 86, false, true), "1,240 games · every console");
   assert.deepEqual(headRows(2, 3, false), ["continue", "chips"]);
   assert.deepEqual(headRows(0, 1, false), []);
   assert.deepEqual(headRows(0, 1, true), ["empty"]);
+  assert.deepEqual(headRows(1, 1, false, false, 3), ["continue", "here"]);
 });
 
 test("each console has its colour, the look fits the console", () => {

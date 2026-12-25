@@ -337,6 +337,10 @@ pub struct Profile {
     dolphin_anisotropy: Option<serde_json::Value>,
     pcsx2_texture_filter: Option<serde_json::Value>,
     duckstation_texture_filter: Option<serde_json::Value>,
+    /// Core 3.3.0 (3.2.0 tour F1): the program this saved emulator used before Core moved it to its own copy
+    /// (src/eternal/emulation/coreSetup.ts writes it), so a game that knew it only by that path still finds it.
+    #[serde(default)]
+    core_moved_from: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Deserialize, Serialize)]
@@ -2658,7 +2662,18 @@ fn game_profile<'a>(game: &CustomGame, profiles: &'a [Profile]) -> Option<&'a Pr
         let mut executable = profiles.iter().filter(|profile| profile.executable.eq_ignore_ascii_case(&game.path));
         let first = executable.next()?;
         executable.next().is_none().then_some(first)
-    })
+    }).or_else(|| moved_profile(rom, &game.path, profiles))
+}
+
+/// Core 3.3.0 (3.2.0 tour F1): a game that matched its emulator only by program path loses it when Core moves that emulator
+/// to its own copy (the path changes, the id stays). It matches again by the path the move recorded, only when exactly one
+/// moved emulator had that path and reads this game's file type, so a profile of another console is never picked.
+fn moved_profile<'a>(rom: &str, path: &str, profiles: &'a [Profile]) -> Option<&'a Profile> {
+    let extension = Path::new(rom).extension()?.to_str()?.to_ascii_lowercase();
+    let mut moved = profiles.iter().filter(|profile| profile.core_moved_from.as_deref().is_some_and(|old| old.eq_ignore_ascii_case(path))
+        && profile.extensions.iter().any(|known| known.trim_start_matches('.').eq_ignore_ascii_case(&extension)));
+    let first = moved.next()?;
+    moved.next().is_none().then_some(first)
 }
 
 fn dolphin_uses_explicit_profile<'a>(mut args: impl Iterator<Item = &'a str>) -> bool {
@@ -4127,11 +4142,30 @@ mod tests {
     }
 
     #[test]
+    fn a_moved_emulator_is_found_by_its_old_path_only_when_one_fits() {
+        let profile = |id: &str, moved: Option<&str>, extensions: &[&str]| -> Profile { serde_json::from_value(serde_json::json!({
+            "id": id, "name": id, "executable": format!("C:/Core/Emulators/{id}/x.exe"), "extensions": extensions, "arguments": [],
+            "kind": "files", "preset": id, "coreMovedFrom": moved,
+        })).unwrap() };
+        let gc = profile("dolphin", Some("C:/Emulation/tools/Dolphin.exe"), &["rvz", "iso"]);
+        let ps2 = profile("pcsx2", Some("C:/Emulation/tools/pcsx2.exe"), &["chd", "iso"]);
+        let list = [gc, ps2];
+        assert_eq!(moved_profile("C:/roms/gc/Melee.rvz", "c:/emulation/tools/dolphin.exe", &list).map(|found| found.id.as_str()), Some("dolphin"));
+        // The old path fits, but the file type belongs to no moved emulator: nothing is guessed.
+        assert!(moved_profile("C:/roms/gc/Melee.wbfs", "C:/Emulation/tools/Dolphin.exe", &list).is_none());
+        // Two moved emulators shared the old path (one RetroArch for two consoles) and both read the file: none is picked.
+        let a = profile("retroarch", Some("C:/RA/retroarch.exe"), &["zip"]);
+        let b = profile("retroarch", Some("C:/RA/retroarch.exe"), &["zip"]);
+        assert!(moved_profile("C:/roms/snes/Mario.zip", "C:/RA/retroarch.exe", &[a, b]).is_none());
+    }
+
+    #[test]
     fn profile_arguments_keep_argument_boundaries_and_dont_expand_a_rom_name() {
         let profile = Profile {
             id: "profile".into(), name: "Fixture".into(), executable: String::new(),
             extensions: vec!["chd".into()], arguments: vec!["-batch".into(), "--rom={rom}".into(), "{romName}".into()],
             kind: "files".into(), preset: "custom".into(), bios_folder: None, auto_system_files: false, psp_render_scale: None, psp_texture: None, dolphin_anisotropy: None, pcsx2_texture_filter: None, duckstation_texture_filter: None,
+            core_moved_from: None,
         };
         let path = Path::new("Folder B/A {romName} & B.chd");
         assert_eq!(profile.launch_arguments(path), ["-batch", "--rom=Folder B/A {romName} & B.chd", "A {romName} & B"]);

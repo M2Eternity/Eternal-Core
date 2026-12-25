@@ -51,7 +51,10 @@ impl Page {
     }
     /// The page that renews an expired sign-in, loaded once when the first answer says signed out.
     fn renew_path(self) -> Option<&'static str> {
-        match self { Self::ChatToken => Some("/my/"), _ => None }
+        // Core 3.3.0 (3.2.0 tour N9, "3 of 4 Steam passes fail": the games page and the store said signed out while the
+        // sign-in cookie worked): a real page load on the same site is how Steam carries a working sign-in over to it, so
+        // the games page and the store get one too before they're called signed out.
+        match self { Self::ChatToken | Self::GamesToken(_) => Some("/my/"), Self::StoreToken => Some("/"), Self::OwnedIds => None }
     }
     fn signed_out(self, body: &str) -> bool {
         match self {

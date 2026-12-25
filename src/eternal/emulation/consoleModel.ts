@@ -86,18 +86,44 @@ export function pickGames<T extends PageGame>(games: readonly T[], server: reado
   return games.filter((game) => romIdsOf(game, server).some((id) => inside.has(id)));
 }
 
-/** A console with nothing on this PC opens on a calm card ("Nothing on this PC yet"), until he asks to see all of it. */
-export function showsEmptyCard(games: readonly PageGame[], showAll: boolean): boolean {
-  return !showAll && games.length > 0 && games.every((game) => game.server);
+/** Core 3.3.0 (3.2.0 tour E2, board Tour32Tabs): nothing is hidden any more. A console with nothing on this PC shows every
+ *  game with a one-line note; this only says whether that note shows. */
+export function nothingHere(games: readonly PageGame[]): boolean {
+  return games.length > 0 && games.every((game) => game.server);
+}
+
+/** Core 3.3.0 (E2): the games in the grid: the ones on this PC first, each group in the order it came (A to Z); with
+ *  "Only on this PC" (X, saved per console) only those. */
+export function hereFirst<T extends PageGame>(games: readonly T[], onlyHere = false): T[] {
+  const here = games.filter((game) => !game.server);
+  return onlyHere ? here : [...here, ...games.filter((game) => game.server)];
+}
+
+/** Core 3.3.0 (E2): the "On this PC" row under the name: the console's installed games, most recently played first, then A to Z. */
+export function onThisPc<T extends PageGame>(games: readonly T[], limit = 8): T[] {
+  return games.map((game, at) => ({ game, at })).filter(({ game }) => game.installed && !game.server)
+    .sort((a, b) => (b.game.lastPlayed ?? 0) - (a.game.lastPlayed ?? 0) || a.at - b.at).slice(0, limit).map(({ game }) => game);
+}
+
+/** Core 3.3.0 (3.2.0 tour E3, board Tour32Console): Continue playing sits beside the name, so it holds two at most. */
+export const BESIDE_NAME = 2;
+
+/** The line over the grid: "All 39 games · on this PC first", "Only on this PC · 3", or for a mixed tab "1,240 games · A to Z". */
+export function gridCaption(total: number, here: number, onlyHere: boolean, collection: boolean): string {
+  if (collection) return `${total === 1 ? "1 game" : `${total.toLocaleString("en-US")} games`} · every console`;
+  if (onlyHere) return `Only on this PC · ${here}`;
+  return here > 0 && here < total ? `All ${total} games · on this PC first` : `All ${total} games`;
 }
 
 /** Where the focus can be on the page's top part, top to bottom. */
-export type HeadRow = "setup" | "continue" | "chips" | "empty";
-/** Core 3.2.0 (tour E3, board Tour31Cores): `setup`, a console that isn't ready gets its one button first, focused first. */
-export function headRows(continueCount: number, chipCount: number, empty: boolean, setup = false): HeadRow[] {
+export type HeadRow = "setup" | "continue" | "here" | "chips" | "empty";
+/** Core 3.2.0 (tour E3, board Tour31Cores): `setup`, a console that isn't ready gets its one button first, focused first.
+ *  Core 3.3.0 (board Tour32Console): `here`, the On this PC row; `empty` only for a console with no games at all. */
+export function headRows(continueCount: number, chipCount: number, empty: boolean, setup = false, hereCount = 0): HeadRow[] {
   const rows: HeadRow[] = [];
   if (setup) rows.push("setup");
   if (continueCount) rows.push("continue");
+  if (hereCount) rows.push("here");
   if (empty) rows.push("empty");
   else if (chipCount > 1) rows.push("chips");
   return rows;

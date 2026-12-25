@@ -64,6 +64,9 @@ impl PadIdentity {
     }
 
     pub(super) fn is_virtual(&self) -> bool { self.r#virtual }
+    /// Core 3.3.0: one of Core Control's own virtual pads, which SDL reports as a real Xbox pad. The interface gets it
+    /// marked virtual, so no player chip or battery is shown for it.
+    pub(super) fn as_core_pad(mut self) -> Self { self.r#virtual = true; self }
     /// Core 1.4.0: the capture button differs by family (eternal/capture.rs).
     pub(crate) fn playstation(&self) -> bool { self.family == "playstation" }
     pub(crate) fn xbox(&self) -> bool { self.family == "xbox" && !self.steam_controller() }
@@ -431,6 +434,17 @@ mod tests {
         let without_clock = serde_json::to_value(&state).unwrap();
         assert_eq!(without_clock["activitySequence"], 4);
         assert!(without_clock["activityAtUnixMs"].is_null());
+    }
+
+    #[test]
+    fn core_controls_own_pad_is_published_as_virtual() {
+        // Core 3.3.0: an Xbox pad Core Control plugged in reads as real to SDL; the interface must see it as virtual.
+        let pad = PadIdentity::new(9, Some("Xbox 360 Controller".into()), 0x045e, 0x028e, 0, 0, false);
+        assert!(!pad.is_virtual());
+        let own = pad.clone().as_core_pad();
+        assert!(own.is_virtual());
+        assert_eq!(serde_json::to_value(&own).unwrap()["virtual"], true);
+        assert_eq!(serde_json::to_value(&pad).unwrap()["virtual"], false);
     }
 
     #[test]

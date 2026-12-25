@@ -857,6 +857,14 @@ fn dolphin_disc_header(path: &Path, extension: &str) -> Option<(String, u8)> {
 
 /// PCSX2 2.8 identifies a boot ELF by XORing its little-endian 32-bit words. Its
 /// "CRC" is neither the checksum of the image nor CRC32 of the executable.
+/// Core 3.3.0 (3.2.0 tour F2): a PS2 disc's serial from its SYSTEM.CNF, read with the reader the patches use, so
+/// compressed images (CHD, RomM's usual format, and CSO) give their serial for texture packs too.
+pub(crate) fn ps2_disc_serial(path: &Path) -> Option<String> {
+    Disc::open_image(path, true)
+        .and_then(|mut disc| disc.root_file(b"SYSTEM.CNF", MAX_SYSTEM_CNF))
+        .and_then(|cnf| serial_from_cnf(&cnf))
+}
+
 pub(crate) fn verified_pcsx2_identity(path: &Path) -> Option<(String, u32)> {
     const MAX_BOOT_ELF: u32 = 32 * 1024 * 1024;
     let mut disc = Disc::open_image(path, true)?;

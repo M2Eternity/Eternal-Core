@@ -1546,3 +1546,20 @@ Since the whole-build review (3.3.0):
   that finds nothing new keeps none; RetroArch's sort settings and xemu's file names are written only when they change.
 - **mpv (N14).** `streams/mpvSmooth.ts`: display sync not active at the 5 s read is looked at 2 s and 6 s later; if mpv never
   starts it, interpolation and display sync are set off together for that film (`MpvPlayback.tsx`).
+
+## Pages in 3.3.0 (his 3.2.0 tour: P3 J1 E1-E3 K1 D1 T1 C1 C2 F1 F2 N9 N11 N12; boards Tour32Tabs, Tour32Console, Tour32Club)
+
+- Emulation: `emulation/consolePage.tsx` draws one frame for a console and for All games, Favorites and Installed
+  (`FRAMED_TABS`, `collection` prop): name and count line, Continue playing beside the name, On this PC as small cards,
+  the grid's caption. `consoleModel.ts` `hereFirst`, `onThisPc`, `gridCaption`, `nothingHere`; X › Only on this PC is saved per
+  console (`eternal.consoleOnlyHere`). `views/libraryRows.ts` `evenRows` keeps every box one height in the mixed tabs, and
+  `follow` lets the head keep the scroll while it has the focus.
+- Club: `club/pastModel.ts` (filter, order, rows, moves) under `ClubTab.tsx` `PastPicks` (hero, rows by year, caption).
+- Forge: `emulation_textures.rs` says why a game has nothing (`Why`, `Unread`), `forge/enhancementsRules.ts` words it, and
+  `emulation/coreSetup.ts` `moveProfileToCore` moves the game's emulator to Core's copy from the row.
+- Store: `storefront/storeRules.ts` `fillShelves` and `shelfProbe` (`[core:store]` lines with each shelf's place).
+- Control: the widget's art box is `.core-ctl-wstage`; Core Control's own pads are published as virtual (`guide.rs`,
+  `guide_pad_state.rs` `as_core_pad`).
+- Readers: `eternal/hltb.rs` and `hltb_page.rs` read past guards and name an answer that isn't JSON; `metadata_sources.rs` asks
+  Epic's catalog at graphql.epicgames.com first and pauses quietly when both addresses refuse; `steam_web_read.rs` renews the
+  store and games page before a pass is called signed out (`steam_check.rs` `signed_out_detail`).

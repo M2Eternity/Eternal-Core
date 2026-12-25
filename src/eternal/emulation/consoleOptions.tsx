@@ -36,6 +36,7 @@ const ICONS = {
   intro: SHEET_ICONS.play,
   files: SHEET_ICONS.folder,
   move: SHEET_ICONS.move,
+  here: sheetIcon(<><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>),
 };
 
 export function ConsoleOptions({ console, onClose }: { console: string; onClose: () => void }) {
@@ -58,7 +59,17 @@ export function ConsoleOptions({ console, onClose }: { console: string; onClose:
   const black = effectiveValue(picture, "blackFrames", scope);
   const ahead = RUN_AHEAD_CONSOLES.find((item) => item.id === console);
 
+  const onlyHere = useEternal("consoleOnlyHere").includes(console);
   const rows: SheetRow[] = [
+    // Core 3.3.0 (3.2.0 tour E2, board Tour32Tabs): every game shows by default, the ones on this PC first; this narrows
+    // the page to those, saved for this console.
+    { id: "only-here", icon: ICONS.here, label: t("Only on this PC"), sub: t("Off shows every game; saved for this console"),
+      value: t(onlyHere ? "On" : "Off"),
+      run: () => {
+        const list = eternalSettings().consoleOnlyHere.filter((id) => id !== console);
+        void setEternal({ consoleOnlyHere: onlyHere ? list : [...list, console] });
+        return "stay";
+      } },
     { id: "emulator", icon: ICONS.emulator, label: t("Emulator"), sub: t(kept ? "Kept up to date by Core" : profile ? "Its own updates" : "One press sets it up"),
       value: emulatorName, chevron: true,
       run: () => { if (entry && entry.state === "emulator") fixConsole(entry); else openAsterSettings("emulation"); } },
@@ -86,7 +97,7 @@ export function ConsoleOptions({ console, onClose }: { console: string; onClose:
 
   return <>
     <OptionsSheet open={!page && !ask && !xboxAsk} title={t(name)} context={t("For every game on this console")} sections={[{ rows }]} onClose={onClose}
-      initialId="picture" note={t("Its emulator, picture and system files. One game can still differ.")} />
+      initialId="only-here" note={t("Its emulator, picture and system files. One game can still differ.")} />
     {page && <ConsolePicture console={console} onClose={() => setPage(false)} />}
     {console === "xbox" && <XboxAsk onDone={onClose} />}
     <FlashAsk open={ask} onAnswer={(on) => {

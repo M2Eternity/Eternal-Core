@@ -7,6 +7,7 @@
 // Start opens the extended view: the seek bar, the transport, value buttons that show what's set and change on press,
 // and Up next.
 import { useEffect, useRef, useState } from "react";
+import { isWideArt } from "./playerArt";
 import { t } from "../../i18n";
 import { dispatch, useInput } from "../../input";
 import { useHints, type Hint } from "../../components/Hints";
@@ -96,6 +97,9 @@ export function PlayerFace({ active, priority }: { active: boolean; priority: nu
   const video = pip.active;
   const [changing, setChanging] = useState<"corner" | "size" | null>(null);
   const [glyph, setGlyph] = useState<{ name: Glyph; key: number } | null>(null);
+  // 3.3.0 (3.2.0 tour P3): a wide cover (a video podcast's 16:9 picture from YouTube Music) fills a wide box instead of
+  // being cut to a square in the middle of the cell; sized by the picture that was drawn.
+  const [wideCover, setWideCover] = useState("");
   const [lit, setLit] = useState<number | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const glyphTimer = useRef<number | undefined>(undefined);
@@ -203,8 +207,11 @@ export function PlayerFace({ active, priority }: { active: boolean; priority: nu
         ? <div className="core-p22-media is-video" {...dock} aria-hidden="true">
           {glyph && <span key={glyph.key} className="core-p22-glyph" aria-label={t(GLYPH_NAMES[glyph.name])}>{GLYPH_ICONS[glyph.name]}</span>}
         </div>
-        : <div className="core-p22-media is-art">
-          {player.cover ? <img src={player.cover} alt="" draggable={false} /> : <span className="core-player-placeholder">{ICONS.note}</span>}
+        : <div className={`core-p22-media is-art${player.cover && wideCover === player.cover ? " is-wide" : ""}`}>
+          {player.cover ? <img src={player.cover} alt="" draggable={false} onLoad={(event) => {
+            const { naturalWidth: w, naturalHeight: h } = event.currentTarget;
+            setWideCover(isWideArt(w, h) ? event.currentTarget.getAttribute("src") ?? "" : "");
+          }} /> : <span className="core-player-placeholder">{ICONS.note}</span>}
           {!player.playing && <span className="core-p22-dim" />}
           {glyph && <span key={glyph.key} className="core-p22-glyph" aria-label={t(GLYPH_NAMES[glyph.name])}>{GLYPH_ICONS[glyph.name]}</span>}
         </div>}

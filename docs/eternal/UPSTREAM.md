@@ -1627,3 +1627,16 @@ Aster downloads by itself, a badge file for the four systems (then Core's drawin
 - `src-tauri/src/guide.rs`: `pip_sticks` (`eternal::pip::StickMove`), one line before Select's reader: Home + a stick outside
   a game moves and sizes picture in picture.
 
+### Added by the 3.3.0 pages slice (25 Dec 2026)
+
+- `src/views/Library.tsx`: `useConsoleHeadFocused()` and `evenTab` passed to `useLibraryRows`/`useJustifiedRows`; the bloom and
+  `CoreConsolePage` also for the All, Favorites and Installed tabs (`FRAMED_TABS`, `collection` prop).
+- `src/views/libraryRows.ts` (new hotspot): `evenRows`, and the `even`/`follow` arguments of `useJustifiedRows` and `follow` of
+  `useLibraryRows` (defaults keep Aster's behaviour).
+- `src-tauri/src/metadata_sources.rs` (new hotspot): `EPIC_SEARCH_ADDRESSES`, `epic_search_answer`, `epic_search_at` (Epic's catalog
+  asked at graphql.epicgames.com first; both refusing pauses the source quietly).
+- `src-tauri/src/rom_signatures.rs` (new hotspot): `ps2_disc_serial` (compressed PS2 images through `Disc::open_image`).
+- `src-tauri/src/emulation_textures.rs`: `Subject::Unsupported(Unsupported)` and `Subject::Unidentified(Unread)` with `Why`; `TextureInfo`
+  carries `reason`, `emulator`, `profile`, `cores_copy`, `file_type`; PCSX2 reads the disc serial first.
+- `src-tauri/src/emulators.rs`: `Profile.core_moved_from`, `game_profile` falls back to `moved_profile`.
+- `src-tauri/src/guide.rs`: the pad inventory marks Core Control's own pads virtual (`shown_own_pads`); `guide_pad_state.rs` `as_core_pad`.
