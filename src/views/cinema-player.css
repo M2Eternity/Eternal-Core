@@ -149,7 +149,7 @@
   .cinema-open-info { left: 5%; bottom: 15%; }
 }
 /* The opening screen has no hints (B still goes back); an error has A and B. */
-.app[data-shows~="aster-streaming-player-is-expanded-cinema-player-status"][data-shows~="aster-streaming-player-is-expanded-cinema-player-status"][data-shows~="aster-streaming-player-is-expanded-cinema-player-status"]:not([data-shows~="cc-fullscreen"]) > .hintbar {
+html:not(.core-pip-holds-stream) .app[data-shows~="aster-streaming-player-is-expanded-cinema-player-status"][data-shows~="aster-streaming-player-is-expanded-cinema-player-status"][data-shows~="aster-streaming-player-is-expanded-cinema-player-status"]:not([data-shows~="cc-fullscreen"]) > .hintbar {
   top: auto;
   bottom: 2.3rem;
 }

@@ -24,7 +24,6 @@ import { isTool } from "../utilities";
 import { setParked } from "./parked";
 import { size } from "../../util";
 import { beginQuietClose, closedLogLine, endQuietClose, LEAVE_MS } from "./quietClose";
-import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 
 export interface SuspendedGame {
   id: string;
@@ -213,8 +212,10 @@ export async function closeGame(id: string, options: { fully: boolean; quiet?: b
 
 /** Core 2.5.0 (2.4.0 tour: "no warp if closing suspended game, a different notification would work better"): a
  *  suspended game closing fully. No Warp (nothing of it is on screen); its card dims and slides out first; then it is
- *  let go (so it hears the request and can save) and closed; then one notice under the clock with its cover:
- *  "<Game> closed · 4.7 GB freed", and the log line. */
+ *  closed; then one notice under the clock with its cover: "<Game> closed · 4.7 GB freed", and the log line.
+ *  Core 3.3.0 (his 3.2.0 tour I3, his default on the question): Close fully ends it at once, frozen as it is, without
+ *  waking it. Waking it first let it draw a bright frame through the Control Center before it ended, and the label
+ *  already says what wasn't saved is lost. */
 async function closeSuspended(id: string) {
   const entry = useResume.getState().suspended.find((game) => game.id === id);
   const name = gameById(id)?.name ?? entry?.title ?? t("The game");
@@ -222,13 +223,20 @@ async function closeSuspended(id: string) {
   beginQuietClose(id);
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!reduced) await new Promise((done) => setTimeout(done, LEAVE_MS));
+  let forced = false;
   try {
-    await core("resume_release", { id }).catch(quiet("resume", "a suspended game wasn't let go"));
+    await core("resume_force_close", { id });
+    forced = true;
+    api.log("info", `[core:close] ${name}: Close fully ended it at once, without waking it`);
+    await goneFromRunning(id, FORCE_GONE_MS);
+  } catch (error) {
+    // It couldn't be ended frozen (it ended meanwhile, or Windows refused): the usual close, which says why if it fails.
+    api.log("warn", `[core:close] ${name}: couldn't end it frozen (${errorText(error)}); closing it the usual way`);
     await closeRunning(id);
   } finally {
     // The close failed only when the game is still running and no longer closing (closeRunning said why).
     const state = useStore.getState();
-    const failed = state.running.some((game) => game.id === id) && !state.closing.includes(id);
+    const failed = !forced && state.running.some((game) => game.id === id) && !state.closing.includes(id);
     if (failed) endQuietClose(id);
     else {
       api.log("info", closedLogLine(name, bytes));
@@ -238,6 +246,21 @@ async function closeSuspended(id: string) {
       setTimeout(() => endQuietClose(id), 25_000);
     }
   }
+}
+
+/** 3.3.0 (I3): how long Close fully waits for Core's list of running games to drop a game it ended frozen. */
+const FORCE_GONE_MS = 3000;
+
+/** Resolves once the store's running list no longer holds the game, or after `limit` ms. */
+function goneFromRunning(id: string, limit: number): Promise<void> {
+  return new Promise((done) => {
+    const started = Date.now();
+    const look = () => {
+      if (!useStore.getState().running.some((game) => game.id === id) || Date.now() - started > limit) { done(); return; }
+      setTimeout(look, 100);
+    };
+    look();
+  });
 }
 
 /** Ends a suspended game at once, frozen as it is (nothing saved): for one that won't close. */
