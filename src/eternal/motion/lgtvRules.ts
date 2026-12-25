@@ -30,6 +30,12 @@ export function relightAfterHisOff({ sinceOffMs, sincePressAskMs, onMonitor }: {
 /** R1: whether a wake reason is a new one, or the same wake already asked for a moment ago (resume report + timer gap). */
 export function newWake(sinceLastWakeMs: number): boolean { return sinceLastWakeMs >= SAME_WAKE_MS; }
 
+/** Core 3.3.0 (second review): the TV Core or he turned off is on again, on Core's input or because he turned it on for something
+ *  else ("other"). "inUse" alone isn't enough: Rust also says it when it couldn't read the power state. */
+export function tvIsBack(outcome: string, woke?: string): boolean {
+  return outcome === "done" || outcome === "inUse" && woke === "other";
+}
+
 /** The log's words for what a wake did ("Core turned the TV on", "the TV was already on" …). */
 export function wakeWords(outcome: string, woke?: string): string {
   if (outcome !== "done") return outcome;
