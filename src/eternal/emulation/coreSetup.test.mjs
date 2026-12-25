@@ -101,3 +101,12 @@ test("3.3.0: a RetroArch from before 3.3.0 gets the cores it lacks, and each mov
   assert.match(setup, /moving = true;\n\s*copiedIn\.clear\(\);/);
   assert.match(setup, /for \(const program of distinctPrograms\(theirs\)\) await copyIn/);
 });
+
+test("3.3.0 (N13): a second move finds nothing new: no restore point, nothing rewritten", () => {
+  // Every Set up still copies in what's new (saves made since come along); Rust makes the restore point only before the
+  // first file it really writes, and leaves RetroArch's sort settings alone when they're already so.
+  const rust = readFileSync(new URL("../../../src-tauri/src/eternal/emu_move.rs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.ok(rust.includes("if !tally.ready() { tally.moved.failed.push(relative.display().to_string()); return; }"), "the point comes just before the first write");
+  assert.ok(rust.includes("if next == current { return; }"), "RetroArch's sort settings aren't rewritten when they're already so");
+  assert.ok(!/let point = super::backup::keep_before_move\(version, backup_folder/.test(rust), "no point made up front");
+});

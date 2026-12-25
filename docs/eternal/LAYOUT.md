@@ -1523,3 +1523,26 @@ Since the whole-build review (3.3.0):
 - **Steam web passes (N8):** steam_web_read.rs keeps one hidden reader window (`core-steam-read`) and navigates it, for 90 s
   after the last read, instead of making a WebView2 window per read (each one held the main thread for seconds).
 
+## Media in 3.3.0: Music's page, Next, the widget, the backup check, moves, mpv (build/3.3-t-media; tour items M1, M2, N5, N6, N10, N13, N14)
+- **Page messages (N6).** `ytm_player.js` `post` sends text (`JSON.stringify`), and `ytm_player.rs` `hook` reads text first
+  (`page_message`). An object never got past the window's first WebMessageReceived listener (wry's, which reads text and
+  fails on an object), so Core's listener, added after it, heard nothing. Aster's own page bridges send text too. Every page
+  message now also reaches Tauri's IPC listener, which can't read it and writes one `console.error` into the hidden page.
+- **Next and Previous (N5).** Merged while one is on its way, at three places with one rule (under 6 s, no new song yet):
+  `music/skipMerge.ts` (screens), `ytm_player.rs` `skip_pending`, `ytm_player.js` `stepMerge` (which also drops a press that
+  reaches the page more than 3 s after Rust sent it, `sentAt`). Where the app's queue doesn't follow the song playing
+  (`queueFollows`), a step is `own`: the player's `nextVideo`/`previousVideo`, checked after 1.2 s, then navigation. A pick in a
+  queue that does follow is checked after 1.5 s (was 2.5 s).
+- **Player widget (M2).** `controlCenter/playerDpad.ts`: left and right skip songs; episodes (a feed's, or the YouTube Music
+  episode `ytmEpisode.ts` `followsEpisode` follows), anything over 20 minutes and a PIP video keep 10 s. `PlayerModel.dpad`.
+- **Home first (M1).** `music/homeFirst.ts` (rules), `music/warm.ts` (20 s after start, main window, signed in, no game:
+  `loadYouTubeHome(null, false, "warm")`), `ytm.ts` keeps the last Home in page storage (`core.music.home.v1`, Core's own WebView2
+  profile, never OneDrive) and shows it with "Updating"; `libraryStore.ts` waits for Home (10 s at most) before a stale re-read.
+  Log: `[core:music] home: answer in N ms (open|warm) …`, `[core:music] YouTube Music page: up in N ms (made now)`,
+  `[core:music] warm-up: …`.
+- **Backup player check (N10).** `ytm_native.rs` `decode_silently` takes the player's own path (ranged download with the
+  address's headers, fed to FFmpeg); `decode_problem` names why it didn't decode, in the self-check and the log.
+- **Moves (N13).** `emu_move.rs` `Tally::ready`: the restore point is made just before the first file is written, so a move
+  that finds nothing new keeps none; RetroArch's sort settings and xemu's file names are written only when they change.
+- **mpv (N14).** `streams/mpvSmooth.ts`: display sync not active at the 5 s read is looked at 2 s and 6 s later; if mpv never
+  starts it, interpolation and display sync are set off together for that film (`MpvPlayback.tsx`).

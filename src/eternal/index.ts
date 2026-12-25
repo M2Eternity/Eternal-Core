@@ -131,3 +131,6 @@ watchLights();
 // Core 3.3.0 (boards T25Friends…): the Friends tab's name and icon, where Discord's openings land, "A friend starts a game".
 import { watchFriends } from "./friends";
 watchFriends();
+// Core 3.3.0 (M1): YouTube Music's page and Home warmed a little after start, when no game runs (music/warm.ts).
+import { warmMusicAtIdle } from "./music/warm";
+warmMusicAtIdle();

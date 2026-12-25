@@ -273,11 +273,23 @@
    *  "queue" picks item `at` (`target`) in the app's own queue, then checks it started. "restart": Previous more than
    *  3 s into a song (or with nothing before it) starts it again. "list": Previous from the first song of Up next goes
    *  to the song before it in Core's list. "api": no song to pick (the end of Up next), so the player's own Next. */
+  /** 3.3.0 (N5, the tour's Next: 3 s by navigation, then three more skips in a row): where the app's queue doesn't
+   *  follow the song that plays (its selected item is another song: Core's list isn't YouTube Music's queue), a pick in
+   *  that queue never starts anything. There Next drives the page's own next first ("own": the player's nextVideo,
+   *  checked), then YouTube Music's navigation to the same song. */
+  function queueFollows(items, playingId) {
+    if (!playingId) return true;
+    const renderer = rendererOf(items[selectedIndex(items, playingId)]);
+    if (!renderer?.videoId) return true;
+    return renderer.videoId === playingId || twins(items, renderer.videoId, playingId);
+  }
   function stepPlan({ items, playingId, direction, repeat, time, before }) {
     const selected = selectedIndex(items, playingId);
+    const follows = queueFollows(items, playingId);
     const pick = (at) => {
       const renderer = rendererOf(items[at]);
-      return renderer?.videoId ? { kind: "queue", at, target: renderer.videoId } : null;
+      if (!renderer?.videoId) return null;
+      return follows ? { kind: "queue", at, target: renderer.videoId } : { kind: "own", at, target: renderer.videoId };
     };
     if (direction < 0) {
       if (Number(time) > 3) return { kind: "restart" };
@@ -287,6 +299,14 @@
     if (selected >= 0 && selected + 1 < items.length) return pick(selected + 1) ?? { kind: "api" };
     if (selected >= 0 && repeat === "all" && items.length > 1) return pick(0) ?? { kind: "api" };
     return { kind: "api" };
+  }
+  /** 3.3.0 (N5): whether a Next or Previous press goes ahead. "pending": one is still on its way (no result yet, under
+   *  6 s): presses made meanwhile merge into it, so four quick presses never skip four songs. "late": the press reached
+   *  the page more than 3 s after Core sent it (`sentAt`, ms), so it would land on whatever plays by then. Else null. */
+  function stepMerge({ step, at, sentAt }) {
+    if (Number(sentAt) > 0 && at - Number(sentAt) > 3000) return "late";
+    if (step && step.result == null && at - Number(step.at) < 6000) return "pending";
+    return null;
   }
   /** The queue store's action that puts YouTube Music's own items for some songs at `index`. */
   const addAction = (contents, index, nextId) => ({ type: "ADD_ITEMS",
@@ -309,7 +329,7 @@
     return Math.round(level * share * 1000) / 1000;
   }
 
-  const map = { gainedVolume, rendererOf, selectedIndex, entryOf, entriesOf, queueOf, locate, repeatOf, stateOf, nowOf, queueSteps, stepPlan, addAction, gapOf,
+  const map = { gainedVolume, rendererOf, selectedIndex, entryOf, entriesOf, queueOf, locate, repeatOf, stateOf, nowOf, queueSteps, stepPlan, queueFollows, stepMerge, addAction, gapOf,
     idsOf, twins, startOf, reloadDue, coverOf, mediaArtOf, radioDue, radioIds, twinEntryOf, ELSEWHERE_LINE, AD_LINE };
   root.__coreYtmMap = map;
 
@@ -330,7 +350,11 @@
   const post = (message) => {
     const view = root.chrome?.webview;
     if (typeof view?.postMessage !== "function") { P.failed++; P.error = "no chrome.webview"; return false; }
-    try { view.postMessage({ coreYtm: 1, ...message }); P.sent++; return true; }
+    // 3.3.0 (N6, "page messages never reach Core"): sent as text, never as an object. The window's first listener
+    // (Tauri's own, added when the window is made) reads every message as text and fails on an object; WebView2 then
+    // stops and Core's listener, added after it, never hears a word. Aster's own page bridges send text for the same
+    // reason (discord_calls.js, youtube_site_navigation.js).
+    try { view.postMessage(JSON.stringify({ coreYtm: 1, ...message })); P.sent++; return true; }
     catch (error) { P.failed++; P.error = clip(error?.name ?? error, 60); return false; }
   };
   const remember = (line) => {
@@ -690,17 +714,13 @@
       }, 2500);
       return;
     }
-    // "queue": the same pick choosing a song in Up next makes.
     const { at, target } = plan;
-    dispatch({ type: "SET_INDEX", payload: at });
-    setTimeout(() => {
-      if (mine !== S.stepToken) return;
-      if (moved(target)) { done("moved", `by queue, ${from ?? "none"} → ${playingId()}, ${now() - S.step.at} ms`); return; }
-      // The pick didn't start it: the queue back on the song playing, then the song through the app's own navigation
-      // (its 4 s fallback opens the song's own address, as for any start).
+    /** The song through YouTube Music's own navigation (its 4 s fallback opens the song's own address, as for any
+     *  start); if after that nothing new plays, the queue goes back on the song playing and Core gets the real Up next. */
+    const navigation = (line) => {
       restoreIndex(from);
       S.step.way = "navigation";
-      say(`${what}: picking ${target} in Up next didn't start it (player state ${code()}, playing ${playingId() ?? "none"}); trying YouTube Music's own navigation`);
+      say(`${what}: ${line}; trying YouTube Music's own navigation`);
       const now0 = items();
       const selected = selectedIndex(now0, playingId());
       const ahead = direction > 0 ? songsFrom(now0, selected + 1) : songsFrom(now0, Math.max(0, selected - 1));
@@ -719,7 +739,26 @@
           publish(true);
         } else done("moved", `${from ?? "none"} → ${playingId() ?? "none"} (not the song asked for, ${target})`);
       }, 6000);
-    }, 2500);
+    };
+    if (plan.kind === "own") {
+      // 3.3.0 (N5): the app's queue doesn't follow this song, so a pick in it would start nothing: the player's own
+      // next first, checked after 1.2 s, then navigation to the same song.
+      if (direction > 0) player?.nextVideo?.(); else player?.previousVideo?.();
+      setTimeout(() => {
+        if (mine !== S.stepToken) return;
+        if (moved(null)) { done("moved", `by the page's own ${what}, ${from ?? "none"} → ${playingId()}, ${now() - S.step.at} ms (the queue didn't follow this song)`); return; }
+        navigation(`the page's own ${what} didn't move (the queue didn't follow this song, player state ${code()})`);
+      }, 1200);
+      return;
+    }
+    // "queue": the same pick choosing a song in Up next makes. 3.3.0 (N5): checked after 1.5 s (a pick that works
+    // sounds in about 0.3 s on his PC), where 3.2.0 waited 2.5 s before the navigation that worked.
+    dispatch({ type: "SET_INDEX", payload: at });
+    setTimeout(() => {
+      if (mine !== S.stepToken) return;
+      if (moved(target)) { done("moved", `by queue, ${from ?? "none"} → ${playingId()}, ${now() - S.step.at} ms`); return; }
+      navigation(`picking ${target} in Up next didn't start it (player state ${code()}, playing ${playingId() ?? "none"})`);
+    }, 1500);
   }
   function shuffleTo(on) {
     if (on && !S.shuffle) {
@@ -780,7 +819,7 @@
     holdGain();
     return true;
   }
-  function control({ action, value }) {
+  function control({ action, value, sentAt }) {
     const player = movie();
     switch (action) {
       // 3.3.0 (P5): many times a second during a fade, so it publishes nothing and keeps nothing.
@@ -788,8 +827,12 @@
       case "play": S.held = false; S.stopped = false; takeBack(); player?.playVideo?.(); break;
       case "pause": S.held = true; player?.pauseVideo?.(); break;
       case "toggle": return control({ action: playingNow() && !S.elsewhere ? "pause" : "play" });
-      case "next": S.held = false; S.pressAt = now(); step(1); break;
-      case "previous": S.held = false; S.pressAt = now(); step(-1); break;
+      case "next": case "previous": {
+        // 3.3.0 (N5): a press while one is on its way merges into it; a press that arrives late is dropped.
+        const merged = stepMerge({ step: S.step, at: now(), sentAt: sentAt });
+        if (merged) { say(`${action}: ${merged === "late" ? `reached the page ${now() - Number(sentAt)} ms after the press; dropped` : "pressed again while the last press is on its way; merged into it"}`); return true; }
+        S.held = false; S.pressAt = now(); step(action === "next" ? 1 : -1); break;
+      }
       case "seek": player?.seekTo?.(Math.max(0, Number(value) || 0), true); break;
       case "volume": {
         const level = Math.round(Math.min(100, Math.max(0, Number(value) || 0)));

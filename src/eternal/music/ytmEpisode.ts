@@ -179,3 +179,9 @@ async function check() {
   if (player.elapsed > 5) saveProgress(`ytm:${episode.id}`, { position: player.elapsed, duration: player.duration, at: Date.now(),
     show: episode.show, title: episode.title, audio: "", art: episode.art });
 }
+
+/** 3.3.0 (M2, the Player widget's left and right): whether `videoId` is the YouTube Music episode Core opened and
+ *  follows now (an episode keeps 10 s back and on, where a song skips). */
+export function followsEpisode(videoId: string | null | undefined): boolean {
+  return !!videoId && following?.id === videoId;
+}

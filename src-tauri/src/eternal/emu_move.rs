@@ -249,7 +249,30 @@ pub(crate) fn config_value(config: &str, key: &str) -> Option<String> {
 
 // ——— Copying ———
 
-struct Tally<'a> { moved: &'a mut Moved, copied: Vec<(PathBuf, PathBuf)>, seen: usize }
+struct Tally<'a> {
+    moved: &'a mut Moved, copied: Vec<(PathBuf, PathBuf)>, seen: usize,
+    /// 3.3.0 (N13, his tour: RetroArch moved four times in two minutes, each keeping a restore point for good): the
+    /// restore point is made just before the first file is written, so a move that finds nothing to copy makes none.
+    /// None: no point to make (the tests, or one already made).
+    point: Option<Box<dyn FnMut() -> Result<String, String> + 'a>>,
+    /// Why the restore point couldn't be made; nothing is written after that.
+    point_failed: Option<String>,
+}
+
+impl<'a> Tally<'a> {
+    fn new(moved: &'a mut Moved) -> Self { Tally { moved, copied: Vec::new(), seen: 0, point: None, point_failed: None } }
+
+    /// Before each write: the restore point, made the first time. False when it couldn't be made (nothing is written).
+    fn ready(&mut self) -> bool {
+        if self.point_failed.is_some() { return false; }
+        if self.moved.point.is_some() { return true; }
+        let Some(make) = self.point.as_mut() else { return true };
+        match make() {
+            Ok(id) => { self.moved.point = Some(id); true }
+            Err(why) => { self.point_failed = Some(why); false }
+        }
+    }
+}
 
 /// Copies the files of `from` into `to` (folders too, `keep` decides which folders), never over a newer file and never
 /// deleting anything. Each copied file is remembered for the check.
@@ -289,6 +312,7 @@ fn copy_file(from: &Path, target: &Path, relative: &Path, tally: &mut Tally, kin
         let newer_there = existing.modified().ok().zip(source_time).is_some_and(|(there, here)| there >= here);
         if newer_there { tally.moved.kept += 1; return; }
     }
+    if !tally.ready() { tally.moved.failed.push(relative.display().to_string()); return; }
     let part = target.with_file_name(format!("{}.core-copy", target.file_name().unwrap_or_default().to_string_lossy()));
     match std::fs::copy(from, &part).and_then(|_| std::fs::rename(&part, target)) {
         Ok(()) => {
@@ -374,20 +398,22 @@ pub fn copy_into_core(version: &str, backup_folder: &str, preset: &str, from: &s
         crate::log::info(&format!("[core:move] {preset}: not started, {open} is open"));
         return Err(format!("Close {open} first, so its saves aren't in use"));
     }
-    let point = super::backup::keep_before_move(version, backup_folder,
-        &EmulatorPlace { preset: preset.into(), executable: from.into(), folders: Vec::new() },
-        &EmulatorPlace { preset: preset.into(), executable: into.into(), folders: Vec::new() })?;
-    let mut moved = Moved { point: Some(point.id.clone()), ..Moved::default() };
-    let mut tally = Tally { moved: &mut moved, copied: Vec::new(), seen: 0 };
+    let mut moved = Moved::default();
+    let mut tally = Tally::new(&mut moved);
+    // 3.3.0 (N13): made just before the first write (Tally::ready), so a move with nothing to copy keeps no point.
+    let (from_place, into_place) = (EmulatorPlace { preset: preset.into(), executable: from.into(), folders: Vec::new() },
+        EmulatorPlace { preset: preset.into(), executable: into.into(), folders: Vec::new() });
+    tally.point = Some(Box::new(move || super::backup::keep_before_move(version, backup_folder, &from_place, &into_place).map(|point| point.id)));
     // Core's Eden made its own player without a save: theirs goes in its place.
     if let Some((theirs, mine)) = players {
+        if !tally.ready() { return Err(tally.point_failed.take().unwrap_or_default()); }
         replace_player(&theirs, &mine)?;
         tally.moved.settings += 1;
         tally.copied.push((theirs, mine));
     }
     for one in &own { copy_own(one, &mut tally); }
     // Core's copy is told of its folder only once every save is in it.
-    if tally.moved.failed.is_empty() && own.iter().any(|one| one.tell) {
+    if tally.moved.failed.is_empty() && own.iter().any(|one| one.tell) && tally.ready() {
         match super::emu_own_saves::tell(preset, &into_path, &own) {
             Ok(()) => tally.moved.settings += 1,
             Err(file) => tally.moved.failed.push(file),
@@ -407,6 +433,7 @@ pub fn copy_into_core(version: &str, backup_folder: &str, preset: &str, from: &s
             let (source, target) = (from_root.join(relative), to_root.join(relative));
             if source.is_dir() { copy_newer(&source, &target, preset, Path::new(""), &mut tally, Kind::Settings); }
             else if source.is_file() && !target.exists() {
+                if !tally.ready() { tally.moved.failed.push(relative.to_string()); continue; }
                 if let Some(parent) = target.parent() { let _ = std::fs::create_dir_all(parent); }
                 match std::fs::copy(&source, &target) {
                     Ok(_) => { tally.moved.settings += 1; tally.copied.push((source, target)); }
@@ -422,8 +449,14 @@ pub fn copy_into_core(version: &str, backup_folder: &str, preset: &str, from: &s
         if same_file(source, target) { tally.moved.checked += 1; }
         else { tally.moved.failed.push(target.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()); }
     }
+    let point_failed = tally.point_failed.take();
+    drop(tally);
+    if let Some(why) = point_failed {
+        crate::log::warn(&format!("[core:move] {preset}: not moved: the restore point couldn't be made ({why})"));
+        return Err(why);
+    }
     crate::log::info(&format!("[core:move] {preset}: point {}, {} saves, {} states, {} settings copied, {} checked, {} newer in Core's copy kept, {} failed; from {} (left as it is) into {}",
-        point.id, moved.saves, moved.states, moved.settings, moved.checked, moved.kept, moved.failed.len(),
+        moved.point.as_deref().unwrap_or("none (nothing to copy)"), moved.saves, moved.states, moved.settings, moved.checked, moved.kept, moved.failed.len(),
         from_path.parent().map(|dir| dir.display().to_string()).unwrap_or_default(),
         into_path.parent().map(|dir| dir.display().to_string()).unwrap_or_default()));
     Ok(moved)
@@ -445,6 +478,7 @@ fn extras(preset: &str, from: &Path, from_root: &Path, to_root: &Path, tally: &m
             match super::emu_save_folders::carried(preset, &theirs, &mine) {
                 Ok(None) => {}
                 Ok(Some(next)) => {
+                    if !tally.ready() { tally.moved.failed.push(name()); return; }
                     let part = file.with_extension("ini.core-copy");
                     let written = file.parent().map(std::fs::create_dir_all).is_some_and(|made| made.is_ok())
                         && std::fs::write(&part, next).and_then(|()| std::fs::rename(&part, &file)).is_ok();
@@ -466,6 +500,9 @@ fn extras(preset: &str, from: &Path, from_root: &Path, to_root: &Path, tally: &m
                 return;
             }
             let next = with_settings(&current, &values);
+            // 3.3.0 (N13): already so (a second move), nothing is written or counted; 3.2.0 rewrote it every time.
+            if next == current { return; }
+            if !tally.ready() { tally.moved.failed.push("retroarch.cfg".into()); return; }
             let part = to_root.join("retroarch.cfg.core-copy");
             if std::fs::write(&part, next).and_then(|()| std::fs::rename(&part, &target)).is_ok() { tally.moved.settings += 1; }
             else { let _ = std::fs::remove_file(&part); tally.moved.failed.push("retroarch.cfg".into()); }
@@ -488,6 +525,7 @@ fn extras(preset: &str, from: &Path, from_root: &Path, to_root: &Path, tally: &m
                 let name = if same(&name) { name } else { super::xemu_files::free_name(&name, |name| to_root.join(name).exists()) };
                 let target = to_root.join(&name);
                 if !target.exists() {
+                    if !tally.ready() { tally.moved.failed.push(name); continue; }
                     if std::fs::copy(&file, &target).is_err() {
                         let _ = std::fs::remove_file(&target);
                         tally.moved.failed.push(name);
@@ -496,10 +534,14 @@ fn extras(preset: &str, from: &Path, from_root: &Path, to_root: &Path, tally: &m
                     if key == "hdd_path" { tally.moved.saves += 1; } else { tally.moved.settings += 1; }
                     tally.copied.push((file, target));
                 }
-                document["sys"]["files"][key] = toml_edit::value(name);
-                changed = true;
+                // 3.3.0 (N13): only a name that differs is a change (3.2.0 wrote the file on every move).
+                let known = document.get("sys").and_then(|sys| sys.get("files")).and_then(|files| files.get(key)).and_then(|item| item.as_str());
+                if known != Some(name.as_str()) {
+                    document["sys"]["files"][key] = toml_edit::value(name);
+                    changed = true;
+                }
             }
-            if !changed { return; }
+            if !changed || !tally.ready() { return; }
             let part = to_root.join("xemu.toml.core-copy");
             if std::fs::write(&part, document.to_string()).and_then(|()| std::fs::rename(&part, &config)).is_err() {
                 let _ = std::fs::remove_file(&part);
@@ -507,7 +549,7 @@ fn extras(preset: &str, from: &Path, from_root: &Path, to_root: &Path, tally: &m
             }
         }
         "xenia" => {
-            if to_root.join("portable.txt").is_file() { return; }
+            if to_root.join("portable.txt").is_file() || !tally.ready() { return; }
             // Not portable yet: what Core's copy kept in Documents comes beside it first (copied), then it's made portable.
             if let Some(documents) = super::core_folders::in_emulator_documents("xenia", r"Xenia\content") {
                 if documents.is_dir() { copy_newer(&documents, &to_root.join("content"), "xenia", Path::new(""), tally, Kind::Saves); }
@@ -666,6 +708,44 @@ mod tests {
     }
 
     #[test]
+    fn the_restore_point_is_made_once_and_only_when_something_is_copied() {
+        // 3.3.0 (N13): a second move with nothing new makes no restore point; a first one makes exactly one.
+        let root = scratch("point");
+        let (from, to) = (root.join("from"), root.join("to"));
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(from.join("a.srm"), b"a").unwrap();
+        std::fs::write(from.join("b.srm"), b"b").unwrap();
+        let made = std::cell::Cell::new(0);
+        let mut moved = Moved::default();
+        {
+            let mut tally = Tally::new(&mut moved);
+            tally.point = Some(Box::new(|| { made.set(made.get() + 1); Ok("Core-RP-1".into()) }));
+            copy_newer(&from, &to, "retroarch", Path::new(""), &mut tally, Kind::Saves);
+        }
+        assert_eq!((made.get(), moved.saves, moved.point.as_deref()), (1, 2, Some("Core-RP-1")));
+        let mut again = Moved::default();
+        {
+            let mut tally = Tally::new(&mut again);
+            tally.point = Some(Box::new(|| { made.set(made.get() + 1); Ok("Core-RP-2".into()) }));
+            copy_newer(&from, &to, "retroarch", Path::new(""), &mut tally, Kind::Saves);
+        }
+        assert_eq!((made.get(), again.saves, again.kept, again.point), (1, 0, 2, None));
+        // A point that can't be made writes nothing.
+        std::fs::write(from.join("c.srm"), b"c").unwrap();
+        let mut refused = Moved::default();
+        let failed = {
+            let mut tally = Tally::new(&mut refused);
+            tally.point = Some(Box::new(|| Err("no room".into())));
+            copy_newer(&from, &to, "retroarch", Path::new(""), &mut tally, Kind::Saves);
+            tally.point_failed.take()
+        };
+        assert_eq!(failed.as_deref(), Some("no room"));
+        assert!(!to.join("c.srm").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn copying_never_overwrites_a_newer_file_and_never_deletes() {
         let root = scratch("copy");
         let (from, to) = (root.join("from"), root.join("to"));
@@ -676,9 +756,10 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(1100));
         std::fs::write(to.join("a.srm"), b"newer in Core's copy").unwrap();
         let mut moved = Moved::default();
-        let mut tally = Tally { moved: &mut moved, copied: Vec::new(), seen: 0 };
+        let mut tally = Tally::new(&mut moved);
         copy_newer(&from, &to, "retroarch", Path::new(""), &mut tally, Kind::Saves);
         let copied = tally.copied.clone();
+        drop(tally);
         assert_eq!(copied.len(), 1);
         assert!(copied.iter().all(|(a, b)| same_file(a, b)));
         assert_eq!(moved.saves, 1);
@@ -774,8 +855,9 @@ mod tests {
         link(&under(there, r"user\nand\user\save"), &saves).unwrap();
         link(&under(there, SWITCH_PLAYERS), &players).unwrap();
         let mut moved = Moved::default();
-        let mut tally = Tally { moved: &mut moved, copied: Vec::new(), seen: 0 };
+        let mut tally = Tally::new(&mut moved);
         for (source, target, kind) in save_pairs("eden", &theirs, &core).unwrap() { copy_newer(&source, &target, "eden", Path::new(""), &mut tally, kind); }
+        drop(tally);
         assert_eq!((moved.saves, moved.settings, moved.failed.len()), (1, 1, 0));
         assert_eq!(std::fs::read(under(core.parent().unwrap(), SWITCH_PLAYERS).join("profiles.dat")).unwrap(), b"his");
         // The drive those links lead to is away: never "0 saves".
@@ -793,8 +875,9 @@ mod tests {
         link(&from.join("more"), &elsewhere).unwrap();
         let copy = |to: &str| {
             let mut moved = Moved::default();
-            let mut tally = Tally { moved: &mut moved, copied: Vec::new(), seen: 0 };
+            let mut tally = Tally::new(&mut moved);
             copy_newer(&from, &root.join(to), "retroarch", Path::new(""), &mut tally, Kind::Saves);
+            drop(tally);
             (moved.saves, moved.failed)
         };
         assert_eq!(copy("one"), (1, vec!["more".to_owned()]));
@@ -817,9 +900,10 @@ mod tests {
         std::fs::write(theirs.with_file_name("config.ini"), format!("[ports.qt]\nsavegamePath={}\n", saves.display())).unwrap();
         let own = super::super::emu_own_saves::bring("mgba", &theirs, &core, &[]).unwrap();
         let mut moved = Moved::default();
-        let mut tally = Tally { moved: &mut moved, copied: Vec::new(), seen: 0 };
+        let mut tally = Tally::new(&mut moved);
         for one in &own { copy_own(one, &mut tally); }
         super::super::emu_own_saves::tell("mgba", &core, &own).unwrap();
+        drop(tally);
         assert_eq!((moved.saves, moved.states, moved.failed.len()), (1, 0, 0));
         // The folder Core's copy now reads is the one the save is in.
         let folder = super::super::emu_own_saves::save_folder("mgba", &core).unwrap();

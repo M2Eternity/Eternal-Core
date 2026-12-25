@@ -1611,6 +1611,8 @@ Aster downloads by itself, a badge file for the four systems (then Core's drawin
 - `store.ts`, `components/SaveConflict.tsx`: saves notices carry the brand "saves"; `components/AsterIcon.tsx` has its icon.
 - `views/Setup.tsx`: no "padShortcuts" step (`ASTER_SHORTCUTS_IN_SETUP`). `components/GamePadTypeField.tsx`: Settings > Controllers.
 - Check at each merge: a new selector `?? []` in a zustand hook; a new caller of `gog_move::run_task`; a new log line with a window's title.
+- 3.3.0 (media slice): `views/MpvPlayback.tsx` `logMpvState` says "not active yet; looking again" where it warned, and its
+  "playing" effect runs `settleSmoothMotion` (eternal/streams/mpvSmooth.ts) after the first read.
 
 ### Added by the shell slice (3.3.0, build/3.3-t-shell)
 

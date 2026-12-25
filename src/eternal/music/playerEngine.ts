@@ -28,6 +28,7 @@ import { reportProblem } from "../notices/problem";
 // 3.3.0 (M3, the shell slice's PIP-follow hook): an episode Core opened in picture in picture takes the bar and its buttons.
 import { PIP_COMMAND_EVENT, PIP_STATE_EVENT, sendPipCommand, sendPipVolume, usePipState, type PipState } from "../media/pip";
 import { pipCommandFor, pipFollowed } from "./pipFollow";
+import { skipMerges, type SentSkip } from "./skipMerge";
 
 // ---- YouTube Music: the Rust player's events ----
 
@@ -355,6 +356,9 @@ export const usePlayerPulse = create<{ at: number }>(() => ({ at: 0 }));
 /** Whether any of the three players holds something (a song, a file, an episode). */
 export function playerHasSomething(): boolean { return activeSource() !== undefined; }
 
+/** 3.3.0 (N5): the last Next or Previous sent to YouTube Music's page, and the song it left. */
+let sentSkip: SentSkip | null = null;
+
 function control(action: "play" | "pause" | "toggle" | "next" | "previous") {
   const source = activeSource();
   usePlayerPulse.setState({ at: Date.now() });
@@ -379,6 +383,13 @@ function control(action: "play" | "pause" | "toggle" | "next" | "previous") {
   }
   if (source !== "youtubeMusic") return;
   const state = useYtmPlayer.getState();
+  // 3.3.0 (N5): a Next or Previous while the last one is on its way merges into it (skipMerge.ts). Previous more than
+  // 3 s in only starts the song again, so it is never on its way.
+  if (action === "next" || (action === "previous" && (state.now?.elapsed ?? 0) <= 3)) {
+    const at = Date.now();
+    if (skipMerges(sentSkip, at, state.now)) return;
+    sentSkip = { at, from: state.now?.videoId ?? null };
+  }
   if (action === "next") showAhead(1);
   else if (action === "previous") { /* Previous may restart the song: the event says which */ }
   else if (state.now) {
