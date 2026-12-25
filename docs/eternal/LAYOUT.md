@@ -1389,6 +1389,33 @@ sections are what Core built on it (the thirteen T25 boards, "Lock in all 13", 2
   (backups noted in `Data\core-save-copies.json`, the last 5, bring back), `src/eternal/saves/storeSaveRules.ts` (tests),
   `StoreSaves.tsx` (the choice; Options › Saves), `store-saves.css`. Emulated games' saves are the RomM sync's, never these.
 
+## Ubisoft and EA switched off whole (3.3.0; 24 Dec 2026: "I don't ever use ubisoft", and of the others, "EA")
+
+- **One rule**: `src-tauri/src/eternal/store_switch.rs` (Rust) and `src/eternal/storeSwitchRules.ts` (the page). A store in `WHOLE`
+  is off and hidden everywhere until its switch is on. The switch is Aster's own `settings.sources.<store>`, no second kind;
+  for Aster it only decides the library scan, and for every store not in `WHOLE` it still does just that. To add a store:
+  `WHOLE`, `switch` and `settle` in Rust, `WHOLE_STORES` on the page, `false` in `Sources::default`.
+- **Where**: Settings › Library › Stores that start off (`src/eternal/storeSwitch.ts`, rows `src-ubisoft` and `src-ea`). Applied
+  without a restart: saved, the page's list, Ubisoft's sign-in read (`ubisoft_session::wake`), a fresh scan, the folders and
+  keys watched (`library::watch::wake`).
+- **Once for an update**: `sources.settled` is missing in settings from before 3.3.0; `AppState::load` then turns both off and sets
+  it. It sits beside the switches, so a backup from before 3.3.0 changes neither (`restored`), and one from after brings his choice.
+- **Two ways to ask in Rust**: `hidden(&sources, store)` where the settings are at hand, `shows(id)` where a lock is held. `shows` is
+  a mirror kept by `AppState::load`, `save_user` and `save_user_checked`; it answers "off" until the settings are read.
+- **Off**: the last scan's rows go at start and in `snapshot`; no scan, no watched key (EA's is also Battle.net's, so it stays for
+  that), no catalogue read with his tokens, no link or sign-in, Credential Manager not read, no direct download or trial, no
+  update question, no interrupted download shown, not in Setup, Accounts, Direct downloads, the prices or the "not on
+  Steam" lists. A new Ubisoft download under way pauses with its files; an install or update followed in the store's own app
+  goes on there, unwatched.
+- **Kept**: `meta` (favourites, play time, art picks), `cache.art`, `cache.owned_external`, Aster's registries of installed games, saves,
+  `core-direct.json`, every sign-in.
+- **The launcher as a partner is another thing.** A Steam, Epic, GOG or Xbox game that brings the EA app or Ubisoft Connect never meets
+  the switch: `launch_clients.rs` reads the game's own folder, `launch_curtain.rs`, `launcher_windows.rs`, `warp_launchers.rs` and `warp.rs`
+  go by the launcher's programs and windows, the licence watch (`ea_licence.rs`) by the game's installer data. `storeSwitch.test.mjs`
+  fails if one of those files asks.
+- Still there with both off: Game Pass titles of EA and Ubisoft (they are Xbox's; A opens the publisher's app, and an installed copy
+  isn't recognised without the switch), and a launcher he adds to the Apps page himself.
+
 ## Download queue, game settings, DLC (3.3.0; boards T25Queue, T25GameSettings, T25Dlc)
 
 **Download queue** (`src-tauri/src/eternal/download_queue.rs`, `src/eternal/downloads/queue.ts`, `queueRules.ts`; log `[core:queue]`):

@@ -100,6 +100,7 @@ impl Catalog {
         interactive: bool,
         from_playnite: bool,
     ) -> Result<bool, String> {
+        if !crate::eternal::store_switch::shows(self.provider()) { return Ok(false); } // Core 3.3.0: his store switch
         let _guard = self.lock().lock().await;
         {
             let user = state.user.lock().unwrap();

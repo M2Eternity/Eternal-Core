@@ -522,6 +522,12 @@ pub fn stop(app: &AppHandle, id: &str) {
     if removed || !bounded_wait { progress(app, id, "untracked", None); }
 }
 
+/// Core 3.3.0: a store he switched off isn't followed any more; its own app goes on by itself (eternal/store_switch.rs).
+pub(crate) fn stop_hidden(app: &AppHandle) {
+    let ids: Vec<String> = WATCHING.lock().unwrap().keys().filter(|id| !crate::eternal::store_switch::shows(id)).cloned().collect();
+    for id in ids { stop(app, &id); }
+}
+
 #[tauri::command]
 pub async fn open_install_client(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
     let game = crate::find_game(&state, &id).ok_or("Game not found")?;

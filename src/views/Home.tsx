@@ -414,7 +414,9 @@ export function Home({ active, measureMotion = active }: { active: boolean; meas
           <div className="eyebrow">{t("Nothing here yet")}</div>
           <h1>{t("No games found")}</h1>
           <p>
-            {t("Aster reads your Steam, Epic Games, GOG, Xbox / Game Pass and Ubisoft Connect libraries. Install something in any of them, or add your own in Settings.")}
+            {t(sources?.ubisoft // Core 3.3.0: not named while it is off
+              ? "Aster reads your Steam, Epic Games, GOG, Xbox / Game Pass and Ubisoft Connect libraries. Install something in any of them, or add your own in Settings."
+              : "Core reads your Steam, Epic Games, GOG and Xbox libraries. Install something in any of them, or add your own in Settings.")}
           </p>
           <button type="button" className="btn btn-play is-focused" onClick={refreshInstalledLibrary}><Glyph b="a" />{t("Scan again")}</button>
         </div>

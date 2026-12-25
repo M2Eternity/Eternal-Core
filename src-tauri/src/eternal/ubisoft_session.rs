@@ -10,12 +10,19 @@
 //! halfway leaves the old sign-in as it was. Never logged.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::direct_rules::{check, head, other_set, read_head, split_parts, MAX_PARTS};
 use super::vault;
 
 const HEAD: &str = "ubisoft-session";
 const FIELD: &str = "ubisoftSession";
+
+/// The sign-in was looked for in this run. Not while the store is switched off (store_switch.rs).
+static LOOKED: AtomicBool = AtomicBool::new(false);
+
+/// Tests and an isolated profile have their own folder: his sign-in is no part of them.
+fn his(dir: &Path) -> bool { dir == crate::paths::get().data() && crate::isolated_data_dir().is_none() }
 
 fn part(set: char, number: usize) -> String { format!("{HEAD}-{set}{number}") }
 
@@ -63,8 +70,11 @@ fn clear(set: char) {
 /// store.rs `AppState::load`, once a run, with what user.json held: fills in the sign-in, moving one still in the file here
 /// first. True when the file has to be written again without it.
 pub fn load(dir: &Path, held: &mut String) -> bool {
-    // Tests and an isolated profile have their own folder: his sign-in is no part of them.
-    if dir != crate::paths::get().data() || crate::isolated_data_dir().is_some() { return false; }
+    if !his(dir) { return false; }
+    // Ubisoft switched off: the sign-in isn't even read. One Aster left in the file still moves, or the next save would lose it.
+    let shown = super::store_switch::shows("ubisoft");
+    if !shown && held.is_empty() { return false; }
+    LOOKED.store(shown, Ordering::Release);
     let from_file = std::mem::take(held);
     let kept = read();
     if !from_file.is_empty() && kept.is_none() {
@@ -81,7 +91,16 @@ pub fn load(dir: &Path, held: &mut String) -> bool {
         if from_file.is_empty() { return false; }
     }
     scrub_copies(dir);
+    if !shown { held.clear(); }
     true
+}
+
+/// Ubisoft was switched on in this run: its sign-in, if he has one, is read now, once.
+pub fn wake(state: &crate::store::AppState) {
+    if !his(state.dir()) || LOOKED.swap(true, Ordering::AcqRel) { return; }
+    let Some(kept) = read() else { return };
+    let mut user = state.user.lock().unwrap_or_else(|error| error.into_inner());
+    if user.accounts.ubisoft_session.is_empty() { user.accounts.ubisoft_session = kept; }
 }
 
 /// Takes the field out of Core's own copies of user.json. Everything else in them stays as it was.

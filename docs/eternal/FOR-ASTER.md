@@ -554,3 +554,9 @@ How to keep this list:
   Steam closed for a move, an update or the install sheet's drive list starts it over the files being moved.
 - **Fix (Core 3.3.0):** `start_permit`: every other start of Steam waits a moment for an update going in and is refused in a move.
 - **Where:** src-tauri/src/aurelia_library.rs, src-tauri/src/steam_update_client.rs.
+
+## 55. A store switched off while a scan runs keeps its games (Aster 1.2, Core 3.3.0)
+- **What:** Settings › Library's store switches save and then call `rescan(true)`, which returns at once while a scan is running (the
+  one at start, say). That scan began with the old setting, so the games stay, or a store turned on stays empty, until the next one.
+- **Fix (Core 3.3.0, its own two switches only):** `rescanFresh()`, which waits for the running scan, then scans again.
+- **Where:** src/views/Settings.tsx (the `src-` rows), src/store.ts `rescan`.

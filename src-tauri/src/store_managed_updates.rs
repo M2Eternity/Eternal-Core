@@ -699,6 +699,7 @@ pub(super) fn sweep_retired(app: &AppHandle) {
         let mut programs = None;
         let mut removed = 0;
         for (store, name) in [(Store::Epic, "epic"), (Store::Gog, "gog"), (Store::Ubisoft, "ubisoft")] {
+            if !crate::eternal::store_switch::shows(name) { continue; } // Core 3.3.0: his store switch
             for root in &roots { removed += sweep_set_aside(&root.join(name), name); }
             if store == Store::Ubisoft { continue; }
             for (id, row) in read_registry(&app, store) {

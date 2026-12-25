@@ -262,6 +262,26 @@ mod tests {
         assert!(!linked("620"));
     }
 
+    /// Core 3.3.0: Ubisoft and EA switched off as stores (eternal/store_switch.rs, off in new settings) are still the partners
+    /// of a Steam game that brings them.
+    #[test]
+    fn a_steam_game_names_its_partner_with_both_stores_switched_off() {
+        use crate::diagnostics::launch_timeline::Partner;
+        let sources = crate::store::Sources::default();
+        assert!(crate::eternal::store_switch::hidden(&sources, "ea") && crate::eternal::store_switch::hidden(&sources, "ubisoft"));
+        for (id, file, partner) in [("1222670", "EAappInstaller_installScript.vdf", Partner::Ea), ("2208920", "upc_r2_loader64.dll", Partner::Ubisoft)] {
+            let root = std::env::temp_dir().join(format!("core-partner-{}-{id}", std::process::id()));
+            std::fs::create_dir_all(&root).unwrap();
+            std::fs::write(root.join(file), []).unwrap();
+            let mut game = Game::new("steam", id, "Test", Launch::Uri { uri: format!("steam://rungameid/{id}") });
+            game.install_dir = Some(root.to_string_lossy().into_owned());
+            let linked = Linked::new(&game);
+            assert!(linked.has_client() && linked.partner() == Some(partner), "{file}");
+            assert_eq!(uses_ubisoft(&game), partner == Partner::Ubisoft);
+            std::fs::remove_dir_all(root).unwrap();
+        }
+    }
+
     #[test]
     fn rockstar_link_requires_matching_steam_launch_or_both_local_images() {
         for (source, id) in [("steam", "620"), ("xbox", "12210"), ("custom", "12210")] {

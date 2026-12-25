@@ -761,13 +761,16 @@ pub async fn restore_settings(app: AppHandle, folder: String, id: String) -> Res
         }
     }
     keep_secrets(&mut restored, &current);
-    let settings: crate::store::Settings = serde_json::from_value(restored).map_err(|_| "That restore point can't be read")?;
+    let mut settings: crate::store::Settings = serde_json::from_value(restored).map_err(|_| "That restore point can't be read")?;
     let mut user = state.user.lock().unwrap();
+    settings.sources = super::store_switch::restored(settings.sources, &user.settings.sources); // Core 3.3.0: a point from before 3.3.0
     let old = std::mem::replace(&mut user.settings, settings);
     if state.save_user_checked(&user).is_err() {
         user.settings = old;
         return Err("Couldn't save the settings".into());
     }
+    drop(user);
+    super::store_switch::after_save(&app);
     crate::log::info(&format!("[core] backup: settings restored from {id}"));
     super::pad_pictures::restore_from(&dir); // Core 3.0.0: and his controller pictures, when this PC has none
     Ok(())
