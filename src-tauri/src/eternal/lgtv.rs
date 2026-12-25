@@ -436,7 +436,7 @@ pub fn pair(address: &str) -> Outcome {
             let mac = mac_of(address);
             crate::log::info(&format!("[core] LG TV: paired (input {}, MAC {})", input.as_deref().unwrap_or("not read"),
                 if mac.is_some() { "read" } else { "not read" }));
-            Outcome { outcome: "done".into(), mac, input, certificate: Some(session.certificate.clone()) }
+            Outcome { outcome: "done".into(), mac, input, certificate: Some(session.certificate.clone()), ..Default::default() }
         }
         session::Registered::Declined => { crate::log::info("[core] LG TV: pairing declined on the TV"); outcome("declined") }
         session::Registered::TimedOut => { crate::log::info("[core] LG TV: pairing prompt not accepted in time"); outcome("timedOut") }
