@@ -22,12 +22,16 @@ pub struct Sources {
     pub ea: bool,
     pub battlenet: bool,
     pub itch: bool,
+    /// Core 3.3.0: these switches are of 3.3.0 or later. Missing: older settings, where Ubisoft and EA go off once (eternal/store_switch.rs).
+    #[serde(default)]
+    pub settled: bool,
 }
 
 impl Default for Sources {
     fn default() -> Self {
-        Sources { steam: true, epic: true, gog: true, xbox: true, ubisoft: true,
-            amazon: true, ea: true, battlenet: true, itch: true }
+        // Core 3.3.0: Ubisoft and EA start off, whole (eternal/store_switch.rs).
+        Sources { steam: true, epic: true, gog: true, xbox: true, ubisoft: false,
+            amazon: true, ea: false, battlenet: true, itch: true, settled: true }
     }
 }
 
@@ -380,8 +384,10 @@ const CACHE_FILE: &str = "cache.json";
 impl AppState {
     pub fn load(dir: PathBuf) -> Self {
         let mut user: UserData = read_json(&dir.join(USER_FILE));
+        crate::eternal::store_switch::at_start(&mut user.settings.sources); // Core 3.3.0: the stores he switched off; before the sign-in below
         let moved = crate::eternal::ubisoft_session::load(&dir, &mut user.accounts.ubisoft_session); // Core 3.3.0: from Credential Manager
         let mut cache: Cache = read_json(&dir.join(CACHE_FILE));
+        cache.library.retain(|game| !crate::eternal::store_switch::hidden(&user.settings.sources, &game.source)); // Core 3.3.0: the last scan's rows of a store that is off
         crate::accounts::reconcile_steam_catalog(&mut cache, &user.accounts);
         let state = AppState {
             user: Mutex::new(user),
@@ -423,6 +429,7 @@ impl AppState {
 
     pub fn save_user(&self, user: &UserData) {
         write_json(&self.dir.join(USER_FILE), user);
+        crate::eternal::store_switch::note(&user.settings.sources); // Core 3.3.0
     }
 
     pub fn save_user_checked(&self, user: &UserData) -> Result<(), String> {
@@ -434,6 +441,7 @@ impl AppState {
         fs::File::create(&tmp)
             .and_then(|mut file| { use std::io::Write; file.write_all(&bytes)?; file.sync_all() })
             .and_then(|()| fs::rename(&tmp, path))
+            .map(|()| crate::eternal::store_switch::note(&user.settings.sources)) // Core 3.3.0
             .map_err(|_| "Could not save changes".into())
     }
 

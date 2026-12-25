@@ -127,6 +127,8 @@ import { checkForUpdateNow, checkGamePass, chooseGamePass, configuredEmulationPl
 import type { EmulationAudioLayout, Settings as StoredSettings, Source, WidgetId } from "../types";
 import { useYouTubeTool } from "../youtubeTool";
 import { searchedPages } from "../eternal/settingsSearch"; // Core
+import { storeSwitchRows } from "../eternal/storeSwitch"; // Core 3.3.0
+import { storeHidden, WHOLE_STORES } from "../eternal/storeSwitchRules"; // Core 3.3.0
 import { CoreScreens } from "../eternal/screens/CoreScreens"; // Core
 import { useCoreScreens } from "../eternal/screens/state"; // Core
 import "../components/raised-key.css";
@@ -498,7 +500,7 @@ export function Settings({ active }: { active: boolean }) {
   useEffect(() => {
     if (activeView !== "settings" && !route && useSettingsRoute.getState().origin) useSettingsRoute.setState({ origin: null });
   }, [activeView, route]);
-  useEaConnection(active && category === "accounts" && flow !== "ea", status => setExternal(previous => ({ ...previous, ea: status })));
+  useEaConnection(active && category === "accounts" && flow !== "ea" && !storeHidden(settings?.sources, "ea"), status => setExternal(previous => ({ ...previous, ea: status })));
   useEffect(() => {
     if (!active || category !== "accounts" || flow) return;
     let live = true;
@@ -508,7 +510,7 @@ export function Settings({ active }: { active: boolean }) {
     }, () => {});
     void stremioStatus().then(({ linked: next }) => { if (live) setLinked(next); }, () => {});
     for (const { id } of EXTERNAL_STORES) {
-      if (id === "ea") continue;
+      if (id === "ea" || storeHidden(useStore.getState().settings?.sources, id)) continue; // Core 3.3.0: a store that is off
       void externalStoreStatus(id).then((status) => {
         if (live) setExternal((previous) => ({ ...previous, [id]: status }));
       }, () => {});
@@ -758,7 +760,7 @@ export function Settings({ active }: { active: boolean }) {
         run: () => { setGameFolderId(folder.id); setFlow("linkedFolders"); } })),
       ...(gameFolders.failed ? [{ kind: "button", id: "retry-folders", label: t("Could not load synced folders"), run: gameFolders.refresh } as Row] : []),
       { kind: "group", label: t("Automatic library updates at startup") },
-      ...SOURCES.flatMap(([id, label]): Row[] => [
+      ...SOURCES.filter(([id]) => !WHOLE_STORES.some(([store]) => store === id)).flatMap(([id, label]): Row[] => [ // Core 3.3.0: Ubisoft and EA have their own switches below
         { kind: "toggle", id: `src-${id}`, icon: id, label, value: settings.sources[id],
           set: (value) => changePreference(patch({ sources: { ...settings.sources, [id]: value } }).then(() => rescan(true))) },
         ...(id === "xbox" ? [{
@@ -766,6 +768,7 @@ export function Settings({ active }: { active: boolean }) {
           set: (gamePass: boolean) => changePreference(chooseGamePass(gamePass)),
         } satisfies Row] : []),
       ]),
+      ...storeSwitchRows(settings.sources, changePreference), // Core 3.3.0
     ],
     artwork: [
       { kind: "group", label: t("Game covers") },
@@ -879,7 +882,7 @@ export function Settings({ active }: { active: boolean }) {
         value: steam?.connected ? t("Connected") : <PanelRowAction label={t("Connect")} />, run: () => setFlow("steam") },
       { kind: "button", id: "acc-xbox", icon: "xbox", label: "Xbox", detail: accounts?.xboxGamertag ?? undefined,
         value: accounts?.xboxGamertag ? t("Connected") : <PanelRowAction label={t("Connect")} />, run: () => setFlow("xbox") },
-      ...EXTERNAL_STORES.map(({ id, name }): Row => {
+      ...EXTERNAL_STORES.filter(({ id }) => !storeHidden(settings.sources, id)).map(({ id, name }): Row => { // Core 3.3.0: not a store that is off
         const status = external[id];
         const installedLibrary = usesInstalledStoreLibrary(id, status);
         return { kind: "button", id: `acc-${id}`, icon: id, label: name,

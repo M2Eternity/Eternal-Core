@@ -556,7 +556,7 @@ fn restore(state: &AppState, path: &Path) -> Result<BackupInfo, String> {
         prefs.remove("keepAwakeForSteamDownloads");
     }
     let language = if language_id(&portable.language) { portable.language.clone() } else { old_settings.language.clone() };
-    user.settings = Settings { sources: portable.sources.clone(), sounds: portable.sounds,
+    user.settings = Settings { sources: crate::eternal::store_switch::restored(portable.sources.clone(), &old_settings.sources) /* Core 3.3.0 */, sounds: portable.sounds,
         minimize_on_launch: portable.minimize_on_launch, trailers: portable.trailers,
         language, game_pass: portable.game_pass, aster: Some(Value::Object(prefs)),
         steamgriddb_key: old_settings.steamgriddb_key.clone() };
@@ -648,6 +648,7 @@ pub async fn inspect_aster_backup(path: PathBuf) -> Result<BackupInfo, String> {
 pub async fn restore_aster_backup(app: AppHandle, path: PathBuf) -> Result<BackupInfo, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let info = restore(app.state::<AppState>().inner(), &path)?;
+        crate::eternal::store_switch::after_save(&app); // Core 3.3.0
         #[cfg(windows)]
         crate::steam_awake::sync(&app);
         Ok(info)

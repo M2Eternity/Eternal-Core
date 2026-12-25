@@ -286,6 +286,7 @@ async fn link_gog_account(app: &AppHandle, state: &AppState) -> Result<Status, S
 pub async fn link_ubisoft_account(app: AppHandle, state: State<'_, AppState>) -> Result<Status, String> {
     static LOGIN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _login = LOGIN.try_lock().map_err(|_| "Sign-in already in progress")?;
+    if !crate::eternal::store_switch::shows("ubisoft") { return Err("Account linking unavailable".into()); } // Core 3.3.0: his store switch
     crate::ubisoft_direct::init(&app);
     if !crate::ubisoft_direct::has_session(&state) { // Core 3.3.0: signing in doesn't wait for the installs' switch
         crate::ubisoft_direct::sign_in(&app).await?;

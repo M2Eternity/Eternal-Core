@@ -27,6 +27,7 @@ import type { StoreUpdate, UpdateSource } from "./storeUpdates";
 import { steamHandoff, steamHandoffNotice } from "./eternal/devices/steamHandoff"; // Core: Steam updates hand-off
 import { coreSteamCancel, coreSteamInstall } from "./eternal/devices/steamInstall"; // Core: Steam downloads out of sight
 import { directAllows, steamDirectBackup, steamDirectEnded, steamDirectReady, steamDirectStarted, ubisoftDirectBackup, ubisoftDirectStarted, ubisoftWarning } from "./eternal/devices/directStores"; // Core 3.3.0: Aster's direct downloads, a switch per store
+import { storeHidden } from "./eternal/storeSwitchRules"; // Core 3.3.0
 import { coreMarksOn } from "./eternal/shell/marks"; // Core 3.3.0: Core's install sheet (board T25Install)
 import { saveBeforeClose } from "./eternal/game/closing"; // Core: save before closing an emulator
 import { isParked, updateHold } from "./eternal/resume/parked"; // Core 2.1.0: Quick Resume (a leaf, no imports)
@@ -1755,7 +1756,11 @@ export function wireEvents() {
       frontEventReceived = true;
       set({ appInFront: payload === true });
     }),
-    api.on("install-progress", (payload) => void installProgress(payload as InstallProgress)),
+    api.on("install-progress", (payload) => {
+      const progress = payload as InstallProgress;
+      if (get().settings && storeHidden(get().settings?.sources, progress.id)) return void (get().installs[progress.id] && dropInstall(progress.id)); // Core 3.3.0: a store that is off
+      void installProgress(progress);
+    }),
     api.on("game-uninstalled", (payload) => void gameUninstalled(payload as string)),
     api.on("cover-cache-updated", () => {
       void refreshLibrary().catch(() => {});
@@ -2137,7 +2142,7 @@ function pace(was: InstallProgress | undefined, p: InstallProgress) {
 }
 
 /** A scan already under way may predate what just changed, so this one waits its turn. */
-async function rescanFresh(onLibraryReady?: () => void) {
+export async function rescanFresh(onLibraryReady?: () => void) {
   while (get().scanning) await new Promise((r) => setTimeout(r, 400));
   await rescan(true, false, onLibraryReady);
 }

@@ -104,10 +104,13 @@ fn fingerprint<'a>(games: impl Iterator<Item = &'a Game>) -> Vec<(String, String
 }
 
 #[cfg(windows)]
-pub(crate) use native::{refresh_now, start};
+pub(crate) use native::{refresh_now, start, wake};
 
 #[cfg(not(windows))]
 pub(crate) fn start(_app: tauri::AppHandle) {}
+
+#[cfg(not(windows))]
+pub(crate) fn wake() {}
 
 #[cfg(not(windows))]
 pub(crate) fn refresh_now(_app: &tauri::AppHandle, _stores: &[&'static str]) {}
@@ -127,7 +130,7 @@ mod native {
         RegCloseKey, RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_NOTIFY,
         KEY_WOW64_32KEY, KEY_WOW64_64KEY, REG_NOTIFY_CHANGE_LAST_SET, REG_NOTIFY_CHANGE_NAME, REG_NOTIFY_THREAD_AGNOSTIC,
     };
-    use windows_sys::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForMultipleObjects, WaitForSingleObject, INFINITE};
+    use windows_sys::Win32::System::Threading::{CreateEventW, ResetEvent, SetEvent, WaitForMultipleObjects, WaitForSingleObject, INFINITE};
 
     use super::{full_scan_epoch, merge_stores, Debounce};
     use crate::store::{AppState, Sources};
@@ -186,6 +189,7 @@ mod native {
     fn wanted() -> Vec<(Target, Vec<&'static str>)> {
         let mut out: Vec<(Target, Vec<&'static str>)> = Vec::new();
         let mut add = |target: Option<Target>, store: &'static str| {
+            if !crate::eternal::store_switch::shows(store) { return; } // Core 3.3.0: a store that is off isn't watched
             let Some(target) = target else { return };
             match out.iter_mut().find(|(known, _)| *known == target) {
                 Some((_, stores)) => if !stores.contains(&store) { stores.push(store) },
@@ -294,13 +298,24 @@ mod native {
         }
     }
 
+    /// Core 3.3.0: set when a store is switched on or off (eternal/store_switch.rs), so its places are followed, or left, at once.
+    static WAKE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    fn wake_event() -> HANDLE {
+        *WAKE.get_or_init(|| unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) } as usize) as HANDLE
+    }
+    pub(crate) fn wake() {
+        let event = wake_event();
+        if !event.is_null() { unsafe { SetEvent(event) }; }
+    }
+
     /// Blocks until a source fires or `timeout` passes; the indices of every source that fired.
     fn wait(sources: &[Source], timeout: Option<Duration>) -> Vec<usize> {
         if sources.is_empty() {
             std::thread::sleep(timeout.unwrap_or(IDLE_LOOK));
             return Vec::new();
         }
-        let handles: Vec<HANDLE> = sources.iter().map(|source| source.handle).collect();
+        let mut handles: Vec<HANDLE> = sources.iter().map(|source| source.handle).collect();
+        handles.extend(Some(wake_event()).filter(|event| !event.is_null())); // Core 3.3.0: the 64th place, after MAX_SOURCES
         let ms = timeout.map_or(INFINITE, |d| d.as_millis().min(u128::from(INFINITE - 1)) as u32);
         let result = unsafe { WaitForMultipleObjects(handles.len() as u32, handles.as_ptr(), 0, ms) };
         if result == WAIT_TIMEOUT { return Vec::new(); }
@@ -308,7 +323,7 @@ mod native {
             std::thread::sleep(timeout.unwrap_or(IDLE_LOOK));
             return Vec::new();
         }
-        handles.iter().enumerate()
+        handles.iter().take(sources.len()).enumerate()
             .filter(|(_, handle)| unsafe { WaitForSingleObject(**handle, 0) } == WAIT_OBJECT_0)
             .map(|(index, _)| index).collect()
     }
@@ -322,6 +337,7 @@ mod native {
 
     fn run(app: AppHandle) {
         let mut sources = Vec::new();
+        let mut switched = crate::eternal::store_switch::mark(); // Core 3.3.0
         rebuild(&mut sources);
         crate::log::info(&format!("library watch: {} folders and keys", sources.len()));
         let mut pending = Debounce::new(QUIET, LIMIT);
@@ -338,12 +354,13 @@ mod native {
                 sources.remove(*index);
             }
             let stores = pending.take(Instant::now());
+            let before = std::mem::replace(&mut switched, crate::eternal::store_switch::mark()); // Core 3.3.0
             if !stores.is_empty() {
                 if !refresh(&app, &stores) {
                     pending.note(&stores, Instant::now());
                 }
                 rebuild(&mut sources);
-            } else if !broken.is_empty() || sources.is_empty() {
+            } else if !broken.is_empty() || sources.is_empty() || before != switched {
                 rebuild(&mut sources);
             }
         }

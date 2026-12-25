@@ -1679,3 +1679,25 @@ Aster downloads by itself, a badge file for the four systems (then Core's drawin
 
 - `src-tauri/src/emulators.rs`: `two_screen_ds_profile`'s own melonDS `Profile` names `core_moved_from: None` (the pages
   slice's field met the screens slice's literal).
+
+### Ubisoft and EA switched off whole (build/3.3-stores)
+
+What it does: LAYOUT.md, "Ubisoft and EA switched off whole". `src/eternal/storeSwitch.test.mjs` names every line below.
+
+- `src-tauri/src/store.rs`: `Sources::settled` (its own `#[serde(default)]`, so a missing one reads false) and `Sources::default` with
+  `ubisoft` and `ea` false; `AppState::load` calls `store_switch::at_start` before `ubisoft_session::load` and drops the hidden rows of
+  `cache.library`; `save_user` and `save_user_checked` call `store_switch::note`.
+- `src-tauri/src/lib.rs`: `snapshot_inner` leaves out a hidden store, `installs` its downloads, `save_settings` calls `after_save`.
+- `src-tauri/src/library/watch.rs`: `wanted` skips a hidden store; `wake` (one more handle in `wait`) rebuilds the watches after a switch.
+- `src-tauri/src/connected_catalogs.rs` `sync_with_method` and `external_stores.rs` `link_ubisoft_account`: no link and no read.
+- `src-tauri/src/external_installs.rs`: `stop_hidden`. `store_game_operations.rs` `interrupted`, `store_managed_updates.rs` `sweep_retired`: one line each.
+- `src-tauri/src/aster_backup.rs`: `store_switch::restored` on the sources of a backup, `after_save` after it.
+- `src-tauri/src/launch_clients.rs`: one test only. No launch file may ask the switch.
+- `src/views/Settings.tsx`: the two stores out of Aster's `SOURCES` rows, `storeSwitchRows` after them, `EXTERNAL_STORES` filtered in
+  Accounts, and EA's 4-second question only when it is on. `src/views/Setup.tsx`: `setupStores` in place of `STORES`, the same.
+- `src/store.ts`: `install-progress` of a hidden store is dropped; `rescanFresh` is exported. `src/views/Home.tsx`: the empty Home's line.
+  `src/types.ts`: `sources.settled`. `src/mock.ts`: both off, their games left out.
+
+Check at each merge: a new store screen, poll or background read that lists stores by name (grep `ubisoft` and `"ea"`) asks
+`storeHidden` or `store_switch`; new code that starts, covers or closes a launcher doesn't.
+

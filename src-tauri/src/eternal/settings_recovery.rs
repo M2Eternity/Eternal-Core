@@ -365,8 +365,10 @@ pub fn restore(state: &crate::store::AppState, id: &str) -> Result<(), String> {
         if !write_through(&user, &bytes) { return Err("Couldn't save the settings".into()); }
         carry_over(&live, &mut data);
         *live = data;
+        super::store_switch::note(&live.settings.sources);
     }
     *HELD.lock().unwrap() = None;
+    if let Some(app) = super::resume::app() { super::store_switch::after_save(app); }
     let when = (now_ms() - copy.at) / 60_000;
     log(&format!("put back the {} copy ({:?}, {when} min old); saves go on", copy.id, copy.kind));
     super::backup::note("Settings put back from Core's last good copy.".into());
@@ -377,6 +379,8 @@ pub fn restore(state: &crate::store::AppState, id: &str) -> Result<(), String> {
 /// (ubisoft_session.rs), so the one in use stays.
 fn carry_over(live: &crate::store::UserData, data: &mut crate::store::UserData) {
     data.accounts.ubisoft_session = live.accounts.ubisoft_session.clone();
+    let copied = std::mem::take(&mut data.settings.sources);
+    data.settings.sources = super::store_switch::restored(copied, &live.settings.sources); // a copy from before 3.3.0
 }
 
 /// He chose to start fresh: saves go on, the older copies stay where they are.

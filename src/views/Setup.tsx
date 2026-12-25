@@ -45,6 +45,7 @@ import { updateRuntimeIcon } from "../runtimeIcon";
 import { eyeSound, introSound, sound } from "../sound";
 import { beginHomeIntro, introPupil } from "../homeIntro";
 import { transitionTheme } from "../themeTransition";
+import { storeHidden } from "../eternal/storeSwitchRules"; // Core 3.3.0
 import { ASTER_SHORTCUTS_IN_SETUP } from "../eternal/asterGuards"; // Core
 import { closeSetup, setupDone, commitSettings, isGame, saveSettings, toast, useStore } from "../store";
 import { guideLines, accentLines } from "../components/setupGuideLines";
@@ -282,6 +283,8 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
   const beforeLibraries = step <= STEPS.indexOf("games");
   // Use the same merged library as the main UI. It already resolves ownership
   // against installed copies. Only named stores contribute to this step.
+  const sources = settings?.sources;
+  const setupStores = useMemo(() => STORES.filter(({ id: store }) => !storeHidden(sources, store)), [sources]); // Core 3.3.0: not a store that is off
   const libraries = useMemo(() => {
     const rows = new Map<string, Map<string, Game>>(STORES.map(store => [store.id, new Map()]));
     for (const game of games) {
@@ -290,12 +293,12 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
       const previous = row.get(game.id);
       if (!previous || (!libraryCovers(previous).length && libraryCovers(game).length)) row.set(game.id, game);
     }
-    return STORES.map(store => {
+    return setupStores.map(store => {
       const own = rows.get(store.id)!;
       const covers = Array.from(own.values()).filter(game => libraryCovers(game).length).sort(byRecent).slice(0, 3);
       return { store, count: own.size, covers };
     });
-  }, [games]);
+  }, [games, setupStores]);
   // A folder browser fills the stage: Aster steps aside until it closes.
   const folderPicking = useEmbeddedFolderPickerOpen();
   const [emulationGuide, setEmulationGuide] = useState<string | null>(null);
@@ -424,12 +427,12 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
     preloadImages(libraries.flatMap(({ covers }) => covers.map(game => toSrc(libraryCovers(game)[0]))));
   }, [libraries, beforeLibraries]);
 
-  useEaConnection(id === "games" && flow !== "ea", status => setExternalStores(previous => ({ ...previous, ea: status })));
+  useEaConnection(id === "games" && flow !== "ea" && !storeHidden(sources, "ea"), status => setExternalStores(previous => ({ ...previous, ea: status })));
   useEffect(() => {
     if (id !== "games" || flow) return;
     let active = true;
     for (const { id: provider } of EXTERNAL_STORES) {
-      if (provider === "ea") continue;
+      if (provider === "ea" || storeHidden(useStore.getState().settings?.sources, provider)) continue; // Core 3.3.0
       void externalStoreStatus(provider).then((status) => {
         if (active) setExternalStores((previous) => ({ ...previous, [provider]: status }));
       }, () => {});
@@ -547,7 +550,7 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
     ];
   } else if (id === "games") {
     choices = [
-      ...STORES.map(({ id: store }) => ({ id: store, run: () => setFlow(store) })),
+      ...setupStores.map(({ id: store }) => ({ id: store, run: () => setFlow(store) })),
       { id: "next", run: next },
     ];
   } else if (id === "coverShape") {

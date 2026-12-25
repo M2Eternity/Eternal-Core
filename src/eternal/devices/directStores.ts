@@ -146,8 +146,9 @@ export async function turnedOn(store: DirectStore, on: boolean) {
   if (on && next[store].step === "pick") useDirectPage.setState({ page: { kind: "pick", store } });
 }
 
-/** Settings › Library › Direct downloads: a switch per store and, while one is trying, its next step. `failed` says why not. */
-export function directRows(failed: (error: unknown) => void) {
+/** Settings › Library › Direct downloads: a switch per store and, while one is trying, its next step. `failed` says why not. `ubisoft`:
+ *  that store is switched on (storeSwitch.ts); off, its row isn't there. */
+export function directRows(failed: (error: unknown) => void, ubisoft: boolean) {
   const now = useDirectStores.getState();
   const store = (id: DirectStore, label: string) => {
     const view = now[id];
@@ -166,6 +167,6 @@ export function directRows(failed: (error: unknown) => void) {
   return [
     { kind: "group" as const, label: t("Direct downloads") },
     ...store("steam", t("Steam games")),
-    ...store("ubisoft", t("Ubisoft games")),
+    ...(ubisoft ? store("ubisoft", t("Ubisoft games")) : []),
   ];
 }

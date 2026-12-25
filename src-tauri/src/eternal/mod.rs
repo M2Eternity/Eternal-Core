@@ -168,6 +168,7 @@ pub mod download_queue; // Core 3.3.0 (T25Queue): one download line for every st
 pub mod direct_downloads; // Core 3.3.0: his switch per store for Aster's direct downloads (Steam, Ubisoft), both off at first; one game tried first
 pub mod direct_rules; // Core 3.3.0: the direct downloads' rules alone (the trial, a restart of Core, the kept sign-in's parts)
 pub mod direct_jobs; // Core 3.3.0: direct Steam downloads across a restart of Core; Pause, Resume and Cancel act on them
+pub mod store_switch; // Core 3.3.0: Ubisoft and EA, stores he doesn't use: off and hidden whole, a switch each
 pub mod ubisoft_session; // Core 3.3.0: the Ubisoft sign-in in Windows' Credential Manager, never in user.json
 pub mod install_places; // Core 3.3.0 (T25Install): the drives, their room and Steam's licence for the install sheet
 pub mod store_saves; // Core 3.3.0 (T25CloudSave): a store game's save backups, the last five, and bringing one back

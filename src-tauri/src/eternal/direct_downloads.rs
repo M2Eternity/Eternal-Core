@@ -11,6 +11,7 @@
 //!
 //! The switch says which game may go the direct way; signing in is separate, so turning it off never signs him out. The gates
 //! are asked in the few functions everything else goes through: `aurelia_steam::linked*` and `ubisoft_direct::signed_in`.
+//! Ubisoft also needs its store switched on (store_switch.rs); this switch isn't on the page until then.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -69,7 +70,7 @@ pub fn steam_goes_direct(id: &str) -> bool {
 }
 
 /// This Ubisoft game (its Aster id) may go the direct way.
-pub fn ubisoft_for(id: &str) -> bool { with(|stores| stores.ubisoft.allows(id)) }
+pub fn ubisoft_for(id: &str) -> bool { super::store_switch::shows("ubisoft") && with(|stores| stores.ubisoft.allows(id)) }
 
 // ---- What happened to the trial's game ----
 
@@ -121,6 +122,7 @@ pub fn start(app: &AppHandle) {
         std::thread::sleep(Duration::from_secs(10));
         let Some(state) = app.try_state::<AppState>() else { continue };
         for name in ["steam", "ubisoft"] {
+            if !super::store_switch::shows(name) { continue; }
             let Some(trial) = with(|stores| store_of(stores, name).and_then(|store| store.trial.clone())) else { continue };
             if trial.installed == 0 || !trial.failed.is_empty() || trial.again > 0 { continue; }
             let facts = Facts {
@@ -161,7 +163,7 @@ pub struct View {
 
 async fn signed_in(app: &AppHandle, store: &str) -> bool {
     match store {
-        "ubisoft" => crate::ubisoft_direct::has_session(&app.state::<AppState>()),
+        "ubisoft" => super::store_switch::shows("ubisoft") && crate::ubisoft_direct::has_session(&app.state::<AppState>()),
         #[cfg(windows)]
         "steam" => crate::aurelia_steam::signed_in_here(app).await,
         _ => false,
@@ -175,7 +177,9 @@ async fn view(app: &AppHandle) -> View {
         step: (store.mode == Mode::Trying).then(|| store.step_now(boot())),
         trial: store.trial, proven: store.proven,
     };
-    let stores = with(|stores| stores.clone());
+    let mut stores = with(|stores| stores.clone());
+    // The store is switched off whole: its own state stays in the file, and comes back with it.
+    if !super::store_switch::shows("ubisoft") { stores.ubisoft = StoreState::default(); }
     View { steam: one(stores.steam, steam_in), ubisoft: one(stores.ubisoft, ubisoft_in), jobs: super::direct_jobs::ids() }
 }
 

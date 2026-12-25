@@ -2,6 +2,7 @@ import firstRun from "./firstRun.json";
 // Stand-in backend for developing the UI in a regular browser.
 import type { Api, ConnectedController, GameEvent, NearbyDevice } from "./api";
 import type { GameAssociation } from "./asterApi";
+import { storeHidden } from "./eternal/storeSwitchRules"; // Core 3.3.0
 import discordWindowsIcon from "./assets/discord-windows.png";
 import type { Achievements, AppChoice, Art, AudioEndpoints, CustomGameLocation, Game, Quick, Running, Settings, Source } from "./types";
 
@@ -255,7 +256,7 @@ const storeList: Game[] = storeSeeds.map(([name, appid, price, discount]) => ({
 }));
 
 let settings: Settings = {
-  sources: { steam: true, epic: true, gog: true, xbox: true, ubisoft: true, amazon: true, ea: true, battlenet: true, itch: true },
+  sources: { steam: true, epic: true, gog: true, xbox: true, ubisoft: false, amazon: true, ea: false, battlenet: true, itch: true },
   steamgriddbKey: "",
   language: "",
   gamePass: true,
@@ -401,7 +402,7 @@ export const mockApi: Api = {
     if (rescan) await wait(900);
     // ?mockGames=none, or a list such as ?mockGames=epic,gog: a PC with fewer stores, for empty states.
     const only = new URLSearchParams(location.search).get("mockGames");
-    const kept = only === null ? games : games.filter((g) => only.split(",").includes(g.source));
+    const kept = only === null ? games.filter((g) => !storeHidden(settings.sources, g.source)) : games.filter((g) => only.split(",").includes(g.source)); // Core 3.3.0: not a store that is off
     return structuredClone(kept);
   },
   async resolveArt() {

@@ -562,3 +562,9 @@ How to keep this list:
 - **Fix (Core 3.3.0):** read a copy, keep Waiting in place, replace it under one lock only if the same request still waits
   (`peek_detached_waiting`, `commit_detached_visible`). The hosted path already did this.
 - **Where:** src-tauri/src/guide.rs.
+
+## 56. A store switched off while a scan runs keeps its games (Aster 1.2, Core 3.3.0)
+- **What:** Settings › Library's store switches save and then call `rescan(true)`, which returns at once while a scan is running (the
+  one at start, say). That scan began with the old setting, so the games stay, or a store turned on stays empty, until the next one.
+- **Fix (Core 3.3.0, its own two switches only):** `rescanFresh()`, which waits for the running scan, then scans again.
+- **Where:** src/views/Settings.tsx (the `src-` rows), src/store.ts `rescan`.

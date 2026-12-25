@@ -1,9 +1,10 @@
 // Core's changes to Aster's Settings rows, applied in one place (views/Settings.tsx calls coreSettingsRows
 // on the rows of the open section). Adds OLED black, the starfield and Home info to Appearance, and hides Spotify everywhere (Vonn: YouTube Music is the music service).
 import { errorText, t } from "../i18n";
-import { toast } from "../store";
+import { toast, useStore } from "../store";
 import { xboxAgainRows } from "./accounts/xboxAgain"; // Core 3.3.0
 import { directRows } from "./devices/directStores"; // Core 3.3.0
+import { storeHidden } from "./storeSwitchRules"; // Core 3.3.0
 import { eternalSettings, setEternal, type EternalSettings } from "./settings";
 import { rommSignedIn, useCoreSecrets } from "./coreApi";
 import { downloadRommPlatform, useRomm } from "./romm";
@@ -261,7 +262,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     }
   }
   if (category === "library") out = [...out, ...(gameLibraryRows() as unknown as R[])]; // 1.4.0: skip launchers
-  if (category === "library") out = [...out, ...(directRows((error) => toast(errorText(error), "warn")) as unknown as R[])]; // 3.3.0: Aster's direct downloads, a switch per store
+  if (category === "library") out = [...out, ...(directRows((error) => toast(errorText(error), "warn"), !storeHidden(useStore.getState().settings?.sources, "ubisoft")) as unknown as R[])]; // 3.3.0: Aster's direct downloads, a switch per store
   if (category === "library") out = [...out, ...(forgeLegacyRows() as unknown as R[])]; // 3.0.0: Forge Legacy's mods again (forge/legacyImport.ts)
   if (category === "emulation") {
     // Core 1.4.0: every emulator found on this PC after the set-up ones, then the shortcuts, RomM and My sources.

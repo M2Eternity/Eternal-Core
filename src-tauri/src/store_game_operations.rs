@@ -954,6 +954,7 @@ pub(crate) fn interrupted(app: &AppHandle) -> Vec<Progress> {
     let running: HashSet<String> = JOBS.lock().unwrap().keys().cloned().collect();
     let data = app.state::<AppState>().dir().to_owned();
     read_pending(&data).into_iter().filter(|(id, _)| {
+        crate::eternal::store_switch::shows(id) && // Core 3.3.0: his store switch
         !running.contains(id) && transfer_committed(&data, id) == Ok(false)
     }).map(|(id, record)| {
         let downloaded = if record.downloaded > 0 { record.downloaded } else { dir_size(Path::new(&record.dir)) };

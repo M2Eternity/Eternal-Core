@@ -259,7 +259,7 @@ export interface AccountsStatus {
 }
 
 export interface Settings {
-  sources: Record<Exclude<Source, "custom">, boolean>;
+  sources: Record<Exclude<Source, "custom">, boolean> & { settled?: boolean }; // Core 3.3.0: Rust's mark, kept as it came (store_switch.rs)
   steamgriddbKey: string;
   sounds: boolean;
   minimizeOnLaunch: boolean;

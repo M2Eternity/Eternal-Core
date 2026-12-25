@@ -350,6 +350,7 @@ fn snapshot_inner(state: &AppState, include_covers: bool) -> Vec<Game> {
         if game.source == "xbox" && matches!(&game.launch, model::Launch::Uri { uri } if uri.rsplit_once('!').is_some_and(|(_, id)| gamepass::stub_app(id))) { return false; }
         if game.id.starts_with("app:") { return apps.contains(&game.source_id); }
         if game.id.starts_with("custom:") { return custom.contains(game.source_id.as_str()); }
+        if eternal::store_switch::hidden(&user.settings.sources, &game.source) { return false; } // Core 3.3.0: switched off a moment ago, before the next scan
         true
     });
     emulators::remove_stale_emulation_rows(&mut games, &user);
@@ -1191,6 +1192,7 @@ async fn installs(app: AppHandle) -> Result<Vec<install::ProgressEvent>, String>
         for p in interrupted {
             if !list.iter().any(|event| event.progress.id == p.id) { list.push(p.into()); }
         }
+        list.retain(|event| eternal::store_switch::shows(&event.progress.id)); // Core 3.3.0: nothing of a store that is off
         list
     }).await.map_err(|e| e.to_string())
 }
@@ -2142,6 +2144,7 @@ fn save_settings(app: AppHandle, window: tauri::Window, state: State<'_, AppStat
     #[cfg(windows)]
     let old_output = display_modes::destination(&app);
     let new_key = replaced_media::save_settings(&state, settings)?;
+    eternal::store_switch::after_save(&app); // Core 3.3.0: a store switched on or off, at once
     #[cfg(windows)]
     steam_awake::sync(&app);
     #[cfg(windows)]
