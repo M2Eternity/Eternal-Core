@@ -71,6 +71,14 @@ fn configs(preset: &str, program: &Path) -> Vec<PathBuf> {
 /// The folders its settings name for saves and save states, as (what, folder): none means beside each game.
 pub fn own_folders(preset: &str, program: &Path) -> Vec<(&'static str, PathBuf)> { read_folders(preset, program).unwrap_or_default() }
 
+/// Whether its settings say where its saves are: false when they're there but can't be read, or are melonDS's older kind
+/// (melonDS.ini), which melonDS only takes over at its next start.
+pub fn readable(preset: &str, program: &Path) -> bool {
+    let files = configs(preset, program);
+    let old = preset == "melonds" && !files.iter().any(|file| file.is_file()) && files.iter().any(|file| file.with_extension("ini").is_file());
+    !old && read_folders(preset, program).is_ok()
+}
+
 /// The same, with Err when its settings are there but can't be read.
 fn read_folders(preset: &str, program: &Path) -> Result<Vec<(&'static str, PathBuf)>, ()> {
     let Some(base) = program.parent() else { return Ok(Vec::new()) };

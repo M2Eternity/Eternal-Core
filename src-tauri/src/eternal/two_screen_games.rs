@@ -6,14 +6,15 @@
 //!   only) and `[Instance0.Window1] Enabled = true, ScreenSizing = 5` (bottom only), launched without `--fullscreen`; Core
 //!   moves each window to its screen and presses the full-screen key once (one press toggles every window). Two-screen DS
 //!   launches switch the game to melonDS for that launch only; Core copies the game's save from RetroArch across first and
-//!   back after (his yes, 25 Dec). Save states don't carry.
+//!   back after (his yes, 25 Dec; two_screen_saves.rs has the rules). Save states don't carry.
 //! - 3DS: Azahar 2127.1's separate windows layout (`[Layout] layout_option = 4`); Core moves the second window to the
 //!   monitor, makes it full screen there (F11 with it active) and gives focus back to the first.
 //! - Wii U: Cemu 2.6's separate GamePad view (`open_pad`, `pad_position`, `pad_size` in settings.xml, written for the
 //!   monitor before the launch); F11 in it, focus back to the TV window.
 //!
 //! Every key is written for this launch only: its value before goes into a journal (Core's own folder) and is put back when
-//! the emulator closes, or at the next start of Core after a crash. A black cover sits on the monitor while the game opens.
+//! the last copy of that emulator closes, also when Core was closed or crashed meanwhile. A key he changed himself in the
+//! emulator during the game stays as he left it. A black cover sits on the monitor while the game opens.
 //! Without the monitor nothing is written and the game opens as today; if the monitor had been there and is off, one quiet
 //! notice a day. Log prefix `[core:twoscreens]`.
 
@@ -100,59 +101,16 @@ pub fn ds_moves(app: &AppHandle, game_id: &str, platform: Option<&str>, preset: 
         && super::two_screens::layout(app).lower.is_some()
 }
 
-struct DsSaves { retro: PathBuf, melon: PathBuf, since: SystemTime }
-static DS_SAVES: Mutex<Option<DsSaves>> = Mutex::new(None);
-
-/// Pure: which way a save goes. `from` is newer (or `to` is missing): copy. Same age or older: leave it.
-pub fn should_copy(from: Option<SystemTime>, to: Option<SystemTime>) -> bool {
-    match (from, to) { (Some(_), None) => true, (Some(from), Some(to)) => from > to, _ => false }
-}
-
-fn modified(path: &Path) -> Option<SystemTime> { std::fs::metadata(path).and_then(|meta| meta.modified()).ok() }
-
-/// Copies `from` over `to`, keeping `to` first as `<name>.before-two-screens` (a second keep gets a number). Never deletes.
-fn copy_keeping(from: &Path, to: &Path) -> Result<(), String> {
-    if crate::eternal::core_folders::is_onedrive(to) { return Err("that folder is in OneDrive".into()); }
-    if to.is_file() {
-        let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let mut keep = to.with_file_name(format!("{name}.before-two-screens"));
-        let mut n = 2;
-        while keep.exists() && n < 100 { keep = to.with_file_name(format!("{name}.before-two-screens-{n}")); n += 1; }
-        std::fs::copy(to, &keep).map_err(|error| error.to_string())?;
-    }
-    if let Some(parent) = to.parent() { std::fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
-    let temp = to.with_extension("core-two-screens.tmp");
-    std::fs::copy(from, &temp).map_err(|error| error.to_string())?;
-    std::fs::rename(&temp, to).map_err(|error| { let _ = std::fs::remove_file(&temp); error.to_string() })
-}
-
-/// Before a two-screen DS launch: RetroArch's save for this game goes to melonDS when it is newer (his yes, 25 Dec).
-pub fn ds_save_across(game_id: &str, rom: &Path, retro_program: &Path, melon_program: &Path) {
-    use super::saves::places::{save_file, Kind};
-    let (Some(retro), Some(melon)) = (save_file(Kind::RetroArch, retro_program, rom, None, None), save_file(Kind::BesideRom, melon_program, rom, None, None)) else {
-        crate::log::info(&format!("[core:twoscreens] DS {game_id}: no save place found; melonDS starts with its own"));
-        return;
-    };
-    if should_copy(modified(&retro), modified(&melon)) {
-        match copy_keeping(&retro, &melon) {
-            Ok(()) => crate::log::info(&format!("[core:twoscreens] DS {game_id}: RetroArch's save copied to melonDS for two screens")),
-            Err(error) => crate::log::warn(&format!("[core:twoscreens] DS {game_id}: the save wasn't copied to melonDS ({error})")),
-        }
-    } else {
-        crate::log::info(&format!("[core:twoscreens] DS {game_id}: melonDS's save is the newer one (or there's none to copy)"));
-    }
-    *DS_SAVES.lock().unwrap_or_else(|e| e.into_inner()) = Some(DsSaves { retro, melon, since: SystemTime::now() });
-}
-
-/// After the game: melonDS's save goes back to RetroArch when it was written during the game.
-fn ds_save_back() {
-    let Some(saves) = DS_SAVES.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
-    let written = modified(&saves.melon).is_some_and(|at| at > saves.since);
-    if !written { crate::log::info("[core:twoscreens] DS: the game didn't write its save; RetroArch's stays as it was"); return; }
-    match copy_keeping(&saves.melon, &saves.retro) {
-        Ok(()) => crate::log::info("[core:twoscreens] DS: melonDS's save copied back to RetroArch"),
-        Err(error) => crate::log::warn(&format!("[core:twoscreens] DS: the save wasn't copied back to RetroArch ({error})")),
-    }
+/// A quiet line for him, once a run for each game: "save" (this DS game plays on one screen because its save can't go across
+/// safely) or "save-waits" (the last two-screen save isn't back in RetroArch yet).
+pub fn ds_notice(app: &AppHandle, kind: &str, game_id: &str) {
+    static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let one = format!("{kind} {game_id}");
+    let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    if said.contains(&one) { return; }
+    said.push(one);
+    use tauri::Emitter;
+    let _ = app.emit_to("main", "core-two-screens", serde_json::json!({ "kind": kind }));
 }
 
 // ——— Settings written for one launch, and put back ———
@@ -160,19 +118,38 @@ fn ds_save_back() {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Format { Toml, QtIni, CemuXml }
 
+/// One key: its value before the game, and the one Core wrote for it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-struct Change { key: String, before: Option<String> }
+struct Change { key: String, before: Option<String>, #[serde(default)] written: String }
 
+/// One settings file. `touched`: Core itself pressed the emulator's layout keys during the game (Swap screens, the monitor
+/// going away), so what the emulator saved for them isn't his choice.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-struct Journal { file: PathBuf, format: Format, changes: Vec<Change> }
+struct Journal { file: PathBuf, format: Format, changes: Vec<Change>, #[serde(default)] touched: bool }
+
+impl Journal {
+    fn system(&self) -> System { match self.format { Format::Toml => System::Ds, Format::QtIni => System::ThreeDs, Format::CemuXml => System::WiiU } }
+}
+
+/// The journal's file and the settings files it names are worked on by one at a time.
+static JOURNAL: Mutex<()> = Mutex::new(());
+/// The two-screen games of this run that haven't closed: their settings file and a number of their own. A second game in the
+/// same emulator (the first one suspended) shares the file, and only the last one to close puts it back.
+static OPEN: Mutex<Vec<(PathBuf, u64)>> = Mutex::new(Vec::new());
+fn open_games() -> std::sync::MutexGuard<'static, Vec<(PathBuf, u64)>> { OPEN.lock().unwrap_or_else(|e| e.into_inner()) }
 
 fn journal_path() -> Option<PathBuf> { crate::eternal::core_folders::root().map(|root| root.join("two-screens-session.json")) }
 
-fn save_journal(journal: &Journal) {
-    let Some(path) = journal_path() else { return };
-    if let Some(parent) = path.parent() { let _ = std::fs::create_dir_all(parent); }
-    let temp = path.with_extension("json.tmp");
-    if std::fs::write(&temp, serde_json::to_vec_pretty(journal).unwrap_or_default()).is_ok() { let _ = std::fs::rename(&temp, &path); }
+fn read_journals() -> Vec<Journal> {
+    journal_path().and_then(|path| std::fs::read(path).ok()).and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default()
+}
+
+fn save_journals(journals: &[Journal]) -> Result<(), &'static str> {
+    let path = journal_path().ok_or(WRITE_ERROR)?;
+    if journals.is_empty() {
+        return match std::fs::remove_file(path) { Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(WRITE_ERROR), _ => Ok(()) };
+    }
+    super::two_screen_saves::put(&serde_json::to_vec_pretty(journals).map_err(|_| WRITE_ERROR)?, &path).map_err(|_| WRITE_ERROR)
 }
 
 /// Pure (TOML): sets `a.b.c = value` (value written as TOML), answering the value before (as TOML) and the new text.
@@ -250,12 +227,73 @@ fn ini_restore(text: &mut String, key: &str, before: Option<&str>) -> Option<()>
     match before { Some(value) => set_or_add_windows(text, group, name, value), None => clear_windows(text, group, name) }
 }
 
+/// What a key says now.
+fn value_now(format: Format, text: &str, key: &str) -> Option<String> {
+    match format {
+        Format::Toml => {
+            let document = text.parse::<toml_edit::DocumentMut>().ok()?;
+            let parts: Vec<&str> = key.split('.').collect();
+            let (last, tables) = parts.split_last()?;
+            let mut table: &dyn toml_edit::TableLike = document.as_table();
+            for name in tables { table = table.get(name)?.as_table_like()?; }
+            table.get(last).and_then(|item| item.as_value()).map(|value| value.to_string().trim().to_owned())
+        }
+        Format::CemuXml => {
+            let from = text.find(&format!("<{key}>"))? + key.len() + 2;
+            Some(text[from..from + text[from..].find(&format!("</{key}>"))?].to_owned())
+        }
+        Format::QtIni => {
+            let (group, name) = key.split_once('|')?;
+            crate::emulators::emulator_ini::optional_windows_value(text, group, name)?.map(str::to_owned)
+        }
+    }
+}
+
+/// Where Cemu's GamePad window ended up says nothing about his choices: always put back.
+const PLACES: [&str; 3] = ["pad_position", "pad_size", "pad_maximized"];
+
+/// Pure: whether he changed this key himself in the emulator during the game (it says neither what Core wrote nor what it said
+/// before). Azahar's `\default` marks belong to their key.
+fn his_now(journal: &Journal, text: &str, key: &str) -> bool {
+    let main = key.strip_suffix("\\default").unwrap_or(key);
+    if journal.touched || PLACES.contains(&main) { return false; }
+    let Some(change) = journal.changes.iter().find(|change| change.key == main) else { return false };
+    value_now(journal.format, text, main).is_some_and(|now| now.trim() != change.written.trim() && Some(now.trim()) != change.before.as_deref().map(str::trim))
+}
+
+/// The settings with this journal's keys back as they were, his own changes kept.
+fn restored(journal: &Journal, original: &str) -> Option<String> {
+    let mut next = original.to_owned();
+    for change in journal.changes.iter().rev().filter(|change| !his_now(journal, original, &change.key)) {
+        match journal.format {
+            Format::Toml => next = toml_restore(&next, &change.key, change.before.as_deref())?,
+            Format::CemuXml => next = xml_restore(&next, &change.key, change.before.as_deref())?,
+            Format::QtIni => ini_restore(&mut next, &change.key, change.before.as_deref())?,
+        }
+    }
+    Some(next)
+}
+
 const WRITE_ERROR: &str = "Couldn't set the emulator up for two screens";
 
-/// Writes these keys for this launch and keeps what they were in the journal.
-fn write_for_launch(file: &Path, format: Format, keys: &[(&str, String)]) -> Result<Journal, &'static str> {
-    let original = crate::emulator_bios::read_firmware_config(file, WRITE_ERROR)?.unwrap_or_default();
-    let mut next = original.clone();
+/// Writes these keys for this launch and keeps what they were in the journal, which is on the disk first. A file already in the
+/// journal (another game of this emulator is still open) keeps the values from before that one. Answers this game's number.
+fn write_for_launch(file: &Path, format: Format, keys: &[(&str, String)]) -> Result<u64, &'static str> {
+    static NUMBER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+    let _one = JOURNAL.lock().unwrap_or_else(|e| e.into_inner());
+    // Counted as open before its journal is there, so `finish_later` never takes it for a leftover.
+    open_games().push((file.to_path_buf(), number));
+    let written = write_keys(file, format, keys);
+    if written.is_err() { open_games().retain(|(_, one)| *one != number); }
+    written.map(|()| number)
+}
+
+fn write_keys(file: &Path, format: Format, keys: &[(&str, String)]) -> Result<(), &'static str> {
+    let original = crate::emulator_bios::read_firmware_config(file, WRITE_ERROR)?;
+    let mut journals = read_journals();
+    let earlier = journals.iter().position(|journal| journal.file == file).map(|at| journals.remove(at));
+    let mut next = original.clone().unwrap_or_default();
     let mut changes = Vec::new();
     for (key, value) in keys {
         let before = match format {
@@ -263,42 +301,91 @@ fn write_for_launch(file: &Path, format: Format, keys: &[(&str, String)]) -> Res
             Format::CemuXml => { let (text, before) = xml_set(&next, key, value).ok_or(WRITE_ERROR)?; next = text; before }
             Format::QtIni => ini_set(&mut next, key, value).ok_or(WRITE_ERROR)?,
         };
-        changes.push(Change { key: (*key).to_owned(), before });
+        let before = match earlier.as_ref().and_then(|journal| journal.changes.iter().find(|change| change.key == *key)) { Some(change) => change.before.clone(), None => before };
+        changes.push(Change { key: (*key).to_owned(), before, written: value.clone() });
     }
-    let journal = Journal { file: file.to_path_buf(), format, changes };
-    save_journal(&journal);
-    crate::emulator_bios::write_emulator_config(file, Some(&original), &next, WRITE_ERROR)?;
-    Ok(journal)
+    journals.push(Journal { file: file.to_path_buf(), format, changes, touched: earlier.is_some_and(|journal| journal.touched) });
+    save_journals(&journals)?;
+    if let Some(parent) = file.parent() { let _ = std::fs::create_dir_all(parent); }
+    crate::emulator_bios::write_emulator_config(file, original.as_deref(), &next, WRITE_ERROR).map(|_| ())
 }
 
-/// Puts every key of the journal back, whatever the emulator wrote meanwhile.
-fn put_back(journal: &Journal) -> Result<(), &'static str> {
-    let Some(original) = crate::emulator_bios::read_firmware_config(&journal.file, WRITE_ERROR)? else { return Ok(()) };
-    let mut next = original.clone();
-    for change in journal.changes.iter().rev() {
-        match journal.format {
-            Format::Toml => next = toml_restore(&next, &change.key, change.before.as_deref()).ok_or(WRITE_ERROR)?,
-            Format::CemuXml => next = xml_restore(&next, &change.key, change.before.as_deref()).ok_or(WRITE_ERROR)?,
-            Format::QtIni => ini_restore(&mut next, &change.key, change.before.as_deref()).ok_or(WRITE_ERROR)?,
+/// Puts one settings file back. `keep`: a copy of the emulator is still open and writes its own values again when it closes, so
+/// the journal stays for then.
+fn put_back(file: &Path, keep: bool) -> Result<(), &'static str> {
+    let _one = JOURNAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut journals = read_journals();
+    let Some(at) = journals.iter().position(|journal| journal.file == file) else { return Ok(()) };
+    // A drive that isn't there now: next time.
+    if !file.parent().is_some_and(Path::is_dir) { return Err(WRITE_ERROR); }
+    if let Some(original) = crate::emulator_bios::read_firmware_config(file, WRITE_ERROR)? {
+        let next = restored(&journals[at], &original).ok_or(WRITE_ERROR)?;
+        crate::emulator_bios::write_emulator_config(file, Some(&original), &next, WRITE_ERROR)?;
+    }
+    if keep { return Ok(()); }
+    journals.remove(at);
+    save_journals(&journals)
+}
+
+/// Core pressed this emulator's layout keys (journal `touched`).
+fn touched(system: System) {
+    let _one = JOURNAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut journals = read_journals();
+    let mut any = false;
+    for journal in journals.iter_mut().filter(|journal| journal.system() == system && !journal.touched) { journal.touched = true; any = true; }
+    if any { let _ = save_journals(&journals); }
+}
+
+/// Before any launch in one of these emulators, one screen or two: settings an earlier two-screen game left go back. With that
+/// emulator still open (a suspended game), they go back for this launch and the journal stays.
+fn restore_leftover(system: System) {
+    let journals: Vec<Journal> = read_journals().into_iter().filter(|journal| journal.system() == system).collect();
+    if journals.is_empty() { return; }
+    let running = !system.pids().is_empty();
+    for journal in journals {
+        if !running { open_games().retain(|(file, _)| *file != journal.file); }
+        if let Err(error) = put_back(&journal.file, running) { crate::log::warn(&format!("[core:twoscreens] couldn't put back a two-screen game's settings: {error}")); }
+    }
+}
+
+/// A two-screen game closed: its settings go back when no other game has that file, now or once the emulator is closed.
+fn closed(system: System, file: &Path, number: u64) {
+    open_games().retain(|(_, one)| *one != number);
+    if open_games().iter().any(|(open, _)| open == file) {
+        crate::log::info("[core:twoscreens] ended: another game of this emulator is still open; its settings go back with the last one");
+        return;
+    }
+    if system.pids().is_empty() {
+        match put_back(file, false) {
+            Ok(()) => { crate::log::info("[core:twoscreens] ended: the emulator's settings are back as they were"); return; }
+            Err(error) => crate::log::warn(&format!("[core:twoscreens] settings not put back yet: {error}")),
         }
     }
-    crate::emulator_bios::write_emulator_config(&journal.file, Some(&original), &next, WRITE_ERROR)?;
-    if let Some(path) = journal_path() { let _ = std::fs::remove_file(path); }
-    Ok(())
+    finish_later();
 }
 
-/// At Core's start (and before each launch): a journal left by a crash or a power cut is put back, unless that emulator is
-/// still running.
-pub fn restore_leftover() {
-    let Some(path) = journal_path() else { return };
-    let Ok(text) = std::fs::read_to_string(&path) else { return };
-    let Ok(journal) = serde_json::from_str::<Journal>(&text) else { return };
-    let system = match journal.format { Format::Toml => System::Ds, Format::QtIni => System::ThreeDs, Format::CemuXml => System::WiiU };
-    if !system.pids().is_empty() { return; }
-    match put_back(&journal) {
-        Ok(()) => crate::log::info("[core:twoscreens] settings from a two-screen game that didn't close cleanly were put back"),
-        Err(error) => crate::log::warn(&format!("[core:twoscreens] couldn't put back a two-screen game's settings: {error}")),
-    }
+/// What a crash, a power cut, Core closing first or a busy file left behind: each settings file goes back once its emulator is
+/// closed, and each DS save that's still in melonDS too. At Core's start, and whenever something stays behind; it ends when
+/// nothing is left.
+pub fn finish_later() {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, Ordering::SeqCst) { return; }
+    let spawned = std::thread::Builder::new().name("Core two screens leftover".into()).spawn(|| {
+        for round in 0u32.. {
+            let mut left = false;
+            for journal in read_journals() {
+                if open_games().iter().any(|(file, _)| *file == journal.file) { continue; } // a game of this run: `closed` comes
+                if journal.system().pids().is_empty() && put_back(&journal.file, false).is_ok() {
+                    crate::log::info("[core:twoscreens] settings from a two-screen game that didn't close cleanly were put back");
+                } else { left = true; }
+            }
+            if super::two_screen_saves::left_over() { super::two_screen_saves::settle_all(); left |= super::two_screen_saves::left_over(); }
+            if !left { break; }
+            std::thread::sleep(Duration::from_secs(if round < 20 { 3 } else { 30 }));
+        }
+        BUSY.store(false, Ordering::SeqCst);
+    });
+    if spawned.is_err() { BUSY.store(false, Ordering::SeqCst); }
 }
 
 fn melonds_config(program: &Path) -> Option<PathBuf> {
@@ -401,9 +488,9 @@ pub fn prepare(app: &AppHandle, game_id: &str, preset: &str, platform: Option<&s
     -> Option<crate::emulators::VideoCleanup> {
     let system = System::of(platform)?;
     if preset != system.preset() || !program.file_name().is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(system.program())) { return None; }
+    restore_leftover(system);
     if !wanted_for(app, game_id, system) { return None; }
     let (tv, lower) = screens_for(app, system)?;
-    restore_leftover();
     super::screen_controls::wake_if_asleep(app);
     let swap = eternal_bool(app, "twoScreensSwap", false) && system != System::WiiU;
     let file = match system { System::Ds => melonds_config(program), System::ThreeDs => azahar_config(program), System::WiiU => cemu_config(program) };
@@ -412,9 +499,9 @@ pub fn prepare(app: &AppHandle, game_id: &str, preset: &str, platform: Option<&s
         return None;
     };
     let format = match system { System::Ds => Format::Toml, System::ThreeDs => Format::QtIni, System::WiiU => Format::CemuXml };
-    let journal = match write_for_launch(&file, format, &keys_for(system, swap, (lower.x, lower.y, lower.width, lower.height))) {
-        Ok(journal) => journal,
-        Err(error) => { crate::log::warn(&format!("[core:twoscreens] {}: {error}; the game opens on the TV alone", system.name())); return None; }
+    let number = match write_for_launch(&file, format, &keys_for(system, swap, (lower.x, lower.y, lower.width, lower.height))) {
+        Ok(number) => number,
+        Err(error) => { crate::log::warn(&format!("[core:twoscreens] {}: {error}; the game opens on the TV alone", system.name())); restore_leftover(system); return None; }
     };
     // melonDS: launched windowed, so one press of its full-screen key takes both windows full screen on their own screens.
     if system == System::Ds { args.retain(|arg| arg != "--fullscreen" && arg != "-f"); }
@@ -438,14 +525,14 @@ pub fn prepare(app: &AppHandle, game_id: &str, preset: &str, platform: Option<&s
     let stop_after = stop;
     Some(Box::new(move || {
         stop_after.store(true, Ordering::Relaxed);
-        if let Err(error) = put_back(&journal) { crate::log::warn(&format!("[core:twoscreens] settings not put back: {error} (tried again at the next start)")); }
-        if system == System::Ds { ds_save_back(); }
-        live(|slot| *slot = None);
+        closed(system, &file, number);
+        // Another two-screen game started meanwhile (this one was suspended): the windows, the pointer and the menu are its own.
+        let mine = live(|slot| if slot.as_ref().is_some_and(|live| Arc::ptr_eq(&live.stop, &stop_after)) { *slot = None; true } else { false });
+        if !mine { return; }
         FIRST.store(0, Ordering::Relaxed);
         SECOND.store(0, Ordering::Relaxed);
         #[cfg(windows)]
         native::release_cursor();
-        crate::log::info("[core:twoscreens] ended: the emulator's settings are back as they were");
         use tauri::Emitter;
         let _ = ended_app.emit_to("main", "core-two-screens", serde_json::json!({ "kind": "ended" }));
     }))
@@ -454,6 +541,7 @@ pub fn prepare(app: &AppHandle, game_id: &str, preset: &str, platform: Option<&s
 /// The monitor went away mid-game: what was on it comes back to the TV (two_screens.rs's watch).
 pub fn monitor_gone(app: &AppHandle) {
     let Some(system) = live(|live| live.as_ref().map(|live| live.system)) else { return };
+    touched(system);
     #[cfg(windows)]
     native::fold_to_tv(system);
     use tauri::Emitter;
@@ -465,6 +553,7 @@ pub fn swap_now() -> Result<SessionState, String> {
     let (system, tv, lower, swapped) = live(|live| live.as_mut().map(|live| { live.swap = !live.swap; (live.system, live.tv.clone(), live.lower.clone(), live.swap) }))
         .ok_or("No two-screen game is running")?;
     crate::log::info(&format!("[core:twoscreens] swap screens ({}): {}", system.name(), if swapped { "lower screen on the TV" } else { "back as it was" }));
+    touched(system);
     #[cfg(windows)]
     native::swap(system, &tv, &lower, swapped);
     #[cfg(not(windows))]
@@ -613,7 +702,8 @@ mod native {
                 crate::log::warn(&format!("[core:twoscreens] {}: the second window didn't show in 60 s; the game stays as it opened", system.name()));
                 return;
             }
-            let pids = system.pids();
+            // A suspended game of the same emulator keeps its windows; asking them anything would hang.
+            let pids: Vec<u32> = system.pids().into_iter().filter(|pid| !crate::eternal::resume::parked_pid(*pid)).collect();
             let windows = windows_of(&pids);
             let found = match system {
                 System::Ds => windows.iter().find(|w| !w.1).zip(windows.iter().find(|w| w.1)).map(|(a, b)| (a.0, b.0)),
@@ -792,30 +882,43 @@ mod tests {
         assert!(keys.contains(&("Layout|swap_screen", "false".to_owned())));
     }
 
-    #[test]
-    fn saves_go_the_newer_way_only() {
-        let old = SystemTime::UNIX_EPOCH + Duration::from_secs(100);
-        let new = SystemTime::UNIX_EPOCH + Duration::from_secs(200);
-        assert!(should_copy(Some(new), Some(old)));
-        assert!(should_copy(Some(old), None));
-        assert!(!should_copy(Some(old), Some(new)));
-        assert!(!should_copy(Some(old), Some(old)));
-        assert!(!should_copy(None, Some(old)));
+    fn journal(format: Format, text: &str, keys: &[(&'static str, String)]) -> (Journal, String) {
+        let mut next = text.to_owned();
+        let mut changes = Vec::new();
+        for (key, value) in keys {
+            let before = match format {
+                Format::Toml => { let (text, before) = toml_set(&next, key, value).unwrap(); next = text; before }
+                Format::CemuXml => { let (text, before) = xml_set(&next, key, value).unwrap(); next = text; before }
+                Format::QtIni => ini_set(&mut next, key, value).unwrap(),
+            };
+            changes.push(Change { key: (*key).to_owned(), before, written: value.clone() });
+        }
+        (Journal { file: PathBuf::new(), format, changes, touched: false }, next)
     }
 
     #[test]
-    fn copying_a_save_keeps_the_one_it_replaces() {
-        let dir = std::env::temp_dir().join(format!("core-two-screens-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
-        let (from, to) = (dir.join("game.srm"), dir.join("game.sav"));
-        std::fs::write(&from, b"new").unwrap();
-        std::fs::write(&to, b"old").unwrap();
-        copy_keeping(&from, &to).unwrap();
-        assert_eq!(std::fs::read(&to).unwrap(), b"new");
-        assert_eq!(std::fs::read(dir.join("game.sav.before-two-screens")).unwrap(), b"old");
-        copy_keeping(&from, &to).unwrap();
-        assert!(dir.join("game.sav.before-two-screens-2").is_file(), "a second keep never replaces the first");
-        let _ = std::fs::remove_dir_all(&dir);
+    fn what_he_changed_in_the_emulator_during_the_game_stays() {
+        let before = "[Layout]\nlayout_option=0\nlayout_option\\default=true\nswap_screen=true\nswap_screen\\default=false\n";
+        let (mut journal, during) = journal(Format::QtIni, before, &keys_for(System::ThreeDs, false, (0, 0, 0, 0)));
+        assert_eq!(restored(&journal, &during).as_deref(), Some(before));
+        // Azahar saves the same values with its own marks: still Core's, all back.
+        let saved = during.replace("swap_screen\\default=false", "swap_screen\\default=true");
+        assert_eq!(restored(&journal, &saved).as_deref(), Some(before));
+        // He picked another layout: it and its mark stay, the rest goes back.
+        let his = during.replace("layout_option=4", "layout_option=2");
+        let after = restored(&journal, &his).unwrap();
+        assert!(after.contains("layout_option=2") && after.contains("layout_option\\default=false") && after.contains("swap_screen=true"), "{after}");
+        // Core pressed Swap screens itself: nothing the emulator saved counts as his.
+        journal.touched = true;
+        assert_eq!(restored(&journal, &his).as_deref(), Some(before));
+    }
+
+    #[test]
+    fn cemus_window_place_always_goes_back() {
+        let before = "<content>\n\t<open_pad>false</open_pad>\n\t<pad_position><x>5</x><y>6</y></pad_position>\n</content>\n";
+        let (journal, during) = journal(Format::CemuXml, before, &keys_for(System::WiiU, false, (960, 2160, 1920, 1080)));
+        let moved = during.replace("<x>960</x><y>2160</y>", "<x>0</x><y>0</y>").replace("<open_pad>true", "<open_pad>false");
+        assert_eq!(restored(&journal, &moved).as_deref(), Some(before));
     }
 
     #[test]

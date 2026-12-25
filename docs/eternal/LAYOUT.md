@@ -1612,6 +1612,9 @@ below shows, runs or writes.
   (journal `two-screens-session.json` in Core's folder), the black cover on the monitor, the pointer kept there, Swap screens
   (Now Playing), the touchpad and right stick pointing at the lower screen (control/mod.rs). Settings `eternal.twoScreens`,
   `twoScreensDs`, `twoScreens3ds`, `twoScreensWiiU`, `twoScreensSwap`, `twoScreensGames`. Event `core-two-screens`.
+- `src-tauri/src/eternal/two_screen_saves.rs`: the DS save across to melonDS and back: the rule (`decide`, by the MD5 both sides
+  last had), the note of what's under way (`two-screens-saves.json` in Core's folder), the kept copies, both emulators' save places.
+  `saves/mod.rs` (`run`, `with_save_file`) and `emu_move.rs` wait for it first.
 - `src-tauri/src/eternal/dock.rs`, `src/eternal/screens/dock/`: the dock window (`index.html?overlay=core-dock`), fed by the main
   window (`DockFeed.tsx`, event `core-dock-feed`), its pages and four looks (`Dock.tsx`, `rules.ts`), its rows on the Screens card
   (`dockRows.ts`), and the frame-cost gate (`dock-gate.json` in Core's folder; under 1% beside a game or the dock stays off

@@ -127,7 +127,8 @@ pub fn when_changed(listener: impl Fn(&AppHandle, bool) + Send + Sync + 'static)
 /// Looks every two seconds; a change counts once it has held for two looks (a monitor waking comes and goes for a moment).
 pub fn start(app: &AppHandle) {
     // S1: a two-screen game's settings left by a crash go back; a monitor going away mid-game folds the game to the TV.
-    let _ = std::thread::Builder::new().name("Core two screens leftover".into()).spawn(super::two_screen_games::restore_leftover);
+    // The same for a DS save that melonDS still holds (two_screen_saves.rs).
+    super::two_screen_games::finish_later();
     when_changed(|app, here| if !here { super::two_screen_games::monitor_gone(app); });
     when_changed(super::dock::monitor_changed); // S3: the dock goes with the monitor
     when_changed(super::second_open::monitor_changed); // S2: a game or a film on the monitor comes back to the TV

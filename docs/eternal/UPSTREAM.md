@@ -667,7 +667,8 @@ Added in 3.3.0 (the second screen, build/3.3-t-screens), each marked `Core 3.3.0
 - `src/widgetAvailability.ts`: `useCoreScreensWidget()` for the `screens` widget (a TV set up, or a second screen on).
 - `src-tauri/src/emulators.rs`: in `game_for_launch`, `two_screen_ds_profile(...)` right after the profile is read (a DS game
   wanted on two screens plays with melonDS for that launch) and `two_screen_games::prepare(...)` chained into `video_cleanup`
-  after the picture's cleanups; the helper `two_screen_ds_profile` sits before `dolphin_uses_explicit_profile`.
+  after the picture's cleanups, then `two_screen_saves::ended(...)` when the game moved (its save comes back even when the screens
+  couldn't be set up); the helper `two_screen_ds_profile` sits before `dolphin_uses_explicit_profile`.
 - `src-tauri/src/launch_curtain.rs`: `candidate_for_cover` skips a two-screen game's window on the monitor
   (`two_screen_games::is_second_window`); the game's first placing asks `second_open::launch_output` before
   `display_modes::destination` (a game opened on the second screen).
