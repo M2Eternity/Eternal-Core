@@ -340,7 +340,7 @@ fn clear(id: &str, job: &Job) {
 
 // ---- When Core starts ----
 
-/// mod.rs setup: shows what a restart interrupted, and carries on with what was running.
+/// mod.rs setup: shows what a restart interrupted, carries on with what was running, and watches a trial.
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     let _ = std::thread::Builder::new().name("core-direct".into()).spawn(move || {
@@ -348,6 +348,7 @@ pub fn start(app: &AppHandle) {
         // The settings and the library first.
         while app.try_state::<crate::store::AppState>().is_none() { std::thread::sleep(Duration::from_secs(1)); }
         std::thread::sleep(Duration::from_secs(3));
+        switches::start(&app);
         // Cancelled, and Core ended before what it wrote was gone.
         for id in with(|jobs| jobs.iter().filter(|(_, job)| job.cancelled).map(|(id, _)| id.clone()).collect::<Vec<_>>()) { gone(&id); }
         for id in ids() {

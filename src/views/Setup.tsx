@@ -698,7 +698,7 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
     content = (
       <>
         {/* Aster says hello from the slot: its eye is the «a» of the name; the heading is for screen readers. */}
-        <h1 className="setup-sr-only" lang={looking}>{tIn(looking, "Welcome to")} Aster</h1>
+        <h1 className="setup-sr-only" lang={looking}>{tIn(looking, "Welcome to")} Core</h1>
         <div className="setup-guide-slot is-wordmark" aria-hidden="true" />
         <LanguageRail index={languageIndex} active={interactive && !restoreBackup && !busy} reduced={!!reducedMotion}
           variants={piece} onMove={direction => setLanguageIndex(value => Math.max(0, Math.min(LANGUAGE_ORDER.length - 1, value + direction)))}>

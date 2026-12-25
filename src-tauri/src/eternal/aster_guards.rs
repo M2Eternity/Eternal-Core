@@ -119,6 +119,15 @@ pub const MOTION_WHATEVER_WINDOWS_SAYS: bool = false;
 /// his games stay on this PC. A game Core Control doesn't take is still asked about as it starts, alone.
 pub const ASKS_PCGAMINGWIKI_ABOUT_EVERY_GAME: bool = false;
 
+/// Aster's own Spotify (librespot, its hidden web player, the account pages). Off in Core for good: YouTube Music is his music
+/// service, the tab and rows are hidden (src/eternal/services.ts `SPOTIFY_HIDDEN`), and the code leaves after 3.3.0. With it
+/// off nothing signs in, pairs (mDNS), renews a token, opens a Spotify page or reads the saved sign-ins, whoever asks: the
+/// gates are where each of those begins, `SpotifyConnect::start`, spotify_web.rs `hidden_web` and `account_window`,
+/// spotify_profile.rs `exchange`. The files of an Aster sign-in stay where they are. Not Aster's Spotify, so not here: the
+/// Spotify app on Windows as what plays now (aster_services.rs, provider_visuals.rs), and what YouTube Music and the TV share
+/// with these files (spotify_pcm.rs, spotify_network.rs).
+pub const SPOTIFY_RUNS: bool = false;
+
 /// Whether he has Aster's own look on (Settings › General › Aster mode): a feature that Core replaces with its own, and that
 /// Aster's page still offers there, runs only then.
 pub fn aster_mode(aster: &serde_json::Value) -> bool {
