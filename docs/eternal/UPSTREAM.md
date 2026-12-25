@@ -1727,3 +1727,10 @@ When the Spotify code goes: `spotify_pcm.rs` (YouTube Music's levels), `spotify_
   needed by anyone else: `resume.rs` `watch` takes the same note every 3 s from Core's start, and every check of Steam takes one itself.
 - Core's own: the trial's watch runs only while a store is being tried. It is started by `direct_jobs.rs` once the settings are there,
   never from the plugin's setup: that runs before lib.rs calls `paths::init`, and one early `paths::get()` would fix a throwaway folder.
+
+### Core's name in Setup (build/3.3-small)
+
+- `src/components/asterScenes/LettersScene.tsx`: `Letters` draws `eternal/setup/CoreName` with Core's marks; Aster's own is `LettersAster`.
+- `src/views/Setup.tsx`: the first screen's heading for screen readers says Core.
+- If Aster changes the name's slot (`.setup-guide-slot.is-wordmark` in `setup-guide.css`) or the scenes' box (104 × 107.6), look at
+  `eternal/setup/core-name.css` and `coreNameRules.ts`.

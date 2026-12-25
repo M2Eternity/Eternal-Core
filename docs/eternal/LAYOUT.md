@@ -69,8 +69,9 @@ bar, notices, music, small states) and the keyhole (boot and wake, Searching, fu
 screen), which morph into each other round a fixed heart. The top bar's ball is the Moon (shell/moon.ts), and
 the starfield and the marks rest only while a game's window is in front of Core or a video plays
 (shell/hold.ts, with the `animation_hold` command; since 1.4.0 a tool in front, such as Lossless Scaling or Steam,
-never counts). Tools are one rule everywhere: `isTool` in src/eternal/utilities.ts. Not yet swapped: the setup guide's small cartoon scenes (components/asterScenes, the eye with props) and
-the emulation setup's intro art, which draw the «a» themselves.
+never counts). Tools are one rule everywhere: `isTool` in src/eternal/utilities.ts. Not yet swapped: the props of the setup guide's small cartoon scenes (components/asterScenes), drawn for the eye, and
+the emulation setup's intro art, which draws the «a» itself. Setup's first and last screens say Core since 3.3.0: C, R and E round the
+guide's orb, which is the O (`src/eternal/setup/CoreName.tsx`, places in `coreNameRules.ts`); everywhere else CORE stands beside the orb.
 
 Aster 1.2 (or later) and Core 3.3.0 beside each other would write the same settings, library and sign-ins: never install both.
 
