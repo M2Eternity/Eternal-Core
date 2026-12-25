@@ -337,6 +337,7 @@ async function openFromPlaying(how: "chord" | "over-video", onCard = true): Prom
     let own: PipSeriesCopy | undefined;
     try { const copy = series ? next?.series?.() : undefined; own = copy ? new PipSeriesCopy(copy) : undefined; } catch { own = undefined; }
     active = { source, origin, report: { position: source.at, duration: 0, playing: true }, series, own, detail: detailFor(raw, raw.kind === "mpv" || series) };
+    awaitReveal(); // 3.3.0 (W1)
     resetNext();
     active.resumeMusic = await pauseMusic();
     stages = {};
@@ -387,6 +388,18 @@ async function openFromPlaying(how: "chord" | "over-video", onCard = true): Prom
       error: `(${how}) ${String(error)}` });
     return false;
   } finally { busy = false; }
+}
+
+/** 3.3.0 (W1): whether the window has shown (it waits hidden for its first frame, Rust's pip_reveal; at most 2.5 s), and
+ *  the reshape in flight, which lands before it shows. */
+let revealed = true;
+let shaping: Promise<void> = Promise.resolve();
+let revealTimer = 0;
+function awaitReveal() {
+  revealed = false;
+  shaping = Promise.resolve();
+  window.clearTimeout(revealTimer);
+  revealTimer = window.setTimeout(() => { revealed = true; }, 2600); // Rust shows it by then anyway
 }
 
 /** 3.0.0 (Q1): Core was opened over this video while it played full screen: "card" when that was the Control Center (the
@@ -462,6 +475,7 @@ export async function openInPip(source: PipSource, from: string, detail?: string
   try {
     active = { source, origin: { kind: "own" }, report: { position: source.at, duration: 0, playing: true }, series: false, detail,
       episode: extra?.episode, closed: extra?.closed };
+    awaitReveal(); // 3.3.0 (W1)
     resetNext();
     active.resumeMusic = await pauseMusic();
     stages = {};
@@ -1246,7 +1260,18 @@ export function watchPip() {
       if (active.aspect && Math.abs(active.aspect - aspect) < .01) return;
       active.aspect = aspect;
       publish();
-      if (big || !stages.warp && !stages.dock) void settle(220);
+      // 3.3.0 (W1): before the window shows, its shape is set at once, so it never reshapes on screen.
+      if (big || !stages.warp && !stages.dock) shaping = settle(revealed ? 220 : 0);
+    }, { target: "main" });
+    // 3.3.0 (W1): the page has its first frame: once any reshape has landed, the window that waited hidden shows.
+    void listen<{ how?: string }>("core-pip-first-frame", ({ payload }) => {
+      if (!active || revealed) return;
+      const how = String(payload?.how ?? "first frame ready");
+      void shaping.then(() => new Promise((resolve) => window.setTimeout(resolve, 34))).then(async () => {
+        if (!active || revealed) return;
+        revealed = true;
+        await core("pip_reveal", { why: `first frame ready: ${how}` }).catch(() => {});
+      });
     }, { target: "main" });
     void listen<Report>("core-pip-report", ({ payload }) => {
       if (!active) return;

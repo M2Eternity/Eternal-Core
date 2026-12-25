@@ -34,6 +34,20 @@ static MOVE: AtomicU64 = AtomicU64::new(0);
 static BIG: AtomicBool = AtomicBool::new(false);
 /// 2.1.0: each opening of the window gets a number; its keep-on-top watch ends when a newer one starts.
 static KEEPER: AtomicU64 = AtomicU64::new(0);
+/// 3.3.0 (W1, his 3.2.0 tour: "the podcast PIP showed an empty window for 1.2 s"): a new window waits hidden at its place
+/// until its page has the video's first frame (`reveal`), or `REVEAL_WAIT_MS` at most.
+static SHOWN: AtomicBool = AtomicBool::new(true);
+/// When the hidden window was placed (ms since Core started), for the log line.
+static PLACED_MS: AtomicU64 = AtomicU64::new(0);
+/// 3.3.0 (W1): a glide asked for while the window was still hidden; it runs once the window shows.
+static PENDING: std::sync::Mutex<Option<(Rect, u32)>> = std::sync::Mutex::new(None);
+/// 3.3.0 (W1): the longest a new window stays hidden waiting for its first frame.
+const REVEAL_WAIT_MS: u64 = 2500;
+
+fn since_start_ms() -> u64 {
+    static START: std::sync::LazyLock<std::time::Instant> = std::sync::LazyLock::new(std::time::Instant::now);
+    START.elapsed().as_millis() as u64
+}
 
 #[derive(Deserialize, Clone, Copy)]
 #[serde(rename_all = "kebab-case")]
@@ -194,9 +208,11 @@ fn open_at(app: &AppHandle, target: Rect) -> Result<(), String> {
     let (sender, receiver) = std::sync::mpsc::channel();
     app.run_on_main_thread(move || {
         let result = (|| {
+            let mut made = false;
             let window = match handle.get_webview_window(LABEL) {
                 Some(window) => window,
                 None => {
+                    made = true;
                     let mut builder = WebviewWindowBuilder::new(&handle, LABEL, WebviewUrl::App("index.html?overlay=core-pip".into()))
                         .title("Core").visible(false).focused(false).focusable(false).decorations(false)
                         .transparent(true).resizable(false).skip_taskbar(true).shadow(false).always_on_top(true)
@@ -211,10 +227,17 @@ fn open_at(app: &AppHandle, target: Rect) -> Result<(), String> {
                 }
             };
             let hwnd = window.hwnd().map_err(|_| "The window didn't open".to_owned())?;
+            // 3.3.0 (W1): a new window is placed at its final size and waits there hidden for its first frame.
+            if made {
+                SHOWN.store(false, Ordering::Release);
+                PLACED_MS.store(since_start_ms(), Ordering::Release);
+                *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            }
+            let show = if SHOWN.load(Ordering::Acquire) { SWP_SHOWWINDOW } else { 0 };
             unsafe {
                 let style = GetWindowLongPtrW(hwnd.0 as _, GWL_EXSTYLE);
                 SetWindowLongPtrW(hwnd.0 as _, GWL_EXSTYLE, style | (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize);
-                if SetWindowPos(hwnd.0 as _, HWND_TOPMOST, target.x, target.y, target.width, target.height, SWP_NOACTIVATE | SWP_SHOWWINDOW) == 0 {
+                if SetWindowPos(hwnd.0 as _, HWND_TOPMOST, target.x, target.y, target.width, target.height, SWP_NOACTIVATE | show) == 0 {
                     return Err("The window couldn't be placed".to_owned());
                 }
             }
@@ -223,6 +246,7 @@ fn open_at(app: &AppHandle, target: Rect) -> Result<(), String> {
             PIP_HWND.store(hwnd.0 as usize, Ordering::Release);
             let opening = !OPEN.swap(true, Ordering::AcqRel);
             if opening { keep_on_top(&handle, hwnd.0 as isize); }
+            if made { reveal_later(&handle); }
             Ok(())
         })();
         let _ = sender.send(result);
@@ -254,10 +278,16 @@ pub(crate) fn glide(app: &AppHandle, target: Rect, ms: u32) -> Result<(), String
     #[cfg(windows)]
     {
         use windows_sys::Win32::Foundation::RECT;
-        use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOSIZE};
         if target.width < 32 || target.height < 18 { return Err("That's too small to show a video".into()); }
         let Some(window) = app.get_webview_window(LABEL) else { return Ok(()) };
         let hwnd = window.hwnd().map_err(|_| "The window isn't there".to_owned())?.0 as isize;
+        // 3.3.0 (W1): a window still waiting for its first frame keeps its place; the glide runs once it shows.
+        if !SHOWN.load(Ordering::Acquire) && ms > 0 {
+            MOVE.fetch_add(1, Ordering::AcqRel);
+            *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some((target, ms));
+            return Ok(());
+        }
         let serial = MOVE.fetch_add(1, Ordering::AcqRel) + 1;
         let mut from = RECT { left: 0, top: 0, right: 0, bottom: 0 };
         let start = if unsafe { GetWindowRect(hwnd as _, &mut from) } != 0 {
@@ -267,17 +297,22 @@ pub(crate) fn glide(app: &AppHandle, target: Rect, ms: u32) -> Result<(), String
             SetWindowPos(hwnd as _, HWND_TOPMOST, rect.x, rect.y, rect.width, rect.height, SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
         };
         if ms == 0 || start == target { set(target); return Ok(()); }
+        // 3.3.0 (W1, "the glide resizes the native window every 8 ms, which stutters"): the size is set once, where the
+        // window is (see `glide_start`), and only the place glides after that, which Windows moves without a redraw.
+        let from = glide_start(start, target);
+        if from.width != start.width || from.height != start.height { set(from); }
+        let slide = move |x: i32, y: i32| unsafe {
+            SetWindowPos(hwnd as _, HWND_TOPMOST, x, y, 0, 0, SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS | SWP_NOSIZE);
+        };
         std::thread::Builder::new().name("core-pip-glide".into()).spawn(move || {
             let began = std::time::Instant::now();
             let total = f64::from(ms.min(3000));
             loop {
                 if MOVE.load(Ordering::Acquire) != serial || !is_open() { return; }
                 let t = (began.elapsed().as_secs_f64() * 1000.0 / total).min(1.0);
-                // Close to Core's cubic-bezier(.16, 1, .3, 1): quick to leave, long to settle.
-                let k = 1.0 - (1.0 - t).powi(5);
-                let mix = |a: i32, b: i32| (f64::from(a) + (f64::from(b) - f64::from(a)) * k).round() as i32;
-                set(Rect { x: mix(start.x, target.x), y: mix(start.y, target.y), width: mix(start.width, target.width), height: mix(start.height, target.height) });
-                if t >= 1.0 { return; }
+                let (x, y) = glide_point(from, target, t);
+                slide(x, y);
+                if t >= 1.0 { set(target); return; }
                 std::thread::sleep(std::time::Duration::from_millis(8));
             }
         }).map_err(|_| "The window couldn't move".to_owned())?;
@@ -285,6 +320,58 @@ pub(crate) fn glide(app: &AppHandle, target: Rect, ms: u32) -> Result<(), String
     }
     #[cfg(not(windows))]
     { let _ = (app, target, ms); Ok(()) }
+}
+
+/// 3.3.0 (W1): where a glide starts once the window has its final size: centred where the window was, kept inside the
+/// box both places cover (so a window growing from a corner doesn't start half off the screen).
+pub(crate) fn glide_start(start: Rect, target: Rect) -> Rect {
+    let (width, height) = (target.width, target.height);
+    let left = start.x.min(target.x);
+    let top = start.y.min(target.y);
+    let right = (start.x + start.width).max(target.x + target.width);
+    let bottom = (start.y + start.height).max(target.y + target.height);
+    let x = (start.x + start.width / 2 - width / 2).clamp(left, (right - width).max(left));
+    let y = (start.y + start.height / 2 - height / 2).clamp(top, (bottom - height).max(top));
+    Rect { x, y, width, height }
+}
+
+/// 3.3.0 (W1): the place at `t` (0 to 1) of a glide, on a curve close to Core's cubic-bezier(.16, 1, .3, 1): quick to
+/// leave, long to settle.
+pub(crate) fn glide_point(from: Rect, to: Rect, t: f64) -> (i32, i32) {
+    let k = 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(5);
+    let mix = |a: i32, b: i32| (f64::from(a) + (f64::from(b) - f64::from(a)) * k).round() as i32;
+    (mix(from.x, to.x), mix(from.y, to.y))
+}
+
+/// 3.3.0 (W1): shows the window that waited hidden for its first frame (`why` goes in the log), then runs a glide asked
+/// for meanwhile. The page plays its own entrance when it hears "core-pip-revealed".
+pub(crate) fn reveal(app: &AppHandle, why: &str) {
+    if SHOWN.swap(true, Ordering::AcqRel) || !is_open() { return; }
+    let Some(window) = app.get_webview_window(LABEL) else { return };
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, ShowWindowAsync, HWND_TOPMOST, SWP_ASYNCWINDOWPOS,
+            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_SHOWNOACTIVATE};
+        unsafe {
+            ShowWindowAsync(hwnd.0 as _, SW_SHOWNOACTIVATE);
+            SetWindowPos(hwnd.0 as _, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS);
+        }
+    }
+    let waited = since_start_ms().saturating_sub(PLACED_MS.load(Ordering::Acquire));
+    crate::log::info(&format!("[core:pip] window shown {waited} ms after it was placed ({why})"));
+    let _ = window.emit_to(LABEL, "core-pip-revealed", ());
+    let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some((target, ms)) = pending { let _ = glide(app, target, ms); }
+}
+
+/// 3.3.0 (W1): a window whose first frame never comes still shows after `REVEAL_WAIT_MS`.
+fn reveal_later(app: &AppHandle) {
+    let app = app.clone();
+    let opening = KEEPER.load(Ordering::Acquire);
+    let _ = std::thread::Builder::new().name("core-pip-reveal".into()).spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(REVEAL_WAIT_MS));
+        if KEEPER.load(Ordering::Acquire) == opening { reveal(&app, "no first frame after 2.5 s; shown anyway"); }
+    });
 }
 
 /// 2.1.0: onto a slot of a Core page (the Player card's), given in that page's CSS pixels with the page's own size,
@@ -570,6 +657,8 @@ fn covering(hwnd: isize, main: isize) -> Option<isize> {
 /// the video to carry on full screen.
 pub(crate) fn close(app: &AppHandle, front: bool) {
     OPEN.store(false, Ordering::Release);
+    SHOWN.store(true, Ordering::Release); // 3.3.0 (W1)
+    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
     BIG.store(false, Ordering::Release);
     KEEPER.fetch_add(1, Ordering::AcqRel);
     stop_keeper();
@@ -649,5 +738,34 @@ fn lower_new_sessions() {
         super::mixer::set_pid_volume(session.pid, set);
         duck_state(|duck| { duck.lowered.insert(session.pid, (session.level, set)); });
         crate::log::info(&format!("pip: lowered process {} to {:.0}%", session.pid, set * 100.0));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_glide_sets_the_size_once_and_then_only_moves() {
+        // 3.3.0 (W1): full screen into a corner: the small window starts in the middle of where the big one was.
+        let full = Rect { x: 0, y: 0, width: 1920, height: 1080 };
+        let corner = Rect { x: 1400, y: 760, width: 480, height: 270 };
+        assert_eq!(glide_start(full, corner), Rect { x: 720, y: 405, width: 480, height: 270 });
+        // Growing from a corner: kept inside the box both places cover, never half off the screen.
+        let big = Rect { x: 144, y: 81, width: 1632, height: 918 };
+        let from = glide_start(corner, big);
+        assert_eq!((from.width, from.height), (1632, 918));
+        assert!(from.x >= 144 && from.x + from.width <= 1880 && from.y >= 81 && from.y + from.height <= 1030, "{from:?}");
+        // The place runs from the start to the end, quick to leave and long to settle.
+        let start = glide_start(full, corner);
+        assert_eq!(glide_point(start, corner, 0.0), (720, 405));
+        assert_eq!(glide_point(start, corner, 1.0), (1400, 760));
+        let (half, _) = glide_point(start, corner, 0.5);
+        assert!(half > 1300, "past most of the way by half time: {half}");
+    }
+
+    #[test]
+    fn a_new_window_waits_hidden_for_at_most_two_and_a_half_seconds() {
+        assert_eq!(REVEAL_WAIT_MS, 2500);
     }
 }

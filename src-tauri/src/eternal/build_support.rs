@@ -73,7 +73,7 @@ tauri_build::try_build(
                 "warp_launcher_hide",
                 "store_exclusives", "store_not_on_steam", "store_open_exclusive",
                 "resume_state", "resume_check", "resume_suspend", "resume_resume", "resume_release", "resume_force_close",
-                "pip_dock", "pip_big",
+                "pip_dock", "pip_big", "pip_reveal",
                 "steam_install_open",
                 "steam_downloads_open",
                 "bluetooth_state", "bluetooth_set",

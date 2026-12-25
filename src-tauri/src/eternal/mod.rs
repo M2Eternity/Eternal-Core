@@ -1232,6 +1232,13 @@ fn pip_duck(on: bool, dirs: Vec<String>) { pip::duck(on, dirs); }
 #[tauri::command]
 fn pip_close(app: AppHandle, front: bool) { pip::close(&app, front); }
 
+/// 3.3.0 (W1): the picture-in-picture page has its first frame; the window that waited hidden at its place shows.
+#[tauri::command]
+async fn pip_reveal(app: AppHandle, why: Option<String>) {
+    let why = why.unwrap_or_else(|| "first frame ready".to_owned());
+    let _ = tauri::async_runtime::spawn_blocking(move || pip::reveal(&app, &why)).await;
+}
+
 /// 2.1.0: onto the Player card's slot, given in its page's CSS pixels (`label`: "main" or the Control Center's window).
 /// Core 3.0.1: an async command, like pip_place. With `open` it makes the window, which waits on the main thread; run as
 /// a plain command it ran ON the main thread and waited for itself, so Core froze (his 3.0.0 tour: Home + Start over a
@@ -1350,7 +1357,7 @@ pub fn init() -> TauriPlugin<Wry> {
             warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open,
             store_exclusives, store_not_on_steam, store_open_exclusive,
             resume::resume_state, resume::resume_check, resume::resume_suspend, resume::resume_resume, resume::resume_release, resume::resume_force_close,
-            pip_dock, pip_big,
+            pip_dock, pip_big, pip_reveal,
             steam_install_open,
             steam_downloads_open,
             bluetooth::bluetooth_state, bluetooth::bluetooth_set,
