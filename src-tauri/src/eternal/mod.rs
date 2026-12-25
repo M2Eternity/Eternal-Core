@@ -65,6 +65,7 @@ pub mod lgtv;
 pub mod presentmon;
 pub mod perf_overlay;
 pub mod optiscaler;
+pub mod optiscaler_ini; // Core 3.3.0: the keys and names Core writes in OptiScaler.ini
 pub mod lossless_profile;
 pub mod guides;
 // Core 2.0.0: the pad follows a second window of the same Edge (launcher.rs app_return::observe).
@@ -1447,6 +1448,7 @@ pub fn init() -> TauriPlugin<Wry> {
             screen_choice::start(app); // Core 3.3.0: the chosen screen is followed (off, back, renumbered)
             direct_jobs::start(app); // Core 3.3.0: direct Steam downloads a restart of Core interrupted go on, or come back paused
             direct_downloads::start(app); // Core 3.3.0: follows the one game a store's direct downloads are tried on
+            optiscaler::start(app); // Core 3.3.0: frame generation set before 3.3.0 moves to the keys OptiScaler reads now, once per game
             two_screens::start(app); // Core 3.3.0: the lower screen followed (on, off, renumbered); its pieces come back to the TV
             Ok(())
         })

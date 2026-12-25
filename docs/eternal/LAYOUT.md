@@ -1675,3 +1675,15 @@ below shows, runs or writes.
 - The six tour slices joined on build/3.3-aster 1e2fc2a. Combined notes: docs/eternal/core-3.3.0-tour.md.
 - `control::session_hides` (control/mod.rs): a controller leaving the monitor keeps its HidHide entries hidden while a Core
   Control game hides that model (screens.rs `show_again`).
+
+## OptiScaler's settings in 3.3.0 (build/3.3-opti)
+
+- `src-tauri/src/eternal/optiscaler_ini.rs`: every key and value name Core writes in OptiScaler.ini, in one place, pure, with tests
+  against `optiscaler_v0.9.5.ini` (a trimmed copy of the shipped one). A name is written only if the installed release's own ini
+  lists it (`Reference`: the copy unpacked in `%LOCALAPPDATA%\Core\Tools\OptiScaler\<version>`); the rest is logged as
+  `[core:optiscaler] <version> doesn't take …` and told to the player. `optiscaler.rs` keeps the files and the commands.
+- Frame generation is FGInput=upscaler with FGOutput=fsrfg (and HUDFix) or xefg since OptiScaler 0.9.0, FGType with [OptiFG]
+  Enabled before it. `optiscaler::start` corrects games set up before 3.3.0 once, never while one runs or is suspended.
+- It and Lossless Scaling's never stack, whichever comes on last (`perf/menus.tsx` `stopOptiFrames`, `configureOpti`, OptiMenu's `save`).
+- Not done: FGInput=dlssg or fsrfg for a game with frame generation of its own. Which one it runs can't be told from its files.
+- OptiScaler's main branch moves its runtimes into an `OptiScaler` folder and calls fsr31 `ffx`: both already handled.

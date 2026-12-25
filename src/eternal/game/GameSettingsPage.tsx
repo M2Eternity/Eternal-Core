@@ -20,7 +20,7 @@ import { isEmulatedGame } from "../../views/libraryView";
 import { core } from "../coreApi";
 import { useLosslessProperty } from "../lossless/lossless";
 import { isSteamUtility } from "../utilities";
-import { addOptiScaler, configureOpti, optiRowText, removeOptiScaler, useOptiState } from "../perf/menus";
+import { addOptiScaler, configureOpti, optiNotWritten, optiRowText, removeOptiScaler, useOptiState } from "../perf/menus";
 import { OPTI_DEFAULT, saveGameOverlay, saveOptiChoice, useGameOverlay, useOptiChoice, type GameOverlay, type OptiChoice } from "../perf/state";
 import { SettingsPopup } from "../../components/SettingsPopup";
 import { setCoreGameSettings, useCoreGameSettings, useGamePref, type CoreGameSettings } from "./prefs";
@@ -86,7 +86,7 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
     const next: OptiChoice = { ...OPTI_DEFAULT, ...optiChoice, upscaler, quality };
     const save = (): Promise<unknown> => saveOptiChoice(live.id, next).catch((error) => settingNotSaved(t("OptiScaler"), save, error, "game"));
     void save();
-    void configureOpti(live, next).catch((error) => toast(errorText(error), "warn"));
+    void configureOpti(live, next).catch(optiNotWritten);
   };
   const optiRow = (): PanelRow[] => {
     const state = opti.state;
