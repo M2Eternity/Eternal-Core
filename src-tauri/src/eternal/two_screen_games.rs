@@ -432,6 +432,7 @@ pub fn prepare(app: &AppHandle, game_id: &str, preset: &str, platform: Option<&s
     #[cfg(windows)]
     {
         let app = app.clone();
+        let stop = stop.clone();
         let _ = std::thread::Builder::new().name("Core two screens".into()).spawn(move || native::run(app, system, tv, lower, stop));
     }
     let stop_after = stop;
