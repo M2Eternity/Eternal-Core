@@ -35,6 +35,7 @@ import { DirectLayer } from "./devices/DirectPages"; // Core 3.3.0 (T25SteamSign
 import { InstallSheet } from "./devices/InstallSheet"; // Core 3.3.0 (T25Install)
 import { StoreSavesPage } from "./saves/StoreSaves"; // Core 3.3.0 (T25CloudSave)
 import { MoveFromEmuDeck } from "./emulation/MoveFromEmuDeck"; // Core 3.2.0 (tour E5, board Tour31Cores)
+import { DockFeed } from "./screens/dock/DockFeed"; // Core 3.3.0 (S3, Tour32Dock)
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
@@ -96,5 +97,6 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <StoreSavesPage />{/* 3.3.0: a store game's save backups, from its Options (saves/, board T25CloudSave) */}
     <DirectLayer />{/* 3.3.0: direct downloads: Steam's QR sign-in, the word before Ubisoft's, the one game to try (devices/) */}
     <MoveFromEmuDeck />{/* 3.2.0: Move from EmuDeck to Core, each console on Core's own checked copy (emulation/, board Tour31Cores) */}
+    <DockFeed />{/* 3.3.0: the dock on the monitor under the TV, only while the monitor is there (screens/dock/, board Tour32Dock) */}
   </>;
 }

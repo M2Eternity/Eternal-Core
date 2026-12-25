@@ -304,6 +304,21 @@ export interface EternalSettings {
   /** Core 3.3.0 (board T25FriendsChat): Friends › Steam › Notifications › A friend starts a game. Off at first; the other
    *  four switches are Aster's own (steamFriendNotify). */
   steamFriendStarts?: boolean;
+  /** Core 3.3.0 (S1, Tour32TwoScreens): DS, 3DS and Wii U games on the TV and the monitor under it. Read by Rust (two_screen_games.rs). */
+  twoScreens?: boolean;
+  twoScreensDs?: boolean;
+  twoScreens3ds?: boolean;
+  twoScreensWiiU?: boolean;
+  /** Swap screens: the lower screen on the TV (DS and 3DS; Wii U always keeps the GamePad below). */
+  twoScreensSwap?: boolean;
+  /** A game's own choice (game id: on or off), from its Options; wins over the switches above. */
+  twoScreensGames?: Record<string, boolean>;
+  /** His pick for the lower screen (a screen id); empty: the screen under the TV, found by Core (two_screens.rs). */
+  lowerScreen?: string;
+  /** Core 3.3.0 (S3, Tour32Dock): the dock on the monitor; its pinned page ("": follows the TV) and its look. */
+  dock?: boolean;
+  dockPin?: "" | "home" | "game" | "stremio" | "music";
+  dockLook?: "core" | "plain" | "game" | "jarvis";
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -447,6 +462,16 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   streamServiceFirst: "",
   installSteamLibrary: "",
   steamFriendStarts: false,
+  twoScreens: true,
+  twoScreensDs: true,
+  twoScreens3ds: true,
+  twoScreensWiiU: true,
+  twoScreensSwap: false,
+  twoScreensGames: {},
+  lowerScreen: "",
+  dock: true,
+  dockPin: "",
+  dockLook: "core",
 };
 
 export function eternalSettings(): Required<EternalSettings> {

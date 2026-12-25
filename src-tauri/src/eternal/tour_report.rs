@@ -584,6 +584,12 @@ fn checks_text(checks: &Value) -> String {
         lines.push(String::new());
         lines.extend(voice_text(&checks["voice"]));
     }
+    // Core 3.3.0: the second screen (two_screens.rs report): one line each, no names of anything private.
+    if let Some(screens) = checks.get("screens").and_then(Value::as_object) {
+        lines.push(String::new());
+        lines.push("Second screen (the monitor under the TV):".into());
+        for (key, value) in screens { lines.push(format!("  {key}: {value}")); }
+    }
     lines.join("\r\n") + "\r\n"
 }
 
@@ -618,7 +624,9 @@ async fn self_checks(app: &AppHandle, health: Option<Value>, music: Option<Value
     let shops = super::shop_check::report_lines(app);
     // Core 3.2.0 (tour F1): where Windows' Documents really is, and whether it's in OneDrive.
     let documents = tauri::async_runtime::spawn_blocking(super::core_folders::documents_where).await.unwrap_or_default();
-    json!({ "saved": saved, "version": app.package_info().version.to_string(), "health": health, "windows": windows,
+    // Core 3.3.0 (S1-S3, R3): the second screen, the monitor over the cable, the dock's cost beside a game (two_screens.rs).
+    let screens = { let app = app.clone(); tauri::async_runtime::spawn_blocking(move || super::two_screens::report(&app)).await.unwrap_or_default() };
+    json!({ "screens": screens, "saved": saved, "version": app.package_info().version.to_string(), "health": health, "windows": windows,
         "downloads": downloads, "music": music, "voice": voice, "steamQuiet": steam_quiet, "shops": shops,
         "documents": documents })
 }

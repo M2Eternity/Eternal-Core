@@ -1931,7 +1931,9 @@ fn compact_handoff(cover: Option<HWND>, front: HWND, frame: u32, ex: u32) -> boo
 fn candidate_for_cover(target: &Target, hwnd: HWND, cover: Option<HWND>) -> Option<(Surface, bool)> {
     unsafe {
         if hwnd.is_null() || IsWindowVisible(hwnd) == 0 || IsWindowEnabled(hwnd) == 0 || IsIconic(hwnd) != 0 || IsHungAppWindow(hwnd) != 0 ||
-            !GetWindow(hwnd, GW_OWNER).is_null() {
+            !GetWindow(hwnd, GW_OWNER).is_null()
+            // Core 3.3.0 (S1): a two-screen game's window on the monitor is never the game Warp waits for.
+            || crate::eternal::two_screen_games::is_second_window(hwnd as isize) {
             return None;
         }
         use crate::gaming_mode::{game_frame, GameFrame};
@@ -4772,7 +4774,8 @@ pub fn watch(app: AppHandle, game: Game, pid: Option<u32>, limit: Duration, hold
                     game: surface.game, birth: surface.birth, thread: surface.thread,
                     follow: None, observed: None,
                 });
-                if let Some(output) = crate::display_modes::destination(&app) {
+                // Core 3.3.0 (S2): a game opened on the second screen goes to the monitor; anything else to his screen.
+                if let Some(output) = crate::eternal::second_open::launch_output(&app, &game.id).or_else(|| crate::display_modes::destination(&app)) {
                     if crate::display_modes::position_window(surface.hwnd, &output, surface.fullscreen) { continue; }
                 }
             }

@@ -130,6 +130,8 @@ mod native {
 
     /// The screen for a small window of Core's: the chosen one, else the one the window in front is on.
     pub(crate) fn monitor_for(front: HWND) -> HMONITOR {
+        // Core 3.3.0 (S1): a two-screen game's window on the monitor answers for its window on the TV.
+        let front = crate::eternal::two_screen_games::tv_window_for(front as isize) as HWND;
         chosen().map_or_else(|| unsafe { MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST) }, |(monitor, _)| monitor)
     }
     pub(crate) fn chosen_monitor() -> Option<HMONITOR> { chosen().map(|(monitor, _)| monitor) }

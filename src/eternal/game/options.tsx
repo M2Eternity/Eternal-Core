@@ -35,6 +35,7 @@ import { sheetBox } from "./sheetBox";
 import { useIsSuspended } from "../resume/api";
 import { openQuickResumePage } from "../resume/open";
 import { useWalkthroughRow } from "./leftOff"; // 3.0.0: Walkthrough left the page for this sheet
+import { useSecondScreenItem } from "../screens/openSecond"; // 3.3.0 (S2): Open on the second screen
 import { openStoreSaves } from "../saves/StoreSaves"; import { storeSavesFor } from "../saves/storeSaveRules"; import { steamSavesHere } from "../devices/directStores"; // 3.3.0
 import { askUninstall } from "./uninstallAsk"; // 3.1.0 (L2): Core's own confirm for a Steam uninstall
 import { openSavesFor } from "../saves/screens"; // 3.1.0 (board M31Saves): Options › Saves on an emulated game's page
@@ -109,6 +110,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   const suspended = useIsSuspended(game.id); // Core 2.4.0
   const walkthrough = useWalkthroughRow(inLibrary ? game : null); // 3.0.0 (review L2)
   const lights = useLightsOptionItem(inLibrary ? game : null); // 3.2.0 (board M32Lights): the game's own scene
+  const second = useSecondScreenItem(inLibrary ? game : null, close); // 3.3.0 (S2): only while the monitor is on
   const none = { first: [], last: [], top: [], mods: [], end: [], sheet: false };
   if (game.kind === "app" || game.site || isSteamUtility(game)) return none;
   const rom = isEmulatedGame(game);
@@ -126,6 +128,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
     // 3.0.0 (2.5.0 tour, review L2, board Tour25GameView): Walkthrough, once he has watched one, beside DLC and Forge.
     ...(walkthrough ? [{ ...walkthrough, run: () => { close(); walkthrough.run(); } }] : []),
     ...(lights ? [lights] : []), // 3.2.0 (board M32Lights): "One game its own scene? Its Options have one."
+    ...(second ? [second] : []), // 3.3.0 (S2, Tour32Second): Open on the second screen, or Move to the TV
     // 3.1.0 (board M31Saves): every save this game has made, where each came from, and one hold to go back.
     ...(rom && inLibrary ? [{ id: "core-saves", label: t("Saves"), icon: SAVES, sub: t("Every save, and going back to one"), chevron: true,
       run: () => { close(); openSavesFor(game); } }] : []),

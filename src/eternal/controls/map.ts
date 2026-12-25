@@ -363,6 +363,8 @@ export const HOME_PRESSES = [
   { press: "Tap Home", does: "Control Center" },
   { press: "Tap Home twice", does: "Swap the game and Core" },
   { press: "Hold Home, then let go", does: "Your open windows" },
+  // Core 3.3.0 (tour32 F-screencontrols, his "Lock in both"): the same double press, while the monitor is on.
+  { press: "Tap Home twice", does: "Move the controller to the other screen (with the monitor on)" },
 ] as const;
 
 /** What Steam does with Home while its "Enable Guide Button Chords for controllers" is on (the plan's table, from Steam's

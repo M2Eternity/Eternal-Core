@@ -596,6 +596,78 @@ impl HomeReader {
     }
 }
 
+// ——— 2b. Home twice with the monitor on (Core 3.3.0) ————————————————————————————————————————————————————————
+//
+// His rule (25 Dec, tour32/causes/F-screencontrols.md): "The controls should be locked to each screen", Home pressed twice
+// moves a controller to the other screen. With the monitor on, the first tap waits up to `DOUBLE_WAIT` for a second press
+// before the Control Center opens, so a double press never flashes the Control Center over the game; a soft glow shows at
+// once that the press landed. He accepted the cost ("Lock in both"): the Control Center arrives up to 0.3 s later, only
+// while the monitor is on. With the monitor off nothing here changes a thing (`waits` is false: every event passes as is).
+// Kept apart from the Control Center's own open path in guide.rs: this only holds a Tap back, or drops it.
+
+/// With the monitor on: how long the first tap waits for a second press before the Control Center opens.
+pub const DOUBLE_WAIT: Duration = Duration::from_millis(300);
+
+/// What one frame of the double-press rule asks for, beside the events it lets through.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DoubleOut {
+    /// A first press went down while the rule waits: the glow on that controller's screen (within 50 ms).
+    pub glow: bool,
+    /// A second press went down within the wait: move the controller to the other screen (the Control Center never opens).
+    pub double: bool,
+    /// A held-back tap was let through this frame, this long after its press was let go (for the log).
+    pub opened_after_ms: Option<u64>,
+}
+
+#[derive(Default)]
+pub struct DoubleHome {
+    /// The first tap held back: when it was let go and how long Home was held.
+    pending: Option<(Instant, u64)>,
+    /// The second press of a double: its own tap or hold-and-let-go opens nothing.
+    swallow: bool,
+}
+
+impl DoubleHome {
+    /// A first tap is waiting for a second press.
+    pub fn waiting(&self) -> bool { self.pending.is_some() }
+
+    /// Pure: one frame. `events` are the Home reader's for this frame and come back with a Tap held back, let through late
+    /// or dropped. `waits`: the monitor is on and a tap would open the Control Center (no panel showing).
+    pub fn step(&mut self, now: Instant, events: &mut Vec<HomeEvent>, waits: bool) -> DoubleOut {
+        let mut out = DoubleOut::default();
+        let mut through = Vec::with_capacity(events.len());
+        for event in events.drain(..) {
+            match event {
+                HomeEvent::Down => {
+                    self.swallow = false; // a chord's press ends with no tap: its swallow ends with the next press
+                    match self.pending {
+                        Some((at, _)) if waits && now.saturating_duration_since(at) < DOUBLE_WAIT => {
+                            self.pending = None;
+                            self.swallow = true;
+                            out.double = true;
+                        }
+                        _ => out.glow = waits,
+                    }
+                    through.push(event);
+                }
+                HomeEvent::Tap { .. } | HomeEvent::Windows { .. } if self.swallow => self.swallow = false,
+                HomeEvent::Tap { held_ms } if waits => self.pending = Some((now, held_ms)),
+                other => through.push(other),
+            }
+        }
+        if let Some((at, held_ms)) = self.pending {
+            let waited = now.saturating_duration_since(at);
+            if !waits || waited >= DOUBLE_WAIT {
+                self.pending = None;
+                through.push(HomeEvent::Tap { held_ms });
+                out.opened_after_ms = Some(waited.as_millis() as u64);
+            }
+        }
+        *events = through;
+        out
+    }
+}
+
 // ——— 3. The sticks ————————————————————————————————————————————————————————————————————————————————————————————
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -788,6 +860,104 @@ pub fn push_to_talk(app: &tauri::AppHandle, held: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Core 3.3.0: one frame of the double-press rule, from a start instant and a millisecond offset.
+    fn double_frame(rule: &mut DoubleHome, start: Instant, ms: u64, events: &[HomeEvent], waits: bool) -> (Vec<HomeEvent>, DoubleOut) {
+        let mut events = events.to_vec();
+        let out = rule.step(start + Duration::from_millis(ms), &mut events, waits);
+        (events, out)
+    }
+
+    #[test]
+    fn with_the_monitor_off_home_passes_exactly_as_today() {
+        let (mut rule, start) = (DoubleHome::default(), Instant::now());
+        let (events, out) = double_frame(&mut rule, start, 0, &[HomeEvent::Down], false);
+        assert_eq!((events, out), (vec![HomeEvent::Down], DoubleOut::default()), "no glow");
+        let (events, out) = double_frame(&mut rule, start, 90, &[HomeEvent::Tap { held_ms: 90 }], false);
+        assert_eq!(events, vec![HomeEvent::Tap { held_ms: 90 }], "the Control Center opens at once");
+        assert_eq!(out, DoubleOut::default());
+        let (events, out) = double_frame(&mut rule, start, 200, &[HomeEvent::Down], false);
+        assert_eq!(events, vec![HomeEvent::Down]);
+        assert!(!out.double, "two taps are today's swap, told by the page");
+    }
+
+    #[test]
+    fn with_the_monitor_on_a_single_tap_opens_the_control_center_300_ms_after_it_was_let_go() {
+        let (mut rule, start) = (DoubleHome::default(), Instant::now());
+        let (events, out) = double_frame(&mut rule, start, 0, &[HomeEvent::Down], true);
+        assert_eq!(events, vec![HomeEvent::Down]);
+        assert!(out.glow, "the glow comes with the press itself");
+        let (events, out) = double_frame(&mut rule, start, 80, &[HomeEvent::Tap { held_ms: 80 }], true);
+        assert!(events.is_empty() && out.opened_after_ms.is_none() && rule.waiting(), "held back");
+        let (events, _) = double_frame(&mut rule, start, 379, &[], true);
+        assert!(events.is_empty(), "299 ms: still waiting");
+        let (events, out) = double_frame(&mut rule, start, 380, &[], true);
+        assert_eq!(events, vec![HomeEvent::Tap { held_ms: 80 }], "the tap, with its own hold");
+        assert_eq!(out.opened_after_ms, Some(300));
+        assert!(!rule.waiting());
+        let (events, _) = double_frame(&mut rule, start, 400, &[], true);
+        assert!(events.is_empty(), "once only");
+    }
+
+    #[test]
+    fn a_second_press_within_the_wait_moves_the_controller_and_never_opens_the_control_center() {
+        let (mut rule, start) = (DoubleHome::default(), Instant::now());
+        double_frame(&mut rule, start, 0, &[HomeEvent::Down], true);
+        double_frame(&mut rule, start, 70, &[HomeEvent::Tap { held_ms: 70 }], true);
+        let (events, out) = double_frame(&mut rule, start, 369, &[HomeEvent::Down], true);
+        assert!(out.double && !out.glow, "299 ms after the first was let go: a double");
+        assert_eq!(events, vec![HomeEvent::Down]);
+        let (events, out) = double_frame(&mut rule, start, 430, &[HomeEvent::Tap { held_ms: 61 }], true);
+        assert!(events.is_empty() && out == DoubleOut::default(), "the second tap opens nothing");
+        let (events, _) = double_frame(&mut rule, start, 900, &[], true);
+        assert!(events.is_empty(), "and the first never opens late");
+        // The second press held and let go is still part of the double.
+        double_frame(&mut rule, start, 2000, &[HomeEvent::Down], true);
+        double_frame(&mut rule, start, 2050, &[HomeEvent::Tap { held_ms: 50 }], true);
+        double_frame(&mut rule, start, 2100, &[HomeEvent::Down], true);
+        let (events, _) = double_frame(&mut rule, start, 2800, &[HomeEvent::Windows { held_ms: 700 }], true);
+        assert!(events.is_empty());
+    }
+
+    #[test]
+    fn a_second_press_after_the_wait_is_a_new_first_tap() {
+        let (mut rule, start) = (DoubleHome::default(), Instant::now());
+        double_frame(&mut rule, start, 0, &[HomeEvent::Down], true);
+        double_frame(&mut rule, start, 60, &[HomeEvent::Tap { held_ms: 60 }], true);
+        // The deadline and the next press in the same frame: the first tap opens, the press is a new first press.
+        let (events, out) = double_frame(&mut rule, start, 360, &[HomeEvent::Down], true);
+        assert!(!out.double && out.glow);
+        assert_eq!(events, vec![HomeEvent::Down, HomeEvent::Tap { held_ms: 60 }]);
+        let (events, _) = double_frame(&mut rule, start, 420, &[HomeEvent::Tap { held_ms: 60 }], true);
+        assert!(events.is_empty() && rule.waiting());
+    }
+
+    #[test]
+    fn holds_and_chords_never_wait() {
+        let (mut rule, start) = (DoubleHome::default(), Instant::now());
+        double_frame(&mut rule, start, 0, &[HomeEvent::Down], true);
+        let (events, _) = double_frame(&mut rule, start, 700, &[HomeEvent::Windows { held_ms: 700 }], true);
+        assert_eq!(events, vec![HomeEvent::Windows { held_ms: 700 }], "your open windows, as today");
+        let (events, _) = double_frame(&mut rule, start, 800, &[HomeEvent::Down, HomeEvent::Chord, HomeEvent::StripHide], true);
+        assert_eq!(events, vec![HomeEvent::Down, HomeEvent::Chord, HomeEvent::StripHide]);
+        // A double whose second press became a chord: the swallow ends with the next press, never eating a later tap.
+        double_frame(&mut rule, start, 2000, &[HomeEvent::Tap { held_ms: 40 }], true);
+        let (_, out) = double_frame(&mut rule, start, 2100, &[HomeEvent::Down, HomeEvent::Chord], true);
+        assert!(out.double);
+        double_frame(&mut rule, start, 3000, &[HomeEvent::Down], true);
+        let (events, _) = double_frame(&mut rule, start, 3050, &[HomeEvent::Tap { held_ms: 50 }], true);
+        assert!(events.is_empty() && rule.waiting(), "a fresh first tap, held back as usual");
+    }
+
+    #[test]
+    fn a_waiting_tap_opens_at_once_when_the_monitor_goes() {
+        let (mut rule, start) = (DoubleHome::default(), Instant::now());
+        double_frame(&mut rule, start, 0, &[HomeEvent::Down], true);
+        double_frame(&mut rule, start, 50, &[HomeEvent::Tap { held_ms: 50 }], true);
+        let (events, out) = double_frame(&mut rule, start, 120, &[], false);
+        assert_eq!(events, vec![HomeEvent::Tap { held_ms: 50 }]);
+        assert_eq!(out.opened_after_ms, Some(70));
+    }
 
     #[test]
     fn holding_select_calls_jarvis_everywhere_but_in_a_game_that_keeps_it() {

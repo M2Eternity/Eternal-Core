@@ -39,6 +39,7 @@ const MAY_USE_MAIN = new Set([
   "eternal/mic.rs", // Core 2.5.0: the mic-off badge over games (index.html?overlay=core-mic), Core's own page
   "eternal/ingame/dial.rs", // Core 3.0.0: the stick shortcuts' dial over games (index.html?overlay=core-ingame), Core's own page
   "eternal/control/hud.rs", // Core 3.0.0: Jarvis, the radial menu and set names over a game (index.html?overlay=core-hud), Core's own page
+  "eternal/dock.rs", // Core 3.3.0 (S3): the dock on the monitor (index.html?overlay=core-dock), Core's own page
 ]);
 
 test("nothing that clears browsing data can touch the main window's profile", () => {

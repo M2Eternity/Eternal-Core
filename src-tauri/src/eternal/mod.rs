@@ -178,6 +178,11 @@ pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up ev
 pub mod xbox_friends; // Core 3.3.0: the Xbox page of Friends (read only) and its Game Bar row
 pub mod main_watch; // Core 3.3.0 (tour N1): where the main thread is stuck, a heartbeat, and holds over 1.5 s
 pub mod home_guard; // Core 3.3.0 (tour N3): a Steam Controller trackpad never walks the Home + stick dial; Home held keeps touch and gyro from the game
+pub mod two_screens; // Core 3.3.0 (S1-S3, R3): the second screen: which one is the TV, the lower screen, the watch
+pub mod screen_controls; // Core 3.3.0 (R3, Tour32Screens): the TV and the monitor without a remote (webOS, DDC/CI)
+pub mod two_screen_games; // Core 3.3.0 (S1): DS, 3DS and Wii U on the TV and the monitor
+pub mod dock; // Core 3.3.0 (S3, Tour32Dock): the dock on the monitor, and its frame-cost gate
+pub mod second_open; // Core 3.3.0 (S2, Tour32Second): a game or a film opened on the monitor, Core on the TV
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1421,7 +1426,8 @@ pub fn init() -> TauriPlugin<Wry> {
             store_saves::store_saves, store_saves::store_saves_bring_back,
             emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased,
             emu_move::emu_xbox_state, emu_move::emu_xbox_back, emu_cemu_choices, emu_cemu_choose, emu_patches_now,
-            xbox_friends_read, xbox_game_bar_open])
+            xbox_friends_read, xbox_game_bar_open,
+            two_screens::core_second_screen, screen_controls::core_tv_state, screen_controls::core_tv_do, screen_controls::core_monitor_state, screen_controls::core_monitor_do, two_screen_games::core_two_screens, two_screen_games::core_two_screens_swap, dock::core_dock_show, dock::core_dock_gate, dock::core_dock_measure, second_open::core_second_open_state, second_open::core_second_arm, second_open::core_second_move, control::screens::core_controller_move])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
@@ -1438,6 +1444,7 @@ pub fn init() -> TauriPlugin<Wry> {
             screen_choice::start(app); // Core 3.3.0: the chosen screen is followed (off, back, renumbered)
             direct_jobs::start(app); // Core 3.3.0: direct Steam downloads a restart of Core interrupted go on, or come back paused
             direct_downloads::start(app); // Core 3.3.0: follows the one game a store's direct downloads are tried on
+            two_screens::start(app); // Core 3.3.0: the lower screen followed (on, off, renumbered); its pieces come back to the TV
             Ok(())
         })
         .build()

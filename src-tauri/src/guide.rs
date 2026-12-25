@@ -1208,6 +1208,7 @@ mod native {
             let mut pip_sticks = crate::eternal::pip::StickMove::default(); // Core 3.3.0 (W2): Home + a stick moves picture in picture outside games
             let mut select_gate = crate::eternal::home_keys::SelectGate::default();
             let mut home_events: Vec<crate::eternal::home_keys::HomeEvent> = Vec::new();
+            let mut home_double = crate::eternal::home_keys::DoubleHome::default(); // Core 3.3.0: Home twice with the monitor on
             let mut home_ignored = false; // this press dismissed the on-screen keyboard, or input wasn't Core's: it opens nothing
             let mut home_jarvis = false; // Home + Select: Jarvis listens while both are held
             let mut home_pip = false; // Home + Start's picture in picture over a game, this frame (pip.rs's own chord)
@@ -1693,6 +1694,25 @@ mod native {
                 };
                 let was_held = home_reader.held();
                 home_events = if home_lost && !home_frame.home { home_reader.abandon() } else { home_reader.step(now, home_frame) };
+                // Core 3.3.0 (eternal/control/screens.rs): with the monitor on, a first tap waits up to 0.3 s for a second press
+                // (which moves that controller to the other screen) before it opens the Control Center. Monitor off: untouched.
+                {
+                    let down = home_events.contains(&crate::eternal::home_keys::HomeEvent::Down);
+                    let presses: Vec<crate::eternal::control::screens::HomePad> = if !down { Vec::new() } else {
+                        home_ids.iter().filter_map(|id| pads.get(id).map(|pad| (id, pad))).map(|(id, pad)| {
+                            let (vendor, product) = pad.identity.hardware().unwrap_or_default();
+                            crate::eternal::control::screens::HomePad {
+                                sdl_id: *id, vendor, product,
+                                kind: crate::eternal::pads::identify(vendor, product, pad.sdl_name.as_deref().unwrap_or_default()).kind,
+                                path: pad_path.map(|read| read(*id)).filter(|path| !path.is_null()).map(|path| CStr::from_ptr(path).to_string_lossy().into_owned()),
+                                same_model: pads.values().filter(|other| !other.identity.is_virtual() && other.identity.hardware() == pad.identity.hardware()).count(),
+                                number: 1 + pads.iter().filter(|(other, item)| **other < *id && !item.identity.is_virtual()).count(),
+                            }
+                        }).collect()
+                    };
+                    crate::eternal::control::screens::home_frame(&app, &mut home_double, now, &mut home_events,
+                        !panel_open && super::input_available(), &presses, |id| pads.contains_key(&id));
+                }
                 if home_events.contains(&crate::eternal::home_keys::HomeEvent::Down) {
                     home_ignored = !super::input_available() || external_keyboard::dismiss(&app);
                     if !over_game { let _ = app.emit_to("main", "core-home", serde_json::json!({ "phase": "down" })); }

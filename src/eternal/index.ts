@@ -134,3 +134,7 @@ watchFriends();
 // Core 3.3.0 (M1): YouTube Music's page and Home warmed a little after start, when no game runs (music/warm.ts).
 import { warmMusicAtIdle } from "./music/warm";
 warmMusicAtIdle();
+// Core 3.3.0 (S1-S3, R3): the second screen, when there is one: which screen is the lower one, and its pieces coming back
+// to the TV by themselves when it goes (screens/second.ts, screens/secondWatch.ts).
+import { watchSecondScreen } from "./screens/secondWatch";
+watchSecondScreen();

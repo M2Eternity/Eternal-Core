@@ -1,5 +1,5 @@
 import { MUSIC_TAB_ALWAYS, SPOTIFY_HIDDEN } from "./eternal/services";
-import { CORE_WIDGETS, CORE_WIDGETS_1_4, CORE_WIDGETS_2_0 } from "./eternal/controlCenter/ids"; // Core: Core's widgets
+import { CORE_WIDGETS, CORE_WIDGETS_1_4, CORE_WIDGETS_2_0, CORE_WIDGETS_3_3 } from "./eternal/controlCenter/ids"; // Core: Core's widgets
 
 import { coreFriendsTab } from "./eternal/friends/tabRule"; // Core 3.3.0
 import { addEternalTabs, coreStoreTabs, placeNewEternalTabs, zoneTabs } from "./eternal/tabs";
@@ -40,7 +40,7 @@ export const widgetSettingsVersion = 6; // Aster: 2, then 3 (1.1, Steam Friends)
 export function visibleWidgets(widgets?: WidgetId[], version?: number) {
   if (!widgets) return [...DEFAULT_WIDGETS, ...CORE_WIDGETS]; // Core
   if ((version ?? 0) >= widgetSettingsVersion) return widgets;
-  const friends: WidgetId[] = widgets.includes("discord") ? ["steamFriends"] : []; // Core 3.3.0: Steam Friends once, to a player who shows Discord
+  const friends: WidgetId[] = [...(widgets.includes("discord") ? ["steamFriends" as const] : []), ...CORE_WIDGETS_3_3]; // Core 3.3.0: Steam Friends once, to a player who shows Discord; Screens once
   if ((version ?? 0) === 5) return [...new Set([...widgets, ...friends])];
   if ((version ?? 0) === 4) return [...new Set([...widgets, ...CORE_WIDGETS_2_0, ...friends])]; // Core 2.0.0: the Core Control widget, once
   if ((version ?? 0) === 3) return [...new Set([...widgets, ...CORE_WIDGETS_1_4, ...CORE_WIDGETS_2_0, ...friends])]; // Core 1.4.0: the Media widget, once

@@ -23,6 +23,7 @@ import { openControlPage } from "../control/open";
 import { useEffect } from "react";
 import { useCoreMarks } from "../shell/marks";
 import { SlotCard } from "./slot"; // Core 2.1.0
+import { ScreensPage, ScreensPreview } from "../screens/ScreensWidget"; // Core 3.3.0 (R3, Tour32Screens)
 import { PlayerExtended } from "./player"; // Core 2.1.0
 import "./core-control-center.css";
 
@@ -40,6 +41,7 @@ export function CoreWidgetPreview({ id, active, priority, expand, leave, device 
     case "achievements": return <AchievementsWidget active={active} expand={() => leave(openAchievementsPage, false, true)} />;
     case "media": return <MediaPreview active={active} leave={leave} priority={priority} />;
     case "control": return <ControlWidgetPreview active={active} priority={priority} leave={leave} />;
+    case "screens": return <ScreensPreview active={active} expand={expand} />;
   }
 }
 
@@ -75,6 +77,7 @@ export function CoreWidgetPage({ id, back, leave, device, priority, extended }: 
       : <WidgetSheet id={id} back={back} priority={priority}><AchievementsWidget active expand={() => leave(openAchievementsPage, false, true)} /></WidgetSheet>;
     case "media": return <MediaOpener back={back} leave={leave} />;
     case "control": return <ControlOpener back={back} leave={leave} />;
+    case "screens": return <ScreensPage back={back} leave={leave} priority={priority} />;
   }
 }
 

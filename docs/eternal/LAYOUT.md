@@ -1563,3 +1563,38 @@ Since the whole-build review (3.3.0):
 - Readers: `eternal/hltb.rs` and `hltb_page.rs` read past guards and name an answer that isn't JSON; `metadata_sources.rs` asks
   Epic's catalog at graphql.epicgames.com first and pauses quietly when both addresses refuse; `steam_web_read.rs` renews the
   store and games page before a pass is called signed out (`steam_check.rs` `signed_out_detail`).
+
+## Screens in 3.2.0's tour: the second screen (3.3.0, build/3.3-t-screens; boards Tour32TwoScreens, Tour32Second, Tour32Dock, DockLooks, DockBoth, Tour32Screens)
+
+His rule (25 Dec): well integrated everywhere when the monitor is there, not relied on at all when it isn't. Without it, nothing
+below shows, runs or writes.
+
+- `src-tauri/src/eternal/two_screens.rs`: which screen is the TV, the lower screen (his pick, else the screen under the TV), the
+  watch every 2 s (`core-second-screen`), `when_changed` for each piece that puts something on the monitor, the tour report's
+  "Second screen" section. Setting `eternal.lowerScreen`.
+- `src-tauri/src/eternal/screen_controls.rs`, `src/eternal/screens/ScreensWidget.tsx`, `second.ts`, `secondRules.ts`, `trouble.ts`,
+  `voice.ts`: the Screens card (the LG TV over webOS, the monitor over DDC/CI) and Jarvis's TV and monitor commands.
+  `lgtv.rs` gained `ask` (several requests on one connection).
+- `src-tauri/src/eternal/two_screen_games.rs`, `src/eternal/screens/LowerScreen.tsx`: DS (standalone melonDS, the save copied
+  across and back), 3DS (Azahar's separate windows), Wii U (Cemu's GamePad view). Settings written for one launch and put back
+  (journal `two-screens-session.json` in Core's folder), the black cover on the monitor, the pointer kept there, Swap screens
+  (Now Playing), the touchpad and right stick pointing at the lower screen (control/mod.rs). Settings `eternal.twoScreens`,
+  `twoScreensDs`, `twoScreens3ds`, `twoScreensWiiU`, `twoScreensSwap`, `twoScreensGames`. Event `core-two-screens`.
+- `src-tauri/src/eternal/dock.rs`, `src/eternal/screens/dock/`: the dock window (`index.html?overlay=core-dock`), fed by the main
+  window (`DockFeed.tsx`, event `core-dock-feed`), its pages and four looks (`Dock.tsx`, `rules.ts`), its rows on the Screens card
+  (`dockRows.ts`), and the frame-cost gate (`dock-gate.json` in Core's folder; under 1% beside a game or the dock stays off
+  beside games). Settings `eternal.dock`, `dockPin`, `dockLook`.
+- `src-tauri/src/eternal/second_open.rs`, `src/eternal/screens/openSecond.tsx`: "Open on the second screen" for a game and a
+  Stremio title, "Move to the TV", everything back when the monitor goes. Event `core-second-open`.
+- `src-tauri/src/eternal/control/screens.rs`, `src/eternal/screens/controllerScreen.ts`, `src/eternal/controls/home.ts`: each
+  controller on one screen; Home twice moves it. With the monitor on, the native Home reader holds the first tap up to 300 ms
+  for a second press (`home_keys.rs` `DoubleHome`, called from guide.rs through `screens::home_frame`), so a double press never
+  opens the Control Center; a glow on that controller's screen shows the press within 50 ms (`core-home-glow`: Core's window,
+  the notice window above a game, or the dock's `core-dock-glow`; CSS `screens/homeGlow.css`). A controller on the monitor:
+  in a Core Control game its virtual pad rests; with Steam Input or "Game sees your controller" its real pad is hidden through
+  `hidhide.rs` (`hide_pad`, `show_pad`, `hide_paths`; one pad by SDL's device path, never its twin) and shown again when it's
+  back, when it goes away, when the monitor goes, and after a Core Control game shows everything (`after_restore`). Guitar and
+  Wii Remotes stay on the TV. Events `core-controller-screen`, `core-home-glow`.
+- Commands: `core_second_screen`, `core_tv_state`, `core_tv_do`, `core_monitor_state`, `core_monitor_do`, `core_two_screens`,
+  `core_two_screens_swap`, `core_dock_show`, `core_dock_gate`, `core_dock_measure`, `core_second_open_state`, `core_second_arm`,
+  `core_second_move`, `core_controller_move`. Logs: `[core:second]`, `[core:screens]`, `[core:twoscreens]`, `[core:dock]`.
