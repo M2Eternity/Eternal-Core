@@ -87,7 +87,7 @@ test("R2: the emulator row opens only with something in it, says why otherwise, 
     /^enhancements for Sly 2: unsupported, 0 codes, 0 patches, textures unsupported; /); // 3.3.0: the reason follows (pages33.test.mjs)
   const page = read("./forge/ForgePage.tsx");
   assert.match(page, /\[core:forge\] \$\{enhancementsLine\(game\.name, answer\)\}/);
-  assert.match(page, /if \(focusedRow\?\.kind === "emulator"\) return emuOpens \? setPopup\("emulator"\) : "silent" as const;/);
+  assert.match(page, /if \(focusedRow\?\.kind === "emulator"\) return emuOpens \? setPopup\("emulator"\) : emuMoves \? moveEmulator\(\) : "silent" as const;/); // 3.3.0 F1: or moves it
   // The panel no longer hides its errors or opens blank.
   const panel = read("../components/EmulationEnhancements.tsx");
   assert.doesNotMatch(panel, /\.then\(\(result\) => \{ if \(live\) setImprovements\(result\); \}, \(\) => \{\}\)/);

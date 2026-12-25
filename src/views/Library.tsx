@@ -5,9 +5,9 @@ import { orderLibraryTabs, useLibraryTabPrefs } from "../eternal/libraryTabs";
 import { useCoreVr } from "../eternal/vr";
 import { coreEmulationCollections, useCoreTabDraft, useCoreTabMover } from "../eternal/emulation/tabs";
 import { consoleShortName } from "../eternal/emulation/consoleShort"; // Core 2.4.0
-import { CoreConsoleBloom, CoreConsolePage, coreConsoleUp, useConsolePickKey } from "../eternal/emulation/consolePage"; // Core 3.1.0
+import { CoreConsoleBloom, CoreConsolePage, coreConsoleUp, FRAMED_TABS, useConsoleHeadFocused, useConsolePickKey } from "../eternal/emulation/consolePage"; // Core 3.1.0
 import { CoreStoreFilter, coreStoreStep } from "../eternal/libraryStores";
-import { CoreLibraryCount, useBarLead, useGridSlide } from "../eternal/shell/libraryBar"; import { useCoreMarks } from "../eternal/shell/marks"; // Core 2.3.0: the bar moves like Orbit
+import { CoreLibraryCount, useBarLead, useGridSlide } from "../eternal/shell/libraryBar"; import { coreMarksOn, useCoreMarks } from "../eternal/shell/marks"; // Core 2.3.0 (coreMarksOn 3.3.0): the bar moves like Orbit
 import { installRommGame, isRommServerGame, useRommInstall, useRommServerTiles } from "../eternal/romm/rommLibrary";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -289,8 +289,12 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     const list = tiles.map((x) => x.kind === "game" ? tileAspect(aspects, x.game) : PORTRAIT_ASPECT);
     return !filter.console || list.some((value) => Math.abs(value - list[0]) > .01) ? list : null;
   }, [original, filter.console, tiles, aspects, cleanArt]); // eslint-disable-line react-hooks/exhaustive-deps
-  const columnsLayout = useLibraryRows(tiles.length, i, page, rowAspect, active && !tileAspects, !!reduced);
-  const justified = useJustifiedRows(tileAspects, i, page, active, !!reduced);
+  // Core 3.3.0 (3.2.0 tour E1, E3): Core mode's All, Favorites and Installed keep every box one height (evenRows), and while a
+  // console page's head has the focus the grid leaves the scroll to it.
+  const headFocused = useConsoleHeadFocused();
+  const evenTab = emulation && !custom && !filter.console && filter.id in FRAMED_TABS && coreMarksOn();
+  const columnsLayout = useLibraryRows(tiles.length, i, page, rowAspect, active && !tileAspects, !!reduced, !headFocused);
+  const justified = useJustifiedRows(tileAspects, i, page, active, !!reduced, evenTab, !headFocused);
   const { grid, scroller, range, position, onScroll } = tileAspects ? justified : columnsLayout;
   useGridSlide(grid, filterPage, f, filters.length, coreBar && !reduced); // Core 3.1.0 (M3): L1/R1's grid slides in from that side
   const { start, end } = tileAspects ? justified : columnsLayout;
@@ -547,11 +551,12 @@ export function Library({ active, custom, emulation = false }: { active: boolean
           if (guide.index === 0) return guide.finish();
           guide.setIndex(guide.index - 1);
         }} />}
-      <CoreConsoleBloom console={emulation && !custom ? filter.console : undefined} scroller={scroller} />{/* Core 3.1.0 */}
+      <CoreConsoleBloom console={emulation && !custom ? filter.console ?? (filter.id in FRAMED_TABS ? "core" : undefined) : undefined} scroller={scroller} />{/* Core 3.1.0; 3.3.0: the mixed tabs too */}
       {header}
       <div className="library-viewport" ref={filterPage}>
         <div className="grid-scroll library-windowed-scroll" ref={scroller} onScroll={onScroll}>
-          <CoreConsolePage console={emulation && !custom ? filter.console : undefined} index={f} active={active && !viewPanel} scroller={scroller} />
+          <CoreConsolePage console={emulation && !custom ? filter.console : undefined} index={f} active={active && !viewPanel} scroller={scroller}
+            collection={emulation && !custom && !filter.console ? { id: filter.id, label: filter.label, games: filter.games } : undefined} />
           <div className={`library-scroll-range ${range ? "is-measured" : ""}`} style={range}>
             <div className={`grid library-windowed-grid${tileAspects ? " is-justified" : ""}`} ref={grid} key={page} data-dir={dir} style={position}
               data-wide-boxes={(emulation && hasWideBoxes(aspects, filter.console)) || undefined} data-core-tab={filter.id /* Core: the Complete tab's Mastery edge */}>

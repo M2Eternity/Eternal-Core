@@ -242,6 +242,9 @@ export interface EternalSettings {
   /** Core 3.3.0 (board T25Systems): a game both MAME and FinalBurn Neo have shows once; this is his pick from X (the game's
    *  name, arcadeTwins.ts twinKey → "arcade" or "fbneo"). Unset: the copy on this PC, else the one he played last. */
   arcadeWith?: Record<string, string>;
+  /** Core 3.3.0 (3.2.0 tour E2, board Tour32Tabs): the consoles whose page shows only the games on this PC (X › Only on this
+   *  PC, saved for each console). Off, the default: every game, the ones on this PC first. */
+  consoleOnlyHere?: string[];
   /** Core 3.0.0 (emulation item 9): Settings › Emulation › Console startup screens: PS2's BIOS screen, and GameCube's when
    *  his own IPL.bin is in Dolphin's folder. Off: games start straight away. */
   consoleIntros?: boolean;
@@ -420,6 +423,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   cheatsAsked: [],
   emuPatches: false,
   arcadeWith: {},
+  consoleOnlyHere: [],
   consoleIntros: true,
   wiiRealRemote: true,
   selectForGame: [],

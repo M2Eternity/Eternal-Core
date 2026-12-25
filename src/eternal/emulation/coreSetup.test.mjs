@@ -13,9 +13,9 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").repl
 test("E1: the console page pads the scroll it sits in, keyed on the console, not on Library's ref", () => {
   const page = read("./consolePage.tsx");
   assert.match(page, /const scroll = part\?\.parentElement \?\? null;/);
-  assert.match(page, /\}, \[on, console\]\);/);
+  assert.match(page, /\}, \[on, key\]\);/); // 3.3.0: keyed on the console or the mixed tab (key)
   assert.doesNotMatch(page.split("export function CoreConsolePage")[1], /scroller\.current/, "the page never reads Library's ref");
-  assert.match(page, /\[core:console\] \$\{console\}: head \$\{part\.offsetHeight\}px, grid padding set/);
+  assert.match(page, /\[core:console\] \$\{key\}: head \$\{part\.offsetHeight\}px, grid padding set/);
   // The bloom reads the same element.
   assert.match(page, /const shared = useConsoleScroll\(\(state\) => state\.el\)/);
 });

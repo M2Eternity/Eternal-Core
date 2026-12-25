@@ -92,10 +92,40 @@ export function justifyRows(aspects: number[], width: number, gap: number, rowGa
   return rows;
 }
 
+/**
+ * Core 3.3.0 (3.2.0 tour E1, board Tour32Tabs, "normal tabs don't match console tabs"): rows where every box has the same
+ * height and its own width, the usual gap between them, nothing stretched to the edge; a row ends where the next box
+ * wouldn't fit. Core mode's All, Favorites and Installed use these (Aster mode keeps the justified rows above).
+ */
+export function evenRows(aspects: number[], width: number, gap: number, rowGap: number, target: number): JustifiedRow[] {
+  const rows: JustifiedRow[] = [];
+  let top = 0;
+  let start = 0;
+  while (start < aspects.length) {
+    const lefts: number[] = [], widths: number[] = [];
+    let left = 0;
+    let end = start;
+    while (end < aspects.length) {
+      const boxWidth = aspects[end] * target;
+      if (end > start && left + boxWidth > width + .5) break;
+      lefts.push(left);
+      widths.push(Math.min(boxWidth, width));
+      left += boxWidth + gap;
+      end += 1;
+    }
+    rows.push({ start, end, top, height: target, lefts, widths });
+    top += target + rowGap;
+    start = end;
+  }
+  return rows;
+}
+
 type Justified = { width: number; gap: number; rowGap: number; target: number; top: number; viewport: number };
 
 /** The justified rows of a collection of boxes of mixed shapes, windowed like the grid below. */
-export function useJustifiedRows(aspects: number[] | null, index: number, filter: string, active: boolean, reduced: boolean) {
+/** Core 3.3.0: `even`, every box one height (evenRows, Core mode's mixed tabs); `follow` false while a console page's head
+ *  has the focus (3.2.0 tour E3): the head owns the scroll then, and the grid stops scrolling its first tile into view. */
+export function useJustifiedRows(aspects: number[] | null, index: number, filter: string, active: boolean, reduced: boolean, even = false, follow = true) {
   const grid = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [geometry, setGeometry] = useState<Justified | null>(null);
@@ -130,7 +160,7 @@ export function useJustifiedRows(aspects: number[] | null, index: number, filter
   }, [enabled, active, filter]);
 
   const rows = useMemo(() => aspects && geometry
-    ? justifyRows(aspects, geometry.width, geometry.gap, geometry.rowGap, geometry.target) : [], [aspects, geometry]);
+    ? (even ? evenRows : justifyRows)(aspects, geometry.width, geometry.gap, geometry.rowGap, geometry.target) : [], [aspects, geometry, even]);
   const rowOf = useMemo(() => {
     const owner: number[] = [];
     rows.forEach((row, r) => { for (let n = row.start; n < row.end; n++) owner[n] = r; });
@@ -173,6 +203,7 @@ export function useJustifiedRows(aspects: number[] | null, index: number, filter
   useLayoutEffect(() => {
     const box = scroller.current;
     const row = rows[rowOf[index]];
+    if (!follow) return; // Core 3.3.0 (tour E3): the console page's head owns the scroll while it has the focus
     if (!enabled || !active || document.documentElement.hasAttribute("data-pointer-navigation")) {
       if (box) stopGridScroll(box);
       return;
@@ -188,7 +219,7 @@ export function useJustifiedRows(aspects: number[] | null, index: number, filter
       scrollGridTo(box, target, behavior);
     }
     showSpan(spanAt(box.scrollTop));
-  }, [enabled, active, index, rows, rowOf, geometry, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled, active, index, rows, rowOf, geometry, reduced, follow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const windowTop = rows[first]?.top ?? 0;
   const lastRow = rows[rows.length - 1];
@@ -213,7 +244,7 @@ export function useJustifiedRows(aspects: number[] | null, index: number, filter
 }
 
 /** Keep a full scroll range while the painted grid only contains nearby rows. */
-export function useLibraryRows(total: number, index: number, filter: string, aspect: number, active: boolean, reduced: boolean) {
+export function useLibraryRows(total: number, index: number, filter: string, aspect: number, active: boolean, reduced: boolean, follow = true) {
   const grid = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [geometry, setGeometry] = useState(initial);
@@ -263,6 +294,7 @@ export function useLibraryRows(total: number, index: number, filter: string, asp
 
   useLayoutEffect(() => {
     const box = scroller.current;
+    if (!follow) return; // Core 3.3.0 (tour E3): the console page's head owns the scroll while it has the focus
     if (!active || document.documentElement.hasAttribute("data-pointer-navigation")) {
       if (box) stopGridScroll(box);
       return;
@@ -278,7 +310,7 @@ export function useLibraryRows(total: number, index: number, filter: string, asp
       scrollGridTo(box, target, behavior);
     }
     setVisibleRow(rowAt(box.scrollTop));
-  }, [active, columns, height, index, pitch, reduced, top, total, viewport]);
+  }, [active, columns, height, index, pitch, reduced, top, total, viewport, follow]);
 
   return {
     grid, scroller, columns, start: first * columns, end: last * columns, onScroll,
