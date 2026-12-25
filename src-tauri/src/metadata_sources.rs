@@ -199,9 +199,11 @@ async fn text_of_with_launchbox_search(request: reqwest::RequestBuilder, accept:
             ticket.is_none_or(|ticket| LAUNCHBOX_LATEST_SEARCH.load(Ordering::Acquire) == ticket)
         }).await? { return Ok(None); }
         let outcome = match copy.header("Accept", accept).send().await {
-            Ok(response) if host == EPIC_SEARCH_HOST && response.status() == reqwest::StatusCode::FORBIDDEN => {
-                *EPIC_SEARCH_PAUSED_UNTIL.lock().unwrap_or_else(|error| error.into_inner()) = Some(Instant::now() + EPIC_SEARCH_PAUSE);
-                ("HTTP 403".to_owned(), false)
+            Ok(response) if is_epic_search_host(&host) && response.status() == reqwest::StatusCode::FORBIDDEN => {
+                // Core 3.3.0 (3.2.0 tour N12): one quiet line, no warning; the other Epic address is asked next and the
+                // automatic search rests a minute only when both refuse (epic_search_answer).
+                crate::log::info(&format!("game catalog {host}: HTTP 403 (Epic refused this address)"));
+                return Err(EPIC_REFUSED.into());
             }
             // Andrea, 11 Dec: «Catalogo al momento irraggiungibile» from the third or fourth search on. LaunchBox's
             // Cloudflare answers 429 to quick requests; asking again at once kept it closed. Aster now pauses all its
@@ -218,7 +220,7 @@ async fn text_of_with_launchbox_search(request: reqwest::RequestBuilder, accept:
             }
             Ok(response) if response.status().is_success() => match response.text().await {
                 Ok(text) => {
-                    if host == EPIC_SEARCH_HOST {
+                    if is_epic_search_host(&host) {
                         *EPIC_SEARCH_PAUSED_UNTIL.lock().unwrap_or_else(|error| error.into_inner()) = None;
                     }
                     return Ok(Some(text));
@@ -444,7 +446,7 @@ pub async fn search(source: &str, query: &str, language: &str) -> Result<Vec<Sou
     let mut hits = match source {
         "nintendo" => nintendo_hits(&json_of(nintendo_request(&http, &format!("title:({})", solr_terms(query)))).await?),
         "gog" => gog_hits(&json_of(gog_search(&http, query, language)).await?),
-        "epic" => epic_hits(&json_of(epic_search(&http, query, language)).await?),
+        "epic" => epic_hits(&epic_search_answer(&http, query, language).await?),
         "igdb" => crate::artwork_providers::igdb_playnite(&http, query, None).await?
             .iter().filter_map(igdb_hit).collect(),
         "launchbox" => return launchbox_typed_search(&http, query).await,
@@ -1115,6 +1117,34 @@ pub fn gog_details(product: Option<&Value>, game: Option<&Value>) -> Value {
 // Epic: the store's search, and the product page content, as Playnite's Epic library.
 
 const EPIC_SEARCH_HOST: &str = "store.epicgames.com";
+/// Core 3.3.0 (3.2.0 tour N12, "Epic catalog refused (HTTP 403)"): the store site's GraphQL sits behind Epic's web guard and
+/// refuses apps. Epic's own GraphQL address answers the same catalog query, the way launchers and library tools ask it,
+/// so it goes first and the store site's is the fallback.
+const EPIC_GRAPHQL_HOST: &str = "graphql.epicgames.com";
+const EPIC_SEARCH_ADDRESSES: [&str; 2] = ["https://graphql.epicgames.com/graphql", "https://store.epicgames.com/graphql"];
+const EPIC_REFUSED: &str = "Epic refused the catalog search";
+
+fn is_epic_search_host(host: &str) -> bool { host == EPIC_SEARCH_HOST || host == EPIC_GRAPHQL_HOST }
+
+/// Core 3.3.0 (N12): Epic's catalog search, from the first address that answers. When both refuse, the automatic search
+/// rests a minute (no more warnings meanwhile) and the hit list is simply empty, so nothing on screen shows an error.
+async fn epic_search_answer(http: &reqwest::Client, query: &str, language: &str) -> Result<Value, String> {
+    let mut refused = 0;
+    let mut last = UNAVAILABLE.to_owned();
+    for address in EPIC_SEARCH_ADDRESSES {
+        match json_of(epic_search_at(http, address, query, language)).await {
+            Ok(json) if json.pointer("/data/Catalog/searchStore").is_some() => return Ok(json),
+            Ok(_) => last = UNAVAILABLE.to_owned(),
+            Err(error) => { if error == EPIC_REFUSED { refused += 1; } last = error; }
+        }
+    }
+    if refused == EPIC_SEARCH_ADDRESSES.len() {
+        *EPIC_SEARCH_PAUSED_UNTIL.lock().unwrap_or_else(|error| error.into_inner()) = Some(Instant::now() + EPIC_SEARCH_PAUSE);
+        crate::log::info("[core] epic catalog: both addresses refused; the automatic search rests a minute");
+        return Ok(json!({ "data": { "Catalog": { "searchStore": { "elements": [] } } } }));
+    }
+    Err(last)
+}
 const EPIC_SEARCH_PAUSE: Duration = Duration::from_secs(60);
 static EPIC_SEARCH_PAUSED_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
 
@@ -1148,9 +1178,9 @@ const EPIC_SEARCH: &str = "query searchStoreQuery($keywords: String, $locale: St
   } }
 }";
 
-fn epic_search(http: &reqwest::Client, query: &str, language: &str) -> reqwest::RequestBuilder {
+fn epic_search_at(http: &reqwest::Client, address: &str, query: &str, language: &str) -> reqwest::RequestBuilder {
     let country = match epic_locale(language) { "it" => "IT", "de" => "DE", "fr" => "FR", "es-ES" => "ES", "ru" => "RU", _ => "US" };
-    http.post("https://store.epicgames.com/graphql").header("Content-Type", "application/json")
+    http.post(address).header("Content-Type", "application/json")
         .json(&json!({ "query": EPIC_SEARCH, "variables": { "keywords": query, "locale": epic_locale(language), "country": country } }))
 }
 
