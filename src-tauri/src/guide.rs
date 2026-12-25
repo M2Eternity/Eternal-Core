@@ -496,6 +496,7 @@ mod native {
             if game.is_some() { crate::log::info("Control Center: the game is still starting, it is not stopped"); }
             return;
         }
+        crate::eternal::main_watch::note_game_held(game.is_some()); // Core 3.3.0 (N1): the where-stuck line says a game is held still
         if let Some(game) = game.filter(|_| !crate::app_controller::process_elevated(p.previous_pid)) {
             return crate::panel_hold::hold(app, window, game.pid, game.created);
         }
@@ -528,6 +529,7 @@ mod native {
     }
 
     pub(super) fn thaw_under_panel(window: HWND) {
+        crate::eternal::main_watch::note_game_held(false); // Core 3.3.0 (N1)
         crate::panel_hold::release_before_return(window);
         thaw_known();
     }
@@ -1643,6 +1645,7 @@ mod native {
                 let gone = |pad: &LivePad| pad_connected.is_some_and(|connected| !connected(pad.handle));
                 let home_lost = !home_ids.is_empty() && home_ids.iter().all(|id| pads.get(id).is_none_or(&gone));
                 home_ids.clear();
+                let mut dial_from: (Option<&'static str>, Option<&'static str>) = (None, None); // Core 3.3.0 (N3): which pad leads each stick
                 let home_frame = {
                     let own = crate::eternal::control::own_pads();
                     let mut frame = crate::eternal::home_keys::Frame::default();
@@ -1664,10 +1667,16 @@ mod native {
                         if pad.identity.playstation() { buttons &= !(1 << 20); }
                         buttons |= u32::from(view) << 4;
                         frame.buttons |= buttons | crate::eternal::shortcuts::trigger_bits(*id, axis(pad.handle, 4), axis(pad.handle, 5));
-                        let (lx, ly, rx, ry) = (axis(pad.handle, 0), axis(pad.handle, 1), axis(pad.handle, 2), axis(pad.handle, 3));
+                        let (lx, ly) = (axis(pad.handle, 0), axis(pad.handle, 1));
+                        // Core 3.3.0 (tour N3): a Steam Controller's right "stick" can be its trackpad: it counts only when
+                        // clicked (8, R3) or pushed far, so a resting thumb neither walks the dial nor uses up Home.
+                        let (vendor, product) = pad.identity.hardware().unwrap_or_default();
+                        let (rx, ry) = crate::eternal::home_guard::dial_reading((axis(pad.handle, 2), axis(pad.handle, 3)),
+                            crate::eternal::home_guard::trackpad_like(vendor, product, pad.sdl_name.as_deref().unwrap_or_default()), pressed(pad.handle, 8));
                         let (l, r) = (i64::from(lx).pow(2) + i64::from(ly).pow(2), i64::from(rx).pow(2) + i64::from(ry).pow(2));
-                        if l > left_size { left_size = l; frame.left = (lx, ly); }
-                        if r > right_size { right_size = r; frame.right = (rx, ry); }
+                        let kind = || crate::eternal::pads::identify(vendor, product, pad.sdl_name.as_deref().unwrap_or_default()).kind;
+                        if l > left_size { left_size = l; frame.left = (lx, ly); dial_from.0 = Some(kind()); }
+                        if r > right_size { right_size = r; frame.right = (rx, ry); dial_from.1 = Some(kind()); }
                     }
                     frame
                 };
@@ -1717,7 +1726,13 @@ mod native {
                     for event in stick_events {
                         if matches!(event, crate::eternal::home_keys::StickEvent::Fire { .. }) { home_reader.consume(); }
                         if !matches!(event, crate::eternal::home_keys::StickEvent::Move { .. }) {
-                            crate::log::info(&format!("[core:home] stick {event:?}"));
+                            // Core 3.3.0 (N3): which pad's stick it was.
+                            let from = match event {
+                                crate::eternal::home_keys::StickEvent::Show { stick } | crate::eternal::home_keys::StickEvent::Fire { stick, .. } =>
+                                    if stick == crate::eternal::home_keys::Stick::Left { dial_from.0 } else { dial_from.1 },
+                                _ => None,
+                            };
+                            crate::log::info(&format!("[core:home] stick {event:?}{}", from.map(|kind| format!(" from {kind}")).unwrap_or_default()));
                         }
                         let _ = app.emit_to("main", "core-home-stick", serde_json::json!({ "event": event, "front": front }));
                     }
@@ -1769,6 +1784,8 @@ mod native {
                         }
                         // Core 3.0.0: the gyro (its sensor on only while the engine reads live) and the trackpads.
                         let motion = motion_reader.read(pad.handle, control_engine);
+                        // Core 3.3.0 (tour I2): the trackpads and the gyro stay away from the game while Home is held, as its buttons and sticks do.
+                        let motion = if control_engine && home_held { crate::eternal::home_guard::hushed(motion) } else { motion };
                         crate::eternal::control::PadSample { id, guid: pad.guid, vendor, product, name: pad.sdl_name.clone().unwrap_or_default(),
                             buttons, axes, motion }
                     }).collect();
@@ -3254,6 +3271,28 @@ mod native {
         if state.is_some_and(|item| item.id == id && item.phase == Phase::Waiting) { state.take() } else { None }
     }
 
+    /// Core 3.3.0 (his 3.2.0 tour, I2/N2: "the Control Center bounces when it opens over a game"). The separate window used
+    /// over games took the Waiting request out (`take_waiting`) and put it back as Visible only after its focus calls, so the
+    /// controller loop read `panel_open = false` for a tick: the input log showed "closed after 337 ms" then "opened" again,
+    /// the dock flashed, and a press in that gap went to the game. The path inside Aster's window already kept Waiting until
+    /// the switch ("Taking the request here briefly routed the pad back to the game during opening"). Now the detached path
+    /// does the same: it reads a copy and leaves Waiting in place, and the commit swaps it for Visible under one lock, only if
+    /// the same request is still waiting (a cancel meanwhile wins, and the popup goes). Aster 1.2's Steam recoveries
+    /// (steam_took_home, recover_closing_panel, reclaim_main_panel) are untouched: this adds no second recovery.
+    fn peek_detached_waiting(id: u32) -> Option<Presentation> {
+        PRESENTATION.lock().unwrap().filter(|item| item.id == id && item.phase == Phase::Waiting)
+    }
+
+    fn commit_detached_visible(id: u32, visible: Presentation) -> bool {
+        let mut state = PRESENTATION.lock().unwrap();
+        if !state.is_some_and(|item| item.id == id && item.phase == Phase::Waiting) {
+            crate::log::panel_input("Control Center input: the request ended while the separate window opened");
+            return false;
+        }
+        *state = Some(visible);
+        true
+    }
+
     fn restore_main_visibility(app: &AppHandle, pending: Presentation) {
         if !pending.cloaked { return; }
         if let Some(hwnd) = app.get_window("main").and_then(|window| window.hwnd().ok()) {
@@ -3542,6 +3581,7 @@ mod native {
     }
 
     fn take_return(app: &AppHandle, p: Presentation) -> bool {
+        crate::eternal::main_watch::step("Control Center: returning to the game"); // Core 3.3.0 (N1)
         let original = p.previous as HWND;
         let target = if p.game.is_none() {
             if p.previous_pid == 0 || p.previous_pid == std::process::id() { return false; }
@@ -3799,6 +3839,7 @@ mod native {
     }
 
     fn show_for(app: &AppHandle, dashboard: bool, from_windows_key: bool, returning: Option<Presentation>) {
+        crate::eternal::main_watch::step("Control Center: asked to show"); // Core 3.3.0 (N1)
         if !super::input_available() { return; }
         let asked = Instant::now();
         crate::launch_curtain::panel_requested();
@@ -4205,6 +4246,7 @@ mod native {
     /// would read the pad under a panel that answers the same buttons. Aster asks for the front again, the
     /// way the window manager does. The separate window needs none of this: it closes when it loses the front.
     fn reclaim_main_panel(app: &AppHandle, id: u32, attempt: u8) {
+        crate::eternal::main_watch::step("Control Center: taking the front back from the game"); // Core 3.3.0 (N1)
         let Some(p) = PRESENTATION.lock().unwrap().filter(|p| p.id == id && p.phase == Phase::Visible && !p.detached
             && !p.dashboard && p.login.is_none() && !p.releasing_dashboard) else { return; };
         let main = p.surface as HWND;
@@ -4629,6 +4671,7 @@ mod native {
     }
 
     fn present_detached(app: &AppHandle, id: u32, deferred: &mut Option<HostedSwitch>) -> bool {
+        crate::eternal::main_watch::step("Control Center: opening its separate window over a game"); // Core 3.3.0 (N1)
         if !detached_requested(app, id) { return detached_refused("request no longer valid"); }
         let Some(request) = PRESENTATION.lock().unwrap().filter(|p| p.id == id && p.phase == Phase::Waiting)
             else { return detached_refused("request ended"); };
@@ -4661,7 +4704,9 @@ mod native {
             let _ = popup.destroy();
             return detached_refused("focus refused by Windows");
         }
-        let Some(mut pending) = take_waiting(id) else { let _ = popup.destroy(); return detached_refused("request ended"); };
+        // Core 3.3.0 (tour I2/N2): read the Waiting request without taking it; it stays visible to the controller loop until
+        // `commit_detached_visible` replaces it in place (see that function).
+        let Some(mut pending) = peek_detached_waiting(id) else { let _ = popup.destroy(); return detached_refused("request ended"); };
         if pending.previous == previous as isize { apply_steam_origin(app, &mut pending); }
         else { pending.previous = previous as isize; pending.steam_origin = None; }
         if let Some(serial) = progress.filter(|&s| crate::launch_curtain::panel_launch() == Some(s)
@@ -4679,9 +4724,9 @@ mod native {
             crate::log::panel_input("Control Center input: WebView focus unavailable");
         }
         pending.activation = activation;
+        if !commit_detached_visible(id, pending) { let _ = popup.destroy(); return detached_refused("request ended while it opened"); }
         PANEL_BLACK.with(|slot| { slot.replace(black.map(|layer| (id, layer))); });
         crate::window_previews::clear();
-        *PRESENTATION.lock().unwrap() = Some(pending);
         crate::native_cursor::hide_on_entry(hwnd.0);
         finish_exclusive_activation(app.clone(), pending);
         freeze_under_panel(app, &pending);
@@ -4779,6 +4824,7 @@ mod native {
     }
 
     pub(super) fn present(app: &AppHandle, id: u32, detached: bool, deferred: &mut Option<HostedSwitch>) -> bool {
+        crate::eternal::main_watch::step("Control Center: presenting"); // Core 3.3.0 (N1)
         crate::steam_update_client::yield_foreground();
         if detached { return present_detached(app, id, deferred); }
         let Some(window) = app.get_window("main") else { return false };
@@ -5360,7 +5406,10 @@ async fn on_main<T: Send + 'static>(
 ) -> Result<T, String> {
     let (send, receive) = tokio::sync::oneshot::channel();
     let handle = app.clone();
-    app.run_on_main_thread(move || { let _ = send.send(task(&handle)); }).map_err(|error| error.to_string())?;
+    app.run_on_main_thread(move || {
+        crate::eternal::main_watch::step("Home: a task on the main thread"); // Core 3.3.0 (N1)
+        let _ = send.send(task(&handle));
+    }).map_err(|error| error.to_string())?;
     receive.await.map_err(|error| error.to_string())
 }
 

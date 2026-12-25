@@ -176,6 +176,8 @@ pub mod emu_save_folders; // Core 3.3.0: where an emulator's own settings say it
 pub mod xemu_files; // Core 3.3.0: the files xemu can't start without: readiness, and the move from EmuDeck
 pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up every emulator itself, EmuDeck's saves copied first
 pub mod xbox_friends; // Core 3.3.0: the Xbox page of Friends (read only) and its Game Bar row
+pub mod main_watch; // Core 3.3.0 (tour N1): where the main thread is stuck, a heartbeat, and holds over 1.5 s
+pub mod home_guard; // Core 3.3.0 (tour N3): a Steam Controller trackpad never walks the Home + stick dial; Home held keeps touch and gyro from the game
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -733,8 +735,9 @@ fn lgtv_forget() -> Result<(), String> { lgtv::forget() }
 
 /// The TV comes on and shows Core (start and wake), unless it's on showing something else.
 #[tauri::command]
-async fn lgtv_wake(tv: lgtv::Tv) -> lgtv::Outcome {
-    tauri::async_runtime::spawn_blocking(move || lgtv::wake(&tv)).await.unwrap_or_default()
+async fn lgtv_wake(tv: lgtv::Tv, seconds: Option<u64>) -> lgtv::Outcome {
+    // Core 3.3.0 (R1): 2 minutes after start and after a Windows resume; 20 s otherwise.
+    tauri::async_runtime::spawn_blocking(move || lgtv::wake_for(&tv, seconds.unwrap_or(lgtv::WAKE_DEFAULT_S))).await.unwrap_or_default()
 }
 
 /// Core sleeps the PC: the TV turns off, only while it shows Core.

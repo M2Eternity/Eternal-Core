@@ -368,6 +368,8 @@ unsafe extern "system" fn sleep_changed(_context: *const core::ffi::c_void, kind
     } else if kind == PBT_APMRESUMEAUTOMATIC {
         let front = IN_FRONT_AT_SLEEP.swap(false, Ordering::AcqRel);
         crate::log::info(&format!("power: the PC is awake, Aster was in front={front}"));
+        // Core 3.3.0 (R1): the TV comes back on after every resume, a short sleep included (eternal/lgtv.rs).
+        if let Some(app) = WAKING.get() { crate::eternal::lgtv::pc_resumed(app); }
         // Windows waits for this report to return: the window is looked after from a thread of its own.
         if front { let _ = std::thread::Builder::new().name("Aster wake".into()).spawn(return_after_wake); }
     }

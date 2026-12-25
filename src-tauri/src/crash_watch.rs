@@ -77,13 +77,19 @@ mod native {
             let mut seen_stuck_at: Option<u64> = None;
             loop {
                 follow_views(&app);
-                if !QUEUED.swap(true, Ordering::AcqRel) && app.run_on_main_thread(move || {
-                    BEAT.store(started.elapsed().as_millis() as u64, Ordering::Release);
-                    QUEUED.store(false, Ordering::Release);
-                }).is_err() { break; }
+                if !QUEUED.swap(true, Ordering::AcqRel) {
+                    let queued = crate::eternal::main_watch::beat_queued(); // Core 3.3.0 (N1)
+                    if app.run_on_main_thread(move || {
+                        BEAT.store(started.elapsed().as_millis() as u64, Ordering::Release);
+                        QUEUED.store(false, Ordering::Release);
+                        crate::eternal::main_watch::beat_ran(queued);
+                    }).is_err() { break; }
+                }
                 std::thread::sleep(Duration::from_secs(1));
                 let now = started.elapsed().as_millis() as u64;
                 let silent = now.saturating_sub(BEAT.load(Ordering::Acquire));
+                // Core 3.3.0 (N1): holds and a heartbeat with what was in flight (eternal/main_watch.rs).
+                crate::eternal::main_watch::tick(super::running_command());
                 match stuck_since {
                     None if silent >= 5_000 => {
                         stuck_since = Some(now - silent);
@@ -92,9 +98,13 @@ mod native {
                         unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut foreground_pid)); }
                         crate::log::warn(&format!("main thread unresponsive for {} s (aster pid {}, foreground pid {}){}",
                             silent / 1000, std::process::id(), foreground_pid, super::held_by()));
+                        // Core 3.3.0 (N1): where it is stuck: the last step, the command, and its call stack.
+                        crate::eternal::main_watch::where_stuck("5 s", silent, super::running_command(), 1_500);
                     }
                     // Core 3.0.1: frozen for good: restart rather than stay frozen (eternal/gray_guard.rs).
                     Some(_) if silent >= 5_000 && seen_stuck_at.is_some_and(|at| crate::eternal::gray_guard::stuck_for_good(now.saturating_sub(at))) => {
+                        // Core 3.3.0 (N1): where it is stuck, once more, before exit 76.
+                        crate::eternal::main_watch::where_stuck("before exit 76", silent, super::running_command(), 1_500);
                         crate::eternal::gray_guard::main_thread_frozen(silent);
                     }
                     Some(since) if silent < 2_000 => {
@@ -281,6 +291,12 @@ fn held_by() -> String {
         .filter(|(_, since)| since.elapsed() >= std::time::Duration::from_secs(1))
         .map(|(command, since)| format!(", while it ran the command {command} for {} s", since.elapsed().as_secs()))
         .unwrap_or_default()
+}
+
+/// Core 3.3.0 (N1): the page command running now and for how many seconds, for eternal/main_watch.rs.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn running_command() -> Option<(String, u64)> {
+    RUNNING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(command, since)| (command.clone(), since.elapsed().as_secs()))
 }
 
 static BROWSER_EXIT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);

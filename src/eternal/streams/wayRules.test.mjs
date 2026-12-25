@@ -11,8 +11,8 @@ test("V2: a debrid link it still has to fetch is never ready; a cached one is, f
   assert.equal(wayFacts({ text: "AIOStreams ⚡ PM 2160p", ...https }).readiness, "ready");
   assert.equal(wayFacts({ text: "[TB+] Comet", ...https }).service, "TorBox");
   assert.equal(wayFacts({ text: "Uncached · AllDebrid", ...https }).readiness, "download");
-  // A debrid link with no mark at all: not promised as ready.
-  assert.equal(wayFacts({ text: "Real-Debrid 1080p", ...https }).readiness, "download");
+  // A debrid link with no mark at all: not promised as ready, nor as downloading (3.3.0: "Not checked").
+  assert.equal(wayFacts({ text: "Real-Debrid 1080p", ...https }).readiness, "unchecked");
   // A plain link from an add-on with no debrid service plays at once.
   assert.equal(wayFacts({ text: "Some HTTP add-on 720p", ...https }).readiness, "ready");
   // People sharing a torrent: it downloads as it plays.
@@ -69,4 +69,68 @@ test("HDR tag: Dolby Vision wins, bare HDR is HDR10, HDRip is not HDR", () => {
   for (const text of ["Movie.720p.HDRip.x264", "Movie HDR-Rip", "Movie.DVDRip.XviD", "DV-Rip", "UHDR", "ADV 1080p", "SDR 1080p WEB", "1080p WEB-DL"]) {
     assert.equal(hdrTagOf(text), undefined, text);
   }
+});
+
+test("3.3.0 V1: every AIOStreams formatter's marks, TorBox included", async () => {
+  const { cacheMarkOf, marksOf, marksLine } = await import("./wayRules.ts");
+  const https = { direct: true, torrent: false };
+  const read = (text) => wayFacts({ text, name: text.split("\n")[0], ...https });
+  // torrentio, gdrive / lightgdrive, torbox, minimalisticgdrive, prism, tamtaro, and the plain [TB] ⚡ form.
+  for (const text of ["[TB+] AIOStreams 1080p", "[TB⚡] AIOStreams 1080p", "AIOStreams (Instant TB) (1080p)", "🧿1080p 🎫 AIOStreams",
+    "🚀 FHD\n⚡Ready (TB) 🔍AIOStreams", "   1080P\u200d ⚡\n[TB] AIOStreams", "[TB] ⚡ AIOStreams"]) assert.equal(read(text).readiness, "ready", text);
+  for (const text of ["[TB download] AIOStreams 1080p", "[TB⏳] AIOStreams 1080p", "🧿1080p 🎟️ AIOStreams", "🚀 FHD\n❌ Not Ready (TB) 🔍AIOStreams",
+    "1080P \u200d⏳\u200d\u200b\n[TB] AIOStreams", "[TB] ⏳ AIOStreams"]) assert.equal(read(text).readiness, "download", text);
+  // The service didn't say: a bare [TB], or torbox's "(TB)" with no "Instant" before it.
+  for (const text of ["[TB] AIOStreams 1080p", "AIOStreams (TB) (1080p)"]) {
+    const facts = read(text);
+    assert.equal(facts.readiness, "unchecked", text);
+    assert.equal(facts.service, "TorBox", text);
+    assert.equal(facts.uncachedMarked, false, text);
+  }
+  // The mark in the name line wins over a stray sign further down.
+  assert.equal(read("⚡️ [RD] 4K\nRelease notes: ⏳ seeding").readiness, "ready");
+  assert.equal(cacheMarkOf("[RD+] x\n⏳", "[RD+] x"), "cached");
+  // A ⬇ alone is a download count or a button, not a mark; beside a service code it is.
+  assert.equal(read("Show ⬇️ 1080p").readiness, "ready");
+  assert.equal(read("[TB] ⬇ 1080p").readiness, "download");
+  // The new codes.
+  assert.equal(serviceOf("[SDR+] x"), "Seedr");
+  assert.equal(serviceOf("[DR] x"), "Debrider");
+  assert.equal(serviceOf("Audio (en) 1080p"), undefined);
+  // The log gets the marks only: symbols and codes, never a title.
+  assert.deepEqual(marksOf("[TB download] AIOStreams The Long Signal 1080p"), ["[TB download]"]);
+  assert.deepEqual(marksOf("AIOStreams (Instant TB) (1080p)"), ["(Instant TB)"]);
+  assert.deepEqual(marksOf("🚀 FHD\n⚡Ready (TB) 🔍AIOStreams"), ["(TB)", "⚡Ready"]);
+  assert.equal(marksLine([["[TB]"], ["[TB]"], ["(Instant TB)"], []]), '"[TB]" ×2, "(Instant TB)" ×1, none ×1');
+  assert.equal(pickWords({ quality: "1080p", provider: "AIOStreams", service: "TorBox", readiness: "unchecked", uncachedMarked: false }),
+    "1080p · AIOStreams · TorBox · not checked");
+});
+
+test("3.3.0 V3: an add-on's error clip is a failed way, never the episode's end", async () => {
+  const { failedItem, runtimeSeconds, stillFailed, FAILED_FOR_MS, identityHash } = await import("./wayRules.ts");
+  // His 5:44 PM clip: 30 s long, the next episode began. Now it's a failed way, title runtime known or not.
+  assert.equal(failedItem({ duration: 30, position: 4, ended: false, runtime: 45 * 60 }), "clip");
+  assert.equal(failedItem({ duration: 30, position: 4, ended: false }), "clip");
+  // A short item on a long title, and an early end of a long one.
+  assert.equal(failedItem({ duration: 200, position: 10, ended: false, runtime: 45 * 60 }), "clip");
+  assert.equal(failedItem({ duration: 0, position: 90, ended: true, runtime: 45 * 60 }), "early end");
+  // Real episodes and films, and short titles, are left alone.
+  assert.equal(failedItem({ duration: 44 * 60, position: 10, ended: false, runtime: 45 * 60 }), null);
+  assert.equal(failedItem({ duration: 200, position: 10, ended: false }), null);
+  assert.equal(failedItem({ duration: 90, position: 10, ended: false, runtime: 8 * 60 }), null);
+  assert.equal(failedItem({ duration: 0, position: 0, ended: false }), null);
+  assert.equal(runtimeSeconds("45 min"), 2700);
+  assert.equal(runtimeSeconds("1h 32m"), 5520);
+  assert.equal(runtimeSeconds("2 h"), 7200);
+  assert.equal(runtimeSeconds("92"), 5520);
+  assert.equal(runtimeSeconds(48), 2880);
+  assert.equal(runtimeSeconds("soon"), undefined);
+  assert.equal(runtimeSeconds(undefined), undefined);
+  // Dimmed for a day, then forgotten; only a hash of the way is kept (a link can hold a debrid key).
+  const now = 1_000_000_000;
+  assert.deepEqual(Object.keys(stillFailed({ a: now - 1000, b: now - FAILED_FOR_MS - 1, c: Number.NaN }, now)), ["a"]);
+  const hash = identityHash("u:https://example.invalid/secret/abc");
+  assert.equal(hash, identityHash("u:https://example.invalid/secret/abc"));
+  assert.ok(!hash.includes("secret") && hash.length < 14, hash);
+  assert.notEqual(hash, identityHash("u:https://example.invalid/secret/abd"));
 });
