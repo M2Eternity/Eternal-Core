@@ -9,7 +9,8 @@ import { controllerNoticesReady, controllersChanged } from "./controllerNotice";
 import { measureStartup, startupMark } from "./startupTrace";
 import { useShellBootUsable } from "./shellBootUsable";
 import { syncProviderSpeakerLevels, watchAsterWebviewAudio } from "./speakerCalibration";
-import { useCinemaPlayerOpen, useCinemaDownloadActivity, watchCinemaDownloadActivity, watchCinemaDownloadCompletions } from "./cinemaState";
+import { useCinemaDownloadActivity, watchCinemaDownloadActivity, watchCinemaDownloadCompletions } from "./cinemaState";
+import { useFilmOnScreen } from "./eternal/streams/pipHome"; // Core 3.3.0 (P1)
 import { openAsterSettings } from "./settingsRoute";
 import { endScreensaverPreview, onScreensaverPreview } from "./screensaverPreview";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
@@ -1021,7 +1022,7 @@ export function App() {
   const mediaFromHome = useStore((s) => s.mediaFromHome);
   const mediaFolderId = useStore((s) => s.mediaFolderId);
   const overlay = useStore((s) => s.overlay);
-  const cinemaPlayerOpen = useCinemaPlayerOpen();
+  const cinemaPlayerOpen = useFilmOnScreen(); // Core 3.3.0 (P1): not while picture in picture holds the player
   const musicFullscreen = useMusic((s) => s.fullscreen);
   const youtubeSiteOpen = useStore((state) => state.youtubeSiteOpen);
   const youtubeSiteBackground = useStore((state) => state.youtubeSiteBackground);

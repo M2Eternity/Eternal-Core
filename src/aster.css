@@ -77,7 +77,7 @@
 .aster-light .news-youtube-player.is-expanded > .hintbar,
 .aster-light.view-apps[data-shows~="apps-scene-has-art"][data-shows~="apps-scene-has-art"]:not(:is([data-shows~="cc-fullscreen"], [data-shows~="search"], [data-shows~="game-menu-overlay"], [data-shows~="game-workspace"], [data-shows~="ach"], [data-shows~="aster-inline-keyboard"], [data-shows~="keyflow"], [data-shows~="prompt"], [data-shows~="aster-modal"], [data-shows~="window-dashboard"])) .hintbar,
 /* …and over the expanded streaming player's video. */
-.aster-light[data-shows~="aster-streaming-player-is-expanded"][data-shows~="aster-streaming-player-is-expanded"]:not(:is([data-shows~="cc-fullscreen"], [data-shows~="search"], [data-shows~="prompt"], [data-shows~="aster-modal"])) .hintbar {
+html:not(.core-pip-holds-stream) .aster-light[data-shows~="aster-streaming-player-is-expanded"][data-shows~="aster-streaming-player-is-expanded"]:not(:is([data-shows~="cc-fullscreen"], [data-shows~="search"], [data-shows~="prompt"], [data-shows~="aster-modal"])) .hintbar {
   --ui-canvas: #0b0b0c; --ui-surface-1: #131315; --ui-surface-2: #1b1b1e; --ui-surface-3: #252528;
   --ui-veil-1: rgb(244 244 241 / .06); --ui-veil-2: rgb(244 244 241 / .10); --ui-veil-3: rgb(244 244 241 / .16);
   --ui-scrim: rgb(11 11 12 / .78);
@@ -161,7 +161,7 @@
   background: rgb(11 11 12 / .9);
   text-align: center;
 }
-.app[data-shows~="aster-streaming-player-is-expanded"][data-shows~="aster-streaming-player-is-expanded"] .topbar { visibility: hidden; }
+html:not(.core-pip-holds-stream) .app[data-shows~="aster-streaming-player-is-expanded"][data-shows~="aster-streaming-player-is-expanded"] .topbar { visibility: hidden; } /* Core 3.3.0 (P1): not while picture in picture holds the player */
 
 .aster-tab-page .aster-panel-heading h1 { font-size: clamp(2.55rem, 3.25vw, 4rem); }
 

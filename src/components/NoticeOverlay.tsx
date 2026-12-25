@@ -10,13 +10,14 @@ import { NotificationBanner } from "./NotificationBanner";
 import { GlyphMark, WindowsKeyGlyph } from "./Glyph";
 import { genericPad, type PadProfile } from "../padProfiles";
 import { AsterIcon } from "./AsterIcon";
+import { CoreOverlayVolume, withoutCoreVolume } from "../eternal/shell/VolumeMeter"; // Core 3.3.0 (P4)
 import "../notifications.css";
 import "./discord-incoming-call.css";
 import "./notice-overlay.css";
 
 type Shown = Notice & { theme: NoticeTheme; position: NotificationPosition; stay: number; size?: NotificationSize; sample?: number };
 type Ring = { id: number; caller?: string | null; avatar?: string | null; theme: NoticeTheme; position: NotificationPosition; revision: number; options?: boolean; gaming?: boolean; device?: "keys" | "pad"; profile?: PadProfile; pending?: string | null; error?: string | null };
-type Pending = { callRevision: number; call: Ring | null; notices: unknown[]; language?: string; theme?: string; accent?: string | null; readAloud?: boolean };
+type Pending = { callRevision: number; call: Ring | null; notices: unknown[]; language?: string; theme?: string; accent?: string | null; readAloud?: boolean; coreLook?: boolean };
 
 /** What a screen reader says for a notice: its title and the line under it, as one sentence each. */
 function spoken(entry: Shown) {
@@ -42,7 +43,7 @@ export function NoticeOverlay() {
   const { visible, waiting } = useNoticeScale(surface);
   const [clocks] = useState(() => new NoticeClocks());
   const delayed = useRef(new Set<string>());
-  const [look, setLook] = useState<{ theme: string; accent?: string }>({ theme: "dark" });
+  const [look, setLook] = useState<{ theme: string; accent?: string; core?: boolean }>({ theme: "dark" });
   const [readAloud, setReadAloud] = useState(true);
   const [call, setCall] = useState<Ring | null>(null);
   const [banners, setBanners] = useState<Shown[]>([]);
@@ -84,7 +85,7 @@ export function NoticeOverlay() {
         setCall((current) => current && { ...current });
       });
       setLook({ theme: pending.theme === "light" ? "light" : "dark",
-        accent: pending.accent && /^#[0-9a-f]{6}$/i.test(pending.accent) ? pending.accent : undefined });
+        accent: pending.accent && /^#[0-9a-f]{6}$/i.test(pending.accent) ? pending.accent : undefined, core: pending.coreLook === true });
       setReadAloud(pending.readAloud !== false);
       for (const entry of pending.notices.map(shown)) {
         if (!entry) continue;
@@ -142,10 +143,11 @@ export function NoticeOverlay() {
           actions={<CallControls call={call} />} />}
         {/* Said once by the live region above; the incoming call is still announced from this one. */}
         <div aria-hidden="true" style={{ display: "contents" }}>
-          <NoticeRows entries={banners.filter(entry => entry.position === anchor)} visible={visible} />
+          <NoticeRows entries={withoutCoreVolume(banners.filter(entry => entry.position === anchor), !!look.core)} visible={visible} />
         </div>
       </div>)}
     </div>
+    <CoreOverlayVolume banners={banners} on={!!look.core} />
   </div>;
 }
 

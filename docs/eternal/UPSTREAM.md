@@ -1611,3 +1611,17 @@ Aster downloads by itself, a badge file for the four systems (then Core's drawin
 - `store.ts`, `components/SaveConflict.tsx`: saves notices carry the brand "saves"; `components/AsterIcon.tsx` has its icon.
 - `views/Setup.tsx`: no "padShortcuts" step (`ASTER_SHORTCUTS_IN_SETUP`). `components/GamePadTypeField.tsx`: Settings > Controllers.
 - Check at each merge: a new selector `?? []` in a zustand hook; a new caller of `gog_move::run_task`; a new log line with a window's title.
+
+### Added by the shell slice (3.3.0, build/3.3-t-shell)
+
+- `src/aster.css` (top bar hidden while the player is expanded; the hint bar rule) and `src/views/cinema-player.css` (the
+  player-status rule): each selector starts with `html:not(.core-pip-holds-stream)`, so a film held by picture in picture
+  hides nothing. Keep the prefix if Aster changes these rules.
+- `src/App.tsx`: `cinemaPlayerOpen` is `useFilmOnScreen()` (streams/pipHome.ts), not `useCinemaPlayerOpen()`.
+- `src/components/NoticeOverlay.tsx`: `withoutCoreVolume(...)` on the rows and `<CoreOverlayVolume>` (shell/VolumeMeter.tsx)
+  when the pending notice says `coreLook`.
+- `src-tauri/src/notice_overlay.rs`: `Pending.coreLook` from `core_look` (not Aster mode, notices from the clock).
+- `src-tauri/src/music_exclusive.rs`: the YouTube Music arm also calls `eternal::ytm_player::page_gain`.
+- `src-tauri/src/guide.rs`: `pip_sticks` (`eternal::pip::StickMove`), one line before Select's reader: Home + a stick outside
+  a game moves and sizes picture in picture.
+

@@ -1219,9 +1219,11 @@ async fn capture_recycle(app: AppHandle, path: String) -> Result<(), String> {
 /// Opens or moves the picture-in-picture window (an async command: it waits for the main thread). 2.0.0: `aspect`
 /// shapes it to the video's picture, `glide` (ms) moves an open window there smoothly.
 #[tauri::command]
-async fn pip_place(app: AppHandle, corner: pip::Corner, size: pip::Size, aspect: Option<f64>, glide: Option<u32>, warp: Option<bool>) -> Result<(), String> {
+async fn pip_place(app: AppHandle, corner: pip::Corner, size: pip::Size, aspect: Option<f64>, glide: Option<u32>, warp: Option<bool>,
+    spot: Option<pip::Spot>) -> Result<(), String> {
     if let Some(warp) = warp { pip::set_warp_stage(warp); } // 2.2.0: whether Warp's middle holds the video
-    tauri::async_runtime::spawn_blocking(move || pip::place(&app, corner, size, aspect, glide.unwrap_or(0))).await.map_err(|error| error.to_string())?
+    // 3.3.0 (W2): `spot`, the place he chose with Home + the left stick (outside games), wins over the corner.
+    tauri::async_runtime::spawn_blocking(move || pip::place(&app, corner, size, aspect, glide.unwrap_or(0), spot)).await.map_err(|error| error.to_string())?
 }
 
 /// 2.0.0: moves the picture-in-picture window onto the Player card or into Warp's middle (physical pixels).
@@ -1234,6 +1236,13 @@ fn pip_duck(on: bool, dirs: Vec<String>) { pip::duck(on, dirs); }
 
 #[tauri::command]
 fn pip_close(app: AppHandle, front: bool) { pip::close(&app, front); }
+
+/// 3.3.0 (W1): the picture-in-picture page has its first frame; the window that waited hidden at its place shows.
+#[tauri::command]
+async fn pip_reveal(app: AppHandle, why: Option<String>) {
+    let why = why.unwrap_or_else(|| "first frame ready".to_owned());
+    let _ = tauri::async_runtime::spawn_blocking(move || pip::reveal(&app, &why)).await;
+}
 
 /// 2.1.0: onto the Player card's slot, given in its page's CSS pixels (`label`: "main" or the Control Center's window).
 /// Core 3.0.1: an async command, like pip_place. With `open` it makes the window, which waits on the main thread; run as
@@ -1353,7 +1362,7 @@ pub fn init() -> TauriPlugin<Wry> {
             warp_launcher_state, warp_launcher_step_aside, lgtv_legacy, lgtv_firewall, lgtv_firewall_open,
             store_exclusives, store_not_on_steam, store_open_exclusive,
             resume::resume_state, resume::resume_check, resume::resume_suspend, resume::resume_resume, resume::resume_release, resume::resume_force_close,
-            pip_dock, pip_big,
+            pip_dock, pip_big, pip_reveal,
             steam_install_open,
             steam_downloads_open,
             bluetooth::bluetooth_state, bluetooth::bluetooth_set,

@@ -35,6 +35,18 @@ pub struct Pending {
     /// «Read notices aloud to screen readers» in Settings; on unless turned off.
     #[serde(rename="readAloud")]
     read_aloud: bool,
+    /// Core 3.3.0 (his 3.2.0 tour P4): Core's look is on (Aster mode off, notices from the clock on), so the overlay
+    /// draws Core's own volume pill over a game, the same one that hangs under the clock out of a game.
+    #[serde(rename="coreLook")]
+    core_look: bool,
+}
+
+/// Core 3.3.0 (P4): Core's look for notices, from Core's own settings (settings.aster.eternal); on unless Aster mode is
+/// on or notices from the clock are off.
+fn core_look(aster: Option<&Value>) -> bool {
+    let eternal = aster.and_then(|settings| settings.get("eternal"));
+    let flag = |name: &str| eternal.and_then(|value| value.get(name)).and_then(Value::as_bool);
+    flag("asterMode") != Some(true) && flag("noticesFromClock") != Some(false)
 }
 
 fn read_aloud(aster: Option<&Value>) -> bool {
@@ -65,6 +77,7 @@ pub fn notice_overlay_pending(app: AppHandle, webview: Webview) -> Result<Pendin
         accent: appearance.and_then(|settings| settings.get("accent")).and_then(|value| value.as_str())
             .filter(|value| accent(value)).map(str::to_owned),
         read_aloud: read_aloud(appearance),
+        core_look: core_look(appearance),
     })
 }
 
@@ -797,6 +810,16 @@ mod tests {
         serde_json::from_value(serde_json::json!({"id":id,"position":"top-right","theme":"glass","options":true})).unwrap()
     }
     const GAME: Target = Target { front: 5, pid: 82, left: -1920, top: 0, right: 0, bottom: 1080 };
+
+    #[test]
+    fn core_look_follows_aster_mode_and_notices_from_the_clock() {
+        // Core 3.3.0 (P4): Core's pill over games unless Aster mode is on or notices from the clock are off.
+        assert!(core_look(None));
+        assert!(core_look(Some(&serde_json::json!({}))));
+        assert!(core_look(Some(&serde_json::json!({"eternal": {"asterMode": false}}))));
+        assert!(!core_look(Some(&serde_json::json!({"eternal": {"asterMode": true}}))));
+        assert!(!core_look(Some(&serde_json::json!({"eternal": {"noticesFromClock": false}}))));
+    }
 
     #[test]
     fn overlay_corrects_only_the_current_game_monitor_after_a_dpi_change() {

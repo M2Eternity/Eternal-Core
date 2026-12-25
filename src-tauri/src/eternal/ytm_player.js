@@ -301,7 +301,15 @@
     return Math.max(0, Math.round(nowAt - end));
   }
 
-  const map = { rendererOf, selectedIndex, entryOf, entriesOf, queueOf, locate, repeatOf, stateOf, nowOf, queueSteps, stepPlan, addAction, gapOf,
+  /** Core 3.3.0 (his 3.2.0 tour P5): the <video>'s volume for a fade. `base` is YouTube Music's own volume (0 to 100),
+   *  which the fade never changes; `gain` (0 to 1) is Core's transient level on top of it. */
+  function gainedVolume(base, gain) {
+    const level = Math.min(100, Math.max(0, Number(base) || 0)) / 100;
+    const share = Math.min(1, Math.max(0, Number.isFinite(Number(gain)) ? Number(gain) : 1));
+    return Math.round(level * share * 1000) / 1000;
+  }
+
+  const map = { gainedVolume, rendererOf, selectedIndex, entryOf, entriesOf, queueOf, locate, repeatOf, stateOf, nowOf, queueSteps, stepPlan, addAction, gapOf,
     idsOf, twins, startOf, reloadDue, coverOf, mediaArtOf, radioDue, radioIds, twinEntryOf, ELSEWHERE_LINE, AD_LINE };
   root.__coreYtmMap = map;
 
@@ -387,6 +395,8 @@
     radio: new Set(Array.isArray(kept.radio) ? kept.radio.filter((id) => ID.test(id)) : []), seeded: ID.test(kept.seeded ?? "") ? kept.seeded : null, radioing: false, radioLast: null,
     // 3.2.0 (M1): the last Next or Previous (which way it went, from and to, and how it ended), for Core's reads.
     step: null, stepToken: 0,
+    // 3.3.0 (P5): Core's fade level on top of YouTube Music's own volume, and that volume as it was when the fade began.
+    gain: 1, gainBase: null, gaining: false, gainSaid: -1,
   };
   function keep() {
     try {
@@ -409,7 +419,7 @@
     let mediaArt = null;
     try { mediaArt = matches ? null : mediaArtOf(root.navigator?.mediaSession?.metadata); } catch { mediaArt = null; }
     const nowValue = nowOf({ code: code(), data, time: player?.getCurrentTime?.(), duration: player?.getDuration?.(),
-      volume: S.silent ? S.silent.volume : player?.getVolume?.(), entry: queue.current, shuffle: S.shuffle, repeat: repeatNow(),
+      volume: S.silent ? S.silent.volume : S.gainBase ?? player?.getVolume?.(), entry: queue.current, shuffle: S.shuffle, repeat: repeatNow(),
       ad: S.ad, elsewhere: S.elsewhere, want: S.want, wantItem: S.wantItem,
       twin: matches ? null : twinEntryOf(all, data.video_id), mediaArt });
     return { now: nowValue, queue };
@@ -737,9 +747,44 @@
       S.silent = null;
     }
   }
+  /** 3.3.0 (P5): sets the <video>'s own volume to YouTube Music's volume times Core's fade level, without moving
+   *  YouTube Music's slider or its saved volume. Applied again whenever the player resets the element. */
+  function holdGain() {
+    const element = media();
+    if (!element || S.gainBase == null) return;
+    const want = gainedVolume(S.gainBase, S.gain);
+    if (Math.abs(element.volume - want) < 0.004) return;
+    S.gaining = true;
+    try { element.volume = want; } catch { /* a page without a player */ }
+    S.gaining = false;
+  }
+  function gainTo(value) {
+    const gain = Math.min(1, Math.max(0, Number(value)));
+    if (!Number.isFinite(gain)) return false;
+    const player = movie();
+    if (gain < 1 && S.gainBase == null) S.gainBase = S.silent ? S.silent.volume : Number(player?.getVolume?.() ?? 100);
+    S.gain = gain;
+    // One ring line per quarter, so a read of the page shows the fade landed on the <video> itself.
+    const quarter = Math.round(gain * 4);
+    if (quarter !== S.gainSaid) {
+      S.gainSaid = quarter;
+      remember(`gain ${gain.toFixed(2)}: the video plays at ${S.gainBase == null ? "its own volume" : gainedVolume(S.gainBase, gain).toFixed(2)}`);
+    }
+    if (gain >= 1) {
+      const base = S.gainBase;
+      S.gainBase = null;
+      S.gainSaid = -1;
+      if (base != null && !S.silent) { player?.setVolume?.(base); const element = media(); if (element) element.volume = gainedVolume(base, 1); }
+      return true;
+    }
+    holdGain();
+    return true;
+  }
   function control({ action, value }) {
     const player = movie();
     switch (action) {
+      // 3.3.0 (P5): many times a second during a fade, so it publishes nothing and keeps nothing.
+      case "gain": return gainTo(value);
       case "play": S.held = false; S.stopped = false; takeBack(); player?.playVideo?.(); break;
       case "pause": S.held = true; player?.pauseVideo?.(); break;
       case "toggle": return control({ action: playingNow() && !S.elsewhere ? "pause" : "play" });
@@ -852,6 +897,7 @@
     if (element && element !== elementHooked) {
       elementHooked = element;
       element.addEventListener("timeupdate", onTime);
+      element.addEventListener("volumechange", () => { if (!S.gaining && S.gainBase != null) holdGain(); }); // 3.3.0 (P5)
       element.addEventListener("ended", () => { S.ended = { id: playingId(), at: now() }; });
       element.addEventListener("pause", () => setTimeout(() => {
         if (S.held || code() !== 2) return;
@@ -873,6 +919,7 @@
   /** Once a second: the time while a song plays, and whether WebView2 held the page's timers back. */
   function tick() {
     hook();
+    holdGain(); // 3.3.0 (P5): a new song's element starts at the player's own volume
     const at = now();
     const playing = playingNow();
     if (S.tickAt && playing && at - S.tickAt > 4000) post({ kind: "throttled", ms: at - S.tickAt - 1000, hidden: !!document.hidden });
