@@ -488,3 +488,38 @@ test("3.3.0 (N5): presses while one is on its way merge into it; a late press is
   p.driver.run("control", { action: "next", sentAt: Date.now() - 5000 });
   assert.ok(p.driver.peek({ ring: true }).ring.some((line) => /dropped/.test(line)));
 });
+
+test("3.3.0 review: Next pressed again once the new song plays goes ahead, before the page's own check has run", () => {
+  const map = pure();
+  const step = { at: 1000, from: A, result: null };
+  assert.equal(map.stepMerge({ step, at: 1800, playing: B, state: 1 }), null);
+  assert.equal(map.stepMerge({ step, at: 1800, playing: B, state: 3 }), "pending", "still loading");
+  assert.equal(map.stepMerge({ step, at: 1800, playing: A, state: 1 }), "pending");
+  const p = page({ playing: A, silent: true });
+  p.queue.push(renderer(A, { selected: true }), renderer(B), renderer(C), renderer(D));
+  p.driver.run("control", { action: "next" });
+  assert.equal(p.player.video, B);
+  p.driver.run("control", { action: "next" });
+  assert.equal(p.player.video, C);
+});
+
+test("3.3.0 review: a fade gives the video back the level the player had put on it, loudness levelling included", () => {
+  const p = page({ playing: A, silent: true });
+  const video = { volume: 0.26, addEventListener() {} }; // slider at 50, YouTube Music levels this loud song to 52%
+  p.player.querySelector = () => video;
+  p.driver.run("control", { action: "gain", value: 0.5 });
+  assert.equal(video.volume, 0.13);
+  p.driver.run("control", { action: "gain", value: 0.01 });
+  p.driver.run("control", { action: "gain", value: 0 });
+  assert.equal(video.volume, 0);
+  p.driver.run("control", { action: "gain", value: 1 });
+  assert.equal(video.volume, 0.26);
+  // A volume change in the middle: the player sets the video again, and the fade goes on from there.
+  p.player.setVolume = (value) => { p.player.volume = value; video.volume = value / 100 * 0.52; };
+  p.driver.run("control", { action: "gain", value: 0.5 });
+  p.driver.run("control", { action: "volume", value: 100 });
+  p.driver.run("control", { action: "gain", value: 0.5 });
+  assert.equal(video.volume, 0.26);
+  p.driver.run("control", { action: "gain", value: 1 });
+  assert.deepEqual([p.player.volume, video.volume], [100, 0.52]);
+});

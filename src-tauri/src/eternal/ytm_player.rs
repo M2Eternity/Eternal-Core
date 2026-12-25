@@ -433,7 +433,9 @@ fn awake(app: &AppHandle, on: bool) {
 pub(crate) fn page_gain(app: &AppHandle, gain: f64) -> bool {
     if !gain.is_finite() { return false; }
     let gain = gain.clamp(0., 1.);
-    let sent = run(app, "control", json!({ "action": "gain", "value": gain }));
+    // About 16 times a second while a game takes its first frames: only the call, never the whole driver again (`run`).
+    let sent = app.get_webview_window(crate::eternal::ytm_page::LABEL)
+        .is_some_and(|window| window.eval(format!("window.__coreYtmPlayer?.run(\"control\", {{ action: \"gain\", value: {gain} }})")).is_ok());
     let quarter = gain_quarter(gain);
     if GAIN_SAID.swap(quarter, Ordering::AcqRel) != quarter {
         crate::log::info(&format!("[core:warp] music: level {gain:.2} {} the page player", if sent { "applied to" } else { "not sent (no page) to" }));
