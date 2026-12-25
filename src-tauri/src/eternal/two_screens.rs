@@ -131,6 +131,7 @@ pub fn start(app: &AppHandle) {
     when_changed(|app, here| if !here { super::two_screen_games::monitor_gone(app); });
     when_changed(super::dock::monitor_changed); // S3: the dock goes with the monitor
     when_changed(super::second_open::monitor_changed); // S2: a game or a film on the monitor comes back to the TV
+    when_changed(super::control::screens::monitor_changed); // every controller back on the TV
     #[cfg(windows)]
     {
         use tauri::Emitter;
@@ -187,6 +188,7 @@ pub fn report(app: &AppHandle) -> serde_json::Value {
         // S3: the dock and its frame-cost gate (under 1% beside a game, or off beside games).
         if let Some(more) = super::dock::report().as_object() { for (key, value) in more { map.insert(key.clone(), value.clone()); } }
         if let Some(more) = super::second_open::report(app).as_object() { for (key, value) in more { map.insert(key.clone(), value.clone()); } }
+        if let Some(more) = super::control::screens::report().as_object() { for (key, value) in more { map.insert(key.clone(), value.clone()); } }
     }
     out
 }

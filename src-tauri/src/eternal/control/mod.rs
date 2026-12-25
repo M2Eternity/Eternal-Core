@@ -20,6 +20,7 @@
 //! real pad, such as Dolphin with the Wii Remote or DualSense adaptive-trigger games).
 
 pub mod engine;
+pub mod screens; // Core 3.3.0: each controller on one screen, the TV or the monitor (Home twice moves it)
 pub mod hidhide;
 pub mod inject;
 pub mod model;
@@ -731,6 +732,9 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
         let (report, mut extra) = if owner.is_some() { engine::map(profile, &input, &mut player.state, now) } else { (engine::Report::default(), engine::Extra::default()) };
         // Core 3.3.0 (S1): during a two-screen game, player 1 points at the lower screen (touchpad, or right stick and R3).
         let report = if owner.is_some() && index == 0 { crate::eternal::two_screen_games::pointer(source.kind, &input, report, &mut extra) } else { report };
+        // Core 3.3.0: a controller moved to the monitor rests the game's virtual pad (still plugged in: no disconnect).
+        screens::seen(index, source.kind, source.buttons);
+        let report = if screens::on_monitor(index) { screens::rest(&mut extra); engine::Report::default() } else { report };
         // Core 3.0.0: flick stick's "Match your game" turn, once the game is in front again.
         extra.mouse.0 += gyro::test_turn(now, owner.is_some() && index == 0);
         hud_frame.take(&extra);

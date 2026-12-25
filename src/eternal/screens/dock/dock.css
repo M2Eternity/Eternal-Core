@@ -75,3 +75,12 @@ html.core-dock-window, html.core-dock-window body { margin: 0; background: #000;
 .core-dock.look-jarvis .core-dock-fps span { color: #7cc4ff; }
 
 /* Reduce Motion: --core-travel is 0 there, so the pages fade in place. */
+
+/* A controller moved to the monitor (Home twice): a glow along the top and "Controller 1 is here", 2 s (board Tour32Second) */
+.core-dock-marker { position: absolute; inset: 0 0 auto 0; display: grid; justify-items: center; pointer-events: none;
+  animation: core-dock-marker var(--core-dur-4, 600ms) var(--core-ease-out, ease) both; }
+.core-dock-marker::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 1.2vh;
+  background: linear-gradient(90deg, transparent, var(--dock-accent), transparent); opacity: .9; }
+.core-dock-marker span { margin-top: 3vh; padding: 1vh 2vh; border-radius: 999px; background: #23282E; font-size: 2.6vh; font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .22); }
+@keyframes core-dock-marker { from { opacity: 0; transform: translateY(calc(-1vh * var(--core-travel, 1))); } to { opacity: 1; transform: none; } }

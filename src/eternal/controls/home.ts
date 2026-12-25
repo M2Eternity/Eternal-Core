@@ -8,8 +8,12 @@ import { requestControlCenterWindowClose } from "../../controlCenterWindow";
 import { setCoreHomePress } from "../../input";
 import { gamesRunning, switchTo, useStore } from "../../store";
 import { openOverVideo } from "./overVideo";
+import { secondPresent } from "../screens/second";
+import { moveController } from "../screens/controllerScreen";
 
 const DOUBLE_MS = 450;
+/** Core 3.3.0 (F-screencontrols): with the monitor on, Home twice moves the controller, and the two presses come closer. */
+const DOUBLE_MS_MONITOR = 300;
 /** Two reports closer than this are the same press (the native side and the pad both saw it). */
 const SAME_PRESS_MS = 120;
 
@@ -52,6 +56,17 @@ function homePressed(presented: boolean) {
   const now = performance.now();
   // Core 3.0.0 (Q1): the Control Center opening over a playing full-screen video takes the video into its Player widget.
   if (useStore.getState().overlay !== "menu") openOverVideo("Home");
+  // Core 3.3.0: with the monitor on, Home twice moves this controller to the other screen (the swap is hold Home there).
+  if (secondPresent() && useStore.getState().loaded) {
+    if (first && now - first.at < SAME_PRESS_MS) return false;
+    if (first && now - first.at < DOUBLE_MS_MONITOR) {
+      first = undefined;
+      whenPanelSettled(() => { closePanel(false); void moveController(); });
+      return true;
+    }
+    first = { at: now, fromGame: presented };
+    return false;
+  }
   const state = useStore.getState();
   if (!gamesRunning(state).length || !state.loaded) { first = undefined; return false; }
   if (first && now - first.at < SAME_PRESS_MS) return false;
