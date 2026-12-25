@@ -5,7 +5,7 @@ import { orderLibraryTabs, useLibraryTabPrefs } from "../eternal/libraryTabs";
 import { useCoreVr } from "../eternal/vr";
 import { coreEmulationCollections, useCoreTabDraft, useCoreTabMover } from "../eternal/emulation/tabs";
 import { consoleShortName } from "../eternal/emulation/consoleShort"; // Core 2.4.0
-import { CoreConsoleBloom, CoreConsolePage, coreConsoleUp, FRAMED_TABS, useConsoleHeadFocused, useConsolePickKey } from "../eternal/emulation/consolePage"; // Core 3.1.0
+import { CoreConsoleBloom, CoreConsolePage, consoleOrder, coreConsoleUp, coreGridMoved, FRAMED_TABS, useConsoleHeadFocused, useConsolePickKey } from "../eternal/emulation/consolePage"; // Core 3.1.0
 import { CoreStoreFilter, coreStoreStep } from "../eternal/libraryStores";
 import { CoreLibraryCount, useBarLead, useGridSlide } from "../eternal/shell/libraryBar"; import { coreMarksOn, useCoreMarks } from "../eternal/shell/marks"; // Core 2.3.0 (coreMarksOn 3.3.0): the bar moves like Orbit
 import { installRommGame, isRommServerGame, useRommInstall, useRommServerTiles } from "../eternal/romm/rommLibrary";
@@ -219,7 +219,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     const options = libraryViewOptions(entry.id, entry.games, !!entry.source);
     const value = libraryView(options, views[entry.id]);
     const changes = libraryViewChanges(value, options);
-    return { ...entry, games: applyLibraryView(entry.games, value, options, sagaDates, series),
+    return { ...entry, games: consoleOrder(emulation && !custom ? entry.console : undefined, applyLibraryView(entry.games, value, options, sagaDates, series)), // Core 3.3.0: on this PC first
       view: { value, options, changes, key: changes ? JSON.stringify(value) : "" } };
   }), [collections, views, language, sagaDates, series]);
   const [viewPanel, setViewPanel] = useState(false);
@@ -266,6 +266,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   const i = anchoredIndex >= 0 ? anchoredIndex : Math.min(selection.index, Math.max(0, tiles.length - 1));
   const setIndex = (index: number) => {
     const next = tiles[index] as Tile | undefined;
+    if (emulation && !custom) coreGridMoved(); // Core 3.3.0
     setSelection({ index, id: next?.kind === "game" ? next.game.id : undefined });
   };
   const tile = tiles[i] as Tile | undefined;
@@ -556,6 +557,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
       <div className="library-viewport" ref={filterPage}>
         <div className="grid-scroll library-windowed-scroll" ref={scroller} onScroll={onScroll}>
           <CoreConsolePage console={emulation && !custom ? filter.console : undefined} index={f} active={active && !viewPanel} scroller={scroller}
+            count={filter.games.length} sort={filter.view?.value.sort}
             collection={emulation && !custom && !filter.console ? { id: filter.id, label: filter.label, games: filter.games } : undefined} />
           <div className={`library-scroll-range ${range ? "is-measured" : ""}`} style={range}>
             <div className={`grid library-windowed-grid${tileAspects ? " is-justified" : ""}`} ref={grid} key={page} data-dir={dir} style={position}
