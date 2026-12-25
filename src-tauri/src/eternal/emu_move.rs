@@ -759,6 +759,7 @@ mod tests {
         let mut tally = Tally::new(&mut moved);
         copy_newer(&from, &to, "retroarch", Path::new(""), &mut tally, Kind::Saves);
         let copied = tally.copied.clone();
+        drop(tally);
         assert_eq!(copied.len(), 1);
         assert!(copied.iter().all(|(a, b)| same_file(a, b)));
         assert_eq!(moved.saves, 1);
@@ -856,6 +857,7 @@ mod tests {
         let mut moved = Moved::default();
         let mut tally = Tally::new(&mut moved);
         for (source, target, kind) in save_pairs("eden", &theirs, &core).unwrap() { copy_newer(&source, &target, "eden", Path::new(""), &mut tally, kind); }
+        drop(tally);
         assert_eq!((moved.saves, moved.settings, moved.failed.len()), (1, 1, 0));
         assert_eq!(std::fs::read(under(core.parent().unwrap(), SWITCH_PLAYERS).join("profiles.dat")).unwrap(), b"his");
         // The drive those links lead to is away: never "0 saves".
@@ -875,6 +877,7 @@ mod tests {
             let mut moved = Moved::default();
             let mut tally = Tally::new(&mut moved);
             copy_newer(&from, &root.join(to), "retroarch", Path::new(""), &mut tally, Kind::Saves);
+            drop(tally);
             (moved.saves, moved.failed)
         };
         assert_eq!(copy("one"), (1, vec!["more".to_owned()]));
@@ -900,6 +903,7 @@ mod tests {
         let mut tally = Tally::new(&mut moved);
         for one in &own { copy_own(one, &mut tally); }
         super::super::emu_own_saves::tell("mgba", &core, &own).unwrap();
+        drop(tally);
         assert_eq!((moved.saves, moved.states, moved.failed.len()), (1, 0, 0));
         // The folder Core's copy now reads is the one the save is in.
         let folder = super::super::emu_own_saves::save_folder("mgba", &core).unwrap();
