@@ -2692,6 +2692,11 @@ fn two_screen_ds_profile(app: &AppHandle, game: &Game, platform: Option<&str>, r
         stays("its save isn't one melonDS shares");
         return (profile, false);
     }
+    // Settings of its own may keep the save elsewhere (two_screen_saves.rs reads retroarch.cfg).
+    if profile.arguments.iter().any(|arg| arg == "-c" || arg.starts_with("--config") || arg.starts_with("--appendconfig")) {
+        stays("RetroArch is started with other settings");
+        return (profile, false);
+    }
     if !matches!(crate::launch_arguments::configured(app, game), Ok(extra) if extra.is_empty()) {
         stays("it has launch options of its own, written for RetroArch");
         return (profile, false);
@@ -2709,6 +2714,11 @@ fn two_screen_ds_profile(app: &AppHandle, game: &Game, platform: Option<&str>, r
         stays("melonDS isn't installed");
         return (profile, false);
     };
+    // His own melonDS may not take this file (no .zip in its list): the launch would stop where RetroArch plays it.
+    if let Err(why) = validate_rom(rom, &melon) {
+        stays(&why);
+        return (profile, false);
+    }
     // The file that really opens: Forge's patched copy has a name, and so a save, of its own.
     let opens = crate::eternal::forge::rom_for_launch(id, rom);
     if let Err(why) = saves::start(id, Path::new(&opens), Path::new(&crate::library::real_path(&profile.executable)), Path::new(&crate::library::real_path(&melon.executable))) {

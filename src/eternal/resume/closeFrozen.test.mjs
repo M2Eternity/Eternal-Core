@@ -14,6 +14,15 @@ test("a PC game ends frozen; an emulated one wakes and closes, so its save gets 
   assert.match(api, /\} else \{\n[^\n]*\n\s+await closeRunning\(id\);/);
 });
 
+test("a suspended game that isn't among the running ones is asked to close, not only woken", () => {
+  const launcher = read("../../../src-tauri/src/launcher.rs");
+  const close = launcher.slice(launcher.indexOf("pub fn close(app"), launcher.indexOf("pub(crate) fn close_recognized_games_for_exit"));
+  assert.ok(close.indexOf("resume::close_unlisted(app, id)") >= 0 && close.indexOf("resume::close_unlisted") < close.indexOf("resume::before_close"));
+  const body = rust.slice(rust.indexOf("pub fn close_unlisted"), rust.indexOf("pub fn force_close"));
+  assert.match(body, /thaw_entry\(app, &entry\);\n\s+platform::ask_to_close\(&entry\.processes\);/);
+  assert.match(api, /const failed = !forced && \(isSuspended\(id\) \|\|/, "suspended again: never said to be closed");
+});
+
 test("ended frozen: the mute goes first, and a game Windows won't end stays in Quick Resume", () => {
   const body = rust.slice(rust.indexOf("pub fn force_close"), rust.indexOf("/// Closes a suspended game giving it time to save"));
   const at = (text) => { const found = body.indexOf(text); assert.ok(found >= 0, text); return found; };

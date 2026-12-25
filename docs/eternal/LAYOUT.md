@@ -1617,7 +1617,8 @@ below shows, runs or writes.
   `twoScreensDs`, `twoScreens3ds`, `twoScreensWiiU`, `twoScreensSwap`, `twoScreensGames`. Event `core-two-screens`.
 - `src-tauri/src/eternal/two_screen_saves.rs`: the DS save across to melonDS and back: the rule (`decide`, by the MD5 both sides
   last had), the note of what's under way (`two-screens-saves.json` in Core's folder), the kept copies, both emulators' save places.
-  `saves/mod.rs` (`run`, `with_save_file`) and `emu_move.rs` wait for it first.
+  `saves/mod.rs` (`run`, `with_save_file`) waits for it first; `emu_move.rs` doesn't move RetroArch or melonDS while a save is out.
+  `saves/places.rs` finds a RetroArch save sorted by core by the core's own folder name (`corename` in its info file).
 - `src-tauri/src/eternal/dock.rs`, `src/eternal/screens/dock/`: the dock window (`index.html?overlay=core-dock`), fed by the main
   window (`DockFeed.tsx`, event `core-dock-feed`), its pages and four looks (`Dock.tsx`, `rules.ts`), its rows on the Screens card
   (`dockRows.ts`), and the frame-cost gate (`dock-gate.json` in Core's folder; under 1% beside a game or the dock stays off

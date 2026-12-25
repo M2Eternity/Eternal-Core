@@ -1565,6 +1565,7 @@ static CLOSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// whatever is left. Anti-cheat can refuse the second step, and a game stuck inside Windows
 /// can outlive it; that's when this returns an error.
 pub fn close(app: &AppHandle, id: &str) -> Result<(), String> {
+    if let Some(closed) = crate::eternal::resume::close_unlisted(app, id) { return closed; } // Core 3.3.0: suspended, and not in the running list
     crate::eternal::resume::before_close(app, id); // Core 2.1.0: a suspended game is let go first, so it can save
     let closed = close_session(app, id, false);
     if closed.is_err() { crate::eternal::quiet_close::failed(); } // Core 3.3.0: the game stays, so its windows come back

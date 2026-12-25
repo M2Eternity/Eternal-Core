@@ -206,8 +206,11 @@ fn writable(save: &Path) -> Result<(), String> {
     if std::fs::metadata(save).is_ok_and(|meta| meta.permissions().readonly()) { return Err(format!("{} is read-only", save.display())); }
     let probe = with_ending(save, "core-two-screens.try");
     let folder = save.parent().ok_or("no folder for the save")?;
+    let made = !folder.is_dir();
     std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&probe, b"")).map_err(|error| format!("nothing can be written in {} ({error})", folder.display()))?;
     let _ = std::fs::remove_file(&probe);
+    // A folder made only to try it goes again: left there, `retro_places` would take it for one RetroArch made.
+    if made { let _ = std::fs::remove_dir(folder); }
     Ok(())
 }
 
@@ -234,7 +237,11 @@ fn retro_places(program: &Path, rom: &Path) -> Result<(PathBuf, Option<PathBuf>)
     }
     let name = format!("{stem}.srm");
     let sort = retroarch_sort(config.as_deref());
-    if sort.beside_game { return Ok((folder.join(name), None)); }
+    if sort.beside_game {
+        // Whether it sorts there too isn't known here, so nothing is guessed.
+        if sort.by_folder || sort.by_core == Some(true) { return Err("RetroArch keeps its saves beside the games and sorted, and where exactly isn't known".into()); }
+        return Ok((folder.join(name), None));
+    }
     let mut root = retroarch_saves(program, config.as_deref()).ok_or("RetroArch's save folder isn't known")?;
     if sort.by_folder { root = root.join(&content); }
     let (flat, sorted) = (root.join(&name), root.join(CORE_FOLDER).join(&name));
@@ -316,6 +323,9 @@ fn start_in(book: &Path, run: u64, id: &str, rom: &Path, retro_program: &Path, m
     if record.open { return Err("the save of its last two-screen play isn't back in RetroArch yet".into()); }
     let (retro_at, also_at) = retro_places(retro_program, rom)?;
     let melon_at = melon_place(melon_program, rom)?;
+    // What both last agreed on says nothing of other files: after a move to another RetroArch, or for Forge's patched copy, an
+    // old save there would count as "moved on" and replace the newer one.
+    if record.melon != melon_at || (record.retro != retro_at && record.retro_also.as_ref() != Some(&retro_at)) { record.agreed = None; }
     for place in [Some(&retro_at), also_at.as_ref(), Some(&melon_at)].into_iter().flatten() { writable(place)?; }
     let (retro, melon) = (side(&retro_at)?, side(&melon_at)?);
     let also = match &also_at { Some(path) => side(path)?, None => None };
@@ -361,16 +371,19 @@ fn back_in(book: &Path, id: &str, clean: bool, force: bool) -> Result<Back, Stri
         Some(melon) if melon.looks == Looks::Odd => Back::Kept("melonDS's file isn't a whole save"),
         Some(melon) if melon.looks == Looks::Blank && retro.is_some() => Back::Kept("melonDS's save is blank"),
         Some(melon) if !clean && record.melon_size_at_start.is_some_and(|size| size != melon.bytes.len() as u64) => { agreed = None; Back::Kept("melonDS's save changed its size as Core or the PC stopped, so it may be half written") }
+        // Still the save both had: only RetroArch's moved on, so what they agreed on stands and its save goes across next time.
+        Some(melon) if Some(&melon.hash) == agreed.as_ref() => Back::Kept("the game saved nothing, and RetroArch's save changed meanwhile"),
         Some(_) if retro_hash != record.retro_at_start => { agreed = None; Back::Kept("RetroArch's save changed meanwhile, so both are kept") }
         Some(melon) => {
-            replace(&melon.bytes, &record.retro, retro_hash.is_some() && retro_hash == record.agreed)?;
-            if let Some(also) = &record.retro_also {
-                if side(also)?.map(|side| side.hash) == record.also_at_start { replace(&melon.bytes, also, false)?; }
-            }
+            // RetroArch's save last: once it's the same as melonDS's, a second try (a file in use, a crash here) finds nothing to do.
             for state in auto_states(&record.retro_program, &record.rom) {
                 let aside = free_name(&state, "before-two-screens").ok_or("no free name for the automatic state")?;
                 std::fs::rename(&state, &aside).map_err(|error| format!("the automatic state couldn't be renamed ({error})"))?;
             }
+            if let Some(also) = &record.retro_also {
+                if side(also)?.map(|side| side.hash) == record.also_at_start { replace(&melon.bytes, also, false)?; }
+            }
+            replace(&melon.bytes, &record.retro, retro_hash.is_some() && retro_hash == record.agreed)?;
             agreed = Some(melon.hash.clone());
             Back::Copied
         }
@@ -441,6 +454,12 @@ pub fn settle_all() {
 /// Whether a save of an earlier run of Core is still to come back.
 pub fn left_over() -> bool {
     book().and_then(|book| load(&book).ok()).is_some_and(|records| records.values().any(|record| record.open && record.run != run_id()))
+}
+
+/// Before a move of an emulator: whether a save is still with melonDS after `settle_all` (a game that's open or suspended), or
+/// the note can't be read. Moved then, RetroArch's older save would be the one its new copy gets.
+pub fn still_out() -> bool {
+    book().is_some_and(|book| load(&book).map_or(true, |records| records.values().any(|record| record.open)))
 }
 
 /// Before RomM's sync looks at the game's save: waits (at most 8 s) for it to be back. A suspended game still holds its own.
@@ -580,6 +599,11 @@ mod tests {
         write_at(&pc.melon, &save_of(2), 100);
         pc.start().unwrap();
         for save in 2..4 { assert!(pc.has(&save_of(save)), "{save}"); }
+        // The game saved nothing while RomM's came down: that one goes on, whatever the clocks say.
+        write_at(&pc.retro, &save_of(4), 200);
+        assert!(matches!(pc.back(true), Ok(Back::Kept(_))));
+        assert!(pc.start().is_ok());
+        assert_eq!(pc.read(&pc.melon), save_of(4));
     }
 
     #[test]
@@ -618,6 +642,51 @@ mod tests {
     }
 
     #[test]
+    fn a_bring_back_that_stops_halfway_is_finished_the_next_time() {
+        let pc = Pc::new("halfway");
+        let states = pc.root.join("retroarch/states");
+        std::fs::create_dir_all(&states).unwrap();
+        let state = states.join("Mario Kart DS (USA).state.auto");
+        write_at(&pc.retro, &save_of(1), 100);
+        pc.start().unwrap();
+        std::fs::write(&pc.melon, save_of(2)).unwrap();
+        assert_eq!(pc.back(true), Ok(Back::Copied));
+        std::fs::write(&state, b"old").unwrap(); // a play in RetroArch
+        pc.start().unwrap();
+        std::fs::write(&pc.melon, save_of(3)).unwrap();
+        // The replaced save can't be kept, so RetroArch's stays; its state never outlives the save.
+        let last = with_ending(&pc.retro, "last-two-screens");
+        std::fs::create_dir_all(last.join("in the way")).unwrap();
+        assert!(pc.back(true).is_err());
+        assert_eq!(pc.read(&pc.retro), save_of(2));
+        assert!(!state.exists(), "gone before the save changes: afterwards nothing would look at it again");
+        std::fs::remove_dir_all(&last).unwrap();
+        assert_eq!(pc.back(true), Ok(Back::Copied));
+        assert_eq!((pc.read(&pc.retro), pc.read(&last)), (save_of(3), save_of(2)));
+    }
+
+    #[test]
+    fn an_older_save_in_another_retroarch_never_counts_as_moved_on() {
+        let pc = Pc::new("moved");
+        write_at(&pc.retro, &save_of(1), 500);
+        pc.start().unwrap();
+        // Core's RetroArch got the old save while the game was open; the new one went back to EmuDeck's.
+        let core = pc.root.join("core/retroarch.exe");
+        std::fs::create_dir_all(pc.root.join("core/saves")).unwrap();
+        std::fs::write(pc.root.join("core/retroarch.cfg"), "sort_savefiles_enable = \"false\"\n").unwrap();
+        let there = pc.root.join("core/saves/Mario Kart DS (USA).srm");
+        write_at(&there, &save_of(1), 500);
+        std::fs::write(&pc.melon, save_of(2)).unwrap();
+        assert_eq!(pc.back(true), Ok(Back::Copied));
+        let start = || start_in(&pc.book(), 1, "g", &pc.rom, &core, &pc.melon_program);
+        assert!(start().is_err(), "not clear which goes on");
+        assert_eq!((pc.read(&pc.melon), pc.read(&there)), (save_of(2), save_of(1)));
+        // The save moved too, as it should be: the two are the same and the game opens.
+        write_at(&there, &save_of(2), 0);
+        assert_eq!(start(), Ok("melonDS has the save already"));
+    }
+
+    #[test]
     fn retroarchs_place_follows_its_settings() {
         let pc = Pc::new("places");
         let (config, saves) = (pc.root.join("retroarch/retroarch.cfg"), pc.root.join("retroarch/saves"));
@@ -628,9 +697,14 @@ mod tests {
         assert_eq!(place(), Ok((saves.join("nds").join(CORE_FOLDER).join(name), None)));
         std::fs::write(&config, "savefiles_in_content_dir = \"true\"\n").unwrap();
         assert_eq!(place(), Ok((pc.rom.with_extension("srm"), None)));
+        std::fs::write(&config, "savefiles_in_content_dir = \"true\"\nsort_savefiles_enable = \"true\"\n").unwrap();
+        assert!(place().is_err());
         // Not said, and an empty folder: both places get the save.
         std::fs::write(&config, "").unwrap();
         assert_eq!(place(), Ok((saves.join(name), Some(saves.join(CORE_FOLDER).join(name)))));
+        pc.start().unwrap();
+        assert_eq!(pc.back(true), Ok(Back::Kept("the game didn't write a save")));
+        assert!(!saves.join(CORE_FOLDER).exists(), "trying a folder isn't RetroArch sorting by core");
         pc.start().unwrap();
         std::fs::write(&pc.melon, save_of(6)).unwrap();
         assert_eq!(pc.back(true), Ok(Back::Copied));

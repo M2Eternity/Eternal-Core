@@ -70,6 +70,8 @@ struct Target {
     kind: places::Kind,
     program: PathBuf,
     rom: PathBuf,
+    /// The RetroArch core that plays it, as its file is named (3.3.0).
+    core: Option<String>,
 }
 
 /// The game's ROM, emulator and RomM id, or why it doesn't sync.
@@ -93,7 +95,7 @@ fn target(app: &AppHandle, id: &str, address: &str) -> Result<Target, (String, S
                 .ok_or_else(|| (title.clone(), "this file isn't on your RomM server, so its save stays here".to_owned()))?
         }
     };
-    Ok(Target { title, rom_id, preset: played.preset, kind, program: played.executable, rom: played.rom })
+    Ok(Target { title, rom_id, preset: played.preset, kind, program: played.executable, rom: played.rom, core: played.core })
 }
 
 // ---- This PC's side ----
@@ -318,14 +320,14 @@ fn run_locked(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>, late:
     let record = memory_now.games.get(id).cloned().unwrap_or_default();
     let learned = places::remembered(target.kind, &target.program, &target.rom, record.file.as_deref()) // Core 3.3.0
         .or_else(|| (phase == Phase::AfterPlay).then(|| learn(id, &target)).flatten());
-    let mut path = places::save_file(target.kind, &target.program, &target.rom, learned.as_deref(), None);
+    let mut path = places::save_file(target.kind, &target.program, &target.rom, target.core.as_deref(), learned.as_deref(), None);
     let progress = (phase == Phase::BeforePlay && pick.is_none()).then(|| (app.clone(), id.to_owned()));
     let mut remote = Romm { session, rom_id: target.rom_id, file_name: String::new(), emulator: target.preset.clone(), size: 0, sync: None, done: 0, failed: 0,
         progress, last: None, came_from: None, own: memory_now.device_id.clone(), late: late.clone() };
     if path.is_none() {
         // The rule can't name the file yet: RomM's own name for its save, if it has one.
         let server_name = rules::Remote::negotiate(&mut remote, None).ok().and_then(|view| view.file_name);
-        path = places::save_file(target.kind, &target.program, &target.rom, None, server_name.as_deref());
+        path = places::save_file(target.kind, &target.program, &target.rom, target.core.as_deref(), None, server_name.as_deref());
     }
     let Some(path) = path else {
         log(&format!("{}: no save on RomM or this PC yet; Core learns its file the first time it's played here", target.title));
@@ -517,7 +519,7 @@ fn place_of(app: &AppHandle, id: &str, address: &str) -> Result<history::Place, 
     let target = target(app, id, address)?;
     let record = memory::get().games.get(id).cloned().unwrap_or_default();
     let learned = places::remembered(target.kind, &target.program, &target.rom, record.file.as_deref()); // Core 3.3.0
-    let file = places::save_file(target.kind, &target.program, &target.rom, learned.as_deref(), None);
+    let file = places::save_file(target.kind, &target.program, &target.rom, target.core.as_deref(), learned.as_deref(), None);
     Ok(history::Place { kept: Disk::kept_folder(&target.title), title: target.title, rom_id: target.rom_id, file })
 }
 

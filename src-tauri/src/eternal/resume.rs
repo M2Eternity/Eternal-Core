@@ -805,6 +805,32 @@ pub fn before_close(app: &AppHandle, id: &str) {
     }
 }
 
+/// Core 3.3.0: `close` for a suspended game that isn't among Aster's running ones (Core restarted, or it left the library):
+/// the usual close would only wake it, and it would play on unseen while the page says it closed. Woken off screen, asked to
+/// close and given `SAVE_GRACE`; one that won't is suspended again. None: the usual close has it.
+pub fn close_unlisted(app: &AppHandle, id: &str) -> Option<Result<(), String>> {
+    let listed = app.try_state::<crate::store::AppState>()
+        .is_some_and(|state| state.running.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|session| session.id == id));
+    if listed || !parked(id) { return None; }
+    let _guard = ops();
+    let entry = entry(id)?;
+    emit_phase(app, id, &entry.title, "closing", None, false);
+    crate::eternal::quiet_close::begin(app, &entry.title, entry.processes.iter().map(|process| process.pid).collect());
+    thaw_entry(app, &entry);
+    platform::ask_to_close(&entry.processes);
+    let deadline = Instant::now() + SAVE_GRACE;
+    while Instant::now() < deadline && platform::alive(entry.anchor) { std::thread::sleep(Duration::from_millis(100)); }
+    if !platform::alive(entry.anchor) {
+        crate::log::info(&format!("[core] quick resume: closed {}, which wasn't among the running games", entry.title));
+        emit_phase(app, id, &entry.title, "closed", None, false);
+        return Some(Ok(()));
+    }
+    crate::eternal::quiet_close::failed();
+    crate::log::warn(&format!("[core] quick resume: {} didn't close in 30 s; suspended again", entry.title));
+    let _ = freeze(app, id, false, false, false);
+    Some(Err(format!("{} wouldn't close, so it stays suspended.", entry.title)))
+}
+
 /// How long a game ended frozen gets to disappear (a big one takes a moment to let go of its memory).
 const END_WAIT: Duration = Duration::from_secs(3);
 
