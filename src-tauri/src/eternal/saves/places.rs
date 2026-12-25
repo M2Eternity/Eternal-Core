@@ -104,6 +104,20 @@ pub fn retroarch_sort(config: Option<&str>) -> Sort {
     Sort { beside_game: set("savefiles_in_content_dir") == Some(true), by_folder: set("sort_savefiles_by_content_enable") == Some(true), by_core: set("sort_savefiles_enable") }
 }
 
+/// Core 3.3.0: the folder RetroArch gives this core when it sorts saves by core: the name in its info file ("Snes9x"). Two
+/// consoles' games of one name have a save each there, so the newest `<ROM name>.srm` alone may be the other console's.
+/// `core`: the core's file without its ending ("snes9x_libretro"). None: it isn't known.
+fn retroarch_core_folder(program: &Path, config: Option<&str>, core: &str) -> Option<String> {
+    let base = program.parent()?;
+    let info = match config.and_then(|text| retroarch_value(text, "libretro_info_path")).unwrap_or("default") {
+        "" | "default" => base.join("info"),
+        value if value.starts_with(":\\") || value.starts_with(":/") => base.join(&value[2..]),
+        value => base.join(value),
+    };
+    let text = std::fs::read_to_string(info.join(format!("{core}.info"))).ok()?;
+    retroarch_value(&text, "corename").filter(|name| plain_name(name)).map(str::to_owned)
+}
+
 /// RetroArch's save folder: `savefile_directory` (":\" is the program's folder), else "saves" beside the program.
 pub fn retroarch_saves(program: &Path, config: Option<&str>) -> Option<PathBuf> {
     let base = program.parent()?;
@@ -183,8 +197,9 @@ pub fn plain_name(name: &str) -> bool {
         && !name.chars().any(|ch| ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
 }
 
-/// Where the game's save is, or will go. `learned`: the file seen before; `server_name`: RomM's file name for its save.
-pub fn save_file(kind: Kind, program: &Path, rom: &Path, learned: Option<&Path>, server_name: Option<&str>) -> Option<PathBuf> {
+/// Where the game's save is, or will go. `core`: the RetroArch core that plays it (its file's name without the ending);
+/// `learned`: the file seen before; `server_name`: RomM's file name for its save.
+pub fn save_file(kind: Kind, program: &Path, rom: &Path, core: Option<&str>, learned: Option<&Path>, server_name: Option<&str>) -> Option<PathBuf> {
     if let Some(learned) = learned.filter(|path| has_extension(path, kind)) { return Some(learned.to_path_buf()); }
     let folders = folders(kind, program, rom);
     match kind {
@@ -195,11 +210,26 @@ pub fn save_file(kind: Kind, program: &Path, rom: &Path, learned: Option<&Path>,
             let config = std::fs::read_to_string(program.parent()?.join("retroarch.cfg")).ok();
             let sort = retroarch_sort(config.as_deref());
             let flat = root.join(&name);
-            if sort.beside_game || sort.by_core == Some(false) { return Some(flat); }
-            let below = std::fs::read_dir(root).ok().into_iter().flatten().flatten()
-                .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-                .map(|entry| entry.path().join(&name)).filter(|path| path.is_file());
+            let named = core.and_then(|core| retroarch_core_folder(program, config.as_deref(), core));
             let written = |path: &PathBuf| std::fs::metadata(path).and_then(|meta| meta.modified()).ok();
+            if sort.beside_game && (sort.by_folder || sort.by_core == Some(true)) {
+                // Beside the games and sorted too: where it already is, never guessed before the first save.
+                let inside = rom.parent().and_then(Path::file_name).map(|folder| root.join(folder));
+                return [Some(root.clone()), inside].into_iter().flatten()
+                    .flat_map(|place| [named.as_ref().map(|core| place.join(core).join(&name)), Some(place.join(&name))]).flatten()
+                    .filter(|path| path.is_file()).max_by_key(written);
+            }
+            if sort.beside_game || sort.by_core == Some(false) { return Some(flat); }
+            // Only this game's core's folder: another console's game of the same name is in another. RetroArch makes it the
+            // first time it plays anything with that core; before that nothing is guessed.
+            let own = named.map(|core| root.join(core));
+            if let Some(own) = own.as_ref().filter(|_| sort.by_core == Some(true)) { return own.is_dir().then(|| own.join(&name)); }
+            let below: Vec<PathBuf> = match own {
+                Some(own) => vec![own.join(&name)],
+                None => std::fs::read_dir(root).ok().into_iter().flatten().flatten()
+                    .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())).map(|entry| entry.path().join(&name)).collect(),
+            };
+            let below = below.into_iter().filter(|path| path.is_file());
             // Sorted by core: which folder is this game's core's isn't known before it saved there once.
             if sort.by_core == Some(true) { return below.max_by_key(written); }
             // Not said: the one written last.
@@ -284,34 +314,45 @@ mod tests {
         let program = root.join("retroarch").join("retroarch.exe");
         std::fs::create_dir_all(root.join("retroarch").join("saves")).unwrap();
         let rom = root.join("roms").join("Super Metroid (USA).sfc");
-        assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, Some("whatever.srm")),
+        assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, None, Some("whatever.srm")),
             Some(root.join("retroarch").join("saves").join("Super Metroid (USA).srm")));
         // Sorted by core: found one level down.
         std::fs::create_dir_all(root.join("retroarch").join("saves").join("Snes9x")).unwrap();
         std::fs::write(root.join("retroarch").join("saves").join("Snes9x").join("Super Metroid (USA).srm"), b"x").unwrap();
-        assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, None),
+        assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, None, None),
             Some(root.join("retroarch").join("saves").join("Snes9x").join("Super Metroid (USA).srm")));
-        assert_eq!(save_file(Kind::BesideRom, &program, &rom, None, None), Some(root.join("roms").join("Super Metroid (USA).sav")));
+        assert_eq!(save_file(Kind::BesideRom, &program, &rom, None, None, None), Some(root.join("roms").join("Super Metroid (USA).sav")));
         // Its settings say where: a stale file elsewhere is never taken for it.
         let config = root.join("retroarch").join("retroarch.cfg");
         std::fs::write(root.join("retroarch").join("saves").join("Super Metroid (USA).srm"), b"stale").unwrap();
         std::fs::write(&config, "sort_savefiles_enable = \"true\"\n").unwrap();
-        assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, None),
+        assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, None, None),
             Some(root.join("retroarch").join("saves").join("Snes9x").join("Super Metroid (USA).srm")));
-        assert_eq!(save_file(Kind::RetroArch, &program, &root.join("roms").join("Never Played.sfc"), None, None), None);
+        assert_eq!(save_file(Kind::RetroArch, &program, &root.join("roms").join("Never Played.sfc"), None, None, None), None);
+        // Another console's game of the same name: its save is never this one's, and RomM's goes where the core reads it.
+        let saves = root.join("retroarch").join("saves");
+        std::fs::create_dir_all(root.join("retroarch").join("info")).unwrap();
+        std::fs::write(root.join("retroarch").join("info").join("genesis_plus_gx_libretro.info"), "display_name = \"Sega (x)\"\ncorename = \"Genesis Plus GX\"\n").unwrap();
+        let mega = |core: &str| save_file(Kind::RetroArch, &program, &root.join("roms").join("Super Metroid (USA).md"), Some(core), None, None);
+        assert_eq!(mega("genesis_plus_gx_libretro"), None, "no folder of its own yet, and never the SNES game's save");
+        std::fs::create_dir_all(saves.join("Genesis Plus GX")).unwrap();
+        assert_eq!(mega("genesis_plus_gx_libretro"), Some(saves.join("Genesis Plus GX").join("Super Metroid (USA).srm")));
+        assert_eq!(mega("unknown_libretro"), Some(saves.join("Snes9x").join("Super Metroid (USA).srm")));
+        std::fs::write(&config, "savefiles_in_content_dir = \"true\"\nsort_savefiles_enable = \"true\"\n").unwrap();
+        assert_eq!(mega("genesis_plus_gx_libretro"), None);
         std::fs::write(&config, "sort_savefiles_enable = \"false\"\nsort_savefiles_by_content_enable = \"true\"\n").unwrap();
-        assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, None),
+        assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, None, None),
             Some(root.join("retroarch").join("saves").join("roms").join("Super Metroid (USA).srm")));
         std::fs::write(&config, "savefiles_in_content_dir = \"true\"\n").unwrap();
-        assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, None), Some(root.join("roms").join("Super Metroid (USA).srm")));
+        assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, None, None), Some(root.join("roms").join("Super Metroid (USA).srm")));
         std::fs::remove_file(&config).unwrap();
         // DuckStation: RomM's name, never a shared card.
         let duck = root.join("duck").join("duckstation.exe");
         std::fs::create_dir_all(root.join("duck").join("memcards")).unwrap();
-        assert_eq!(save_file(Kind::DuckStation, &duck, &rom, None, Some("Crash Bandicoot (USA)_1.mcd")),
+        assert_eq!(save_file(Kind::DuckStation, &duck, &rom, None, None, Some("Crash Bandicoot (USA)_1.mcd")),
             Some(root.join("duck").join("memcards").join("Crash Bandicoot (USA)_1.mcd")));
-        assert_eq!(save_file(Kind::DuckStation, &duck, &rom, None, Some("shared_card_1.mcd")), None);
-        assert_eq!(save_file(Kind::DuckStation, &duck, &rom, None, Some("..\\evil.mcd")), None);
+        assert_eq!(save_file(Kind::DuckStation, &duck, &rom, None, None, Some("shared_card_1.mcd")), None);
+        assert_eq!(save_file(Kind::DuckStation, &duck, &rom, None, None, Some("..\\evil.mcd")), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 

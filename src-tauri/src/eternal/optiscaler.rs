@@ -420,7 +420,8 @@ pub fn start(app: &tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(90)).await;
         let mut games: Vec<String> = {
-            let state = app.state::<crate::store::AppState>();
+            // A very slow start: at Core's next one.
+            let Some(state) = app.try_state::<crate::store::AppState>() else { return };
             let user = state.user.lock().unwrap_or_else(|error| error.into_inner());
             user.settings.aster.as_ref().and_then(|aster| aster.get("coreOptiGames")).and_then(serde_json::Value::as_object)
                 .map(|games| games.keys().cloned().collect()).unwrap_or_default()

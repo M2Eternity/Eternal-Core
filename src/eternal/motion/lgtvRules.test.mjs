@@ -1,7 +1,7 @@
 // Core 3.3.0 (R1, R2): when Core asks the TV to come on. Run with: node --test src/eternal/motion/lgtvRules.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DARK_AFTER_IDLE_MS, HIS_OFF_SETTLE_MS, newWake, PRESS_GAP_MS, relightAfterHisOff, relightOnPress, wakeWords } from "./lgtvRules.ts";
+import { DARK_AFTER_IDLE_MS, HIS_OFF_SETTLE_MS, newWake, PRESS_GAP_MS, relightAfterHisOff, relightOnPress, tvIsBack, wakeWords } from "./lgtvRules.ts";
 
 test("R2: a press after the screensaver turned the TV off, or after a long quiet spell, brings it back", () => {
   assert.equal(relightOnPress({ offByCore: true, idleBeforeMs: 1000, sinceLastAskMs: Infinity }), true);
@@ -26,4 +26,11 @@ test("a TV he turned off from Core comes back with a later press, not with the o
   assert.equal(relightAfterHisOff({ ...later, sinceOffMs: 2000 }), false);
   assert.equal(relightAfterHisOff({ ...later, sincePressAskMs: 5000 }), false);
   assert.equal(relightAfterHisOff({ ...later, onMonitor: true }), false, "a film on the monitor, the TV off on purpose");
+});
+
+test("a TV he turned on himself for something else is his again: no press wakes it once he turns it off there", () => {
+  assert.equal(tvIsBack("done", "core"), true);
+  assert.equal(tvIsBack("inUse", "other"), true);
+  assert.equal(tvIsBack("inUse"), false, "its power state couldn't be read: it may still be dark");
+  assert.equal(tvIsBack("unreachable"), false);
 });
