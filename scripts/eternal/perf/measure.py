@@ -77,10 +77,10 @@ class Cpu:
         return by
 
 def memory(root):
-    rows = {}; total = dict(procs=0, private_ws=0, commit=0, ws=0, threads=0, handles=0)
+    rows = {}; total = dict(procs=0, task_ws=0, private_ws=0, commit=0, ws=0, threads=0, handles=0)
     for p in tree(root):
         try:
-            m = p.memory_full_info(); r = dict(procs=1, private_ws=m.uss, commit=m.private, ws=m.wset, threads=p.num_threads(), handles=p.num_handles())
+            m = p.memory_full_info(); r = dict(procs=1, task_ws=task_manager_ws(p.pid), private_ws=m.uss, commit=m.private, ws=m.wset, threads=p.num_threads(), handles=p.num_handles())
         except psutil.Error: continue
         k = kind(p); have = rows.setdefault(k, dict.fromkeys(r, 0))
         for f in r: have[f] += r[f]; total[f] += r[f]
@@ -90,6 +90,17 @@ kernel32.OpenThread.restype = wt.HANDLE; kernel32.OpenThread.argtypes = [wt.DWOR
 kernel32.GetThreadDescription.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_wchar_p)]
 kernel32.GetThreadTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(ctypes.c_ulonglong)] * 4
 kernel32.CloseHandle.argtypes = [wt.HANDLE]
+class Counters2(ctypes.Structure):
+    _fields_ = [("cb", wt.DWORD), ("faults", wt.DWORD)] + [(n, ctypes.c_size_t) for n in ("peak_ws", "ws", "q1", "q2", "q3", "q4", "pagefile", "peak_pagefile", "private", "private_ws")] + [("shared_commit", ctypes.c_ulonglong)]
+kernel32.OpenProcess.restype = wt.HANDLE; kernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+kernel32.K32GetProcessMemoryInfo.argtypes = [wt.HANDLE, ctypes.c_void_p, wt.DWORD]
+def task_manager_ws(pid):
+    """The private working set Task Manager shows (PROCESS_MEMORY_COUNTERS_EX2)."""
+    h = kernel32.OpenProcess(0x1000, False, pid)
+    if not h: return 0
+    c = Counters2(); c.cb = ctypes.sizeof(c); kernel32.K32GetProcessMemoryInfo(h, ctypes.byref(c), c.cb); kernel32.CloseHandle(h)
+    return c.private_ws
+
 def threads(pid):
     out = {}
     try: ids = [t.id for t in psutil.Process(pid).threads()]
@@ -205,6 +216,8 @@ def PROBE(root, v, name):
         out["bootcheck"] = [subprocess.run([check, str(root.pid)], capture_output=True, text=True).stdout.strip(), mine["total"]]; print("bootcheck", out["bootcheck"], flush=True)
     ta = threads(root.pid); t0 = time.time(); time.sleep(60); tb = threads(root.pid)
     out["seconds"] = time.time() - t0
+    try: out["browser_flags"] = [a for p in tree(root) if kind(p) == "webview:browser" for a in p.cmdline()[1:] if "user-data" not in a]
+    except psutil.Error: pass
     if a:
         b = counters(); out["counters_start"], out["counters_end"] = a, b
         call("HeapProfiler.collectGarbage"); out["heap_after_gc"] = counters()["JSHeapUsedSize"]
@@ -224,7 +237,18 @@ def finish_setup():
         json.dump(d, open(path, "w", encoding="utf-8")); return path
     print("no user.json", [p for p in glob.glob(os.path.join(LOCAL, "Aster", "**"), recursive=True)][:40]); return None
 
+def probes():
+    import winreg
+    flags = "--remote-debugging-port=9333 --remote-allow-origins=*"
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        with winreg.CreateKey(hive, r"SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments") as k: winreg.SetValueEx(k, "aster.exe", 0, winreg.REG_SZ, flags)
+    for v in "AB":
+        wipe(); run(v, f"first-{v}1", 40); finish_setup(); run(v, f"settle-{v}1", 40)
+        run(v, f"probe-{v}", 185, [80, 180], env={"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": flags}, probe=True)
+    kill_all()
+
 def main():
+    if MODE == "probe": return probes()
     full = MODE == "full"
     cu = psutil.cpu_count(); info = dict(cpus=cu, ram=psutil.virtual_memory().total, mode=MODE, screen=[user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)])
     json.dump(info, open(os.path.join(OUT, "machine.json"), "w")); print(info)
