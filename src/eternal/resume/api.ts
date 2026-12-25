@@ -243,9 +243,9 @@ async function closeSuspended(id: string) {
     api.log("warn", `[core:close] ${name}: couldn't end it frozen (${errorText(error)}); closing it the usual way`);
     await closeRunning(id);
   } finally {
-    // The close failed only when the game is still running and no longer closing (closeRunning said why).
+    // The close failed only when the game is suspended again, or still running and no longer closing (closeRunning said why).
     const state = useStore.getState();
-    const failed = !forced && state.running.some((game) => game.id === id) && !state.closing.includes(id);
+    const failed = !forced && (isSuspended(id) || state.running.some((game) => game.id === id) && !state.closing.includes(id));
     if (failed) endQuietClose(id);
     else {
       api.log("info", closedLogLine(name, bytes));
