@@ -142,6 +142,8 @@ export function PipWindow() {
   const [ring, setRing] = useState<{ on: boolean; ms: number }>({ on: false, ms: 1000 });
   /** 3.3.0 (W1): the window just showed; its page plays a short entrance (Tour32Pip). */
   const [entering, setEntering] = useState(false);
+  /** 3.3.0 (W2): Home + the left stick is moving the window; a thin outline shows meanwhile. */
+  const [moving, setMoving] = useState(false);
   const [volumeShown, setVolumeShown] = useState(false);
   const volumeTimer = useRef(0);
 
@@ -160,8 +162,9 @@ export function PipWindow() {
         setEntering(true);
         window.setTimeout(() => setEntering(false), 700);
       });
+      const unmoving = await listen<boolean>("core-pip-moving", ({ payload }) => setMoving(payload === true));
       const unsource = stop;
-      stop = () => { unsource(); unreveal(); };
+      stop = () => { unsource(); unreveal(); unmoving(); };
       await emitTo("main", "core-pip-ready", null);
     });
     return () => stop?.();
@@ -482,7 +485,7 @@ export function PipWindow() {
     : undefined) as CSSProperties | undefined;
   const share = status.duration > 0 ? Math.min(1, status.position / status.duration) : 0;
   const style = { "--core-pip-accent": accent } as CSSProperties;
-  return <div className={`core-pip${source.kind === "html" || source.kind === "waiting" ? " is-html" : ""}${status.playing || big ? "" : " is-paused"}${big ? " is-big" : ""}${entering ? " is-entering" : ""}`}
+  return <div className={`core-pip${source.kind === "html" || source.kind === "waiting" ? " is-html" : ""}${status.playing || big ? "" : " is-paused"}${big ? " is-big" : ""}${entering ? " is-entering" : ""}${moving ? " is-moving" : ""}`}
     style={style} aria-label={t("Picture in picture")}>
     {source.kind === "html" && <video key={source.url} ref={video} src={source.url} autoPlay playsInline style={videoStyle}
       onLoadedMetadata={(event) => {

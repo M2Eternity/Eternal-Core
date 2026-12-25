@@ -62,11 +62,11 @@ export function chipScroll(overflow: number): { distance: number; ms: number } |
   if (!(overflow > 4)) return null;
   const distance = Math.round(overflow + 24);
   const travel = Math.round((distance / CHIP_SCROLL_PX_PER_S) * 1000);
-  return { distance, ms: CHIP_SCROLL_HOLD_MS * 2 + travel * 2 };
+  return { distance, ms: CHIP_SCROLL_REST_MS * 2 + travel * 2 };
 }
 /** The scroll's speed and the pauses at each end. */
 export const CHIP_SCROLL_PX_PER_S = 60;
-export const CHIP_SCROLL_HOLD_MS = 1200;
+export const CHIP_SCROLL_REST_MS = 1200;
 
 /** 3.1.0 (A2), kept for the chip: the words after the title: Core's own notice, a song on its way, "Paused", else the
  *  artist (a podcast with none says Podcast). Up next is the Music page's and the Player widget's, not the chip's. */

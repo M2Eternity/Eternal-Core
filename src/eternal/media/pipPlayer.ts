@@ -119,6 +119,16 @@ let place: { corner: PipCorner; size: PipSize } = (() => {
 
 // ---- 2.4.0 (2.3.0 tour, PiP): a corner for Home and one in game, in the settings file; never over hints or a panel ----
 
+/** 3.3.0 (W2): the place chosen with Home + the left stick, outside games only (Rust's StickMove in pip.rs). */
+const validSpot = (spot: unknown): { x: number; y: number } | null => {
+  const value = spot as { x?: unknown; y?: unknown } | null;
+  return value && typeof value.x === "number" && typeof value.y === "number" && Number.isFinite(value.x) && Number.isFinite(value.y)
+    ? { x: Math.min(1, Math.max(0, value.x)), y: Math.min(1, Math.max(0, value.y)) } : null;
+};
+const homeSpot = () => pipContext() === "home" ? validSpot(eternalSettings().pipSpot) : null;
+/** What Rust's pip_place gets: the corner and size, and outside games the spot he chose. */
+const placeArgs = () => ({ ...place, spot: homeSpot() ?? undefined });
+
 /** "game" while a game's window is in front of Core (shell/hold.ts), "home" otherwise. */
 const pipContext = (): Context => useCoreHold.getState().game ? "game" : "home";
 /** The corner this context keeps (eternal.pipCorners), read again whenever the context or the settings change. */
@@ -146,7 +156,8 @@ function watchPlace() {
   // Over Core's page it keeps clear of the hint bar and any open panel (an Options sheet, or anything marked
   // data-core-pip-avoid), looked at a few times a second while it's open.
   window.setInterval(() => {
-    if (!active || big || document.hidden || pipContext() !== "home") { if (stages.avoid) setPipStage("avoid", null); return; }
+    // 3.3.0 (W2): a place he chose himself with Home + the stick stays where he put it.
+    if (!active || big || document.hidden || pipContext() !== "home" || homeSpot()) { if (stages.avoid) setPipStage("avoid", null); return; }
     const visible = (element: Element) => { const rect = element.getBoundingClientRect(); return rect.width > 0 && rect.height > 0 ? rect : null; };
     const obstacles: Box[] = [];
     for (const element of document.querySelectorAll(".core-sheet, .core-options-sheet, [data-core-pip-avoid]")) {
@@ -373,7 +384,7 @@ async function openFromPlaying(how: "chord" | "over-video", onCard = true): Prom
         + `${Math.round(performance.now() - pressed)} ms after the press${glide ? `, gliding ${glide} ms` : ""}`);
     } else {
       if (toCard) api.log("warn", "[core:pip] the Player card's slot didn't show in time; opening in its corner");
-      await core("pip_place", place);
+      await core("pip_place", placeArgs());
     }
     // The game the player was in goes back in front; the video stays above it.
     const running = gamesRunning(useStore.getState())[0];
@@ -482,7 +493,7 @@ export async function openInPip(source: PipSource, from: string, detail?: string
     big = false;
     watchPlace();
     syncCorner("opening");
-    await core("pip_place", place);
+    await core("pip_place", placeArgs());
     setVideoAudible(true);
     duck();
     publish();
@@ -623,7 +634,8 @@ async function move(change: Partial<typeof place>) {
   // 2.4.0: the corner goes to the settings file, kept for the context it was chosen in.
   if (change.corner) {
     const context = pipContext();
-    void setEternal({ pipCorners: { ...(eternalSettings().pipCorners ?? {}), [context]: change.corner } });
+    // 3.3.0 (W2): a corner chosen with X replaces the place chosen with Home + the stick.
+    void setEternal({ pipCorners: { ...(eternalSettings().pipCorners ?? {}), [context]: change.corner }, ...(context === "home" ? { pipSpot: null } : {}) });
     api.log("info", `Core pip: ${change.corner} kept for ${context === "game" ? "games" : "Home"}`);
   }
   if (!big) await settle(GLIDE_MS);
@@ -651,7 +663,7 @@ async function settle(ms: number) {
     const { label, box, view } = target;
     await core("pip_dock", { label, rect: { x: box.left, y: box.top, width: box.width, height: box.height }, view, ms: glide, warp })
       .catch((error) => dockFailed(`${warp ? "Warp's middle" : target === stages.avoid ? "a free place on Core's page" : "the Player card"} (${label}): ${String(error)}`));
-  } else await core("pip_place", { ...place, aspect: active.aspect, glide, warp }).catch(() => {});
+  } else await core("pip_place", { ...placeArgs(), aspect: active.aspect, glide, warp }).catch(() => {});
 }
 
 /** 2.2.0: a move that failed names itself in Core's log (2.1.0 only told the devtools). */
@@ -1262,6 +1274,24 @@ export function watchPip() {
       publish();
       // 3.3.0 (W1): before the window shows, its shape is set at once, so it never reshapes on screen.
       if (big || !stages.warp && !stages.dock) shaping = settle(revealed ? 220 : 0);
+    }, { target: "main" });
+    // 3.3.0 (W2): Home + the right stick makes it a size larger or smaller; letting Home go after Home + the left stick keeps
+    // the place for Home (Rust has already settled the window there).
+    void listen<{ phase?: string; by?: number; spot?: { x: number; y: number } | null }>("core-pip-stick", ({ payload }) => {
+      if (!active || big) return;
+      const spot = validSpot(payload?.spot);
+      if (payload?.phase === "size") {
+        const at = SIZES.indexOf(place.size);
+        const size = SIZES[Math.min(SIZES.length - 1, Math.max(0, at + (Number(payload.by) > 0 ? 1 : -1)))];
+        if (size === place.size) return;
+        api.log("info", `[core:pip] Home + right stick: ${size}`);
+        // The place it has now is kept first, so the new size grows from there (not from its corner).
+        void (spot ? setEternal({ pipSpot: spot }) : Promise.resolve()).catch(() => {}).then(() => move({ size }));
+      } else if (payload?.phase === "end" && spot) {
+        void setEternal({ pipSpot: spot });
+        api.log("info", `[core:pip] place kept for Home: ${Math.round(spot.x * 100)}% across, ${Math.round(spot.y * 100)}% down`);
+        publish();
+      }
     }, { target: "main" });
     // 3.3.0 (W1): the page has its first frame: once any reshape has landed, the window that waited hidden shows.
     void listen<{ how?: string }>("core-pip-first-frame", ({ payload }) => {

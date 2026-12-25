@@ -62,6 +62,40 @@ impl Size {
     fn share(self) -> f64 { match self { Size::Small => 0.24, Size::Medium => 0.33, Size::Large => 0.45 } }
 }
 
+/// 3.3.0 (W2): a place he chose with Home + the left stick, as shares of the free room across and down the screen's work
+/// area (0: against the left or top margin, 1: against the right or bottom one), so it holds at any size.
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq)]
+pub struct Spot { pub x: f64, pub y: f64 }
+
+/// 3.3.0 (W2): a screen's work area, in physical pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Area { pub left: i32, pub top: i32, pub right: i32, pub bottom: i32 }
+
+impl Area {
+    fn margin(self) -> i32 { (f64::from(self.right - self.left) * 0.0125).round() as i32 }
+    /// The window's top-left corner for `spot` at this size.
+    pub fn at(self, spot: Spot, width: i32, height: i32) -> (i32, i32) {
+        let margin = self.margin();
+        let room_x = f64::from((self.right - self.left - 2 * margin - width).max(0));
+        let room_y = f64::from((self.bottom - self.top - 2 * margin - height).max(0));
+        (self.left + margin + (room_x * spot.x.clamp(0.0, 1.0)).round() as i32, self.top + margin + (room_y * spot.y.clamp(0.0, 1.0)).round() as i32)
+    }
+    /// Where a window that was moved freely settles when Home is let go: against each edge it is near (within 8 % of the
+    /// screen's width of it), else where it was; and the spot that place is.
+    pub fn snap(self, rect: Rect) -> (Rect, Spot) {
+        let margin = self.margin();
+        let near = (f64::from(self.right - self.left) * 0.08).round() as i32;
+        let (left, top) = (self.left + margin, self.top + margin);
+        let (right, bottom) = (self.right - margin - rect.width, self.bottom - margin - rect.height);
+        let mut x = rect.x.clamp(left, right.max(left));
+        let mut y = rect.y.clamp(top, bottom.max(top));
+        if x - left < near { x = left } else if right - x < near { x = right }
+        if y - top < near { y = top } else if bottom - y < near { y = bottom }
+        let share = |at: i32, low: i32, high: i32| if high > low { f64::from(at - low) / f64::from(high - low) } else { 0.0 };
+        (Rect { x, y, ..rect }, Spot { x: share(x, left, right), y: share(y, top, bottom) })
+    }
+}
+
 /// A place on the screen, in physical pixels.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rect { pub x: i32, pub y: i32, pub width: i32, pub height: i32 }
@@ -155,7 +189,7 @@ fn control_center_up() -> bool {
 
 /// The corner's rectangle for a video of `aspect` (width over height; None: 16:9) on the screen in front.
 #[cfg(windows)]
-fn corner_rect(corner: Corner, size: Size, aspect: Option<f64>) -> Result<Rect, String> {
+fn corner_rect(corner: Corner, size: Size, aspect: Option<f64>, spot: Option<Spot>) -> Result<Rect, String> {
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};
     use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     // 3.3.0: the screen chosen for Core and games, else the one the game (or Core) is on; the work area keeps it clear of a taskbar on a desktop.
@@ -175,21 +209,38 @@ fn corner_rect(corner: Corner, size: Size, aspect: Option<f64>) -> Result<Rect, 
     if height > tallest { height = tallest; width = height * aspect; }
     let (width, height) = (width.round() as i32, height.round() as i32);
     let margin = (screen_w * 0.0125).round() as i32;
+    // 3.3.0 (W2): a place he chose with Home + the left stick, at this size.
+    if let Some(spot) = spot {
+        let (x, y) = Area { left: work.left, top: work.top, right: work.right, bottom: work.bottom }.at(spot, width, height);
+        return Ok(Rect { x, y, width, height });
+    }
     let x = match corner { Corner::TopLeft | Corner::BottomLeft => work.left + margin, _ => work.right - margin - width };
     let y = match corner { Corner::TopLeft | Corner::TopRight => work.top + margin, _ => work.bottom - margin - height };
     Ok(Rect { x, y, width, height })
 }
 
+/// 3.3.0 (W2): the work area of the screen picture in picture is on.
+#[cfg(windows)]
+fn area_of(hwnd: isize) -> Option<Area> {
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    unsafe {
+        let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..MONITORINFO::default() };
+        if GetMonitorInfoW(MonitorFromWindow(hwnd as _, MONITOR_DEFAULTTONEAREST), &mut info) == 0 { return None; }
+        let work = info.rcWork;
+        Some(Area { left: work.left, top: work.top, right: work.right, bottom: work.bottom })
+    }
+}
+
 /// Opens (or moves) the window to its corner. `glide_ms` moves an open window there smoothly from where it is.
-pub(crate) fn place(app: &AppHandle, corner: Corner, size: Size, aspect: Option<f64>, glide_ms: u32) -> Result<(), String> {
+pub(crate) fn place(app: &AppHandle, corner: Corner, size: Size, aspect: Option<f64>, glide_ms: u32, spot: Option<Spot>) -> Result<(), String> {
     #[cfg(windows)]
     {
-        let target = corner_rect(corner, size, aspect)?;
+        let target = corner_rect(corner, size, aspect, spot)?;
         if is_open() && app.get_webview_window(LABEL).is_some() && glide_ms > 0 { return glide(app, target, glide_ms); }
         open_at(app, target)
     }
     #[cfg(not(windows))]
-    { let _ = (app, corner, size, aspect, glide_ms); Err("Picture in picture needs Windows".into()) }
+    { let _ = (app, corner, size, aspect, glide_ms, spot); Err("Picture in picture needs Windows".into()) }
 }
 
 #[cfg(windows)]
@@ -372,6 +423,129 @@ fn reveal_later(app: &AppHandle) {
         std::thread::sleep(std::time::Duration::from_millis(REVEAL_WAIT_MS));
         if KEEPER.load(Ordering::Acquire) == opening { reveal(&app, "no first frame after 2.5 s; shown anyway"); }
     });
+}
+
+/// 3.3.0 (W2, his 3.2.0 tour: "Home + stick moves and resizes PIP outside games"; board Tour32Pip): outside a game, while
+/// Home is held, the left stick moves the window freely (faster the further it's pushed) and the right stick, pushed up or
+/// down, makes it a size larger or smaller. A thin outline shows while it moves; when Home is let go it settles against
+/// the edges it's near, and the page keeps that place for Home (eternal.pipSpot). guide.rs calls `step` every frame.
+#[derive(Default)]
+pub(crate) struct StickMove {
+    /// Home + a stick is moving the window now.
+    on: bool,
+    /// The window's place as it moves (fractions of pixels kept between frames).
+    at: Option<(f64, f64)>,
+    last: Option<std::time::Instant>,
+    /// The right stick sized the window and must come back to rest before it sizes it again.
+    sized: bool,
+}
+
+/// The stick's dead zone and the speed at full push (a share of the screen's width per second).
+const STICK_DEAD: f64 = 0.24;
+const STICK_SPEED: f64 = 0.9;
+
+/// 3.3.0 (W2): how far the window goes this frame for a stick at (x, y) (each -1 to 1), over `dt` seconds on a screen
+/// `screen_w` pixels wide: nothing inside the dead zone, then faster the further it's pushed.
+pub(crate) fn stick_step(x: f64, y: f64, dt: f64, screen_w: f64) -> (f64, f64) {
+    let push = x.hypot(y);
+    if push <= STICK_DEAD { return (0.0, 0.0); }
+    let strength = ((push.min(1.0) - STICK_DEAD) / (1.0 - STICK_DEAD)).powf(1.6);
+    let speed = screen_w * STICK_SPEED * strength * dt.clamp(0.0, 0.05);
+    (x / push * speed, y / push * speed)
+}
+
+impl StickMove {
+    /// One frame. `held`: Home is held outside a game; `armed`: each stick has been at rest since Home went down. Returns
+    /// whether a stick did something (the Home press then counts as a chord, not a tap).
+    pub(crate) fn step(&mut self, app: &AppHandle, held: bool, armed: (bool, bool), left: (i16, i16), right: (i16, i16)) -> bool {
+        let now = std::time::Instant::now();
+        let ready = held && is_open() && !big() && SHOWN.load(Ordering::Acquire);
+        if !ready {
+            if self.on { self.finish(app); }
+            self.sized = false;
+            self.last = None;
+            return false;
+        }
+        let dt = self.last.map_or(0.0, |last| now.saturating_duration_since(last).as_secs_f64());
+        self.last = Some(now);
+        let unit = |value: i16| (f64::from(value) / 32767.0).clamp(-1.0, 1.0);
+        let mut used = false;
+        // The right stick: up a size, down a size (once per push).
+        let (_, ry) = (unit(right.0), unit(right.1));
+        if armed.1 && !self.sized && ry.abs() > 0.6 {
+            self.sized = true;
+            used = true;
+            let spot = self.spot_now(app);
+            let _ = app.emit_to("main", "core-pip-stick", serde_json::json!({ "phase": "size", "by": if ry < 0.0 { 1 } else { -1 }, "spot": spot }));
+        } else if ry.abs() < 0.3 { self.sized = false; }
+        // The left stick: a free move.
+        let (lx, ly) = (unit(left.0), unit(left.1));
+        if armed.0 && lx.hypot(ly) > STICK_DEAD {
+            used = true;
+            self.slide(app, lx, ly, dt);
+        }
+        used || self.on
+    }
+
+    #[cfg(windows)]
+    fn slide(&mut self, app: &AppHandle, x: f64, y: f64, dt: f64) {
+        use windows_sys::Win32::Foundation::RECT;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOSIZE};
+        let Some(hwnd) = app.get_webview_window(LABEL).and_then(|window| window.hwnd().ok()).map(|hwnd| hwnd.0 as isize) else { return };
+        let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        if unsafe { GetWindowRect(hwnd as _, &mut rect) } == 0 { return; }
+        let Some(area) = area_of(hwnd) else { return };
+        if !self.on {
+            self.on = true;
+            MOVE.fetch_add(1, Ordering::AcqRel); // any glide under way stops
+            let _ = app.emit_to(LABEL, "core-pip-moving", true);
+            crate::log::info("[core:pip] Home + left stick: moving");
+        }
+        let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+        let (dx, dy) = stick_step(x, y, dt, f64::from(area.right - area.left));
+        let (mut fx, mut fy) = self.at.unwrap_or((f64::from(rect.left), f64::from(rect.top)));
+        fx = (fx + dx).clamp(f64::from(area.left), f64::from(area.right - width));
+        fy = (fy + dy).clamp(f64::from(area.top), f64::from(area.bottom - height));
+        self.at = Some((fx, fy));
+        unsafe { SetWindowPos(hwnd as _, HWND_TOPMOST, fx.round() as i32, fy.round() as i32, 0, 0, SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS | SWP_NOSIZE); }
+    }
+    #[cfg(not(windows))]
+    fn slide(&mut self, _: &AppHandle, _: f64, _: f64, _: f64) {}
+
+    /// The window's place now, as a spot (no settling against the edges).
+    #[cfg(windows)]
+    fn spot_now(&self, app: &AppHandle) -> Option<Spot> {
+        let (rect, area) = Self::window_now(app)?;
+        let margin = area.margin();
+        let share = |at: i32, low: i32, high: i32| if high > low { (f64::from(at - low) / f64::from(high - low)).clamp(0.0, 1.0) } else { 0.0 };
+        Some(Spot { x: share(rect.x, area.left + margin, area.right - margin - rect.width), y: share(rect.y, area.top + margin, area.bottom - margin - rect.height) })
+    }
+    #[cfg(not(windows))]
+    fn spot_now(&self, _: &AppHandle) -> Option<Spot> { None }
+
+    #[cfg(windows)]
+    fn window_now(app: &AppHandle) -> Option<(Rect, Area)> {
+        use windows_sys::Win32::Foundation::RECT;
+        use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect;
+        let hwnd = app.get_webview_window(LABEL)?.hwnd().ok()?.0 as isize;
+        let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        if unsafe { GetWindowRect(hwnd as _, &mut rect) } == 0 { return None; }
+        Some((Rect { x: rect.left, y: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top }, area_of(hwnd)?))
+    }
+
+    /// Home was let go after a move: the window settles against the edges it's near and the page keeps the place.
+    fn finish(&mut self, app: &AppHandle) {
+        self.on = false;
+        self.at = None;
+        let _ = app.emit_to(LABEL, "core-pip-moving", false);
+        #[cfg(windows)]
+        if let Some((rect, area)) = Self::window_now(app) {
+            let (settled, spot) = area.snap(rect);
+            let _ = glide(app, settled, 200);
+            crate::log::info(&format!("[core:pip] Home let go: settled at {:.0}% across, {:.0}% down", spot.x * 100.0, spot.y * 100.0));
+            let _ = app.emit_to("main", "core-pip-stick", serde_json::json!({ "phase": "end", "spot": spot }));
+        }
+    }
 }
 
 /// 2.1.0: onto a slot of a Core page (the Player card's), given in that page's CSS pixels with the page's own size,
@@ -762,6 +936,28 @@ mod tests {
         assert_eq!(glide_point(start, corner, 1.0), (1400, 760));
         let (half, _) = glide_point(start, corner, 0.5);
         assert!(half > 1300, "past most of the way by half time: {half}");
+    }
+
+    #[test]
+    fn home_and_the_left_stick_move_it_and_letting_go_settles_it_against_near_edges() {
+        // 3.3.0 (W2): nothing inside the dead zone, then faster the further the stick is pushed.
+        assert_eq!(stick_step(0.2, 0.0, 0.016, 1920.0), (0.0, 0.0));
+        let (slow, _) = stick_step(0.5, 0.0, 0.016, 1920.0);
+        let (fast, _) = stick_step(1.0, 0.0, 0.016, 1920.0);
+        assert!(slow > 0.0 && fast > slow * 2.0, "{slow} {fast}");
+        assert!((fast - 1920.0 * 0.9 * 0.016).abs() < 0.01);
+        let area = Area { left: 0, top: 0, right: 1920, bottom: 1040 };
+        let margin = 24;
+        // Near the right and bottom edges: against both, the bottom-right corner's spot.
+        let (settled, spot) = area.snap(Rect { x: 1300, y: 690, width: 480, height: 270 });
+        assert_eq!((settled.x, settled.y), (1920 - margin - 480, 1040 - margin - 270));
+        assert_eq!(spot, Spot { x: 1.0, y: 1.0 });
+        // In the middle of the top: against the top only, left where it was across.
+        let (settled, spot) = area.snap(Rect { x: 700, y: 60, width: 480, height: 270 });
+        assert_eq!((settled.x, settled.y), (700, margin));
+        assert!((spot.x - f64::from(700 - margin) / f64::from(1920 - 2 * margin - 480)).abs() < 1e-9 && spot.y == 0.0);
+        // A spot comes back to the same place at that size.
+        assert_eq!(area.at(spot, 480, 270), (700, margin));
     }
 
     #[test]

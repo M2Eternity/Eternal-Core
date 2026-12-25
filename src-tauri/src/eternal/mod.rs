@@ -1216,9 +1216,11 @@ async fn capture_recycle(app: AppHandle, path: String) -> Result<(), String> {
 /// Opens or moves the picture-in-picture window (an async command: it waits for the main thread). 2.0.0: `aspect`
 /// shapes it to the video's picture, `glide` (ms) moves an open window there smoothly.
 #[tauri::command]
-async fn pip_place(app: AppHandle, corner: pip::Corner, size: pip::Size, aspect: Option<f64>, glide: Option<u32>, warp: Option<bool>) -> Result<(), String> {
+async fn pip_place(app: AppHandle, corner: pip::Corner, size: pip::Size, aspect: Option<f64>, glide: Option<u32>, warp: Option<bool>,
+    spot: Option<pip::Spot>) -> Result<(), String> {
     if let Some(warp) = warp { pip::set_warp_stage(warp); } // 2.2.0: whether Warp's middle holds the video
-    tauri::async_runtime::spawn_blocking(move || pip::place(&app, corner, size, aspect, glide.unwrap_or(0))).await.map_err(|error| error.to_string())?
+    // 3.3.0 (W2): `spot`, the place he chose with Home + the left stick (outside games), wins over the corner.
+    tauri::async_runtime::spawn_blocking(move || pip::place(&app, corner, size, aspect, glide.unwrap_or(0), spot)).await.map_err(|error| error.to_string())?
 }
 
 /// 2.0.0: moves the picture-in-picture window onto the Player card or into Warp's middle (physical pixels).

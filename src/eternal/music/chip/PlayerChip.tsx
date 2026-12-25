@@ -35,7 +35,7 @@ import { useTrailerView } from "../../game/trailerViewState";
 import { usePlayer } from "../player";
 import { usePlayerPulse } from "../playerEngine";
 import { usePlayerChipAway } from "./chipAway";
-import { CHIP_SCROLL_HOLD_MS, chipLit, chipScroll, chipShown, chipSubject, type ChipCover } from "./chipRules";
+import { CHIP_SCROLL_REST_MS, chipLit, chipScroll, chipShown, chipSubject, type ChipCover } from "./chipRules";
 import "./chip.css";
 
 /** Screens drawn over everything that the chip stays out from under (read from the page: they belong to many owners). */
@@ -153,7 +153,7 @@ export function PlayerChip() {
     setLong(overflow > 4);
     const plan = reduced ? null : chipScroll(overflow);
     if (!plan || typeof inner.animate !== "function") return;
-    const hold = CHIP_SCROLL_HOLD_MS / plan.ms;
+    const hold = CHIP_SCROLL_REST_MS / plan.ms;
     const travel = (1 - hold * 2) / 2;
     setScrolling(true);
     const run = inner.animate([

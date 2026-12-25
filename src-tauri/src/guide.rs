@@ -1203,6 +1203,7 @@ mod native {
             // a stick over a game, and Select for Jarvis over a game. Replaces Aster's GuideGesture here.
             let mut home_reader = crate::eternal::home_keys::HomeReader::default();
             let mut home_sticks = crate::eternal::home_keys::StickReader::default();
+            let mut pip_sticks = crate::eternal::pip::StickMove::default(); // Core 3.3.0 (W2): Home + a stick moves picture in picture outside games
             let mut select_gate = crate::eternal::home_keys::SelectGate::default();
             let mut home_events: Vec<crate::eternal::home_keys::HomeEvent> = Vec::new();
             let mut home_ignored = false; // this press dismissed the on-screen keyboard, or input wasn't Core's: it opens nothing
@@ -1722,6 +1723,8 @@ mod native {
                         let _ = app.emit_to("main", "core-home-stick", serde_json::json!({ "event": event, "front": front }));
                     }
                 }
+                // Core 3.3.0 (W2): Home + a stick outside a game moves (left) and sizes (right) picture in picture (pip.rs).
+                if pip_sticks.step(&app, home_held && !over_game && !paused, home_reader.armed(), home_frame.left, home_frame.right) { home_reader.consume(); }
                 // Select over a game: held alone 0.6 s, Jarvis listens until it's let go (in Core the page reads Select itself).
                 let select_down = home_frame.buttons & crate::eternal::home_keys::bits::VIEW != 0;
                 // Core 3.0.0 (M3Jarvis): a game whose page keeps a held Select for itself gets it (Jarvis is Home + Select there).

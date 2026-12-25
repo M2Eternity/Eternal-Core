@@ -36,3 +36,23 @@ test("W1: the page settles in on transform and opacity, a fade with Reduce Motio
   assert.match(css, /@keyframes core-pip-enter \{ from \{ opacity: 0; transform: scale\(\.94\); \} to \{ opacity: 1; transform: none; \} \}/);
   assert.match(css, /core-pip-enter-still/);
 });
+
+test("W2: Home + a stick outside a game moves and sizes it, and the place is kept for Home", () => {
+  const guide = read("../../../src-tauri/src/guide.rs");
+  assert.match(guide, /let mut pip_sticks = crate::eternal::pip::StickMove::default\(\);/);
+  assert.match(guide, /if pip_sticks\.step\(&app, home_held && !over_game && !paused, home_reader\.armed\(\), home_frame\.left, home_frame\.right\) \{ home_reader\.consume\(\); \}/);
+  const rust = read("../../../src-tauri/src/eternal/pip.rs");
+  assert.match(rust, /pub\(crate\) struct StickMove/);
+  assert.match(rust, /pub fn snap\(self, rect: Rect\) -> \(Rect, Spot\)/);
+  assert.match(read("../../../src-tauri/src/eternal/mod.rs"), /spot: Option<pip::Spot>\) -> Result<\(\), String> \{/);
+  const main = read("./pipPlayer.ts");
+  assert.match(main, /"core-pip-stick"/);
+  assert.match(main, /void setEternal\(\{ pipSpot: spot \}\);/);
+  // Outside games only; a corner chosen with X replaces it; it never moves to dodge a panel.
+  assert.match(main, /const homeSpot = \(\) => pipContext\(\) === "home" \? validSpot\(eternalSettings\(\)\.pipSpot\) : null;/);
+  assert.match(main, /\.\.\.\(context === "home" \? \{ pipSpot: null \} : \{\}\)/);
+  assert.match(main, /pipContext\(\) !== "home" \|\| homeSpot\(\)\)/);
+  assert.match(read("../settings.ts"), /pipSpot: null,/);
+  assert.match(read("./media.css"), /\.core-pip\.is-moving::after \{ opacity: 1; \}/);
+  assert.match(read("./PipWindow.tsx"), /"core-pip-moving"/);
+});

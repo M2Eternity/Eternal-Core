@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, existsSync } from "node:fs";
-import { CHIP_GAP_REM, CHIP_SCROLL_HOLD_MS, CHIP_WIDTH_REM, chipLit, chipScroll, chipShown, chipSubject, LIT_MS, MUSIC_VIEWS, PAUSED_KEEP_MS } from "./chipRules.ts";
+import { CHIP_GAP_REM, CHIP_SCROLL_REST_MS, CHIP_WIDTH_REM, chipLit, chipScroll, chipShown, chipSubject, LIT_MS, MUSIC_VIEWS, PAUSED_KEEP_MS } from "./chipRules.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const clear = { game: false, video: false, pipBig: false, motion: false, controlCenter: false, sheet: false, drop: false, trailer: false, away: false, hidden: false };
@@ -33,7 +33,7 @@ test("3.3.0 P2: one steady size, 36 px from the clock; a long title scrolls once
   assert.equal(chipScroll(3), null, "a few pixels over: the edge fade is enough");
   const plan = chipScroll(120);
   assert.equal(plan.distance, 144);
-  assert.ok(plan.ms > CHIP_SCROLL_HOLD_MS * 2, "waits at both ends and moves in between");
+  assert.ok(plan.ms > CHIP_SCROLL_REST_MS * 2, "waits at both ends and moves in between");
   assert.ok(chipScroll(400).ms > plan.ms, "an even speed: further takes longer");
 });
 
