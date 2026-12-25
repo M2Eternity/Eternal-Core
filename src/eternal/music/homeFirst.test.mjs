@@ -41,3 +41,12 @@ test("the library re-read waits for Home, 10 s at most", async () => {
   const index = read("../index.ts");
   assert.ok(index.includes("warmMusicAtIdle();"));
 });
+
+test("signing out forgets the Home kept on this PC, and a signed-out answer is never kept", () => {
+  const ytm = read("./ytm.ts");
+  const forget = ytm.slice(ytm.indexOf("export function forgetYouTubeHome()"));
+  assert.ok(forget.indexOf("localStorage.removeItem(HOME_SAVED)") > 0 && forget.indexOf("homeAsk++") > 0);
+  assert.ok(ytm.includes("answer?.signedIn !== false"));
+  const account = read("../../youtubeMusic.ts");
+  assert.ok(account.slice(account.indexOf("function disconnectYouTubeMusic")).includes("forgetYouTubeHome()"));
+});

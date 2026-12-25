@@ -133,7 +133,7 @@ export async function loadYouTubeHome(params: string | null = useYouTubeHome.get
     const chips = answer?.chips?.length ? answer.chips : state.chips;
     const shelves = answer?.shelves ?? [];
     useYouTubeHome.setState({ chips, shelves, signedIn: answer?.signedIn ?? true, at: Date.now(), error: undefined, fromDisk: false });
-    if (!params && shelves.length) {
+    if (!params && shelves.length && answer?.signedIn !== false) {
       try { localStorage.setItem(HOME_SAVED, JSON.stringify(homeToSave(chips, shelves, Date.now()))); } catch { /* the session keeps it */ }
     }
     homeLog(`answer in ${Math.round(performance.now() - began)} ms (${why}), ${shelves.length} shelves, ${state.fromDisk && state.shelves.length ? "the copy from last time showed meanwhile" : state.shelves.length ? "the last answer showed meanwhile" : "nothing to show meanwhile"}`);
@@ -145,6 +145,15 @@ export async function loadYouTubeHome(params: string | null = useYouTubeHome.get
     if (ask === homeAsk) useYouTubeHome.setState({ loading: false });
     homeSettled();
   }
+}
+
+/** 3.3.0: signing out forgets the Home and the Speed dial kept from last time, on screen and on this PC, so the next
+ *  account never starts on the last one's. An answer still on its way is dropped. */
+export function forgetYouTubeHome() {
+  homeAsk++;
+  try { localStorage.removeItem(HOME_SAVED); localStorage.removeItem(LAST_GOOD); } catch { /* nothing was kept */ }
+  useYouTubeHome.setState({ chips: [], shelves: [], params: null, at: 0, loading: false, signedIn: true, error: undefined, fromDisk: false });
+  useYouTubeDial.setState({ items: [], source: "", at: 0, error: undefined });
 }
 
 // ---- Explore (2.3.0, 2.2.0 tour "Explore buttons search instead of opening") ----

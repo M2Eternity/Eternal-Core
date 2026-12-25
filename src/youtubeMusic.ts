@@ -54,6 +54,7 @@ export async function disconnectYouTubeMusic() {
   const result = await invoke<YouTubeMusicStatus>("youtube_music_disconnect");
   setMusicLink("youtubeMusic", false);
   clearProviderCatalogCache("youtubeMusic");
+  void import("./eternal/music/ytm").then(({ forgetYouTubeHome }) => forgetYouTubeHome()).catch(() => {}); // Core 3.3.0: the Home kept on this PC goes with the account
   return trackAccount(result);
 }
 /** Lists the service gave before their end (thousands of tracks): read again on the next visit, when the rest has arrived. */
