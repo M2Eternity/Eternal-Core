@@ -2189,7 +2189,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
           closePlayer();
           if (stream) playTorrent(stream);
         } : undefined}
-        onProgress={(position, duration) => { record(playing, position, duration); nextUp.progress(playing.url, position, duration); }}
+        onProgress={(position, duration) => { if (!nextUp.progress(playing.url, position, duration)) record(playing, position, duration); }}
         onStarted={() => nextUp.started(playing.url)} onFailed={() => nextUp.failed(playing.url)} upNext={nextUp.upNext}
         nextEpisode={nextUp.canPlayNext ? () => nextUp.playNext() : current && nextEpisode ? () => {
           const progress = lastProgress.current;

@@ -240,6 +240,12 @@ export function runtimeSeconds(text: unknown): number | undefined {
   return bare ? Number(bare[1]) * 60 : undefined;
 }
 
+/** The title's length to judge a way by: the episode's own, else the show's. A special (season 0) without its own length has
+ *  none: a show of 45-minute episodes has real two-minute extras there. */
+export function titleRuntime(video: { season?: number; runtime?: unknown } | undefined, metaRuntime: unknown): number | undefined {
+  return runtimeSeconds(video?.runtime) ?? (video?.season === 0 ? undefined : runtimeSeconds(metaRuntime));
+}
+
 /** One line for the log per title: how many ways carried each mark (symbols and codes only), and how many none. */
 export function marksLine(marks: string[][]): string {
   const counts = new Map<string, number>();

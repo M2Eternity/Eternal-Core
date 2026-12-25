@@ -108,10 +108,18 @@ export function onThisPc<T extends PageGame>(games: readonly T[], limit = 8): T[
 /** Core 3.3.0 (3.2.0 tour E3, board Tour32Console): Continue playing sits beside the name, so it holds two at most. */
 export const BESIDE_NAME = 2;
 
-/** The line over the grid: "All 39 games · on this PC first", "Only on this PC · 3", or for a mixed tab "1,240 games · A to Z". */
-export function gridCaption(total: number, here: number, onlyHere: boolean, collection: boolean): string {
+/** 3.3.0 (review): how many of those cards fit beside Continue playing (`beside` cards of it): the page is about 113 rem wide,
+ *  a small card 13.9 rem with its gap, Continue playing 29 rem with one card and 50 with two. More of them slid under its cards. */
+export function hereRoom(beside: number): number {
+  return beside >= 2 ? 4 : beside === 1 ? 6 : 8;
+}
+
+/** The line over the grid: "All 39 games · on this PC first", "Only on this PC · 3", or for a mixed tab "1,240 games · every
+ *  console". `shown`: the games the grid really holds, fewer with a RomM chip or a filter on ("5 of 39 games"). */
+export function gridCaption(total: number, here: number, onlyHere: boolean, collection: boolean, shown = onlyHere ? here : total): string {
   if (collection) return `${total === 1 ? "1 game" : `${total.toLocaleString("en-US")} games`} · every console`;
-  if (onlyHere) return `Only on this PC · ${here}`;
+  if (onlyHere) return `Only on this PC · ${shown}`;
+  if (shown < total) return `${shown} of ${total} games`;
   return here > 0 && here < total ? `All ${total} games · on this PC first` : `All ${total} games`;
 }
 
