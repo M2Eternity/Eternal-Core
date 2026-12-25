@@ -17,7 +17,7 @@ import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "../../api";
 import { rawIdleFor } from "../../input";
-import { newWake, relightAfterHisOff, relightOnPress, wakeWords, WAKE_AFTER_START_S, WAKE_ON_PRESS_S } from "./lgtvRules";
+import { newWake, relightAfterHisOff, relightOnPress, tvIsBack, wakeWords, WAKE_AFTER_START_S, WAKE_ON_PRESS_S } from "./lgtvRules";
 import { t } from "../../i18n";
 import { toast, useStore } from "../../store";
 import { core } from "../coreApi";
@@ -161,7 +161,8 @@ export async function lgtvOnWake(reason: string, seconds?: number, ours = false)
   try {
     const result = await core<Outcome>("lgtv_wake", { tv: payload(tv), seconds: seconds ?? null });
     console.info(`[core:tv] on ${reason}: ${wakeWords(result.outcome, result.woke)}`);
-    if (result.outcome === "done") { offByCore = false; offByHim = null; }
+    // Also when it's on and showing something else: he turned it on himself, and turning it off there later is his.
+    if (tvIsBack(result.outcome, result.woke)) { offByCore = false; offByHim = null; }
   } catch { /* logged on the Rust side */ }
   finally { waking = false; }
 }

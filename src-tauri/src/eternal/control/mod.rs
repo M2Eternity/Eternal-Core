@@ -942,8 +942,12 @@ pub async fn control_show_all(on: bool) {
         runtime.hidden.clear();
         std::thread::Builder::new().name("Core Control restore".into()).spawn(hidhide::restore).ok();
     } else {
-        // Core 3.3.0: off again: a controller still on the monitor goes back to being hidden from games.
-        std::thread::Builder::new().name("Core Control restore".into()).spawn(screens::after_restore).ok();
+        // Core 3.3.0: off again: a controller still on the monitor goes back to being hidden from games. The page saves its
+        // settings a moment after this call (store.ts, 150 ms and more), and until then `shows_all` still reads "on".
+        std::thread::Builder::new().name("Core Control restore".into()).spawn(|| {
+            for _ in 0..50 { if !shows_all() { break; } std::thread::sleep(Duration::from_millis(100)); }
+            screens::after_restore();
+        }).ok();
     }
 }
 

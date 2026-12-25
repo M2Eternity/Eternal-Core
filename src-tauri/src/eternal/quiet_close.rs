@@ -36,6 +36,11 @@ const LIMIT: Duration = Duration::from_secs(15);
 #[cfg_attr(not(windows), allow(dead_code))]
 const OFF_SCREEN: i32 = -32000;
 
+/// Pure: whether a window still waits where `move_away` put it. Not to the pixel: Windows counts the place of a game that
+/// ignores its display scaling (an older game on the 4K TV) in that game's own larger pixels, and rounds it.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn still_away(left: i32, top: i32) -> bool { (left - OFF_SCREEN).abs() <= 16 && (top - OFF_SCREEN).abs() <= 16 }
+
 /// Quiet closes under way (usually 0 or 1).
 static ACTIVE: AtomicU32 = AtomicU32::new(0);
 /// Closes that failed so far: the quiet close under way ends as this moves on.
@@ -213,7 +218,7 @@ mod platform {
             let mut pid = 0u32;
             GetWindowThreadProcessId(hwnd, &mut pid);
             let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-            pid == window.pid && IsIconic(hwnd) == 0 && GetWindowRect(hwnd, &mut rect) != 0 && rect.left == OFF_SCREEN && rect.top == OFF_SCREEN
+            pid == window.pid && IsIconic(hwnd) == 0 && GetWindowRect(hwnd, &mut rect) != 0 && super::still_away(rect.left, rect.top)
                 && SetWindowPos(hwnd, HWND_BOTTOM, window.rect.0, window.rect.1, 0, 0,
                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS) != 0
         }
@@ -254,6 +259,9 @@ mod tests {
     fn woken_windows_wait_off_every_screen() {
         // 3.3.0 (I3): Windows' own minimised spot; no monitor reaches it.
         assert_eq!(OFF_SCREEN, -32000);
+        assert!(still_away(-32000, -32000));
+        assert!(still_away(-31998, -32001), "a scaled game's place is rounded");
+        assert!(!still_away(0, 0) && !still_away(-1920, 0), "the game has placed it itself, or it's on a screen left of the TV");
     }
 
     #[test]

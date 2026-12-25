@@ -66,7 +66,7 @@ pub struct Outcome {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub certificate: Option<String>,
     /// Core 3.3.0 (R1): from a wake, who lit the TV: "core" (Core turned it on), "screen" (Core turned its screen back on),
-    /// "already" (it was already on, on Core's input).
+    /// "already" (it was already on, on Core's input), "other" (with inUse: on, and showing something else).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub woke: Option<String>,
 }
@@ -527,7 +527,8 @@ pub fn wake_for(tv: &Tv, seconds: u64) -> Outcome {
                     }
                     WakeStep::InUse if packets == 0 && !screen_tried => {
                         crate::log::info(&format!("[core:tv] the TV was already on and showing something else ({}); left as it is", power_words(&state)));
-                        return outcome("inUse");
+                        // "other": truly on (not a state Core couldn't read), so nobody has to bring it back any more.
+                        return Outcome { woke: (power == Power::On).then(|| "other".to_owned()), ..outcome("inUse") };
                     }
                     WakeStep::InUse => {
                         // It came on after Core's packet: Core's own input now, a few tries (the TV answers before its inputs do).
