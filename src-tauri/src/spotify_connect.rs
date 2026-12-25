@@ -313,7 +313,7 @@ pub struct SpotifyConnect {
 impl SpotifyConnect {
     pub fn new(path: PathBuf) -> Self {
         let path = path.join("spotify-connect.bin");
-        web_player::recall(&path);
+        if crate::eternal::aster_guards::SPOTIFY_RUNS { web_player::recall(&path); } // Core 3.3.0
         Self {
             app: None,
             receiver: Arc::new(Mutex::new(Receiver {
@@ -506,6 +506,8 @@ impl SpotifyConnect {
         } else if receiver.stop.is_some() || matches!(receiver.status.state, Connection::Connected) {
             return receiver.status.clone();
         }
+        // Core 3.3.0: every sign-in, pairing (mDNS), restore and play begins here.
+        if !crate::eternal::aster_guards::SPOTIFY_RUNS { return receiver.status.clone(); }
         let saved = authorized.or_else(|| self.load());
         let try_saved = fresh || (saved.is_some() && !matches!(receiver.status.error, Some("authentication" | "premium-required")));
         // A silent resume never starts discovery and preserves an explicit rejection.

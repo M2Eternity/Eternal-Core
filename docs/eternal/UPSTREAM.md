@@ -1435,6 +1435,7 @@ An Aster feature Core doesn't use stays in the tree, behind a switch that says w
 | `steam_must_stay` | Closing Steam while a game runs or is suspended, for two minutes after one closed, or while Aster's library work has it. | `eternal/steam_tools.rs`, `steam_quiet.rs`, `steam_install.rs` |
 | `MOTION_WHATEVER_WINDOWS_SAYS` | Telling Core's own windows that Windows wants full motion; Windows' Animation effects setting counts. | `guide.rs` (the Control Center's window) |
 | `ASKS_PCGAMINGWIKI_ABOUT_EVERY_GAME` | Asking PCGamingWiki about every installed PC game in the background; a game Core Control doesn't take is asked about as it starts. | `lib.rs` (`dualsense_support::watch`) |
+| `SPOTIFY_RUNS` | Aster's own Spotify whole: the quiet sign-in at each start, pairing (mDNS), token renewals, its hidden pages, reading the saved sign-ins. | `spotify_connect.rs`, `spotify_web.rs`, `spotify_profile.rs`, `lib.rs` (`configure_spotify_audio`) |
 
 `src/eternal/asterGuards.ts`:
 
@@ -1701,3 +1702,20 @@ What it does: LAYOUT.md, "Ubisoft and EA switched off whole". `src/eternal/store
 Check at each merge: a new store screen, poll or background read that lists stores by name (grep `ubisoft` and `"ea"`) asks
 `storeHidden` or `store_switch`; new code that starts, covers or closes a launcher doesn't.
 
+### Spotify never starts (build/3.3-small)
+
+`src/eternal/spotifyOff.test.mjs` names every gate below. Nothing is deleted: an Aster sign-in (`spotify-connect.bin`,
+`spotify-profile.bin`) stays in the data folder, unread.
+
+- `src-tauri/src/spotify_connect.rs`: `start` returns before it reads the sign-in (restore, prepare, pair and authorize all go through
+  it); `new` doesn't recall the web player.
+- `src-tauri/src/spotify_web.rs`: `account_window`, `hidden_web`, `spotify_web_disconnect` and `spotify_web_catalog` refuse;
+  `spotify_web_status` says not linked.
+- `src-tauri/src/spotify_profile.rs`: `new` doesn't read the grant; `exchange` and `spotify_profile_link` refuse; `spotify_profile_unlink`
+  doesn't write an empty grant over his.
+- `src-tauri/src/lib.rs`: `configure_spotify_audio` returns at once (its equalizer and surround reach only Aster's Spotify player).
+- `src/spotifyConnect.ts`: its `isTauri` is false while `SPOTIFY_HIDDEN`, so the page's status questions (at start, each time the
+  window gets focus, every few seconds in Setup and Settings) never leave the page.
+
+When the Spotify code goes: `spotify_pcm.rs` (YouTube Music's levels), `spotify_network.rs` (the TV's firewall check), `MediaTab.tsx`,
+`SpotifyArtwork.tsx`, `spotifyCatalog.ts`'s page types and card art, and `playbackReply` in `spotifyConnect.ts` are used by others and stay.

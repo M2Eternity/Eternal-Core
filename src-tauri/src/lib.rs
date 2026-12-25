@@ -2185,6 +2185,7 @@ fn save_settings(app: AppHandle, window: tauri::Window, state: State<'_, AppStat
 /// Spotify's native output shares the local music equalizer and surround choices.
 #[cfg(windows)]
 fn configure_spotify_audio(state: &AppState) {
+    if !eternal::aster_guards::SPOTIFY_RUNS { return; } // Core 3.3.0: only Aster's own Spotify player hears these
     let user = state.user.lock().unwrap();
     let aster = user.settings.aster.as_ref();
     spotify_pcm::configure_upmix(

@@ -2,11 +2,14 @@ import { observeMusicLink, setMusicLink } from "./serviceLinks";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { catalogRequest, clearProviderCatalogCache, onProviderCatalogCleared } from "./providerCatalogCache";
-import { api, isTauri } from "./api";
+import { api, isTauri as inAster } from "./api";
+import { SPOTIFY_HIDDEN } from "./eternal/services"; // Core
 import { t } from "./i18n";
 import { publishRemoteVolume } from "./musicPlayer";
 import { announceSpotifyTrack, clearSpotifySession, confirmSpotifyTrack, withdrawSpotifyTrack } from "./spotifyNowPlaying";
 import type { MusicOptions, MusicQueueChange, MusicQueueSnapshot } from "./musicPlayer";
+
+const isTauri = inAster && !SPOTIFY_HIDDEN; // Core 3.3.0: with Spotify hidden the page asks nothing of it, as outside the app
 
 export type SpotifyConnectStatus = {
   state: "idle" | "discovering" | "connecting" | "connected" | "error";
