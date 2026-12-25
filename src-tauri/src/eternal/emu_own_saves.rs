@@ -1,8 +1,11 @@
 //! Core 3.3.0: saves that stay with the games. mGBA and melonDS on their own write each game's save (and save states)
 //! beside the ROM, unless their settings name a folder of their own: mGBA's `savegamePath` and `savestatePath`
 //! (config.ini), melonDS's `SaveFilePath` and `SavestatePath` (melonDS.toml). backup.rs copies those files only (never the
-//! games beside them), emu_move.rs refuses a move that would leave a folder of its own behind, and save sync (places.rs)
-//! follows the folder.
+//! games beside them), and save sync (places.rs) follows the folder.
+//!
+//! EmuDeck always names a folder. `bring` says what a move (emu_move.rs) copies: the files of that folder into the one Core's
+//! copy reads, or into `saves` and `states` in Core's copy's own data folder, which `tell` then names in its settings. Both
+//! emulators read `<that folder>/<game>.sav` and nothing deeper (mGBA 0.10.5 core/directories.c, melonDS 1.1 getAssetPath).
 
 use std::path::{Path, PathBuf};
 
@@ -19,6 +22,11 @@ pub fn preset_of(program: &Path) -> Option<&'static str> {
 pub fn is_save(name: &str) -> bool {
     let Some((stem, extension)) = name.rsplit_once('.') else { return false };
     !stem.is_empty() && matches!(extension.to_ascii_lowercase().as_bytes(), b"sav" | [b's', b's', b'0'..=b'9'] | [b'm', b'l', b'0'..=b'9'])
+}
+
+/// The same for one of the two: "saves" or "states".
+pub fn is_a(name: &str, what: &str) -> bool {
+    is_save(name) && (what == "saves") == name.to_ascii_lowercase().ends_with(".sav")
 }
 
 /// Pure: one value of mGBA's config.ini (any section), when it's set.
@@ -61,13 +69,109 @@ fn configs(preset: &str, program: &Path) -> Vec<PathBuf> {
 }
 
 /// The folders its settings name for saves and save states, as (what, folder): none means beside each game.
-pub fn own_folders(preset: &str, program: &Path) -> Vec<(&'static str, PathBuf)> {
-    let Some(base) = program.parent() else { return Vec::new() };
-    let Some(text) = configs(preset, program).into_iter().find(|path| path.is_file())
-        .and_then(|path| std::fs::read_to_string(path).ok()) else { return Vec::new() };
+pub fn own_folders(preset: &str, program: &Path) -> Vec<(&'static str, PathBuf)> { read_folders(preset, program).unwrap_or_default() }
+
+/// The same, with Err when its settings are there but can't be read.
+fn read_folders(preset: &str, program: &Path) -> Result<Vec<(&'static str, PathBuf)>, ()> {
+    let Some(base) = program.parent() else { return Ok(Vec::new()) };
+    let Some(file) = configs(preset, program).into_iter().find(|path| path.is_file()) else { return Ok(Vec::new()) };
+    let text = std::fs::read_to_string(file).map_err(|_| ())?;
+    if preset == "melonds" && text.parse::<toml_edit::DocumentMut>().is_err() { return Err(()); }
     let read = |mgba: &str, melonds: &str| if preset == "mgba" { mgba_value(&text, mgba) } else { melonds_value(&text, melonds) };
-    [("saves", read("savegamePath", "SaveFilePath")), ("states", read("savestatePath", "SavestatePath"))].into_iter()
-        .filter_map(|(what, value)| Some((what, base.join(value?)))).collect()
+    Ok([("saves", read("savegamePath", "SaveFilePath")), ("states", read("savestatePath", "SavestatePath"))].into_iter()
+        .filter_map(|(what, value)| Some((what, base.join(value?)))).collect())
+}
+
+/// The folder a portable copy keeps its data in (Core's own always are): its settings are there too.
+fn portable_data(preset: &str, program: &Path) -> Option<PathBuf> {
+    let base = program.parent()?;
+    match preset {
+        "mgba" if base.join("portable.ini").is_file() => Some(base.to_path_buf()),
+        "melonds" => Some(base.join("portable")).filter(|folder| folder.is_dir()),
+        _ => None,
+    }
+}
+
+/// Core 3.3.0: "saves" or "states" a move copies: from where, into where, and whether Core's copy has to be told of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bring { pub what: &'static str, pub from: PathBuf, pub into: PathBuf, pub tell: bool }
+
+/// Whether `folder` holds a file of that kind, at most `depth` folders down.
+fn holds(folder: &Path, what: &str, depth: u32) -> bool {
+    std::fs::read_dir(folder).into_iter().flatten().flatten().take(100_000).any(|entry| match entry.file_type() {
+        Ok(kind) if kind.is_dir() => depth > 0 && holds(&entry.path(), what, depth - 1),
+        Ok(_) => entry.file_name().to_str().is_some_and(|name| is_a(name, what)),
+        Err(_) => false,
+    })
+}
+
+/// What to copy so that Core's copy (`into`) finds the saves of `from`, or why it wouldn't find them. `games`: the folders the
+/// games are in. Saves beside the games need nothing, unless Core's copy looks in a folder of its own.
+pub fn bring(preset: &str, from: &Path, into: &Path, games: &[String]) -> Result<Vec<Bring>, String> {
+    if !beside_games(preset) { return Ok(Vec::new()); }
+    let theirs = read_folders(preset, from).map_err(|()| "Core couldn't read where this copy keeps its saves, so it stays as it is")?;
+    let mine = read_folders(preset, into).map_err(|()| "Core couldn't read where its own copy keeps saves, so nothing was switched")?;
+    let folder = |list: &[(&'static str, PathBuf)], what: &str| list.iter().find(|(kind, _)| *kind == what).map(|(_, folder)| folder.clone());
+    let beside = |what: &str| games.iter().any(|folder| holds(Path::new(folder), what, 4));
+    let played = configs(preset, into).iter().any(|file| file.is_file());
+    let mut list = Vec::new();
+    for what in ["saves", "states"] {
+        match (folder(&theirs, what), folder(&mine, what)) {
+            (Some(there), mine) => {
+                if !there.is_dir() {
+                    // The emulator makes a folder for states itself the first time.
+                    if what == "states" && there.parent().is_some_and(Path::is_dir) { continue; }
+                    return Err(format!("This copy keeps its saves in {}, which isn't there now, so it stays as it is", there.display()));
+                }
+                if mine.as_ref().is_some_and(|mine| same(&mine.to_string_lossy(), &there.to_string_lossy())) || !holds(&there, what, 0) { continue; }
+                let tell = mine.is_none();
+                // Told of a folder now, Core's copy wouldn't look beside the games any more.
+                if tell && played && beside(what) {
+                    return Err("Core's own copy already has saves beside the games, and it can't use both, so this copy stays as it is".into());
+                }
+                let into = match mine {
+                    Some(mine) => mine,
+                    None => portable_data(preset, into).ok_or("Core couldn't read where its own copy keeps saves, so nothing was switched")?.join(what),
+                };
+                list.push(Bring { what, from: there, into, tell });
+            }
+            (None, Some(mine)) if beside(what) => {
+                return Err(format!("This copy keeps its saves beside the games, but Core's own keeps them in {}, so this copy stays as it is", mine.display()));
+            }
+            _ => {}
+        }
+    }
+    Ok(list)
+}
+
+/// Pure: the settings of Core's copy with those folders named. None when they can't be read.
+fn told(preset: &str, text: &str, own: &[Bring]) -> Option<String> {
+    let named = own.iter().filter(|one| one.tell).map(|one| Some((one.what == "saves", one.into.to_str()?.replace('\\', "/")))).collect::<Option<Vec<_>>>()?;
+    if preset == "mgba" {
+        let mut next = text.to_owned();
+        for (saves, folder) in named {
+            crate::emulators::emulator_ini::set_or_add_windows(&mut next, "ports.qt", if saves { "savegamePath" } else { "savestatePath" }, &folder)?;
+        }
+        return Some(next);
+    }
+    let mut document = text.parse::<toml_edit::DocumentMut>().ok()?;
+    let table = document.entry("Instance0").or_insert(toml_edit::Item::Table(toml_edit::Table::new())).as_table_like_mut()?;
+    for (saves, folder) in named { table.insert(if saves { "SaveFilePath" } else { "SavestatePath" }, toml_edit::value(folder)); }
+    Some(document.to_string())
+}
+
+/// Names the folders `bring` chose in the settings of Core's copy. Err: the file that couldn't be changed.
+pub fn tell(preset: &str, into: &Path, own: &[Bring]) -> Result<(), String> {
+    let name = if preset == "mgba" { "config.ini" } else { "melonDS.toml" };
+    let file = portable_data(preset, into).ok_or(name)?.join(name);
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(_) => return Err(name.into()),
+    };
+    let next = told(preset, &text, own).ok_or(name)?;
+    let part = file.with_file_name(format!("{name}.core-copy"));
+    std::fs::write(&part, next).and_then(|()| std::fs::rename(&part, &file)).map_err(|_| { let _ = std::fs::remove_file(&part); name.to_owned() })
 }
 
 /// The one folder every game's save goes to, when the settings name one.
@@ -166,6 +270,56 @@ mod tests {
         assert_eq!(melonds_value("not toml [", "SaveFilePath"), None);
         assert_eq!(preset_of(Path::new("C:/e/mGBA.exe")), Some("mgba"));
         assert_eq!(preset_of(Path::new("C:/e/retroarch.exe")), None);
+        assert!(is_a("Zelda.SAV", "saves") && !is_a("Zelda.SAV", "states") && is_a("Zelda.ss1", "states") && !is_a("Zelda.gba", "states"));
+    }
+
+    #[test]
+    fn cores_copy_is_told_of_the_folder_and_nothing_else_changes() {
+        let own = [Bring { what: "saves", from: "D:/x".into(), into: PathBuf::from(r"C:\Core\saves"), tell: true },
+            Bring { what: "states", from: "D:/y".into(), into: "D:/mine".into(), tell: false }];
+        let mgba = told("mgba", "[ports.qt]\nvolume=256\n", &own).unwrap();
+        assert_eq!((mgba_value(&mgba, "savegamePath").as_deref(), mgba_value(&mgba, "savestatePath")), (Some("C:/Core/saves"), None));
+        assert!(mgba.contains("volume=256") && mgba.starts_with("[ports.qt]"));
+        assert_eq!(mgba_value(&told("mgba", "", &own).unwrap(), "savegamePath").as_deref(), Some("C:/Core/saves"));
+        let melonds = told("melonds", "[Instance0]\nEnableCheats = true\n[Screen]\nFilter = true\n", &own).unwrap();
+        assert_eq!(melonds_value(&melonds, "SaveFilePath").as_deref(), Some("C:/Core/saves"));
+        assert!(melonds.contains("EnableCheats = true") && melonds.contains("[Screen]") && !melonds.contains("SavestatePath"));
+        assert!(told("melonds", "", &own).unwrap().contains("[Instance0]"));
+        assert!(told("melonds", "not toml [", &own).is_none());
+    }
+
+    #[test]
+    fn a_move_brings_a_folder_of_saves_or_says_why_not() {
+        let root = std::env::temp_dir().join(format!("core-own-bring-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (theirs, core, saves, games) = (root.join("deck").join("melonDS.exe"), root.join("core").join("melonDS.exe"), root.join("saves"), root.join("roms"));
+        for folder in [&root.join("deck"), &root.join("core").join("portable"), &games] { std::fs::create_dir_all(folder).unwrap(); }
+        let roms = [games.to_string_lossy().into_owned()];
+        let look = || bring("melonds", &theirs, &core, &roms);
+        let named = |folder: &Path| format!("[Instance0]\nSaveFilePath = '{0}'\nSavestatePath = '{0}'\n", folder.display());
+        std::fs::write(theirs.with_file_name("melonDS.toml"), named(&saves)).unwrap();
+        assert!(look().unwrap_err().contains("isn't there now"));
+        std::fs::create_dir_all(&saves).unwrap();
+        assert_eq!(look(), Ok(Vec::new()), "nothing saved yet");
+        std::fs::write(saves.join("Mario.sav"), "1").unwrap();
+        let data = root.join("core").join("portable");
+        let told = Bring { what: "saves", from: saves.clone(), into: data.join("saves"), tell: true };
+        assert_eq!(look(), Ok(vec![told.clone()]));
+        // A save beside the games is only Core's own copy's once that has run.
+        std::fs::write(games.join("Kirby.sav"), "2").unwrap();
+        assert_eq!(look(), Ok(vec![told]));
+        std::fs::write(data.join("melonDS.toml"), "").unwrap();
+        assert!(look().unwrap_err().contains("beside the games"));
+        // Core's copy has a folder: they go there.
+        std::fs::write(data.join("melonDS.toml"), named(&root.join("mine"))).unwrap();
+        assert_eq!(look(), Ok(vec![Bring { what: "saves", from: saves.clone(), into: root.join("mine"), tell: false }]));
+        // Theirs are beside the games, where Core's copy wouldn't look.
+        std::fs::write(theirs.with_file_name("melonDS.toml"), "").unwrap();
+        assert!(look().unwrap_err().contains("beside the games"));
+        std::fs::write(theirs.with_file_name("melonDS.toml"), "not toml [").unwrap();
+        assert!(look().unwrap_err().contains("couldn't read"));
+        assert_eq!(bring("dolphin", &theirs, &core, &roms), Ok(Vec::new()));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

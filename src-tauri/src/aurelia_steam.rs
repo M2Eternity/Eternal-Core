@@ -32,7 +32,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::install::{self, Progress};
 use crate::model::Game;
 use crate::store::AppState;
-use crate::eternal::direct_rules::{after_trouble, still_to_write, After, Trouble}; // Core 3.3.0
+use crate::eternal::direct_rules::{after_trouble, still_to_write, After, Tries, Trouble}; // Core 3.3.0
 use crate::store_game_operations::disk_space;
 
 const BASE: u64 = 76561197960265728;
@@ -591,9 +591,8 @@ pub(crate) enum Outcome {
 /// Core 3.3.0: how one run of a download ended; eternal/direct_rules.rs `after_trouble` says what becomes of it.
 enum Ran { Installed(u64), Stopped, Trouble(Trouble) }
 
-/// Core 3.3.0: how long until the next try, and how long a run has to last to count as one that worked for a while.
+/// Core 3.3.0: how long until the next try.
 const AGAIN_IN: Duration = Duration::from_secs(30);
-const GOOD_RUN: Duration = Duration::from_secs(300);
 
 fn unanswered(kind: ErrorKind) -> bool {
     matches!(kind, ErrorKind::Offline | ErrorKind::NetworkTimeout | ErrorKind::Timeout)
@@ -615,18 +614,18 @@ pub(crate) fn install(app: &AppHandle, id: &str, appid: u32, root: &str, player:
     // A press between its turn and here found nothing to stop.
     if jobs::stop_wanted(id) { stop.store(true, Ordering::Release); }
     crate::log::info(&format!("steam downloads {id}: starting"));
-    let (mut tries, mut refused) = (0u32, false);
+    let (mut tries, mut refused) = (Tries::default(), false);
     // Core 3.3.0: what stops it early is judged by eternal/direct_rules.rs `after_trouble`; its files are never forgotten.
     let outcome = loop {
-        let began = Instant::now();
-        let ran = if stop.load(Ordering::Acquire) { Ran::Stopped } else { rt.block_on(download(app, id, appid, Path::new(root), player, &stop)) };
+        let mut reached = 0u64;
+        let ran = if stop.load(Ordering::Acquire) { Ran::Stopped } else { rt.block_on(download(app, id, appid, Path::new(root), player, &stop, &mut reached)) };
         let trouble = match ran {
             Ran::Installed(total) => break Outcome::Installed(total),
             Ran::Trouble(trouble) if !stop.load(Ordering::Acquire) => trouble,
             // Stopped by the player: never hand it to Steam instead.
             _ => break Outcome::Canceled,
         };
-        if began.elapsed() >= GOOD_RUN { tries = 0; }
+        tries.ran(reached);
         let (why, word) = match trouble {
             Trouble::NoAnswer => (NO_ANSWER, "no answer"),
             Trouble::TooOften => (TOO_OFTEN, "too often"),
@@ -638,10 +637,10 @@ pub(crate) fn install(app: &AppHandle, id: &str, appid: u32, root: &str, player:
             Trouble::Unfinished => (INCOMPLETE, "unfinished"),
             Trouble::Unrecorded => (UNVERIFIED, "unrecorded"),
         };
-        match after_trouble(trouble, jobs::has_files(id), tries) {
+        match after_trouble(trouble, jobs::has_files(id), tries.so_far(trouble)) {
             After::Again => {
-                tries += 1;
-                crate::log::info(&format!("steam downloads {id}: {word}; try {tries} failed, again in {} s", AGAIN_IN.as_secs()));
+                let count = tries.failed(trouble);
+                crate::log::info(&format!("steam downloads {id}: {word}; try {count} failed, again in {} s", AGAIN_IN.as_secs()));
                 let next = Instant::now() + AGAIN_IN;
                 jobs::show(app, id, "pending");
                 let at = (crate::model::now().max(0) as u64 + AGAIN_IN.as_secs()) * 1000;
@@ -678,7 +677,8 @@ fn report(app: &AppHandle, id: &str, state: &str, downloaded: u64, total: u64) {
     install::publish_steam(app, Progress { id: id.to_owned(), state: state.to_owned(), percent, downloaded, total, error: None, error_code: None }, true, 0);
 }
 
-async fn download(app: &AppHandle, id: &str, appid: u32, root: &Path, player: u32, stop: &AtomicBool) -> Ran {
+/// `reached`: how much of the game this run had at its furthest, what it found on the disk included (Core 3.3.0).
+async fn download(app: &AppHandle, id: &str, appid: u32, root: &Path, player: u32, stop: &AtomicBool, reached: &mut u64) -> Ran {
     use crate::eternal::direct_jobs as jobs; // Core 3.3.0
     jobs::show(app, id, "pending");
     let Ok(mut client) = SteamClient::new() else { return Ran::Trouble(Trouble::Unread) };
@@ -745,6 +745,7 @@ async fn download(app: &AppHandle, id: &str, appid: u32, root: &Path, player: u3
             DownloadProgressState::Queued => {}
             state => {
                 wrote |= event.bytes_downloaded > 0;
+                if state == DownloadProgressState::Downloading { *reached = (*reached).max(event.bytes_downloaded); }
                 if event.total_bytes > 0 { total = event.total_bytes; }
                 if Instant::now() >= next_report {
                     let phase = if state == DownloadProgressState::Downloading { "downloading" } else { "installing" };

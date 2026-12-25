@@ -51,6 +51,9 @@ pub fn names_a_disk(program: &Path) -> bool {
     settings(program, &[]).and_then(|settings| document(&settings)).is_some_and(|document| value(&document, "hdd_path").is_some())
 }
 
+/// Its settings are there but can't be read, so nobody knows where the hard disk is.
+pub fn unread(program: &Path) -> bool { settings(program, &[]).is_some_and(|settings| settings.is_file() && document(&settings).is_none()) }
+
 /// The files Core's xemu (in `to`) lacks and the other one has, as (key, the file). The EEPROM goes with the hard disk.
 pub fn wanted(from: &Path, to: &Path, mine: &DocumentMut) -> Vec<(&'static str, PathBuf)> {
     let Some(settings) = settings(from, &[]) else { return Vec::new() };
