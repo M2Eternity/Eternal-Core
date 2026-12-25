@@ -20,6 +20,10 @@ on:
         description: "Branch to merge into eternal before building (optional)"
         type: string
         default: ""
+      quick:
+        description: "Only the type checks (throwaway branch build/3.3-check)"
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       merge_ref:
@@ -95,7 +99,40 @@ jobs:
           gh pr comment "${{ inputs.pr }}" --repo "${{ github.repository }}" \
             --body "Aster sorting gate: not mergeable yet (the sorting file isn't complete and signed off). Details: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
+  quick:
+    if: ${{ inputs.quick }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with: { lfs: false }
+      - shell: bash
+        run: |
+          mkdir -p ../work/package-resources/CemuReady-2.6 dist
+          echo x > ../work/package-resources/CemuReady-2.6/README.txt
+          echo x > dist/index.html
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri, cache-on-failure: true }
+      - run: npm ci
+      - id: tsc
+        continue-on-error: true
+        run: npx tsc --noEmit
+      - id: tests
+        continue-on-error: true
+        run: npm test
+      - id: rust
+        continue-on-error: true
+        shell: bash
+        env: { CARGO_PROFILE_DEV_DEBUG: "0", CARGO_TERM_COLOR: never }
+        run: cargo check --locked --tests --keep-going --manifest-path src-tauri/Cargo.toml
+      - shell: bash
+        run: '[ "${{ steps.tsc.outcome }}${{ steps.tests.outcome }}${{ steps.rust.outcome }}" = successsuccesssuccess ]'
+
   windows:
+    if: ${{ !inputs.quick }}
     runs-on: windows-latest
     timeout-minutes: 210
     steps:
