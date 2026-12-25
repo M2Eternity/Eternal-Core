@@ -22,6 +22,7 @@ import { monitorDo, refreshMonitor, refreshTv, settleLater, tvDo, useSecond, use
 import { tellTvTrouble } from "./trouble";
 import { dockSection } from "./dock/dockRows"; // S3: the dock's rows
 import { useDock } from "./dock/DockFeed";
+import { onMonitorSection, refreshSecondOpen, useSecondOpen } from "./openSecond"; // S2
 import "./screens-widget.css";
 
 type Leave = (action: () => void, restore?: boolean, showMain?: boolean) => void;
@@ -91,6 +92,8 @@ export function ScreensPage({ back, leave, priority }: { back: () => void; leave
   const monitor = useSecond((state) => state.monitor);
   const layout = useSecond((state) => state.layout);
   useDock((state) => state.gate);
+  useSecondOpen();
+  useEffect(() => { void refreshSecondOpen(); }, []);
   useDock((state) => state.measuring);
   useEternal("dock"); useEternal("dockPin"); useEternal("dockLook");
   const tvSetUp = !!useEternal("lgtv")?.address;
@@ -116,6 +119,8 @@ export function ScreensPage({ back, leave, priority }: { back: () => void; leave
   if (tvSetUp) sections.push(tvSection(tv, { volume, setVolume, tvBrightness, setTvBrightness, tvRun, setSheet }));
   if (layout?.lower) sections.push(monitorSection(layout.lower.name, monitor, { monBrightness, setMonBrightness, monRun, setSheet }));
   if (layout?.lower) sections.push(dockSection());
+  const onMonitor = layout?.lower ? onMonitorSection() : null;
+  if (onMonitor) sections.splice(sections.length - 1, 0, onMonitor);
   if (!sections.length) sections.push({ id: "none", title: t("Screens"), rows: [], note: t("Set up the TV in Settings › Video, or plug in a second screen.") });
 
   return <div ref={anchor} className="core-screens-page">

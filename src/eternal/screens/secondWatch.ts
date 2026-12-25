@@ -3,6 +3,7 @@
 // goes, and takes its things back to the TV by itself (his rule: "not relied on at all In case it's not there").
 import { coreLog } from "../downloads/log";
 import { watchTwoScreens } from "./LowerScreen";
+import { watchSecondOpen } from "./openSecond";
 import { watchSecond } from "./second";
 
 type Back = (present: boolean) => void;
@@ -19,6 +20,7 @@ export function watchSecondScreen() {
   if (started) return;
   started = true;
   watchTwoScreens(); // S1: the quiet notices and Now Playing's Swap screens row
+  watchSecondOpen(); // S2: a game or a film opened on the monitor
   watchSecond((present) => {
     coreLog("info", `[core:second] the page heard: lower screen ${present ? "on" : "gone"}`);
     for (const listener of listeners) {
