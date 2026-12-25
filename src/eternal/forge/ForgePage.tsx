@@ -54,7 +54,7 @@ import { useCoreTabBar } from "../shell/libraryBar";
 import { useCoreMarks } from "../shell/marks";
 import { clashPair, sortClashes } from "./clashRules";
 import { enhancementsLine, enhancementsState, enhancementsWhy, offersMove, type EnhancementsAnswer } from "./enhancementsRules";
-import { moveProfileToCore } from "../emulation/coreSetup"; // Core 3.3.0 (3.2.0 tour F1)
+import { moveProfileToCore, useCoreMove } from "../emulation/coreSetup"; // Core 3.3.0 (3.2.0 tour F1)
 import { emulationTexturePack, gameHasTexturePack, gameImprovements, saveGameImprovement, type GameImprovements, type TexturePack } from "../../emulator";
 import { core } from "../coreApi";
 import { eternalSettings, setEternal, useEternal } from "../settings";
@@ -239,6 +239,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   // 3.1.0 (R2): for a ROM, ask once what the emulator row would hold; it opens only when there is something, and says why
   // in one line when there isn't. Logged ([core:forge]) so his log says why a game shows nothing.
   const [emuAnswer, setEmuAnswer] = useState<{ id: string; answer: EnhancementsAnswer & { improvements?: GameImprovements | null; texture?: TexturePack | null } }>();
+  const [emuAsk, setEmuAsk] = useState(0); // 3.3.0: asked again once its emulator has moved to Core's copy
   // Only once its Installed tab is open (3.3.0): Aster's lists come from the web, so nothing is asked before he looks.
   useEffect(() => {
     if (!rom || tab !== "installed") return;
@@ -257,7 +258,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
       if (answer.improvements) { setPinned(pinnedCheats(split(answer.improvements).cheats)); noteCheats(answer.improvements); void readChoices(answer.improvements); }
     });
     return () => { live = false; };
-  }, [rom, game.id, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rom, game.id, tab, emuAsk]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Keeps the list of games whose cheats stop hardcore (emu_launch.rs reads it at each launch). */
   const noteCheats = (lists: GameImprovements) => {
     const next = cheatGamesAfter(eternalSettings().cheatGames, game.id, lists);
@@ -308,17 +309,24 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   const emuOpens = emuState === "some";
   // 3.3.0 (3.2.0 tour F1, F2): the real reason in plain words, or the counts; A moves a game that still plays from an old
   // copy to Core's own (his press, the same move as Settings › Emulation's "Move from EmuDeck").
-  const emuMoves = offersMove(emuKnown);
-  const emuLine = emuState === "checking" ? t("Checking what this game's emulator offers…")
+  const emuProfile = emuKnown?.texture?.profile;
+  const emuStep = useCoreMove((state) => emuProfile ? state.steps[emuProfile]?.state : undefined);
+  const emuMoving = emuStep === "waiting" || emuStep === "running";
+  const emuMoves = offersMove(emuKnown) && !emuMoving;
+  // The move takes a while: the row says so meanwhile, and asks again only once the game really plays from Core's copy.
+  const wasMoving = useRef(false);
+  useEffect(() => {
+    if (emuMoving) { wasMoving.current = true; return; }
+    if (!wasMoving.current) return;
+    wasMoving.current = false;
+    if (emuStep === "done") { setEmuAnswer(undefined); setEmuAsk((n) => n + 1); }
+  }, [emuMoving, emuStep]);
+  const emuLine = emuMoving ? t("Moving it to Core's copy. Activities shows how it's going.") : emuState === "checking" ? t("Checking what this game's emulator offers…")
     : emuState === "error" ? t("Couldn't check: {why}", { why: emuKnown?.error ?? "" })
     : emuKnown ? t(enhancementsWhy(emuKnown)) : "";
   const moveEmulator = () => {
-    const profile = emuKnown?.texture?.profile;
-    if (!profile) return;
-    void moveProfileToCore(profile).then((started) => {
-      if (started) toast(t("Moving it to Core's copy. Activities shows how it's going."), "info");
-      setEmuAnswer(undefined);
-    });
+    if (!emuProfile) return;
+    void moveProfileToCore(emuProfile).then((why) => toast(why ?? t("Moving it to Core's copy. Activities shows how it's going."), why ? "warn" : "info"));
   };
 
   // ——— Lists per tab ———

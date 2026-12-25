@@ -164,3 +164,10 @@ test("K1: the page wires the sheet, L2/R2 and the chips to the view, never to de
   assert.doesNotMatch(body, /<Chip>\{t\("All systems"\)\}<\/Chip><Chip>\{t\("Newest first"\)\}<\/Chip>/);
   assert.match(body, /<PastCaption /);
 });
+
+test("3.3.0 review: after a move to Core's copy the emulator row asks again, and a refused move says why", () => {
+  const page = read("./forge/ForgePage.tsx");
+  assert.match(page, /\}, \[rom, game\.id, tab, emuAsk\]\);/, "clearing the answer alone left the row on Checking for good");
+  assert.match(page, /if \(emuStep === "done"\) \{ setEmuAnswer\(undefined\); setEmuAsk\(/);
+  assert.match(read("./emulation/coreSetup.ts"), /moveProfileToCore\(profileId: string\): Promise<string \| null>/);
+});
