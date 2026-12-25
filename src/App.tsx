@@ -121,7 +121,15 @@ const MusicStageHost = lazy(() => import("./components/MusicStageHost").then((mo
 function RetainedTab({ selected, shown = selected, warm = false, children }: { selected: boolean; shown?: boolean; warm?: boolean; children: React.ReactNode }) {
   const [visited, setVisited] = useState(selected && shown);
   useEffect(() => { if (selected && shown) setVisited(true); }, [selected, shown]);
-  return <div className={`view ${selected ? "is-active" : ""}`}>{(selected && shown) || visited || warm ? <ViewBoundary selected={selected}>{children}</ViewBoundary> : null}</div>;
+  const mount = (selected && shown) || visited || warm;
+  // A first visit whose content lands after the fade-through began fades in on its own (core-view-late), never a pop.
+  const [late, setLate] = useState(false);
+  const waited = useRef(false);
+  if (selected && !mount) waited.current = true;
+  if (mount && waited.current && !late) { waited.current = false; setLate(true); }
+  return <div className={`view ${selected ? "is-active" : ""}`} data-core-late={late || undefined}
+    onAnimationEnd={(event) => { if (late && event.target === event.currentTarget && event.animationName === "core-view-late") setLate(false); }}>
+    {mount ? <ViewBoundary selected={selected}>{children}</ViewBoundary> : null}</div>;
 }
 
 /* The first opening of a tab used to pay for everything at once: its code, its first render and its
