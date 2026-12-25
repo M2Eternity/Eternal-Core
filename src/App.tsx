@@ -95,6 +95,7 @@ import { Settings } from "./views/Settings";
 import { Setup } from "./views/Setup";
 import { Steam } from "./views/Steam";
 import { CoreViews } from "./eternal/CoreViews"; // Core: Core's own tabs and pages
+import { tabOn, useSettledView } from "./eternal/look/settle"; // Core 3.3.0 (tour Motion): tabs learn a page change in a transition
 import { CoreControls } from "./eternal/controls/CoreControls"; // Core 2.0.0: L3, R3, Y, hold Y, L2/R2, Home twice; 2.3.0: shortcuts
 import { runShell } from "./eternal/controls/shortcuts"; // Core 3.0.0: a tap of Select opens Jarvis's page
 import { coreSaverChosen } from "./eternal/motion/saver"; // Core
@@ -103,21 +104,33 @@ import { ASTER_STARTUP, MOTION_WHATEVER_WINDOWS_SAYS } from "./eternal/asterGuar
 
 /** One minute, the shortest choice in Settings › Show the screensaver after (Andrea, 9 Dec). */
 const AMBIENT_AFTER = 60_000;
-const LocalMusicTab = lazy(() => import("./eternal/music/CoreMusicTab").then((module) => ({ default: module.CoreMusicTab }))); // Core: local music and YouTube Music
-const SpotifyTab = lazy(() => import("./views/MediaTab").then((module) => ({ default: module.SpotifyTab })));
-const YouTubeMusicTab = lazy(() => import("./views/YouTubeMusicTab").then((module) => ({ default: module.YouTubeMusicTab })));
-const StreamingTab = lazy(() => import("./views/StreamingTab").then((module) => ({ default: module.StreamingTab })));
+// Core 3.3.0 (tour Motion): the lazy tabs are memo, like Aster's own (HomeTab, LibraryTab...). Kept alive, they used to render
+// again with every App render (a page change, the Control Center opening), all of them, whichever was in front.
+const LocalMusicTab = lazy(() => import("./eternal/music/CoreMusicTab").then((module) => ({ default: memo(module.CoreMusicTab) }))); // Core: local music and YouTube Music
+const SpotifyTab = lazy(() => import("./views/MediaTab").then((module) => ({ default: memo(module.SpotifyTab) })));
+const YouTubeMusicTab = lazy(() => import("./views/YouTubeMusicTab").then((module) => ({ default: memo(module.YouTubeMusicTab) })));
+const StreamingTab = lazy(() => import("./views/StreamingTab").then((module) => ({ default: memo(module.StreamingTab) })));
 // Core: the For You tab is the Jarvis tab, Core's copy of Tonight.tsx (src/eternal/jarvis/JarvisTab.tsx).
-const TonightTab = lazy(() => import("./eternal/jarvis/JarvisTab").then((module) => ({ default: module.JarvisTab })));
-const DiscordTab = lazy(() => import("./eternal/friends/FriendsTab").then((module) => ({ default: module.FriendsTab }))); // Core 3.3.0: Discord, Steam and Xbox on one page (Aster mode: Discord alone)
+const TonightTab = lazy(() => import("./eternal/jarvis/JarvisTab").then((module) => ({ default: memo(module.JarvisTab) })));
+const DiscordTab = lazy(() => import("./eternal/friends/FriendsTab").then((module) => ({ default: memo(module.FriendsTab) }))); // Core 3.3.0: Discord, Steam and Xbox on one page (Aster mode: Discord alone)
 const MusicStageHost = lazy(() => import("./components/MusicStageHost").then((module) => ({ default: module.MusicStageHost })));
 
 // These follow the store themselves; a tab changing is no reason to render all of them again.
 /** Keep visited tabs mounted so returning restores focus and scroll without prebuilding every catalog at startup. */
-function RetainedTab({ selected, warm = false, children }: { selected: boolean; warm?: boolean; children: React.ReactNode }) {
-  const [visited, setVisited] = useState(selected);
-  useEffect(() => { if (selected) setVisited(true); }, [selected]);
-  return <div className={`view ${selected ? "is-active" : ""}`}>{selected || visited || warm ? <ViewBoundary selected={selected}>{children}</ViewBoundary> : null}</div>;
+// Core 3.3.0 (tour Motion): `shown` (the page the tabs show, a transition behind) mounts a tab's first visit, so that first
+// render is sliced too; `selected` still starts the fade-through on the press.
+function RetainedTab({ selected, shown = selected, warm = false, children }: { selected: boolean; shown?: boolean; warm?: boolean; children: React.ReactNode }) {
+  const [visited, setVisited] = useState(selected && shown);
+  useEffect(() => { if (selected && shown) setVisited(true); }, [selected, shown]);
+  const mount = (selected && shown) || visited || warm;
+  // A first visit whose content lands after the fade-through began fades in on its own (core-view-late), never a pop.
+  const [late, setLate] = useState(false);
+  const waited = useRef(false);
+  if (selected && !mount) waited.current = true;
+  if (mount && waited.current && !late) { waited.current = false; setLate(true); }
+  return <div className={`view ${selected ? "is-active" : ""}`} data-core-late={late || undefined}
+    onAnimationEnd={(event) => { if (late && event.target === event.currentTarget && event.animationName === "core-view-late") setLate(false); }}>
+    {mount ? <ViewBoundary selected={selected}>{children}</ViewBoundary> : null}</div>;
 }
 
 /* The first opening of a tab used to pay for everything at once: its code, its first render and its
@@ -184,6 +197,7 @@ const SettingsTab = memo(Settings);
 const Page = memo(Details);
 const Menu = memo(QuickMenu);
 const SearchOverlay = memo(Search);
+const CoreViewsLayer = memo(CoreViews); // Core 3.3.0 (tour Motion): Core's tabs and pages render when their props change, not with every App render
 
 // The tap that wakes the screen must not also press whatever sits under the finger.
 let swallowClicksUntil = 0;
@@ -1458,6 +1472,8 @@ export function App() {
   }, []);
 
   const viewActive =!detailsId && !overlay && !musicFullscreen && !menuGame && !youtubeInFront;
+  const settled = useSettledView(view, viewActive); // Core 3.3.0 (tour Motion): settle.ts
+  const on = (id: string) => tabOn(id, view, settled.shown, settled.tabsActive);
   const coreOverCovered = !!overlay || musicFullscreen || !!menuGame || youtubeInFront; // Core 2.2.0: Forge and Core Control work over a game page too
   useFocusedTileAccent(view, viewActive && ["apps", "music", "spotify", "youtubeMusic", "streaming"].includes(view));
   const navigationAvailable = loaded && !setup && !launching && !license.request && !updateShown && !welcomeVisible &&
@@ -1632,51 +1648,51 @@ export function App() {
       <TopBar weather={weather} navigationAvailable={navigationAvailable && !shellGuide} controlCenterShortcut={controlCenterShortcut}
         navigationOpen={orbitAvailable && navigationOpen} navigationClosing={navigationClosing} selection={selectedSection.current} openNavigation={openNavigation}
         closeNavigation={closeNavigation} selectSection={selectSection} navigationExit={navigationExit} />
-      <RetainedTab selected={view === "home"}>
-        <HomeTab active={viewActive && view === "home"}
+      <RetainedTab selected={view === "home"} shown={settled.shown === "home"}>
+        <HomeTab active={on("home")}
           measureMotion={view === "home" && guidesReady && !shellGuide && !pageSuspended && !ambient && !idle && !gameVeil} />
       </RetainedTab>
-      <RetainedTab selected={view === "apps"} warm={warm.has("apps")}>
-        <AppsTab active={viewActive && view === "apps"} />
+      <RetainedTab selected={view === "apps"} shown={settled.shown === "apps"} warm={warm.has("apps")}>
+        <AppsTab active={on("apps")} />
       </RetainedTab>
-      <RetainedTab selected={view === "library"} warm={warm.has("library")}>
-        <LibraryTab active={viewActive && view === "library"} />
+      <RetainedTab selected={view === "library"} shown={settled.shown === "library"} warm={warm.has("library")}>
+        <LibraryTab active={on("library")} />
       </RetainedTab>
-      <RetainedTab selected={view === "emulation"}>
-        <LibraryTab active={viewActive && view === "emulation"} emulation />
+      <RetainedTab selected={view === "emulation"} shown={settled.shown === "emulation"}>
+        <LibraryTab active={on("emulation")} emulation />
       </RetainedTab>
-      <RetainedTab selected={view === "steam"} warm={warm.has("steam")}>
-        <SteamTab active={viewActive && view === "steam"} />
+      <RetainedTab selected={view === "steam"} shown={settled.shown === "steam"} warm={warm.has("steam")}>
+        <SteamTab active={on("steam")} />
       </RetainedTab>
-      <RetainedTab selected={view === "gamepass"} warm={warm.has("gamepass")}>
-        <GamePassTab active={viewActive && view === "gamepass"} />
+      <RetainedTab selected={view === "gamepass"} shown={settled.shown === "gamepass"} warm={warm.has("gamepass")}>
+        <GamePassTab active={on("gamepass")} />
       </RetainedTab>
-      <RetainedTab selected={view === "xboxstore"} warm={warm.has("xboxstore")}>
-        <XboxStoreTab active={viewActive && view === "xboxstore"} />
+      <RetainedTab selected={view === "xboxstore"} shown={settled.shown === "xboxstore"} warm={warm.has("xboxstore")}>
+        <XboxStoreTab active={on("xboxstore")} />
       </RetainedTab>
-      <RetainedTab selected={view === "settings"} warm={warm.has("settings")}>
-        <SettingsTab active={viewActive && view === "settings"} />
+      <RetainedTab selected={view === "settings"} shown={settled.shown === "settings"} warm={warm.has("settings")}>
+        <SettingsTab active={on("settings")} />
       </RetainedTab>
       {/* Views mounted on demand fade out as they leave, like the retained tabs: never a cut, never two at once. */}
       <OnDemandView selected={view === "news" && (viewActive || dashboard) && !setup}>{() => <main className="news-tab-view"><NewsWidget primary /></main>}</OnDemandView>
-      <OnDemandView selected={view === "tonight"}>{(selected) => <TonightTab active={viewActive && selected} />}</OnDemandView>
+      <OnDemandView selected={view === "tonight"}>{(selected) => <TonightTab active={selected && on("tonight")} />}</OnDemandView>
       {prefs?.tabs?.map((tab) => <OnDemandView key={`custom:${tab.id}`} lazy={false} selected={view === `custom:${tab.id}`}>
-        {(selected) => <LibraryTab key={tab.id} active={viewActive && selected} custom={tab} />}
+        {(selected) => <LibraryTab key={tab.id} active={selected && on(`custom:${tab.id}`)} custom={tab} />}
       </OnDemandView>)}
       <OnDemandView keepAlive warm={warm.has("music")} selected={view === "music"} homeLoader="default" loaderActive={viewActive}>
-        {(selected, setWaiting) => <LocalMusicTab active={viewActive && selected} selectedFolderId={mediaFolderId} setHomeWaiting={setWaiting} />}
+        {(selected, setWaiting) => <LocalMusicTab active={selected && on("music")} selectedFolderId={mediaFolderId} setHomeWaiting={setWaiting} />}
       </OnDemandView>
       <OnDemandView keepAlive warm={warm.has("spotify")} selected={view === "spotify"} homeLoader="spotify" loaderActive={viewActive}>
-        {(selected, setWaiting) => <SpotifyTab active={viewActive && selected} setHomeWaiting={setWaiting} />}
+        {(selected, setWaiting) => <SpotifyTab active={selected && on("spotify")} setHomeWaiting={setWaiting} />}
       </OnDemandView>
       <OnDemandView keepAlive warm={warm.has("youtubeMusic")} selected={view === "youtubeMusic"} homeLoader="spotify" loaderActive={viewActive}>
-        {(selected, setWaiting) => <YouTubeMusicTab active={viewActive && selected} setHomeWaiting={setWaiting} />}
+        {(selected, setWaiting) => <YouTubeMusicTab active={selected && on("youtubeMusic")} setHomeWaiting={setWaiting} />}
       </OnDemandView>
       <OnDemandView keepAlive warm={warm.has("streaming")} selected={view === "streaming"} homeLoader="default" loaderActive={viewActive}>
-        {(selected, setWaiting) => <StreamingTab active={viewActive && selected} setHomeWaiting={setWaiting} />}
+        {(selected, setWaiting) => <StreamingTab active={selected && on("streaming")} setHomeWaiting={setWaiting} />}
       </OnDemandView>
-      <OnDemandView keepAlive selected={view === "discord"}>{(selected) => <DiscordTab selected={selected} active={viewActive && selected} />}</OnDemandView>
-      <CoreViews view={view} active={viewActive} covered={coreOverCovered} Host={OnDemandView} />
+      <OnDemandView keepAlive selected={view === "discord"}>{(selected) => <DiscordTab selected={selected} active={selected && on("discord")} />}</OnDemandView>
+      <CoreViewsLayer view={view} active={settled.tabsActive && settled.shown === view} covered={coreOverCovered} Host={OnDemandView} />
       <CoreControls available={coreShellAvailable} booting={coreBooting} fullScreenVideo={cinemaPlayerOpen} dashboard={dashboard}
         orbitAvailable={orbitAvailable} view={view} shellShortcuts={shellShortcuts} navigationOpen={navigationOpen}
         navigationClosing={navigationClosing} openNavigation={openNavigation} closeNavigation={closeNavigation} goTo={coreGoTo} />{/* Core 2.0.0: one controller scheme */}{/* Core: Core's own tabs and pages (src/eternal/CoreViews.tsx) */}

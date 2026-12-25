@@ -1598,3 +1598,30 @@ below shows, runs or writes.
 - Commands: `core_second_screen`, `core_tv_state`, `core_tv_do`, `core_monitor_state`, `core_monitor_do`, `core_two_screens`,
   `core_two_screens_swap`, `core_dock_show`, `core_dock_gate`, `core_dock_measure`, `core_second_open_state`, `core_second_arm`,
   `core_second_move`, `core_controller_move`. Logs: `[core:second]`, `[core:screens]`, `[core:twoscreens]`, `[core:dock]`.
+
+## Motion in 3.3.0 (3.2.0 tour, review "Motion"; build/3.3-t-motion)
+
+- **What the two script sites were** (his 3.2.0 log, 93 of 107 blamed long frames, mapped through a build of 82643eb):
+  `index-*.js:21384` is React's scheduler (`performWorkUntilDeadline`, `scheduler:121`), i.e. React's own render work;
+  `input-*.js:40088` is the gamepad poll's frame callback (`src/input.ts:1254`, `poll`): a press that changes the store's
+  `view`, `overlay` or `detailsId` renders every subscriber synchronously at the end of that callback.
+- **Kept-alive tabs are memo** (`App.tsx` lazy imports, `CoreViewsLayer = memo(CoreViews)`, Club and Store in
+  `CoreViews.tsx`): until 3.3.0 every App render (a page change, the Control Center opening) rendered every kept-alive tab
+  again (Music, Streaming, Discord/Friends, Club, Store) and every Core page, whichever was in front.
+- **Tabs learn a page change in a transition** (`src/eternal/look/settle.ts`, `useSettledView`, `tabOn`): the store's
+  `view` still starts the fade-through and the Orbit pill on the press; each tab's `active` (and a first visit's mount)
+  follows `useDeferredValue`, which React renders in ~5 ms slices between frames. The tab being left stops taking input at
+  once; the tab being opened takes it when its render lands. A cover (Control Center, Search, a game's page or menu) has
+  its own higher input layer, so the tab underneath learns it is covered a few frames later.
+- **Library bar** (`shell/libraryBar.tsx`, `useBarLead`): the collection commit 140 ms into the glide is a
+  `startTransition`, the lead let go in the same transition.
+- **Streaming under the Control Center** (`views/CinemaExtras.tsx`, `CinemaBackdropTrailer`): the trailer holds still
+  (paused, the title's picture over it) instead of being torn down and reloaded. Log: `[core:motion] cinema trailer: held
+  still under the Control Center` / `resumed after the Control Center`.
+- **The probe** (`look/motionTrace.ts`, `motionLine.ts`): `move_ms` (press to the first visible movement; a page change
+  watches the page being left), `ready_ms` (a page change: the new tab's render landing; the line runs until then, up to
+  1.5 s), and `src` as a source file and line, looked up in `motion-sites/<chunk>.txt`, which the build writes beside
+  each script (`vite-motion-sites.ts` at the root, `look/motionSitesCodec.ts`, `look/motionSites.ts`). The build asks for
+  hidden source maps only to read them; no `.map` is shipped.
+- **Tour report** (`tour_report.rs`, Motion check): judged for nine moves in ten (fps at the 10th percentile, press,
+  first movement and first frame at the 90th); the review's six moves first; long frames counted by source.

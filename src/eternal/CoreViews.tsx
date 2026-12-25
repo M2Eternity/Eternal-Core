@@ -2,7 +2,7 @@
 // (src/eternal/tabs.ts) and the pages Core opens over any tab (Achievements, and Buy over a store game's page).
 import { DiscPicker } from "./emulation/discs"; // Core 3.1.0 (board M31Disc)
 import { PlayBlockedSheet } from "./emulation/readiness"; // Core 3.1.0 (board M31Ready)
-import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
+import { lazy, memo, Suspense, type ComponentType, type ReactNode } from "react";
 import { AnimatePresence } from "motion/react";
 import { useAchievementsPage } from "./achievements/open";
 import { useStore } from "../store";
@@ -39,13 +39,13 @@ import { DockFeed } from "./screens/dock/DockFeed"; // Core 3.3.0 (S3, Tour32Doc
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
 
-const ClubTab = lazy(() => import("./club/ClubTab").then((module) => ({ default: module.ClubTab })));
+const ClubTab = lazy(() => import("./club/ClubTab").then((module) => ({ default: memo(module.ClubTab) }) /* 3.3.0 (tour Motion): memo, kept alive */));
 const MediaPage = lazy(() => import("./media/MediaPage").then((module) => ({ default: module.MediaPage })));
 const ActivitiesPage = lazy(() => import("./activities/ActivitiesPage").then((module) => ({ default: module.ActivitiesPage }))); // 2.0.0: hold R3
 const AchievementsPage = lazy(() => import("./achievements/AchievementsPage").then((module) => ({ default: module.AchievementsPage })));
 const ControlPage = lazy(() => import("./control/ControlPage").then((module) => ({ default: module.ControlPage }))); // Core 2.0.0
 const QuickResumePage = lazy(() => import("./resume/QuickResumePage").then((module) => ({ default: module.QuickResumePage }))); // Core 2.4.0
-const StoreTab = lazy(() => import("./storefront/StoreTab").then((module) => ({ default: module.StoreTab }))); // Core 2.5.0
+const StoreTab = lazy(() => import("./storefront/StoreTab").then((module) => ({ default: memo(module.StoreTab) }))); // Core 2.5.0
 
 /** `Host` is App's own view wrapper (OnDemandView), so Core's tabs fade in and out like Aster's. */
 /** `covered`: something sits over every page (the Control Center, a game's menu, full-screen music, YouTube). Forge
