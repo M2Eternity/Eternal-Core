@@ -2678,10 +2678,24 @@ fn moved_profile<'a>(rom: &str, path: &str, profiles: &'a [Profile]) -> Option<&
 
 /// Core 3.3.0 (S1, his yes 25 Dec): a RetroArch core draws one window, so a DS game wanted on two screens (with the monitor
 /// on) plays with standalone melonDS for this launch: his melonDS profile, else Core's own copy. RetroArch's save goes across
-/// first and comes back after (two_screen_games.rs). Anything else keeps the profile it had.
-fn two_screen_ds_profile(app: &AppHandle, game_id: &str, platform: Option<&str>, rom: &str, profile: Profile) -> Profile {
-    use crate::eternal::two_screen_games as two;
-    if !two::ds_moves(app, game_id, platform, &profile.preset) { return profile; }
+/// first and comes back after (two_screen_saves.rs); when that can't be done safely, or the game doesn't play with Core's own DS
+/// core, it keeps the profile it had. True: it moved.
+fn two_screen_ds_profile(app: &AppHandle, game: &Game, platform: Option<&str>, rom: &str, profile: Profile) -> (Profile, bool) {
+    use crate::eternal::{two_screen_games as two, two_screen_saves as saves};
+    if platform != Some("nds") || profile.preset == "melonds" { return (profile, false); }
+    let id = game.id.as_str();
+    // One screen or two: a save the last two-screen play left in melonDS comes back before anything opens the game.
+    if !saves::settle(id) { two::ds_notice(app, "save-waits", id); }
+    if !two::ds_moves(app, id, platform, &profile.preset) { return (profile, false); }
+    let stays = |why: &str| crate::log::info(&format!("[core:twoscreens] DS {id}: plays on one screen with {}: {why}", profile.preset));
+    if profile.preset != "retroarch" || !profile.arguments.iter().any(|arg| arg.to_ascii_lowercase().contains(saves::CORE_FILE)) {
+        stays("its save isn't one melonDS shares");
+        return (profile, false);
+    }
+    if !matches!(crate::launch_arguments::configured(app, game), Ok(extra) if extra.is_empty()) {
+        stays("it has launch options of its own, written for RetroArch");
+        return (profile, false);
+    }
     let profiles = saved_profiles(&app.state::<AppState>().user.lock().unwrap().settings);
     let melon = profiles.into_iter().find(|entry| entry.preset == "melonds" && Path::new(&crate::library::real_path(&entry.executable)).is_file())
         .or_else(|| two::core_melonds().map(|program| Profile {
@@ -2692,17 +2706,18 @@ fn two_screen_ds_profile(app: &AppHandle, game_id: &str, platform: Option<&str>,
             core_moved_from: None, // 3.3.0 join: the pages slice's field (F1)
         }));
     let Some(melon) = melon else {
-        crate::log::info(&format!("[core:twoscreens] DS {game_id}: melonDS isn't installed, so the game plays on one screen with {}", profile.preset));
-        return profile;
+        stays("melonDS isn't installed");
+        return (profile, false);
     };
-    let melon_program = crate::library::real_path(&melon.executable);
-    if profile.preset == "retroarch" {
-        two::ds_save_across(game_id, Path::new(rom), Path::new(&crate::library::real_path(&profile.executable)), Path::new(&melon_program));
-    } else {
-        crate::log::info(&format!("[core:twoscreens] DS {game_id}: {} saves aren't carried; melonDS uses its own", profile.preset));
+    // The file that really opens: Forge's patched copy has a name, and so a save, of its own.
+    let opens = crate::eternal::forge::rom_for_launch(id, rom);
+    if let Err(why) = saves::start(id, Path::new(&opens), Path::new(&crate::library::real_path(&profile.executable)), Path::new(&crate::library::real_path(&melon.executable))) {
+        stays(&why);
+        two::ds_notice(app, "save", id);
+        return (profile, false);
     }
-    crate::log::info(&format!("[core:twoscreens] DS {game_id}: plays with melonDS for two screens (was {})", profile.preset));
-    melon
+    crate::log::info(&format!("[core:twoscreens] DS {id}: plays with melonDS for two screens (was {})", profile.preset));
+    (melon, true)
 }
 
 fn dolphin_uses_explicit_profile<'a>(mut args: impl Iterator<Item = &'a str>) -> bool {
@@ -3014,7 +3029,7 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
         (profile.clone(), rom.clone(), platform, graphics, game_graphics.is_some(), audio, vita_title)
     };
     // Core 3.3.0 (S1): a DS game wanted on two screens plays with melonDS for this launch, its save carried across.
-    let profile = two_screen_ds_profile(app, &game.id, platform.as_deref(), &rom, profile);
+    let (profile, two_screen_save) = two_screen_ds_profile(app, game, platform.as_deref(), &rom, profile);
     // Core 3.1.0 (items 7, 19, 21): the picture made for his TV, run-ahead and black frames for this launch (eternal/picture.rs).
     let mut picture = {
         let settings = state.user.lock().unwrap().settings.clone();
@@ -3481,6 +3496,11 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
     // Core 3.3.0 (S1): DS, 3DS and Wii U games on the TV and the monitor under it, written for this launch only.
     video_cleanup = crate::eternal::picture::chain(video_cleanup,
         crate::eternal::two_screen_games::prepare(app, &game.id, &profile.preset, platform.as_deref(), binary, &mut args));
+    // The save comes back whether or not the screens could be set up.
+    if two_screen_save {
+        let id = game.id.clone();
+        video_cleanup = crate::eternal::picture::chain(video_cleanup, Some(Box::new(move || crate::eternal::two_screen_saves::ended(&id)) as VideoCleanup));
+    }
     crate::emulator_bios::log_launch_firmware(&game.id, &profile.preset, &executable, &args, platform.as_deref(), managed);
     #[cfg(windows)]
     let executable = if profile.preset == "cemu" && platform.as_deref() == Some("wiiu") && managed {

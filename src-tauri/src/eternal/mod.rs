@@ -183,6 +183,7 @@ pub mod main_watch; // Core 3.3.0 (tour N1): where the main thread is stuck, a h
 pub mod home_guard; // Core 3.3.0 (tour N3): a Steam Controller trackpad never walks the Home + stick dial; Home held keeps touch and gyro from the game
 pub mod two_screens; // Core 3.3.0 (S1-S3, R3): the second screen: which one is the TV, the lower screen, the watch
 pub mod screen_controls; // Core 3.3.0 (R3, Tour32Screens): the TV and the monitor without a remote (webOS, DDC/CI)
+pub mod two_screen_saves; // Core 3.3.0 (S1): a DS game's save across to melonDS and back
 pub mod two_screen_games; // Core 3.3.0 (S1): DS, 3DS and Wii U on the TV and the monitor
 pub mod dock; // Core 3.3.0 (S3, Tour32Dock): the dock on the monitor, and its frame-cost gate
 pub mod second_open; // Core 3.3.0 (S2, Tour32Second): a game or a film opened on the monitor, Core on the TV

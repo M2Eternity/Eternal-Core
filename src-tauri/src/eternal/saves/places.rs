@@ -87,6 +87,23 @@ pub fn retroarch_value<'a>(config: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
+/// Core 3.3.0: how RetroArch's settings lay out its saves. `by_core` is None when they don't say (what its version does by
+/// itself then isn't known here).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sort {
+    /// Beside the game: the save folder isn't used at all.
+    pub beside_game: bool,
+    /// In a folder named after the game's own folder, inside the save folder.
+    pub by_folder: bool,
+    /// In a folder named after the core, inside that.
+    pub by_core: Option<bool>,
+}
+
+pub fn retroarch_sort(config: Option<&str>) -> Sort {
+    let set = |key: &str| config.and_then(|text| retroarch_value(text, key)).map(|value| value == "true");
+    Sort { beside_game: set("savefiles_in_content_dir") == Some(true), by_folder: set("sort_savefiles_by_content_enable") == Some(true), by_core: set("sort_savefiles_enable") }
+}
+
 /// RetroArch's save folder: `savefile_directory` (":\" is the program's folder), else "saves" beside the program.
 pub fn retroarch_saves(program: &Path, config: Option<&str>) -> Option<PathBuf> {
     let base = program.parent()?;
@@ -107,7 +124,11 @@ pub fn folders(kind: Kind, program: &Path, rom: &Path) -> Vec<PathBuf> {
     match kind {
         Kind::RetroArch => {
             let config = std::fs::read_to_string(base.join("retroarch.cfg")).ok();
-            retroarch_saves(program, config.as_deref()).into_iter().collect()
+            // Core 3.3.0: beside the games, or in a folder named after the game's, when its settings say so.
+            let sort = retroarch_sort(config.as_deref());
+            if sort.beside_game { return rom.parent().map(Path::to_path_buf).into_iter().collect(); }
+            let named = rom.parent().and_then(Path::file_name).filter(|_| sort.by_folder);
+            retroarch_saves(program, config.as_deref()).map(|root| match named { Some(name) => root.join(name), None => root }).into_iter().collect()
         }
         Kind::DuckStation => {
             // Core 3.3.0: where its settings say, and only its own folder for a portable copy (Core's), so EmuDeck's cards
@@ -170,12 +191,19 @@ pub fn save_file(kind: Kind, program: &Path, rom: &Path, learned: Option<&Path>,
         Kind::RetroArch => {
             let name = format!("{}.srm", stem(rom)?);
             let root = folders.first()?;
-            // Sorted save folders (by core or by content): the file one level down, if it's there.
-            if root.join(&name).is_file() { return Some(root.join(&name)); }
+            // Core 3.3.0: only where its settings say it looks: a file left there by an older setting is never taken for the save.
+            let config = std::fs::read_to_string(program.parent()?.join("retroarch.cfg")).ok();
+            let sort = retroarch_sort(config.as_deref());
+            let flat = root.join(&name);
+            if sort.beside_game || sort.by_core == Some(false) { return Some(flat); }
             let below = std::fs::read_dir(root).ok().into_iter().flatten().flatten()
                 .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-                .map(|entry| entry.path().join(&name)).find(|path| path.is_file());
-            Some(below.unwrap_or_else(|| root.join(name)))
+                .map(|entry| entry.path().join(&name)).filter(|path| path.is_file());
+            let written = |path: &PathBuf| std::fs::metadata(path).and_then(|meta| meta.modified()).ok();
+            // Sorted by core: which folder is this game's core's isn't known before it saved there once.
+            if sort.by_core == Some(true) { return below.max_by_key(written); }
+            // Not said: the one written last.
+            Some(std::iter::once(flat.clone()).filter(|path| path.is_file()).chain(below).max_by_key(written).unwrap_or(flat))
         }
         Kind::BesideRom => Some(folders.first()?.join(format!("{}.sav", stem(rom)?))),
         Kind::DuckStation | Kind::Dolphin => {
@@ -264,6 +292,19 @@ mod tests {
         assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, None),
             Some(root.join("retroarch").join("saves").join("Snes9x").join("Super Metroid (USA).srm")));
         assert_eq!(save_file(Kind::BesideRom, &program, &rom, None, None), Some(root.join("roms").join("Super Metroid (USA).sav")));
+        // Its settings say where: a stale file elsewhere is never taken for it.
+        let config = root.join("retroarch").join("retroarch.cfg");
+        std::fs::write(root.join("retroarch").join("saves").join("Super Metroid (USA).srm"), b"stale").unwrap();
+        std::fs::write(&config, "sort_savefiles_enable = \"true\"\n").unwrap();
+        assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, None),
+            Some(root.join("retroarch").join("saves").join("Snes9x").join("Super Metroid (USA).srm")));
+        assert_eq!(save_file(Kind::RetroArch, &program, &root.join("roms").join("Never Played.sfc"), None, None), None);
+        std::fs::write(&config, "sort_savefiles_enable = \"false\"\nsort_savefiles_by_content_enable = \"true\"\n").unwrap();
+        assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, None),
+            Some(root.join("retroarch").join("saves").join("roms").join("Super Metroid (USA).srm")));
+        std::fs::write(&config, "savefiles_in_content_dir = \"true\"\n").unwrap();
+        assert_eq!(save_file(Kind::RetroArch, &program, &rom, None, None), Some(root.join("roms").join("Super Metroid (USA).srm")));
+        std::fs::remove_file(&config).unwrap();
         // DuckStation: RomM's name, never a shared card.
         let duck = root.join("duck").join("duckstation.exe");
         std::fs::create_dir_all(root.join("duck").join("memcards")).unwrap();

@@ -139,10 +139,15 @@ card, notice, window or setting write appears.
 - R3: a Control Center card "Screens" (only with the LG TV set up or a second screen on): the TV over webOS (power, screen off
   with sound on, volume, mute, input, picture mode and brightness when the TV answers), the monitor over DDC/CI (brightness,
   input, sleep and wake). Jarvis: "TV on/off", "screen off", "mute the TV", "TV volume 20", "monitor on/off".
-- S1: with the monitor on, DS games play in standalone melonDS for that launch (RetroArch's save copied across when newer, and
-  back when the game wrote it; the replaced file kept as `<name>.before-two-screens`; never OneDrive), 3DS in Azahar's separate
-  windows, Wii U with Cemu's GamePad view on the monitor. Every emulator key is written for one launch and put back (also at the
-  next start after a crash). A black cover hides the monitor while the game opens; the pointer stays on the lower screen; the
+- S1: with the monitor on, DS games play in standalone melonDS for that launch (RetroArch's save copied across, and back when the
+  game closes, also after a crash, a power cut or Core closing first, and before RomM's sync). What both sides last agreed on
+  decides which save goes on, not the clock. The first replaced file stays as `<name>.before-two-screens` for good, later ones as
+  `<name>.last-two-screens`; two different saves are both kept. When a save can't go across safely (compressed, damaged, read-only,
+  in OneDrive, not clear which is newer, another DS core or emulator, launch options of its own), the game plays with RetroArch on
+  one screen, with a quiet notice when it's the save. RetroArch's automatic state is renamed once a newer save came back, so it can't load over
+  it. 3DS in Azahar's separate
+  windows, Wii U with Cemu's GamePad view on the monitor. Every emulator key is written for one launch and put back when the last
+  copy of that emulator closes (also after a crash); what he changed himself in the emulator during the game stays. A black cover hides the monitor while the game opens; the pointer stays on the lower screen; the
   touchpad and the right stick point. Settings › Video gets "Two-screen games" rows.
 - S3: the dock on the monitor (never focusable): Home, a game, Stremio, Music with synced lyrics, Idle; four looks. Beside a game
   it stays off until "Beside games" runs the 60 s frame-cost check, which must stay under 1%.
@@ -154,7 +159,8 @@ card, notice, window or setting write appears.
   Wii Remotes stay on the TV. If the monitor goes, everything comes back to the TV by itself.
 
 **Log lines**: `[core:screens] tv: …` / `monitor: …`; `[core:twoscreens] DS game …: top screen on …, lower screen on …`; `windows
-placed in N ms`; `ended: the emulator's settings are back as they were`; `RetroArch's save copied to melonDS`; `[core:dock] shown
+placed in N ms`; `ended: the emulator's settings are back as they were`; `RetroArch's save copied to melonDS for two screens`;
+`melonDS's save copied back to RetroArch`; `plays on one screen with retroarch: …` (why); `the save isn't back in RetroArch yet`; `[core:dock] shown
 on …`; `[core:dock] frame-cost check beside X: A ms without, B ms with, cost C%`; `[core:second] X opens on Y; Core stays on the
 TV`; `[core:screens] Home twice: the controller moves to the other screen`; `controller N moved to the monitor (…)` / `moved to
 the TV (shown to games again)`; `Home: one press, the Control Center opens (N ms after it was let go, waiting for a second)`;
