@@ -1676,3 +1676,27 @@ below shows, runs or writes.
 - The six tour slices joined on build/3.3-aster 1e2fc2a. Combined notes: docs/eternal/core-3.3.0-tour.md.
 - `control::session_hides` (control/mod.rs): a controller leaving the monitor keeps its HidHide entries hidden while a Core
   Control game hides that model (screens.rs `show_again`).
+
+## Small windows load all of Core (looked at for 3.3.0, left for 3.4.0)
+
+`src/main.tsx` imports `App` statically, so every overlay (notices, the dial, HUD, mic badge, picture in picture, FPS, hints, keyboard,
+dock and covers) loads App's 1,270 files, though the notice window needs 138 and the dial 2. Loading `App` only in the last branch looks
+like one line, but it wasn't done without a build to look at, because (counted on the 3.3.0 sources):
+
+- **CSS order.** 59 of App's 198 stylesheets are also an overlay's or Core's (`import("./eternal")`). Split off, they load before App's
+  own 139; 1,153 pairs change places and 204 of those set the same property on the same class. The main window's look could change.
+- **Overlays lean on App's CSS**: the keyboard's `cc-hint-slot` and `cc-hint-reserve` (control-center.css), the hints' `hint-group`
+  (controller-hints.css, slim-hint.css), the notices' `aster-toast-icon` (eternal/anywhere/anywhere.css).
+- **Load order of the code.** Twelve files import each other in a ring (coreApi, eternal/settings, mouse/pill, system/recovery, …). App
+  enters it at one place, each overlay would enter at another; a wrong one is a crash at load, in that window only.
+- **The start.** `./eternal` has to run after App, as now, so its import can't simply run beside App's.
+
+What 3.4.0 should do, in this order, with a build and the render script to compare each window before and after:
+
+1. One file that imports App's stylesheets in today's order, imported by main.tsx in App's place, with a test that keeps it equal to App's
+   own order. Only the code splits then; no rule moves and no overlay loses one.
+2. `const app = isMain ? import("./App") : null` as main.tsx's first statement after its imports, then
+   `app.then(...)` waits for `import("./eternal")` and renders. Its chunk is preloaded, so the main window starts no later. Compare
+   `module-ready` and `welcome-ready` in startup_trace, and `gray_guard`'s first frame, with 3.3.0's.
+3. Open every overlay once in the built app (each `index.html?overlay=…`) and look for a load error, for the ring above.
+4. Then a test like the counts above: no overlay's graph reaches `src/App.tsx`.
