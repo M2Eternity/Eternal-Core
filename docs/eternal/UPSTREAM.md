@@ -1719,3 +1719,11 @@ Check at each merge: a new store screen, poll or background read that lists stor
 
 When the Spotify code goes: `spotify_pcm.rs` (YouTube Music's levels), `spotify_network.rs` (the TV's firewall check), `MediaTab.tsx`,
 `SpotifyArtwork.tsx`, `spotifyCatalog.ts`'s page types and card art, and `playbackReply` in `spotifyConnect.ts` are used by others and stay.
+
+### Direct downloads' idle threads (build/3.3-small)
+
+- `src-tauri/src/aurelia_library.rs`: `start` returns unless `direct_downloads::library_worker_starts()` (Steam's switch on, once per run).
+  lib.rs still calls it at each start; `direct_downloads_set` calls it when he turns the switch on. The worker's own `note_games` is not
+  needed by anyone else: `resume.rs` `watch` takes the same note every 3 s from Core's start, and every check of Steam takes one itself.
+- Core's own: the trial's watch runs only while a store is being tried. It is started by `direct_jobs.rs` once the settings are there,
+  never from the plugin's setup: that runs before lib.rs calls `paths::init`, and one early `paths::get()` would fix a throwaway folder.
