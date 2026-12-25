@@ -1270,6 +1270,7 @@ mod native {
             let mut navigation_pads = Vec::<NavigationPad>::new();
             let mut last_navigation_pads = Vec::<NavigationPad>::new();
             let mut last_own_pads = Vec::<u32>::new(); // Core 2.5.0: Core Control's own virtual pads, last frame
+            let mut shown_own_pads = Vec::<u32>::new(); // Core 3.3.0: the own pads the published inventory last marked
             let mut steam_echo = crate::eternal::steam_echo::Tracker::default(); // Core 2.4.x: Steam's copy of a press
             let mut curtain_back = crate::launch_curtain::hold::BackSample::default();
             loop {
@@ -1429,7 +1430,16 @@ mod native {
                             }
                         }
                     }
-                    if publish { inventory = Some(pads.values().map(|pad| pad.identity.clone()).collect()); }
+                    // Core 3.3.0 (3.2.0 tour, an extra "P3" chip): Core Control's own virtual pads read as real Xbox pads to
+                    // SDL, so they're marked virtual in what the interface sees, and that list is sent again when Core claims one.
+                    let own = crate::eternal::control::own_pads();
+                    if own != shown_own_pads { publish = true; shown_own_pads = own.clone(); }
+                    if publish {
+                        inventory = Some(pads.iter().map(|(id, pad)| {
+                            let identity = pad.identity.clone();
+                            if own.contains(id) { identity.as_core_pad() } else { identity }
+                        }).collect());
+                    }
                 }
                 // Any held control or change of a pad may reach Windows as input. Andrea, 17 Dec: Home over
                 // a Store game was dropped six times in a row because Windows' last-input time moved 16 ms
