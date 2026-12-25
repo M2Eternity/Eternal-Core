@@ -150,7 +150,7 @@ jobs:
       - uses: actions/checkout@v5
         with: { lfs: false, path: A, ref: 82643ebacfb2922fd691444a9333954bf6d3cc8e }
       - uses: actions/checkout@v5
-        with: { lfs: false, path: B, ref: 1e2fc2a877fd72d073cfc4c5e16c4efb5edd1941 }
+        with: { lfs: false, path: B, ref: efa312539eb58896024c09cbeb4424bbe1970587 }
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - shell: bash
@@ -180,7 +180,7 @@ jobs:
         run: |
           mkdir -p /c/perf/dl/A /c/perf/dl/B /c/perf/out && cd /c/perf/dl
           gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17804158547/zip > A.zip
-          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17814917852/zip > B.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17838092965/zip > B.zip
           gh api -H "Accept: application/octet-stream" repos/$GITHUB_REPOSITORY/releases/assets/937041291 > release-3.2.0-Core-Setup.exe
           7z x -y -oA A.zip >/dev/null; 7z x -y -oB B.zip >/dev/null
           find . -type f -exec ls -l {} + | tee /c/perf/out/downloads.txt; sha256sum release-3.2.0-Core-Setup.exe A/*.exe | tee -a /c/perf/out/downloads.txt
