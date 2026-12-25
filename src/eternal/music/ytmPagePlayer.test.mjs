@@ -174,7 +174,8 @@ function page({ playing = null, silent = false, radio = [] } = {}) {
     setTimeout: (run, ms) => { if (ms <= 200) return setTimeout(run, 0); timers.push({ run, ms }); return timers.length; },
     setInterval: () => 1,
     // `silent`: the 2.4.0 tour's page, whose messages never reach Core.
-    chrome: silent ? undefined : { webview: { postMessage: (message) => posted.push(plain(message)) } },
+    // 3.3.0 (N6): the page sends text (an object never got past the window's first listener).
+    chrome: silent ? undefined : { webview: { postMessage: (message) => { assert.equal(typeof message, "string"); posted.push(JSON.parse(message)); } } },
     ytcfg: { get: (key) => key === "LOGGED_IN" ? true : undefined },
     Promise, JSON, Number, String, Array, Object, Math, Set, Map, Error, RegExp, Date,
   };
@@ -223,7 +224,7 @@ test("buttons are YouTube Music's own: Next picks in the app's queue, the player
   // 3.2.0 (M1): Next is the queue's own pick (as choosing a song in Up next), not the bar's button.
   assert.deepEqual(p.clicks, []);
   assert.equal(p.player.video, B);
-  p.timers.find((timer) => timer.ms === 2500).run();
+  p.timers.find((timer) => timer.ms === 1500).run();
   assert.equal(p.driver.peek({}).step.result, "moved");
   assert.equal(p.navigations.length, 0);
   p.timers.length = 0;
@@ -423,7 +424,7 @@ test("3.2.0 (M1): a Next the queue doesn't start goes through navigation, and Up
   p.driver.run("control", { action: "next" });
   assert.equal(p.player.video, B);
   p.player.video = A;
-  p.timers.find((timer) => timer.ms === 2500).run();
+  p.timers.find((timer) => timer.ms === 1500).run();
   // The queue is put back on the song playing, and B starts through YouTube Music's own navigation.
   assert.deepEqual(p.queue.map((item) => item.playlistPanelVideoRenderer.selected), [true, false, false]);
   assert.equal(p.navigations.at(-1).endpoint.watchEndpoint.videoId, B);
@@ -445,4 +446,45 @@ test("3.2.0 (M1): Previous more than 3 s in starts the song again; nothing press
   assert.equal(p.player.seeked, 0);
   assert.deepEqual(p.clicks, []);
   assert.equal(p.driver.peek({}).step.result, "restarted");
+});
+
+test("3.3.0 (N5): where the app's queue doesn't follow the song playing, Next is the page's own, then navigation", () => {
+  const map = pure();
+  // The app's queue has another song selected than the one playing (Core's list isn't YouTube Music's queue).
+  const items = [renderer(R, { selected: true }), renderer(B), renderer(C)];
+  assert.equal(map.queueFollows(items, A), false);
+  assert.deepEqual(plain(map.stepPlan({ items, playingId: A, direction: 1, repeat: "off", time: 10, before: 0 })), { kind: "own", at: 1, target: B });
+  assert.equal(map.queueFollows([renderer(A, { selected: true }), renderer(B)], A), true);
+  // Nothing selected and the song isn't there: the queue can't say, so the plan is as before.
+  assert.equal(map.queueFollows([renderer(B), renderer(C)], A), true);
+
+  const p = page({ playing: A, silent: true });
+  p.queue.push(renderer(R, { selected: true }), renderer(B), renderer(C));
+  p.driver.run("control", { action: "next" });
+  assert.deepEqual(p.clicks, ["api next"]);
+  assert.equal(p.player.video, A, "no pick in a queue that doesn't follow the song");
+  p.timers.find((timer) => timer.ms === 1200).run();
+  assert.equal(p.driver.peek({}).step.way, "navigation");
+  assert.equal(p.navigations.at(-1).endpoint.watchEndpoint.videoId, B);
+});
+
+test("3.3.0 (N5): presses while one is on its way merge into it; a late press is dropped", () => {
+  const map = pure();
+  assert.equal(map.stepMerge({ step: { at: 1000, result: null }, at: 3000 }), "pending");
+  assert.equal(map.stepMerge({ step: { at: 1000, result: "moved" }, at: 3000 }), null);
+  assert.equal(map.stepMerge({ step: { at: 1000, result: null }, at: 8000 }), null);
+  assert.equal(map.stepMerge({ step: null, at: 10_000, sentAt: 6000 }), "late");
+  assert.equal(map.stepMerge({ step: null, at: 10_000, sentAt: 9500 }), null);
+
+  const p = page({ playing: A, silent: true });
+  p.queue.push(renderer(A, { selected: true }), renderer(B), renderer(C), renderer(D));
+  p.player.getVideoData = () => ({ video_id: A, title: "T", author: "Who" }); // the pick doesn't start it at once
+  p.driver.run("control", { action: "next" });
+  p.driver.run("control", { action: "next" });
+  p.driver.run("control", { action: "next" });
+  assert.equal(p.timers.filter((timer) => timer.ms === 1500).length, 1, "one step for three presses");
+  const ring = p.driver.peek({ ring: true }).ring;
+  assert.equal(ring.filter((line) => /merged into it/.test(line)).length, 2);
+  p.driver.run("control", { action: "next", sentAt: Date.now() - 5000 });
+  assert.ok(p.driver.peek({ ring: true }).ring.some((line) => /dropped/.test(line)));
 });

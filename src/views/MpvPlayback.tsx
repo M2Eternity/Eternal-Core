@@ -19,6 +19,7 @@ import { CinemaOptions, type CinemaOptionSection } from "./CinemaOptions";
 import { NextEpisodeCard, type UpNext } from "../eternal/streams/NextEpisodeCard"; // Core 2.0.0: play the next episode
 import { creditsStart } from "../eternal/streams/nextUpRules"; // Core 2.4.0: early only at marked credits
 import { streamSeeThrough, usePipHoldsStream } from "../eternal/streams/pipHome"; // Core 2.3.0
+import { settleSmoothMotion } from "../eternal/streams/mpvSmooth"; // Core 3.3.0 (N14)
 
 /**
  * Stremio playback through libmpv, drawn by mpv under a transparent WebView: every container and codec,
@@ -111,9 +112,11 @@ async function logMpvState(reason: string, engine: CinemaEngineSettings) {
   api.log("info", line);
   if (import.meta.env.DEV) console.info(line);
   const warn = (message: string) => { api.log("warn", message); if (import.meta.env.DEV) console.warn(message); };
+  // Core 3.3.0 (N14): display sync not on yet is looked at again (eternal/streams/mpvSmooth.ts), and set off together
+  // with interpolation if mpv never starts it; this line only says how it stood at the first read.
   if (engine.smoothMotion && state["display-sync-active"] !== "yes")
-    warn(`Cinema mpv smooth motion requested but display sync is not active (video-sync=${state["video-sync"]}, display-fps=${state["display-fps"] ?? "unknown"}, vo=${state["current-vo"]}): no interpolation`);
-  if (engine.smoothMotion && state["interpolation"] !== "yes") warn("Cinema mpv smooth motion requested but interpolation is off");
+    api.log("info", `Cinema mpv smooth motion: display sync not active yet (video-sync=${state["video-sync"]}, display-fps=${state["display-fps"] ?? "unknown"}, vo=${state["current-vo"]}); looking again`);
+  else if (engine.smoothMotion && state["interpolation"] !== "yes") warn("Cinema mpv smooth motion requested but interpolation is off");
   if (engine.exclusive && state["current-ao"] && state["current-ao"] !== "wasapi")
     warn(`Cinema mpv exclusive audio requested but the output is ${state["current-ao"]}: WASAPI refused it`);
   return state;
@@ -501,8 +504,10 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
   // Once the picture runs, the active values go to the log: what to check when a setting seems to do nothing.
   useEffect(() => {
     if (!started) return;
-    const timer = window.setTimeout(() => void logMpvState("playing", engine), 5000);
-    return () => window.clearTimeout(timer);
+    let live = true;
+    const timer = window.setTimeout(() => void logMpvState("playing", engine).then((state) => // Core 3.3.0 (N14)
+      settleSmoothMotion(engine.smoothMotion, state["display-sync-active"], { getText, setProperty, log: (level, line) => api.log(level, line) }, () => live)), 5000);
+    return () => { live = false; window.clearTimeout(timer); };
   }, [started]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const audioTracks = tracks.filter((track) => track.type === "audio");
