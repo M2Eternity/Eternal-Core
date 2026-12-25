@@ -519,6 +519,17 @@ pub fn switch_now(tv: &Tv) -> Outcome {
     if session.ok("ssap://tv/switchInput", Some(serde_json::json!({ "inputId": input })), Duration::from_secs(4)) { outcome("done") } else { outcome("failed") }
 }
 
+/// Core 3.3.0 (R3, the screens slice, eternal/screen_controls.rs): several requests on one session with the saved key, for
+/// the Screens card and Jarvis. Each answer is that request's payload, or None where the TV refused or didn't answer it.
+#[cfg(windows)]
+pub(crate) fn ask(tv: &Tv, requests: &[(&str, Option<serde_json::Value>)]) -> Result<Vec<Option<serde_json::Value>>, Outcome> {
+    use std::time::Duration;
+    let mut session = open(tv, Duration::from_millis(2500))?;
+    Ok(requests.iter().map(|(uri, payload)| session.request(uri, payload.clone(), Duration::from_secs(2))).collect())
+}
+#[cfg(not(windows))]
+pub(crate) fn ask(_tv: &Tv, _requests: &[(&str, Option<serde_json::Value>)]) -> Result<Vec<Option<serde_json::Value>>, Outcome> { Err(outcome("failed")) }
+
 #[cfg(not(windows))] pub fn pair(_address: &str) -> Outcome { outcome("failed") }
 #[cfg(not(windows))] pub fn wake(_tv: &Tv) -> Outcome { outcome("failed") }
 #[cfg(not(windows))] pub fn sleep(_tv: &Tv) -> Outcome { outcome("failed") }

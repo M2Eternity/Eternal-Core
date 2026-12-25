@@ -131,3 +131,7 @@ watchLights();
 // Core 3.3.0 (boards T25Friends…): the Friends tab's name and icon, where Discord's openings land, "A friend starts a game".
 import { watchFriends } from "./friends";
 watchFriends();
+// Core 3.3.0 (S1-S3, R3): the second screen, when there is one: which screen is the lower one, and its pieces coming back
+// to the TV by themselves when it goes (screens/second.ts, screens/secondWatch.ts).
+import { watchSecondScreen } from "./screens/secondWatch";
+watchSecondScreen();

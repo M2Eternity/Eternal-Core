@@ -3,15 +3,18 @@
 // added Discord (src/aster.ts visibleWidgets): shown only to a player who still has every earlier
 // widget, otherwise off until switched on in Settings. Nothing already placed moves; Vonn arranges
 // them with Aster's own Reorder widgets and Widget pages.
-export const CORE_WIDGETS = ["performance", "sound", "jarvis", "club", "achievements", "tools", "media", "control"] as const;
+export const CORE_WIDGETS = ["performance", "sound", "jarvis", "club", "achievements", "tools", "media", "control", "screens"] as const;
 /** Widgets added in 1.4.0: shown once to a player whose list was saved by 1.2.0 or 1.3.0 (src/aster.ts). */
 export const CORE_WIDGETS_1_4 = ["media"] as const;
 /** Widgets added in 2.0.0 (Core Control): shown once to a player whose list was saved by 1.2.0 to 1.4.0 (src/aster.ts). */
 export const CORE_WIDGETS_2_0 = ["control"] as const;
+/** Core 3.3.0 (R3, board Tour32Screens): the Screens widget, shown once to a player whose list was saved before 3.3.0 (src/aster.ts).
+ *  It only appears with a TV set up or a second screen on (widgetAvailability.ts). */
+export const CORE_WIDGETS_3_3 = ["screens"] as const;
 export type CoreWidgetId = typeof CORE_WIDGETS[number];
 
 export const CORE_WIDGET_TITLES: Record<CoreWidgetId, string> = {
-  performance: "Performance", sound: "Audio", jarvis: "Jarvis", club: "Club", achievements: "Achievements", tools: "Tools", media: "Media", control: "Core Control",
+  performance: "Performance", sound: "Audio", jarvis: "Jarvis", club: "Club", achievements: "Achievements", tools: "Tools", media: "Media", control: "Core Control", screens: "Screens",
 };
 
 export const isCoreWidget = (id: string): id is CoreWidgetId => (CORE_WIDGETS as readonly string[]).includes(id);
