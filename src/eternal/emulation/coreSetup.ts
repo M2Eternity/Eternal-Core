@@ -220,7 +220,7 @@ async function moveOne(row: MoveRow) {
     step(t("Switching to Core's copy"));
     await persistEmulatorProfiles((list) => list.map((entry) => entry.id === row.profileId ? pointedAt(entry as Profile, copy, row.consoles[0] ?? null) : entry));
     const kept = moved.saves + moved.states;
-    const line = SAVES_BESIDE_GAMES.has(profile.preset) ? t("{name} · its saves stay beside the games", { name: emulatorLabel(profile.preset) }) // 3.3.0
+    const line = SAVES_BESIDE_GAMES.has(profile.preset) && !kept && !moved.kept ? t("{name} · its saves stay beside the games", { name: emulatorLabel(profile.preset) }) // 3.3.0: unless they were in one folder (EmuDeck's), which was copied
       : t("{name} · {n} saves kept", { name: emulatorLabel(profile.preset), n: kept });
     setStep(row.profileId, { state: "done", line });
     toast(t("{console} is ready", { console: name }) + " · " + line, "good");

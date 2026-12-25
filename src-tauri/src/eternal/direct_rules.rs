@@ -232,8 +232,31 @@ pub enum After {
 const TRIES_NO_ANSWER: u32 = 20;
 const TRIES_BROKEN: u32 = 3;
 
+/// What failed in a row, a silent network and a download that breaks each counted alone, so a network that comes and goes never
+/// ends the trial. Only bytes it never had before start the counts again: a file that breaks every time ends paused, with why,
+/// however long each try takes, and the next in the queue gets its turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tries { silent: u32, broken: u32, furthest: u64 }
+
+impl Tries {
+    /// A run ended: `reached` is how much of the game it had at its furthest, what it found on the disk included.
+    pub fn ran(&mut self, reached: u64) {
+        if reached > self.furthest { *self = Self { furthest: reached, ..Self::default() }; }
+    }
+
+    /// Those that already failed in a row for this reason.
+    pub fn so_far(&self, trouble: Trouble) -> u32 { if trouble == Trouble::NoAnswer { self.silent } else { self.broken } }
+
+    /// One more; answers how many that makes.
+    pub fn failed(&mut self, trouble: Trouble) -> u32 {
+        let count = if trouble == Trouble::NoAnswer { &mut self.silent } else { &mut self.broken };
+        *count += 1;
+        *count
+    }
+}
+
 /// `files`: it wrote into its folder already. Those are never forgotten: it stays, or Steam goes on in the same folder.
-/// `tries`: those that already failed in a row. A dead network, a full drive or a sign-in that ran out says nothing about
+/// `tries`: those that already failed in a row for this reason (`Tries::so_far`). A dead network, a full drive or a sign-in that ran out says nothing about
 /// the direct way, so none of them ends the trial.
 pub fn after_trouble(trouble: Trouble, files: bool, tries: u32) -> After {
     match trouble {
@@ -431,6 +454,37 @@ mod tests {
         assert_eq!(after_trouble(Unread, true, 0), After::Keep { refused: false });
         assert_eq!(after_trouble(Unfinished, true, 2), After::Again);
         assert_eq!(after_trouble(Unfinished, true, 3), After::Keep { refused: true });
+    }
+
+    /// Runs of a download, each with why it stopped and how far it got, until one isn't tried again.
+    fn end_of(runs: impl IntoIterator<Item = (Trouble, u64)>) -> Option<(usize, After)> {
+        let mut tries = Tries::default();
+        for (at, (trouble, reached)) in runs.into_iter().enumerate() {
+            tries.ran(reached);
+            let after = after_trouble(trouble, true, tries.so_far(trouble));
+            if after != After::Again { return Some((at, after)); }
+            tries.failed(trouble);
+        }
+        None
+    }
+
+    #[test]
+    fn a_file_that_always_breaks_ends_paused() {
+        use Trouble::*;
+        // It checks 60 GB again each time (many minutes) and breaks at the same place.
+        assert_eq!(end_of(std::iter::repeat_n((Unfinished, 60_000), 50)), Some((3, After::Keep { refused: true })));
+        // One that gets further each time goes on.
+        assert_eq!(end_of((1..50).map(|run| (Unfinished, run * 1000))), None);
+        // Getting less far than before is nothing new.
+        assert_eq!(end_of([(Unfinished, 900), (Unfinished, 100), (Unfinished, 800), (Unfinished, 900)]), Some((3, After::Keep { refused: true })));
+    }
+
+    #[test]
+    fn a_network_that_comes_and_goes_never_ends_the_trial() {
+        use Trouble::*;
+        let flaky = [(NoAnswer, 500), (NoAnswer, 0), (NoAnswer, 0), (NoAnswer, 0), (Unfinished, 500), (NoAnswer, 0), (Unfinished, 500), (NoAnswer, 0)];
+        assert_eq!(end_of(flaky), None);
+        assert_eq!(end_of(std::iter::repeat_n((NoAnswer, 0), 50)), Some((20, After::Keep { refused: false })));
     }
 
     #[test]

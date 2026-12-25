@@ -867,18 +867,21 @@ fn keeps_settings(path: &Path) -> bool {
 
 /// Core 3.3.0: folders at the top of an emulator's own folder that hold only the player's things (no package ships one with
 /// files in it): xbased's hard disk, Mednafen's saves and states, MAME's states, hard disk changes and high scores, Flycast's
-/// memory, and the whole data folder of the portable ones (Dolphin, Azahar, Eden, shadPS4; Cemu, RPCS3, Vita3K, melonDS;
+/// memory (`data`, see `player_folder`), and the whole data folder of the portable ones (Dolphin, Azahar, Eden, shadPS4; Cemu, RPCS3, Vita3K, melonDS;
 /// PPSSPP). Without them, going back to a kept version (eternal/emu_keep.rs) put that version's old saves back.
-const PLAYER_FOLDERS: &[&str] = &["hdd", "sav", "mcs", "sta", "diff", "hiscore", "data", "user", "portable", "memstick"];
+const PLAYER_FOLDERS: &[&str] = &["hdd", "sav", "mcs", "sta", "diff", "hiscore", "user", "portable", "memstick"];
+
+/// `data` is the player's only in Flycast; Vita3K ships one of its own, which goes with its version.
+fn player_folder(path: &Path, id: &str) -> bool { shipped(path, PLAYER_FOLDERS) || id == "flycast" && shipped(path, &["data"]) }
 
 /// Saves, memory cards, states and console storage are the player's even when a new version
 /// ships a file with the same name; the new copy never replaces them.
-fn player_data(path: &Path) -> bool {
+fn player_data(path: &Path, id: &str) -> bool {
     const FOLDERS: [&str; 18] = ["memcards", "saves", "savestates", "sstates", "states", "save", "nand", "sdmc",
         "sysdata", "mlc01", "dev_hdd0", "content", "title", "card a", "bios", "nvram", "savedata", "ppsspp_state"];
     const EXTENSIONS: [&str; 16] = ["ps2", "mcd", "mcr", "srm", "sav", "state", "sstate", "p2s", "dsv", "eep", "fla", "raw", "gci", "nvm", "vmu", "qcow2"];
     path.components().any(|part| part.as_os_str().to_str().is_some_and(|name| FOLDERS.iter().any(|folder| name.eq_ignore_ascii_case(folder))))
-        || shipped(path, PLAYER_FOLDERS) // Core 3.3.0
+        || player_folder(path, id) // Core 3.3.0
         || path.extension().and_then(|value| value.to_str()).is_some_and(|ext| EXTENSIONS.iter().any(|name| ext.eq_ignore_ascii_case(name)))
         || path.file_name().and_then(|value| value.to_str()).is_some_and(|name| {
             let name = name.to_ascii_lowercase();
@@ -908,10 +911,11 @@ fn shipped(relative: &Path, folders: &[&str]) -> bool {
 /// Keep the entire old tree recoverable until the new tree is in place.
 #[cfg(test)]
 fn carry_user_data(old: &Path, new: &Path, merge: bool, profile_root: &Path) -> io::Result<()> {
-    carry_user_data_except(old, new, merge, profile_root, &[])
+    carry_user_data_except(old, new, merge, profile_root, "")
 }
 
-fn carry_user_data_except(old: &Path, new: &Path, merge: bool, profile_root: &Path, fresh_wins: &[&str]) -> io::Result<()> {
+/// `id`: the emulator, which says what's the player's (Core 3.3.0) and what a new version's copy always wins.
+fn carry_user_data_except(old: &Path, new: &Path, merge: bool, profile_root: &Path, id: &str) -> io::Result<()> {
     for entry in fs::read_dir(old)? {
         let entry = entry?;
         if entry.file_name() == UPDATE_RECEIPT { continue; }
@@ -931,7 +935,7 @@ fn carry_user_data_except(old: &Path, new: &Path, merge: bool, profile_root: &Pa
                 return Err(io::Error::other("emulator data directory conflicts with a file"));
             }
             if existing.is_none() { fs::create_dir(&to)?; }
-            carry_user_data_except(&from, &to, existing.is_some(), profile_root, fresh_wins)?;
+            carry_user_data_except(&from, &to, existing.is_some(), profile_root, id)?;
             continue;
         }
         if !metadata.is_file() || existing.as_ref().is_some_and(|entry| !entry.is_file()) {
@@ -939,8 +943,8 @@ fn carry_user_data_except(old: &Path, new: &Path, merge: bool, profile_root: &Pa
         }
         if existing.is_some() {
             let relative = from.strip_prefix(profile_root).map_err(|_| io::Error::other("invalid emulator data path"))?;
-            if !(keeps_settings(relative) || player_data(relative) && !program_file(relative)) || entry.file_name() == PACKAGE_MARK
-                || shipped(relative, fresh_wins) { continue; }
+            if !(keeps_settings(relative) || player_data(relative, id) && !program_file(relative)) || entry.file_name() == PACKAGE_MARK
+                || shipped(relative, shipped_folders(id)) { continue; }
             fs::remove_file(&to)?;
         } else if merge && program_file(&from) {
             continue;
@@ -976,7 +980,7 @@ pub(crate) fn replace_installed(root: &Path, target: &Path, fresh: &Path) -> Res
     let previous = root.join(&backup_name);
     fs::rename(target, &previous).map_err(|_| BUSY)?;
     let result = (|| {
-        carry_user_data_except(&previous, fresh, true, &previous, shipped_folders(name))?;
+        carry_user_data_except(&previous, fresh, true, &previous, name)?;
         let mut receipt = OpenOptions::new().write(true).create_new(true).open(fresh.join(UPDATE_RECEIPT))?;
         receipt.write_all(backup_name.as_bytes())?;
         receipt.sync_all()?;
@@ -1339,12 +1343,15 @@ mod tests {
             "hdd/E/UDATA/4d530004/save.xbx", "sav/Game.0.mcr", "sav/Game.bkr", "mcs/Game.mc0", "sta/gridlee/1.sta", "hiscore/gridlee.hi",
             "data/dc_nvmem.bin", "User/StateSaves/GALE01.s01", "User/Wii/shared2/menu/FaceLib/RFL_DB.dat",
             "portable/fs/ux0/user/00/savedata/PCSA00001/SAVE.BIN", "user/savedata/1/CUSA00001/save.dat"] {
-            assert!(player_data(Path::new(path)), "{path}");
+            assert!(player_data(Path::new(path), "flycast"), "{path}");
         }
         for path in ["resources/GameIndex.bin", "Sys/GC/font_western.bin", "duckstation.exe",
             "Sys/Wii/shared2/sys/SYSCONF", "plugins/hiscore/init.lua", "plugins/data/init.lua"] {
-            assert!(!player_data(Path::new(path)), "{path}");
+            assert!(!player_data(Path::new(path), "flycast"), "{path}");
         }
+        // Vita3K ships a data folder: a new version's own files there win over the old ones.
+        assert!(!player_data(Path::new("data/fonts/mplus-1mn-bold.ttf"), "vita3k") && !player_data(Path::new("data/dc_nvmem.bin"), "dolphin"));
+        assert!(player_data(Path::new("portable/fs/ux0/user/00/savedata/PCSA00001/SAVE.BIN"), "vita3k"));
     }
 
     #[test]

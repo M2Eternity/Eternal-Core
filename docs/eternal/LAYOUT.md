@@ -1464,7 +1464,7 @@ button (B returns to where it was opened).
   one stays until he asks.
 - `src-tauri/src/eternal/xbox_move.rs` (inside emulators.rs as `core_xbox`): how xemu was set up, in
   `<emulators>\xbox-before-xbased.json`.
-- `src-tauri/src/eternal/emu_own_saves.rs`: mGBA's and melonDS's saves beside the games (backup, move, sync).
+- `src-tauri/src/eternal/emu_own_saves.rs`: mGBA's and melonDS's saves beside the games (backup, sync), or in the one folder their settings name (EmuDeck's): a move copies those into Core's copy's own `saves` and `states` and names them in its settings (`bring`, `tell`).
 - `src-tauri/src/eternal/cemu_choices.rs` (inside cemu_graphics.rs): a pack's `[Preset]` choices in Cemu's settings.xml.
 - Commands: `emu_xbox_state`, `emu_xbox_to_xbased`, `emu_xbox_back`, `emu_cemu_choices`, `emu_cemu_choose`, `emu_patches_now`.
 - Settings: `cheatGames` and `cheatsAsked` (hardcore off while a cheat is on, `emu_launch::hardcore_wanted`), `emuPatches` (off),
@@ -1478,5 +1478,5 @@ Since the whole-build review (3.3.0):
 
 - `direct_jobs.rs`: direct Steam downloads from the press to their end (`Data\core-direct-jobs.json`): pause, resume, cancel,
   clearing. An entry goes only when installed, taken by Steam's app, or cancelled (then its folder first, its row after).
-- `src-tauri/src/eternal/emu_save_folders.rs`: where each emulator's own settings say its saves are (backup, move, sync), cards kept apart, and the choices Core's copy needs to read them. A copy that was used but whose saves aren't found is never switched.
+- `src-tauri/src/eternal/emu_save_folders.rs`: where each emulator's own settings say its saves are (backup, move, sync), cards kept apart, and the choices Core's copy needs to read them. `missing`: a folder the settings name (or a link leads to) that isn't there stops a move, as settings that can't be read do; one with no saves yet moves with 0.
 - `src-tauri/src/eternal/xemu_files.rs`: xemu's boot ROM, BIOS, hard disk and EEPROM: readiness and the move.

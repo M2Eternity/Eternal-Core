@@ -9,7 +9,8 @@
 //! - `also()`: single cards and folders kept apart from those (Dolphin's cards, Flycast's memory units, a DuckStation card).
 //! - `carried()`: the choices without which Core's copy wouldn't read the saves it was given (which card is in which slot).
 //!
-//! Settings that can't be read are never guessed: the move then stops and says so. Only reads; nothing is written here.
+//! Settings that can't be read are never guessed, and a folder they name that isn't there is never passed over (`missing`):
+//! the move then stops and says so. Only reads; nothing is written here.
 
 use std::path::{Path, PathBuf};
 
@@ -40,6 +41,8 @@ pub struct Also {
     /// Where it belongs in a copy that uses the usual folders.
     pub into: String,
     pub states: bool,
+    /// The folder its settings name for it, while the emulator reads it from there.
+    pub folder: Option<PathBuf>,
 }
 
 /// `relative` (written with `\`) under `base`.
@@ -55,8 +58,9 @@ pub fn is_states(relative: &str) -> bool { relative.to_ascii_lowercase().contain
 /// Whether finding this folder means the saves were found (not states, trophies or Switch players alone).
 pub fn holds_saves(relative: &str) -> bool { !is_states(relative) && !relative.ends_with("trophy") && relative != SWITCH_PLAYERS }
 
-/// Eden's players: each Switch save belongs to one of them, so without this folder Core's copy shows no saves at all.
-pub const SWITCH_PLAYERS: &str = r"user\nand\system\save\8000000000000010";
+/// Eden's players (`profiles.dat` and their pictures): each Switch save belongs to one of them, so without this folder Core's
+/// copy shows no saves at all. The whole way down: EmuDeck makes `avators` itself a link, and only the top of a walk is followed.
+pub const SWITCH_PLAYERS: &str = r"user\nand\system\save\8000000000000010\su\avators";
 
 // ——— Reading settings ———
 
@@ -137,7 +141,19 @@ fn settings(preset: &str, program: &Path) -> Option<Settings> {
 }
 
 /// Whether this copy's folders are in its own folder for sure, so Documents and AppData have nothing of it.
-pub fn portable(preset: &str, program: &Path) -> bool { settings(preset, program).is_some_and(|settings| settings.own) }
+pub fn portable(preset: &str, program: &Path) -> bool {
+    let beside = |name: &str| program.with_file_name(name);
+    match preset {
+        // PPSSPP looks in Documents only when installed.txt is there and names nothing else.
+        "ppsspp" => match read(&beside("installed.txt")) {
+            Ok(None) => beside("memstick").is_dir(),
+            Ok(Some(text)) => !text.lines().next().unwrap_or_default().trim().is_empty(),
+            Err(()) => false,
+        },
+        "xenia" if beside("portable.txt").is_file() => true,
+        _ => settings(preset, program).is_some_and(|settings| settings.own),
+    }
+}
 
 /// Whether this copy was ever used: its settings are there (each emulator writes them the first time it runs).
 pub fn used(preset: &str, program: &Path) -> bool {
@@ -207,10 +223,10 @@ fn named(preset: &str, relative: &str, text: &str) -> Result<Option<(String, &'s
         ("dolphin", r"User\Wii\title") => folder(ini(text, "General", "NANDRootPath")?, "title"),
         ("cemu", _) => folder(cemu_mlc(text), r"usr\save"),
         ("eden", r"user\nand\user\save") => match qt(text, "save_directory")? {
-            Some(own) if under(&PathBuf::from(&own), r"user\save").is_dir() => folder(Some(own), r"user\save"),
-            _ => folder(qt(text, "nand_directory")?, r"user\save"),
+            Some(own) => folder(Some(own), r"user\save"),
+            None => folder(qt(text, "nand_directory")?, r"user\save"),
         },
-        ("eden", SWITCH_PLAYERS) => folder(qt(text, "nand_directory")?, r"system\save\8000000000000010"),
+        ("eden", SWITCH_PLAYERS) => folder(qt(text, "nand_directory")?, r"system\save\8000000000000010\su\avators"),
         ("azahar", r"user\sdmc\Nintendo 3DS") if custom_storage(text) => folder(qt(text, "sdmc_directory")?, "Nintendo 3DS"),
         ("mesen", "Saves") => folder(mesen_folder(text, "SaveData")?, ""),
         ("mesen", "SaveStates") => folder(mesen_folder(text, "SaveState")?, ""),
@@ -228,12 +244,12 @@ pub fn custom_storage(text: &str) -> bool {
     matches!(ini(text, "Data%20Storage", "use_custom_storage"), Ok(Some(value)) if value.eq_ignore_ascii_case("true"))
 }
 
-/// PPSSPP's memory stick when `installed.txt` moves it: the folder on its first line, or Documents\PPSSPP.
-fn ppsspp_memstick(base: &Path) -> Result<Option<PathBuf>, ()> {
+/// PPSSPP's memory stick when `installed.txt` moves it: the folder on its first line (true: it names one), or Documents\PPSSPP.
+fn ppsspp_memstick(base: &Path) -> Result<Option<(PathBuf, bool)>, ()> {
     let Some(text) = read(&base.join("installed.txt"))? else { return Ok(None) };
     let line = text.lines().next().unwrap_or_default().trim();
-    if line.is_empty() { return super::core_folders::in_emulator_documents("ppsspp", "PPSSPP").map(Some).ok_or(()); }
-    Ok(Some(base.join(line)))
+    if line.is_empty() { return super::core_folders::in_emulator_documents("ppsspp", "PPSSPP").map(|folder| Some((folder, false))).ok_or(()); }
+    Ok(Some((base.join(line), true)))
 }
 
 /// Vita3K's saves for its user (`user-id`, else the only one there, else the first Vita3K makes).
@@ -247,45 +263,73 @@ fn vita_user(storage: &Path, user: Option<String>) -> PathBuf {
     users.join(user)
 }
 
-fn look(preset: &str, program: &Path, relative: &str, usual: &Path) -> Result<PathBuf, ()> {
+/// Where a folder is, and the folder the settings name on the way there (None: the emulator's own usual place).
+struct Found { path: PathBuf, named: Option<PathBuf> }
+
+/// Pure: whether a folder is `root` or inside it, whatever the slashes and capitals.
+fn inside(folder: &Path, root: &Path) -> bool {
+    let plain = |path: &Path| path.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
+    let (folder, root) = (plain(folder), plain(root));
+    folder.strip_prefix(&root).is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
+}
+
+fn look(preset: &str, program: &Path, relative: &str, usual: &Path) -> Result<Found, ()> {
     let base = program.parent().ok_or(())?;
+    let own_place = |path: PathBuf| Ok(Found { path, named: None });
     match preset {
         "rpcs3" => {
             let root = crate::emulator_bios::rpcs3_data_root(base, std::env::var_os("RPCS3_CONFIG_DIR").as_deref()).ok_or(())?;
             let (disk, user) = crate::rpcs3_trophies::save_disk(&root).ok_or(())?;
             let what = relative.rsplit('\\').next().unwrap_or(relative);
-            return Ok(disk.join("home").join(user).join(what));
+            let named = Some(disk.clone()).filter(|disk| !inside(disk, &root));
+            return Ok(Found { path: disk.join("home").join(user).join(what), named });
         }
         "vita3k" => {
             let Ok((storage, user)) = crate::vita3k_trophies::save_storage(program) else { return Err(()) };
-            return Ok(vita_user(&storage, user).join(relative.rsplit('\\').next().unwrap_or(relative)));
+            let standard = known("APPDATA").map(|dir| dir.join("Vita3K"));
+            let named = Some(storage.clone()).filter(|storage| !base.join("portable").is_dir() && !standard.is_some_and(|dir| inside(storage, &dir)));
+            return Ok(Found { path: vita_user(&storage, user).join(relative.rsplit('\\').next().unwrap_or(relative)), named });
         }
         "ppsspp" => {
-            let Some(stick) = ppsspp_memstick(base)? else { return Ok(usual.to_path_buf()) };
-            let inside = relative.strip_prefix(r"memstick\PSP\").unwrap_or(relative);
+            let Some((stick, named)) = ppsspp_memstick(base)? else { return own_place(usual.to_path_buf()) };
+            let named = named.then(|| stick.clone());
+            let inner = relative.strip_prefix(r"memstick\PSP\").unwrap_or(relative);
             let psp = if stick.file_name().is_some_and(|name| name.eq_ignore_ascii_case("PSP")) { stick } else { stick.join("PSP") };
-            return Ok(psp.join(inside));
+            return Ok(Found { path: psp.join(inner), named });
         }
         _ => {}
     }
-    let Some(settings) = settings(preset, program) else { return Ok(usual.to_path_buf()) };
+    let Some(settings) = settings(preset, program) else { return own_place(usual.to_path_buf()) };
     let text = read(&settings.file)?.unwrap_or_default();
+    // One inside the emulator's own folder is only not made yet when it isn't there.
+    let elsewhere = |folder: PathBuf| Some(folder).filter(|folder| !inside(folder, base) && !inside(folder, &settings.root));
     match preset {
         "retroarch" => {
-            let key = if relative == "states" { "savestate_directory" } else { "savefile_directory" };
-            return Ok(super::emu_move::retroarch_dir(&text, key, &settings.root, relative));
+            let (key, beside) = if relative == "states" { ("savestate_directory", "savestates_in_content_dir") } else { ("savefile_directory", "savefiles_in_content_dir") };
+            let path = super::emu_move::retroarch_dir(&text, key, &settings.root, relative);
+            // Told to keep them beside the games, it doesn't use the folder at all.
+            let named = elsewhere(path.clone()).filter(|_| super::emu_move::config_value(&text, beside).as_deref() != Some("true"));
+            return Ok(Found { path, named });
         }
         "xenia" => {
             let (storage, content) = crate::xenia_achievements::storage_settings(&text).ok_or(())?;
             let set = |value: Option<String>| value.filter(|value| !value.trim().is_empty());
             let (storage, content) = (set(storage), set(content));
             if storage.is_some() || content.is_some() {
-                return Ok(settings.root.join(storage.unwrap_or_default()).join(content.unwrap_or_else(|| "content".into())));
+                let root = settings.root.join(storage.unwrap_or_default());
+                return Ok(match content {
+                    Some(content) => { let path = root.join(content); Found { path: path.clone(), named: elsewhere(path) } }
+                    None => Found { path: root.join("content"), named: elsewhere(root) },
+                });
             }
         }
-        _ => if let Some((value, tail)) = named(preset, relative, &text)? { return Ok(under(&settings.root.join(value), tail)); }
+        _ => if let Some((value, tail)) = named(preset, relative, &text)? {
+            let folder = settings.root.join(value);
+            // Eden passes over a folder that isn't there and uses its own (EmuDeck's settings name one of yuzu's).
+            if preset != "eden" || folder.is_dir() { return Ok(Found { path: under(&folder, tail), named: elsewhere(folder) }); }
+        }
     }
-    Ok(if settings.own { inside_root(preset, &settings.root, relative, usual) } else { usual.to_path_buf() })
+    own_place(if settings.own { inside_root(preset, &settings.root, relative, usual) } else { usual.to_path_buf() })
 }
 
 /// The usual folder of a copy whose data folder is `root`. Only DuckStation in AppData and a PCSX2 told so are elsewhere.
@@ -298,10 +342,25 @@ pub fn place(preset: &str, program: &Path, relative: &str) -> Place {
     let Some(root) = super::emu_move::data_root(program, preset) else { return Place::Unread };
     let usual = under(&root, relative);
     match look(preset, program, relative, &usual) {
-        Ok(path) if path == usual => Place::Usual(usual),
-        Ok(path) => Place::Named(path),
+        Ok(found) if found.path == usual => Place::Usual(usual),
+        Ok(found) => Place::Named(found.path),
         Err(()) => Place::Unread,
     }
+}
+
+/// The folder this copy's settings name for `relative`, or a link in its place leads to, when it isn't there now (a drive
+/// that's away, a folder renamed). A folder that isn't made yet is no such thing: that emulator has no saves so far.
+pub fn missing(preset: &str, program: &Path, relative: &str) -> Option<PathBuf> {
+    let usual = under(&super::emu_move::data_root(program, preset)?, relative);
+    let found = look(preset, program, relative, &usual).ok()?;
+    found.named.filter(|folder| !folder.is_dir()).or_else(|| broken_link(&found.path))
+}
+
+/// Where a link on the way to `path` leads, when that isn't there (EmuDeck links whole folders to its own drive).
+fn broken_link(path: &Path) -> Option<PathBuf> {
+    let link = path.ancestors().find(|part| std::fs::symlink_metadata(part).is_ok())?;
+    if std::fs::metadata(link).is_ok() { return None; }
+    Some(std::fs::read_link(link).unwrap_or_else(|_| link.to_path_buf()))
 }
 
 // ——— Cards and folders of their own ———
@@ -313,34 +372,49 @@ fn dolphin_cards(path: &Path) -> Vec<(&'static str, PathBuf)> {
     ["USA", "EUR", "JAP"].into_iter().map(|region| (region, path.with_file_name(format!("{plain}.{region}.{extension}")))).collect()
 }
 
+/// Pure: Dolphin's folder card for each region: the name at the end is swapped when it's a region's, else the region goes under it.
+fn dolphin_folder(path: &Path, region: &str) -> PathBuf {
+    if path.file_name().is_some_and(|name| ["USA", "EUR", "JAP"].iter().any(|known| name == *known)) { path.with_file_name(region) } else { path.join(region) }
+}
+
 /// The cards and folders this copy's settings keep apart from its usual ones, there or not.
 pub fn also(preset: &str, program: &Path) -> Vec<Also> {
     let Some(settings) = settings(preset, program) else { return Vec::new() };
     let Ok(Some(text)) = read(&settings.file) else { return Vec::new() };
     let value = |group: &str, key: &str| ini(&text, group, key).ok().flatten();
     let mut list = Vec::new();
-    let mut add = |key: String, path: PathBuf, into: String, states: bool| list.push(Also { key, path, into, states });
+    let mut add = |key: String, path: PathBuf, into: String, states: bool, folder: Option<PathBuf>| list.push(Also { key, path, into, states, folder });
+    // The folder a card's file is in.
+    let holder = |card: &Path| card.parent().filter(|_| card.is_absolute()).map(Path::to_path_buf);
     match preset {
-        "dolphin" => for slot in ["A", "B"] {
+        "dolphin" => for (slot, usual) in [("A", "8"), ("B", "255")] {
+            // What's in the slot: a folder of saves (8) or one card file (1). The other's path isn't read.
+            let holds = value("Core", &format!("Slot{slot}")).unwrap_or_else(|| usual.into());
             // A folder card: "…\USA", with the other regions beside it.
             if let Some(folder) = value("Core", &format!("GCIFolder{slot}Path")).map(PathBuf::from) {
+                let named = dolphin_folder(&folder, "USA").parent().filter(|_| holds == "8" && folder.is_absolute()).map(Path::to_path_buf);
                 for region in ["USA", "EUR", "JAP"] {
-                    add(format!("gci-{slot}-{region}"), folder.with_file_name(region), format!(r"User\GC\{region}\Card {slot}"), false);
+                    add(format!("gci-{slot}-{region}"), dolphin_folder(&folder, region), format!(r"User\GC\{region}\Card {slot}"), false, named.clone());
                 }
             }
             if let Some(card) = value("Core", &format!("Memcard{slot}Path")).map(PathBuf::from) {
                 for (region, file) in dolphin_cards(&card) {
-                    add(format!("card-{slot}-{region}.raw"), file, format!(r"User\GC\MemoryCard{slot}.{region}.raw"), false);
+                    add(format!("card-{slot}-{region}.raw"), file, format!(r"User\GC\MemoryCard{slot}.{region}.raw"), false, holder(&card).filter(|_| holds == "1"));
                 }
             }
         },
         "flycast" => for (key, name) in [("Dreamcast.VMUPath", "vmu"), ("Dreamcast.SavePath", "memory"), ("Dreamcast.SavestatePath", "states")] {
-            if let Some(folder) = value("config", key) { add(name.into(), settings.root.join(folder), "data".into(), name == "states"); }
+            if let Some(folder) = value("config", key).map(|folder| settings.root.join(folder)) {
+                add(name.into(), folder.clone(), "data".into(), name == "states", Some(folder).filter(|folder| !inside(folder, &settings.root)));
+            }
         },
         "duckstation" => for slot in [1, 2] {
             let Some(card) = value("MemoryCards", &format!("Card{slot}Path")).map(PathBuf::from).filter(|card| card.is_absolute()) else { continue };
             let Some(name) = card.file_name().map(|name| name.to_string_lossy().into_owned()) else { continue };
-            add(format!("card{slot}-{name}"), card, format!(r"memcards\{name}"), false);
+            // Only a slot set to one shared card reads it.
+            let shared = value("MemoryCards", &format!("Card{slot}Type")).is_some_and(|kind| kind.eq_ignore_ascii_case("Shared"));
+            let folder = holder(&card).filter(|_| shared);
+            add(format!("card{slot}-{name}"), card, format!(r"memcards\{name}"), false, folder);
         },
         _ => {}
     }
@@ -420,7 +494,7 @@ mod tests {
         assert_eq!(set("azahar", r"user\sdmc\Nintendo 3DS", qt).as_deref(), Some(r"Z:\saves\sdmc|Nintendo 3DS"));
         assert_eq!(set("azahar", r"user\sdmc\Nintendo 3DS", &qt.replace("=true", "=false")), None);
         assert_eq!(set("eden", r"user\nand\user\save", qt).as_deref(), Some(r"D:/nand|user\save"));
-        assert_eq!(set("eden", SWITCH_PLAYERS, qt).as_deref(), Some(r"D:/nand|system\save\8000000000000010"));
+        assert_eq!(set("eden", SWITCH_PLAYERS, qt).as_deref(), Some(r"D:/nand|system\save\8000000000000010\su\avators"));
         let mesen = r#"{"Preferences":{"OverrideSaveDataFolder":true,"SaveDataFolder":"D:/nes","OverrideSaveStateFolder":false,"SaveStateFolder":"D:/x"}}"#;
         assert_eq!(set("mesen", "Saves", mesen).as_deref(), Some("D:/nes|"));
         assert_eq!(set("mesen", "SaveStates", mesen), None);
@@ -448,6 +522,55 @@ mod tests {
     }
 
     #[test]
+    fn eden_passes_over_a_folder_that_isnt_there() {
+        let root = scratch("eden");
+        let program = root.join("eden.exe");
+        let (saves, gone) = (r"user\nand\user\save", root.join("yuzu").join("nand"));
+        let settings = |key: &str| format!("[Data%20Storage]\n{key}={}\n{key}\\default=true\n", gone.display().to_string().replace('\\', "\\\\"));
+        for key in ["nand_directory", "save_directory"] {
+            write(under(&root, r"user\config\qt-config.ini"), &settings(key));
+            assert_eq!(place("eden", &program, saves), Place::Usual(under(&root, saves)), "{key}");
+            assert_eq!(missing("eden", &program, saves), None, "{key}");
+        }
+        std::fs::create_dir_all(&gone).unwrap();
+        assert_eq!(place("eden", &program, saves), Place::Named(under(&gone, r"user\save")));
+        write(under(&root, r"user\config\qt-config.ini"), &settings("nand_directory"));
+        assert_eq!(place("eden", &program, SWITCH_PLAYERS), Place::Named(under(&gone, r"system\save\8000000000000010\su\avators")));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn only_a_named_folder_that_isnt_there_is_missing() {
+        let root = scratch("missing");
+        let program = root.join("cemu").join("Cemu.exe");
+        let saves = r"mlc01\usr\save";
+        write(under(&root, r"cemu\portable\settings.xml"), "<content></content>");
+        assert_eq!(missing("cemu", &program, saves), None, "its own place, not made yet");
+        write(under(&root, r"cemu\portable\settings.xml"), &format!("<content><mlc_path>{}</mlc_path></content>", root.join("mlc").display()));
+        assert_eq!(missing("cemu", &program, saves), Some(root.join("mlc")));
+        std::fs::create_dir_all(root.join("mlc")).unwrap();
+        assert_eq!(missing("cemu", &program, saves), None, "there, with no saves in it yet");
+        write(under(&root, r"cemu\portable\settings.xml"), &format!("<content><mlc_path>{}</mlc_path></content>", root.join("cemu").join("other").display()));
+        assert_eq!(missing("cemu", &program, saves), None, "in Cemu's own folder: only not made yet");
+        assert!(inside(Path::new("C:/Emu/Cemu/mlc"), Path::new(r"c:\emu\cemu\")) && !inside(Path::new("C:/Emu/Cemu2"), Path::new("C:/Emu/Cemu")));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_ppsspp_that_isnt_told_otherwise_is_portable() {
+        let root = scratch("ppsspp");
+        let program = root.join("PPSSPPWindows64.exe");
+        assert!(!portable("ppsspp", &program));
+        std::fs::create_dir_all(root.join("memstick")).unwrap();
+        assert!(portable("ppsspp", &program));
+        write(root.join("installed.txt"), "");
+        assert!(!portable("ppsspp", &program), "Documents");
+        write(root.join("installed.txt"), "D:\\PSP\n");
+        assert!(portable("ppsspp", &program), "a folder of its own, never Documents");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn cards_of_their_own_are_listed_for_each_region() {
         let cards = dolphin_cards(Path::new("/x/Mine.EUR.raw"));
         assert_eq!(cards.iter().map(|(region, path)| (*region, path.file_name().unwrap().to_str().unwrap().to_owned())).collect::<Vec<_>>(),
@@ -458,6 +581,11 @@ mod tests {
         let list = also("dolphin", &root.join("Dolphin.exe"));
         assert_eq!(list.iter().map(|entry| entry.key.as_str()).collect::<Vec<_>>(), ["gci-A-USA", "gci-A-EUR", "gci-A-JAP"]);
         assert_eq!((list[1].path.clone(), list[1].into.as_str()), (root.join("cards").join("EUR"), r"User\GC\EUR\Card A"));
+        assert_eq!(list[1].folder, Some(root.join("cards")));
+        // No region at its end: Dolphin puts one under it. In a slot that holds something else, the path isn't read.
+        write(under(&root, r"User\Config\Dolphin.ini"), &format!("[Core]\nGCIFolderAPath = {}\nSlotA = 1\n", root.join("cards").display()));
+        let list = also("dolphin", &root.join("Dolphin.exe"));
+        assert_eq!((list[1].path.clone(), list[1].folder.clone()), (root.join("cards").join("EUR"), None));
         let _ = std::fs::remove_dir_all(&root);
     }
 

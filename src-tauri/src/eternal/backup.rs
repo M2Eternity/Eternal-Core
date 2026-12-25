@@ -182,7 +182,11 @@ fn copy_tree_where(from: &Path, to: &Path, budget: &mut u64, inside: &Path, keep
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)?.flatten() {
         let Ok(kind) = entry.file_type() else { continue };
-        if kind.is_symlink() { continue; }
+        if kind.is_symlink() {
+            // Core 3.3.0: not followed, and said, so a point that lacks them is never a surprise.
+            if entry.path().exists() { crate::log::warn(&format!("[core] backup: {} is a link to another folder, so what's in it isn't copied", entry.path().display())); }
+            continue;
+        }
         let target = to.join(entry.file_name());
         if kind.is_dir() {
             let relative = inside.join(entry.file_name());
@@ -465,7 +469,7 @@ pub(crate) fn emulator_folders(preset: &str) -> (&'static [&'static str], &'stat
 /// Core 3.0.0: where an emulator that isn't portable keeps its saves in roaming AppData.
 pub(crate) fn appdata_folders(preset: &str) -> &'static [&'static str] {
     match preset {
-        "eden" => &[r"eden\nand\user\save", r"eden\nand\system\save\8000000000000010"],
+        "eden" => &[r"eden\nand\user\save", r"eden\nand\system\save\8000000000000010\su\avators"],
         // Core 3.3.0: Dolphin's newer default, Cemu and shadPS4 when they aren't portable.
         "dolphin" => &[r"Dolphin Emulator\GC", r"Dolphin Emulator\Wii\title", r"Dolphin Emulator\StateSaves"],
         "cemu" => &[r"Cemu\mlc01\usr\save"],
@@ -587,12 +591,22 @@ fn restore_emulator(point_dir: &Path, place: &EmulatorPlace) -> Result<(), Strin
         let from = source.join("named").join(&entry.key);
         if from.exists() { jobs.push((from, entry.path)); }
     }
+    let here = jobs.len();
     if let Some(documents) = documents {
         for relative in in_documents { jobs.push((source.join("documents").join(relative), documents.join(relative))); }
     }
     // Core 3.0.0: AppData saves (Switch, 3DS) and the Xbox hard disk image.
     if let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) {
         for relative in appdata_folders(&place.preset) { jobs.push((source.join("appdata").join(relative), appdata.join(relative))); }
+    }
+    // Core 3.3.0: a portable copy (Core's own, EmuDeck's) never looks in Documents or AppData: what a point has from there is
+    // another copy's, stays where it is, and never stops the rest (Documents may be in OneDrive).
+    if super::emu_save_folders::portable(&place.preset, &program) {
+        let left = jobs.split_off(here).iter().filter(|(from, _)| from.exists()).count();
+        if left > 0 {
+            crate::log::info(&format!("[core] backup: {}: {left} folders from Documents or AppData not put back, this copy doesn't use them", place.preset));
+            if here == 0 { return Err("These saves are from a copy that kept them in Documents or AppData, where this one doesn't look, so nothing was put back".into()); }
+        }
     }
     if place.preset == "xemu" {
         let kept = std::fs::read_dir(source.join("hdd")).into_iter().flatten().flatten().map(|entry| entry.path()).find(|path| path.is_file());
@@ -880,6 +894,29 @@ mod tests {
         std::fs::write(root.join("pcsx2").join("inis").join("PCSX2.ini"), format!("[Folders]\nMemoryCards = {}\n", cloud.display())).unwrap();
         assert!(restore_emulator(&point, &place).unwrap_err().contains("OneDrive"));
         assert!(!cloud.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_portable_copy_gets_its_saves_back_whatever_documents_held() {
+        let root = std::env::temp_dir().join(format!("core-backup-portable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (program, point) = (root.join("duckstation").join("duckstation.exe"), root.join("point"));
+        std::fs::create_dir_all(program.with_file_name("memcards")).unwrap();
+        std::fs::write(program.with_file_name("portable.txt"), "").unwrap();
+        let kept = point.join("emulators").join("duckstation");
+        // A name no one's Documents has, so a wrong restore would show.
+        let stray = kept.join("documents").join(r"DuckStation\memcards");
+        std::fs::create_dir_all(&stray).unwrap();
+        std::fs::write(stray.join("core-test-never-there.mcd"), "another copy's").unwrap();
+        let place = EmulatorPlace { preset: "duckstation".into(), executable: program.to_string_lossy().into_owned(), folders: Vec::new() };
+        assert!(restore_emulator(&point, &place).unwrap_err().contains("doesn't look"));
+        std::fs::create_dir_all(kept.join("beside").join("memcards")).unwrap();
+        std::fs::write(kept.join("beside").join("memcards").join("Game_1.mcd"), "saved").unwrap();
+        restore_emulator(&point, &place).unwrap();
+        assert_eq!(std::fs::read(program.with_file_name("memcards").join("Game_1.mcd")).unwrap(), b"saved");
+        let there = crate::eternal::core_folders::documents_candidates().into_iter().map(|dir| dir.join(r"DuckStation\memcards").join("core-test-never-there.mcd"));
+        assert!(there.into_iter().all(|file| !file.exists()));
         let _ = std::fs::remove_dir_all(&root);
     }
 

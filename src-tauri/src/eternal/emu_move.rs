@@ -11,6 +11,10 @@
 //!   there, and each copied file is checked (size and SHA-256) in its new place. Nothing is moved or deleted. The page then
 //!   points the console's emulator at Core's copy (its program path set explicitly) and fetches system files from RomM.
 //!
+//! It stops, with the reason, only when the settings of the copy being left can't be read or name a place that isn't there; one
+//! with no saves yet moves and says 0 (Core 3.3.0). A link to more saves inside a folder being copied is never passed over
+//! quietly: it counts as failed, and nothing is switched.
+//!
 //! The emulators must be closed: an open one holds its memory cards and writes its settings when it quits.
 //! Log lines: `[core:move] …` (paths and counts, nothing secret).
 
@@ -21,7 +25,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use super::backup::{appdata_folders, emulator_folders, keeps, xemu_hdd, EmulatorPlace};
-use super::emu_save_folders::{also, holds_saves, is_states, place, under, used, Place, SWITCH_PLAYERS};
+use super::emu_save_folders::{also, holds_saves, is_states, missing, place, portable, under, used, Place, SWITCH_PLAYERS};
 
 /// The emulators Core installs from its own pinned packages (emulator_portable.rs `PORTABLE`).
 const PRESETS: &[&str] = &["flycast", "xbased", "xemu", "ppsspp", "xenia", "pcsx2", "rpcs3", "retroarch", "dolphin", "cemu", "azahar", "eden",
@@ -102,66 +106,93 @@ fn read_text(path: &Path) -> String {
     std::fs::metadata(path).ok().filter(|meta| meta.len() <= 4 * 1024 * 1024).and_then(|_| std::fs::read_to_string(path).ok()).unwrap_or_default()
 }
 
-/// What to copy: each folder or card, where it goes in Core's copy, and whether it holds states.
-type Pairs = Vec<(PathBuf, PathBuf, bool)>;
+/// What to copy: each folder or card, where it goes in Core's copy, and what it holds.
+type Pairs = Vec<(PathBuf, PathBuf, Kind)>;
 
-/// The save folders to copy, or why this copy has to stay as it is: a copy that was used but whose saves Core can't find is
-/// never switched with none of them (Core 3.3.0). Its own settings say where they are (emu_save_folders.rs).
-fn save_pairs(preset: &str, from: &Path, to: &Path) -> Result<Pairs, String> {
-    const UNREAD: &str = "Core couldn't read where this copy keeps its saves, so it stays as it is";
-    const NOWHERE: &str = "This copy has been used, but Core couldn't find where it keeps its saves, so it stays as it is";
-    let to_root = data_root(to, preset).ok_or(UNREAD)?;
-    let mut pairs = Vec::new();
-    let mut found = false;
+const UNREAD: &str = "Core couldn't read where this copy keeps its saves, so it stays as it is";
+
+fn gone(folder: &Path) -> String { format!("This copy keeps its saves in {}, which isn't there now, so it stays as it is", folder.display()) }
+
+/// Core 3.3.0: where one of `emulator_folders`' folders is for the copy at `from`: where its settings say, beside it, or in
+/// Documents or AppData. None: it isn't there because nothing was saved yet. Err: it can't be read or it's gone.
+fn source(preset: &str, from: &Path, relative: &str) -> Result<Option<PathBuf>, String> {
+    if let Some(folder) = missing(preset, from, relative) {
+        // The emulator makes a folder for states itself the first time; saves that are gone are never passed over.
+        if holds_saves(relative) || !folder.parent().is_some_and(Path::is_dir) { return Err(gone(&folder)); }
+    }
+    match place(preset, from, relative) {
+        Place::Unread => return Err(UNREAD.into()),
+        Place::Named(there) => return Ok(Some(there).filter(|path| path.is_dir())),
+        Place::Usual(here) if here.is_dir() => return Ok(Some(here)),
+        // What's in Documents and AppData is another copy's.
+        Place::Usual(_) if portable(preset, from) => return Ok(None),
+        Place::Usual(_) => {}
+    }
     let (beside, documents) = emulator_folders(preset);
-    let appdata = appdata_folders(preset);
+    let Some(index) = beside.iter().position(|one| *one == relative) else { return Ok(None) };
     let docs = if documents.is_empty() { None } else { super::core_folders::emulator_documents(preset, documents) };
     let roaming = std::env::var_os("APPDATA").map(PathBuf::from);
-    for (index, relative) in beside.iter().enumerate() {
-        let source = match place(preset, from, relative) {
-            Place::Unread => return Err(UNREAD.into()),
-            // Not made yet is fine; a folder whose own place is gone (a drive that isn't there) isn't.
-            Place::Named(there) if !there.is_dir() => {
-                if there.parent().is_some_and(Path::is_dir) { None }
-                else { return Err(format!("This copy keeps its saves in {}, which isn't there now, so it stays as it is", there.display())); }
-            }
-            Place::Named(there) => Some(there),
-            Place::Usual(here) if here.is_dir() => Some(here),
-            // An emulator with two names in Documents (Mesen) lists its folders once for each.
-            Place::Usual(_) => documents.iter().skip(index).step_by(beside.len()).filter_map(|doc| docs.as_ref().map(|base| base.join(doc))).find(|path| path.is_dir())
-                .or_else(|| appdata.get(index).and_then(|app| roaming.as_ref().map(|base| base.join(app))).filter(|path| path.is_dir())),
-        };
-        let Some(source) = source else { continue };
-        found |= holds_saves(relative);
+    // An emulator with two names in Documents (Mesen) lists its folders once for each.
+    Ok(documents.iter().skip(index).step_by(beside.len()).filter_map(|doc| docs.as_ref().map(|base| base.join(doc))).find(|path| path.is_dir())
+        .or_else(|| appdata_folders(preset).get(index).and_then(|app| roaming.as_ref().map(|base| base.join(app))).filter(|path| path.is_dir())))
+}
+
+/// The save folders to copy, or why this copy has to stay as it is (Core 3.3.0): its settings can't be read, or they name a
+/// place that isn't there. Its own settings say where the saves are (emu_save_folders.rs).
+fn save_pairs(preset: &str, from: &Path, to: &Path) -> Result<Pairs, String> {
+    let to_root = data_root(to, preset).ok_or(UNREAD)?;
+    let mut pairs = Vec::new();
+    for relative in emulator_folders(preset).0 {
+        let Some(source) = source(preset, from, relative)? else { continue };
         let target = place(preset, to, relative).path().ok_or("Core couldn't read where its own copy keeps saves, so nothing was switched")?;
-        pairs.push((source, target, is_states(relative)));
+        // Trophies and Switch players come along without counting as saves.
+        let kind = if is_states(relative) { Kind::States } else if holds_saves(relative) { Kind::Saves } else { Kind::Settings };
+        pairs.push((source, target, kind));
     }
     for entry in also(preset, from) {
+        if let Some(folder) = entry.folder.as_ref().filter(|folder| !folder.is_dir()) {
+            if !entry.states || !folder.parent().is_some_and(Path::is_dir) { return Err(gone(folder)); }
+        }
         if !entry.path.exists() { continue; }
-        found |= !entry.states;
-        pairs.push((entry.path, under(&to_root, &entry.into), entry.states));
+        pairs.push((entry.path, under(&to_root, &entry.into), if entry.states { Kind::States } else { Kind::Saves }));
     }
-    if preset == "retroarch" {
-        let config = read_text(&from.with_file_name("retroarch.cfg"));
-        // The saves are beside the games, and Core's copy is told so too (RETROARCH_SORT_KEYS).
-        found |= config_value(&config, "savefiles_in_content_dir").as_deref() == Some("true");
+    if preset == "xemu" {
+        if super::xemu_files::unread(from) { return Err(UNREAD.into()); }
+        if xemu_hdd(from).is_none() && super::xemu_files::names_a_disk(from) {
+            return Err("This copy's hard disk, which holds every save, isn't where its settings say, so it stays as it is".into());
+        }
+    } else if !super::emu_own_saves::beside_games(preset) && !pairs.iter().any(|(_, _, kind)| *kind == Kind::Saves) && used(preset, from) {
+        crate::log::info(&format!("[core:move] {preset}: used before, but there are no saves where its settings keep them"));
     }
-    if preset == "xemu" { found |= xemu_hdd(from).is_some() || !super::xemu_files::names_a_disk(from); }
-    if !found && !super::emu_own_saves::beside_games(preset) && used(preset, from) { return Err(NOWHERE.into()); }
     Ok(pairs)
 }
 
-/// The Switch players of both copies (Eden): theirs has to go in, or Core's copy shows no saves. Core's own is replaced only
-/// while it has no saves; otherwise the copy stays as it is.
-fn switch_players(from: &Path, to: &Path) -> Result<Option<PathBuf>, String> {
-    let file = |program: &Path| place("eden", program, SWITCH_PLAYERS).path().map(|folder| under(&folder, r"su\avators\profiles.dat"));
-    let (Some(theirs), Some(mine)) = (file(from).filter(|path| path.is_file()), file(to).filter(|path| path.is_file())) else { return Ok(None) };
+/// The Switch players of both copies (Eden), theirs first: theirs has to go in, or Core's copy shows no saves. Core's own is
+/// replaced only while it has no saves; otherwise the copy stays as it is.
+fn switch_players(from: &Path, to: &Path) -> Result<Option<(PathBuf, PathBuf)>, String> {
+    let file = |folder: Option<PathBuf>| folder.map(|folder| folder.join("profiles.dat")).filter(|path| path.is_file());
+    let (Some(theirs), Some(mine)) = (file(source("eden", from, SWITCH_PLAYERS)?), file(place("eden", to, SWITCH_PLAYERS).path())) else { return Ok(None) };
     if same_file(&theirs, &mine) { return Ok(None); }
     let saves = place("eden", to, r"user\nand\user\save").path();
     if saves.is_some_and(|folder| holds_files(&folder, 6)) {
         return Err("Core's Eden already has saves of its own with another player, so this copy stays as it is".into());
     }
-    Ok(Some(mine))
+    Ok(Some((theirs, mine)))
+}
+
+/// Puts their player in place of the one Core's Eden made: copied and checked beside it first, and only then is Core's set
+/// aside (`profiles.dat.core-before`; the restore point has it too).
+fn replace_player(theirs: &Path, mine: &Path) -> Result<(), String> {
+    let (part, before) = (mine.with_file_name("profiles.dat.core-copy"), mine.with_file_name("profiles.dat.core-before"));
+    let put = || {
+        if std::fs::copy(theirs, &part).is_err() || !same_file(theirs, &part) || std::fs::rename(mine, &before).is_err() { return false; }
+        if std::fs::rename(&part, mine).is_ok() { return true; }
+        let _ = std::fs::rename(&before, mine);
+        false
+    };
+    if put() { return Ok(()); }
+    let _ = std::fs::remove_file(&part);
+    Err("Couldn't bring the Switch player over, so nothing was switched".into())
 }
 
 /// Whether a folder holds any file, a few folders down.
@@ -209,7 +240,7 @@ pub(crate) fn with_settings(config: &str, values: &[(String, String)]) -> String
     out
 }
 
-fn config_value(config: &str, key: &str) -> Option<String> {
+pub(crate) fn config_value(config: &str, key: &str) -> Option<String> {
     config.lines().find_map(|line| {
         let (name, value) = line.split_once('=')?;
         (name.trim() == key).then(|| value.trim().trim_matches('"').to_owned())
@@ -236,9 +267,13 @@ fn copy_newer(from: &Path, to: &Path, preset: &str, inside: &Path, tally: &mut T
             return;
         }
         let Ok(file_type) = entry.file_type() else { continue };
-        if file_type.is_symlink() { continue; }
         let target = to.join(entry.file_name());
         let relative = inside.join(entry.file_name());
+        if file_type.is_symlink() {
+            // Core 3.3.0: never followed, and said, unless it leads nowhere or to something a copy leaves out.
+            if std::fs::metadata(entry.path()).is_ok_and(|meta| !meta.is_dir() || keeps(preset, &relative)) { tally.moved.failed.push(relative.display().to_string()); }
+            continue;
+        }
         if file_type.is_dir() {
             if keeps(preset, &relative) { copy_newer(&entry.path(), &target, preset, &relative, tally, kind); }
             continue;
@@ -267,7 +302,23 @@ fn copy_file(from: &Path, target: &Path, relative: &Path, tally: &mut Tally, kin
     }
 }
 
-#[derive(Clone, Copy)]
+/// Core 3.3.0: the saves (or states) of mGBA and melonDS from the one folder their settings name: only those files, by the same
+/// rules, into the folder Core's copy reads (emu_own_saves.rs `bring`).
+fn copy_own(one: &super::emu_own_saves::Bring, tally: &mut Tally) {
+    let failed = |tally: &mut Tally, path: &Path| tally.moved.failed.push(path.display().to_string());
+    if super::core_folders::is_onedrive(&one.into) || std::fs::create_dir_all(&one.into).is_err() { return failed(tally, &one.into); }
+    let Ok(entries) = std::fs::read_dir(&one.from) else { return failed(tally, &one.from) };
+    let kind = if one.what == "states" { Kind::States } else { Kind::Saves };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if !name.to_str().is_some_and(|name| super::emu_own_saves::is_a(name, one.what)) { continue; }
+        let Ok(file_type) = entry.file_type() else { continue };
+        if file_type.is_symlink() { if entry.path().exists() { failed(tally, Path::new(&name)); } continue; }
+        if file_type.is_file() { copy_file(&entry.path(), &one.into.join(&name), Path::new(&name), tally, kind); }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind { Saves, States, Settings }
 
 /// A file's SHA-256, for files up to 512 MB (bigger ones are checked by size alone).
@@ -301,23 +352,20 @@ fn running(names: &[String]) -> Option<String> {
 }
 
 /// Copies one emulator's saves, save states and settings from `from` (EmuDeck's copy, or any Core doesn't own) into Core's
-/// own copy `into`, after a restore point. Blocking: call it off the main thread.
-pub fn copy_into_core(version: &str, backup_folder: &str, preset: &str, from: &str, into: &str) -> Result<Moved, String> {
+/// own copy `into`, after a restore point. `games`: the folders its games are in, for mGBA and melonDS. Blocking: call it off
+/// the main thread.
+pub fn copy_into_core(version: &str, backup_folder: &str, preset: &str, from: &str, into: &str, games: &[String]) -> Result<Moved, String> {
     if !PRESETS.contains(&preset) { return Err("Core has no checked copy of that emulator".into()); }
     let (from_path, into_path) = (PathBuf::from(from), PathBuf::from(into));
     if !from_path.is_absolute() || !from_path.is_file() { return Err("The emulator to copy from isn't on this PC".into()); }
     if !crate::emulators::core_romm::cores_own_copy(preset, into) { return Err("That isn't Core's own copy of the emulator".into()); }
     if crate::emulators::core_romm::cores_own_copy(preset, from) { return Err("That one is already Core's own copy".into()); }
-    // Core 3.3.0: mGBA's and melonDS's saves stay beside the games, which don't move, so Core's copy finds them. One that
-    // keeps them in a folder of its own stays as it is: Core's copy wouldn't look there.
-    if let Some(folder) = super::emu_own_saves::save_folder(preset, &from_path) {
-        crate::log::info(&format!("[core:move] {preset}: not moved, its settings name a save folder of their own"));
-        return Err(format!("This copy keeps its saves in {}, where Core's copy wouldn't look, so it stays as it is", folder.display()));
-    }
-    // Core 3.3.0: where every save is, before anything is made or copied; one Core can't find stops it here.
+    // Core 3.3.0: where every save is, before anything is made or copied; one Core can't find stops it here. mGBA's and
+    // melonDS's stay beside the games, which don't move, or are in one folder their settings name (EmuDeck's).
     let looked = save_pairs(preset, &from_path, &into_path)
-        .and_then(|pairs| if preset == "eden" { switch_players(&from_path, &into_path).map(|mine| (pairs, mine)) } else { Ok((pairs, None)) });
-    let (pairs, players) = match looked {
+        .and_then(|pairs| if preset == "eden" { switch_players(&from_path, &into_path).map(|both| (pairs, both)) } else { Ok((pairs, None)) })
+        .and_then(|(pairs, players)| super::emu_own_saves::bring(preset, &from_path, &into_path, games).map(|own| (pairs, players, own)));
+    let (pairs, players, own) = match looked {
         Ok(found) => found,
         Err(why) => { crate::log::warn(&format!("[core:move] {preset}: not moved: {why}")); return Err(why); }
     };
@@ -331,12 +379,21 @@ pub fn copy_into_core(version: &str, backup_folder: &str, preset: &str, from: &s
         &EmulatorPlace { preset: preset.into(), executable: into.into(), folders: Vec::new() })?;
     let mut moved = Moved { point: Some(point.id.clone()), ..Moved::default() };
     let mut tally = Tally { moved: &mut moved, copied: Vec::new(), seen: 0 };
-    // Core's Eden made its own player without a save: set aside (the restore point has it too), so theirs goes in.
-    if let Some(mine) = players {
-        std::fs::rename(&mine, mine.with_file_name("profiles.dat.core-before")).map_err(|_| "Couldn't bring the Switch player over, so nothing was switched")?;
+    // Core's Eden made its own player without a save: theirs goes in its place.
+    if let Some((theirs, mine)) = players {
+        replace_player(&theirs, &mine)?;
+        tally.moved.settings += 1;
+        tally.copied.push((theirs, mine));
     }
-    for (source, target, states) in pairs {
-        let kind = if states { Kind::States } else { Kind::Saves };
+    for one in &own { copy_own(one, &mut tally); }
+    // Core's copy is told of its folder only once every save is in it.
+    if tally.moved.failed.is_empty() && own.iter().any(|one| one.tell) {
+        match super::emu_own_saves::tell(preset, &into_path, &own) {
+            Ok(()) => tally.moved.settings += 1,
+            Err(file) => tally.moved.failed.push(file),
+        }
+    }
+    for (source, target, kind) in pairs {
         if source.is_dir() { copy_newer(&source, &target, preset, Path::new(""), &mut tally, kind); continue; }
         // A single card (Dolphin, DuckStation).
         if target.parent().is_some_and(|parent| std::fs::create_dir_all(parent).is_ok()) {
@@ -482,7 +539,13 @@ pub async fn emu_core_copies() -> Vec<CoreCopy> {
 pub async fn emu_move_copy(app: tauri::AppHandle, preset: String, from: String, into: String) -> Result<Moved, String> {
     let version = app.package_info().version.to_string();
     let folder = backup_folder(&app);
-    tauri::async_runtime::spawn_blocking(move || copy_into_core(&version, &folder, &preset, &from, &into)).await
+    let games: Vec<String> = {
+        use tauri::Manager;
+        let state = app.state::<crate::store::AppState>();
+        let user = state.user.lock().unwrap_or_else(|error| error.into_inner());
+        crate::emulators::core_saves::places(&user.settings).into_iter().filter(|place| place.preset == preset).flat_map(|place| place.folders).collect()
+    };
+    tauri::async_runtime::spawn_blocking(move || copy_into_core(&version, &folder, &preset, &from, &into, &games)).await
         .map_err(|_| "The copy stopped".to_owned())?
 }
 
@@ -627,7 +690,7 @@ mod tests {
     }
 
     #[test]
-    fn a_used_copy_whose_saves_arent_found_is_never_switched() {
+    fn a_copy_whose_saves_are_gone_is_never_switched_and_one_without_any_is() {
         let root = scratch("pairs");
         let (theirs, core) = (root.join("emudeck").join("pcsx2-qt.exe"), root.join("core").join("pcsx2-qt.exe"));
         for program in [&theirs, &core] {
@@ -637,15 +700,23 @@ mod tests {
         // Never used: nothing to bring, and nothing stops it.
         assert_eq!(save_pairs("pcsx2", &theirs, &core).unwrap(), Vec::new());
         let ini = theirs.with_file_name("inis").join("PCSX2.ini");
+        // Used, with nothing saved yet: it moves, with 0 saves.
         std::fs::write(&ini, "[UI]\nSettingsVersion = 1\n").unwrap();
-        assert!(save_pairs("pcsx2", &theirs, &core).unwrap_err().contains("couldn't find where it keeps its saves"));
+        assert_eq!(save_pairs("pcsx2", &theirs, &core).unwrap(), Vec::new());
+        // Settings that can't be read (one of them there twice) say nothing about the saves.
+        std::fs::write(&ini, "[Folders]\nMemoryCards = a\nMemoryCards = b\n").unwrap();
+        assert!(save_pairs("pcsx2", &theirs, &core).unwrap_err().contains("couldn't read"));
         // Its settings name a folder on a drive that isn't there.
         let gone = root.join("gone").join("saves").join("cards");
         std::fs::write(&ini, format!("[Folders]\nMemoryCards = {}\n", gone.display())).unwrap();
         assert!(save_pairs("pcsx2", &theirs, &core).unwrap_err().contains("isn't there now"));
-        // And one that is: its cards go into Core's own folder.
+        // The folder itself counts, not the one it's in.
+        std::fs::create_dir_all(gone.parent().unwrap()).unwrap();
+        assert!(save_pairs("pcsx2", &theirs, &core).unwrap_err().contains("isn't there now"));
+        // A folder for states that isn't made yet stops nothing; its cards go into Core's own folder.
         std::fs::create_dir_all(&gone).unwrap();
-        assert_eq!(save_pairs("pcsx2", &theirs, &core).unwrap(), [(gone, core.with_file_name("memcards"), false)]);
+        std::fs::write(&ini, format!("[Folders]\nMemoryCards = {}\nSavestates = {}\n", gone.display(), gone.with_file_name("states").display())).unwrap();
+        assert_eq!(save_pairs("pcsx2", &theirs, &core).unwrap(), [(gone, core.with_file_name("memcards"), Kind::Saves)]);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -663,11 +734,97 @@ mod tests {
         write(&core, r"user\config\qt-config.ini", "");
         assert_eq!(switch_players(&theirs, &core), Ok(None), "Core's Eden has no player yet: his is copied");
         write(&core, player, "made by Core");
-        assert_eq!(switch_players(&theirs, &core), Ok(Some(under(core.parent().unwrap(), player))));
+        let (his, mine) = (under(theirs.parent().unwrap(), player), under(core.parent().unwrap(), player));
+        assert_eq!(switch_players(&theirs, &core), Ok(Some((his.clone(), mine.clone()))));
+        // Core's own stays where it is until his is copied and checked.
+        assert!(replace_player(&his.with_file_name("none.dat"), &mine).is_err());
+        assert_eq!(std::fs::read(&mine).unwrap(), b"made by Core");
+        replace_player(&his, &mine).unwrap();
+        assert_eq!(std::fs::read(&mine).unwrap(), b"his");
+        assert_eq!(std::fs::read(mine.with_file_name("profiles.dat.core-before")).unwrap(), b"made by Core");
+        assert!(!mine.with_file_name("profiles.dat.core-copy").exists());
+        write(&core, player, "made by Core");
         write(&core, r"user\nand\user\save\0000000000000000\ABC\0100\save.bin", "played in Core's");
         assert!(switch_players(&theirs, &core).is_err());
         write(&core, player, "his");
         assert_eq!(switch_players(&theirs, &core), Ok(None));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A folder that is a link to another, as EmuDeck makes them.
+    fn link(at: &Path, to: &Path) -> Option<()> {
+        std::fs::create_dir_all(at.parent()?).ok()?;
+        #[cfg(windows)]
+        let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(at).arg(to).stdout(std::process::Stdio::null()).status().is_ok_and(|done| done.success());
+        #[cfg(not(windows))]
+        let made = std::os::unix::fs::symlink(to, at).is_ok();
+        made.then_some(())
+    }
+
+    #[test]
+    fn emudecks_linked_eden_brings_its_saves_and_its_player() {
+        let root = scratch("eden-links");
+        let (theirs, core) = (root.join("emudeck").join("eden.exe"), root.join("core").join("eden.exe"));
+        let (saves, players) = (root.join("Emulation").join("saves"), root.join("Emulation").join("profiles"));
+        for folder in [&saves, &players] { std::fs::create_dir_all(folder).unwrap(); }
+        std::fs::write(saves.join("save.bin"), "save").unwrap();
+        std::fs::write(players.join("profiles.dat"), "his").unwrap();
+        let there = theirs.parent().unwrap();
+        std::fs::create_dir_all(core.with_file_name("user")).unwrap();
+        link(&under(there, r"user\nand\user\save"), &saves).unwrap();
+        link(&under(there, SWITCH_PLAYERS), &players).unwrap();
+        let mut moved = Moved::default();
+        let mut tally = Tally { moved: &mut moved, copied: Vec::new(), seen: 0 };
+        for (source, target, kind) in save_pairs("eden", &theirs, &core).unwrap() { copy_newer(&source, &target, "eden", Path::new(""), &mut tally, kind); }
+        assert_eq!((moved.saves, moved.settings, moved.failed.len()), (1, 1, 0));
+        assert_eq!(std::fs::read(under(core.parent().unwrap(), SWITCH_PLAYERS).join("profiles.dat")).unwrap(), b"his");
+        // The drive those links lead to is away: never "0 saves".
+        std::fs::rename(root.join("Emulation"), root.join("away")).unwrap();
+        assert!(save_pairs("eden", &theirs, &core).unwrap_err().contains("isn't there now"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_link_inside_a_copied_folder_counts_as_failed() {
+        let root = scratch("links");
+        let (from, elsewhere) = (root.join("from"), root.join("elsewhere"));
+        for folder in [&from, &elsewhere] { std::fs::create_dir_all(folder).unwrap(); }
+        std::fs::write(from.join("a.srm"), "a").unwrap();
+        link(&from.join("more"), &elsewhere).unwrap();
+        let copy = |to: &str| {
+            let mut moved = Moved::default();
+            let mut tally = Tally { moved: &mut moved, copied: Vec::new(), seen: 0 };
+            copy_newer(&from, &root.join(to), "retroarch", Path::new(""), &mut tally, Kind::Saves);
+            (moved.saves, moved.failed)
+        };
+        assert_eq!(copy("one"), (1, vec!["more".to_owned()]));
+        std::fs::remove_dir(&elsewhere).unwrap();
+        assert_eq!(copy("two"), (1, Vec::new()), "a link that leads nowhere holds nothing");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn emudecks_mgba_saves_go_where_cores_copy_reads_them() {
+        let root = scratch("mgba");
+        let (theirs, core) = (root.join("emudeck").join("mGBA.exe"), root.join("core").join("mGBA.exe"));
+        let saves = root.join("Emulation").join("saves");
+        for program in [&theirs, &core] {
+            std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+            std::fs::write(program.with_file_name("portable.ini"), "").unwrap();
+        }
+        std::fs::create_dir_all(&saves).unwrap();
+        for name in ["Zelda.sav", "Zelda.ss1", "notes.txt"] { std::fs::write(saves.join(name), name).unwrap(); }
+        std::fs::write(theirs.with_file_name("config.ini"), format!("[ports.qt]\nsavegamePath={}\n", saves.display())).unwrap();
+        let own = super::super::emu_own_saves::bring("mgba", &theirs, &core, &[]).unwrap();
+        let mut moved = Moved::default();
+        let mut tally = Tally { moved: &mut moved, copied: Vec::new(), seen: 0 };
+        for one in &own { copy_own(one, &mut tally); }
+        super::super::emu_own_saves::tell("mgba", &core, &own).unwrap();
+        assert_eq!((moved.saves, moved.states, moved.failed.len()), (1, 0, 0));
+        // The folder Core's copy now reads is the one the save is in.
+        let folder = super::super::emu_own_saves::save_folder("mgba", &core).unwrap();
+        assert_eq!(std::fs::read(folder.join("Zelda.sav")).unwrap(), b"Zelda.sav");
+        assert!(!folder.join("notes.txt").exists() && saves.join("Zelda.sav").is_file());
         let _ = std::fs::remove_dir_all(&root);
     }
 
