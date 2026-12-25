@@ -20,6 +20,7 @@ pub mod rom_check; // Core 3.1.0 (item 4): why a file won't start (encrypted 3DS
 pub mod readiness; // Core 3.1.0 (item 4): each console ready, or the one thing it's missing
 pub mod disc_change; // Core 3.1.0 (item 10): Change disc while playing
 pub mod start_times; // Core 3.1.0 (item 14): each emulator's start time, for the tour report
+pub mod boot_report; // Core 3.3.0: how long Core's own start takes and what Core holds after 2 and 10 minutes, for the tour report
 pub mod livetv;
 pub mod direct_download;
 pub mod store_window;
@@ -1412,6 +1413,7 @@ pub fn init() -> TauriPlugin<Wry> {
             xbox_friends_read, xbox_game_bar_open])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
+            boot_report::start(app); // Core 3.3.0: two looks per start (2 and 10 minutes in) for the tour report
             gaming_mode_keep::keep(app); // Core 1.4.0: Gaming Mode's sign-in line put back if it went missing
             control::init(app); // Core 2.0.0: Core Control clears what a previous run hid, keeps Steam's Xbox support off
             resume::init(app); // Core 2.1.0: Quick Resume picks up games still suspended from before Core restarted
