@@ -208,6 +208,18 @@ def PROBE(root, v, name):
             out["animations"] = json.loads(call("Runtime.evaluate", expression="JSON.stringify(document.getAnimations().filter(a=>a.playState==='running').map(a=>[(a.animationName||a.constructor.name),(a.effect&&a.effect.target&&String(a.effect.target.className.baseVal??a.effect.target.className).slice(0,60))]).slice(0,60))")["result"]["value"])
             out["viewport"] = call("Runtime.evaluate", expression="matchMedia('(prefers-reduced-motion: reduce)').matches+' reduced '+innerWidth+'x'+innerHeight+' focus='+document.hasFocus()+' '+document.visibilityState")["result"]["value"]
         except Exception as e: out["cdp_error"] = str(e)
+    if ws and MODE == "more":
+        # Which running animation makes the page lay itself out: only one left running at a time, 4 s each.
+        def rate(js):
+            call("Runtime.evaluate", expression=js); time.sleep(.5); x = counters(); t = time.time(); time.sleep(4); y = counters(); d = time.time() - t
+            return {k: round((y[k] - x[k]) / d, 3) for k in ("LayoutCount", "RecalcStyleCount", "TaskDuration", "LayoutDuration", "RecalcStyleDuration")}
+        every = "document.getAnimations({subtree:true})"
+        try:
+            names = json.loads(call("Runtime.evaluate", expression=f"JSON.stringify([...new Set({every}.filter(a=>a.playState==='running').map(a=>a.animationName||a.constructor.name))])")["result"]["value"])
+            alone = {"all running": rate("window.__held=" + every + ".filter(a=>a.playState==='running');1"), "all paused": rate("__held.forEach(a=>a.pause());1")}
+            for x in names: alone["only " + x] = rate(f"__held.forEach(a=>(a.animationName||a.constructor.name)==={json.dumps(x)}?a.play():a.pause());1")
+            call("Runtime.evaluate", expression="__held.forEach(a=>a.play());1"); out["alone"] = alone
+        except Exception as e: out["alone_error"] = str(e)
     try: a = counters() if ws else None
     except Exception as e: a = None; out["cdp_error"] = str(e)
     check = os.path.join(WORK, "bc", "debug", "bootcheck.exe")
@@ -280,7 +292,25 @@ def homes():
     for v in "AB": unstash(v, ""); run(v, f"probe-{v}", 185, [80, 180], probe=True)
     kill_all()
 
+def more():
+    """More first starts and more minutes at rest, animations on, the order turned round every time."""
+    import winreg
+    animations_on()
+    for v in "AB": wipe(); run(v, f"warmup-{v}", 40)
+    for n in range(1, 11):
+        for v in ("AB" if n % 2 else "BA"): wipe(); time.sleep(3); run(v, f"first-{v}{n}", 18)
+    for v in "AB":
+        wipe(); run(v, f"seed-{v}1", 40); made_up_games(); run(v, f"settle-{v}1", 90); run(v, f"settle-{v}2", 40); stash(v, "")
+    for n in range(1, 7):
+        for v in ("AB" if n % 2 else "BA"): unstash(v, ""); time.sleep(4); run(v, f"normal-{v}{n}", 100, [60, 95])
+    flags = "--remote-debugging-port=9333 --remote-allow-origins=*"
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        with winreg.CreateKey(hive, r"SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments") as k: winreg.SetValueEx(k, "aster.exe", 0, winreg.REG_SZ, flags)
+    for v in "AB": unstash(v, ""); run(v, f"probe-{v}", 100, probe=True)
+    kill_all()
+
 def main():
+    if MODE == "more": return more()
     if MODE == "probe": return probes()
     if MODE == "home": return homes()
     full = MODE == "full"
