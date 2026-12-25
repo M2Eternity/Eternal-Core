@@ -554,3 +554,11 @@ How to keep this list:
   Steam closed for a move, an update or the install sheet's drive list starts it over the files being moved.
 - **Fix (Core 3.3.0):** `start_permit`: every other start of Steam waits a moment for an update going in and is refused in a move.
 - **Where:** src-tauri/src/aurelia_library.rs, src-tauri/src/steam_update_client.rs.
+
+## 55. Control Center bounce over games (Aster 1.2, Core 3.3.0)
+- **What:** guide.rs `present_detached` takes the Waiting presentation (`take_waiting`) before its focus calls and stores the
+  Visible one after, so the controller loop sees no panel for a tick: input in that tick goes to the game (his input log:
+  "closed after 337 ms", then "opened" again).
+- **Fix (Core 3.3.0):** read a copy, keep Waiting in place, replace it under one lock only if the same request still waits
+  (`peek_detached_waiting`, `commit_detached_visible`). The hosted path already did this.
+- **Where:** src-tauri/src/guide.rs.

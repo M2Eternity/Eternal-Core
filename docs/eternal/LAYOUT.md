@@ -1625,3 +1625,21 @@ below shows, runs or writes.
   hidden source maps only to read them; no `.map` is shipped.
 - **Tour report** (`tour_report.rs`, Motion check): judged for nine moves in ten (fps at the 10th percentile, press,
   first movement and first frame at the 90th); the review's six moves first; long frames counted by source.
+
+## First in 3.3.0 (build/3.3-t-first; his 3.2.0 tour N1, I2/N2, N3, V1-V3/N4, R1/R2)
+
+- `src-tauri/src/eternal/main_watch.rs`: freeze breadcrumbs (the last Core step on the main thread, the run loop's last event,
+  the page command in flight, a game held under the Control Center), a heartbeat every 5 min, a line for any hold of 1.5 s or
+  more, and at the 5 s warning and before exit 76 the main thread's stack sampled twice (`[core:watch] …`).
+- `src-tauri/src/eternal/home_guard.rs`: a Valve pad's trackpad "stick" counts for the Home dial only when clicked or pushed past
+  0.8 (`dial_reading`, `trackpad_like`); the trackpads and gyro stay away from the game while Home is held (`hushed`).
+- `src/eternal/streams/failedWays.ts`: a way that played an error clip is dimmed "Didn't work last time" for a day (by a one-way
+  hash of its identity, never its link). wayRules.ts reads every AIOStreams formatter's ready/unchecked/download marks.
+- `src/eternal/motion/lgtvRules.ts`: when a press asks the TV to come back (after Core's saver or 10 quiet minutes, once a
+  minute at most); lgtv.rs `wake_for` reads the TV's power state first.
+
+## The 3.3.0 join (build/3.3-tour)
+
+- The six tour slices joined on build/3.3-aster 1e2fc2a. Combined notes: docs/eternal/core-3.3.0-tour.md.
+- `control::session_hides` (control/mod.rs): a controller leaving the monitor keeps its HidHide entries hidden while a Core
+  Control game hides that model (screens.rs `show_again`).

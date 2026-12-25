@@ -1663,3 +1663,19 @@ Aster downloads by itself, a badge file for the four systems (then Core's drawin
   carries `reason`, `emulator`, `profile`, `cores_copy`, `file_type`; PCSX2 reads the disc serial first.
 - `src-tauri/src/emulators.rs`: `Profile.core_moved_from`, `game_profile` falls back to `moved_profile`.
 - `src-tauri/src/guide.rs`: the pad inventory marks Core Control's own pads virtual (`shown_own_pads`); `guide_pad_state.rs` `as_core_pad`.
+
+### Added by the first slice (3.3.0, build/3.3-t-first)
+
+- `src-tauri/src/crash_watch.rs`: beat hooks (`main_watch::beat_queued/beat_ran/tick`), two `where_stuck` calls, `running_command()`.
+- `src-tauri/src/lib.rs`: `eternal::main_watch::run_event(&event)` first in `.run`.
+- `src-tauri/src/system.rs`: `crate::eternal::lgtv::pc_resumed(app)` on resume.
+- `src-tauri/src/guide.rs`: `peek_detached_waiting` / `commit_detached_visible` in `present_detached`; `main_watch::step` in
+  present, present_detached, show_for, reclaim_main_panel, take_return, on_main; `note_game_held` in freeze_under_panel /
+  thaw_under_panel; the Home frame's dial filter (`home_guard::dial_reading`, `dial_from`) and `hushed` motion while Home is held.
+- `src/views/StreamingTab.tsx`: `failed` on hero ways, playTitle's first-way fallback and `noWayWords`, `nextUp.progress` in onProgress.
+- `src/views/MpvPlayback.tsx`: `duration=` on the startup line.
+
+### Added at the 3.3.0 join (build/3.3-tour)
+
+- `src-tauri/src/emulators.rs`: `two_screen_ds_profile`'s own melonDS `Profile` names `core_moved_from: None` (the pages
+  slice's field met the screens slice's literal).
