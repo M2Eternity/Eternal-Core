@@ -1480,3 +1480,20 @@ Since the whole-build review (3.3.0):
   clearing. An entry goes only when installed, taken by Steam's app, or cancelled (then its folder first, its row after).
 - `src-tauri/src/eternal/emu_save_folders.rs`: where each emulator's own settings say its saves are (backup, move, sync), cards kept apart, and the choices Core's copy needs to read them. `missing`: a folder the settings name (or a link leads to) that isn't there stops a move, as settings that can't be read do; one with no saves yet moves with 0.
 - `src-tauri/src/eternal/xemu_files.rs`: xemu's boot ROM, BIOS, hard disk and EEPROM: readiness and the move.
+
+## Pages in 3.3.0 (his 3.2.0 tour: P3 J1 E1-E3 K1 D1 T1 C1 C2 F1 F2 N9 N11 N12; boards Tour32Tabs, Tour32Console, Tour32Club)
+
+- Emulation: `emulation/consolePage.tsx` draws one frame for a console and for All games, Favorites and Installed
+  (`FRAMED_TABS`, `collection` prop): name and count line, Continue playing beside the name, On this PC as small cards,
+  the grid's caption. `consoleModel.ts` `hereFirst`, `onThisPc`, `gridCaption`, `nothingHere`; X › Only on this PC is saved per
+  console (`eternal.consoleOnlyHere`). `views/libraryRows.ts` `evenRows` keeps every box one height in the mixed tabs, and
+  `follow` lets the head keep the scroll while it has the focus.
+- Club: `club/pastModel.ts` (filter, order, rows, moves) under `ClubTab.tsx` `PastPicks` (hero, rows by year, caption).
+- Forge: `emulation_textures.rs` says why a game has nothing (`Why`, `Unread`), `forge/enhancementsRules.ts` words it, and
+  `emulation/coreSetup.ts` `moveProfileToCore` moves the game's emulator to Core's copy from the row.
+- Store: `storefront/storeRules.ts` `fillShelves` and `shelfProbe` (`[core:store]` lines with each shelf's place).
+- Control: the widget's art box is `.core-ctl-wstage`; Core Control's own pads are published as virtual (`guide.rs`,
+  `guide_pad_state.rs` `as_core_pad`).
+- Readers: `eternal/hltb.rs` and `hltb_page.rs` read past guards and name an answer that isn't JSON; `metadata_sources.rs` asks
+  Epic's catalog at graphql.epicgames.com first and pauses quietly when both addresses refuse; `steam_web_read.rs` renews the
+  store and games page before a pass is called signed out (`steam_check.rs` `signed_out_detail`).
