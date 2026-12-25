@@ -426,6 +426,27 @@ fn awake(app: &AppHandle, on: bool) {
     }
 }
 
+/// Core 3.3.0 (his 3.2.0 tour P5, "music fade too abrupt"): Core's transient fade level for the page player, on top of
+/// YouTube Music's own volume, which it never changes (ytm_player.js `gainTo`). music_exclusive.rs's
+/// `music_preview_gain` sends it here as well as to the backup player, so Warp's fade and the game theme previews reach
+/// the player that really plays. Logs the level sent at each quarter (and at 0 and 1), once each per fade.
+pub(crate) fn page_gain(app: &AppHandle, gain: f64) -> bool {
+    if !gain.is_finite() { return false; }
+    let gain = gain.clamp(0., 1.);
+    let sent = run(app, "control", json!({ "action": "gain", "value": gain }));
+    let quarter = gain_quarter(gain);
+    if GAIN_SAID.swap(quarter, Ordering::AcqRel) != quarter {
+        crate::log::info(&format!("[core:warp] music: level {gain:.2} {} the page player", if sent { "applied to" } else { "not sent (no page) to" }));
+    }
+    sent
+}
+
+/// The quarter a fade level falls in (0 to 4), for page_gain's log.
+fn gain_quarter(gain: f64) -> u8 { (gain.clamp(0., 1.) * 4.).round() as u8 }
+
+/// The last quarter page_gain logged (5: none yet).
+static GAIN_SAID: AtomicU8 = AtomicU8::new(5);
+
 /// Runs one of the page player's actions (fire and forget: the page's events answer). False when there's no page.
 fn run(app: &AppHandle, name: &str, args: Value) -> bool {
     let Some(window) = app.get_webview_window(crate::eternal::ytm_page::LABEL) else { return false };
@@ -1276,6 +1297,17 @@ pub(crate) async fn check_end(app: &AppHandle, saved: Option<Saved>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fade_levels_are_logged_by_quarter() {
+        // Core 3.3.0 (P5): one log line per quarter of a fade, not one per step.
+        assert_eq!(gain_quarter(1.), 4);
+        assert_eq!(gain_quarter(0.9), 4);
+        assert_eq!(gain_quarter(0.5), 2);
+        assert_eq!(gain_quarter(0.1), 0);
+        assert_eq!(gain_quarter(0.), 0);
+        assert_eq!(gain_quarter(7.), 4);
+    }
 
     #[test]
     fn the_page_plays_unless_it_just_failed_and_uploads_always_try_it() {
