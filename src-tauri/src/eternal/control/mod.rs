@@ -729,6 +729,8 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
             runtime.gate.insert(source.id, (still, axes));
         }
         let (report, mut extra) = if owner.is_some() { engine::map(profile, &input, &mut player.state, now) } else { (engine::Report::default(), engine::Extra::default()) };
+        // Core 3.3.0 (S1): during a two-screen game, player 1 points at the lower screen (touchpad, or right stick and R3).
+        let report = if owner.is_some() && index == 0 { crate::eternal::two_screen_games::pointer(source.kind, &input, report, &mut extra) } else { report };
         // Core 3.0.0: flick stick's "Match your game" turn, once the game is in front again.
         extra.mouse.0 += gyro::test_turn(now, owner.is_some() && index == 0);
         hud_frame.take(&extra);

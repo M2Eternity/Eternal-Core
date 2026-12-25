@@ -1,7 +1,7 @@
 // Core 3.3.0 (R3): the Screens card's words. Run with: node --test src/eternal/screens/secondRules.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { inputLabel, monitorLine, pictureModes, pictureName, screensCardShows, tvFailure, tvLine, tvPill, tvPower } from "./secondRules.ts";
+import { inputLabel, lowerChoices, monitorLine, twoScreenRowsShow, pictureModes, pictureName, screensCardShows, tvFailure, tvLine, tvPill, tvPower } from "./secondRules.ts";
 
 const inputs = [{ id: "HDMI_1", label: "HDMI 1" }, { id: "HDMI_3", label: "Switch" }];
 const tv = (over = {}) => ({ paired: true, reachable: true, power: "Active", input: "HDMI_1", coreInput: "HDMI_1", inputs, outcome: null, ...over });
@@ -52,4 +52,28 @@ test("each failure has its one fix, and no em dash", () => {
     assert.ok(!/—/.test(title + line));
   }
   assert.match(tvFailure("unreachable").line, /button under the middle of the TV/);
+});
+
+test("two-screen rows: nothing with one screen and no pick, as today", () => {
+  const tvScreen = { id: "tv", name: "LG TV" };
+  assert.equal(twoScreenRowsShow(null, ""), false);
+  assert.equal(twoScreenRowsShow({ screens: [tvScreen], tv: tvScreen, lower: null, auto: false, ask: false }, ""), false);
+  assert.equal(twoScreenRowsShow({ screens: [tvScreen], tv: tvScreen, lower: null, auto: false, ask: false }, "mon"), true);
+});
+
+test("the Lower screen choice: found under the TV, his pick, his pick off, or ask", () => {
+  const tvScreen = { id: "tv", name: "LG TV" };
+  const monitor = { id: "mon", name: "Sceptre" };
+  const names = new Map([["tv", "LG TV"], ["mon", "Sceptre"]]);
+  const found = lowerChoices({ screens: [tvScreen, monitor], tv: tvScreen, lower: monitor, auto: true, ask: false }, "", names);
+  assert.equal(found.selected, "auto");
+  assert.equal(found.display, "Sceptre");
+  assert.deepEqual(found.options.map((option) => option.id), ["auto", "mon"]);
+  assert.equal(found.options[0].label, "Under the TV (Sceptre)");
+  const mine = lowerChoices({ screens: [tvScreen, monitor], tv: tvScreen, lower: monitor, auto: false, ask: false }, "mon", names);
+  assert.equal(mine.display, "Sceptre");
+  const off = lowerChoices({ screens: [tvScreen], tv: tvScreen, lower: null, auto: false, ask: false }, "mon", names);
+  assert.equal(off.display, "Off now");
+  const ask = lowerChoices({ screens: [tvScreen, monitor, { id: "c", name: "Other" }], tv: tvScreen, lower: null, auto: false, ask: true }, "", names);
+  assert.equal(ask.display, "Choose one");
 });

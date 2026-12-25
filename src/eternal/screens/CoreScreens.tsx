@@ -12,6 +12,7 @@ import { useMeanings } from "../controls/useMeanings";
 import { SEC } from "../look/motion";
 import { useCoreMarks } from "../shell/marks";
 import { coreScreen, placeScreens, screenLine, screenNames, secondsLeft, stacked } from "./rules.ts";
+import { useSecond } from "./second";
 import { screenBack, screenKeep, useScreens } from "./state";
 import "./screens.css";
 
@@ -35,6 +36,7 @@ function Picture() {
   const status = useScreens((state) => state.status)!;
   const names = screenNames(status.screens);
   const mine = coreScreen(status)?.id;
+  const lower = useSecond((state) => state.layout?.lower?.id); // S1: the monitor under the TV, a quieter edge
   const inside = stacked(status.screens);
   const share = (value: number, of: number) => `${(100 * value / of).toFixed(3)}%`;
   return <div className="core-screens" role="img"
@@ -42,8 +44,8 @@ function Picture() {
     <div className="core-screens-box" aria-hidden="true">
       {placeScreens(status.screens, BOX).map((place) => {
         const screen = status.screens.find(({ id }) => id === place.id)!;
-        const words = screen.id === mine ? t("Core and your games") : t("Left as it is");
-        return <div key={place.id} className={`core-screen${screen.id === mine ? " is-core" : ""}`}
+        const words = screen.id === mine ? t("Core and your games") : screen.id === lower ? t("Lower screen") : t("Left as it is");
+        return <div key={place.id} className={`core-screen${screen.id === mine ? " is-core" : screen.id === lower ? " is-lower" : ""}`}
           style={{ left: share(place.left, BOX.width), top: share(place.top, BOX.height), width: share(place.width, BOX.width), height: share(place.height, BOX.height) }}>
           <strong>{names.get(screen.id)}</strong>
           <small>{screenLine(screen)}</small>

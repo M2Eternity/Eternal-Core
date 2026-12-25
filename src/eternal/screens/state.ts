@@ -10,6 +10,8 @@ import { toast, useStore } from "../../store";
 import { core } from "../coreApi";
 import { coreMarksOn } from "../shell/marks";
 import { WINDOWS_MAIN, coreScreen, keptPatch, screenNames, type ScreenStatus } from "./rules.ts";
+import { lowerScreenRows } from "./LowerScreen";
+import { refreshSecond, useSecond } from "./second"; // Core 3.3.0 (S1): Two-screen games, under the picture
 
 type Trying = { display: string; until: number };
 export const useScreens = create<{ status: ScreenStatus | null; trying: Trying | null; busy: boolean }>(() => ({ status: null, trying: null, busy: false }));
@@ -69,6 +71,7 @@ type Monitor = { value: string; options: { id: string }[]; select: (id: string) 
 export function useCoreScreens(active: boolean, display: { monitor: Monitor; busy: boolean; pending: boolean }) {
   const status = useScreens((state) => state.status);
   useScreens((state) => state.trying);
+  useSecond((state) => state.layout); // S1: the Two-screen games rows follow the monitor coming and going
   const asked = useRef("");
   useEffect(() => {
     if (!isTauri) return;
@@ -83,6 +86,7 @@ export function useCoreScreens(active: boolean, display: { monitor: Monitor; bus
   useEffect(() => {
     if (!active || !isTauri) return;
     void refreshScreens();
+    void refreshSecond();
     const again = () => void refreshScreens();
     window.addEventListener("focus", again);
     return () => window.removeEventListener("focus", again);
@@ -135,5 +139,6 @@ export function withScreenRows<R extends { kind: string; id?: string; label?: st
     .map((row) => row.id === "resolution" ? { ...row, label: t("Resolution") } : row);
   const screen = screenRows() as unknown as R[];
   const heading = screen.length ? [] : picture.length ? [{ kind: "group", label: t("Screen") } as unknown as R] : [];
-  return [...screen, ...heading, ...picture, ...own.filter((row) => !picture.some((other) => other.id === row.id))];
+  const lower = lowerScreenRows() as unknown as R[];
+  return [...screen, ...heading, ...picture, ...lower, ...own.filter((row) => !picture.some((other) => other.id === row.id))];
 }

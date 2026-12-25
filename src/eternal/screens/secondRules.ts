@@ -78,3 +78,27 @@ export function tvFailure(word: string): { title: string; line: string } {
     default: return { title: "The TV didn't take that", line: "Try again in a moment." };
   }
 }
+
+// ——— S1: Settings › Video's two-screen rows (board Tour32TwoScreens) ———
+
+type ScreenLike = { id: string; name: string };
+type LayoutLike = { screens: ScreenLike[]; tv: ScreenLike | null; lower: ScreenLike | null; auto: boolean; ask: boolean } | null;
+
+/** The rows show while a second screen is on, or while he has one picked (so he can see it is off). Otherwise nothing. */
+export function twoScreenRowsShow(layout: LayoutLike, picked: string): boolean {
+  return !!layout && (layout.screens.length > 1 || !!picked);
+}
+
+/** The Lower screen drop-down: Core's own find (the screen under the TV), or any screen that isn't the TV. */
+export function lowerChoices(layout: LayoutLike, picked: string, names: Map<string, string>):
+  { selected: string; display: string; line: string; options: { id: string; label: string }[] } {
+  const others = (layout?.screens ?? []).filter((screen) => screen.id !== layout?.tv?.id);
+  const name = (screen: ScreenLike) => names.get(screen.id) ?? screen.name;
+  const found = layout?.lower && layout.auto ? name(layout.lower) : null;
+  const options = [{ id: "auto", label: found ? `Under the TV (${found})` : "Under the TV" }, ...others.map((screen) => ({ id: screen.id, label: name(screen) }))];
+  const pickedScreen = picked ? others.find((screen) => screen.id === picked) : undefined;
+  if (picked && !pickedScreen) return { selected: picked, display: "Off now", line: "Your pick is off or unplugged. Games use one screen until it's back", options };
+  if (pickedScreen) return { selected: picked, display: name(pickedScreen), line: "DS, 3DS and Wii U put their second screen here", options };
+  if (layout?.ask) return { selected: "auto", display: "Choose one", line: "Core can't tell which screen is under the TV. Pick it here", options };
+  return { selected: "auto", display: found ?? "None found", line: found ? "Found under the TV" : "No screen sits under the TV", options };
+}

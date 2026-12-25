@@ -2661,6 +2661,34 @@ fn game_profile<'a>(game: &CustomGame, profiles: &'a [Profile]) -> Option<&'a Pr
     })
 }
 
+/// Core 3.3.0 (S1, his yes 25 Dec): a RetroArch core draws one window, so a DS game wanted on two screens (with the monitor
+/// on) plays with standalone melonDS for this launch: his melonDS profile, else Core's own copy. RetroArch's save goes across
+/// first and comes back after (two_screen_games.rs). Anything else keeps the profile it had.
+fn two_screen_ds_profile(app: &AppHandle, game_id: &str, platform: Option<&str>, rom: &str, profile: Profile) -> Profile {
+    use crate::eternal::two_screen_games as two;
+    if !two::ds_moves(app, game_id, platform, &profile.preset) { return profile; }
+    let profiles = saved_profiles(&app.state::<AppState>().user.lock().unwrap().settings);
+    let melon = profiles.into_iter().find(|entry| entry.preset == "melonds" && Path::new(&crate::library::real_path(&entry.executable)).is_file())
+        .or_else(|| two::core_melonds().map(|program| Profile {
+            id: "core-two-screens-melonds".into(), name: "melonDS".into(), executable: program.to_string_lossy().into_owned(),
+            extensions: ["nds", "dsi", "srl", "zip", "7z"].map(str::to_owned).to_vec(), arguments: vec!["{rom}".into()],
+            kind: "files".into(), preset: "melonds".into(), bios_folder: profile.bios_folder.clone(), auto_system_files: false,
+            psp_render_scale: None, psp_texture: None, dolphin_anisotropy: None, pcsx2_texture_filter: None, duckstation_texture_filter: None,
+        }));
+    let Some(melon) = melon else {
+        crate::log::info(&format!("[core:twoscreens] DS {game_id}: melonDS isn't installed, so the game plays on one screen with {}", profile.preset));
+        return profile;
+    };
+    let melon_program = crate::library::real_path(&melon.executable);
+    if profile.preset == "retroarch" {
+        two::ds_save_across(game_id, Path::new(rom), Path::new(&crate::library::real_path(&profile.executable)), Path::new(&melon_program));
+    } else {
+        crate::log::info(&format!("[core:twoscreens] DS {game_id}: {} saves aren't carried; melonDS uses its own", profile.preset));
+    }
+    crate::log::info(&format!("[core:twoscreens] DS {game_id}: plays with melonDS for two screens (was {})", profile.preset));
+    melon
+}
+
 fn dolphin_uses_explicit_profile<'a>(mut args: impl Iterator<Item = &'a str>) -> bool {
     args.any(|arg| arg == "--user" || arg.starts_with("--user=") || arg.starts_with("-u"))
 }
@@ -2969,6 +2997,8 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
         let vita_title = (profile.preset == "vita3k").then(|| crate::vita3k_launch::stored_title(&custom.args)).flatten().map(str::to_owned);
         (profile.clone(), rom.clone(), platform, graphics, game_graphics.is_some(), audio, vita_title)
     };
+    // Core 3.3.0 (S1): a DS game wanted on two screens plays with melonDS for this launch, its save carried across.
+    let profile = two_screen_ds_profile(app, &game.id, platform.as_deref(), &rom, profile);
     // Core 3.1.0 (items 7, 19, 21): the picture made for his TV, run-ahead and black frames for this launch (eternal/picture.rs).
     let mut picture = {
         let settings = state.user.lock().unwrap().settings.clone();
@@ -3432,6 +3462,9 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
     // Core 3.1.0 (item 21): the PS2/PS3 black frames trial, then the TV back to its own refresh rate after the game.
     video_cleanup = crate::eternal::picture::chain(video_cleanup, crate::eternal::picture::presenter(&picture, binary));
     video_cleanup = crate::eternal::picture::chain(video_cleanup, picture.take_screen());
+    // Core 3.3.0 (S1): DS, 3DS and Wii U games on the TV and the monitor under it, written for this launch only.
+    video_cleanup = crate::eternal::picture::chain(video_cleanup,
+        crate::eternal::two_screen_games::prepare(app, &game.id, &profile.preset, platform.as_deref(), binary, &mut args));
     crate::emulator_bios::log_launch_firmware(&game.id, &profile.preset, &executable, &args, platform.as_deref(), managed);
     #[cfg(windows)]
     let executable = if profile.preset == "cemu" && platform.as_deref() == Some("wiiu") && managed {

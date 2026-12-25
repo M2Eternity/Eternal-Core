@@ -2,6 +2,7 @@
 // (two_screens.rs); here the page side follows. Each piece that puts something on the monitor registers what to do when it
 // goes, and takes its things back to the TV by itself (his rule: "not relied on at all In case it's not there").
 import { coreLog } from "../downloads/log";
+import { watchTwoScreens } from "./LowerScreen";
 import { watchSecond } from "./second";
 
 type Back = (present: boolean) => void;
@@ -17,6 +18,7 @@ let started = false;
 export function watchSecondScreen() {
   if (started) return;
   started = true;
+  watchTwoScreens(); // S1: the quiet notices and Now Playing's Swap screens row
   watchSecond((present) => {
     coreLog("info", `[core:second] the page heard: lower screen ${present ? "on" : "gone"}`);
     for (const listener of listeners) {
