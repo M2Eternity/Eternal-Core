@@ -208,8 +208,8 @@ export function WaysHero({ picture, ways, bestIndex, focused, onFocus, countdown
               data-cinema-focus={rowId(way)} disabled={!way.playable} onFocus={() => onFocus(rowId(way))} onClick={() => press(way, rowId(way))}>
               <ReadyLabel info={way.info} failed={way.failed} busy={way.busy} />
               {way.index === bestIndex && <span className="core-ways-tag">{t("Best match")}</span>}
-              {way.busy && <span className="core-ways-tag is-busy">{t("Busy")}</span>}
               <HdrTag info={way.info} />
+              {way.busy && <span className="core-ways-tag is-busy">{t("Busy")}</span>}
               <span className="core-ways-row-size">{way.info.size ?? ""}</span>
             </button>)}
         </div>

@@ -154,6 +154,10 @@ function stremioNextRows(setFlow: (flow: string) => void): CoreRow[] {
       detail: prefs.streamSourceOrder.length ? t("The add-on tried first, for Ways to watch and the next episode")
         : t("Every add-on alike, FlixStreams last. Pick the one tried first."),
       value: preferredSourceLabel(prefs.streamSourceOrder) || undefined, run: () => setFlow("core:stremio-sources") },
+    // Core 3.4.0 (drawing 24, board M34Skip): While you skip, Preview pictures.
+    { kind: "toggle", id: "core-skip-previews", label: t("Preview pictures"),
+      detail: t("A strip while you hold left or right. Pictures near you load first, and only while the film waits."),
+      value: prefs.skipPreviews, set: (skipPreviews) => void setEternal({ skipPreviews }) },
     // Core 3.4.0 (Trakt): off until connected by a code on his phone (streams/TraktSheet.tsx).
     { kind: "button", id: "core-trakt", label: t("Trakt"),
       detail: useTrakt.getState().connected ? t("What you watch here shows in Nuvio, and Nuvio's places show here. The newer one wins.")

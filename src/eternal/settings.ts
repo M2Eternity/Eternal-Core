@@ -319,6 +319,8 @@ export interface EternalSettings {
   dock?: boolean;
   dockPin?: "" | "home" | "game" | "stremio" | "music";
   dockLook?: "core" | "plain" | "game" | "jarvis";
+  /** Core 3.4.0 (drawing 24, board M34Skip): Settings › Stremio › While you skip, Preview pictures (streams/skipStrip.tsx). */
+  skipPreviews?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -472,6 +474,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   dock: true,
   dockPin: "",
   dockLook: "core",
+  skipPreviews: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

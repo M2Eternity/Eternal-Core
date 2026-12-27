@@ -9,6 +9,10 @@ import { cinemaMpvTarget } from "../cinemaState";
 import { createResumeWriter } from "../stremio";
 import { command, destroy, getText, init, listenEvents, observeProperties, setProperty, type MpvObservableProperty } from "../cinemaMpv";
 import { clearServerBusy, markServerBusy } from "../eternal/streams/busyServers";
+import { newSkipPictures, SkipStrip, type SkipState } from "../eternal/streams/skipStrip"; // Core 3.4.0 (drawing 24)
+import { SKIP_STEP } from "../eternal/streams/skipRules";
+import { eternalSettings } from "../eternal/settings";
+import { coreMarksOn } from "../eternal/shell/marks";
 import { saysTooMany } from "../eternal/streams/busyRules";
 import { useHints, type Hint } from "../components/Hints";
 import { t, locale } from "../i18n";
@@ -137,6 +141,11 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
   const [addedSubtitles, setAddedSubtitles] = useState(false);
   const [started, setStarted] = useState(false);
   const [paused, setPaused] = useState(false);
+  // Core 3.4.0 (drawing 24, board M34Skip): hold left or right for preview pictures; the film waits until A or B.
+  const [skip, setSkip] = useState<SkipState | null>(null);
+  const skipPictures = useRef(newSkipPictures());
+  const tapFrom = useRef<number | null>(null);
+  const skipResume = useRef(false);
   const [buffering, setBuffering] = useState(true);
   const [elapsed, setElapsed] = useState(data.at);
   const [duration, setDuration] = useState(data.durationHint ?? 0);
@@ -713,10 +722,25 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
   useRightStick(direction => {
     lastInput.current = Date.now();
     seek(direction === "left" ? -seekSeconds : seekSeconds);
-  }, playerPriority, active && started && !hidden && !options && !failure && duration > 0, "seek");
-  useInput((action) => {
+  }, playerPriority, active && started && !hidden && !options && !failure && duration > 0 && !skip, "seek");
+  const skipOn = () => coreMarksOn() && eternalSettings().skipPreviews !== false;
+  const endSkip = (at: number) => {
+    setSkip(null);
+    tapFrom.current = null;
+    setElapsed(at);
+    void command("seek", [at, "absolute+exact"]).catch(() => {});
+    if (skipResume.current) { setPaused(false); void setProperty("pause", false).catch(() => {}); }
+  };
+  useInput((action, repeat) => {
     lastInput.current = Date.now();
     if (options) return "silent";
+    if (skip) { // Core 3.4.0: the strip is up; the film waits
+      if (action === "left" || action === "right") {
+        const step = (action === "left" ? -1 : 1) * SKIP_STEP;
+        setSkip({ ...skip, target: Math.max(0, duration > 0 ? Math.min(duration - 1, skip.target + step) : skip.target + step) });
+      } else if (action === "a" || action === "b") endSkip(action === "a" ? skip.target : skip.from);
+      return "silent";
+    }
     // Andrea, 14 Dec: B closes the progress bar when it is on screen over a playing film; only with the bar
     // already gone does it close the video.
     if (action === "b" && started && !hidden && !paused && !ended) { lastInput.current = 0; setHidden(true); return; }
@@ -725,7 +749,16 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
     if (!started) return "silent";
     if (action === "a") return toggle();
     if (action === "menu") { setOptions(true); return; }
-    if (action === "left" || action === "right") { seek((action === "left" ? -1 : 1) * seekSeconds); return "silent"; }
+    if ((action === "left" || action === "right") && repeat && skipOn() && duration > 0) {
+      const from = tapFrom.current ?? elapsed;
+      const step = (action === "left" ? -1 : 1) * SKIP_STEP;
+      skipResume.current = !paused;
+      if (!paused) { setPaused(true); void setProperty("pause", true).catch(() => {}); }
+      setSkip({ from, target: Math.max(0, Math.min(duration - 1, elapsed + step)), fourK: false });
+      void getText("video-out-params/w").then((width) => { if (Number(width) >= 3000) setSkip((value) => value && { ...value, fourK: true }); }).catch(() => {});
+      return "silent";
+    }
+    if (action === "left" || action === "right") { tapFrom.current = elapsed; seek((action === "left" ? -1 : 1) * seekSeconds); return "silent"; }
     if (action === "lb" || action === "rb") { seek((action === "lb" ? -1 : 1) * (shoulderSeekSeconds || seekSeconds)); return "silent"; }
     return "silent";
   }, playerPriority, active && !failure);
@@ -735,7 +768,7 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
   const hints: Hint[] = failure ? [["b", "Back"]] : !started ? []
     : [["a", ended && nextEpisode ? c("Next episode") : paused ? "Resume" : "Pause"], ...seekHints(seekSeconds, shoulderSeekSeconds),
       ["menu", "Options"], ["b", "Back"]];
-  useHints(hints, playerPriority, active && !options);
+  useHints(skip ? [["a", "Play from here"], ["b", "Back to where you were"]] : hints, playerPriority, active && !options);
 
   // A finished download plays as a file: only Aster with the popcorn, never the stream screen (logo, phase, loader).
   const stream = !!data.torrentJobId && data.source !== "file";
@@ -749,6 +782,7 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
           leaving={started} phase={data.source === "file" ? undefined : c(!loaded ? "Opening stream" : buffering ? "Buffering" : "Waiting for the first video frame")} />
       </OpeningUntilStarted>}
     {started && buffering && !failure && <span className="cinema-player-buffering" role="status">{c("Buffering")}</span>}
+    {started && !failure && skip && <SkipStrip skip={skip} duration={duration} link={data.url} store={skipPictures.current} />}
     {started && !failure && <NextEpisodeCard upNext={upNext} elapsed={elapsed} duration={duration} ended={ended} playing={!paused} blocked={options} credits={creditsStart(chapters, duration)} />}
     {options && <CinemaOptions sections={sections} priority={optionsPriority} active={active} onClose={() => setOptions(false)} />}
   </PlaybackShell>;
