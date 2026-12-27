@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { dismissNativeCurtain, isTauri } from "../api";
+import { api, dismissNativeCurtain, isTauri } from "../api";
 import { patchAster } from "../aster";
 import { errorText, t } from "../i18n";
 import { Layer, navigationScrollBehavior, useInput } from "../input";
@@ -248,23 +248,24 @@ export function SteamDialogFrame({ id, provider = "steam" }: { id: string; provi
     return () => resize.disconnect();
   }, [active, text]);
 
-  async function perform(command: string, args: Record<string, number>) {
-    if (busy || inFlight.current) return;
+  // Core 3.4.0 (code check N1051): says whether Steam took the answer, so a failed automatic one can fall back.
+  async function perform(command: string, args: Record<string, number>): Promise<boolean> {
+    if (busy || inFlight.current) return false;
     inFlight.current = true;
     setSending(true);
     setError(undefined);
-    try { await invoke(command, args); }
-    catch (reason) { setError(errorText(reason)); }
+    try { await invoke(command, args); return true; }
+    catch (reason) { setError(errorText(reason)); return false; }
     finally {
       inFlight.current = false;
       setSending(false);
     }
   }
 
-  const choose = (control: Control) => {
-    if (!prompt || !control.enabled) return;
+  const choose = (control: Control): Promise<boolean> => {
+    if (!prompt || !control.enabled) return Promise.resolve(false);
     const args = { launch: prompt.launch, version: prompt.version, controlId: control.id };
-    void perform(xenia ? "xenia_launch_respond" : "steam_launch_respond", args);
+    return perform(xenia ? "xenia_launch_respond" : "steam_launch_respond", args);
   };
   const back = () => {
     if (xenia) {
@@ -347,7 +348,11 @@ export function SteamDialogFrame({ id, provider = "steam" }: { id: string; provi
   useEffect(() => {
     if (!chosen || !saveConflict || busy || pressedChosen.current) return;
     pressedChosen.current = true;
-    choose(chosen === "local" ? saveConflict.local : saveConflict.cloud);
+    // When Steam doesn't take the choice made before the launch, the normal chooser is offered instead of
+    // leaving "Applying your choice…" up for good.
+    void choose(chosen === "local" ? saveConflict.local : saveConflict.cloud).then((taken) => {
+      if (!taken) { api.log("warn", `[core:saves] steam ${id}: the save chosen before the launch wasn't taken; asking again`); setChosen(null); }
+    });
   });
   const bothDated = !!saveConflict?.localDate && !!saveConflict.cloudDate;
   const localCopy: SaveCopy = { ...steamLocal?.copy, ...(bothDated || !steamLocal?.copy.modified ? { modified: null, modifiedText: saveConflict?.localDate } : {}) };

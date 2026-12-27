@@ -40,7 +40,7 @@ function PointsValue() {
 
 function BackUpValue() {
   const busy = useBackups((s) => s.busy);
-  return busy ? <>{t("Backing up…")}</> : null;
+  return busy ? <>{t(busy === "restore" ? "Putting saves back…" : "Backing up…")}</> : null;
 }
 
 function HaStatusValue() {

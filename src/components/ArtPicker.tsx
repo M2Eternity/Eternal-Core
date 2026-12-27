@@ -777,9 +777,12 @@ backdrop?: { current?: string;
         }} />}
       <AnimatePresence>{panel === "filters" && <ArtworkFilterPanel key="filters" groups={filterGroups} close={closeFilters} active={!prompt}
         returningFromProducts={returningFromProducts.current}
-        reset={serverFilter !== "{}" || !community || provider !== "steamgriddb" ? () => {
+        reset={serverFilter !== "{}" || !community || (hasSteamGridDbKey && provider !== "steamgriddb") ? () => {
           if (community) setFilter({});
-          if (!community || provider !== "steamgriddb") selectSource("steamgriddb");
+          // Core 3.4.0 (code check N0972): without a SteamGridDB key a reset never leaves for Settings; from the store's
+          // own art it goes to LaunchBox, which needs no key.
+          if (hasSteamGridDbKey) { if (!community || provider !== "steamgriddb") selectSource("steamgriddb"); }
+          else if (!community) selectSource("launchbox");
         } : undefined} />}</AnimatePresence>
       {panel === "products" && createPortal(<div ref={productPanel} className="artpick-products" inert={prompt}><PanelList entryAnimation={false} initialId={product?.id} inputPriority={Layer.modal + 3} title={t("Choose a game")} rows={menuRows} active={!prompt} themedScroll syncFocus onClose={returnFromProducts}>
         {productNote === "…" ? <AsterLoader variant="block" delay={200} />

@@ -121,7 +121,12 @@ interface Entry {
   wanted: number;
   /** Who asked for it ahead of time (see cancelPreloads): the Library's rows, or nothing for the Home's backgrounds. */
   group?: string;
+  /** Core 3.4.0 (code check N0964): when it failed, so a later ask tries again (the network may be back). */
+  failedAt?: number;
 }
+
+/** A picture that failed is tried again when asked for after this long. */
+export const RETRY_FAILED_MS = 30_000;
 
 const PARALLEL = 6;
 /**
@@ -197,6 +202,7 @@ function start(entry: Entry) {
       evict();
     } else {
       entry.state = "failed";
+      entry.failedAt = Date.now();
       entry.resolve(null);
     }
     pump();
@@ -207,6 +213,8 @@ function start(entry: Entry) {
 
 /** Decodes `url` (once; later calls share the result). Resolves null when it fails. */
 export function loadImage(url: string, priority = Priority.now, group?: string): Promise<HTMLImageElement | null> {
+  const stale = entries.get(url);
+  if (stale?.state === "failed" && Date.now() - (stale.failedAt ?? 0) > RETRY_FAILED_MS) entries.delete(url);
   const known = entries.get(url);
   if (known) {
     known.wanted = ++stamp;

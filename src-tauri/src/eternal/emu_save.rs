@@ -132,8 +132,15 @@ mod native {
 /// Asks the running emulator Core knows for a save state, then gives it time to write it. Blocking.
 #[cfg(windows)]
 pub fn save_now(app: &tauri::AppHandle) -> Saved {
-    let Some((pid, name, how)) = native::processes().into_iter()
-        .find_map(|(pid, exe)| known(&exe).map(|(name, how)| (pid, name, how))) else {
+    let mut found: Vec<(u32, &'static str, How)> = native::processes().into_iter()
+        .filter_map(|(pid, exe)| known(&exe).map(|(name, how)| (pid, name, how))).collect();
+    // Core 3.4.0 (code check N1259): with Quick Resume two emulators can be alive at once, and the key would go to
+    // whichever came first, maybe the game being played rather than the one closing. Core doesn't guess then.
+    if found.len() > 1 {
+        crate::log::info(&format!("[core] save before close: {} emulators running, not guessing which one", found.len()));
+        return Saved { state: "none", emulator: None };
+    }
+    let Some((pid, name, how)) = found.pop() else {
         return Saved { state: "none", emulator: None };
     };
     // Core's shortcut scheme (emulator_hotkeys.rs), once written into this emulator, moves saving to its own key:

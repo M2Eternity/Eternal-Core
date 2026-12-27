@@ -212,6 +212,17 @@ export const useNotifications = create(() => ({
   global: readGlobal(),
 }));
 
+// Core 3.4.0 (code check N1086): another window of Aster (the Control Center over a game) shares this storage; what it
+// writes is read back here, so neither window writes an older copy over the other's history or preferences.
+if (typeof window !== "undefined") window.addEventListener("storage", (event) => {
+  if (event.key === HISTORY_KEY) {
+    noticeArchive = readNoticeArchive();
+    useNotifications.setState({ history: readHistory() });
+  } else if (event.key === SETTINGS_KEY) {
+    useNotifications.setState({ preferences: readPreferences(), global: readGlobal() });
+  }
+});
+
 export function setNotificationPreference(category: NotificationCategory, patch: Partial<NotificationPreference>) {
   const current = useNotifications.getState();
   const preferences = { ...current.preferences, [category]: { ...current.preferences[category], ...patch } };

@@ -195,9 +195,9 @@ function GameThemeAudioElement({ track, active, local, onFailure, onPlaying, pre
       silent.current?.();
       return;
     }
-    const alreadyQuiet = beforeCall.current === false;
+    // Core 3.4.0 (code check N1009): when the call ends, the theme plays if it should play now, even when it was
+    // covered or not started yet as the call began (a theme that ended stays ended: finished.current below).
     beforeCall.current = undefined;
-    if (alreadyQuiet && play) return;
     if (!play) {
       if (!fades) {
         element.pause();

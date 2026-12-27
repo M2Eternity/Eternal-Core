@@ -73,25 +73,27 @@ export function useSessionAchievements(game: Game, requested = false) { // Core:
   const cacheKey = allowPublicCatalog ? `${game.id}|catalog` : game.id;
   const [revision, setRevision] = useState(0);
   const session = useStore(() => game.source === "steam" ? steamAchievementSession() : 0);
+  // Core 3.4.0 (code check N0985): the list is kept with the game it belongs to, so a card that stays up while the
+  // game changes never shows the last game's achievements.
   const [state, setState] = useState(() => ({
-    session, result: (canLoad ? achievementCache.get(cacheKey)?.result : undefined) ?? emptyAchievements,
+    session, key: cacheKey, result: (canLoad ? achievementCache.get(cacheKey)?.result : undefined) ?? emptyAchievements,
   }));
   useEffect(() => {
-    if (!canLoad) { setState({ session, result: emptyAchievements }); return; }
+    if (!canLoad) { setState({ session, key: cacheKey, result: emptyAchievements }); return; }
     let active = true;
     const current = () => active && (game.source !== "steam" || session === steamAchievementSession());
     const refresh = () => {
       if (!current()) return;
       const cached = achievementCache.get(cacheKey);
       if (cached?.expires && cached.expires > Date.now()) {
-        setState({ session, result: cached.result });
+        setState({ session, key: cacheKey, result: cached.result });
         return;
       }
       void loadAchievements(game.id, game.source, cacheKey, allowPublicCatalog).then(result => {
         if (!current()) return;
         setState(previous => ({
-          session,
-          result: !result.list && game.source !== "epic" && previous.session === session
+          session, key: cacheKey,
+          result: !result.list && game.source !== "epic" && previous.session === session && previous.key === cacheKey
             ? { ...previous.result, error: result.error } : result,
         }));
         if (result.list && !result.catalogOnly) rememberAchievements(game.id, result.list);
@@ -102,15 +104,15 @@ export function useSessionAchievements(game: Game, requested = false) { // Core:
     if (!achievementCache.get(cacheKey)) {
       void readSavedAchievements(game.id, game.source).then((list) => {
         if (!list || !current()) return;
-        setState((previous) => previous.session === session && previous.result.list
-          ? previous : { session, result: { list, error: null, catalogOnly: false } });
+        setState((previous) => previous.session === session && previous.key === cacheKey && previous.result.list
+          ? previous : { session, key: cacheKey, result: { list, error: null, catalogOnly: false } });
       });
     }
     refresh();
     const timer = window.setInterval(refresh, expiry);
     return () => { active = false; window.clearInterval(timer); };
   }, [canLoad, credentials, game.id, game.source, cacheKey, allowPublicCatalog, revision, session]);
-  const visible = state.session === session && canLoad ? state.result : emptyAchievements;
+  const visible = state.session === session && state.key === cacheKey && canLoad ? state.result : emptyAchievements;
   return { ...visible, supported, refresh: () => {
     if (game.source === "steam" && session !== steamAchievementSession()) return;
     // The list on screen stays while it is read again.

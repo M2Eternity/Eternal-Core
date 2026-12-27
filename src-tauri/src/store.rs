@@ -428,8 +428,10 @@ impl AppState {
     }
 
     pub fn save_user(&self, user: &UserData) {
-        write_json(&self.dir.join(USER_FILE), user);
-        crate::eternal::store_switch::note(&user.settings.sources); // Core 3.3.0
+        // Core 3.4.0 (code check N0899): the store switch is noted only once the file is really written.
+        if write_json(&self.dir.join(USER_FILE), user) {
+            crate::eternal::store_switch::note(&user.settings.sources); // Core 3.3.0
+        }
     }
 
     pub fn save_user_checked(&self, user: &UserData) -> Result<(), String> {
@@ -760,11 +762,19 @@ mod tests {
 }
 
 /// Writes through a temp file so a crash mid-write never truncates the original.
-pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) {
-    if let Ok(bytes) = serde_json::to_vec(value) { write_bytes(path, &bytes); }
+/// Core 3.4.0 (code check N0899): says whether the file was written, and a failure is logged (the file's name only).
+pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> bool {
+    match serde_json::to_vec(value) {
+        Ok(bytes) => write_bytes(path, &bytes),
+        Err(error) => { crate::log::warn(&format!("[core:settings] {} not saved: {error}", file_label(path))); false }
+    }
 }
 
-fn write_bytes(path: &Path, bytes: &[u8]) {
+fn file_label(path: &Path) -> String {
+    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+fn write_bytes(path: &Path, bytes: &[u8]) -> bool {
     let tmp = path.with_extension("json.tmp");
     // Flushed to the disk before it takes the original's place: a power cut must not leave an empty file.
     let written = fs::File::create(&tmp).and_then(|mut file| {
@@ -773,9 +783,24 @@ fn write_bytes(path: &Path, bytes: &[u8]) {
         // The large cache can be rebuilt and is written often; settings can't.
         if bytes.len() < 1024 * 1024 { file.sync_all() } else { Ok(()) }
     });
-    if written.is_ok() {
-        let _ = fs::rename(&tmp, path);
+    if let Err(error) = written {
+        crate::log::warn(&format!("[core:settings] {} not saved: {error}", file_label(path)));
+        let _ = fs::remove_file(&tmp);
+        return false;
     }
+    // Another program (an antivirus, a backup tool) can hold the file for a moment: a few short tries.
+    let mut last = None;
+    for attempt in 0..3 {
+        match fs::rename(&tmp, path) {
+            Ok(()) => return true,
+            Err(error) => {
+                last = Some(error);
+                if attempt < 2 { std::thread::sleep(std::time::Duration::from_millis(40)); }
+            }
+        }
+    }
+    crate::log::warn(&format!("[core:settings] {} not saved: {}", file_label(path), last.map(|e| e.to_string()).unwrap_or_default()));
+    false
 }
 
 /// Core 2.0.0: before user.json is replaced, the current file is kept as `user.json.prev`, and once a day as

@@ -32,7 +32,7 @@ import { forgeOptionItems } from "../forge/tile";
 import { pickedRommArt, setPickedRommArt } from "./rommArt";
 import { size as sizeText } from "../../util";
 import { sheetBox } from "./sheetBox";
-import { useIsSuspended } from "../resume/api";
+import { isSuspended, useIsSuspended } from "../resume/api";
 import { openQuickResumePage } from "../resume/open";
 import { useWalkthroughRow } from "./leftOff"; // 3.0.0: Walkthrough left the page for this sheet
 import { useSecondScreenItem } from "../screens/openSecond"; // 3.3.0 (S2): Open on the second screen
@@ -62,6 +62,8 @@ const GONE = ["{name} is in the Recycle Bin. Install brings it back from RomM.",
 let goneLine = 0;
 
 async function uninstallRom(game: Game) {
+  // Core 3.4.0 (code check N1270): never under a running or suspended emulator.
+  if (useStore.getState().running.some((entry) => entry.id === game.id) || isSuspended(game.id)) throw new Error(t("Close the game first"));
   const saved = await emulatedGameSettings(game.id).catch(() => null);
   const paths = [saved?.romPath, ...(saved?.discs ?? []).map((disc) => disc.path)].filter((path): path is string => !!path);
   if (!paths.length) throw new Error(t("The game's file isn't on this PC"));
@@ -144,7 +146,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
     { id: "core-mark-complete", label: t("Mark as complete"), icon: CHECK, checked: !!completed, sub: t("Moves it to the Complete tab"), run: () => void toggleComplete(game) },
   ] : [];
   const end: Item[] = [];
-  if (rom && inLibrary && game.installed && !isRommServerGame(game)) {
+  if (rom && inLibrary && game.installed && !isRommServerGame(game) && !running && !suspended) {
     const item: Item = {
       id: "core-rom-uninstall", icon: TRASH, busy,
       label: busy ? t("Uninstalling…") : armed === "rom" ? again : t("Uninstall"),
