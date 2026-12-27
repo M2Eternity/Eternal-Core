@@ -236,7 +236,13 @@ const LOST_AT_END: &str = "lost-at-session-end.json";
 /// still suspended are written down as lost.
 pub fn windows_ending_session(ending: bool) {
     SESSION_ENDING_AT.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
-    if ending { note_lost_at_end(&suspended_titles()); }
+    if ending {
+        // Core 3.4.0: Windows keeps a program's mute after it ends, so Core's own mutes go while the suspended games'
+        // processes still exist; otherwise the game has no sound the next time it's played.
+        let muted: Vec<u32> = state().games.iter().flat_map(|game| game.muted.iter().copied()).collect();
+        for pid in muted { platform::unmute(pid); }
+        note_lost_at_end(&suspended_titles());
+    }
 }
 
 fn session_ending() -> bool { now_ms() - SESSION_ENDING_AT.load(std::sync::atomic::Ordering::SeqCst) < 120_000 }

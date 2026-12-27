@@ -555,8 +555,11 @@ pub(crate) fn schedule(app: AppHandle) {
                 if MANUAL_REQUESTED.load(Ordering::Acquire) { return None; }
                 let get_square = async {
                     if !square { return None; }
-                    let key = if grid_paused.load(Ordering::Relaxed) { "" } else { key };
-                    let result = fetched_square(http, state, key, &game).await.map_err(|_| ());
+                    let paused = grid_paused.load(Ordering::Relaxed) && !key.is_empty();
+                    let key = if paused { "" } else { key };
+                    let mut result = fetched_square(http, state, key, &game).await.map_err(|_| ());
+                    // Core 3.4.0: a miss while SteamGridDB is paused isn't a real miss; tried again in 30 minutes.
+                    if paused && matches!(result, Ok(None)) { result = Err(()); }
                     Some(record(dir, &game.id, "square", square_identity(&game), result).await)
                 };
                 let get_portrait = async {

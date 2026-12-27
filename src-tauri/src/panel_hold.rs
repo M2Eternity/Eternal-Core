@@ -177,10 +177,17 @@ pub(crate) fn release_before_return(window: HWND) {
 pub(crate) fn hold(app: &AppHandle, window: HWND, pid: u32, birth: u64) {
     if pid == 0 || pid == std::process::id() { return; }
     release("another panel");
+    // Core 3.4.0: the turn is taken before the checks, so a panel closing meanwhile (its release moves the turn
+    // on) isn't followed by a hold nobody will release.
+    let turn = TURN.fetch_add(1, Ordering::AcqRel) + 1;
     // Core: a switch, off at first, but for Flycast; never a game Quick Resume holds (eternal/aster_guards.rs).
     if !crate::eternal::aster_guards::pauses_under_panel(pid, crate::launcher::exe_of(pid).as_deref()) { return; }
-    let turn = TURN.fetch_add(1, Ordering::AcqRel) + 1;
+    if !current(turn) { return; }
     WANTED.store(pid, Ordering::Release);
+    if !current(turn) {
+        let _ = WANTED.compare_exchange(pid, 0, Ordering::AcqRel, Ordering::Acquire);
+        return;
+    }
     let (app, window) = (app.clone(), window as isize);
     let started = std::thread::Builder::new().name("panel-hold".into()).spawn(move || watch(app, window, pid, birth, turn));
     if started.is_err() { WANTED.store(0, Ordering::Release); }

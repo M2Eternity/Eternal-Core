@@ -863,3 +863,54 @@ Each is a small fix in a file that came with Aster 1.2.
   space check, the launch-curtain checks widened as described in the code, a refusal when the PSP game has no config, the
   session's changed settings merged back, and a release of every held button.
 - **Where:** the files named above; details and one line per note in Core's notes (medium-emu.md, commit e6c3f13).
+
+## 3.4.0 rust slice: faults in Aster's own code (code check medium notes, fixed in Core 3.4.0; numbers to be given at the join)
+
+## R1. Saves, records and downloads that a failure could empty or mislead (Aster 1.0/1.2, Core 3.4.0)
+- **What / fix:** `itch_library.rs` profile written in place (temp + rename now; relinking repairs an unreadable file);
+  `widescreen_patches.rs` moved patches.zip aside before the new one was in (copy aside, rename over; a folder left with only
+  `.previous` is repaired); `save_conflict.rs` `steam_files` skipped links/placeholders without counting them, so a partial
+  backup counted as whole (counted as unplaced); `save_conflict_steam.rs` `before_steam_launch` stored a choice for a launch
+  left while saves were copied (checks `current()` after copying); `migrate.rs` `entries` read an unreadable folder as empty
+  (now postpones / keeps the link) and `rename_patiently` could wait ~9 s per locked entry (one 3 s budget per start);
+  `gog_install.rs` marked a failed runtime setup done (only 0/1638/1641/3010 now), ran runtime setups concurrently in one
+  folder (one at a time) and lost the resume journal after a late failure (`remember_finished`); `aster_update.rs`
+  download had no idle timeout (30 s per chunk); `local_metadata.rs` `matches_association(None)` looked for "v1" while
+  `fingerprint` writes "v3"; `retro_cheats.rs` 5 s limit for multi-MB lists (60 s) and a read failure cached as "no hashes";
+  `retro_identify.rs` lacked Mega Drive (1) and Master System (11); `ubisoft_direct/mod.rs` `connect_as` saved a renewed
+  session over a sign-out or new sign-in (compare tickets first).
+
+## R2. Main-thread waits and stuck input (Aster 1.0/1.2, Core 3.4.0)
+- **What / fix:** plain sync commands waiting on locks, disk or other programs on the main thread, now
+  `#[tauri::command(async)]`: lib.rs `install_game`, `start_xbox_update`, `start_managed_update`, `ubisoft_can_verify`,
+  `ubisoft_verify_game`, `install_program_folder`, `cancel_game_move`, `set_game_association`, `set_flag`,
+  `record_game_install`, `save_gaming_splash_logo`, `get_settings`, `accounts_status`, `running_games`;
+  `artwork_provider_keys` (also opens secrets with the lock released), `open_ea_library`, `resume_external_install`,
+  `list_linked_game_folders`, `spotify_profile_status`, `spotify_profile_unlink`. `devices.rs` scan stop is async with a
+  request number so start/stop can't flip; a nameless Bluetooth twin no longer hides the named one. `game_dialog.rs`
+  `raise` skips a hung window and posts the move; `gaming_mode.rs` `Frame::restore` skips a hung window and `restore_all`
+  lets the session lock go first; Explorer start failure no longer stops the window showing. `shell_mode.rs` ends an
+  Explorer it started that never shows a desktop after 60 s; `live.rs` `retire_game_desktop` records a lingering Explorer.
+  `app_controller.rs` B (Esc) in mouse mode is held like the other keys. `dualsense_xbox.rs` rebinds a kept session when
+  the game's real window comes in front, and asks the launcher without holding the bridge lock. `spotify_profile.rs`
+  `wait_for_code` resets the accepted socket to blocking. `device_sounds.rs` guard of an ended session could delete the next
+  session's record (owner token now; Aster's own path never saved as Windows' choice). `launch_audio.rs` accepted a
+  leftover -60 dB level as the game's own. `news_article/structured.rs` `meta_tags` could slice inside a character.
+
+## R3. Lookups that fail quietly, Steam's direct path, and page reads (Aster 1.0/1.2, Core 3.4.0)
+- **What / fix:** `art.rs` `resolve` stored a failed lookup (offline, rate limited) as "looked up, no art" for a week
+  (left out when Steam's search never answered); `cover_cache.rs` a square-cover miss during SteamGridDB's pause was a 7-day
+  miss (30 min now); `artwork_providers.rs` manual search hid every hit the score didn't rate (score only orders now);
+  `gamepass.rs` a failed batch made a short catalog count as whole (asked twice, else the old catalog stays);
+  `xbox_collection.rs` bought games the catalog didn't answer for left the Library (kept from before);
+  `metadata_sources.rs` background LaunchBox lookups and typed searches cancelled each other, and the game's own store page
+  had no time limit; `aurelia_steam.rs` direct installs polled Aurelia's deep futures on the caller's stack (own 16 MiB
+  thread) and a failed QR sign-in forgot a working one; `aurelia_library.rs` a second DLC choice dropped the waiting one,
+  later DLC downloaded while Steam was kept closed, a late Steam exit left it closed, and a stuck Steam was asked to close
+  every 5 s; `install.rs` an unanswered Store call waited forever (60 s now) and the Store CLI fallback installed only the
+  first of several; `game_presenter.rs` a driver reset left a frozen picture over the game; `diagnostics/stream.rs` merged
+  a relaunch into the earlier launch and different structured events with the same fields; `news_article.rs` a reread
+  could fail on the old window's label and the blank page counted as the article; `structured.rs` `embed` recursed
+  without limit; `panel_hold.rs` a panel closing mid-check could leave the game held; `spotify_web_player.rs` Play/Next did
+  nothing after the list ended; `ubisoft_direct/config.rs` list items level with `executables:` were dropped;
+  `lib.rs` `local_details` ran the progress callback with the cache locked.

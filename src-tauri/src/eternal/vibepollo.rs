@@ -70,7 +70,10 @@ pub async fn configure(port: Option<u16>, changes: Map<String, Value>) -> Result
     if changes.is_empty() { return Ok(()); }
     if changes.keys().any(|key| !CONFIG_KEYS.contains(&key.as_str())) { return Err("Core can't change that setting".into()); }
     let current = call(port, reqwest::Method::GET, "/api/config", None).await?;
-    let mut config: Map<String, Value> = current.as_object().cloned().unwrap_or_default();
+    // Core 3.4.0: a reply that isn't the whole config (cut short, not JSON, a page reached by redirect) changes
+    // nothing: writing one key over an empty map would put every other setting back to its default.
+    let Some(mut config) = current.as_object().cloned() else { return Err("The streaming host didn't send its settings".into()) };
+    if current.get("status").and_then(Value::as_bool) == Some(false) { return Err("The streaming host didn't send its settings".into()); }
     // Fields the page adds about the PC itself aren't part of the saved config.
     for key in ["status", "platform", "version", "restart_supported", "vdisplayStatus"] { config.remove(key); }
     for (key, value) in changes {
@@ -95,6 +98,7 @@ pub struct NewApp {
 /// Adds apps the host doesn't list yet (by name). Never removes or changes an app that's there.
 pub async fn add_apps(port: Option<u16>, apps: Vec<NewApp>) -> Result<u32, String> {
     let listed = call(port, reqwest::Method::GET, "/api/apps", None).await?;
+    if !listed.get("apps").is_some_and(Value::is_array) { return Err("The streaming host didn't send its app list".into()); }
     let mut names: Vec<String> = listed.get("apps").and_then(Value::as_array).into_iter().flatten()
         .filter_map(|app| app.get("name").and_then(Value::as_str)).map(|name| name.to_lowercase()).collect();
     let core_path = std::env::current_exe().ok().map(|path| path.to_string_lossy().into_owned());

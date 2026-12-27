@@ -61,17 +61,28 @@ pub async fn resolve(games: Vec<Lookup>, sgdb_key: String) -> HashMap<String, Re
                     }
                 }
                 let mut steam_app_id = None;
+                let mut steam_answered = false;
                 for name in &names {
-                    steam_app_id = steam_search(&http, name).await;
+                    // Core 3.4.0: whether Steam's search answered at all, so a failed lookup isn't kept as «no art».
+                    let Some(candidates) = steam_apps(&http, name).await else { continue };
+                    steam_answered = true;
+                    steam_app_id = crate::art_match::unique(&candidates, |(title, id)| Some((crate::art_match::score(name, title), *id)))
+                        .and_then(|index| candidates.get(index).map(|(_, id)| *id));
                     if steam_app_id.is_some() { break; }
                 }
                 if let Some(appid) = steam_app_id {
                     art.extend(&steam_cdn_art(appid));
                 }
-                (g.id, ResolvedArt { art, steam_app_id, at: now(), aliases: !g.aliases.is_empty(), ..Default::default() })
+                // Core 3.4.0: nothing found and Steam's search never answered (offline at start, rate limited): left
+                // out, so the game is looked up again next time instead of waiting a week as «looked up, no art».
+                if art.is_empty() && !steam_answered {
+                    return None;
+                }
+                Some((g.id, ResolvedArt { art, steam_app_id, at: now(), aliases: !g.aliases.is_empty(), ..Default::default() }))
             }
         })
         .buffer_unordered(6)
+        .filter_map(|found| async move { found })
         .collect()
         .await
 }
@@ -147,17 +158,6 @@ pub(crate) async fn catalog_release_year(http: &reqwest::Client, id: u32) -> Opt
         .find(|year| (1970..=2100).contains(year))
 }
 
-pub async fn steam_search(http: &reqwest::Client, name: &str) -> Option<u32> {
-    steam_match(http, name).await.map(|(id, _)| id)
-}
-
-/// Like `steam_search`, with the matched app's own title.
-pub async fn steam_match(http: &reqwest::Client, name: &str) -> Option<(u32, String)> {
-    let candidates = steam_apps(http, name).await?;
-    let index = crate::art_match::unique(&candidates, |(title,id)| Some((crate::art_match::score(name,title),*id)))?;
-    let (title, id) = candidates.into_iter().nth(index)?;
-    Some((id, title))
-}
 
 /// Words a store title can end on without naming a different game.
 const EDITION_WORDS: &[&str] =

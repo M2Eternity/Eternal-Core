@@ -407,7 +407,9 @@ async fn qr_sign_in(app: &AppHandle, expected: Option<u64>, web: bool)
     let (account, token) = match result {
         Ok(Ok(done)) => done,
         Ok(Err(error)) => {
-            remember_link(None);
+            // Core 3.4.0: a failed QR sign-in may leave the saved one untouched, so the cache is forgotten (read
+            // again from the file next time) instead of set to «no account».
+            *LINKED.lock().unwrap_or_else(|e| e.into_inner()) = None;
             return Err(error);
         }
         Err(error) if error.is_cancelled() => return Err(CANCELED.into()),
@@ -619,7 +621,7 @@ pub(crate) fn install(app: &AppHandle, id: &str, appid: u32, root: &str, player:
     // Core 3.3.0: what stops it early is judged by eternal/direct_rules.rs `after_trouble`; its files are never forgotten.
     let outcome = loop {
         let mut reached = 0u64;
-        let ran = if stop.load(Ordering::Acquire) { Ran::Stopped } else { rt.block_on(download(app, id, appid, Path::new(root), player, &stop, &mut reached)) };
+        let ran = if stop.load(Ordering::Acquire) { Ran::Stopped } else { download_on_big_stack(rt, app, id, appid, root, player, &stop, &mut reached) };
         let trouble = match ran {
             Ran::Installed(total) => break Outcome::Installed(total),
             Ran::Trouble(trouble) if !stop.load(Ordering::Acquire) => trouble,
@@ -679,6 +681,27 @@ fn report(app: &AppHandle, id: &str, state: &str, downloaded: u64, total: u64) {
 }
 
 /// `reached`: how much of the game this run had at its furthest, what it found on the disk included (Core 3.3.0).
+/// Core 3.4.0: `block_on` polls on the calling thread, not on the runtime's 16 MiB workers, and Aurelia's Steam
+/// futures are deep. The download runs on a thread of its own with the same stack, and this one waits for it.
+#[allow(clippy::too_many_arguments)]
+fn download_on_big_stack(rt: &tokio::runtime::Runtime, app: &AppHandle, id: &str, appid: u32, root: &str, player: u32,
+    stop: &AtomicBool, reached: &mut u64) -> Ran {
+    std::thread::scope(|scope| {
+        let started = std::thread::Builder::new().name("core-steam-download".into()).stack_size(16 * 1024 * 1024)
+            .spawn_scoped(scope, || rt.block_on(download(app, id, appid, Path::new(root), player, stop, reached)));
+        match started {
+            Ok(handle) => handle.join().unwrap_or_else(|_| {
+                crate::log::warn(&format!("[core:steam] direct download {id} stopped unexpectedly"));
+                Ran::Trouble(Trouble::Unread)
+            }),
+            Err(error) => {
+                crate::log::warn(&format!("[core:steam] direct download {id} couldn't start its thread ({error})"));
+                Ran::Trouble(Trouble::Unread)
+            }
+        }
+    })
+}
+
 async fn download(app: &AppHandle, id: &str, appid: u32, root: &Path, player: u32, stop: &AtomicBool, reached: &mut u64) -> Ran {
     use crate::eternal::direct_jobs as jobs; // Core 3.3.0
     jobs::show(app, id, "pending");

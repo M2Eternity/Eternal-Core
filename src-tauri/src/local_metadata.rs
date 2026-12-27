@@ -107,7 +107,8 @@ impl LocalPage {
         let _language = fields.next();
         match association {
             Some(entry) => version == Some("v2") && fields.next().is_some_and(|key| key == association_key(entry)),
-            None => version == Some("v1") && fields.next() == Some(""),
+            // Core 3.4.0: `fingerprint` writes "v3" for a game with no association (it looked for the old "v1").
+            None => version == Some("v3") && fields.next() == Some(""),
         }
     }
 }
@@ -477,7 +478,7 @@ where
             || MEDIA.iter().all(|field| empty(merged.get(*field)));
         let launchbox = async {
             if associated(AssociationSource::Launchbox) { return None; }
-            let hits = crate::metadata_sources::search("launchbox", &title, "en").await.ok()?;
+            let hits = crate::metadata_sources::launchbox_search(&title).await.ok()?; // Core 3.4.0: no typed search's turn
             let hit = exact(&hits, &title, |h| h.title.as_str())?;
             let mut page = crate::metadata_sources::details("launchbox", &hit.key, &hit.title, "en")
                 .await.unwrap_or_else(|_| json!({}));
@@ -540,7 +541,7 @@ where
             .filter(verify_launchbox)
     } else { None };
     let launchbox = if saved_launchbox.is_some() { saved_launchbox } else {
-        let hits = catalog::search("launchbox", title, "en").await.unwrap_or_default();
+        let hits = catalog::launchbox_search(title).await.unwrap_or_default(); // Core 3.4.0: no typed search's turn
         let mut verified = stream::iter(hits.into_iter().filter(|hit| matches_title(&hit.title)).take(8)).map(|hit| async move {
             catalog::details("launchbox", &hit.key, &hit.title, "en").await.ok().filter(verify_launchbox)
         }).buffered(4).filter_map(std::future::ready).take(2).collect::<Vec<_>>().await;
@@ -728,6 +729,9 @@ mod tests {
         assert!(page.matches_association(Some(&selected)));
         assert!(!page.matches_association(Some(&other)));
         assert!(!page.matches_association(None));
+        page.fingerprint = fingerprint(&["Fixture".into()], None, "english");
+        assert!(page.matches_association(None), "a page built without an association is current");
+        assert!(!page.matches_association(Some(&selected)));
     }
 
     #[test]

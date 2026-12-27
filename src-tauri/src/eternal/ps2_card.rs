@@ -117,6 +117,9 @@ impl Card {
     }
 
     fn read_chain(&self, start: u32, length: usize) -> Result<Vec<u8>, String> {
+        // Core 3.4.0: an empty file has no cluster (its start is usually 0xFFFFFFFF); following it would stop
+        // the whole card's conversion.
+        if length == 0 { return Ok(Vec::new()); }
         let mut out = Vec::with_capacity(length);
         for cluster in self.chain(start)? {
             out.extend_from_slice(self.cluster_bytes(self.alloc_offset + cluster).ok_or("a cluster lies past the card's end")?);

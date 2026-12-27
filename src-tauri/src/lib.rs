@@ -706,7 +706,7 @@ fn rescan(app: &AppHandle, local_only: bool) {
 }
 
 /// Record the installed library copy after the client has completed and Aster has rescanned.
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn record_game_install(state: State<'_, AppState>, id: String, installed_at: i64) -> Result<(), String> {
     if installed_at <= 0 || installed_at > now() + 5 {
         return Err("Invalid installation time".into());
@@ -978,7 +978,7 @@ async fn gamepass_catalog(state: State<'_, AppState>, language: String) -> Resul
 
 /// Installs a Game Pass game through Windows' Store installer; progress arrives as
 /// "install-progress" events.
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn install_game(app: AppHandle, state: State<'_, AppState>, id: String, chosen: Option<Vec<String>>, options: Option<store_game_operations::InstallChoice>) -> Result<(), String> {
     if id.starts_with(steam_install::ID_PREFIX) {
         let game = find_game(&state, &id).filter(|game| game.source == "steam").ok_or("Steam game unavailable")?;
@@ -1049,7 +1049,7 @@ async fn xbox_available_updates(state: State<'_, AppState>) -> Result<Vec<String
     Ok(games.into_iter().filter_map(|(id, family)| available.contains(&family).then_some(id)).collect())
 }
 
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn start_xbox_update(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
     let game = find_game(&state, &id).filter(|game| game.installed && game.source == "xbox")
         .ok_or("Windows can't update this Xbox game")?;
@@ -1120,7 +1120,7 @@ async fn managed_available_updates(app: AppHandle, sources: Vec<String>) -> Vec<
     store_game_operations::available_updates(&app, &sources).await
 }
 
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn start_managed_update(app: AppHandle, state: State<'_, AppState>, game_id: String, expected_version: String) -> Result<(), String> {
     let game = find_game(&state, &game_id).ok_or("Game not found — refresh the library")?;
     if eternal::resume::in_use(&app, &game_id) { return Err("Close the game before updating it".into()); } // Core 3.3.0: also one in Quick Resume
@@ -1136,7 +1136,7 @@ async fn store_install_options(app: AppHandle, state: State<'_, AppState>, id: S
 }
 
 /// The folder of a download that finished without its program, for the picker on the game's page.
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn install_program_folder(app: AppHandle, id: String) -> Option<String> {
     store_game_operations::pending_folder(&app, &id)
 }
@@ -1273,7 +1273,7 @@ async fn move_by_store(app: &AppHandle, state: &State<'_, AppState>, game: &mode
 
 /// Whether Aster can check this Ubisoft game's files itself (signed in, files where Aster or
 /// Ubisoft Connect put them).
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn ubisoft_can_verify(app: AppHandle, state: State<'_, AppState>, id: String) -> bool {
     find_game(&state, &id).is_some_and(|game| match game.source.as_str() {
         // Epic and GOG games Aster installed are checked against the inventory of that install.
@@ -1284,7 +1284,7 @@ fn ubisoft_can_verify(app: AppHandle, state: State<'_, AppState>, id: String) ->
 
 /// Checks a Ubisoft game's files, or those of an Epic or GOG game Aster installed, and downloads
 /// again only what differs, through the store queue.
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn ubisoft_verify_game(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
     if eternal::resume::in_use(&app, &id) { return Err("Close the game first".into()); } // Core 3.3.0: also one in Quick Resume
     let game = find_game(&state, &id).filter(|g| g.installed).ok_or("Game not found — refresh the library")?;
@@ -1317,7 +1317,7 @@ async fn move_destinations(app: AppHandle, state: State<'_, AppState>, id: Strin
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn cancel_game_move(app: AppHandle, id: String) -> bool {
     #[cfg(windows)]
     if aurelia_library::cancel_move(&id) { return true; }
@@ -1510,7 +1510,7 @@ fn get_game_association(state: State<'_, AppState>, id: String) -> Option<store:
     game_association(&state, &id)
 }
 
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn set_game_association(app: AppHandle, state: State<'_, AppState>, id: String, association: Option<store::GameAssociation>, defer_artwork: Option<bool>) -> Result<Vec<Game>, String> {
     let game = find_game(&state, &id).filter(|game| !game.is_app()).ok_or("Game not found")?;
     if game.emulated_title_path.is_some() || id.starts_with("custom:emu-") {
@@ -1868,7 +1868,6 @@ async fn local_details(app: &AppHandle, state: &AppState, game: Game, language: 
                 let mut cache = state.cache.lock().unwrap();
                 if game_association(state, &game.id) != association { return Value::Null; }
                 cache.local_meta.insert(game.id.clone(), local_metadata::LocalPage { fingerprint: print, page: page.clone(), at: now() });
-                if let Some(progress) = &progress { progress(&page); }
                 // The library's art and genres follow a Steam match the art lookup didn't make.
                 let learned = built.matched_steam.filter(|_| association.is_none()).filter(|appid| {
                     let entry = cache.art.entry(game.id.clone()).or_default();
@@ -1882,6 +1881,8 @@ async fn local_details(app: &AppHandle, state: &AppState, game: Game, language: 
                 state.save_cache(&cache);
                 learned
             };
+            // Core 3.4.0: the page goes to the screen once the cache is let go, not while it's held.
+            if let Some(progress) = &progress { progress(&page); }
             if let Some(appid) = learned {
                 let facts_language = state.cache.lock().unwrap().steam_facts.language.clone();
                 if let Some(found) = steam_store::facts(&[appid], if facts_language.is_empty() { "english" } else { &facts_language }).await {
@@ -2106,7 +2107,7 @@ fn ea_achievement_offer(state: &AppState, game: &Game) -> String {
     }).unwrap_or_else(|| game.source_id.clone())
 }
 
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn set_flag(state: State<'_, AppState>, id: String, flag: String, value: bool) -> Result<(), String> {
     let mut user = state.user.lock().unwrap();
     let original = user.meta.get(&id).cloned();
@@ -2128,7 +2129,7 @@ fn set_flag(state: State<'_, AppState>, id: String, flag: String, value: bool) -
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn get_settings(state: State<'_, AppState>) -> Settings {
     state.user.lock().unwrap().settings.clone()
 }
@@ -2880,7 +2881,7 @@ mod forced_cover_tests {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn save_gaming_splash_logo(state: State<'_, AppState>, path: String) -> Result<String, String> {
     let file = std::path::Path::new(&path);
     let metadata = file.metadata().map_err(|_| "Choose a local image")?;
@@ -3343,7 +3344,7 @@ pub(crate) fn accounts_snapshot(state: &AppState) -> AccountsStatus {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn accounts_status(state: State<'_, AppState>) -> AccountsStatus {
     accounts_snapshot(&state)
 }
@@ -3556,7 +3557,7 @@ async fn close_game(app: AppHandle, id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || launcher::close(&app, &id)).await.map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 fn running_games(state: State<'_, AppState>) -> Vec<launcher::Running> {
     state.running.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
