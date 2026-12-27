@@ -1015,18 +1015,6 @@ impl Player {
         if self.pending { return None; }
         self.sounded();
         let audio = self.audio.as_mut()?;
-        // Core 3.4.0 (code check N0959): the sound device went away (TV off, HDMI dropped, sleep): the song waits, and
-        // once a device is back it is opened again where it was (stall recovery doesn't skip it meanwhile).
-        if audio.device_lost() {
-            if !native::device_back() { return None; }
-            let elapsed = audio.elapsed();
-            let id = self.order.current.as_ref().map(entry_id).unwrap_or_default();
-            crate::log::info(&format!("[core:music] YouTube Music: the sound device came back; reopening {id} at {elapsed:.1} s"));
-            self.core.lined_up = None;
-            let generation = self.reserve();
-            self.seek = Some((elapsed, true));
-            return Some(Tick::Load((self.order.clone(), generation)));
-        }
         if audio.failed() {
             let id = self.order.current.as_ref().map(entry_id).unwrap_or_default();
             crate::log::warn(&format!("[core] YouTube Music: {id} stopped playing; skipping it"));

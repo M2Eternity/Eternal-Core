@@ -701,10 +701,10 @@ Each is a small fix in a file that came with Aster 1.2.
   partial, instead of being kept as a song with no length; a failed rescan keeps the songs it had.
 - **yt-dlp update** (youtube_tool.rs): a failed update keeps an installed newer copy instead of reporting it gone.
 - **Moving an Epic or GOG game** (store_game_move.rs): the launcher closed for the move is reopened on every way out.
-- **Backup YouTube Music player** (youtube_music.rs, youtube_music_native.rs): line-up and radio work no longer block the
+- **Backup YouTube Music player** (youtube_music.rs): line-up and radio work no longer block the
   player thread; queue edits made in the last 20 s survive the gapless hand-over; an old radio answer can't fill a new queue;
   a list read during sign-in no longer ends the sign-in's tracking; disconnect keeps the window 3 s so the clear isn't cut
-  short; a lost sound device (TV off) is noticed and the song reopens where it was once a device is back.
+  short.
 - **Steam's launch questions** (steam_dialog_frame.rs): only visible windows count toward the 256 limit; a brief read error no
   longer drops a question shown in the frame; a closed window handed to the player releases the hold.
 - **Steam install queue** (steam_install_queue.rs): a withdrawn ticket whose worker ends late no longer removes a newer
