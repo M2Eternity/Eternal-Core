@@ -589,3 +589,22 @@ How to keep this list:
   serial or patch identity.
 - **Fix (Core 3.4.0):** PS2 discs read both layouts up to 9 GB (`Disc::open_ps2`).
 - **Where:** src-tauri/src/rom_signatures.rs.
+
+## 60. Emulator files, launches and RomM installs: the code check's medium notes (Aster 1.2, Core 3.4.0, emu round two)
+- **What:** faults found by the code check in Aster's own files, each small: settings files written straight over (a full disk
+  or a crash leaves half a file: rpcs3_database.rs, rpcs3_patches.rs, xbased_setup.rs, xenia_profile.rs, eden_setup.rs); an
+  unreadable file read as empty and then replaced (xbased_game_improvements.rs, rpcs3_patches.rs); a damaged firmware cache
+  file never replaced (retrobios); slow disk work on the main thread and under the `user` lock (emulators.rs graphics and
+  game commands, prune_missing_roms, import_roms); a Forge or patched ROM skipping the Mupen64Plus setup (game_for_launch);
+  launch cleanup closures dropped without running on a late error; a RetroAchievements sign-in recreating an emulator folder
+  that an update had moved aside, and a non-portable DuckStation given a plain token it refuses (emulator_retro_login.rs);
+  an emulator update copying the data without a free-space check (emulator_portable.rs); a windowed game never completing
+  its launch, a picked window forgotten while its dialog is open, the black layer over a launcher's second window, and a
+  hung prompt window holding the launch watch (launch_curtain); PSP cheats creating a per-game file from nothing, and
+  PPSSPP menu changes lost after a per-game session (ppsspp_*); the Wii Remote keeping buttons "held" after it goes away.
+- **Fix (Core 3.4.0):** temp file and rename everywhere above, only NotFound read as empty, the damaged cache file removed and
+  fetched again, the commands async on spawn_blocking with the lock held only for memory, the launched file compared, the
+  cleanup run on the error paths, no writes without the program and no plain token for non-portable DuckStation, a free
+  space check, the launch-curtain checks widened as described in the code, a refusal when the PSP game has no config, the
+  session's changed settings merged back, and a release of every held button.
+- **Where:** the files named above; details and one line per note in Core's notes (medium-emu.md, commit e6c3f13).
