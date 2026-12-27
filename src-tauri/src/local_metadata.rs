@@ -478,7 +478,7 @@ where
             || MEDIA.iter().all(|field| empty(merged.get(*field)));
         let launchbox = async {
             if associated(AssociationSource::Launchbox) { return None; }
-            let hits = crate::metadata_sources::search("launchbox", &title, "en").await.ok()?;
+            let hits = crate::metadata_sources::launchbox_search(&title).await.ok()?; // Core 3.4.0: no typed search's turn
             let hit = exact(&hits, &title, |h| h.title.as_str())?;
             let mut page = crate::metadata_sources::details("launchbox", &hit.key, &hit.title, "en")
                 .await.unwrap_or_else(|_| json!({}));
@@ -541,7 +541,7 @@ where
             .filter(verify_launchbox)
     } else { None };
     let launchbox = if saved_launchbox.is_some() { saved_launchbox } else {
-        let hits = catalog::search("launchbox", title, "en").await.unwrap_or_default();
+        let hits = catalog::launchbox_search(title).await.unwrap_or_default(); // Core 3.4.0: no typed search's turn
         let mut verified = stream::iter(hits.into_iter().filter(|hit| matches_title(&hit.title)).take(8)).map(|hit| async move {
             catalog::details("launchbox", &hit.key, &hit.title, "en").await.ok().filter(verify_launchbox)
         }).buffered(4).filter_map(std::future::ready).take(2).collect::<Vec<_>>().await;

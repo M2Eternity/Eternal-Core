@@ -259,6 +259,27 @@ fn open_steam_hidden() {
     }
 }
 
+/// Core 3.4.0: after a close that timed out, Steam may still finish closing. It's watched for two minutes and
+/// started again out of sight if it does, so it's never left closed (one watcher at a time).
+fn reopen_if_it_closes_late() {
+    static WATCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering;
+    if !SteamClient::steam_is_running() { return open_steam_hidden(); }
+    if WATCHING.swap(true, Ordering::SeqCst) { return; }
+    std::thread::spawn(|| {
+        let until = Instant::now() + Duration::from_secs(120);
+        while Instant::now() < until {
+            std::thread::sleep(Duration::from_secs(2));
+            if !SteamClient::steam_is_running() {
+                crate::log::info("[steam.updates] Steam closed late; starting it again in the background");
+                open_steam_hidden();
+                break;
+            }
+        }
+        WATCHING.store(false, Ordering::SeqCst);
+    });
+}
+
 /// A game Aster installed beside an open Steam is unknown to that Steam until it starts again, and a game
 /// started without Steam misses what Steam does first: the install script, the cloud saves, its agreement.
 /// As soon as Steam is free it is restarted out of sight, the way staged updates go in, so the game then
@@ -288,9 +309,12 @@ pub(crate) fn let_steam_read_new_installs(app: &AppHandle) {
             let closed = close_steam();
             if !closed { failure::warn(Code::SteamRestartFailed, "steam install: Steam didn't close; the new game starts beside it"); }
             // Never left closed.
-            open_steam_hidden();
+            if closed { open_steam_hidden(); } else { reopen_if_it_closes_late(); }
             drop(held);
             if closed { break; }
+            // Core 3.4.0: Steam wouldn't close (a dialog open, say): asked again after a while, not every few seconds.
+            let pause = Instant::now() + RESTART_RETRY;
+            while Instant::now() < pause && crate::aurelia_steam::any_waiting() { std::thread::sleep(Duration::from_secs(5)); }
         }
         WATCHING.store(false, Ordering::SeqCst);
     });
@@ -311,6 +335,19 @@ enum Job {
 static LANGUAGE_WAITING: Mutex<BTreeMap<u32, String>> = Mutex::new(BTreeMap::new());
 /// DLC still to go in, the first one staged, waiting the same way.
 static DLC_WAITING: Mutex<BTreeMap<u32, Vec<u32>>> = Mutex::new(BTreeMap::new());
+/// Core 3.4.0: DLC chosen after a staged one, queued again once Steam is back instead of downloaded while Core
+/// keeps Steam closed.
+static DLC_AFTER: Mutex<Vec<(u32, Vec<u32>)>> = Mutex::new(Vec::new());
+
+fn queue_dlc_after(app: &AppHandle) {
+    let after = std::mem::take(&mut *lock(&DLC_AFTER));
+    for (appid, dlcs) in after {
+        let id = format!("steam:{appid}");
+        if let Err(failure) = install_dlc(app, &id, dlcs) {
+            crate::log::warn(&format!("[steam.dlc] {id}: the rest of the DLC couldn't be queued again ({})", failure.message()));
+        }
+    }
+}
 
 static QUEUE: Mutex<VecDeque<Job>> = Mutex::new(VecDeque::new());
 static WAKE: Condvar = Condvar::new();
@@ -685,6 +722,7 @@ fn put_in_waiting(app: &AppHandle, last_restart: &mut Option<Instant>, last_reas
             };
             put_in(app, appid);
         }
+        queue_dlc_after(app);
         return;
     }
     let staged: Vec<u32> = waiting.iter().filter(|(_, ready)| *ready == Ready::Staged).map(|(id, _)| *id).collect();
@@ -707,8 +745,8 @@ fn put_in_waiting(app: &AppHandle, last_restart: &mut Option<Instant>, last_reas
     if !close_steam() {
         failure::warn(Code::SteamRestartFailed, "steam updates: Steam didn't close; the updates keep waiting");
         drop(held);
-        // Steam may have closed after all: never leave it closed.
-        open_steam_hidden();
+        // Steam may have closed after all, or close in a moment: never leave it closed.
+        reopen_if_it_closes_late();
         return;
     }
     for appid in staged {
@@ -716,6 +754,7 @@ fn put_in_waiting(app: &AppHandle, last_restart: &mut Option<Instant>, last_reas
     }
     open_steam_hidden();
     drop(held);
+    queue_dlc_after(app);
 }
 
 /// Aurelia's update again, now with Steam closed: the stage is reused and moved in.
@@ -729,7 +768,10 @@ fn put_in(app: &AppHandle, appid: u32) {
     }
     if let Some(dlcs) = lock(&DLC_WAITING).remove(&appid) {
         lock(&WAITING).remove(&appid);
-        return install_dlcs(app, appid, dlcs);
+        // Core 3.4.0: with Steam closed, only the staged DLC goes in; the rest is queued again once Steam is back.
+        let (now, later) = dlcs.split_at(dlcs.len().min(1));
+        if !later.is_empty() { lock(&DLC_AFTER).push((appid, later.to_vec())); }
+        return install_dlcs(app, appid, now.to_vec());
     }
     let before = installed_build(appid);
     publish(app, &id, "installing", 0, 0);
@@ -862,6 +904,12 @@ fn install_dlcs(app: &AppHandle, appid: u32, dlcs: Vec<u32>) {
     if game_running(app, &id) {
         return publish_failure(app, &id, Failure::fixed(Code::SteamDirectDlcFailed, "Close the game first"));
     }
+    // Core 3.4.0: DLC already staged and waiting for Steam goes in with this choice, not dropped by it.
+    let dlcs = {
+        let mut all = lock(&DLC_WAITING).remove(&appid).unwrap_or_default();
+        for dlc in dlcs { if !all.contains(&dlc) { all.push(dlc); } }
+        all
+    };
     for (at, dlc) in dlcs.iter().enumerate() {
         publish(app, &id, "pending", 0, 0);
         let pass = block(run_pass(app.clone(), id.clone(), appid, Work::Dlc(*dlc)))
@@ -1323,7 +1371,7 @@ fn move_now(app: &AppHandle, id: &str, appid: u32, target: PathBuf) -> Result<()
     }
     if steam_was_open && !close_steam() {
         drop(held);
-        open_steam_hidden();
+        reopen_if_it_closes_late();
         return Err(failed(None));
     }
     if let Some(library) = new_library.as_mut() {

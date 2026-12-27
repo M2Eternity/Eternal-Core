@@ -162,8 +162,9 @@ pub fn tv_do(app: &AppHandle, action: &str, value: Option<Value>) -> Result<TvSt
     if let Some((uri, payload, said)) = request {
         let answers = lgtv::ask(&tv, &[(uri, payload.clone())]).map_err(|stop| stop.outcome)?;
         let mut done = answers.first().and_then(|answer| answer.as_ref()).is_some_and(|answer| answer.get("returnValue").and_then(Value::as_bool) != Some(false));
-        // webOS 4.5 and later want the screen-off request as active standby.
-        if !done && action == "screenOff" {
+        // webOS 4.5 and later want the screen-off request as active standby. Core 3.4.0: the screen-on request too,
+        // so a screen turned off through the retry can always be turned back on.
+        if !done && matches!(action, "screenOff" | "screenOn") {
             done = lgtv::ask(&tv, &[(uri, Some(json!({ "standbyMode": "active" })))]).ok()
                 .and_then(|answers| answers.into_iter().next().flatten()).is_some();
         }

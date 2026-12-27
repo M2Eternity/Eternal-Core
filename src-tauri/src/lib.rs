@@ -1849,7 +1849,6 @@ async fn local_details(app: &AppHandle, state: &AppState, game: Game, language: 
                 let mut cache = state.cache.lock().unwrap();
                 if game_association(state, &game.id) != association { return Value::Null; }
                 cache.local_meta.insert(game.id.clone(), local_metadata::LocalPage { fingerprint: print, page: page.clone(), at: now() });
-                if let Some(progress) = &progress { progress(&page); }
                 // The library's art and genres follow a Steam match the art lookup didn't make.
                 let learned = built.matched_steam.filter(|_| association.is_none()).filter(|appid| {
                     let entry = cache.art.entry(game.id.clone()).or_default();
@@ -1863,6 +1862,8 @@ async fn local_details(app: &AppHandle, state: &AppState, game: Game, language: 
                 state.save_cache(&cache);
                 learned
             };
+            // Core 3.4.0: the page goes to the screen once the cache is let go, not while it's held.
+            if let Some(progress) = &progress { progress(&page); }
             if let Some(appid) = learned {
                 let facts_language = state.cache.lock().unwrap().steam_facts.language.clone();
                 if let Some(found) = steam_store::facts(&[appid], if facts_language.is_empty() { "english" } else { &facts_language }).await {

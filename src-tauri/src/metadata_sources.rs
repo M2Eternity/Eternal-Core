@@ -835,7 +835,9 @@ pub(crate) fn add_steam_videos(page: &mut Value, steam: &Value) {
 }
 
 async fn store_fallback_catalog(source: &str, query: &str, title: &str, year: Option<i32>, language: &str) -> Result<Value, Miss> {
-    let hits = search(source, query, language).await.map_err(|_| Miss::Failed)?;
+    // Core 3.4.0: a background lookup doesn't take a typed search's turn (each would cancel the other's).
+    let hits = if source == "launchbox" { launchbox_search(query).await } else { search(source, query, language).await }
+        .map_err(|_| Miss::Failed)?;
     let hit = matching_hit(&hits, title, year).ok_or(Miss::NoMatch)?;
     let mut page = details(source, &hit.key, &hit.title, language).await.unwrap_or_else(|_| hit.details.clone());
     if page.get("cover").is_none() {
@@ -889,7 +891,9 @@ where
             merged
         }).or_else(|| (!local_metadata::is_blank(&page)).then_some(page));
     }
-    let mut recovered = native_store_page(game, language, year).await.unwrap_or_else(|| json!({}));
+    // Core 3.4.0: the game's own store gets the same time limit as the other sources.
+    let mut recovered = tokio::time::timeout(SOURCE_BUDGET, native_store_page(game, language, year)).await.ok().flatten()
+        .unwrap_or_else(|| json!({}));
     recovered = fill(recovered, json!({ "genres": game.genres, "releaseDate": game.release_date }));
     page = fill(page, recovered.clone());
     let year = year_of(&page).or(year);

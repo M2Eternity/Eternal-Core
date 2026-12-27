@@ -151,7 +151,9 @@ async fn check_shop(app: &AppHandle, plain: &str) -> Option<Answer> {
     answer.home = status_of(app, &home).await;
     // No answer at all (no network, or the hidden page couldn't open): not kept, so the next press or Core's next start
     // checks again instead of treating the shop as unchecked-but-known for the rest of this build.
-    if answer.home != 0 || answer.search.iter().any(|status| *status != 0) { remember(app, plain, &answer); }
+    // Core 3.4.0: kept for the build only when a search worked or every address answered; a search that timed out
+    // (status 0) is asked again next time instead of being taken as a refusal.
+    if answer.works.is_some() || (answer.home != 0 && answer.search.iter().all(|status| *status != 0)) { remember(app, plain, &answer); }
     Some(answer)
 }
 
@@ -166,7 +168,7 @@ pub async fn pick(app: &AppHandle, shop: &str, title: Option<&str>) -> Option<(S
         None => super::keyshops::shop_search(shop, title).map(|url| (url, None)),
         Some(answer) => match answer.works {
             Some(n) => super::keyshops::search_at(shop, n, title).map(|url| (url, None)),
-            None if answer.search.iter().all(|s| *s == 0) && answer.home == 0 => super::keyshops::shop_search(shop, title).map(|url| (url, None)),
+            None if answer.search.iter().any(|s| *s == 0) => super::keyshops::shop_search(shop, title).map(|url| (url, None)),
             None if answer.search.is_empty() => super::keyshops::home_page(shop).map(|url| (url, None)),
             None => super::keyshops::home_page(shop).map(|url| (url, Some(format!("{shown} wouldn't open its search, so here's its home page")))),
         },

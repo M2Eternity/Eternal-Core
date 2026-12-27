@@ -1447,7 +1447,11 @@ pub(crate) async fn artwork_provider_games(state: tauri::State<'_, AppState>,
         return Ok(nintendo(&http, query, None).await?.into_iter().map(|(game, _)| game).collect());
     }
     let hits = game_rows(&http, &provider, query, None, language, &credentials).await?;
-    let ids = selection(&hits, query, None, |(game, _)| Some(game.id.clone()), |(game, _)| Some(game.title.as_str()));
+    let mut ids = selection(&hits, query, None, |(game, _)| Some(game.id.clone()), |(game, _)| Some(game.title.as_str()));
+    // Core 3.4.0: the score only orders a manual search. Games it doesn't score («The Legend of Zelda» for «Zelda»,
+    // «Pokémon» for «Pokemon») follow in the provider's own order instead of being hidden.
+    let ranked: HashSet<usize> = ids.iter().copied().collect();
+    ids.extend((0..hits.len()).filter(|index| !ranked.contains(index)));
     let mut seen = HashSet::new();
     // Andrea, 11 Dec: LaunchBox shows every game it finds (it answers with about fifty at most); the others keep 12.
     let limit = if provider == "launchbox" { usize::MAX } else { 12 };

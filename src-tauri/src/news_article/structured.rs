@@ -422,7 +422,12 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn embed(&self, object: &'a Map<String, Value>) -> Option<Block> {
+    fn embed(&self, object: &'a Map<String, Value>) -> Option<Block> { self.embed_at(object, 0) }
+
+    /// Core 3.4.0: nested payloads are followed six levels deep at most, so page data that refers back to itself
+    /// can't recurse until the stack runs out.
+    fn embed_at(&self, object: &'a Map<String, Value>, depth: usize) -> Option<Block> {
+        if depth > 6 { return None; }
         let mut urls = Vec::new();
         let provider = TYPE_FIELDS.iter().chain(["provider", "network", "platform", "source"].iter())
             .filter_map(|field| object.get(*field)?.as_str()).collect::<Vec<_>>().join(" ").to_ascii_lowercase();
@@ -455,7 +460,7 @@ impl<'a> Reader<'a> {
         // Nested payloads (`data`, `embed`, `post`) carry the address one level down.
         if urls.is_empty() {
             for field in ["data", "embed", "post", "media", "attributes", "payload"] {
-                if let Some(Block::Embed { urls: inner }) = object.get(field).map(|value| self.resolve(value)).and_then(Value::as_object).and_then(|inner| self.embed(inner)) {
+                if let Some(Block::Embed { urls: inner }) = object.get(field).map(|value| self.resolve(value)).and_then(Value::as_object).and_then(|inner| self.embed_at(inner, depth + 1)) {
                     urls.extend(inner);
                 }
             }
