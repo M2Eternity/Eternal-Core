@@ -1065,7 +1065,7 @@ async fn install_one(app: &AppHandle, g: &Game, choice: &InstallChoice, cancel: 
     let data = app.state::<AppState>().dir().to_owned();
     if let Some(picked) = choice.program.as_deref() {
         // Core 3.4.0 (code check 38): a wrong pick keeps the finished download (retryable, like a missing program).
-        let program = picked_program(&dir, picked).ok_or_else(|| Failure::fixed(Code::StoreProgramMissing, PROGRAM_OUTSIDE))?;
+        let program = picked_program(&dir, picked).ok_or(PROGRAM_OUTSIDE)?;
         note_pending(&data, &g.id, |record| record.program = Some(program))?;
     }
     crate::log::info(&format!("install {} started", g.id));

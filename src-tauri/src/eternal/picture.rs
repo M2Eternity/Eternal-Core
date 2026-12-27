@@ -464,7 +464,12 @@ mod native {
     /// still holds it and nothing changed).
     pub fn restore_unless_held() -> (bool, bool) {
         if !SWITCHED.load(Ordering::SeqCst) { return (true, false); }
-        let left = OWNERS.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| Some(count.saturating_sub(1))).unwrap_or(0).saturating_sub(1);
+        // Join of 3.4.0: a plain compare-and-swap step down (fetch_update is deprecated on the build's toolchain).
+        let mut seen = OWNERS.load(Ordering::SeqCst);
+        let left = loop {
+            let next = seen.saturating_sub(1);
+            match OWNERS.compare_exchange_weak(seen, next, Ordering::SeqCst, Ordering::SeqCst) { Ok(_) => break next, Err(now) => seen = now }
+        };
         if left > 0 { return (true, true); }
         (restore_now(), false)
     }
