@@ -20,3 +20,13 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .core-cw-hero-under { margin: .3rem 0 .2rem; font-size: 1.08rem; font-weight: 600; line-height: 1.25; color: rgb(244 244 241 / .72);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+
+/* Core 3.4.0 (motion board M34Motion2, "An episode is done"): when the count changes under his eyes it rolls, the old
+   number leaving upward (300 ms, ease-in) and the new one rising in 150 ms later with a small overshoot (400 ms). Only on
+   a change, never when the tile first shows. Reduce Motion: --core-travel is 0, so they crossfade. */
+.core-left { overflow: hidden; }
+.core-left-out { position: absolute; inset: 0; display: inline-flex; align-items: center; padding: 0 .6rem;
+  animation: core-left-out 300ms var(--core-ease-in) forwards; }
+.core-left-in[data-rolled] { display: inline-block; animation: core-left-in 400ms 150ms cubic-bezier(.3, 1.45, .5, 1) backwards; }
+@keyframes core-left-out { to { opacity: 0; translate: 0 calc(-1.1em * var(--core-travel)); } }
+@keyframes core-left-in { from { opacity: 0; translate: 0 calc(1.1em * var(--core-travel)); } }

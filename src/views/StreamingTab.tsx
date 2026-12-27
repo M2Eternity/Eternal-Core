@@ -596,7 +596,7 @@ const TopTenShelf = memo(function TopTenShelf({ type, title, group, items, activ
     <h2>{title}</h2>
     <ShelfRail homeLayout className="cinema-rail" focusKey={focusedId}>{items.map((item, rank) => {
       const id = `${group}|${cinemaId(item)}`;
-      return <span key={id} className={"core-top10-cell" + (openId === id ? " is-open" : "")}>
+      return <span key={id} className={"core-top10-cell" + (openId === id ? " is-open" : "")} style={{ "--i": rank } as CSSProperties}>
         <span className="core-top10-num" aria-hidden="true">{rank + 1}</span>
         <CinemaCard item={item} id={id} focused={active && id === focusedId} saved={savedIds.has(cinemaId(item))}
           onOpen={onOpen} onFocusId={onFocusId} onPreview={onPreview} mark={marks[rank]} opens onWide={onWide} />
