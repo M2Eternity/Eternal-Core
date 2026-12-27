@@ -616,6 +616,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const pendingPages = useRef(new Set<string>());
   const retryShelfAfter = useRef(new Map<string, number>());
   const [homeResults, setHomeResults] = useState(() => warmHome(configured));
+  const homeFailed = useRef(new Set<string>());
   const [hero, setHero] = useState<Hero>();
   const [hoveredHomeItem, setHoveredHomeItem] = useState<CinemaItem>();
   const [homeLimit, setHomeLimit] = useState(homeBatchSize * 2);
@@ -684,12 +685,28 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const [itemSheet, setItemSheet] = useState(false); // Core 2.3.0: X's Options for the focused title or download
   const [titleSheet, setTitleSheet] = useState<{ item: CinemaItem; episode?: Video } | null>(null); // Core 2.4.0: X on a show or film
   const [recentSearches, setRecentSearches] = useState(() => readRecentSearches(profile));
-  const modal = !!(itemSheet || titleSheet || searchTyping || sectionMenu || extrasPopup || personPopup || folderPicker || downloadAction || torrentLoading || wayDetails !== undefined || removing);
+  // Core 3.4.0 (code check N1139): only a sheet that can really be drawn holds the pad (sectionModal and wayModal are
+  // worked out where their content is known, further down, and fed back here).
+  const [sectionModal, setSectionModal] = useState(false);
+  const [wayModal, setWayModal] = useState(false);
+  const modal = !!(itemSheet || titleSheet || searchTyping || (sectionMenu && sectionModal) || extrasPopup || personPopup || folderPicker || downloadAction || torrentLoading || (wayDetails !== undefined && wayModal) || removing);
 
+  // Core 3.4.0 (code check N1136): add-ons whose manifest couldn't be read (network not up yet after boot or wake) are
+  // asked again 20 s later while the tab is shown, instead of staying missing until Core restarts.
+  const [addonRetry, setAddonRetry] = useState(0);
+  const [addonsMissing, setAddonsMissing] = useState(false);
+  useEffect(() => {
+    if (!active || !addonsMissing) return;
+    const timer = window.setTimeout(() => { setAddonsMissing(false); setAddonRetry((n) => n + 1); }, 20_000);
+    return () => window.clearTimeout(timer);
+  }, [active, addonsMissing]);
   useEffect(() => {
     let live = true;
     const read = (urls: string[]) => Promise.allSettled(urls.map(async (url) => ({ url, manifest: await getManifest(url) })))
-      .then((results) => results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []));
+      .then((results) => {
+        if (live && results.some((result) => result.status === "rejected")) setAddonsMissing(true);
+        return results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+      });
     const locals = read([...new Set([CINEMETA, ...configured])]);
     const remote = stremioAddons().then((items) => read(items.map((item) => item.id))).catch(() => []);
     void locals.then((items) => {
@@ -705,7 +722,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     });
     if (linked) void cinemaAccountLibrary().then((entries) => { if (live) { setAccount(entries); saveCinemaAccount(profile, entries); } }).catch(() => {});
     return () => { live = false; };
-  }, [configured, linked, profile]);
+  }, [configured, linked, profile, addonRetry]);
 
   const shelves = useMemo(() => addons.flatMap((addon) => (addon.manifest.catalogs ?? [])
     .filter((catalog) => ["movie", "series"].includes(catalog.type)).map((catalog) => ({ addon, catalog }))), [addons]);
@@ -772,7 +789,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       if (requested.has(id)) continue;
       requested.add(id);
       void getCatalogPage(shelf.addon.url, shelf.catalog, 0, shelf.facet)
-        .catch(() => ({ items: [], nextOffset: null }))
+        .catch(() => { homeFailed.current.add(id); return { items: [], nextOffset: null }; })
         .then((page) => {
           requested.delete(id);
           if (currentHomePlan.current !== plan) return;
@@ -781,6 +798,18 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         });
     }
   }, [active, route, section, addonsReady, homePage, homeByKey, homePlan]);
+
+  // Core 3.4.0 (code check N1136): a row whose catalog failed is shown empty for now (so Home doesn't wait on it), then
+  // asked again 20 s later while Home is shown.
+  useEffect(() => {
+    if (!active || section !== "home" || !homeFailed.current.size) return;
+    const timer = window.setTimeout(() => {
+      const failed = new Set(homeFailed.current);
+      homeFailed.current.clear();
+      setHomeResults((previous) => previous.filter((row) => !failed.has(shelfResourceId(row.shelf))));
+    }, 20_000);
+    return () => window.clearTimeout(timer);
+  }, [active, section, homeResults]);
 
   useEffect(() => {
     if (!active || route || section !== "home" || !boardReady || homeLimit >= homePlan.length) return;
@@ -997,6 +1026,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     setDirection(undefined);
     setBusy(false);
     setFailure("");
+    setWayDetails(undefined); // Core 3.4.0 (code check N1139)
+    setSectionMenu(false);
   };
   const changeSection = (next: Section) => {
     if (next === section && !route) return "edge" as const;
@@ -1008,6 +1039,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   useEffect(() => {
     if (!openDownloads) return;
     useCinemaDownloadActivity.setState({ openDownloads: 0 });
+    if (route === "player") closePlayer(); // Core 3.4.0 (code check N1135): never leave the player's torrent job behind
     go(null);
     setSection("downloads");
   }, [openDownloads]);
@@ -1022,6 +1054,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   };
   const defaultMetaOrigin = addons.find(({ manifest }) => manifest.id === "com.linvo.cinemeta")?.url ?? CINEMETA;
   const openItem = (item: CinemaItem, video?: Video) => {
+    if (route === "player") closePlayer(); // Core 3.4.0 (code check N1135): close it first, so its progress stays with its own title
     if (!route && section === "library") {
       libraryScroll.current = viewport.current?.scrollTop ?? 0;
       remembered.current.library = `saved|${cinemaId(item)}`;
@@ -1043,7 +1076,14 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     restoringDetailFocus.current = item.meta.type === "series" ? "opening-episode" : undefined;
     setProvider("");
     go("detail");
-    if (!cached) work(getTitleMetadata(origin, item.meta), (details) => setOpened(resolveTitle(details)));
+    if (!cached) {
+      // Core 3.4.0 (code check N1137): the details land whenever the same title is still open, also after Resume moved on
+      // to an episode before they arrived (that used to drop the episode list and the next episode).
+      const key = cinemaId(item);
+      const details = getTitleMetadata(origin, item.meta);
+      void details.then((found) => setOpened((before) => before && cinemaId(before.item) === key ? resolveTitle(found) : before), () => {});
+      work(details, () => {});
+    }
   };
   // Core 1.4.0: a Watch result from Core's search opens that title's page here (src/eternal/watch/watch.ts).
   useOpenTitleRequests(active && addonsReady, (meta) => openItem({ meta }));
@@ -1107,7 +1147,11 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     nextUp.playerStarted(data.url, data.source === "torrent"); // Core 2.0.0: a source tried for the next episode must show a picture in time
     go("player");
   };
-  const resumeAt = (id: string) => viewing.find((item) =>
+  // Core 3.4.0 (code check N1134): "Play from the start" holds the id it asked for, so the next start of that video is at 0,
+  // whatever the history state of this render still says.
+  const startAtZero = useRef<string | null>(null);
+  const fromZero = (id: string) => { if (startAtZero.current !== id) return false; startAtZero.current = null; return true; };
+  const resumeAt = (id: string) => fromZero(id) ? 0 : viewing.find((item) =>
     current && cinemaId(item) === cinemaId(current) && item.videoId === id)?.position ?? resumeTime(id);
   // Core 2.0.0: `next` plays a source of another episode than the one on screen (the next episode, src/eternal/streams).
   const pickStream = (stream: Stream, next?: NextPick) => {
@@ -1238,7 +1282,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       const url = job.streamable || job.status === "complete" ? cinemaTorrentMediaUrl(job.id) : null;
       if (url) {
         window.clearTimeout(task.deadline);
-        const at = viewing.find((entry) => cinemaId(entry) === cinemaId(item) && entry.videoId === data.videoId)?.position ?? resumeTime(data.videoId);
+        const at = fromZero(data.videoId) ? 0 : viewing.find((entry) => cinemaId(entry) === cinemaId(item) && entry.videoId === data.videoId)?.position ?? resumeTime(data.videoId);
         setTorrentLoading(null);
         startPlayer({ id: data.videoId, name: data.title, url, at, artwork: item.meta, source: "torrent", torrentJobId: job.id, openingSample: job,
           preferConversion, durationHint,
@@ -1361,7 +1405,12 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     const key = sourceKey;
     const live = () => sourceRequest.current === key;
     let subtitles = NO_SUBTITLES;
-    const subtitlesRead = getSubtitles(addons, sourceType, sourceId).then((found) => { subtitles = found; }, () => {});
+    // Core 3.4.0 (code check N1138): subtitles reach the page as soon as they arrive, so a countdown that ends before the
+    // slowest stream add-on still plays with them.
+    const subtitlesRead = getSubtitles(addons, sourceType, sourceId).then((found) => {
+      subtitles = found;
+      if (live()) setSourceResult((before) => before?.key === key ? { ...before, subtitles: found } : before);
+    }, () => {});
     void getStreams(addons, sourceType, sourceId, (streams) => {
       if (live()) setSourceResult({ key, streams, subtitles });
     }).then(async (streams) => {
@@ -2058,7 +2107,12 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const playOnPage = (video?: Video, fromStart = false) => {
     if (!current) return;
     if (fromStart && resumeEntry && (!isSeries || resumeEntry.videoId === video?.id)) removeHistory(current);
-    if (isSeries) { const target = (video && episodeList.find((entry) => entry.id === video.id)) || episode; if (target) selectEpisode(target, true); return; }
+    if (isSeries) {
+      const target = (video && episodeList.find((entry) => entry.id === video.id)) || episode;
+      if (target) { if (fromStart) startAtZero.current = playingId(current.meta, target); selectEpisode(target, true); }
+      return;
+    }
+    if (fromStart) startAtZero.current = playingId(current.meta, undefined);
     playTitle();
   };
   useEffect(() => {
@@ -2172,6 +2226,19 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         options: [{ id: "date", label: c("Download date") }, { id: "title", label: c("Title") }, { id: "year", label: c("Release year") }],
         onSelect: (id) => savePreference({ cinemaDownloadSort: id === "title" || id === "year" ? id : "date" }) }];
   const wayStream = wayDetails !== undefined ? visibleStreams[wayDetails] : undefined;
+  // Core 3.4.0 (code check N1139): the sheet for a way follows that way, not its place: late add-ons that reorder the list
+  // keep it on the same way, and a way that's gone closes the sheet so the pad is never held by nothing.
+  const wayPinned = useRef<Stream | undefined>(undefined);
+  useEffect(() => { wayPinned.current = wayDetails !== undefined ? wayStream ?? wayPinned.current : undefined; }, [wayDetails]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (wayDetails === undefined) return;
+    const pinned = wayPinned.current;
+    const now = pinned ? visibleStreams.indexOf(pinned) : -1;
+    if (now < 0) { setWayDetails(undefined); return; }
+    if (now !== wayDetails) setWayDetails(now);
+  }, [visibleStreams]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { setWayModal(wayStream !== undefined); }, [wayStream]);
+  useLayoutEffect(() => { setSectionModal(sectionHasMenu); }, [sectionHasMenu]);
   const libraryEmpty = section === "library" && !shownSaved.length;
   const downloadsEmpty = section === "downloads" && jobsError === false && !jobs.length && !movingDownloads;
   return <>

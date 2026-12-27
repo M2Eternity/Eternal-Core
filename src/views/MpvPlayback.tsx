@@ -128,6 +128,10 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
   const captions = cinemaCaptions(saved);
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // Subtitles on by themselves ("always", or "foreign" when no audio track speaks the preferred language), decided once
+  // the file's tracks are known and the add-ons' subtitles have been offered (Core 3.4.0, N1122).
+  const subtitlesDecided = useRef(false);
+  const [addedSubtitles, setAddedSubtitles] = useState(false);
   const [started, setStarted] = useState(false);
   const [paused, setPaused] = useState(false);
   const [buffering, setBuffering] = useState(true);
@@ -354,14 +358,14 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
           setBuffering(false);
           setLoaded(true);
           void reveal();
-          for (const subtitle of data.subtitles) {
+          // Core 3.4.0 (code check N1122): automatic subtitles wait until every add-on subtitle has been offered to mpv.
+          void Promise.allSettled(data.subtitles.map((subtitle) =>
             // An add-on subtitle that can't be read is noted in the log; playback goes on without it.
-            void command("sub-add", [subtitle.url, "auto", subtitle.lang, subtitle.lang]).catch((error) => {
+            command("sub-add", [subtitle.url, "auto", subtitle.lang, subtitle.lang]).catch((error) => {
               let host = "";
               try { host = new URL(subtitle.url).host; } catch { /* Not a URL. */ }
               api.log("info", `Cinema mpv subtitle unavailable (${subtitle.lang}; ${host}): ${String(error).slice(0, 160)}`);
-            });
-          }
+            }))).then(() => { if (alive) setAddedSubtitles(true); });
         } else if (event.event === "playback-restart") { restarted = true; advancedAt = performance.now(); void reveal(); }
         else if (event.event === "video-reconfig") void reveal();
         else if (event.event === "end-file" && event.reason === "error") {
@@ -564,6 +568,7 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
   }, [ready, subtitleSpeed]);
 
   const chooseSubtitle = (id: string) => {
+    subtitlesDecided.current = true; // his own pick: a late add-on track never overrides it
     if (id === String(currentSubtitle?.id ?? "no")) return;
     queueSubtitleWrite(async () => {
       // Selecting the hidden reference for display requires releasing it first.
@@ -574,17 +579,16 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
 
   // Subtitles on by themselves ("always", or "foreign" when no audio track speaks the preferred language),
   // decided once the file's tracks are known. The preferred language's own tracks first, not forced ones.
-  const subtitlesDecided = useRef(false);
   useEffect(() => {
     if (subtitlesDecided.current || !loaded || !tracks.length) return;
-    subtitlesDecided.current = true;
-    if (!automaticCaptions(saved, audioTracks.map((track) => track.lang))) return;
+    if (!automaticCaptions(saved, audioTracks.map((track) => track.lang))) { subtitlesDecided.current = true; return; }
     const wanted = audioOrCaptionLanguage(captions.language);
     const mine = subtitleTracks.filter((track) => wanted && audioOrCaptionLanguage(track.lang) === wanted);
     const pick = mine.find((track) => !track.forced) ?? mine[0];
     // Track selectors accept text IDs. The libmpv wrapper sends JavaScript numbers as doubles.
-    if (pick) void setProperty("sid", String(pick.id)).catch(() => {});
-  }, [loaded, tracks]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (pick) { subtitlesDecided.current = true; void setProperty("sid", String(pick.id)).catch(() => {}); }
+    else if (addedSubtitles || !data.subtitles.length) subtitlesDecided.current = true;
+  }, [loaded, tracks, addedSubtitles]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Downloads resume locally. Other playback uses the caller's history and account progress.
   // Progress: every few seconds and when leaving.

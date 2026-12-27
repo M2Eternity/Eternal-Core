@@ -23,7 +23,7 @@ import type { UpNext } from "./NextEpisodeCard";
 import { bingeGroupOf, episodeCode, isReleased, nextCandidates, NEXT_TRIES, START_GRACE_MS, TORRENT_GRACE_MS } from "./nextUp";
 import { streamInfo } from "./streamInfo";
 import { failedItem, HAND_GRACE_MS, pickWords, titleRuntime } from "./wayRules";
-import { markWayFailed, wayFailed } from "./failedWays";
+import { clearWayFailed, markWayFailed, wayFailed } from "./failedWays";
 import { setStartingWay } from "./startingWay";
 import { qualityWord } from "./WaysHero";
 import { nextEpisodeGaveUp, nextEpisodeStarted, publishPipUpNext, type PipSeries } from "./pipNext";
@@ -84,6 +84,7 @@ function triedLine(chain: Chain, outcome: string) {
 }
 
 const FETCH_CAP_MS = 12_000;
+const SUBTITLE_WAIT_MS = 3_000;
 const NOTES = [
   "That source didn't start. Trying another way to watch it.",
   "Still nothing from that one. Trying the next.",
@@ -121,7 +122,9 @@ export function useNextEpisodePlayback(host: NextHost) {
       if (prefetch.current?.id === video.id) return prefetch.current.result;
       const { addons } = hostRef.current;
       const group = bingeGroupOf(lastPick.current);
-      const subtitles = getSubtitles(addons, "series", video.id).catch((): Subtitle[] => []);
+      // Core 3.4.0 (code check N0548): a slow subtitle add-on never holds the episode back; after 3 s it plays without them.
+      const subtitles = Promise.race([getSubtitles(addons, "series", video.id).catch((): Subtitle[] => []),
+        new Promise<Subtitle[]>((resolve) => window.setTimeout(() => resolve([]), SUBTITLE_WAIT_MS))]);
       const streams = new Promise<Stream[]>((resolve) => {
         let latest: Stream[] = [];
         const cap = window.setTimeout(() => resolve(latest), FETCH_CAP_MS);
@@ -263,7 +266,11 @@ export function useNextEpisodePlayback(host: NextHost) {
         if (why && done.chain.trusted && done.chain.index === 0) return true;
         if (!why) {
           // Two minutes in and long enough: it's the real thing.
-          if (position > 120) settled.current = null;
+          if (position > 120) {
+            const way = done.chain.candidates[done.chain.index];
+            clearWayFailed(way ? streamInfo(way, language()).identity : undefined); // 3.4.0 (N1308)
+            settled.current = null;
+          }
           return false;
         }
         done.failed = true;

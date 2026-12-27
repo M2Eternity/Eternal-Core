@@ -25,7 +25,9 @@ export function bingeGroupOf(stream: Stream | undefined): string | undefined {
 /** The sources to try for the next episode, best first. `previous` is the source the last episode played from. */
 export function nextCandidates(streams: Stream[], previous: Stream | undefined, playable: (stream: Stream) => boolean,
   rank: (provider: string | undefined) => number, locale: string): Stream[] {
-  const usable = streams.filter(playable);
+  // 3.4.0 (code check N1309): a torrent shared by people is never started by itself, unless the last one he chose was one.
+  const sharing = !!previous && streamInfo(previous, locale).p2p;
+  const usable = streams.filter((stream) => playable(stream) && (sharing || !streamInfo(stream, locale).p2p));
   if (!usable.length) return [];
   const infos = usable.map((stream) => streamInfo(stream, locale));
   const ranks = usable.map((stream) => rank(stream.provider));
