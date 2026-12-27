@@ -10,6 +10,7 @@ import { resumeFrom } from "./resume";
 import { markPlayed, saveProgress, useMusicMemory } from "./state";
 import { PIP_STATE_EVENT, type PipState } from "../media/pip";
 import { pipEpisodeDone, pipFollowed, pipSaveDue } from "./pipFollow";
+import { reportProblem } from "../notices/problem";
 
 export type EpisodeLike = { id: string; title: string; show?: string | null; art?: string | null; start?: number; seconds?: number };
 
@@ -65,14 +66,22 @@ export async function watchEpisodeInPip(episode: EpisodeLike, showTitle?: string
         if (how === "filled") { musicLog(`pip: the video took the window's place ${since()} ms after the press`); return; }
         if (how === "gone") { musicLog("pip: the window was closed before the video was found; nothing more to do"); return; }
       } else if (await openInPip(source, "Podcasts (video episode)", "YouTube Music", extra)) return;
-    } else if (opened) {
-      const { closePip } = await import("../media/pipPlayer");
-      await closePip();
+    } else {
+      // 3.4.0 (his 3.3.0 tour 6): YouTube refused Core's own look-up, so the video plays in Core's signed-in YouTube page,
+      // inside the same small window (B, holding B and Home + Start work as for any video; full screen only on ask).
+      // 3.3.0 opened Core's YouTube page full screen here, with no way out but closing it.
+      const youtube = { kind: "youtube" as const, id: episode.id, at: guess || 0, title, art: episode.art ?? null };
+      if (opened) {
+        const how = fillPip(youtube);
+        if (how === "filled") { musicLog(`pip: no address for Core's own player; Core's signed-in YouTube page plays it in the window (${since()} ms)`); return; }
+        if (how === "gone") { musicLog("pip: the window was closed before the video was found; nothing more to do"); return; }
+      } else if (await openInPip(youtube, "Podcasts (video episode, YouTube page)", "YouTube Music", extra)) return;
     }
   } catch (error) { console.warn("[core:music] watch in picture in picture", error); }
-  musicLog(`pip: no video address for the episode after ${since()} ms; opening Core's YouTube page instead`);
-  toast(t("That video wouldn't open in the corner just now. Here it is full screen instead."), "info");
-  watchYouTubeEpisode(episode);
+  musicLog(`pip: the episode's video didn't open in the window after ${since()} ms; offered full screen`);
+  // 3.4.0 (tour 6): full screen only when he asks for it.
+  reportProblem({ area: "pip", what: t("That video wouldn't open in the corner just now."), why: t("Core's YouTube page can show it full screen."),
+    action: { label: t("Full screen"), run: () => watchYouTubeEpisode(episode) } });
 }
 
 // ---- 3.3.0 (M3): an episode in picture in picture keeps its place ----

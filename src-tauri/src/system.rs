@@ -357,6 +357,37 @@ pub fn watch_sleep(app: &AppHandle) {
 #[cfg(not(windows))]
 pub fn watch_sleep(_: &AppHandle) {}
 
+/// Core 3.4.0 (N0594): each sleep of the PC (when it began, when it woke, and how long the steady clock moved over it), so a
+/// game left open overnight isn't credited the night as played time. The steady clock's own jump is used (never more than the
+/// wall clock's), so nothing is taken off where Windows' clock doesn't count sleep.
+static SLEEP_BEGAN: std::sync::Mutex<Option<(std::time::Instant, std::time::SystemTime)>> = std::sync::Mutex::new(None);
+static SLEEPS: std::sync::Mutex<Vec<(std::time::Instant, std::time::Instant, std::time::Duration)>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn sleep_began() { *SLEEP_BEGAN.lock().unwrap_or_else(|e| e.into_inner()) = Some((std::time::Instant::now(), std::time::SystemTime::now())); }
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn sleep_ended() {
+    let Some((began, wall)) = SLEEP_BEGAN.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+    let woke = std::time::Instant::now();
+    let steady = woke.saturating_duration_since(began);
+    let slept = steady.min(wall.elapsed().unwrap_or_default());
+    let mut sleeps = SLEEPS.lock().unwrap_or_else(|e| e.into_inner());
+    sleeps.push((began, woke, slept));
+    let extra = sleeps.len().saturating_sub(64);
+    sleeps.drain(..extra);
+}
+
+/// The sleep that began after `mark`, and the new mark (the last wake counted). Pure over the list for the tests.
+pub fn slept_after(mark: std::time::Instant) -> (std::time::Duration, std::time::Instant) {
+    sleeps_after(&SLEEPS.lock().unwrap_or_else(|e| e.into_inner()), mark)
+}
+
+fn sleeps_after(sleeps: &[(std::time::Instant, std::time::Instant, std::time::Duration)], mark: std::time::Instant) -> (std::time::Duration, std::time::Instant) {
+    sleeps.iter().filter(|(began, _, _)| *began >= mark)
+        .fold((std::time::Duration::ZERO, mark), |(total, last), (_, woke, slept)| (total + *slept, last.max(*woke)))
+}
+
 #[cfg(windows)]
 unsafe extern "system" fn sleep_changed(_context: *const core::ffi::c_void, kind: u32, _setting: *const core::ffi::c_void) -> u32 {
     use std::sync::atomic::Ordering;
@@ -364,9 +395,11 @@ unsafe extern "system" fn sleep_changed(_context: *const core::ffi::c_void, kind
     if kind == PBT_APMSUSPEND {
         let front = aster_in_front() == Some(true);
         IN_FRONT_AT_SLEEP.store(front, Ordering::Release);
+        sleep_began();
         crate::log::info(&format!("power: the PC is going to sleep, Aster in front={front}"));
     } else if kind == PBT_APMRESUMEAUTOMATIC {
         let front = IN_FRONT_AT_SLEEP.swap(false, Ordering::AcqRel);
+        sleep_ended();
         crate::log::info(&format!("power: the PC is awake, Aster was in front={front}"));
         // Core 3.3.0 (R1): the TV comes back on after every resume, a short sleep included (eternal/lgtv.rs).
         if let Some(app) = WAKING.get() { crate::eternal::lgtv::pc_resumed(app); }
@@ -435,5 +468,22 @@ pub fn action(app: &AppHandle, action: &str) -> Result<(), String> {
             Ok(())
         }
         other => Err(format!("unknown action {other}")),
+    }
+}
+
+#[cfg(test)]
+mod sleep_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn only_sleeps_that_began_after_the_mark_count_once() {
+        let start = Instant::now();
+        let at = |s: u64| start + Duration::from_secs(s);
+        let sleeps = vec![(at(10), at(3610), Duration::from_secs(3600)), (at(4000), at(4600), Duration::from_secs(600))];
+        let (slept, mark) = sleeps_after(&sleeps, at(5));
+        assert_eq!((slept, mark), (Duration::from_secs(4200), at(4600)));
+        assert_eq!(sleeps_after(&sleeps, mark).0, Duration::ZERO, "taken off once");
+        assert_eq!(sleeps_after(&sleeps, at(3700)).0, Duration::from_secs(600), "a session started after the first sleep");
     }
 }

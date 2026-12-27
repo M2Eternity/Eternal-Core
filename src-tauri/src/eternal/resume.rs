@@ -766,6 +766,24 @@ fn thaw_entry(app: &AppHandle, entry: &Entry) -> bool {
     platform::alive(entry.anchor) && platform::wait_for_answer(&entry.processes, ANSWER_WAIT)
 }
 
+/// Core 3.4.0 (code check 36): a close that failed suspends the game again: the usual way first, then from the process
+/// list saved when it was first suspended. Answers whether it is suspended again.
+fn suspend_again(app: &AppHandle, entry: &Entry) -> Result<(), String> {
+    let first = match freeze(app, &entry.id, false, false, false) { Ok(_) => return Ok(()), Err(why) => why };
+    let again = platform::freeze_saved(entry).map_err(|why| format!("{first}; {why}"))?;
+    crate::log::info(&format!("[core] quick resume: {} suspended again from its saved process list", entry.title));
+    {
+        let mut state = state();
+        state.games.retain(|game| game.id != entry.id);
+        park_start(&mut state, &entry.id);
+        state.games.push(again);
+        save(&state);
+    }
+    emit_phase(app, &entry.id, &entry.title, "suspended", None, false);
+    emit_state(app);
+    Ok(())
+}
+
 fn entry(id: &str) -> Option<Entry> { state().games.iter().find(|game| game.id == id).cloned() }
 
 /// Resumes a suspended game and brings it to the front.
@@ -826,9 +844,19 @@ pub fn close_unlisted(app: &AppHandle, id: &str) -> Option<Result<(), String>> {
         return Some(Ok(()));
     }
     crate::eternal::quiet_close::failed();
-    crate::log::warn(&format!("[core] quick resume: {} didn't close in 30 s; suspended again", entry.title));
-    let _ = freeze(app, id, false, false, false);
-    Some(Err(format!("{} wouldn't close, so it stays suspended.", entry.title)))
+    // Core 3.4.0 (code check 36): suspended again from the saved process list, and the result checked: a game that
+    // couldn't be suspended again is said to be running (it plays on with sound), never "suspended" or "closed".
+    match suspend_again(app, &entry) {
+        Ok(()) => {
+            crate::log::warn(&format!("[core] quick resume: {} didn't close in 30 s; suspended again", entry.title));
+            Some(Err(format!("{} wouldn't close, so it stays suspended.", entry.title)))
+        }
+        Err(why) => {
+            crate::log::warn(&format!("[core] quick resume: {} didn't close in 30 s and couldn't be suspended again ({why}); it's still running", entry.title));
+            emit_phase(app, id, &entry.title, "running", None, false);
+            Some(Err(format!("{} wouldn't close and couldn't be suspended again, so it's still running.", entry.title)))
+        }
+    }
 }
 
 /// How long a game ended frozen gets to disappear (a big one takes a moment to let go of its memory).
@@ -885,9 +913,17 @@ fn gentle_close(app: &AppHandle, entry: &Entry) -> bool {
         if closed { emit_phase(app, &entry.id, &entry.title, "made-room", None, false); }
         return closed;
     }
-    crate::log::warn(&format!("[core] quick resume: {} didn't close in 30 s; suspended again", entry.title));
-    let _ = freeze(app, &entry.id, false, false, false);
-    emit_phase(app, &entry.id, &entry.title, "kept", None, false);
+    // Core 3.4.0 (code check 36): the result of suspending it again is checked, and the real state reported.
+    match suspend_again(app, entry) {
+        Ok(()) => {
+            crate::log::warn(&format!("[core] quick resume: {} didn't close in 30 s; suspended again", entry.title));
+            emit_phase(app, &entry.id, &entry.title, "kept", None, false);
+        }
+        Err(why) => {
+            crate::log::warn(&format!("[core] quick resume: {} didn't close in 30 s and couldn't be suspended again ({why}); it's still running", entry.title));
+            emit_phase(app, &entry.id, &entry.title, "running", None, false);
+        }
+    }
     false
 }
 
@@ -1381,6 +1417,32 @@ mod platform {
         })
     }
 
+    /// Core 3.4.0 (code check 36): suspends a game again from the process list Core saved when it first suspended it
+    /// (after a Core restart its running record is gone, so `freeze` can't find it). The game itself must be held.
+    pub fn freeze_saved(saved: &Entry) -> Result<Entry, String> {
+        let live: Vec<Proc> = saved.processes.iter().copied().filter(|process| alive(*process)).collect();
+        if !alive(saved.anchor) { return Err(format!("{} isn't running any more.", saved.title)); }
+        let mut muted = Vec::new();
+        for process in &live { if crate::eternal::mixer::set_pid_mute(process.pid, true) { muted.push(process.pid); } }
+        let mut frozen: Vec<(Proc, Handle)> = Vec::new();
+        for process in &live {
+            let handle = open(*process, PROCESS_SUSPEND_RESUME | PROCESS_QUERY_LIMITED_INFORMATION);
+            match handle.filter(|handle| unsafe { NtSuspendProcess(handle.0) } >= 0) {
+                Some(handle) => frozen.push((*process, handle)),
+                None if process.pid == saved.anchor.pid => {
+                    for (_, handle) in &frozen { unsafe { NtResumeProcess(handle.0) }; }
+                    for &pid in &muted { unmute(pid); }
+                    return Err(format!("Windows didn't let Core hold {}.", saved.title));
+                }
+                None => {}
+            }
+        }
+        let memory_bytes = frozen.iter().map(|(_, handle)| private_bytes(handle)).sum();
+        for (_, handle) in &frozen { unsafe { K32EmptyWorkingSet(handle.0) }; }
+        Ok(Entry { id: saved.id.clone(), title: saved.title.clone(), suspended_at: now_ms(), memory_bytes,
+            processes: frozen.iter().map(|(process, _)| *process).collect(), anchor: saved.anchor, muted, in_ram: false })
+    }
+
     /// Lets one frozen process go (once: Windows counts suspends, so another holder's own freeze stays).
     pub fn thaw(process: Proc) {
         if let Some(handle) = open(process, PROCESS_SUSPEND_RESUME) { unsafe { NtResumeProcess(handle.0) }; }
@@ -1432,6 +1494,7 @@ mod platform {
     pub fn unmute(_: u32) {}
     pub fn freeze(_: &str, _: &str, _: &[Proc], _: bool, _: &mut dyn FnMut(isize, &[u32])) -> Result<Entry, String> { Err("Quick Resume needs Windows.".into()) }
     pub fn thaw(_: Proc) {}
+    pub fn freeze_saved(_: &Entry) -> Result<Entry, String> { Err("Quick Resume needs Windows.".into()) }
     pub fn kill(_: Proc) {}
     pub fn wait_for_answer(_: &[Proc], _: Duration) -> bool { false }
     pub fn front(_: &[Proc]) -> bool { false }

@@ -102,6 +102,24 @@ function DockLive() {
   const sent = useRef<Feed | null>(null);
   const lastSent = useRef(0);
   const slept = useRef(false);
+  // Core 3.4.0 (second screen 3): a film full screen on the TV (mpv's see-through, aster-mpv-active) counts as a film, so
+  // the dock never dims or sleeps the monitor under it.
+  const mpvFull = useMpvActive();
+  // Core 3.4.0 (second screen 4): the monitor's wake or sleep, one at a time; "slept" changes only once it worked, a
+  // failed wake is tried again after a few seconds, and a failed sleep waits a minute before the next try.
+  const asking = useRef(false);
+  const sleepAgainAt = useRef(0);
+  const wakeMonitor = (why: string) => {
+    if (asking.current || !slept.current) return;
+    asking.current = true;
+    const attempt = (left: number) => void monitorDo("wake").then(() => { slept.current = false; asking.current = false; }, () => {
+      if (left > 0) { window.setTimeout(() => attempt(left - 1), 3000); return; }
+      asking.current = false;
+      coreLog("warn", `[core:dock] the monitor didn't wake (${why}); tried three times`);
+    });
+    attempt(2);
+  };
+  useEffect(() => { if (!draws) wakeMonitor("the dock stopped drawing"); }, [draws]);
 
   useEffect(() => { void refreshDockGate(); }, []);
   useEffect(() => {
@@ -133,8 +151,9 @@ function DockLive() {
     const line = at >= 0 ? lyrics.lines[at]?.text ?? null : null;
     const nextLine = lyrics.synced ? lyrics.lines[at + 1]?.text ?? null : null;
     const film = pip.active ? pip : null;
+    const filmOn = !!film || mpvFull;
     const quiet = rawIdleFor();
-    const page = pickPage({ pin, game: !!game, film: !!film, song: !!song && song.state === "playing", quietMs: song?.state === "playing" ? 0 : quiet });
+    const page = pickPage({ pin, game: !!game, film: filmOn, song: !!song && song.state === "playing", quietMs: song?.state === "playing" ? 0 : quiet });
     const now = new Date();
     const art = (list: string[] | undefined) => list?.find(Boolean) ?? null;
     const feed: Feed = {
@@ -149,19 +168,36 @@ function DockLive() {
         minutes: session?.startedAt ? Math.max(0, Math.floor((Date.now() / 1000 - session.startedAt) / 60)) : null } : null,
       film: film ? { title: film.title ?? "", detail: film.detail ?? film.source ?? null, left: timeLeft(film.position, film.duration),
         ends: endsAt(film.position, film.duration, now, hour12), next: film.upNext?.[0]?.title ?? null,
-        nextIn: film.nextIn != null ? `Starts by itself · ${Math.ceil(film.nextIn / 60)} min` : null } : null,
+        nextIn: film.nextIn != null ? `Starts by itself · ${Math.ceil(film.nextIn / 60)} min` : null }
+        : mpvFull ? { title: t("Playing on the TV"), detail: null, left: null, ends: null, next: null, nextIn: null } : null,
       trouble: trouble && troubleShows(trouble.at, now.getTime()) ? { title: trouble.title, line: trouble.line } : null,
       tint: null,
     };
     useSecond.setState({ dockWord: t(dockWord(page, !!pin && page === pin)) });
     // "Then black, or off": a monitor that sleeps over the cable sleeps once the dock goes black, and wakes with it.
     const canSleep = !!useSecond.getState().monitor?.canSleep;
-    if (feed.idle === "black" && canSleep && !slept.current) { slept.current = true; void monitorDo("sleep").catch(() => { slept.current = false; }); }
-    else if (feed.idle !== "black" && slept.current) { slept.current = false; void monitorDo("wake").catch(() => {}); }
+    if (feed.idle === "black" && canSleep && !slept.current && !asking.current && Date.now() >= sleepAgainAt.current) {
+      asking.current = true;
+      void monitorDo("sleep").then(() => { slept.current = true; asking.current = false; },
+        () => { asking.current = false; sleepAgainAt.current = Date.now() + 60_000; });
+    } else if (feed.idle !== "black" && slept.current) wakeMonitor("the dock woke");
     if (sameFeed(sent.current, feed) && Date.now() - lastSent.current < 10_000) return;
     sent.current = feed;
     lastSent.current = Date.now();
     void import("@tauri-apps/api/event").then(({ emitTo }) => emitTo("core-dock", "core-dock-feed", feed)).catch(() => {});
-  }, [draws, tick, pin, look, beside, game, session, player, pip, weather, suspended, reading, trouble, hour12, games, lyrics]);
+  }, [draws, tick, pin, look, beside, game, session, player, pip, weather, suspended, reading, trouble, hour12, games, lyrics, mpvFull]);
   return null;
+}
+
+/** Core 3.4.0 (second screen 3): whether mpv's full-screen film is up in Core's window (MpvPlayback.tsx's class). */
+function useMpvActive(): boolean {
+  const [on, setOn] = useState(() => typeof document !== "undefined" && document.documentElement.classList.contains("aster-mpv-active"));
+  useEffect(() => {
+    if (typeof MutationObserver === "undefined") return;
+    const html = document.documentElement;
+    const watch = new MutationObserver(() => setOn(html.classList.contains("aster-mpv-active")));
+    watch.observe(html, { attributes: true, attributeFilter: ["class"] });
+    return () => watch.disconnect();
+  }, []);
+  return on;
 }

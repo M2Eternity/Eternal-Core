@@ -1735,3 +1735,36 @@ When the Spotify code goes: `spotify_pcm.rs` (YouTube Music's levels), `spotify_
 - `src/views/Setup.tsx`: the first screen's heading for screen readers says Core.
 - If Aster changes the name's slot (`.setup-guide-slot.is-wordmark` in `setup-guide.css`) or the scenes' box (104 × 107.6), look at
   `eternal/setup/core-name.css` and `coreNameRules.ts`.
+
+### 3.4.0: steady (build/3.4-steady)
+
+- `src-tauri/src/guide.rs`: `main_hwnd(&app)` (a cached handle in an atomic) in place of six `app.get_window("main")...hwnd()` reads;
+  the controller loop no longer asks the main thread for the window five times a second (code check 46).
+- `src-tauri/src/launcher.rs`: `focus_window_firmly` leaves a window that isn't answering alone and never attaches to a frozen front
+  window (code check 47).
+- `src-tauri/src/xenia_prompt.rs`: `xenia_launch_prompt` is async (`xenia_launch_prompt_now`), and `xenia_launch_respond` reads Core's
+  window handle before it takes `CURRENT` (code check 44).
+- `src-tauri/src/music_exclusive.rs` (`music_local_started` async, body in `music_local_started_now`) and `src-tauri/src/shell_mode.rs`
+  (`shell_mode_set` async, body in `pub(crate) shell_mode_set_now`, which eternal/gaming_mode_keep.rs calls) (code check 45).
+- `src-tauri/src/shell_ready.rs`: `same_install` accepts the 32-character tag Setup.cs's in-use rename gives (and the 8-character one).
+- `src-tauri/src/aurelia_steam.rs`: `web_cookie_there` reads the cookie through `eternal::web_cookies::cookie` (async cookie manager,
+  off the main thread) instead of wry's `cookies_for_url`, which pumped the main thread for seconds.
+- `src/store.ts`: `closeRunning` answers `false` when the close was refused; the single update look 6 s after start is now
+  `eternal/system/updateWatch.ts`'s `startUpdateWatch()` (loaded with `import()`).
+- 3.4.0 steady, round 2 (medium notes):
+  - `src-tauri/src/launcher.rs`: `resume_steam_launch` and the tracker's ended loop let go of the lock to start Steam or finish;
+    `saturating_duration_since` for the relaunch window; `sleep_marks` with `system::slept_after`; `close_session` clears an
+    undetected launch; `came_forward` / `last_resort`.
+  - `src-tauri/src/system.rs`: `SLEEP_BEGAN`, `SLEEPS`, `sleep_began`, `sleep_ended` (called in `sleep_changed`), `slept_after`,
+    `sleeps_after`, test module `sleep_tests`.
+  - `src-tauri/src/guide.rs`: `show_for` (restore_main_visibility when left behind detached), `poll_switch` (restore a minimized
+    same game, release topmost), the home_frame loop (guitar right stick zeroed), the GameInput XInput slot guess (one free slot only).
+  - `src-tauri/src/launcher_windows.rs`: held topmost waits for the curtain before it is cleared.
+  - `src-tauri/src/window_previews.rs`: `Facts`, `facts_of`, `fact`, `listed_sources`; enter, layout, refresh_clients and expand read
+    them before taking STATE.
+  - `src-tauri/src/window_swipe.rs`: `let_go` uses `GetForegroundWindow()` in both places.
+  - `src-tauri/src/youtube_music_pipe.rs`: an `input` channel feeding a writer thread.
+  - `src/input.ts`: `coreSwapAB`, `corePadRefOf`, `endHeldShortcuts`; held set before dispatch; coreChordFrame returns while a
+    pad returns.
+  - `src/App.tsx`: `STARTUP_SERVICES_CAP`, `startupServicesSettled`; `openNavigation` returns while closing with waiters;
+    `coreGoTo` closes the dashboard.

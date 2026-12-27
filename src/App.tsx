@@ -101,6 +101,8 @@ import { runShell } from "./eternal/controls/shortcuts"; // Core 3.0.0: a tap of
 import { coreSaverChosen } from "./eternal/motion/saver"; // Core
 import { coreMarksOn } from "./eternal/shell/marks"; // Core 2.2.0: View tap
 import { ASTER_STARTUP, MOTION_WHATEVER_WINDOWS_SAYS } from "./eternal/asterGuards"; // Core 3.3.0: Aster's own questions at start
+/** Core 3.4.0 (N0609): the longest the welcome waits for the account checks before Core is usable. */
+const STARTUP_SERVICES_CAP = 8000;
 
 /** One minute, the shortest choice in Settings › Show the screensaver after (Andrea, 9 Dec). */
 const AMBIENT_AFTER = 60_000;
@@ -996,6 +998,8 @@ export function App() {
   const textEntry = useTextEntryActive();
   const [startupError, setStartupError] = useState("");
   const [startupServicesReady, setStartupServicesReady] = useState(false);
+  // Core 3.4.0 (N0609): every status has answered (the tab check waits for this; the welcome waits at most STARTUP_SERVICES_CAP).
+  const [startupServicesSettled, setStartupServicesSettled] = useState(false);
   const [welcomePhase, setWelcomePhase] = useState<"waiting" | "diving" | "leaving" | "finished">("waiting");
   const welcomeSurface = useRef<HTMLDivElement>(null);
   const [welcomeStart, setWelcomeStart] = useState<number | null>(null);
@@ -1111,12 +1115,12 @@ export function App() {
   const warm = useWarmTabs(ambientReady && !gameRunning && !idle && !launching && !updateShown);
   const emulationAvailable = useStore(hasEmulatedGames);
   useEffect(() => {
-    if (!loaded || !startupServicesReady) return;
+    if (!loaded || !startupServicesSettled) return;
     const order = tabOrder();
     if (!order.includes(view) && !mediaFromHome && !(view === "home" && navigationGuidePending)) {
       useStore.setState({ view: order[0], detailsId: null, detailsBackToSearch: false });
     }
-  }, [view, prefs, sources, accounts, links, mediaFromHome, loaded, startupServicesReady, navigationGuidePending, emulationAvailable]);
+  }, [view, prefs, sources, accounts, links, mediaFromHome, loaded, startupServicesSettled, navigationGuidePending, emulationAvailable]);
 
   useEffect(() => {
     let mainFocused = document.hasFocus();
@@ -1358,11 +1362,14 @@ export function App() {
       }, useStore.getState().overlay === "menu" || useStore.getState().gameVeil ? 420 : 60);
     };
     window.addEventListener("focus", scheduleRefresh);
-    void Promise.allSettled([
+    const settled = Promise.allSettled([
       measureStartup("stremio-status", stremioStatus),
       measureStartup("music-status", refreshMusicAccounts),
       gamingMode,
-    ]).then(() => {
+    ]);
+    void settled.then(() => { if (!cancelled) setStartupServicesSettled(true); });
+    // Core 3.4.0 (N0609): one slow account check (network not up yet) no longer holds the welcome screen and every press.
+    void Promise.race([settled, new Promise((done) => window.setTimeout(done, STARTUP_SERVICES_CAP))]).then(() => {
       if (cancelled) return;
       startupMark("services-ready");
       setStartupServicesReady(true);
@@ -1520,6 +1527,8 @@ export function App() {
 
   const openNavigation = () => {
     if (!orbitAvailable || navigationOpen) return; // Core 2.5.0: Orbit from every screen (was navigationAvailable)
+    // Core 3.4.0 (N0610): a Home press waiting for this close (Control Center, window manager) keeps it: never turned round.
+    if (navigationClosing && navigationWaiters.current.length) return;
     // Core 3.0.0 (quality bar, "New input always interrupts a move at once"; G-motion.md): L3 while Orbit closes turns the
     // close round from where it is (AnimatePresence brings the same child back) instead of being ignored for up to 0.47 s.
     if (navigationClosing) { selectedSection.current = null; setNavigationClosing(false); }
@@ -1555,6 +1564,11 @@ export function App() {
     if (navigationOpen) return selectSection(section);
     if (!navigationAvailable) return; // Core 3.0.0: hold L3 goes Home while Orbit is still closing too (it used to be dropped)
     closeMusicStage();
+    // Core 3.4.0 (N0611): the window manager closes too, as when Orbit picks a page.
+    if (dashboard) {
+      setDashboard(false);
+      void restoreGuide(false).catch(() => {});
+    }
     useStore.setState({
       ...(section === "settings" ? {} : { view: section }),
       overlay: null, gameMenu: null, installAsk: null, cancelAsk: null, accountAsk: null, youtubeSiteOpen: false,

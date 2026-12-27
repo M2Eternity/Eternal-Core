@@ -655,8 +655,13 @@ pub fn shell_mode_status() -> Result<bool, String> {
     #[cfg(not(windows))] { Ok(false) }
 }
 
+/// Core 3.4.0 (code check 45): async, the registry work off the main thread.
 #[tauri::command]
-pub fn shell_mode_set(enabled: bool) -> Result<bool, String> {
+pub async fn shell_mode_set(enabled: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || shell_mode_set_now(enabled)).await.map_err(|error| error.to_string())?
+}
+
+pub(crate) fn shell_mode_set_now(enabled: bool) -> Result<bool, String> {
     #[cfg(windows)]
     {
         native::register(enabled)?;

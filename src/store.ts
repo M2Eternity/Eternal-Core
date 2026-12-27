@@ -11,7 +11,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { activityProgress, trackActivityTransfer } from "./activityTransfers";
 import { openAsterSettings } from "./settingsRoute";
-import { announceAsterUpdate } from "./asterUpdate";
 import type { EmulationScanProgress } from "./emulationCatalog";
 import { withoutRemovedGameMedia, type MediaRemoval } from "./gameMediaSelection";
 import { errorText, loadLanguage, locale, resolveLanguageId, steamLanguage, t } from "./i18n";
@@ -833,7 +832,8 @@ async function initialize() {
   await measureStartup("library-enrichment", () => rescan(true));
   void startupEmulationUpdate();
   // Andrea, 17 Dec: a newer Aster on GitHub is announced once, with a notice that opens Settings → Aster updates.
-  if (isTauri || new URLSearchParams(location.search).has("asterUpdate")) setTimeout(() => void announceAsterUpdate(), 6_000); // Core: the notice alone; Aster 1.1 also opens its update pop-up at start
+  // Core 3.4.0: at start, after a wake and every few hours; one notice per version, held during a game (system/updateWatch.ts).
+  void import("./eternal/system/updateWatch").then(({ startUpdateWatch }) => startUpdateWatch());
   // A dev build would "update" itself into the installed release, unless it was built to take a
   // test feed (tools/ally.sh build-dev update-test). Sample data offers one with ?mockUpdate.
   if (updatesHere()) {
@@ -1612,7 +1612,8 @@ function finishRunning(id: string) {
 }
 
 /** The game gets a few seconds to quit by itself; "game-stopped" then says it's gone. */
-export async function closeRunning(id: string) {
+/** Core 3.4.0 (code check 36): answers false when the close was refused (Close fully on a suspended game reads it). */
+export async function closeRunning(id: string): Promise<boolean | void> {
   if (get().closing.includes(id)) return;
   const closingSession = get().running.find((entry) => entry.id === id);
   set((s) => ({ closing: [...s.closing, id] }));
@@ -1621,7 +1622,8 @@ export async function closeRunning(id: string) {
     await api.closeGame(id);
   } catch (e) {
     toast(errorText(e), "warn");
-    return set((s) => ({ closing: notClosing(s, id) }));
+    set((s) => ({ closing: notClosing(s, id) }));
+    return false;
   }
   // A launch that never got going is simply dropped, with no "game-stopped" to follow.
   try {

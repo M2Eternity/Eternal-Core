@@ -455,11 +455,12 @@ pub async fn core_mic_mute_toggle(app: AppHandle) -> Result<MicStatus, String> {
     Ok(status)
 }
 
+/// Core 3.4.0 (code check 45): async, so a mic switch holding the lock never stalls the main thread.
 #[tauri::command]
-pub fn core_mic_state() -> MicStatus { status() }
+pub async fn core_mic_state() -> MicStatus { tauri::async_runtime::spawn_blocking(status).await.unwrap_or_default() }
 
 #[tauri::command]
-pub fn core_mic_auto(on: bool) { set_auto(on); }
+pub async fn core_mic_auto(on: bool) { let _ = tauri::async_runtime::spawn_blocking(move || set_auto(on)).await; }
 
 /// A recording device for the hold-Y panel's "Use the DualSense" (names and ids only).
 #[derive(Serialize, Clone, Debug)]
