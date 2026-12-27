@@ -45,3 +45,30 @@ export const RECHECK_MS = 24 * 60 * 60 * 1000;
 export function due(checkedAt: number | undefined, now: number): boolean {
   return !checkedAt || now - checkedAt >= RECHECK_MS || checkedAt > now + 60_000;
 }
+
+/** One line of words to translate, with its values. */
+export type HeroLine = { text: string; vars?: Record<string, number> };
+
+/** Drawing 29 (board M34Left), the hero over Continue watching: above the title "Season 2, episode 3 · 23 min left" (a film:
+ *  "48 min left"), below it "5 more episodes are out after this one." It says nothing rather than guess: no length, no line
+ *  above; no count, no line below. */
+export function heroLines(entry: { videoId: string; position: number; duration: number; type: string }, counts: EpisodeCounts | null): { over: HeroLine | null; under: HeroLine | null } {
+  let over: HeroLine | null = null;
+  if (entry.duration > 0 && Number.isFinite(entry.position) && entry.position < entry.duration) {
+    const min = Math.max(1, Math.round((entry.duration - entry.position) / 60));
+    const parts = entry.videoId.split(":");
+    const season = Number(parts[parts.length - 2]);
+    const episode = Number(parts[parts.length - 1]);
+    over = entry.type === "series" && parts.length >= 3 && Number.isInteger(season) && Number.isInteger(episode) && season > 0 && episode > 0
+      ? { text: "Season {season}, episode {episode} · {min} min left", vars: { season, episode, min } }
+      : { text: "{min} min left", vars: { min } };
+  }
+  let under: HeroLine | null = null;
+  if (entry.type === "series" && counts) {
+    if (counts.left === 0) under = { text: "You're on the newest episode." };
+    else if (counts.fresh > 0) under = { text: counts.left === 1 ? "1 more episode is out after this one. It's new since you last watched."
+      : "{left} more episodes are out after this one, {fresh} new since you last watched.", vars: { left: counts.left, fresh: counts.fresh } };
+    else under = { text: counts.left === 1 ? "1 more episode is out after this one." : "{left} more episodes are out after this one.", vars: { left: counts.left } };
+  }
+  return { over, under };
+}

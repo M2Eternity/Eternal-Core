@@ -51,7 +51,7 @@ import { Layer, navigationScrollBehavior, useInput } from "../input";
 import { language, t } from "../i18n";
 import { cinemaText as c } from "../locales/cinema";
 import { toast, useStore } from "../store";
-import { EpisodesLeft, NewMark } from "../eternal/streams/EpisodesLeft";
+import { EpisodesLeft, HeroLeftOver, HeroLeftUnder, NewMark } from "../eternal/streams/EpisodesLeft";
 import { TopMarkPill, useTopMarks } from "../eternal/streams/top10";
 import { markPosterOpen, usePosterOpen } from "../eternal/streams/posterOpen";
 import "../eternal/streams/poster-open.css";
@@ -466,7 +466,7 @@ function TitleName({ meta, logoAbsent }: { meta: Meta; logoAbsent: boolean }) {
   </h1>;
 }
 
-function TitleMetadata({ meta, logoAbsent, home = false, people, children }: { meta: Meta; logoAbsent: boolean; home?: boolean; people?: ReactNode; children?: ReactNode }) {
+function TitleMetadata({ meta, logoAbsent, home = false, people, over, children }: { meta: Meta; logoAbsent: boolean; home?: boolean; people?: ReactNode; over?: ReactNode; children?: ReactNode }) {
   const series = meta.type === "series";
   const credits = (values: Meta["cast"], limit: number) => Array.isArray(values)
     ? values.map((person) => typeof person === "string" ? person : person?.name).filter(Boolean).slice(0, limit).join(", ")
@@ -483,6 +483,7 @@ function TitleMetadata({ meta, logoAbsent, home = false, people, children }: { m
     ...(core && !home && director ? [<span className="core-watch-director">{c("Directed by")} <b>{director}</b></span>] : [])].filter(Boolean);
   return <article className={`cinema-title-info ${home ? "cinema-title-home" : "cinema-title-detail"}`} aria-label={meta.name}>
     <div className="cinema-title-copy">
+      {over /* Core 3.4.0 (drawing 29): the line above a Continue watching title */}
       <TitleName meta={meta} logoAbsent={logoAbsent} />
       {/* On Home every line keeps its place, even empty, so a title with fewer details never moves the rows. */}
       {(home || facts.length > 0) && <ul className="cinema-title-facts">{facts.map((fact, index) => <li key={index}>{fact}</li>)}</ul>}
@@ -1597,6 +1598,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const homeItem = section === "home" && !route
     ? hoveredHomeItem ?? homeFocus ?? viewing[0] ?? shelvesContent[0]?.items[0] : undefined;
   const homeMeta = homeItem?.meta;
+  // Core 3.4.0 (drawing 29): a Continue watching title gets its place above the hero's title and what's left below it.
+  const heroEntry = core && homeItem && (viewing as readonly unknown[]).includes(homeItem) ? homeItem as CinemaHistory : undefined;
   const homeOrigin = homeItem?.addon ?? defaultMetaOrigin;
   const homeMetaKey = homeMeta && JSON.stringify([homeOrigin, homeMeta.type, homeMeta.id]);
   const selectedHero = homeMetaKey && hero?.key === homeMetaKey ? hero : undefined;
@@ -2473,7 +2476,10 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
             {homeTitle && <motion.div key={homeMetaKey} className="cinema-hero-title" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
               exit={{ opacity: 0, transition: { duration: .1, ease: "easeIn" } }}
               transition={{ duration: heroFade(), ease: "easeOut" }} data-hero-id={homeTitle.id}>
-              <TitleMetadata meta={homeTitle} home logoAbsent={homeDetails?.logoAbsent ?? false} />
+              <TitleMetadata meta={homeTitle} home logoAbsent={homeDetails?.logoAbsent ?? false}
+                over={heroEntry ? <HeroLeftOver entry={heroEntry} /> : undefined}>
+                {heroEntry ? <HeroLeftUnder entry={heroEntry} /> : null}
+              </TitleMetadata>
             </motion.div>}
           </AnimatePresence>
         </div>}

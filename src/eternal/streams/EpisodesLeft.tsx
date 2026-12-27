@@ -4,6 +4,7 @@
 import { t } from "../../i18n";
 import { useCoreMarks } from "../shell/marks";
 import { useEpisodeCounts, useFreshShow } from "./showEpisodes";
+import { heroLines, type HeroLine } from "./episodesLeftRules";
 import "./left.css";
 
 export function EpisodesLeft({ meta }: { meta: { id: string; type: string; videos?: readonly { id: string; season?: number; episode?: number; released?: string }[] } }) {
@@ -20,4 +21,25 @@ export function NewMark({ meta }: { meta: { id: string; type: string } }) {
   const fresh = useFreshShow(meta);
   if (!core || !fresh) return null;
   return <span className="core-new-mark">{t("New")}</span>;
+}
+
+type HeroEntry = { meta: { id: string; type: string; videos?: readonly { id: string; season?: number; episode?: number; released?: string }[] };
+  videoId: string; position: number; duration: number };
+const say = (line: HeroLine | null) => line ? t(line.text, line.vars) : null;
+
+/** Drawing 29: above the hero's title, where he is ("Season 2, episode 3 · 23 min left"). */
+export function HeroLeftOver({ entry }: { entry: HeroEntry }) {
+  const core = useCoreMarks();
+  const text = say(heroLines({ ...entry, type: entry.meta.type }, null).over);
+  if (!core || !text) return null;
+  return <span className="core-cw-hero-over">{text}</span>;
+}
+
+/** Drawing 29: below the hero's title, what's out after this one ("5 more episodes are out after this one."). */
+export function HeroLeftUnder({ entry }: { entry: HeroEntry }) {
+  const core = useCoreMarks();
+  const counts = useEpisodeCounts(entry.meta);
+  const text = say(heroLines({ ...entry, type: entry.meta.type }, counts).under);
+  if (!core || !text) return null;
+  return <p className="core-cw-hero-under">{text}</p>;
 }

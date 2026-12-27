@@ -44,3 +44,17 @@ test("one look a day", () => {
   assert.equal(due(now - RECHECK_MS + 1000, now), false);
   assert.equal(due(now - RECHECK_MS, now), true);
 });
+
+test("the hero's lines over Continue watching, as drawn", async () => {
+  const { heroLines } = await import("./episodesLeftRules.ts");
+  const show = { videoId: "tt1:2:3", position: 600, duration: 2000, type: "series" };
+  const lines = heroLines(show, { left: 5, fresh: 0 });
+  assert.deepEqual(lines.over, { text: "Season {season}, episode {episode} · {min} min left", vars: { season: 2, episode: 3, min: 23 } });
+  assert.deepEqual(lines.under, { text: "{left} more episodes are out after this one.", vars: { left: 5 } });
+  assert.equal(heroLines(show, { left: 0, fresh: 0 }).under.text, "You're on the newest episode.");
+  assert.equal(heroLines(show, { left: 9, fresh: 2 }).under.vars.fresh, 2);
+  assert.equal(heroLines(show, null).under, null);
+  const film = heroLines({ videoId: "tt9", position: 0, duration: 2880, type: "movie" }, null);
+  assert.deepEqual(film, { over: { text: "{min} min left", vars: { min: 48 } }, under: null });
+  assert.equal(heroLines({ videoId: "tt9", position: 0, duration: 0, type: "movie" }, null).over, null);
+});

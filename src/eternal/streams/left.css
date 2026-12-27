@@ -14,3 +14,9 @@
   border-radius: .55rem; background: var(--accent, #E0314A); color: #fff;
   font-size: .9rem; font-weight: 750; letter-spacing: .02em; line-height: 1; white-space: nowrap; pointer-events: none;
 }
+/* Drawing 29, the hero over Stremio's Continue watching (1080p: 25 px line above the title, 26 px line below, both at
+   72 % white). Core's look only; Aster mode keeps its hero as it was. */
+.core-cw-hero-over { display: block; margin-bottom: .35rem; font-size: 1.04rem; font-weight: 650; line-height: 1.25; color: rgb(244 244 241 / .72);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.core-cw-hero-under { margin: .3rem 0 .2rem; font-size: 1.08rem; font-weight: 600; line-height: 1.25; color: rgb(244 244 241 / .72);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
