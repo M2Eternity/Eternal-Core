@@ -3462,6 +3462,32 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
             if native.has("", "input_joypad_driver") { "his own choice" } else { "sdl2 (Core)" },
             if native.has("", "audio_driver") { "his own driver" } else { "RetroArch's default driver" },
             crate::eternal::steam_controller::pads_for_emulators().into_iter().filter_map(|pad| pad.sdl_name).collect::<Vec<_>>()));
+        // Core 3.4.0: RetroArch pauses, sound and all, while it is not in front (pause_nonactive above), which looks exactly
+        // like "no sound, controls don't work". Twenty seconds in, one line says whether it is in front and, if not, who is.
+        {
+            let id = game.id.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(20));
+                let ours = crate::eternal::procs::pids_named("retroarch.exe");
+                if ours.is_empty() { return; }
+                let front = crate::eternal::procs::foreground_pid();
+                if front.is_some_and(|pid| ours.contains(&pid)) {
+                    crate::log::emulation("INFO", "config", &id, format_args!("[core:emu] RetroArch is in front, so it plays with sound and controls"));
+                } else {
+                    let who = if crate::eternal::procs::core_in_front() { "Core" } else if front.is_none() { "nothing" } else { "another program" };
+                    crate::log::emulation("WARN", "config", &id, format_args!(
+                        "[core:emu] RetroArch is not in front ({who} is), so it is paused: no sound and no controls until it comes forward"));
+                }
+            });
+        }
+        // Core 3.4.0 (his 26 Dec ask): RetroArch's own notices stay off; Core shows the useful ones (state saved or loaded,
+        // achievements) as its own notices, so nothing shows twice. A choice in his own settings stays.
+        if !native.has("", "video_font_enable") {
+            video.push_str("video_font_enable = \"false\"\n");
+        }
+        if !native.has("", "notification_show_autoconfig") {
+            video.push_str("notification_show_autoconfig = \"false\"\n");
+        }
         // Core 3.1.0 (items 7, 19, 21): the console's look, run-ahead and black frames, for this launch only.
         let core_shader = crate::eternal::picture::retroarch(&picture, &mut video, &crate::eternal::picture::RetroArchLaunch {
             root: binary.parent(), managed, args: &args,

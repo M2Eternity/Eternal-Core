@@ -994,8 +994,8 @@ async fn emulator_hotkeys(app: AppHandle, apply: Option<bool>) -> Vec<crate::emu
 
 /// A row of Core's in-game menu (save, load, next, previous, fastForward, rewind, screenshot) for the emulator in front.
 #[tauri::command]
-async fn emulator_action(app: AppHandle, action: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || crate::emulators::core_hotkeys::action(&app, &action)).await
+async fn emulator_action(app: AppHandle, action: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::emulators::core_hotkeys::action(&app, &action).map(|notice| notice.map(str::to_owned))).await
         .map_err(|_| "The emulator didn't answer".to_owned())?
 }
 

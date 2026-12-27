@@ -313,7 +313,8 @@ fn retroarch_command(command: &str) -> Result<(), String> {
 
 /// One row of Core's in-game menu, sent to the emulator in front once Core has given it the screen back:
 /// save, load, next, previous, fastForward, rewind, screenshot.
-pub(crate) fn action(app: &AppHandle, action: &str) -> Result<(), String> {
+/// Answers the notice Core shows for it, where the emulator's own stays off (RetroArch's, since 3.4.0).
+pub(crate) fn action(app: &AppHandle, action: &str) -> Result<Option<&'static str>, String> {
     if !KEYS.iter().any(|(name, _)| *name == action) { return Err("Unknown action".into()); }
     let settings = app.state::<AppState>().user.lock().unwrap().settings.clone();
     // Core's panel has just given the window back; wait a moment for it to be in front.
@@ -334,15 +335,28 @@ pub(crate) fn action(app: &AppHandle, action: &str) -> Result<(), String> {
         };
         if action == "rewind" {
             for _ in 0..30 { retroarch_command(command)?; std::thread::sleep(std::time::Duration::from_millis(50)); }
-            return Ok(());
+            return Ok(None);
         }
-        return retroarch_command(command);
+        retroarch_command(command)?;
+        return Ok(retroarch_notice(action));
     }
     if coverage(&profile.preset).is_none() { return Err("This emulator has no shortcuts Core can press".into()); }
     if action == "rewind" && matches!(profile.preset.as_str(), "pcsx2" | "dolphin") { return Err("This emulator can't rewind".into()); }
     let hold = if action == "rewind" { 1500 } else { 80 };
     press(key(action), std::time::Duration::from_millis(hold));
-    Ok(())
+    Ok(None)
+}
+
+/// Core 3.4.0: RetroArch's own notices are off for Core's launches, so Core says what a menu row did.
+fn retroarch_notice(action: &str) -> Option<&'static str> {
+    match action {
+        "save" => Some("State saved"),
+        "load" => Some("State loaded"),
+        "next" => Some("Next save slot"),
+        "previous" => Some("Previous save slot"),
+        "screenshot" => Some("Screenshot taken"),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

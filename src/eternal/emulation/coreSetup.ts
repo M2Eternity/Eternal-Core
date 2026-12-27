@@ -222,12 +222,25 @@ export function startMoving(rows: readonly MoveRow[]) {
   copiedIn.clear(); // Core 3.3.0: a later move copies again, so what was saved since comes along
   log(`moving ${chosen.length} from EmuDeck to Core's own copies`);
   void (async () => {
-    try { for (const row of chosen) await moveOne(row); }
-    finally { moving = false; void refreshReadiness(); }
+    const moved: string[] = [];
+    const stayed: string[] = [];
+    try {
+      for (const row of chosen) (await moveOne(row) ? moved : stayed).push(groupName(row.consoles));
+    } finally {
+      moving = false;
+      void refreshReadiness();
+      // Core 3.4.0 (his 3.3.0 tour, 32): one list of what moved and what stayed, once every console is done.
+      if (chosen.length > 1) {
+        const line = [moved.length ? t("Moved to Core: {list}", { list: moved.join(", ") }) : "",
+          stayed.length ? t("Stayed as they were: {list}", { list: stayed.join(", ") }) : ""].filter(Boolean).join(" · ");
+        if (line) toast(line, stayed.length ? "warn" : "good");
+      }
+      log(`move finished: ${moved.length} moved (${moved.join(", ") || "none"}), ${stayed.length} stayed (${stayed.join(", ") || "none"})`);
+    }
   })();
 }
 
-async function moveOne(row: MoveRow) {
+async function moveOne(row: MoveRow): Promise<boolean> {
   const name = groupName(row.consoles);
   const job = trackActivityTransfer({ id: `core:move:${row.profileId}`, kind: "batch", state: "running", icon: "emulator",
     title: t("Moving {console}", { console: name }), secondary: t("Core's checked copy"), open: openCoreMove });
@@ -250,9 +263,11 @@ async function moveOne(row: MoveRow) {
     toast(t("{console} is ready", { console: name }) + " · " + line, "good");
     log(`${row.consoles.join(",")}: moved to Core's ${profile.preset}; the old copy is left as it was`);
     void forgeCheck(row.consoles);
+    return true;
   } catch (error) {
     setStep(row.profileId, { state: "failed", line: errorText(error) });
     reportProblem({ what: t("{console} wasn't moved", { console: name }), why: errorText(error), area: "setup", error });
+    return false;
   } finally {
     job.finish();
   }
@@ -281,7 +296,10 @@ export async function moveProfileToCore(profileId: string): Promise<string | nul
     log(`forge: no move for that emulator (${!row ? "not found" : !row.checked ? "no checked copy" : "a move is running"})`);
     return t(!row ? "That emulator isn't set up any more" : !row.checked ? "Core has no checked copy of this emulator." : "Another move is running. Try again when it's done.");
   }
+  // Core 3.4.0 (his 3.3.0 tour, 32): every console still on an old copy moves in the same go, this one first.
+  const rest = moveRows().filter((entry) => entry.checked && entry.profileId !== row.profileId && useCoreMove.getState().picked[entry.profileId] !== false);
   useCoreMove.setState((state) => ({ picked: { ...state.picked, [row.profileId]: true } }));
-  startMoving([row]);
+  log(`forge: moving ${1 + rest.length} consoles to Core's copies`);
+  startMoving([row, ...rest]);
   return null;
 }

@@ -735,6 +735,11 @@ fn skip_launch(app: &AppHandle, id: &str, reason: SkippedLaunch, timing: Option<
 
 pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
     #[cfg(windows)] timing: Option<crate::launch_curtain::Timing>) -> Result<Option<SkippedLaunch>, String> {
+    // Core 3.4.0: launching a game that waits suspended wakes it instead of starting a second copy.
+    if crate::eternal::resume::parked(&game.id) {
+        crate::log::info(&format!("launch {}: suspended, woken instead", game.id));
+        return crate::eternal::resume::resume(app, &game.id).map(|_| Some(SkippedLaunch::Running));
+    }
     // A previous cloud sync may return after a newer game is already on screen.
     // Do not touch its resources, emulator settings or focus.
     #[cfg(windows)]
