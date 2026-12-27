@@ -53,6 +53,8 @@ import { cinemaText as c } from "../locales/cinema";
 import { toast, useStore } from "../store";
 import { EpisodesLeft, NewMark } from "../eternal/streams/EpisodesLeft";
 import { TopMarkPill, useTopMarks } from "../eternal/streams/top10";
+import { markPosterOpen, usePosterOpen } from "../eternal/streams/posterOpen";
+import "../eternal/streams/poster-open.css";
 import type { TopMark } from "../eternal/streams/top10Rules";
 import { followShows, freshShow, useShowEpisodes } from "../eternal/streams/showEpisodes";
 import { freshFirst } from "../eternal/streams/episodesLeftRules";
@@ -499,12 +501,20 @@ type CardProps = {
   item: CinemaItem; id: string; focused: boolean; saved: boolean; progress?: CinemaHistory;
   libraryProfile?: string; onOpen: OpenCard; onFocusId: (id: string) => void; onPreview?: (item: CinemaItem) => void;
   /** Core 3.4.0: a Top 10 poster's mark. */ mark?: TopMark;
+  /** Core 3.4.0 (drawing 26): a Home row's poster opens into its wide picture when he stops on it. */ opens?: boolean;
+  /** Told when this poster opens or closes (a Top 10 row moves its cells, not its cards). */ onWide?: (id: string, open: boolean) => void;
 };
 /** A title's tile. Memoised, with stable callbacks: moving the selection re-renders the tile it leaves and
  *  the one it reaches, never every tile of every row (that cost a long task on each press while scrolling). */
-const CinemaCard = memo(function CinemaCard({ item, id, focused, saved, progress, libraryProfile, onOpen, onFocusId, onPreview, mark }: CardProps) {
+const CinemaCard = memo(function CinemaCard({ item, id, focused, saved, progress, libraryProfile, onOpen, onFocusId, onPreview, mark, opens, onWide }: CardProps) {
   const core = useCoreMarks(); // Core 1.4.0: no check badges; Continue Watching says where you stopped
-  return <button type="button" className={actionClass(focused, "cinema-card")} data-cinema-focus={id} onFocus={() => onFocusId(id)}
+  const wide = usePosterOpen(item.meta, focused, core && !!opens && !progress, backdropPixels / 2);
+  useEffect(() => {
+    if (!wide) return;
+    markPosterOpen(id, true); onWide?.(id, true);
+    return () => { markPosterOpen(id, false); onWide?.(id, false); };
+  }, [wide, id, onWide]);
+  return <button type="button" className={actionClass(focused, "cinema-card") + (wide ? " is-open" : "")} data-cinema-focus={id} onFocus={() => onFocusId(id)}
     // A mouse that really moved: a row sliding under a pointer left where it was also sends this event, with no movement,
     // and the title shown above would then stop following the pad.
     onPointerMove={onPreview ? (event) => { if (event.pointerType === "mouse" && (event.movementX || event.movementY)) onPreview(item); } : undefined}
@@ -517,6 +527,14 @@ const CinemaCard = memo(function CinemaCard({ item, id, focused, saved, progress
       <span className="cover-gloss" aria-hidden="true" /><span className="cover-shine" aria-hidden="true" />
     </Poster>
     {core && progress && <WatchCaption title={item.meta.name} line={whereYouStopped(progress)} />}
+    {wide && <span className="core-open" aria-hidden="true">{/* Core 3.4.0 (drawing 26): a window slides open over the wide picture */}
+      <span className="core-open-pic">
+        <img src={wide} alt="" draggable={false} decoding="async" />
+        <span className="core-open-shade" />
+        {safeMediaUrl(item.meta.logo) ? <img className="core-open-logo" src={safeMediaUrl(item.meta.logo)!} alt="" draggable={false} decoding="async" />
+          : <strong className="core-open-name">{item.meta.name}</strong>}
+      </span>
+    </span>}
   </button>;
 });
 
@@ -550,7 +568,7 @@ const CinemaShelf = memo(function CinemaShelf({ title, subtitle, group, items, h
     <ShelfRail homeLayout className="cinema-rail" focusKey={focusedId} onNearEnd={hasMore ? requestMore : undefined}>{items.slice(0, visibleCount).map((item) => {
       const id = history ? `history:${cinemaId(item)}` : `${group}|${cinemaId(item)}`;
       return <CinemaCard key={id} item={item} id={id} focused={active && id === focusedId} saved={savedIds.has(cinemaId(item))}
-        progress={history ? item as CinemaHistory : undefined} onOpen={onOpen} onFocusId={onFocusId} onPreview={onPreview} />;
+        progress={history ? item as CinemaHistory : undefined} onOpen={onOpen} onFocusId={onFocusId} onPreview={onPreview} opens={!history} />;
     })}</ShelfRail>
   </section>;
 });
@@ -562,14 +580,16 @@ const TopTenShelf = memo(function TopTenShelf({ type, title, group, items, activ
   onOpen: OpenCard; onFocusId: (id: string) => void; onPreview?: (item: CinemaItem) => void;
 }) {
   const marks = useTopMarks(type, items.map(cinemaId));
+  const [openId, setOpenId] = useState("");
+  const onWide = useCallback((id: string, open: boolean) => setOpenId((now) => open ? id : now === id ? "" : now), []);
   return <section className="cinema-shelf core-top10" data-cinema-home-rail={group}>
     <h2>{title}</h2>
     <ShelfRail homeLayout className="cinema-rail" focusKey={focusedId}>{items.map((item, rank) => {
       const id = `${group}|${cinemaId(item)}`;
-      return <span key={id} className="core-top10-cell">
+      return <span key={id} className={"core-top10-cell" + (openId === id ? " is-open" : "")}>
         <span className="core-top10-num" aria-hidden="true">{rank + 1}</span>
         <CinemaCard item={item} id={id} focused={active && id === focusedId} saved={savedIds.has(cinemaId(item))}
-          onOpen={onOpen} onFocusId={onFocusId} onPreview={onPreview} mark={marks[rank]} />
+          onOpen={onOpen} onFocusId={onFocusId} onPreview={onPreview} mark={marks[rank]} opens onWide={onWide} />
       </span>;
     })}</ShelfRail>
   </section>;
