@@ -912,7 +912,7 @@ pub(crate) async fn open(app: &AppHandle, list: Value, path: &str, start: Option
         BACKUP.store(true, Ordering::Release);
         return None;
     }
-    let token = TOKEN.fetch_add(1, Ordering::AcqRel) + 1;
+    let mut token = TOKEN.fetch_add(1, Ordering::AcqRel) + 1;
     {
         let mut state = lock();
         let from = state.now["videoId"].as_str().map(str::to_owned);
@@ -954,7 +954,15 @@ pub(crate) async fn open(app: &AppHandle, list: Value, path: &str, start: Option
                 // while the backup's own addresses are being refused.
                 let backup_refused = backup_refused_lately();
                 match after_failure(state.failures, upload) {
-                    AfterFailure::TryAgain => continue,
+                    AfterFailure::TryAgain => {
+                        // Core 3.4.0 (code check 27): each try has its own token; with the first try's token the page's
+                        // failure for it was read again at once, and the second try failed before it began. A newer
+                        // press since then wins (nothing is taken from it).
+                        match TOKEN.compare_exchange(token, token + 1, Ordering::AcqRel, Ordering::Acquire) {
+                            Ok(_) => { token += 1; continue; }
+                            Err(_) => return Some(Ok(())),
+                        }
+                    }
                     AfterFailure::Backup if !backup_refused => {
                         crate::log::warn(&backup_line(&reason));
                         state.failures = 0;

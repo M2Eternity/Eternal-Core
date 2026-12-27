@@ -401,8 +401,12 @@ pub fn cancel(id: &str) {
     update(id, |job| if job.state == "queued" { job.state = "canceled"; });
 }
 
-pub fn clear_finished() {
-    if let Ok(mut jobs) = JOBS.lock() { jobs.retain(|job| !matches!(job.state, "done" | "error" | "canceled")); }
+/// Finished jobs leave the list. 3.4.0 (code check 49): with `id`, only that job, the one Core just handled; clearing
+/// them all dropped a second download that finished meanwhile before Core had handled it.
+pub fn clear_finished(id: Option<&str>) {
+    if let Ok(mut jobs) = JOBS.lock() {
+        jobs.retain(|job| !(matches!(job.state, "done" | "error" | "canceled") && id.is_none_or(|id| job.id == id)));
+    }
 }
 
 /// A stable name for a file's download, so a second try continues the first.

@@ -574,11 +574,32 @@ function ended() {
   setVideoAudible(false);
 }
 
+/** 3.4.0 (code check 53): the player it came from still holds this video (he may have left Streaming, or that player
+ *  moved on). Without it there is nothing to go back to full screen in, and nothing to seek. */
+async function originHolds(was: Active): Promise<boolean> {
+  if (was.origin.kind === "own") return false;
+  const url = "url" in was.source ? was.source.url : "";
+  if (was.origin.kind === "html") return was.origin.element.isConnected && (!url || was.origin.element.currentSrc === url);
+  try {
+    const mpv = await import("../../cinemaMpv");
+    const path = await mpv.getText("path");
+    return !!path && (!url || path === url);
+  } catch { return false; }
+}
+
 /** Back to full screen at the same second; Core comes in front. */
 export async function backToFullScreen() {
   if (!active || busy) return;
   // 2.2.0: an episode picture in picture started itself has no full-screen player behind it: it takes the big view.
   if (active.origin.kind === "own") { api.log("info", "Core pip: this episode plays only here; the big view instead of full screen"); return void setBig(true); }
+  // 3.4.0 (code check 53): the same when the player it came from is gone or plays something else now.
+  const checking = active;
+  if (!await originHolds(checking)) {
+    if (active !== checking) return;
+    api.log("info", `[core:pip] the ${checking.origin.kind} player no longer holds this video; the big view instead of full screen`);
+    return void setBig(true);
+  }
+  if (!active || busy) return;
   busy = true;
   const was = active;
   const wasOverVideo = overVideo;
@@ -615,14 +636,20 @@ export async function closePip() {
   busy = true;
   const was = active;
   try {
+    const holds = await originHolds(was); // 3.4.0 (code check 53)
     const report = (await finalReport()) ?? was.report;
-    if (was.origin.kind === "own") was.own?.record(report.position, report.duration); // 2.2.0: for Continue watching
+    // 2.2.0: for Continue watching. 3.4.0 (code check 53): also when the player it came from is gone, since nothing else
+    // records where it got to then.
+    if (was.origin.kind === "own" || !holds) {
+      was.own?.record(report.position, report.duration);
+      if (!holds && was.origin.kind !== "own") api.log("info", `[core:pip] closed with the ${was.origin.kind} player gone; its place was recorded here`);
+    }
     // 3.3.0 (M3): its last place, published once more, so the episode's saved place is where it really got to.
     if (was.episode) { was.report = { ...was.report, position: report.position, duration: report.duration || was.report.duration }; publish(); }
     ended();
     await core("pip_close", { front: false });
-    if (was.origin.kind === "html" && was.origin.element.isConnected) was.origin.element.currentTime = report.position;
-    else if (was.origin.kind === "mpv") await import("../../cinemaMpv").then((mpv) => mpv.command("seek", [report.position, "absolute"])).catch(() => {});
+    if (holds && was.origin.kind === "html") was.origin.element.currentTime = report.position;
+    else if (holds && was.origin.kind === "mpv") await import("../../cinemaMpv").then((mpv) => mpv.command("seek", [report.position, "absolute"])).catch(() => {});
     const resume = () => was.resumeMusic?.();
     if (was.closed) was.closed(report, resume); else resume();
   } finally { busy = false; publish(); }

@@ -123,6 +123,16 @@ export function PipWindow() {
   const barsFound = useRef<{ crop: Crop; how: string } | null>(null);
   const reapplyBars = useRef<(() => Promise<void>) | null>(null);
   const ended = useRef(false);
+  // Core 3.4.0 (code check 20): the last real place in the film, starting at where it opened (source.at). Until the
+  // player has reported a real position it is the answer; before, leaving within the first seconds sent 0:00 back,
+  // and the film started over. `sourceNow` is the source for code that outlives a render (the commands listener).
+  const lastAt = useRef({ at: 0, real: false });
+  const sourceNow = useRef<PipSource | null>(null);
+  useEffect(() => { sourceNow.current = source; lastAt.current = { at: source?.at ?? 0, real: false }; }, [source]);
+  const placeOf = (reported: number | null | undefined, ready: boolean) => {
+    if (ready && reported != null && Number.isFinite(reported) && (reported > 0 || lastAt.current.real)) lastAt.current = { at: reported, real: true };
+    return lastAt.current.at;
+  };
   const timers = useRef<{ lit?: number; corner?: number }>({});
   /** 2.2.0: the sleep's black over the picture (sleep.tsx), and its fade time. */
   const [dark, setDark] = useState<{ on: boolean; ms: number }>({ on: false, ms: 0 });
@@ -341,19 +351,20 @@ export function PipWindow() {
   const read = async (): Promise<{ position: number; duration: number; playing: boolean; ended: boolean; volume: number; url?: string; credits?: number;
     tracks?: { subtitles?: string | null; audio?: string }; wish?: ReturnType<typeof wishOf> }> => {
     const tracks = await tracksNow().catch((): PipTrack[] => []);
-    const extra = { url: source && "url" in source ? source.url : undefined, tracks: trackState(tracks, nameOf), wish: wishOf(tracks),
+    const shown = sourceNow.current;
+    const extra = { url: shown && "url" in shown ? shown.url : undefined, tracks: trackState(tracks, nameOf), wish: wishOf(tracks),
       audioCount: tracks.filter((track) => track.type === "audio").length };
     const player = video.current;
-    if (player) return { position: player.currentTime, duration: player.duration || 0, playing: !player.paused, ended: player.ended,
+    if (player) return { position: placeOf(player.currentTime, player.readyState >= 1), duration: player.duration || 0, playing: !player.paused, ended: player.ended,
       volume: Math.round(player.volume * 100), ...extra };
     const api = mpv.current;
-    if (!api) return { ...status, ended: ended.current, ...extra };
+    if (!api) return { ...status, position: lastAt.current.at, ended: ended.current, ...extra };
     const text = async (name: string) => { try { return await api.getProperty<string | null>(name, "string"); } catch { return null; } };
     const [position, duration, pause, eof, volume] = await Promise.all([text("time-pos"), text("duration"), text("pause"), text("eof-reached"), text("volume")]);
     // 2.4.0: the file's marked credits, so the next episode jumps early only there (streams/nextUpRules.ts).
     const chapters = await mpvChapterList(getter(api)).catch(() => null); // 3.1.0 (F3)
     const credits = creditsStart(chapters, Number(duration) || status.duration);
-    return { position: Number(position) || status.position, duration: Number(duration) || status.duration, playing: pause !== "yes", ended: eof === "yes",
+    return { position: placeOf(position == null ? null : Number(position), position != null), duration: Number(duration) || status.duration, playing: pause !== "yes", ended: eof === "yes",
       volume: volume == null ? status.volume : Math.round(Number(volume) || 0), credits, ...extra };
   };
 
@@ -467,7 +478,7 @@ export function PipWindow() {
         } else if (payload.cmd === "wake") {
           setDark({ on: false, ms: 0 });
         } else if (payload.cmd === "stop") {
-          const final = await read().catch(() => ({ ...status, ended: false }));
+          const final = await read().catch(() => ({ ...status, position: lastAt.current.at, ended: false }));
           if (player) player.pause();
           if (api) { mpv.current = null; mpvGone = mpvGone.then(() => api.destroy()).catch(() => {}); await mpvGone; }
           await emitTo("main", "core-pip-final", final);

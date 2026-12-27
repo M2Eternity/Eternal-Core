@@ -201,9 +201,17 @@ function itemOfEntry(ref: MusicEntry | MusicRef): MusicItem {
 
 
 /** The library's tracks for these file paths, in their order (Speed dial keeps them with a pin). */
+// Core 3.4.0 (code check X3): one lower-cased path map per library, built once and reused until the library changes.
+// Before, every call built it again, and playing one song from a long list of files built it once per song
+// (25 million entries for 5,000 files), which froze the interface.
+let pathMap: { of: Track[]; byPath: Map<string, Track> } | null = null;
+function tracksByPath(all: Track[]) {
+  if (pathMap?.of !== all) pathMap = { of: all, byPath: new Map(all.map((track) => [track.path.toLowerCase(), track])) };
+  return pathMap.byPath;
+}
+
 export function tracksFor(paths: string[]) {
-  const all = useMusicCatalog.getState().tracks;
-  const byPath = new Map(all.map((track) => [track.path.toLowerCase(), track]));
+  const byPath = tracksByPath(useMusicCatalog.getState().tracks);
   return paths.map((path) => byPath.get(path.toLowerCase())).filter((track): track is Track => !!track);
 }
 

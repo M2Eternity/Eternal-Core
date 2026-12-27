@@ -1038,7 +1038,7 @@ fn sources_jobs() -> Vec<sources::Job> { sources::jobs() }
 fn sources_cancel(id: String) { sources::cancel(&id); }
 
 #[tauri::command]
-fn sources_clear_finished() { sources::clear_finished(); }
+fn sources_clear_finished(id: Option<String>) { sources::clear_finished(id.as_deref()); } // 3.4.0 (code check 49): one job
 
 // Core 1.4.0, system (health.rs, backup.rs, rollback.rs, home_assistant.rs).
 
