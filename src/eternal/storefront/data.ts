@@ -261,10 +261,10 @@ export async function buyOnXbox(product: string) {
 /** Which game a shop's page was opened for, until its window closes (then: activate the key). */
 const shopPages = new Map<string, Game>();
 
-export async function buyAtShop(game: Game, shop: "store" | "keys", name?: string) {
+export async function buyAtShop(game: Game, shop: "store" | "keys", name?: string, price?: string) {
   useBuy.setState({ game: null, extra: {} });
   shopPages.set(`core-buy:${shop}:${game.steamAppId}`, game);
-  await run("buy_at_shop", { appid: game.steamAppId, shop, name: name && name !== "gg.deals" ? name : null, title: shownName(game.name) });
+  await run("buy_at_shop", { appid: game.steamAppId, shop, name: name && name !== "gg.deals" ? name : null, title: shownName(game.name), price: price ?? null }); // 3.4.0: the price on Core's top line
   watchForPurchase(game, "shop");
 }
 

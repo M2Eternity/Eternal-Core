@@ -83,7 +83,7 @@ fn shop_url(appid: u32, shop: &Shop, name: Option<&str>, title: Option<&str>) ->
     }
 }
 
-pub async fn open_shop(app: AppHandle, appid: u32, shop: Shop, name: Option<String>, title: Option<String>) -> Result<(), String> {
+pub async fn open_shop(app: AppHandle, appid: u32, shop: Shop, name: Option<String>, title: Option<String>, price: Option<String>) -> Result<(), String> {
     let name: Option<String> = name.map(|name| name.chars().take(40).collect());
     let title: Option<String> = title.map(|title| title.chars().take(120).collect());
     let (mut url, shown, own) = shop_url(appid, &shop, name.as_deref(), title.as_deref()).ok_or("Core has no page for that shop yet")?;
@@ -109,7 +109,10 @@ pub async fn open_shop(app: AppHandle, appid: u32, shop: Shop, name: Option<Stri
     }
     // Core 3.4.0 (board M34Browser): the shop opens inside Core, in its own window and profile (shop_window.rs). Edge, as
     // before, only when Core's window can't be made.
-    match super::shop_window::open(&app, &url, title.as_deref().unwrap_or(&shown)) {
+    // Core 3.4.0 (Tour31Shop): the top line's second line, "$29.99 at Northwind Keys".
+    let price: Option<String> = price.map(|price| price.chars().filter(|ch| !ch.is_control()).take(24).collect());
+    let offer = match price.as_deref() { Some(price) if !price.is_empty() => format!("{price} at {shown}"), _ => shown.clone() };
+    match super::shop_window::open(&app, &url, title.as_deref().unwrap_or(&shown), &offer) {
         Ok(()) => { crate::log::info("[core] buy: the shop is open inside Core"); return Ok(()); }
         Err(error) => crate::log::warn(&format!("[core] buy: Core's shop window didn't open ({error}); Edge instead")),
     }

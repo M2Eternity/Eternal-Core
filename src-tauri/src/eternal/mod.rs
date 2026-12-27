@@ -317,9 +317,9 @@ async fn store_rotation_list(store: String, list: String, country: Option<String
 /// Buy › the cheapest store ("store") or the key site ("keys"), in an Edge app window; `name` is the shop Buy showed,
 /// `title` the game's name (for the shop's search page when Core has no direct link; Core 2.0.0).
 #[tauri::command]
-async fn buy_at_shop(app: AppHandle, appid: u32, shop: String, name: Option<String>, title: Option<String>) -> Result<(), String> {
+async fn buy_at_shop(app: AppHandle, appid: u32, shop: String, name: Option<String>, title: Option<String>, price: Option<String>) -> Result<(), String> {
     let shop = buy::Shop::parse(&shop).ok_or("Unknown shop")?;
-    buy::open_shop(app, appid, shop, name, title).await
+    buy::open_shop(app, appid, shop, name, title, price).await // Core 3.4.0: the price for Core's top line
 }
 
 /// Steam's "Activate a product" in Core's own store window, with the key filled in when there is one. The key is
