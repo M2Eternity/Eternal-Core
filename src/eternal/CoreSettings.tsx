@@ -33,6 +33,8 @@ import { MicsPage } from "./system/MicsPage"; // Core 3.2.0 (board M32Mics)
 import { MICS_FLOW } from "./system/micRows";
 import { AnimatePresence } from "motion/react";
 import { LIGHTS_FLOW, LightsPage } from "./lights/LightsPage"; // Core 3.2.0: Settings › Home Assistant › Lights that follow the game
+import { TRAKT_FLOW, TraktFlow } from "./streams/TraktSheet"; // Core 3.4.0
+import { refreshTrakt } from "./streams/trakt"; // Core 3.4.0
 
 export const CORE_FLOWS = ["core:itad-key", "core:ggdeals-key", "core:romm-url", "core:romm-username", "core:romm-password", "core:club-name",
   "core:livetv-playlist", "core:livetv-guide",
@@ -48,6 +50,7 @@ const SECRET_OF: Partial<Record<CoreFlow, CoreSecret>> = {
 export function CoreSettings({ category, flow, active, onClose }: { category: string; flow: string | null; active: boolean; onClose: () => void }) {
   useEffect(() => { if (active) void refreshCoreSecrets(); }, [active]);
   useEffect(() => { if (active && category === "cinema") void refreshCoreSecrets(); }, [active, category]);
+  useEffect(() => { if (active && category === "cinema") void refreshTrakt(); }, [active, category]); // Core 3.4.0: Trakt's row
   useEffect(() => { if (active && category === "emulation") void refreshCoreSecrets().then(refreshRommPlatforms); }, [active, category]);
   useEffect(() => { // Core 1.4.0: emulators found on this PC, the shortcuts' state, My sources
     if (active && category === "emulation") { void refreshFoundEmulators(); void applyEmulatorShortcuts(false); void refreshSources(); void refreshReadiness(); }
@@ -71,6 +74,7 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
   if (flow && isLiveTvFlow(flow)) return <LiveTvFlow flow={flow} onClose={onClose} />; // Core 2.0.0: Live TV's providers
   if (flow === "core:lgtv-address") return <LgtvAddressFlow onClose={onClose} />; // Core 2.0.0: Settings › Video › LG TV
   if (flow === "core:stremio-sources") return <PreferredSourcesManager onClose={onClose} />; // Core 2.0.0
+  if (flow === TRAKT_FLOW) return <TraktFlow onClose={onClose} />; // Core 3.4.0: Settings › Stremio › Trakt
   if (!flow || !(CORE_FLOWS as readonly string[]).includes(flow)) return null;
   const current = flow as CoreFlow;
   const secret = SECRET_OF[current];

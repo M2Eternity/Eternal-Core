@@ -38,6 +38,7 @@ import { VERSIONS_FLOW } from "./emulation/emulatorVersions";
 import { versionState } from "./emulation/consoleModel"; // Core 3.1.0: saves, pairing, versions, PS2 card
 import { readinessRows } from "./emulation/readiness"; // Core 3.1.0: Consoles, ready or what each lacks
 import { lightsRows } from "./lights/lightsRows"; // Core 3.2.0 (board M32Lights)
+import { TRAKT_FLOW, useTrakt } from "./streams/trakt"; // Core 3.4.0
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -153,6 +154,11 @@ function stremioNextRows(setFlow: (flow: string) => void): CoreRow[] {
       detail: prefs.streamSourceOrder.length ? t("The add-on tried first, for Ways to watch and the next episode")
         : t("Every add-on alike, FlixStreams last. Pick the one tried first."),
       value: preferredSourceLabel(prefs.streamSourceOrder) || undefined, run: () => setFlow("core:stremio-sources") },
+    // Core 3.4.0 (Trakt): off until connected by a code on his phone (streams/TraktSheet.tsx).
+    { kind: "button", id: "core-trakt", label: t("Trakt"),
+      detail: useTrakt.getState().connected ? t("What you watch here shows in Nuvio, and Nuvio's places show here. The newer one wins.")
+        : t("Connect with a code on your phone, so Core and Nuvio share what you've watched and where you stopped."),
+      value: useTrakt.getState().connected ? t("Connected") : t("Off"), run: () => setFlow(TRAKT_FLOW) },
   ];
 }
 

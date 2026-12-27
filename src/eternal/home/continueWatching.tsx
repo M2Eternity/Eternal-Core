@@ -27,6 +27,10 @@ import "./continue.css";
 import { EpisodesLeft } from "../streams/EpisodesLeft";
 import { followShows, freshShow } from "../streams/showEpisodes";
 import { freshFirst } from "../streams/episodesLeftRules";
+import { useTrakt } from "../streams/trakt";
+import { cinemetaPoster, mergeTrakt, type TraktPaused } from "../streams/traktRules";
+
+const traktShell = (place: TraktPaused, imdb: string): WatchMeta => ({ id: imdb, type: place.kind, name: place.title, poster: cinemetaPoster(imdb) });
 
 const useRow = create<{ open: boolean; index: number; list: ContinueEntry[]; known: Readonly<Record<string, WatchMeta>> }>(() => ({ open: false, index: 0, list: [], known: {} }));
 
@@ -40,7 +44,10 @@ export function coreContinueDown(): boolean {
 function read(profile: string | null): { list: ContinueEntry[]; known: Record<string, WatchMeta> } {
   if (!profile) return { list: [], known: {} };
   const history = readCinemaHistory(profile) as unknown as WatchHistory[];
-  const byTime = continueList(history, readCinemaAccount(profile) as unknown as WatchAccount[]);
+  // Core 3.4.0 (Trakt): his paused places at Trakt (from Nuvio) join in; per title the newer place wins.
+  const paused = useTrakt.getState().paused;
+  const withTrakt = paused.length ? mergeTrakt(history, paused, traktShell) : history;
+  const byTime = continueList(withTrakt, readCinemaAccount(profile) as unknown as WatchAccount[]);
   // Core 3.4.0 (tour 29): a show with new episodes since he last watched comes first, as in Streaming.
   followShows(byTime);
   const list = freshFirst(byTime, (entry) => freshShow(entry.meta.id));

@@ -41,6 +41,7 @@ type Props = {
   upNext?: UpNext;
   onFailed?: (reason: string) => void;
   onStarted?: () => void;
+  onPaused?: (paused: boolean) => void; // Core 3.4.0 (Trakt)
 };
 
 const OBSERVED = [
@@ -124,7 +125,7 @@ async function logMpvState(reason: string, engine: CinemaEngineSettings) {
   return state;
 }
 
-export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, seekSeconds, shoulderSeekSeconds, onUnavailable, upNext, onFailed, onStarted }: Props) {
+export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, seekSeconds, shoulderSeekSeconds, onUnavailable, upNext, onFailed, onStarted, onPaused }: Props) {
   const engine = useCinemaEngine();
   const saved = useStore((state) => state.settings?.aster?.cinemaCaptions);
   const captions = cinemaCaptions(saved);
@@ -166,6 +167,7 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
   const failedRef = useRef(onFailed);
   failedRef.current = onFailed;
   useEffect(() => { if (started) { onStarted?.(); clearServerBusy(data.url); } }, [started]); // eslint-disable-line react-hooks/exhaustive-deps -- Core 2.0.0; 3.4.0: a good answer clears a busy server
+  useEffect(() => { if (started) onPaused?.(paused); }, [started, paused]); // eslint-disable-line react-hooks/exhaustive-deps -- Core 3.4.0: Trakt's pause
   const startedRef = useRef(false);
   const [videoOut, setVideoOut] = useState(false);
 
