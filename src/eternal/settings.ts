@@ -299,6 +299,11 @@ export interface EternalSettings {
   /** Core 3.4.0 (his 3.3.0 tour 22): games he said he's near the end of (Options › Near the end; keys from todayRules'
    *  finishKey), so Jarvis may call them close to finishing without story achievements. */
   jarvisNearEnd?: string[];
+  /** Core 3.4.0 (tour 37): how many friends may join through Parsec (guests are players 2 to 4), 1 to 3. Kept in Core. */
+  parsecGuests?: number;
+  /** Core 3.4.0 (build notes, the dated log): a switch per kind (games, achievements, music, musicHistory, jarvis); every
+   *  kind is on until turned off. The log itself stays on this PC (dated_log.rs). */
+  datedLog?: Partial<Record<"games" | "achievements" | "music" | "musicHistory" | "jarvis", boolean>>;
   /** Core 3.2.0 (V1, Ways to watch X › Use this service first): the debrid service ("Real-Debrid" …) whose ways lead the list
    *  and give the Best match; empty: every service the same. A name only. */
   streamServiceFirst?: string;
@@ -463,6 +468,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   steamQuietRestart: false,
   jarvisNotThis: [],
   jarvisNearEnd: [],
+  parsecGuests: 3,
+  datedLog: {},
   streamServiceFirst: "",
   installSteamLibrary: "",
   steamFriendStarts: false,

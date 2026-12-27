@@ -391,3 +391,6 @@
 .core-club-py-under { display: flex; align-items: center; justify-content: space-between; padding: 0 .125rem; font-size: 1.3125rem; font-weight: 650; color: rgb(244 244 241 / .58); }
 .core-club-py-tile.is-picked .core-club-py-under > span:first-child { color: #f4f4f1; }
 .core-club-py-under .core-club-pp-rating { font-size: 1.25rem; color: rgb(244 244 241 / .72); }
+/* 3.4.0 (tour 35): his place for a nominee in his own ranking, kept in Core. */
+.core-club-vote-rank { flex: none; display: inline-grid; place-items: center; min-width: 2rem; height: 2rem; padding: 0 .5rem; border-radius: 999px;
+  background: var(--core-accent, #E0314A); color: #fff; font-size: 1.0625rem; font-weight: 750; font-variant-numeric: tabular-nums; }

@@ -289,6 +289,8 @@ export function showInLibrary(match: LibraryMatch | null) {
 
 // ---- Links ---------------------------------------------------------------------------------
 
+import { isClubDiscord } from "./voteRank"; // 3.4.0 (tour 35)
+
 export function openLink(url: Maybe<string>) {
   if (!url?.startsWith("https://")) return;
   void api.openUrl(url).catch((error) => reportProblem({ area: "club", what: t("The club's page didn't open"), why: t("Windows didn't hand the link to a browser"),
@@ -312,8 +314,16 @@ export function logCompletion(pick: ClubPick | null) {
   openLink(pick?.page ?? CLUB_SITE);
 }
 
-export function voteInDiscord() {
-  openLink(discordLink() ?? forumLink() ?? `${CLUB_SITE}/nominations/`);
+export function voteInDiscord(ranking?: string) {
+  // 3.4.0 (tour 35): the club's own Discord, recognised by its address; his ranking, when he made one, is copied ready to
+  // paste. Nothing is posted and no one is told: he pastes it himself.
+  const discord = discordLink();
+  if (ranking) {
+    void navigator.clipboard?.writeText(ranking).catch(() => {});
+    toast(t("Your ranking is copied, ready to paste in the club's Discord"), "info");
+  }
+  if (isClubDiscord(discord)) return openLink(discord);
+  openLink(forumLink() ?? `${CLUB_SITE}/nominations/`);
 }
 
 export const memberPage = (slug: Maybe<string>) => slug ? `${CLUB_SITE}/members/${slug}/` : CLUB_SITE + "/leaderboards/";

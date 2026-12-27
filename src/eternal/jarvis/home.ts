@@ -7,6 +7,7 @@
 // Words about locks, doors, the garage or the alarm are never sent: those are confirmed on the phone, never by voice.
 // The rules are in homeRules.ts (tested); Rust (home_assistant.rs) refuses the same words and logs neither the words
 // nor the answers.
+import { noteJarvisAsk } from "../datedLog/watch"; // 3.4.0
 import { api, isTauri } from "../../api";
 import { create } from "zustand";
 import { useMusic } from "../../music";
@@ -125,6 +126,7 @@ function screen() {
  * `from`: home (Jarvis at home answered), tv (the TV's own reply), guard (a security request, not sent).
  */
 export async function askJarvis(words: string, local: () => string): Promise<Answer> {
+  noteJarvisAsk(); // 3.4.0 (the dated log): a count for today, never the words
   if (securityAsk(words)) {
     lastGuard = securityLine(lastGuard);
     return { text: lastGuard, from: "guard" };

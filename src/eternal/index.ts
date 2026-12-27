@@ -138,3 +138,6 @@ warmMusicAtIdle();
 // to the TV by themselves when it goes (screens/second.ts, screens/secondWatch.ts).
 import { watchSecondScreen } from "./screens/secondWatch";
 watchSecondScreen();
+// Core 3.4.0 (build notes): Core's dated log, on this PC only (datedLog/watch.ts, eternal/dated_log.rs).
+import { watchDatedLog } from "./datedLog/watch";
+watchDatedLog();

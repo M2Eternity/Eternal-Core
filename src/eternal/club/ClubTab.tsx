@@ -24,6 +24,7 @@ import {
 import { filterPast, isPlainView, movePast, PAST_DEFAULT, PAST_SORTS, pastRows, SORT_LABEL, sortPast, systemsLabel, systemsOf, type PastView } from "./pastModel";
 import { useClubRequest } from "./open";
 import { movePastYears, newestFocus, pastYears, type PastFocus } from "./pastYears"; // 3.4.0 (tour 25, M34Club)
+import { loadRanking, raiseRank, rankingText, rankKey, saveRanking, toggleRank } from "./voteRank"; // 3.4.0 (tour 35)
 import { toSrc } from "../../api";
 import { CLUB_TABS, type ClubTabId } from "./tabs";
 import "./club.css";
@@ -790,6 +791,13 @@ function Vote({ active, feed, site, picks }: PanelProps) {
   const current = items[at];
   const match = current ? libraryGame(games, current) : null;
   const [sheet, setSheet] = useState(false);
+  // 3.4.0 (tour 35): his ranking for each event, kept in Core (this PC) for this vote, copied when he opens Discord.
+  const [kept, setKept] = useState(loadRanking);
+  const keyOf = (group: (typeof groups)[number] | undefined) => group ? rankKey(group.event, group.period) : "";
+  const ranking = kept[keyOf(groups[col])] ?? [];
+  const changeRank = (next: string[]) => { const all = { ...kept, [keyOf(groups[col])]: next }; setKept(all); saveRanking(all); };
+  const rankedText = () => groups.map((group) => ({ group, list: kept[keyOf(group)] ?? [] })).filter(({ list }) => list.length)
+    .map(({ group, list }) => rankingText(eventName({ event: group.event }), list)).join("\n\n");
 
   const vote = picks.find((pick) => pick.vote)?.vote ?? feed?.schedule.votes[0];
   const opens = when(groups.find((group) => group.opens)?.opens ?? vote?.opens);
@@ -802,21 +810,30 @@ function Vote({ active, feed, site, picks }: PanelProps) {
     if (action === "right") return col < groups.length - 1 ? setColumn(col + 1) : "edge";
     if (action === "up") return at > 0 ? setRow(at - 1) : "edge";
     if (action === "down") return at < items.length - 1 ? setRow(at + 1) : "edge";
-    if (action === "a") return voteInDiscord();
-    // Core 2.3.0: X opens the game's Options (Show in library, was Y).
-    if (action === "x") return match ? setSheet(true) : "edge"; // meaning: options
+    if (action === "a") return voteInDiscord(rankedText() || undefined);
+    // Core 2.3.0: X opens the game's Options (Show in library, was Y). 3.4.0: and his ranking.
+    if (action === "x") return current ? setSheet(true) : "edge"; // meaning: options
     return false;
   }, PANEL, active && !sheet);
   const hints: Hint[] = [[["lb", "rb"], "Tabs"]];
   if (groups.length) hints.push(["a", "Vote in Discord"]);
-  if (match) hints.push(["x", "Options"]);
+  if (current) hints.push(["x", "Options"]);
   useHints(hints, PANEL, active && !sheet);
 
   if (!groups.length) return <>{unreadNote(site, "nominations") ?? <Calm>{t("No nominations to show right now. Core reads the club's site once an hour.")}</Calm>}</>;
   const deadline = closes ? t("Closes {when}", { when: formatMoment(closes) }) : opens ? t("Opens {when}", { when: formatMoment(opens) }) : "";
   return <div className="core-club-vote">
-    <OptionsSheet open={sheet && active && !!match} context={current?.title} onClose={() => setSheet(false)}
-      sections={[{ rows: match ? [{ id: "library", label: t("Show in library"), icon: SHEET_ICONS.library, run: () => showInLibrary(match) }] : [] }]} />
+    <OptionsSheet open={sheet && active && !!current} context={current?.title} onClose={() => setSheet(false)}
+      sections={[{ rows: [
+        ...(current ? [{ id: "rank", label: ranking.includes(current.title) ? t("Take out of my ranking") : t("Add to my ranking"), icon: SHEET_ICONS.list,
+          sub: ranking.includes(current.title) ? t("Number {n} now", { n: ranking.indexOf(current.title) + 1 }) : t("Number {n}", { n: ranking.length + 1 }),
+          run: () => { changeRank(toggleRank(ranking, current.title)); return "stay" as const; } }] : []),
+        ...(current && ranking.indexOf(current.title) > 0 ? [{ id: "raise", label: t("Move up one place"), icon: SHEET_ICONS.sort,
+          run: () => { changeRank(raiseRank(ranking, current.title)); return "stay" as const; } }] : []),
+        ...(ranking.length ? [{ id: "clear", label: t("Clear my ranking"), sub: t("For {event}", { event: eventShort(groups[col].event) }), icon: SHEET_ICONS.undo,
+          run: () => { changeRank([]); return "stay" as const; } }] : []),
+        ...(match ? [{ id: "library", label: t("Show in library"), icon: SHEET_ICONS.library, run: () => showInLibrary(match) }] : []),
+      ] }]} />
     {unreadNote(site, "nominations")}
     <div className="core-club-card core-club-vote-head">
       <div className="core-club-vote-head-text">
@@ -824,7 +841,7 @@ function Vote({ active, feed, site, picks }: PanelProps) {
         <span className="core-club-muted">{t("One vote each, shared by Discord and the forum")}</span>
       </div>
       {deadline && <span className="core-club-quiet core-club-vote-when">{deadline}</span>}
-      <span className="core-club-pill"><Glyph b="a" size={.9} />{t("Vote in Discord")}</span>
+      <span className="core-club-pill"><Glyph b="a" size={.9} />{ranking.length || rankedText() ? t("Copy my ranking and open Discord") : t("Vote in Discord")}</span>
     </div>
     <div className="core-club-vote-columns">
       {groups.map((group, index) => {
@@ -840,6 +857,8 @@ function Vote({ active, feed, site, picks }: PanelProps) {
               <Art src={item.cover} title={item.title} className="core-club-vote-art" />
               <span className="core-club-vote-text"><span className="core-club-ell core-club-strong">{item.title}</span>{item.console && <span className="core-club-ell core-club-quiet">{item.console}</span>}</span>
               {owned && <Chip>{t("In library")}</Chip>}
+              {(kept[keyOf(group)] ?? []).includes(item.title) && <span className="core-club-vote-rank" aria-label={t("Number {n} in your ranking", { n: (kept[keyOf(group)] ?? []).indexOf(item.title) + 1 })}>
+                {(kept[keyOf(group)] ?? []).indexOf(item.title) + 1}</span>}
               {focused && <FocusLine />}
             </div>;
           })}

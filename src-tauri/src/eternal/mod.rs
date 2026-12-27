@@ -187,6 +187,8 @@ pub mod two_screen_saves; // Core 3.3.0 (S1): a DS game's save across to melonDS
 pub mod two_screen_games; // Core 3.3.0 (S1): DS, 3DS and Wii U on the TV and the monitor
 pub mod dock; // Core 3.3.0 (S3, Tour32Dock): the dock on the monitor, and its frame-cost gate
 pub mod dock_pad; // Core 3.4.0 (tour 12, M34Dock): a controller on the monitor drives the dock
+pub mod parsec; // Core 3.4.0 (tour 37): Play together through Parsec
+pub mod dated_log; // Core 3.4.0 (build notes): Core's dated log, on this PC only
 pub mod second_open; // Core 3.3.0 (S2, Tour32Second): a game or a film opened on the monitor, Core on the TV
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
@@ -565,6 +567,38 @@ async fn mic_state() -> mixer::MicState {
 async fn mic_mute(muted: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || mixer::set_mic_muted(muted)).await
         .map_err(|_| "Could not change the microphone".to_owned())?
+}
+
+/// Core 3.4.0 (build notes): lines for Core's dated log, and the starting totals once.
+#[tauri::command]
+async fn dated_log_add(entries: Vec<dated_log::Entry>) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || dated_log::add(&entries)).await.map_err(|_| "The dated log couldn't be written".to_owned())?
+}
+
+#[tauri::command]
+async fn dated_log_starts(totals: serde_json::Value) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || dated_log::starts(&totals)).await.map_err(|_| "The starting totals couldn't be saved".to_owned())?
+}
+
+/// Core 3.4.0 (tour 37): Parsec for friends joining his games: hosting, invite, accept.
+#[tauri::command]
+async fn parsec_state() -> parsec::ParsecState {
+    tauri::async_runtime::spawn_blocking(parsec::state).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn parsec_set_hosting(on: bool, game_running: bool) -> Result<parsec::ParsecState, String> {
+    tauri::async_runtime::spawn_blocking(move || parsec::set_hosting(on, game_running)).await.map_err(|_| "Parsec didn't answer".to_owned())?
+}
+
+#[tauri::command]
+async fn parsec_open() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(parsec::open).await.map_err(|_| "Parsec didn't open".to_owned())?
+}
+
+#[tauri::command]
+async fn parsec_accept() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(parsec::accept).await.map_err(|_| "Windows didn't take the keys".to_owned())?
 }
 
 /// Puts the PC to sleep: the power button's press (1.3.0). Settings are saved first by the caller.
@@ -1340,7 +1374,7 @@ pub fn init() -> TauriPlugin<Wry> {
             livetv_load, livetv_programmes, livetv_find,
             animation_hold,
             steam_install_background, steam_vr_support, retro_extras,
-            mic_state, mic_mute, power_sleep,
+            mic_state, mic_mute, power_sleep, parsec_state, parsec_set_hosting, parsec_open, parsec_accept,
             store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback,
             warp_settings, launchers_mark, launchers_after_game,
             lgtv_discover, lgtv_pair, lgtv_status, lgtv_forget, lgtv_wake, lgtv_sleep, lgtv_switch, lgtv_turn_on,
@@ -1432,7 +1466,9 @@ pub fn init() -> TauriPlugin<Wry> {
             emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased,
             emu_move::emu_xbox_state, emu_move::emu_xbox_back, emu_cemu_choices, emu_cemu_choose, emu_patches_now,
             xbox_friends_read, xbox_game_bar_open,
-            two_screens::core_second_screen, screen_controls::core_tv_state, screen_controls::core_tv_do, screen_controls::core_monitor_state, screen_controls::core_monitor_do, two_screen_games::core_two_screens, two_screen_games::core_two_screens_swap, dock::core_dock_show, dock::core_dock_gate, dock::core_dock_measure, second_open::core_second_open_state, second_open::core_second_arm, second_open::core_second_move, control::screens::core_controller_move])
+            two_screens::core_second_screen, screen_controls::core_tv_state, screen_controls::core_tv_do, screen_controls::core_monitor_state, screen_controls::core_monitor_do, two_screen_games::core_two_screens, two_screen_games::core_two_screens_swap, dock::core_dock_show, dock::core_dock_gate, dock::core_dock_measure, second_open::core_second_open_state, second_open::core_second_arm, second_open::core_second_move, control::screens::core_controller_move,
+            parsec_state, parsec_set_hosting, parsec_open, parsec_accept, dated_log_add, dated_log_starts,
+            ytm_page::ytm_history_days])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             boot_report::start(app); // Core 3.3.0: two looks per start (2 and 10 minutes in) for the tour report
