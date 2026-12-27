@@ -22,6 +22,7 @@ import { guideOrder, loadLiveTv, onNow, toggleFavourite, useLiveTv, wantProgramm
 import { SportsView } from "./SportsView";
 import { providerName } from "./providers";
 import "./livetv.css";
+import { noteLiveTv } from "../datedLog/watch"; // Core 3.4.0: the dated log
 
 const HALF_HOUR = 1800;
 /** The grid shows three hours: six half-hour columns. */
@@ -73,6 +74,8 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
   }, [active]);
   // Playback never goes on out of sight (as in the rest of Stremio).
   useEffect(() => { if (!tabShown) setPlaying(null); }, [tabShown]);
+  useEffect(() => { noteLiveTv(playing); }, [playing]); // Core 3.4.0: sports games watched, for the dated log
+  useEffect(() => () => noteLiveTv(null), []);
 
   const channels = useMemo(() => guideOrder(status?.channels ?? [], favourites), [status?.channels, favourites]);
   const [selected, setSelected] = useState<string>();

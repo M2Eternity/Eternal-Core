@@ -63,13 +63,11 @@ import { coreMoment } from "./moon";
 import "./core-activities.css";
 import { SEC, fillStyle } from "../look/motion";
 import { traceMove } from "../look/motionTrace";
-import { NoticeIcon } from "../../components/NotificationHistory";
-import { noticeText } from "../../notifications";
 import { useStore } from "../../store";
 import { usePlayerState } from "../music/playerEngine";
-import { dayKey, dayLabel } from "../activities/timeRules";
-import { arrangeNotices, foldCount, namesLine, type Fold } from "../activities/sortRules";
-import { language } from "../../i18n";
+import { foldCount } from "../activities/sortRules";
+import { FoldContent, foldTitle, groupHeading, groupRows, MusicContent } from "../activities/groups";
+import { handUpToAbove, useDropTop } from "../activities/dropTop";
 
 const priority = Layer.modal + 3;
 const ease = [0.2, 0.8, 0.2, 1] as const;
@@ -158,21 +156,8 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   const song = player.current;
   const [openFolds, setOpenFolds] = useState<readonly string[]>([]);
   const now = Date.now();
-  const arranged = arrangeNotices([...passing, ...model.noticeEntries].flatMap((entry) => entry.kind === "notice" ? [entry] : []),
-    (at) => dayKey(at, now));
-  const rows: DropRow[] = [
-    ...arranged.needs.map((entry): DropRow => ({ id: entry.id, heading: "needs", entry })),
-    ...model.pinned.map((entry): DropRow => ({ id: entry.id, heading: "now", entry })),
-    ...(song ? [{ id: "music:now", heading: "now", music: true } as DropRow] : []),
-    ...model.updateEntries.map((entry): DropRow => ({ id: entry.id, heading: "now", entry })),
-    ...arranged.days.flatMap((day) => day.rows.flatMap((row): DropRow[] => {
-      if (row.type === "notice") return [{ id: row.item.id, heading: day.key, entry: row.item }];
-      const id = `fold:${row.fold.key}`;
-      const members = openFolds.includes(id) ? row.fold.items.map((item): DropRow => ({ id: item.id, heading: day.key, entry: item, member: true })) : [];
-      return [{ id, heading: day.key, fold: row.fold }, ...members];
-    })),
-  ];
-  const needsCount = arranged.needs.length;
+  const { rows, needsCount } = groupRows({ notices: [...passing, ...model.noticeEntries].flatMap((entry) => entry.kind === "notice" ? [entry] : []),
+    pinned: model.pinned, updates: model.updateEntries, song: !!song, openFolds, now });
   const entries = rows;
   const unseen = history.filter((notice) => notice.at > seenUntil);
   useClockState(unseen.some(importantNotice) ? "important" : unseen.length ? "unseen" : null);
@@ -185,6 +170,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   const pending = model.pending;
   const label = t("Activities");
   const shown = opened && active;
+  const focusAbove = useDropTop((state) => state.focusAbove);
   useEffect(() => { useDropState.setState({ activitiesOpen: shown }); }, [shown]);
   useEffect(() => () => useDropState.setState({ activitiesOpen: false }), []);
   // 2.5.0: the box is drawn until its roll-up ends; the bar's clock hides under the box's copy of it while the box holds
@@ -349,6 +335,8 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
     if (action === "menu") { if (!repeat && model.updateAll()) showDone("y"); return "silent"; }
     if (!repeat && (action === "r3" || action === "b")) { close(); return "silent"; }
     if (action === "up" || action === "down") {
+      // 3.4.0: Up at the first row goes back to Tonight's games above the list (activities/dropTop.ts).
+      if (action === "up" && selectedIndex <= 0 && handUpToAbove()) return;
       const next = entries[selectedIndex + (action === "up" ? -1 : 1)];
       if (!next) return "edge";
       setFocused(next.id);
@@ -392,8 +380,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
 
   // A finger's sideways swipe on a notice (touch screen, or two fingers on a trackpad) clears it, like the flick.
   const swipe = useSwipe((entry, side) => { setFocused(entry.id); clearNotice(entry, side); });
-  const headingWord = (key: string) => key === "needs" ? t("Needs you") : key === "now" ? t("Now") : key === "today" ? t("Earlier today")
-    : key === "yesterday" ? t("Yesterday") : dayLabel(key, now, language());
+  const headingWord = (key: string) => groupHeading(key, now);
 
   const host = document.querySelector(".app");
   return <>
@@ -424,7 +411,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
                 <span>{headingWord(row.heading)}</span>
                 {row.heading === "needs" && needsCount > 0 && <span className="core-activity-count">{needsCount}</span>}
               </div>] : [];
-            const focusedHere = selectedRow?.id === row.id;
+            const focusedHere = selectedRow?.id === row.id && !focusAbove; // 3.4.0: one ring, also with Tonight's games above
             const entry = row.entry;
             if (!entry) {
               const opened = !!row.fold && openFolds.includes(row.id);
@@ -462,48 +449,5 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
       title={pending.action.confirmation?.title ?? t("Cancel this activity?")}
       description={pending.action.confirmation?.description ?? pending.title} confirmLabel={t("Yes")} priority={Layer.modal + 4}
       close={() => model.setConfirmation(undefined)} confirm={() => { model.setConfirmation(undefined); model.run(pending.action!.run); }} />}</AnimatePresence>
-  </>;
-}
-
-/** 3.4.0 (board M34Activities): one row of the drop: a notice, download or update (entry), a fold of alike notices, or the
- *  song playing. `heading`: "needs", "now" or the day's key. */
-type NoticeEntry = Extract<Entry, { kind: "notice" }>;
-type DropRow = { id: string; heading: string; entry?: Entry; fold?: Fold<NoticeEntry>; music?: true; member?: boolean };
-
-const clockOf = (at: number) => new Intl.DateTimeFormat(language(), { hour: "numeric", minute: "2-digit" }).format(at);
-
-/** "4 achievements in Harbor Lights", "3 games updated", "2 friends came online". */
-function foldTitle(fold: Fold<NoticeEntry>): string {
-  const n = foldCount(fold);
-  if (fold.kind === "achievements") return fold.subject ? t("{n} achievements in {game}", { n, game: fold.subject }) : t("{n} achievements", { n });
-  if (fold.kind === "friends") return t("{n} friends came online", { n });
-  const updated = fold.items.every((item) => /updat/i.test(noticeText(item.notice)));
-  return updated ? t("{n} games updated", { n }) : t("{n} games ready", { n });
-}
-
-function FoldContent({ fold }: { fold: Fold<NoticeEntry> }) {
-  const newest = fold.items[0].notice;
-  const detail = fold.kind === "achievements" ? t("Last: {name}, {time}", { name: noticeText(newest), time: clockOf(newest.at) })
-    : namesLine(fold.items.map((item) => (item.notice.media?.gameId && gameById(item.notice.media.gameId)?.name) || item.notice.media?.detail || noticeText(item.notice)),
-      { and: t("and"), more: t("{n} more") });
-  return <>
-    <span className="activity-art core-activity-notice-art" aria-hidden="true"><NoticeIcon notice={newest} /></span>
-    <span className="activity-row-information">
-      <span className="activity-title">{foldTitle(fold)}</span>
-      <span className="activity-row-detail">{detail}</span>
-    </span>
-    <span className="core-activity-when">{fold.kind === "achievements" ? String(foldCount(fold)) : clockOf(fold.at)}</span>
-  </>;
-}
-
-function MusicContent({ title, artist, art, position, paused }: { title: string; artist: string; art: string | null; position: number; paused: boolean }) {
-  const seconds = Math.max(0, Math.floor(position || 0));
-  return <>
-    <span className="activity-art" aria-hidden="true">{art ? <img className="activity-art-image" src={art} alt="" draggable={false} /> : null}</span>
-    <span className="activity-row-information">
-      <span className="activity-title">{title}</span>
-      <span className="activity-row-detail">{paused ? `${artist ? `${artist} · ` : ""}${t("Paused")}` : artist}</span>
-    </span>
-    <span className="core-activity-when">{`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}</span>
   </>;
 }

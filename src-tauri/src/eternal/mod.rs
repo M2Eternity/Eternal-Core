@@ -190,6 +190,7 @@ pub mod dock_pad; // Core 3.4.0 (tour 12, M34Dock): a controller on the monitor 
 pub mod parsec; // Core 3.4.0 (tour 37): Play together through Parsec
 pub mod dated_log; // Core 3.4.0 (build notes): Core's dated log, on this PC only
 pub mod second_open; // Core 3.3.0 (S2, Tour32Second): a game or a film opened on the monitor, Core on the TV
+pub mod launcher_tv; // Core 3.4.0 (tour 10): a launcher that opens on the monitor goes to the TV, under the launch screen
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";

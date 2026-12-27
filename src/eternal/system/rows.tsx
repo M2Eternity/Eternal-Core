@@ -207,5 +207,7 @@ function datedLogRows(switches: Partial<Record<DatedKind, boolean>> | undefined)
     row("music", t("Songs played in Core"), t("With the time each one played")),
     row("musicHistory", t("YouTube Music history"), t("Copied once a day, days only: your phone and car too")),
     row("jarvis", t("Jarvis asks"), t("How many a day, never what you said")),
+    row("shows", t("Shows and films"), t("What you watch in Core, and when you finish one")),
+    row("sports", t("Sports games"), t("Games watched on Live TV, by team")),
   ];
 }

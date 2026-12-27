@@ -82,7 +82,7 @@ test("the Activities box: the clock is its header (no second big clock), five ro
   assert.match(activities, /const VISIBLE_ROWS = 8;/, "3.4.0 (M34Activities): the taller box holds eight rows");
   // 3.4.0 (tour 19): one clock: the bar's clock is never hidden while the box shows (it blinked as the plate faded in).
   assert.doesNotMatch(activities, /setAttribute\("data-core-clock-open"/);
-  assert.match(activities, /arrangeNotices\(/, "3.4.0 (tour 20): Needs you, Now, then by day with folds");
+  assert.match(activities, /groupRows\(\{/, "3.4.0 (tour 20): Needs you, Now, then by day with folds");
   const css = readFileSync(new URL("./core-activities.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   // 3.2.0 (Tour31Activities): the plate round the clock shows at the first frame; the surface slides down from under it.
   assert.match(css, /--core-drop-room: calc\(var\(--core-clock-bottom, 4\.75rem\) - var\(--core-drop-head-top, 1\.125rem\)\);/);

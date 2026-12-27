@@ -9,12 +9,16 @@ import { core } from "../coreApi";
 import { coreLog } from "../downloads/log";
 import { useYtmPlayer } from "../music/playerEngine";
 import { eternalSettings } from "../settings";
-import { dayOf, historyEntries, kindOn, sessionEntry, yesterdaySection, type DatedEntry, type DatedKind } from "./rules";
+import { dayOf, historyEntries, kindOn, sessionEntry, sportsEntries, stepViewing, viewingEntry, VIEWING_GAP_MS, yesterdaySection,
+  type DatedEntry, type DatedKind, type Viewing, type WatchEvent } from "./rules";
+import { useLiveTv, type LiveChannel, type Programme } from "../livetv/liveTvData";
+import { classify, eventChannels, eventProgramme, useSports } from "../livetv/sports";
 
 const PLAYED_KEY = "core.datedLog.played.v1"; // { day: videoIds[] } for the last three days
 const ASKS_KEY = "core.datedLog.asks.v1"; // { day: count }
 const HISTORY_KEY = "core.datedLog.historyDay.v1"; // the last day whose YouTube Music history was copied
 const STARTS_KEY = "core.datedLog.starts.v1";
+const VIEWING_KEY = "core.datedLog.viewing.v1"; // the viewing in progress, so a closed Core still logs it next time
 
 const on = (kind: DatedKind) => kindOn(eternalSettings().datedLog, kind);
 const read = <T,>(key: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(key) ?? "") as T ?? fallback; } catch { return fallback; } };
@@ -79,6 +83,61 @@ function keepStarts() {
   void core<boolean>("dated_log_starts", { totals }).then(() => write(STARTS_KEY, true), () => {});
 }
 
+// ——— Shows and films (3.4.0 second round): Core's own Stremio progress reports, never Trakt's or Simkl's ———
+
+let viewing: Viewing | null = null;
+let viewingSaved = 0;
+
+/** One progress report from Core's player (StreamingTab's record): a line when the viewing ends, finished or not. */
+export function noteWatching(event: WatchEvent) {
+  if (!on("shows") || !event.videoId || !(event.duration > 0)) return;
+  const now = Date.now();
+  const step = stepViewing(viewing, event, now);
+  viewing = step.viewing;
+  if (step.done) { send([step.done]); coreLog("info", `[core:log] a viewing ended: ${step.done.minutes ?? 0} min${step.done.detail?.includes("finished") ? ", finished" : ""}`); }
+  if (now - viewingSaved >= 15_000 || viewing.finished) { viewingSaved = now; write(VIEWING_KEY, viewing); }
+}
+
+/** A viewing left for VIEWING_GAP_MS (or kept from the last run) goes in. */
+function flushViewing(force = false) {
+  const kept = viewing ?? read<Viewing | null>(VIEWING_KEY, null);
+  if (!kept || (!force && Date.now() - kept.lastAt <= VIEWING_GAP_MS)) return;
+  viewing = null;
+  try { localStorage.removeItem(VIEWING_KEY); } catch { /* storage off */ }
+  const line = on("shows") ? viewingEntry(kept) : null;
+  if (line) send([line]);
+}
+
+// ——— Sports games watched on Live TV (3.4.0 second round), by the game's teams ———
+
+let live: { channel: LiveChannel; startedAt: number } | null = null;
+
+function liveProgrammes(channel: LiveChannel, now: number): Programme[] {
+  const event = eventChannels([channel]).get(channel.key);
+  if (event) return [eventProgramme(event, Math.floor(now / 1000))];
+  return useLiveTv.getState().programmes[channel.key] ?? useSports.getState().found?.[channel.key] ?? [];
+}
+
+function endLive() {
+  const was = live;
+  live = null;
+  if (!was || !on("sports")) return;
+  const endedAt = Date.now();
+  const lines = sportsEntries({ key: was.channel.key, name: was.channel.name, startedAt: was.startedAt, endedAt }, liveProgrammes(was.channel, was.startedAt),
+    (programme) => {
+      const info = classify(programme, was.channel);
+      return info ? { teams: info.teams.map((team) => ({ id: team.id, name: team.name })), matchup: info.matchup, league: info.league?.name } : null;
+    });
+  if (lines.length) { send(lines); coreLog("info", `[core:log] ${lines.length} sports game(s) watched on Live TV`); }
+}
+
+/** Live TV's player started a channel, or stopped (null). One hook in LiveTv.tsx. */
+export function noteLiveTv(channel: LiveChannel | null) {
+  if (live && live.channel.key === channel?.key) return;
+  endLive();
+  if (channel) live = { channel, startedAt: Date.now() };
+}
+
 let started = false;
 
 export function watchDatedLog() {
@@ -127,4 +186,7 @@ export function watchDatedLog() {
   const hourly = () => { flushAsks(); void copyHistory(); keepStarts(); };
   window.setTimeout(hourly, 90_000);
   window.setInterval(hourly, 3_600_000);
+  // 3.4.0 second round: a viewing left for ten minutes ends; one kept from the last run goes in at once.
+  window.setTimeout(() => flushViewing(true), 30_000);
+  window.setInterval(() => flushViewing(), 60_000);
 }

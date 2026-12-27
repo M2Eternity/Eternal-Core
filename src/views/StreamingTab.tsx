@@ -32,6 +32,8 @@ import { useScreenEntry } from "../motion";
 import { patchAster } from "../aster";
 import { cinemaAccountLibrary, cinemaAccountLibrarySet, cinemaAccountProgress, cinemaTorrentMediaUrl, stremioAddons, stremioStatus, type CinemaAccountEntry } from "../asterApi";
 import { AsterSearchField } from "../components/AsterSearchField";
+import { noteWatching } from "../eternal/datedLog/watch"; // Core 3.4.0: the dated log
+import { episodeLabel as datedEpisodeLabel } from "../eternal/datedLog/rules";
 import { addCinemaDownload, actCinemaDownload, cinemaDownloadJobs, cinemaDownloadTelemetry, cinemaDownloadsAvailable, cinemaEpisodeDownload, cinemaId, cinemaLibrarySorts, cinemaSeekIntervals, cinemaShoulderSeekIntervals, readCinemaHistory, readCinemaLibrary, readCinemaWatched, relocateCinemaDownloads, saveCinemaHistory, saveCinemaLibrary, saveCinemaWatched, useCinemaDownloadActivity, type CinemaDownload, type CinemaDownloadRequest, type CinemaHistory, type CinemaItem } from "../cinemaState";
 import imdbLogo from "../assets/imdb.png";
 import { arrangeCinemaSections, publishCinemaSections } from "../cinemaSections";
@@ -958,6 +960,9 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     lastProgress.current = { position, duration };
     const complete = position >= duration - 5;
     const videoTitle = current.meta.type === "series" ? episode?.title || data.name : current.meta.name;
+    // Core 3.4.0 (the dated log): Core's own progress report, for shows and films watched and finished (eternal/datedLog).
+    noteWatching({ key: id, videoId: data.id, film: current.meta.type !== "series", name: current.meta.name, position, duration,
+      label: current.meta.type === "series" ? datedEpisodeLabel(episode?.season, episode?.episode ?? episode?.number, videoTitle) : null });
     const entry = { ...current, videoId: data.id, videoTitle, position, duration, updated: Date.now() };
     setHistory((previous) => {
       const rest = previous.filter((item) => cinemaId(item) !== id);

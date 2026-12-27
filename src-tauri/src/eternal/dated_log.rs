@@ -8,7 +8,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// The kinds a line may be: anything else is refused.
-pub const KINDS: [&str; 6] = ["game", "achievement", "song", "song-history", "jarvis-asks", "watched"];
+/// 3.4.0 second round: "watched" (a show or film Core played, finished or not) and "sports" (a game watched on Live TV, by team).
+pub const KINDS: [&str; 7] = ["game", "achievement", "song", "song-history", "jarvis-asks", "watched", "sports"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -100,5 +101,7 @@ mod tests {
         assert!(check(&entry("what-he-said", "2027-01-09")).is_err());
         assert!(check(&entry("game", "2027/01/09")).is_err());
         assert!(check(&entry("song-history", "27-1-9")).is_err());
+        assert!(check(&entry("watched", "2027-01-09")).is_ok());
+        assert!(check(&entry("sports", "2027-01-09")).is_ok());
     }
 }

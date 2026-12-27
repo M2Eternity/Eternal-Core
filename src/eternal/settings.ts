@@ -303,7 +303,7 @@ export interface EternalSettings {
   parsecGuests?: number;
   /** Core 3.4.0 (build notes, the dated log): a switch per kind (games, achievements, music, musicHistory, jarvis); every
    *  kind is on until turned off. The log itself stays on this PC (dated_log.rs). */
-  datedLog?: Partial<Record<"games" | "achievements" | "music" | "musicHistory" | "jarvis", boolean>>;
+  datedLog?: Partial<Record<"games" | "achievements" | "music" | "musicHistory" | "jarvis" | "shows" | "sports", boolean>>;
   /** Core 3.2.0 (V1, Ways to watch X › Use this service first): the debrid service ("Real-Debrid" …) whose ways lead the list
    *  and give the Best match; empty: every service the same. A name only. */
   streamServiceFirst?: string;
