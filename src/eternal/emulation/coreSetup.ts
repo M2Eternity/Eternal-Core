@@ -143,6 +143,40 @@ export async function linkConsoleFolder(console: string): Promise<string | null>
   return folder;
 }
 
+type DeadEmulator = { id: string; preset: string; console: string; usual: string };
+let replacing = false;
+/** Core 3.4.0 (his "Original Xbox games found but not added"): a saved emulator whose program is gone (an xemu he removed)
+ *  is replaced by the console's usual one when Core's own copy of it is here (xbased for the Xbox), with a notice. Nothing
+ *  is installed for it and nothing is deleted. Runs at set-up and after each scan. */
+export async function replaceDeadEmulators(): Promise<void> {
+  if (!isTauri || replacing) return;
+  replacing = true;
+  try {
+    const dead = await core<DeadEmulator[]>("emu_dead_emulators");
+    if (!dead.length) return;
+    const copies = await refreshCoreCopies();
+    for (const entry of dead) {
+      const copy = copies.find((one) => one.preset === entry.usual && one.installed);
+      const template = emulatorPresets.find((preset) => preset.id === entry.usual);
+      if (!copy || !template || entry.usual === "retroarch") {
+        log(`${entry.console}: its ${entry.preset} is gone and Core's ${entry.usual} isn't here yet, so it stays as it is`);
+        continue;
+      }
+      await persistEmulatorProfiles((list) => list.map((profile) => profile.id !== entry.id ? profile : {
+        ...createEmulatorProfile(template), id: profile.id, executable: copy.executable, platform: entry.console,
+        ...(profile.folder ? { folder: profile.folder } : {}), coreMovedFrom: profile.executable,
+      } as Profile));
+      const name = moveName(entry.console);
+      log(`${entry.console}: ${entry.preset} was gone; now plays with Core's ${entry.usual}`);
+      toast(t("{console} now plays with {name}: the emulator it used isn't on this PC any more", { console: name, name: emulatorLabel(entry.usual) }), "info");
+    }
+  } catch (error) {
+    coreLog("warn", "[core:setup] emulators that are gone weren't checked", error);
+  } finally {
+    replacing = false;
+  }
+}
+
 /** E3 (board Tour31Cores): "Set up <console>". Core's own copy, saves of a copy he had copied in first, the console pointed
  *  at Core's copy, system files from RomM. Answers false when Core has no checked copy for it (the old route then runs). */
 export async function setUpConsole(entry: ConsoleReady): Promise<boolean> {
@@ -156,6 +190,7 @@ export async function setUpConsole(entry: ConsoleReady): Promise<boolean> {
   const step = (line: string) => job.update({ secondary: line });
   log(`${entry.console}: set up with Core's ${target.preset}${target.core ? ` (${target.core})` : ""}`);
   try {
+    await replaceDeadEmulators();
     const copy = await ensureCopy(target.preset, [entry.console], step);
     const same = profiles().filter((profile) => profile.preset === target.preset && fitsConsole(profile, entry.console));
     // The saves of the copy he had for it (or, for RetroArch, any RetroArch Core doesn't own) come in first.

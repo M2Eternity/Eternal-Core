@@ -81,7 +81,7 @@ pub(super) fn skipped_folder(path: &Path, console: Option<&Console>) -> bool {
             let main = exefs.join("main");
             plain_path(&exefs) && plain_path(&main) && main.is_file()
         });
-    extracted_switch || name.starts_with('.') || add_on_folder(path)
+    extracted_switch || name.starts_with('.') || add_on_folder(path) || xbox360_data_folder(path)
         || (name == "storage" && path.parent().is_some_and(|parent| emudeck_root(parent) == Some(parent)))
         || matches!(name.as_str(), "bios" | "firmware" | "tools" | "emulators" | "saves" | "savestates" | "switch2"
             | "screenshots" | "images" | "artwork" | "cache" | "textures" | "node_modules"
@@ -93,6 +93,39 @@ pub(super) fn skipped_folder(path: &Path, console: Option<&Console>) -> bool {
 pub(super) fn add_on_folder(path: &Path) -> bool {
     let name = path.file_name().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
     matches!(name.as_str(), "update" | "updates" | "dlc" | "dlcs" | "patch" | "patches")
+}
+
+/// Core 3.4.0 (his "Downloaded Xbox 360 games"): a Games on Demand package's `<name>.data` folder, beside the package file
+/// of the same name. Its Data0000… files are the game's insides and are never listed.
+pub(crate) fn xbox360_data_folder(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    name.len() > 5 && name[name.len() - 5..].eq_ignore_ascii_case(".data") && path.with_extension("").is_file()
+}
+
+/// Core 3.4.0: a downloaded Xbox 360 game: a file with no extension whose header is an Xbox 360 package (CON, LIVE or PIRS)
+/// holding an arcade game, a Games on Demand disc or a demo, never a title update, DLC or save. Answers its title (from the
+/// package itself) and title id.
+pub(crate) fn xbox360_download(path: &Path) -> Option<(String, String)> {
+    use std::io::Read;
+    if path.extension().is_some() { return None; }
+    let mut header = vec![0u8; 0x600];
+    let mut file = fs::File::open(path).ok()?;
+    if file.metadata().ok()?.len() < 0xA000 { return None; }
+    file.read_exact(&mut header).ok()?;
+    let (title_id, kind) = crate::eternal::romm_files::xbox360_package(&header)?;
+    xbox360_game_kind(&kind).then_some(())?;
+    Some((xbox360_display_name(&header).unwrap_or_else(|| file_title(path)), title_id))
+}
+
+/// Pure: the package content types that are games: arcade (000D0000), Games on Demand (00007000) and demos (00080000).
+fn xbox360_game_kind(kind: &str) -> bool { matches!(kind, "000D0000" | "00007000" | "00080000") }
+
+/// Pure: the package's own display name (first language, UTF-16 big-endian at 0x411).
+fn xbox360_display_name(header: &[u8]) -> Option<String> {
+    let units: Vec<u16> = header.get(0x411..0x411 + 0x80)?.chunks_exact(2).map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+        .take_while(|unit| *unit != 0).collect();
+    let name = String::from_utf16(&units).ok()?.trim().to_owned();
+    (!name.is_empty() && !name.chars().any(char::is_control)).then_some(name)
 }
 
 pub(super) fn switch2_path(path: &Path) -> bool {
@@ -359,6 +392,13 @@ pub(super) fn scan(root: &Path, mesen_only: bool) -> (Vec<RomPlatform>, bool) {
                     // A positively identified PS3 disc rejected by its metadata must not
                     // return as a game for another console because of its folder name.
                     return false;
+                } else if let Some((name, _)) = xbox360_download(path) {
+                    // Core 3.4.0: grouped by the folder that holds the title-id folders (<root>\<title id>\000D0000\file).
+                    let Some(console) = console_by_id("xbox360") else { return false };
+                    let Some(preset) = profile_preset(console) else { return false };
+                    let above = path.parent().and_then(Path::parent).and_then(Path::parent).unwrap_or(folder);
+                    let folder = if named.is_some_and(|(named, _)| named.id == "xbox360") { folder } else { above };
+                    (folder, "xbox360", preset, Rom { path: display_path(path), name })
                 } else {
                     let ext = extension(path);
                     if ext == "vpk" && crate::vita3k_launch::title(path).is_none() { return false; }
@@ -415,6 +455,10 @@ pub(crate) struct RomCandidate {
     discs: Vec<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     missing_parts: bool,
+    /// Core 3.4.0 (his "Original Xbox games found but not added"): a zipped game for a console whose emulator can't open
+    /// archives (Game.xiso.zip for the Xbox). The review says "Unzip first" and leaves it out of the import.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    needs_unzip: bool,
     region: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     serial: Option<String>,
@@ -435,7 +479,7 @@ impl RomCandidate {
     fn new(path: String, raw_name: String, platform: Option<&'static Console>, evidence: Evidence, candidates: Vec<&'static str>) -> Self {
         let (name, region, disc_number) = clean_title(&raw_name);
         Self { path, file_title: name.clone(), name, region, disc_number, platform: platform.map(|console| console.id),
-            emulator: platform.map(|console| console.default_emulator), evidence, candidates, discs: Vec::new(), missing_parts: false,
+            emulator: platform.map(|console| console.default_emulator), evidence, candidates, discs: Vec::new(), missing_parts: false, needs_unzip: false,
             serial: None, metadata: None, native_name: None, standalone_disc: None }
     }
 
@@ -667,6 +711,11 @@ fn classify_file(path: &Path, ext: &str, named: Option<&Console>, signature: Opt
     } else { Vec::new() };
     if platform.is_none() && candidates.is_empty() { return None; }
     let mut game = RomCandidate::new(display_path(path), shelf_title(path, ext), platform, evidence, candidates);
+    game.needs_unzip = matches!(ext, "zip" | "7z") && evidence == Evidence::Folder && platform.is_some_and(|console| !supports(console, ext));
+    if game.needs_unzip {
+        crate::log::emulation("INFO", "import", "scan", format_args!("[core:setup] {}: a zipped game for {}, whose emulator can't open archives: unzip first",
+            path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(), platform.map(|console| console.id).unwrap_or_default()));
+    }
     if ext == "iso" && signature == Some("ps3") {
         if let Some(bytes) = ps3_iso_sfo(path) {
             if ps3_not_a_game(&bytes) { return None; }
@@ -1163,6 +1212,13 @@ pub(crate) fn scan_catalog_root(
                 let Some(title) = crate::vita3k_launch::title(path) else { return reject("invalid Vita package"); };
                 vita_candidate(path, title)
             }
+            Visit::File(path, _) if path.extension().is_none() && xbox360_download(path).is_some() => {
+                // Core 3.4.0: a downloaded Xbox 360 game (arcade or Games on Demand), named by its package.
+                let Some((name, title_id)) = xbox360_download(path) else { return reject("not an Xbox 360 game package") };
+                let mut found = RomCandidate::new(display_path(path), name, console_by_id("xbox360"), Evidence::Signature, Vec::new());
+                found.serial = Some(title_id);
+                found
+            }
             Visit::File(path, metadata) => {
                 let ext = extension(path);
                 if !CONSOLES.iter().any(|console| supports(console, &ext)) { return reject("unsupported extension"); }
@@ -1199,6 +1255,21 @@ pub(crate) fn scan_catalog_root(
             report.unreadable, cancelled.load(Ordering::Acquire)));
     CatalogRoot { games, cache, visited: report.counts.visited, reused: report.counts.reused,
         truncated: report.truncated, unreadable: report.unreadable }
+}
+
+#[cfg(test)]
+mod xbox360_download_tests {
+    use super::*;
+
+    #[test]
+    fn only_games_are_listed_and_named_from_the_package() {
+        assert!(xbox360_game_kind("000D0000") && xbox360_game_kind("00007000"));
+        assert!(!xbox360_game_kind("000B0000") && !xbox360_game_kind("00000002") && !xbox360_game_kind("00000001"));
+        let mut header = vec![0u8; 0x600];
+        for (at, unit) in "Braid".encode_utf16().enumerate() { header[0x411 + at * 2..0x413 + at * 2].copy_from_slice(&unit.to_be_bytes()); }
+        assert_eq!(xbox360_display_name(&header).as_deref(), Some("Braid"));
+        assert_eq!(xbox360_display_name(&vec![0u8; 0x600]), None);
+    }
 }
 
 #[cfg(test)]

@@ -892,14 +892,14 @@ fn dolphin_disc_header(path: &Path, extension: &str) -> Option<(String, u8)> {
 /// Core 3.3.0 (3.2.0 tour F2): a PS2 disc's serial from its SYSTEM.CNF, read with the reader the patches use, so
 /// compressed images (CHD, RomM's usual format, and CSO) give their serial for texture packs too.
 pub(crate) fn ps2_disc_serial(path: &Path) -> Option<String> {
-    Disc::open_image(path, true)
+    Disc::open_ps2(path)
         .and_then(|mut disc| disc.root_file(b"SYSTEM.CNF", MAX_SYSTEM_CNF))
         .and_then(|cnf| serial_from_cnf(&cnf))
 }
 
 pub(crate) fn verified_pcsx2_identity(path: &Path) -> Option<(String, u32)> {
     const MAX_BOOT_ELF: u32 = 32 * 1024 * 1024;
-    let mut disc = Disc::open_image(path, true)?;
+    let mut disc = Disc::open_ps2(path)?;
     let cnf = disc.root_file(b"SYSTEM.CNF", MAX_SYSTEM_CNF)?;
     let text = std::str::from_utf8(&cnf).ok()?;
     let mut boot = text.lines().filter_map(|line| line.split_once('='))
@@ -1011,6 +1011,24 @@ impl Disc {
     const CHD_CD_SECTOR: u64 = 2448;
 
     fn open_ps1_chd(path: &Path) -> Option<Self> {
+        Self::open_cd_chd(path, ChdDisc::MAX_LOGICAL_SIZE, false)
+    }
+
+    /// Core 3.4.0 (his 3.3.0 tour, 33, Bully's CHD): a PS2 disc, compressed or not. A PS2 DVD is up to 8.5 GB, past the
+    /// 2 GB a PSP disc can be, and many PS2 CHDs were made with chdman's createcd (CD sectors, the data cooked to 2048
+    /// bytes), so both layouts are read, up to that size.
+    fn open_ps2(path: &Path) -> Option<Self> {
+        const MAX_PS2: u64 = 9 * 1024 * 1024 * 1024;
+        let mut rom = RomFile::open(path)?;
+        if !rom.read::<16>(0)?.starts_with(b"MComprHD") { return Self::open_image(path, true); }
+        if let Some(disc) = ChdDisc::open_layout_up_to(rom, ISO_SECTOR, MAX_PS2) { return Some(Self::Chd(disc)); }
+        let disc = Self::open_cd_chd(path, MAX_PS2 / ISO_SECTOR as u64 * Self::CHD_CD_SECTOR, true);
+        if disc.is_none() { crate::log::info("[core:emu] a PS2 CHD's layout wasn't one Core reads (neither createdvd nor createcd)"); }
+        disc
+    }
+
+    /// A CD-layout CHD's first data track. `cooked`: a MODE1 track (2048 bytes a sector, chdman createcd from an ISO) counts.
+    fn open_cd_chd(path: &Path, max_logical: u64, cooked: bool) -> Option<Self> {
         let mut rom = RomFile::open(path)?;
         let header = rom.read::<124>(0)?;
         if !header.starts_with(b"MComprHD") { return None; }
@@ -1027,13 +1045,14 @@ impl Disc {
         let sector_offset = match fields.next()? {
             "TYPE:MODE1_RAW" => 16,
             "TYPE:MODE2_RAW" => 24,
+            "TYPE:MODE1" | "TYPE:MODE2_FORM1" if cooked => 0,
             _ => return None,
         };
         let frames: u64 = values.split_ascii_whitespace().find_map(|field| field.strip_prefix("FRAMES:"))?.parse().ok()?;
         if frames < 17 || !values.split_ascii_whitespace().any(|field| field == "PREGAP:0") {
             return None;
         }
-        let disc = ChdDisc::open_layout(rom, Self::CHD_CD_SECTOR as usize)?;
+        let disc = ChdDisc::open_layout_up_to(rom, Self::CHD_CD_SECTOR as usize, max_logical)?;
         if frames.checked_mul(Self::CHD_CD_SECTOR)? > disc.logical_size { return None; }
         Some(Self::ChdCd { disc, sector_offset, frames })
     }

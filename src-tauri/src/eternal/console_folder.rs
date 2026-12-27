@@ -90,6 +90,37 @@ pub async fn emu_console_folder(app: tauri::AppHandle, console: String) -> Resul
     }).await.map_err(|error| error.to_string())?
 }
 
+/// Core 3.4.0 (his "Original Xbox games found but not added"): a saved emulator whose program isn't on this PC any more,
+/// the console it was for, and that console's usual emulator as Core's installer names it (xbased for the Xbox).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeadEmulator { id: String, preset: String, console: String, usual: String }
+
+fn dead(settings: &crate::store::Settings) -> Vec<DeadEmulator> {
+    let list = settings.aster.as_ref().and_then(|aster| aster.get("emulatorProfiles")).and_then(serde_json::Value::as_array).cloned().unwrap_or_default();
+    list.iter().filter_map(|value| {
+        let text = |key: &str| value.get(key).and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
+        let (id, preset, executable) = (text("id"), text("preset"), text("executable"));
+        if id.is_empty() || executable.is_empty() || std::path::Path::new(&executable).exists() || preset == "retroarch" { return None; }
+        let console = value.get("platform").and_then(serde_json::Value::as_str).and_then(crate::emulation_catalog::console_by_id)
+            .or_else(|| crate::emulation_catalog::CONSOLES.iter().find(|console| console.default_emulator == preset
+                || console.legacy_preset == Some(preset.as_str()) || console.alternatives.contains(&preset.as_str())))?;
+        let usual = crate::emulators::core_romm::installer_preset(console.default_emulator).to_owned();
+        Some(DeadEmulator { id, preset, console: console.id.to_owned(), usual })
+    }).collect()
+}
+
+/// Settings › Emulation, at set-up and after each scan: the saved emulators whose program is gone.
+#[tauri::command]
+pub async fn emu_dead_emulators(app: tauri::AppHandle) -> Result<Vec<DeadEmulator>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let settings = crate::eternal::romm::settings_of(&app)?;
+        let found = dead(&settings);
+        for one in &found { crate::log::info(&format!("[core:setup] {}: its {} isn't on this PC any more", one.console, one.preset)); }
+        Ok(found)
+    }).await.map_err(|error| error.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

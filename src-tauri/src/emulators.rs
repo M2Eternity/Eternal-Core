@@ -1534,7 +1534,13 @@ fn scan(root: &str, profile: &Profile, require_executable: bool) -> Result<Scan,
             let path = entry.path();
             if path.is_dir() {
                 if rom_discovery::add_on_folder(&path) { add_on_folders += 1; }
+                else if rom_discovery::xbox360_data_folder(&path) { /* Core 3.4.0: a Games on Demand package's insides */ }
                 else if switch.is_none() || !rom_discovery::skipped_folder(&path, switch) { todo.push(path); }
+            } else if profile.preset.starts_with("xenia") && path.extension().is_none() {
+                // Core 3.4.0 (his "Downloaded Xbox 360 games"): an arcade or Games on Demand package, named by itself.
+                if let Some(((name, _), resolved)) = rom_discovery::xbox360_download(&path).zip(contained(&path, &root)) {
+                    roms.push(Rom { path: crate::library::real_path(&resolved.to_string_lossy()), name });
+                }
             } else if profile.kind == "rpcs3" && extension(&path) == "iso" {
                 if let Some(rom) = contained(&path, &root).and_then(|path| rom_discovery::ps3_iso(&path)) {
                     roms.push(rom);

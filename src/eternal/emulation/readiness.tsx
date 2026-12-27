@@ -45,6 +45,7 @@ export function hasShadPs4(): boolean {
 
 export async function refreshReadiness() {
   if (!isTauri) return;
+  void import("./coreSetup").then(({ replaceDeadEmulators }) => replaceDeadEmulators()); // Core 3.4.0
   try { useReadiness.setState({ list: await core<ConsoleReady[]>("emulation_readiness", { consoles: consoles() }) }); }
   catch (error) { quiet("emulation", "the consoles' readiness wasn't read")(error); }
 }
