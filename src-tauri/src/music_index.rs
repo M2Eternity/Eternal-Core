@@ -654,6 +654,10 @@ fn read_folder(
             let Ok(metadata) = entry.metadata() else { partial = true; continue; };
             if crate::replaced_media::reparse_point(&metadata) { continue; }
             if kind.is_dir() {
+                // Core 3.4.0: Windows' own folders on a drive root are never readable (System Volume Information) or hold
+                // deleted files (the Recycle Bin); walking them made every background check partial, so it never updated.
+                let name = entry.file_name().to_string_lossy().to_lowercase();
+                if name == "system volume information" || name == "$recycle.bin" { continue; }
                 directories.push((path, false));
             } else {
                 listing.push(listed(&path, &metadata));
@@ -692,7 +696,11 @@ fn read_folder(
     for (index, (path, metadata)) in files.iter().enumerate() {
         let key = normalized_track_path(path);
         let stamp = Fingerprint::of(metadata);
-        let reused = cached.remove(&key).filter(|row| Some(row.stamp) == stamp).map(|previous| {
+        // Core 3.4.0: a song whose embedded cover file has gone from the cache is read again, so the cover comes back.
+        let reused = cached.remove(&key).filter(|row| Some(row.stamp) == stamp)
+            .filter(|row| cache_directory.is_none() || !row.track.embedded_cover
+                || row.track.cover.as_deref().is_some_and(|cover| Path::new(cover).is_file()))
+            .map(|previous| {
             let mut track = previous.track;
             track.path.clone_from(&key);
             track.artist_mbid = previous.artist_mbid.and_then(|id| meta::musicbrainz_id(&id));

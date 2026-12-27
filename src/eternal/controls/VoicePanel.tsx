@@ -297,7 +297,10 @@ function runCommand(command: Command, words: string) {
       useTalk.setState({ phase: "command", words, answer: line, game: undefined, guard: false, from: "pc",
         note: t("A closes it. B keeps it going."), pending: { kind: "close", id: command.id, name: command.name ?? "" } });
       hideLater(20_000);
-      void speakLine(line);
+      // Core 3.4.0: speaking stops the 20 s timer; it starts again once the line is said, if the same question still shows,
+      // so an A press minutes later can't close the game.
+      const run = listenRun;
+      void speakLine(line).then(() => { if (run === listenRun && useTalk.getState().pending?.kind === "close") hideLater(20_000); });
       return;
     }
     case "music": {
@@ -579,6 +582,9 @@ export function startTalking(button: "y" | "view" | (() => boolean) = "y") {
 
 /** Listens while `held()` says so: preparing, then (the mic truly open) a tick and "Listening"; then the words or the reason. */
 function listen(source: Source, held: () => boolean) {
+  // Core 3.4.0: a new question makes any answer still on its way from home an old one.
+  asked++;
+  window.clearTimeout(stillTimer);
   const run = ++listenRun;
   answeredRun = 0;
   stopAsked = false;
@@ -816,6 +822,8 @@ export function VoicePanel() {
     if (repeat) return "silent";
     const meaning = meaningOf(action, "tap", "item");
     const phase = talk.phase;
+    // Core 3.4.0: over a game (Core not in front) no card takes A or B, whatever it asks: those presses are the game's.
+    if (typeof document !== "undefined" && !document.hasFocus()) return false;
     if (phase === "firstTime") {
       if (action === "left" || action === "right") { useTalk.setState({ focus: action === "left" ? 0 : 1 }); return; }
       if (meaning === "select") { chooseCard(talk.focus !== 1); return; }

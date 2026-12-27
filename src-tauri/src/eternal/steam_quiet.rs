@@ -224,7 +224,11 @@ fn overlay_step(owed: &mut Owed, root: &Path, target: Option<&str>) -> Vec<Strin
             let mut back = 0;
             owed.overlay.retain(|change| {
                 let path = PathBuf::from(&change.file);
-                let Ok(text) = std::fs::read_to_string(&path) else { return false };
+                // Core 3.4.0: only a file that's gone drops the record; a read that failed (a brief lock) is tried again later.
+                let text = match std::fs::read_to_string(&path) {
+                    Ok(text) => text,
+                    Err(error) => return error.kind() != std::io::ErrorKind::NotFound,
+                };
                 // Only Core's own "0" goes back; a value he set since stays his.
                 if overlay_on(system_value(&text, OVERLAY).as_deref()) { return false; }
                 if !overlay_on(change.previous.as_deref()) { return false; }

@@ -439,6 +439,8 @@ export function LocalMusicBigPicture({ active, selectedFolderId, setHomeWaiting 
   const track = useMusic((s) => s.queue[s.index]);
 
   useEffect(() => {
+    // Core 3.4.0: the keyboard and the artist images dialog never outlive the tab (their flags kept the controller off).
+    if (!active) { setSearchTyping(false); setEditImages(false); }
     if (!active || selectedFolderId) return;
     setTab("home");
     setArtist("");

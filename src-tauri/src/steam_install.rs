@@ -896,6 +896,11 @@ pub async fn queue_updates(app: &AppHandle, appids: &[u32]) -> Result<Vec<u32>, 
             let live = snapshot.map(|(_, items)| items).unwrap_or_default();
             let up = steam_running(&mut sys);
             jobs.retain_mut(|(job, id, path, from, seen, previous, confirmation, transfer_log)| {
+                // Core 3.4.0: taken out of Core's hands (detach): the row goes quietly, as the other followers do.
+                if job.detach_pending() {
+                    publish_terminal(&app, id, "untracked", 0, None, false);
+                    return false;
+                }
                 let current = steam::read_title_manifest(job.0, path);
                 let phase = current.and_then(|m| m.transfer_phase());
                 let installed = current.filter(|m| !live.contains_key(&job.0) && phase.is_none() && from.done(m)
@@ -1308,6 +1313,10 @@ pub fn start(app: &AppHandle, id: &str, already_installed: bool, location: Optio
         // through Steam's wizard or Steam's own window.
         #[cfg(windows)]
         if crate::eternal::aster_guards::core_takes_steam_installs() {
+            // Core 3.4.0: a Cancel pressed while the route was chosen holds here too (it only marks the job detached).
+            if job.detach_pending() {
+                return job.finish(&app, &id, "canceled", 0, None);
+            }
             let name = crate::find_game(&app.state::<AppState>(), &id).map(|game| game.name).unwrap_or_default();
             drop(job);
             if own_session { crate::eternal::direct_jobs::handed_to_steam(&app, &id); } // says so in one line

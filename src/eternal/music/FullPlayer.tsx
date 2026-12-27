@@ -151,7 +151,10 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
     // R2 opens and closes the side menu (board Tour25MusicPlayer); L2 has nothing here.
     playerSeek: (side) => {
       if (side < 0) return "silent";
-      if (performance.now() - toggledAt.current < TOGGLE_GAP_MS) return "silent";
+      // Core 3.4.0: every R2 event (repeats of a held R2 too) moves the mark, so holding it toggles the menu once.
+      const now = performance.now(), last = toggledAt.current;
+      toggledAt.current = now;
+      if (now - last < TOGGLE_GAP_MS) return "silent";
       openPanel(!panel);
     },
     options: () => { openSheet(); },
@@ -165,7 +168,8 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
   useInput((action) => {
     if (action === "a") { player.toggle(); return; }
     if (action === "b") { closeLyricsView(); return; }
-    return action === "up" || action === "down" || action === "left" || action === "right" ? "silent" : false;
+    // Core 3.4.0: L1/R1, the triggers and Y no longer fall through to Music's tabs or Search under the lyrics.
+    return ["up", "down", "left", "right", "lb", "rb", "lt", "rt", "y"].includes(action) ? "silent" : false;
   }, Layer.view + 5, active && lyricsView);
   useMeanings("screen", { scroll: fullStick }, Layer.view + 5, active && lyricsView && !lyrics.synced);
   useMeanings("screen", { scroll: panel && shownTab === "lyrics" ? stick : () => "silent" }, Layer.view + 2, active);

@@ -77,9 +77,10 @@ pub fn release(appid: u32) {
 }
 
 /// Core 3.2.0 (P4): Steam pop-ups Core hides wherever they show (no download needed). None for every other title.
+/// Never: a game's launch questions, keys, product activation, agreements (his rule: those come through).
+const KEEP: [&str; 10] = ["agreement", "eula", "license", "licence", "cd key", "cd-key", "product code", "activate", "launch", "terms"];
+
 fn stray(title: &str) -> Option<Kind> {
-    // Never: a game's launch questions, keys, product activation, agreements (his rule: those come through).
-    const KEEP: [&str; 10] = ["agreement", "eula", "license", "licence", "cd key", "cd-key", "product code", "activate", "launch", "terms"];
     if KEEP.iter().any(|word| title.contains(word)) { return None; }
     if title.starts_with("notificationtoast") || title.contains("notification toast") { return Some(Kind::Toast); }
     if ["special offers", "steam - news", "what's new on steam"].iter().any(|words| title == *words || title.starts_with(words)) { return Some(Kind::Popup); }
@@ -90,6 +91,9 @@ fn stray(title: &str) -> Option<Kind> {
 fn classify(title: &str, owned: bool, installs: &[(u32, String)]) -> Option<Kind> {
     let title = title.trim().to_lowercase();
     if title.is_empty() { return None; }
+    // Core 3.4.0: checked first, so a "<game> - License Agreement" or "- Launch Options" window stays up while Core drives
+    // that game's download too (the game's name in the title used to make it an install window).
+    if KEEP.iter().any(|word| title.contains(word)) { return None; }
     if let Some(kind) = stray(&title) { return Some(kind); }
     // Steam titles its main window "Steam" in every language.
     if title == "steam" { return (!owned).then_some(Kind::Main); }
@@ -316,6 +320,11 @@ mod tests {
         assert_eq!(classify("CD Key", false, &none), None);
         assert_eq!(classify("Portal 2 - Launch Options", false, &none), None);
         assert_eq!(classify("Steam - Choose launch option", true, &none), None);
+        // Core 3.4.0: also while Core drives that game's download.
+        let portal = vec![(620u32, "portal 2".to_owned())];
+        assert_eq!(classify("Portal 2 - License Agreement", false, &portal), None);
+        assert_eq!(classify("Portal 2 - Launch Options", false, &portal), None);
+        assert_eq!(classify("Install - Portal 2", false, &portal), Some(Kind::Install(620)));
         assert!(!driving_install() || INSTALLS.lock().is_ok());
     }
 

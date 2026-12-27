@@ -1440,7 +1440,10 @@ mod real {
                         break;
                     }
                 }
-                let list = match remote.app_list(instance, appid).await {
+                let answer = remote.app_list(instance, appid).await;
+                // Core 3.4.0: Cancel can land while Steam's figures are on their way; an old answer must not bring the row back.
+                if !watching(appid) || cancelled(appid) { break; }
+                let list = match answer {
                     Ok(list) => {
                         if failures > 0 { crate::log::info(&format!("{LOG} {id}: Steam answers again after {failures} failed read{}", if failures == 1 { "" } else { "s" })); }
                         failures = 0;
@@ -1458,6 +1461,7 @@ mod real {
                             lookup_at = Some(Instant::now());
                             // This PC's Steam may have restarted with a new session: looked up again.
                             let (status, sessions, _) = remote.sessions().await;
+                            if !watching(appid) || cancelled(appid) { break; }
                             let found = sessions.as_deref().and_then(|sessions| match_pc(sessions, &machine()).0);
                             if !no_session || found.is_some_and(|found| found != instance) {
                                 crate::log::info(&format!("{LOG} {id}: this PC's Steam has no session (result 21, NotLoggedOn); steam.exe running {}; looking the session up again -> {}",

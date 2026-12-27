@@ -306,7 +306,9 @@ export function JarvisPreview({ leave, active = false, priority = 0 }: { leave: 
     lastPage.current = page;
     if (!active || !card?.classList.contains("is-entered")) return;
     const selector = page === 1 ? "[data-cc-widget-control^='jarvis:home:']" : "[data-cc-widget-control]";
-    const here = document.activeElement instanceof HTMLElement && card.contains(document.activeElement) && document.activeElement.matches(selector);
+    // Core 3.4.0: the card's own document, which over a game is the Control Center's window.
+    const focusedNow = card.ownerDocument.activeElement as HTMLElement | null;
+    const here = !!focusedNow && card.contains(focusedNow) && typeof focusedNow.matches === "function" && focusedNow.matches(selector);
     if (here && !turned) return;
     const target = card.querySelector<HTMLElement>(selector);
     if (target) {

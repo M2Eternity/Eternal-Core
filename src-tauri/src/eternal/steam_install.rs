@@ -920,6 +920,9 @@ pub(super) async fn last_resort(app: &tauri::AppHandle, id: &str, appid: u32, na
     let start = Instant::now();
     let mut said: Option<String> = None;
     let mut aside = false; // Core 3.3.0: another download goes on while a game keeps this one waiting
+    // Core 3.4.0: the checks run again after the wait in line, which can be long: a game started meanwhile still holds the
+    // restart back.
+    'clear: loop {
     loop {
         if super::aster_guards::steam_must_stay().is_some() { aside |= super::download_queue::leave(id); }
         let Some((game_id, game)) = remote::game_blocking_restart(app) else {
@@ -943,6 +946,12 @@ pub(super) async fn last_resort(app: &tauri::AppHandle, id: &str, appid: u32, na
     }
     if aside && !wait_in_line(app, id, appid, true).await { return cancelled_here(id); }
     if remote::cancelled(appid) { return cancelled_here(id); }
+    if aside && (remote::game_blocking_restart(app).is_some() || super::aster_guards::steam_must_stay().is_some()) {
+        aside = false;
+        continue 'clear;
+    }
+    break 'clear;
+    }
     if steps { say(app, id, "restarting", None, None); }
     let had_record = crate::library::steam::manifest_path(appid).is_some();
     let stub = if had_record { None } else {

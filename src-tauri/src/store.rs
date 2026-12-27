@@ -637,8 +637,27 @@ fn apply_confirmed_plays(log: &str, user: &mut UserData, now: i64) -> bool {
     changed
 }
 
+/// Core 3.4.0: only a missing file means "start empty". Any other read error (an antivirus or backup lock, a slow disk) is
+/// tried again for about two seconds, then the previous copy is read, so a passing lock never opens Core as new.
+fn read_bytes(path: &Path) -> Option<Vec<u8>> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let mut last = None;
+    for _ in 0..20 {
+        match fs::read(path) {
+            Ok(bytes) => return Some(bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(error) => { last = Some(error); std::thread::sleep(std::time::Duration::from_millis(100)); }
+        }
+    }
+    let prev = path.with_extension("json.prev");
+    let kept = fs::read(&prev).ok().filter(|bytes| serde_json::from_slice::<serde_json::Value>(bytes).is_ok());
+    crate::log::warn(&format!("[core:settings] {name} couldn't be read ({}); {}", last.map(|e| e.to_string()).unwrap_or_default(),
+        if kept.is_some() { "using its previous copy" } else { "no previous copy to use" }));
+    kept
+}
+
 fn read_json<T: DeserializeOwned + Default>(path: &Path) -> T {
-    let Ok(bytes) = fs::read(path) else { return T::default() };
+    let Some(bytes) = read_bytes(path) else { return T::default() };
     match serde_json::from_slice(&bytes) {
         Ok(value) => value,
         Err(error) => {

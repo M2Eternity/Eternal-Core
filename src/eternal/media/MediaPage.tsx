@@ -138,7 +138,8 @@ export function MediaPage({ active }: { active: boolean }) {
     if (at < 0 || at >= tabs.length) return "edge" as const;
     const next = tabs[at].id;
     setIndex(0);
-    if (next === "game") { setFilter("game"); if (!game) setChoosing(true); return; }
+    // Core 3.4.0: the game list opens every time, so another game can be picked (B keeps the current one).
+    if (next === "game") { setFilter("game"); setChoosing(true); return; }
     setFilter(next);
   };
   const share = async (item: Capture) => {

@@ -83,7 +83,9 @@ static RESOLVED: Mutex<Option<HashMap<u32, bool>>> = Mutex::new(None);
 pub fn running_is_tool(id: &str) -> bool {
     let Some(appid) = id.strip_prefix("steam:").and_then(|number| number.parse::<u32>().ok()) else { return false };
     if KNOWN_TOOLS.contains(&appid) { return true; }
-    let cached = CACHE.lock().ok().and_then(|cache| cache.as_ref().and_then(|(_, known)| known.get(&appid).cloned()));
+    // Core 3.4.0: never waits for a read of appinfo.vdf in progress (types_for holds CACHE through it): busy reads as not
+    // known yet, like a fresh id.
+    let cached = CACHE.try_lock().ok().and_then(|cache| cache.as_ref().and_then(|(_, known)| known.get(&appid).cloned()));
     if let Some(kind) = cached { return is_tool_type(&kind); }
     if let Some(tool) = RESOLVED.lock().ok().and_then(|resolved| resolved.as_ref().and_then(|map| map.get(&appid).copied())) { return tool; }
     let fresh = ASKED.lock().map(|mut asked| asked.get_or_insert_with(HashSet::new).insert(appid)).unwrap_or(false);
@@ -141,7 +143,9 @@ pub(crate) fn read_blocks<R: Read + Seek>(mut reader: R, wanted: &HashSet<u32>) 
         if appid == 0 { break; }
         let size = u32_le(&mut reader).map_err(|error| error.to_string())? as usize;
         if !wanted.contains(&appid) || size <= fixed {
-            reader.seek(SeekFrom::Current(size as i64)).map_err(|error| error.to_string())?;
+            // Core 3.4.0: read past it rather than seek: BufReader's seek throws its 256 KB buffer away every time, so
+            // skipping thousands of small entries read the file many times over.
+            std::io::copy(&mut (&mut reader).take(size as u64), &mut std::io::sink()).map_err(|error| error.to_string())?;
             continue;
         }
         if size > 64 * 1024 * 1024 { return Err(format!("entry {appid} too large")); }

@@ -131,7 +131,8 @@ fn edge(app: &AppHandle, down: bool, xbox: bool) {
     if down { crate::log::info(&format!("capture: button down xbox={xbox} enabled={}", config(|c| c.enabled))); }
     if !config(|c| c.enabled) { return; }
     // 2.1.0: while a clip is being saved (and a moment after), a press does nothing at all: no new clip, no screenshot.
-    if down && busy_saving() {
+    // Core 3.4.0: the same while a clip's recorder is still starting.
+    if down && (busy_saving() || STARTING.load(Ordering::Acquire)) {
         button.press = PRESSES.fetch_add(1, Ordering::Relaxed) + 1;
         button.stopped = true;
         button.recorded = false;
@@ -362,9 +363,20 @@ pub(crate) fn recording() -> bool { RECORDING.lock().unwrap_or_else(|e| e.into_i
 /// The REC pill's start time, while a clip is recording.
 pub(crate) fn recording_since() -> Option<u64> { RECORDING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.started_at) }
 
+/// Core 3.4.0: a clip's recorder is starting (up to several seconds). RECORDING is not held meanwhile, so the controller loop
+/// and the REC pill's readers never wait on Windows; presses in that time are ignored.
+static STARTING: AtomicBool = AtomicBool::new(false);
+
+struct Starting;
+impl Drop for Starting { fn drop(&mut self) { STARTING.store(false, Ordering::Release); } }
+
 fn start_clip(app: &AppHandle, xbox: bool) {
-    let mut slot = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
-    if slot.is_some() || busy_saving() { return; }
+    {
+        let slot = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.is_some() || busy_saving() { return; }
+        if STARTING.swap(true, Ordering::AcqRel) { return; }
+    }
+    let _starting = Starting;
     let target = target();
     // 2.1.0: one recorder at a time. Game Bar hears an Xbox pad's Share button too; its captures rest while Core records.
     let game_bar_was_on = game_bar::pause_for_clip();
@@ -373,12 +385,12 @@ fn start_clip(app: &AppHandle, xbox: bool) {
     let (path, session) = match started {
         Ok(started) => started,
         Err(message) => {
-            drop(slot);
             if game_bar_was_on { game_bar::resume_after_clip(); }
             return failed(app, target.over_game, &message);
         }
     };
     let started_at = unix_ms();
+    let mut slot = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
     *slot = Some(Recording { session, path, game: target.game.clone(), started: Instant::now(), started_at, over_game: target.over_game });
     drop(slot);
     announce(app, CaptureEvent { kind: "recording", game: Some(target.game), started_at: Some(started_at), over_game: target.over_game,
@@ -850,14 +862,21 @@ mod win {
             -> Result<(), DupError> {
             let mut buffer = frame.buffer()?;
             let pitch = buffer.row_pitch() as usize;
-            let (width, height) = (width.min(buffer.width()) as usize, height.min(buffer.height()) as usize);
-            let row = width * 4;
-            out.resize(row * height, 0);
+            // Core 3.4.0: rows keep the encoder's own stride, so a screen that dropped to a smaller mode mid-clip fills the
+            // top-left of the picture with black around it instead of packing short rows into long ones (garbled clip).
+            let stride = width as usize * 4;
+            let (full_height, copied_width, copied_height) =
+                (height as usize, width.min(buffer.width()) as usize, height.min(buffer.height()) as usize);
+            let row = copied_width * 4;
+            if out.len() != stride * full_height || copied_width < width as usize || copied_height < full_height {
+                out.clear();
+                out.resize(stride * full_height, 0);
+            }
             let raw = buffer.as_raw_buffer();
-            for y in 0..height {
+            for y in 0..copied_height {
                 let from = y * pitch;
                 if from + row > raw.len() { break; }
-                let to = (height - 1 - y) * row;
+                let to = (full_height - 1 - y) * stride;
                 out[to..to + row].copy_from_slice(&raw[from..from + row]);
             }
             Ok(())
@@ -966,7 +985,7 @@ mod win {
                     }
                 }
                 let at = (started.elapsed().as_nanos() / 100) as i64;
-                // The buffer must be the encoder's exact size (a mode change can shrink the copy): pad it back.
+                // The buffer must be the encoder's exact size (copy_into keeps it so; this only covers no picture yet).
                 let expected = width as usize * height as usize * 4;
                 if picture.len() != expected { picture.resize(expected, 0); }
                 if let Err(error) = encoder.send_frame_buffer(&picture, at) {

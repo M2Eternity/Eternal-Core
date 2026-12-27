@@ -24,7 +24,8 @@ pub fn music_preview_gain(app: AppHandle, player: String, gain: f32) -> Result<(
     Ok(())
 }
 
-#[tauri::command]
+// Core 3.4.0: off the main thread, since it waits on SWITCH while the other players may be changing state.
+#[tauri::command(async)]
 pub fn music_local_started(app: AppHandle) {
     #[cfg(windows)]
     {
