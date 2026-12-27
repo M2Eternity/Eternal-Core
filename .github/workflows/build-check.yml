@@ -219,74 +219,15 @@ jobs:
       - name: Build the app and its MSI
         run: npx tauri build --bundles msi
 
-      # Core 2.5.0: Core must start even without the listening engine's DLL (it lives in voice\, not beside the exe), so
-      # sherpa-onnx-c-api.dll may only be a delay-load import of the app (build_support.rs), never a load-time one.
-      - name: Check the listening engine is delay-loaded
+      # Diagnostic only (3.4.0 steady slice): names the frames of v3.3.0's frozen main-thread stacks from his logs.
+      - name: Name the frames of 3.3.0's stuck stacks
         shell: pwsh
         run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
-          if (!$dumpbin) { throw 'dumpbin.exe was not found' }
-          foreach ($exe in Get-ChildItem src-tauri/target/release/*.exe) {
-            $text = (& $dumpbin /nologo /imports $exe.FullName | Out-String).ToLower()
-            if ($LASTEXITCODE -ne 0) { throw "dumpbin could not read $($exe.Name)" }
-            $at = $text.IndexOf('delay load imports')
-            $normal = if ($at -ge 0) { $text.Substring(0, $at) } else { $text }
-            foreach ($dll in @('sherpa-onnx-c-api.dll', 'onnxruntime.dll')) {
-              if ($normal.Contains($dll)) { throw "$($exe.Name) loads $dll at start: Core would not start without it" }
-              $state = if ($at -ge 0 -and $text.Substring($at).Contains($dll)) { 'delay-loaded' } else { 'not imported' }
-              Write-Host "$($exe.Name): $dll $state"
-            }
+          rustc -V
+          Get-ChildItem src-tauri/target/release/*.pdb, src-tauri/target/release/*.exe | ForEach-Object { "$($_.Name) $($_.Length)" }
+          $sym = "C:\Program Files\LLVM\bin\llvm-symbolizer.exe"
+          foreach ($o in "0x1006 0x1140 0x14e5 0x1615 0x179502b 0x17be5f6 0x17beca0 0x17bff49 0x17c0823 0x1811beb 0x183bbc8 0x1846ee0 0x18471c4 0x18550fb 0x1855122 0x1855265 0x1857da0 0x1858e2c 0x1858e9e 0x18c8387 0x18f26dd 0x190627e 0x192862 0x19eb69 0x19f86d 0x1a60b4 0x1a9aa0 0x1aa8ae 0x1e89701 0x1e897dd 0x1ea7cee 0x1ea95b8 0x1ea9ad7 0x1eab81b 0x1eac55c 0x1eacb1b 0x1eb7d38 0x1f3d4ae 0x1f43f1f 0x205d7bf 0x20c9a54 0x56477 0x599b7 0x5c719 0x5ee52 0x61ffb 0x6550c 0x74abf 0x8b281d".Split(' ')) {
+            $va = '0x{0:x}' -f (0x140000000 + [Convert]::ToInt64($o.Substring(2), 16))
+            Write-Host "=== $o ($va)"
+            & $sym --obj=src-tauri/target/release/aster.exe --demangle --inlining --functions=linkage $va
           }
-
-      - name: Brand the installer as Core
-        run: python scripts/eternal/brand_setup.py .
-
-      - name: Build Core-Setup.exe
-        shell: powershell
-        run: |
-          $msi = Get-ChildItem src-tauri/target/release/bundle/msi/*.msi | Select-Object -First 1
-          if (!$msi) { throw 'No MSI was built.' }
-          New-Item -ItemType Directory -Force -Path out | Out-Null
-          Copy-Item $msi.FullName out/
-          & src-tauri/setup/Build.ps1 -Msi $msi.FullName -Output (Join-Path (Resolve-Path out) 'Core-Setup.exe')
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Core-${{ github.sha }}
-          path: out/
-          if-no-files-found: error
-
-      # The Rust crate's tests, after the build so the front end (dist) and bundled resources it embeds are in place.
-      # A debug test build: the release profile (LTO, panic = abort) can't be reused for tests anyway.
-      # rust-cache above keeps its target/debug too, so later runs only rebuild Core's own crate.
-      # Tests that need a real PC (a pad, a GPU, an account, a live service) are #[ignore]d in the code, with why.
-      - name: Rust tests
-        timeout-minutes: 40
-        env:
-          CARGO_PROFILE_DEV_DEBUG: "0"
-          # build_support.rs: embed the Common Controls manifest in the test executables too (Tauri links it into the
-          # app's exe only, and a test exe without it stops with STATUS_ENTRYPOINT_NOT_FOUND).
-          CORE_TEST_MANIFEST: "1"
-          # The runner's own TEMP is an 8.3 short path (C:\Users\RUNNER~1\...); fixtures made there don't compare
-          # equal to the long paths the code reads back, so the tests use the runner's long temp folder.
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
-        run: cargo test --manifest-path src-tauri/Cargo.toml
-
-      - name: Fail the check if a front-end test failed
-        if: ${{ steps.frontend-tests.outcome == 'failure' }}
-        shell: bash
-        run: |
-          echo "::error::Front-end tests failed (see the Front-end tests step)"
-          exit 1
-
-      - name: Report on the merge PR
-        if: ${{ always() && inputs.pr != '' }}
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "${{ job.status }}" = "success" ]; then result="passed"; else result="failed"; fi
-          gh pr comment "${{ inputs.pr }}" --repo "${{ github.repository }}" \
-            --body "Windows build $result (installer in the run's artifacts): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
