@@ -27,7 +27,8 @@ import { setCoreGameSettings, useCoreGameSettings, useGamePref, type CoreGameSet
 import { settingNotSaved } from "../notices/problem";
 import { useMouseOpensRow } from "../mouse/opens"; // Core 3.3.0
 import { useHardcoreRows } from "../emulation/emuFixes"; // Core 3.0.0
-import { useGameFileRows } from "./fileRows"; // Core 3.3.0 (T25GameSettings): Files, In your Library, How it starts
+import { useGameFileRows } from "./fileRows";
+import { FourKPage } from "../perf/FourKPage"; // Core 3.4.0 (board M34FourK) // Core 3.3.0 (T25GameSettings): Files, In your Library, How it starts
 
 const toggle = (on: boolean) => <span aria-hidden="true" className={`switch${on ? " on" : ""}`}><span /></span>;
 
@@ -49,7 +50,7 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   const rom = isEmulatedGame(live);
   const steamAppId = live.source === "steam" ? live.steamAppId ?? Number(live.sourceId) : 0;
   const pc = !rom && live.kind !== "app" && !live.site && !isSteamUtility(live);
-  const [popin, setPopin] = useState<"launch" | "emulation" | "emulator" | "opti" | null>(null);
+  const [popin, setPopin] = useState<"launch" | "emulation" | "emulator" | "opti" | "fourk" | null>(null);
   const [launchAvailable, setLaunchAvailable] = useState(false);
   const [skip, setSkip] = useState<LauncherSkip>({ known: false });
   const [ownEmulatorSettings, setOwnEmulatorSettings] = useState(false);
@@ -60,6 +61,7 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   const optiChoice = useOptiChoice(live.id);
   const [optiBusy, setOptiBusy] = useState(false);
   const overlay = useGameOverlay(live.id);
+  const fourK = useStore((state) => state.settings?.aster?.coreFourK?.[live.id]); // Core 3.4.0
   const inLibrary = useStore((state) => state.games.some((entry) => entry.id === game.id));
   const own = useGameFileRows(live, pc, inLibrary); // Core 3.3.0
   const hardcore = useHardcoreRows(live, rom && live.installed); // Core 3.0.0: hardcore achievements, one switch per game
@@ -131,6 +133,11 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
       id: "frame-room", label: t("Room for Lossless Scaling"), detail: t("Only while it runs · Core lowers the limit by itself"),
       checked: !!saved.frameRoom, value: toggle(!!saved.frameRoom), run: () => change({ frameRoom: saved.frameRoom ? undefined : true }),
     }] satisfies PanelRow[] : []),
+    // Core 3.4.0 (board M34FourK): 4K 120, one switch for each game, on its own page.
+    ...(pc && live.installed ? [{
+      id: "four-k", label: t("4K 120"), detail: fourK ? t("On · {how}", { how: fourK.plan.smoothness === "opti" && !fourK.stepped ? "OptiScaler" : "Lossless Scaling" })
+        : t("Sharp 4K at 120, Core picks the way for this game"), value: t(fourK ? "On" : "Off"), run: () => setPopin("fourk"),
+    }] satisfies PanelRow[] : []),
     {
       id: "hdr", label: t("HDR"), detail: t("Windows HDR while this game runs"),
       choice: { value: saved.hdr ?? "default", options: HDR.map(([id, label]) => ({ id, label: t(label) })),
@@ -173,6 +180,7 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
     ...section(t("Files"), own.files), ...section(t("In your Library"), own.library)];
 
   if (popin === "emulation") return <EmulatedGameSettings game={live} onClose={() => setPopin(null)} />;
+  if (popin === "fourk") return <FourKPage game={live} opti={opti.state} onClose={() => setPopin(null)} />;
   if (popin === "emulator") return <EmulatorNativeSettings game={{ id: live.id, name: live.name }} onClose={() => setPopin(null)} />;
   return <>
     <PanelList game={live} title={t("Game settings")} rows={rows} active={!popin && !own.open} themedScroll onClose={onClose} />

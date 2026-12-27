@@ -52,6 +52,9 @@ pub struct State {
     /// Core 3.4.0 (tour 13, board M34FrameGen): the game's program loads DirectX 12 (its import or delay-load table names
     /// d3d12.dll). OptiScaler's frame generation is offered only then. None: the program couldn't be read.
     pub dx12: Option<bool>,
+    /// Core 3.4.0 (4K 120): the upscalers the game ships beside its program ("dlss", "fsr", "xess"), not OptiScaler's own files.
+    /// OptiScaler's FSR 4 and its frame generation need one of them.
+    pub upscalers: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Default)]
@@ -112,6 +115,9 @@ fn anti_cheat(folder: &Path) -> Option<String> {
     });
     found
 }
+
+/// Core 3.4.0: the same program for 4K 120 (four_k.rs).
+pub(crate) fn game_exe_in(folder: &Path) -> Option<PathBuf> { game_exe(folder) }
 
 /// The game's own program: Unreal's "-Win64-Shipping.exe" first, otherwise the largest program that isn't
 /// a launcher, installer or crash reporter.
@@ -186,7 +192,22 @@ pub fn state(app: &tauri::AppHandle, game: &str) -> State {
         anti_cheat: anti_cheat(&root),
         gpu,
         dx12: exe.as_deref().and_then(exe_imports_d3d12),
+        upscalers: target.as_deref().map(|folder| {
+            let ours: Vec<String> = read_manifest(folder).map(|manifest| manifest.files.iter().map(|file| file.to_lowercase()).collect()).unwrap_or_default();
+            let names: Vec<String> = fs::read_dir(folder).map(|entries| entries.flatten().map(|entry| entry.file_name().to_string_lossy().to_lowercase())
+                .filter(|name| !ours.contains(name)).collect()).unwrap_or_default();
+            game_upscalers(&names)
+        }).unwrap_or_default(),
     }
+}
+
+/// Pure: the upscalers a game's own files name (lower-case file names beside its program).
+pub fn game_upscalers(names: &[String]) -> Vec<String> {
+    let mut found = Vec::new();
+    if names.iter().any(|name| name.starts_with("nvngx_dlss")) { found.push("dlss".to_string()); }
+    if names.iter().any(|name| name.starts_with("ffx_fsr2") || name.starts_with("ffx_fsr3") || name.starts_with("amd_fidelityfx")) { found.push("fsr".to_string()); }
+    if names.iter().any(|name| name.starts_with("libxess")) { found.push("xess".to_string()); }
+    found
 }
 
 /// Core 3.4.0: whether a Windows program names d3d12.dll in its import or delay-load table. Only the PE headers and the two
@@ -528,6 +549,13 @@ mod tests {
         bytes[0x200 + name_field..0x200 + name_field + 4].copy_from_slice(&0x1100u32.to_le_bytes());
         bytes[0x300..0x300 + dll.len()].copy_from_slice(dll.as_bytes());
         bytes
+    }
+
+    #[test]
+    fn names_the_games_own_upscalers() {
+        let names = ["nvngx_dlss.dll", "libxess.dll", "game.exe"].map(String::from);
+        assert_eq!(game_upscalers(&names), ["dlss", "xess"]);
+        assert!(game_upscalers(&["game.exe".to_string()]).is_empty());
     }
 
     #[test]

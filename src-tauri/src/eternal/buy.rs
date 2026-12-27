@@ -103,9 +103,15 @@ pub async fn open_shop(app: AppHandle, appid: u32, shop: Shop, name: Option<Stri
     let host = tauri::Url::parse(&url).ok().and_then(|url| url.host_str().map(str::to_string)).unwrap_or_default();
     // Core 3.2.0 (T1): the path too (never the query), so the log shows which address was opened.
     let path = tauri::Url::parse(&url).ok().map(|url| url.path().to_owned()).unwrap_or_default();
-    crate::log::info(&format!("[core] buy: {} page for app {appid} ({shown}, {host}{path}) in Edge", if shop == Shop::Keys { "gg.deals" } else { "store" }));
+    crate::log::info(&format!("[core] buy: {} page for app {appid} ({shown}, {host}{path})", if shop == Shop::Keys { "gg.deals" } else { "store" }));
     if shop == Shop::Store && super::keyshops::shop_page(&url, &shown) {
         crate::log::info(&format!("[core] buy: opened {host} (shop's own page)"));
+    }
+    // Core 3.4.0 (board M34Browser): the shop opens inside Core, in its own window and profile (shop_window.rs). Edge, as
+    // before, only when Core's window can't be made.
+    match super::shop_window::open(&app, &url, title.as_deref().unwrap_or(&shown)) {
+        Ok(()) => { crate::log::info("[core] buy: the shop is open inside Core"); return Ok(()); }
+        Err(error) => crate::log::warn(&format!("[core] buy: Core's shop window didn't open ({error}); Edge instead")),
     }
     #[cfg(windows)]
     {

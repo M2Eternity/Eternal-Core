@@ -35,6 +35,7 @@ import { emuFixRows } from "./emulation/emuFixes"; // Core 3.0.0: the small emul
 import { pairRows, ps2Rows, saveRows } from "./saves/rows";
 import { useSaves } from "./saves/api";
 import { VERSIONS_FLOW } from "./emulation/emulatorVersions";
+import { FOUR_K_FLOW } from "./perf/fourKRules"; // Core 3.4.0
 import { versionState } from "./emulation/consoleModel"; // Core 3.1.0: saves, pairing, versions, PS2 card
 import { readinessRows } from "./emulation/readiness"; // Core 3.1.0: Consoles, ready or what each lacks
 import { lightsRows } from "./lights/lightsRows"; // Core 3.2.0 (board M32Lights)
@@ -287,6 +288,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   if (category === "cinema") insert("shoulder-seek", stremioNextRows(setFlow)); // Core 2.0.0: next episode, preferred source
   if (category === "cinema") out = [...out, ...(liveTvRows(setFlow) as unknown as R[])];
   if (category === "video" && coreMarksOn()) insert("hdr", hdrRows()); // 2.1.0: Keep HDR on; 3.3.0: right under HDR
+  if (category === "video") out = [...out, ...([{ kind: "button", id: "core-four-k", label: t("4K 120"), detail: t("The games you play most: what Core fills in, and what stays yours"), run: () => setFlow(FOUR_K_FLOW) }] satisfies CoreRow[] as unknown as R[])]; // Core 3.4.0 (board M34FourKGames)
   if (category === "center" && coreMarksOn()) out = [...out, ...([{ kind: "group", label: t("Games") }, { kind: "toggle", id: "core-pause-under-panel",
     label: t("Pause the game under the Control Center"), detail: t("The game stops while the Control Center is open, and goes on when it closes. Never with an anti-cheat."),
     value: eternalSettings().pauseUnderPanel === true, set: (pauseUnderPanel) => void setEternal({ pauseUnderPanel }) }] satisfies CoreRow[] as unknown as R[])]; // 3.3.0

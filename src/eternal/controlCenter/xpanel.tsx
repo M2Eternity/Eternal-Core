@@ -35,8 +35,10 @@ export function XPanel({ title, meta, extended = true, hints, priority, classNam
 }
 
 /** A value button: what it is (small), what's set (big). */
-export function ValueTile({ id, label, value, icon, focused, disabled, onPress, title, badge, span }: {
+export function ValueTile({ id, label, value, icon, focused, disabled, onPress, title, badge, span, roll }: {
   id: string; label: string; value: string; icon?: ReactNode; focused: boolean; disabled?: boolean; onPress: () => void; title?: string;
+  /** Core 3.4.0 (board M34Motion4): a new value rolls in from below (never on mount). */
+  roll?: boolean;
   /** 2.3.0: a small mark in the tile's corner (the X that opens a tile's options). */
   badge?: ReactNode;
   /** 3.0.0: the columns it spans on a six-part grid (Now Playing's extended view, cc22.ts tileSpans). */
@@ -45,9 +47,22 @@ export function ValueTile({ id, label, value, icon, focused, disabled, onPress, 
   return <button type="button" tabIndex={-1} data-core-focus={id} disabled={disabled} title={title} style={span ? { gridColumn: `span ${span}` } : undefined}
     className={`core-vt${focused ? " is-focused" : ""}${disabled ? " is-disabled" : ""}`} onClick={onPress}>
     <span className="core-vt-label">{icon}{t(label)}</span>
-    <span className="core-vt-value">{value}</span>
+    <RollingValue value={value} roll={!!roll} />
     {badge}
   </button>;
+}
+
+/** Core 3.4.0 (board M34Motion4, "Each press rolls to the next kind"): the value re-mounts with a roll when it changes, and
+ *  only then, so a tile never animates as the panel opens. Transform and opacity only; Reduce Motion leaves the fade. */
+function RollingValue({ value, roll }: { value: string; roll: boolean }) {
+  const last = useRef(value);
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    if (last.current === value) return;
+    last.current = value;
+    if (roll) setTurn((n) => n + 1);
+  }, [value, roll]);
+  return <span key={turn} className={`core-vt-value${turn ? " is-rolled" : ""}`}>{value}</span>;
 }
 
 /** A row: its icon, what it does, a quiet line under it, and a value or note at the right. */

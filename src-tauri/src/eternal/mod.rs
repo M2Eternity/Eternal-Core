@@ -188,6 +188,8 @@ pub mod two_screen_games; // Core 3.3.0 (S1): DS, 3DS and Wii U on the TV and th
 pub mod dock; // Core 3.3.0 (S3, Tour32Dock): the dock on the monitor, and its frame-cost gate
 pub mod second_open; // Core 3.3.0 (S2, Tour32Second): a game or a film opened on the monitor, Core on the TV
 pub mod game_keyboard; // Core 3.4.0 (M34Keys): Core's keyboard over a game, hold Home + Y (never with anti-cheat)
+pub mod four_k; // Core 3.4.0 (M34FourK, M34FourKGames): 4K 120, the game's own settings file for the most played games
+pub mod shop_window; // Core 3.4.0 (M34Browser): shops and key sites inside Core
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1432,7 +1434,8 @@ pub fn init() -> TauriPlugin<Wry> {
             emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased,
             emu_move::emu_xbox_state, emu_move::emu_xbox_back, emu_cemu_choices, emu_cemu_choose, emu_patches_now,
             xbox_friends_read, xbox_game_bar_open,
-            two_screens::core_second_screen, screen_controls::core_tv_state, screen_controls::core_tv_do, screen_controls::core_monitor_state, screen_controls::core_monitor_do, two_screen_games::core_two_screens, two_screen_games::core_two_screens_swap, dock::core_dock_show, dock::core_dock_gate, dock::core_dock_measure, second_open::core_second_open_state, second_open::core_second_arm, second_open::core_second_move, control::screens::core_controller_move])
+            two_screens::core_second_screen, screen_controls::core_tv_state, screen_controls::core_tv_do, screen_controls::core_monitor_state, screen_controls::core_monitor_do, two_screen_games::core_two_screens, two_screen_games::core_two_screens_swap, dock::core_dock_show, dock::core_dock_gate, dock::core_dock_measure, second_open::core_second_open_state, second_open::core_second_arm, second_open::core_second_move, control::screens::core_controller_move,
+            four_k::four_k_check, four_k::four_k_fill, four_k::four_k_restore])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             boot_report::start(app); // Core 3.3.0: two looks per start (2 and 10 minutes in) for the tour report

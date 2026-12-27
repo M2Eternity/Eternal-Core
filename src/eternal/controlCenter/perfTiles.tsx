@@ -42,6 +42,8 @@ export type QuickTile = {
   sheetRows?: SheetRow[];
   sheetMeta?: string;
   sheetNote?: string;
+  /** Core 3.4.0 (board M34Motion4): its value rolls in when it changes. */
+  roll?: boolean;
 };
 
 const cycle = <T,>(list: readonly T[], current: T) => list[(list.indexOf(current) + 1) % list.length];
@@ -143,7 +145,7 @@ export function useNowPlayingTiles(game: Game): QuickTile[] {
   const now = frameGenNow(optiChoice.framegen, lsOn, losslessChoice.framegen);
   const frameGenValue = framesBusy ? "…" : now === "opti" ? "OptiScaler" : now === "off" ? t("Off") : t(LS_NAMES[now]);
   const frameGen: QuickTile = {
-    id: "framegen", label: "Frame generation", icon: ICONS.layers, options: lossless, disabled: steps.length < 2 || framesBusy,
+    id: "framegen", label: "Frame generation", icon: ICONS.layers, roll: true, options: lossless, disabled: steps.length < 2 || framesBusy,
     value: steps.length < 2 && now === "off" ? t(lossless ? "Off" : "Not installed") : frameGenValue,
     note: now === "opti" ? t("After a restart") : steps.length < 2 ? t(lossless ? "Nothing works in this game yet" : "Lossless Scaling isn't installed") : undefined,
     press: () => applyFrames(frameGenNext(steps, now)),
@@ -261,7 +263,7 @@ export function useNowPlayingTiles(game: Game): QuickTile[] {
     void save();
   };
   const limit: QuickTile = chillOffered && !live.unavailable ? {
-    id: "limit", label: "Frame limit", icon: ICONS.cap,
+    id: "limit", label: "Frame limit", icon: ICONS.cap, roll: true,
     value: holding ? `${holding}` : ownLimit ? `${ownLimit}` : t("Off"),
     note: prefs.frameRoom && live.game === game.id && live.room !== "off" ? t("Core lowers the limit by itself") : t("For this game only"),
     press: () => setLimit(cycle(FRAME_LIMITS, FRAME_LIMITS.includes(ownLimit as typeof FRAME_LIMITS[number]) ? ownLimit as typeof FRAME_LIMITS[number] : 0)),

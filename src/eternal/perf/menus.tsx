@@ -20,7 +20,9 @@ import { overlayShown } from "./overlayRules"; // Core 3.0.0 (M6): failures that
 
 export type OptiState = { supported: boolean; installed: boolean; version?: string | null; antiCheat?: string | null; gpu: { vendor: string; name: string; fsr4: boolean };
   /** Core 3.4.0: the game's program loads DirectX 12 (null: it couldn't be read). OptiScaler's frame generation needs it. */
-  dx12?: boolean | null };
+  dx12?: boolean | null;
+  /** Core 3.4.0: the upscalers the game ships ("dlss", "fsr", "xess"), for 4K 120. */
+  upscalers?: string[] };
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 

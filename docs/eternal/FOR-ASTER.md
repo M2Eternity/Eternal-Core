@@ -568,3 +568,25 @@ How to keep this list:
   one at start, say). That scan began with the old setting, so the games stay, or a store turned on stays empty, until the next one.
 - **Fix (Core 3.3.0, its own two switches only):** `rescanFresh()`, which waits for the running scan, then scans again.
 - **Where:** src/views/Settings.tsx (the `src-` rows), src/store.ts `rescan`.
+
+## 57. The main display and game HDR are forgotten too early (Aster 1.2, Core 3.4.0)
+- **What:** display_modes.rs `sync_main` clears the saved original main display before making it the main again, so a failed
+  switch loses it for good; `restore_game_hdr` drops the change when the screen is off or renumbered, so HDR stays as the game
+  left it.
+- **Fix (Core 3.4.0, code check N0710, N0711):** the original is cleared only once it is the main again; the screen is found by
+  its id, and a missing one is retried every 5 s for 3 minutes before the change is let go with a warning.
+- **Where:** src-tauri/src/display_modes.rs.
+
+## 58. The keyboard's lock is held across window checks (Aster 1.2, Core 3.4.0)
+- **What:** external_keyboard.rs holds the SESSION lock while it asks Windows who owns a window, and the main thread takes the
+  same lock, so the two can wait on each other.
+- **Fix (Core 3.4.0, code check N0768):** the checks run on a copy of the session; the token is checked again under the lock
+  right before a key is sent.
+- **Where:** src-tauri/src/external_keyboard.rs (`present_for`, `Request::Key`).
+
+## 59. Waiting achievement notices are lost (Aster 1.2, Core 3.4.0)
+- **What:** notice_overlay.rs takes every waiting notice at once and drops them if showing the first fails;
+  `notice_overlay_rendered` moves and shows a window from a sync command.
+- **Fix (Core 3.4.0, code check N0842, N0844):** one notice per pass, put back at the front with its time when showing fails;
+  the command is async and does the window work on the main thread.
+- **Where:** src-tauri/src/notice_overlay.rs.

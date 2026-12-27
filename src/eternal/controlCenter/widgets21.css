@@ -221,3 +221,7 @@
 :root[data-animations-off] :is(.core-slot-art.is-fading) { animation: none; }
 :root[data-animations-off] :is(.core-player-vals > span, .core-vt, .core-xr, .core-tb, .core-xlist-row)::after,
 :root[data-animations-off] .core-player-vals > span { transition: none; }
+
+/* Core 3.4.0 (board M34Motion4): a tile's new value rolls up into place (frame generation, the frame limit). */
+.core-vt-value.is-rolled { animation: core-vt-roll var(--core-dur-3) var(--core-ease-spring) both; }
+@keyframes core-vt-roll { from { opacity: 0; translate: 0 calc(.6em * var(--core-travel)); } }
