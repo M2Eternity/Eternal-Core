@@ -559,9 +559,12 @@ fn extras(preset: &str, from: &Path, from_root: &Path, to_root: &Path, tally: &m
         "xenia" => {
             if to_root.join("portable.txt").is_file() || !tally.ready() { return; }
             // Not portable yet: what Core's copy kept in Documents comes beside it first (copied), then it's made portable.
+            let failed_before = tally.moved.failed.len();
             if let Some(documents) = super::core_folders::in_emulator_documents("xenia", r"Xenia\content") {
                 if documents.is_dir() { copy_newer(&documents, &to_root.join("content"), "xenia", Path::new(""), tally, Kind::Saves); }
             }
+            // Core 3.4.0 (code check note): portable only once every save came across, or Xenia stops seeing the rest.
+            if tally.moved.failed.len() > failed_before { return; }
             if std::fs::write(to_root.join("portable.txt"), "").is_err() { tally.moved.failed.push("portable.txt".into()); }
         }
         _ => {}

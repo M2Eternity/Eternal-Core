@@ -619,3 +619,9 @@ How to keep this list:
   cache and the connect record).
 - **Fix (Core 3.4.0):** written to a temporary file beside it, flushed, then renamed over the old one (Core's `safe_files`).
 - **Where:** src-tauri/src/rpcs3_patches.rs, eden_setup.rs, ubisoft_direct/manifest.rs.
+
+## 64. One refused play session holds back a store's uploads (Aster 1.2, Core 3.4.0)
+- **What:** `playtime_sync.rs` `classify` turns every 4xx reply into `Retry`, and `run` then marks the whole store unavailable, so one
+  session the store refuses for good (a bad date, a game it doesn't know) stops every later session of that store from going up.
+- **Fix (Core 3.4.0):** a new `Rejected` outcome for 4xx other than 401, 408 and 429: that session stays queued, the others still go.
+- **Where:** src-tauri/src/playtime_sync.rs.
