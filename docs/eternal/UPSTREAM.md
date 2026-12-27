@@ -1782,3 +1782,15 @@ When the Spotify code goes: `spotify_pcm.rs` (YouTube Music's levels), `spotify_
   `StoreTab.tsx`, `StoreChrome.tsx`, `afterBuy.ts` carry one or a few lines each into `src/eternal/newgames/` (Core's own files).
 - Medium code-check fixes in Aster's files: `src-tauri/src/music_portraits.rs`, `src/components/DiscordIncomingCall.tsx`,
   `src/components/GameFolderImport.tsx`, `src/components/MusicImport.tsx` (FOR-ASTER 57 to 60).
+
+## Core 3.4.0, perf slice second round (sharper picture, Core's browser, motion)
+- `src-tauri/src/site_viewer.rs`: the YouTube child gets one more `initialization_script(crate::eternal::sharper::yt_script(app))`
+  (the HDR and Sharper trial, off unless switched on) and `crate::eternal::sharper::yt_attach(&child)` after `bridge_exit`.
+- `src/views/MpvPlayback.tsx`: one `usePicturePick(data.artwork, data.id, ...)` line (eternal/streams/sharper.ts: Anime4K or
+  mpv's High, picked per film) and a Picture section in its options.
+- `src-tauri/src/external_keyboard.rs`: `KeyboardSession.game` (serialized only when true), set through `OPENING_OVER_GAME`
+  around `open_over_game`'s `show`.
+- `src/components/ExternalKeyboard.tsx`: over a game (`session.game`) the panel rises from 22vh and leaves downwards for 300 ms
+  before `external_keyboard_close` (board M34Motion3); every other keyboard is as Aster has it.
+- New resources: `src-tauri/resources/Anime4K` (six GLSL files, MIT and public domain, in CREDITS.md), `public/shop-bar.*`
+  (Core's top line over a shop window).

@@ -1,6 +1,7 @@
 // Core's Steam storefront (Core 1.3.0): prices, DLC, the facts each store game carries as tags (reviews, Steam
 // Deck, the price before the discount; src-tauri/src/eternal/store.rs) and the Buy sheet's state.
 // Rust side: src-tauri/src/eternal/storefront.rs (prices, DLC, sorted lists) and buy.rs (the three ways to buy).
+import { growFromPress } from "../perf/motion34"; // Core 3.4.0
 import { create } from "zustand";
 import { api } from "../../api";
 import { errorText, locale, steamLanguage, t } from "../../i18n";
@@ -271,14 +272,15 @@ async function runOk(command: string, args: Record<string, unknown>): Promise<bo
   catch (error) { toast(errorText(error), "warn"); return false; }
 }
 
-export async function buyAtShop(game: Game, shop: "store" | "keys", name?: string) {
+export async function buyAtShop(game: Game, shop: "store" | "keys", name?: string, price?: string) {
   const extra = useBuy.getState().extra;
   useBuy.setState({ game: null, extra: {} });
   const page = `core-buy:${shop}:${game.steamAppId}`;
   shopPages.set(page, game);
   if (game.steamAppId != null && (extra.parent || extra.package)) shopExtras.set(game.steamAppId, extra);
-  // N1427: a page that didn't open isn't watched for an hour.
-  if (!(await runOk("buy_at_shop", { appid: game.steamAppId, shop, name: name && name !== "gg.deals" ? name : null, title: shownName(game.name) }))) {
+  growFromPress(); // 3.4.0 (board M34Motion3): the page grows from the press while Core's shop window opens
+  // N1427: a page that didn't open isn't watched for an hour. 3.4.0 (perf slice): the price on Core's top line.
+  if (!(await runOk("buy_at_shop", { appid: game.steamAppId, shop, name: name && name !== "gg.deals" ? name : null, title: shownName(game.name), price: price ?? null }))) {
     shopPages.delete(page);
     return;
   }

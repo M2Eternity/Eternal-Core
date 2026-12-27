@@ -143,3 +143,6 @@ import { watchLiveTvReady } from "./livetv/background";
 import { watchScores } from "./livetv/scores";
 watchLiveTvReady();
 watchScores();
+// Core 3.4.0 (M34Sharper): the YouTube trial's cost, one log line a minute beside the game that is running (perf/ytPicture.ts).
+import { watchYtPicture } from "./perf/ytPicture";
+watchYtPicture();

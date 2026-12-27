@@ -5,10 +5,10 @@ import { create } from "zustand";
 import { api, isTauri } from "../../api";
 import { patchAster } from "../../aster";
 import { t } from "../../i18n";
-import { toast, useStore } from "../../store";
+import { gamesRunning, toast, useStore } from "../../store";
 import { core } from "../coreApi";
 import { useLossless } from "../lossless/state";
-import type { AsterSettings } from "../../types";
+import type { AsterSettings, Running } from "../../types";
 import { eternalSettings } from "../settings";
 import { chooseOverlay, overlayChoice, overlayShown, type OverlayChoice } from "./overlayRules";
 import { reportProblem, settingNotSaved } from "../notices/problem";
@@ -57,11 +57,16 @@ declare module "../../types" {
     coreOptiGames?: Record<string, OptiChoice>;
     /** Core 1.4.0: Lossless Scaling's settings per game, saved as its own profile for that game. */
     coreLosslessChoices?: Record<string, LosslessChoice>;
+    /** Core 3.4.0 (tour 14): games whose OptiScaler files go back out once the game closes (perf/menus.ts). */
+    coreOptiAfterClose?: string[];
   }
 }
 
 /** The game in front, by its library id. */
-const gameInFront = (state = useStore.getState()) => state.running.find((entry) => entry.detected)?.id ?? null;
+/** Core 3.4.0 (code check N0495): the game being played, never one suspended in Quick Resume (which stays in `running`): the
+ *  newest detected entry of gamesRunning. */
+export const gameInFront = (state = useStore.getState()) =>
+  gamesRunning(state).filter((entry) => entry.detected).reduce<Running | null>((best, entry) => (!best || entry.startedAt > best.startedAt ? entry : best), null)?.id ?? null;
 
 /** The level shown: the game in front's own (from its Game settings) when it has one, otherwise the widget's. */
 export function useOverlayLook() {
@@ -244,4 +249,13 @@ export function watchPerfOverlay() {
   useStore.subscribe(push);
   useLossless.subscribe(push);
   push();
+  // Core 3.4.0 (tour 14): OptiScaler taken out of a game while it was open goes once the game has closed.
+  // Core 3.4.0 (board M34Keys): hold Home + Y over a game; the line over the game when Core won't type there.
+  void import("./gameKeyboard").then(({ watchGameKeyboard }) => watchGameKeyboard());
+  // Core 3.4.0 (board M34Frames): the frame limit for each game, through Radeon Chill, put back when the game closes.
+  void import("./frameLimit").then(({ watchFrameLimit }) => watchFrameLimit());
+  void import("./menus").then(({ runWaitingOptiRemovals }) => {
+    useStore.subscribe(runWaitingOptiRemovals);
+    runWaitingOptiRemovals();
+  });
 }

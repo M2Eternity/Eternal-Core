@@ -12,6 +12,8 @@ export type OverlayFrame = {
   ramUsed?: number | null; ramTotal?: number | null; vramUsed?: number | null; vramTotal?: number | null;
   /** Recent frame times in milliseconds, oldest first, for the graph. */
   history: number[]; lossless?: string | null; opti?: string | null; fpsNote?: string | null;
+  /** Core 3.4.0: Lossless Scaling's frames beside the game's ("60 → 120"), and its added delay, a live estimate. */
+  generated?: number | null; delayEstimateMs?: number | null;
 };
 
 const pct = (value?: number | null) => value == null ? "–" : `${Math.round(value)}%`;
@@ -47,7 +49,10 @@ export function OverlayFigures({ frame }: { frame: OverlayFrame }) {
   const style = { "--core-ovl-ink": COLOUR_INK[frame.colour ?? "white"] } as CSSProperties;
   const head = <div className="core-ovl-head">
     {frame.level === "full" && frame.low != null && <span className="k core-ovl-low">1% LOW {Math.round(frame.low)}</span>}
-    <b>{fps ?? "–"}</b><span className="k">FPS</span>
+    <b>{fps ?? "–"}</b>
+    {/* Core 3.4.0 (build notes, "Lossless Scaling frames in Core's overlay"): what the game makes, then what the TV shows. */}
+    {fps != null && frame.generated != null && <><span className="k core-ovl-arrow" aria-hidden="true">→</span><b className="core-ovl-made">{Math.round(frame.generated)}</b></>}
+    <span className="k">FPS</span>
   </div>;
   const note = fps == null && frame.fpsNote ? <div className="core-ovl-note">{frame.fpsNote}</div> : null;
   return <div className={`core-ovl is-${frame.style} is-${frame.level} at-${position}`} style={style}>
@@ -70,6 +75,7 @@ export function OverlayFigures({ frame }: { frame: OverlayFrame }) {
         {frame.vramTotal != null && <Row label="VRAM" value={gb(frame.vramUsed, frame.vramTotal)} />}
         {frame.ramTotal != null ? <Row label="RAM" value={gb(frame.ramUsed, frame.ramTotal)} /> : <Row label="RAM" value={pct(frame.ram)} />}
         {frame.lossless && <Row label="LOSSLESS" value={frame.lossless} />}
+        {frame.generated != null && frame.delayEstimateMs != null && <Row label="DELAY, ESTIMATE" value={`about +${Math.round(frame.delayEstimateMs)} ms`} />}
         {frame.opti && <Row label="OPTISCALER" value={frame.opti} />}
       </div>
     </>}

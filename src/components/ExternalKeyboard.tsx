@@ -11,7 +11,8 @@ import { KEYBOARD_HINTS, useKeyboard } from "./Keyboard";
 import "./external-keyboard.css";
 
 type Session = { token: number; language?: string; theme?: string; accent?: string; top?: boolean;
-  sounds?: boolean; interfaceSoundsVolume?: number | null; padHaptics?: boolean };
+  sounds?: boolean; interfaceSoundsVolume?: number | null; padHaptics?: boolean;
+  /** Core 3.4.0 (M34Motion3): over a game, with hold Home + Y. */ game?: boolean };
 type KeyboardInput = Action | { action: Action; repeat?: boolean; phase?: PadPhase | "start" | "end" };
 
 function KeyboardOverlay({ session, onClose }: { session: Session; onClose: () => void }) {
@@ -23,10 +24,14 @@ function KeyboardOverlay({ session, onClose }: { session: Session; onClose: () =
     if (closing.current) return;
     writes.current = writes.current.then(() => invoke("external_keyboard_key", { token: session.token, action, text })).catch(() => {});
   };
+  // Core 3.4.0 (board M34Motion3): over a game the keyboard rises from below and, when done, leaves downwards before the
+  // window goes (the words are already in the game, typed as he went).
+  const [leaving, setLeaving] = useState(false);
   const close = () => {
     if (closing.current) return;
     closing.current = true;
-    void writes.current.then(() => invoke("external_keyboard_close", { token: session.token })).catch(() => {}).finally(onClose);
+    const finish = () => void writes.current.then(() => invoke("external_keyboard_close", { token: session.token })).catch(() => {}).finally(onClose);
+    if (session.game && !reduced) { setLeaving(true); window.setTimeout(finish, 300); } else finish();
   };
   const keyboard = useKeyboard({
     field, value: "", onChange: () => {}, onDone: close,
@@ -52,8 +57,11 @@ function KeyboardOverlay({ session, onClose }: { session: Session; onClose: () =
     return () => { live = false; void input.then((off) => off(), () => {}); };
   }, []);
   const hints: Hint[] = KEYBOARD_HINTS.map((hint) => hint[0] === "menu" ? ["menu", "Done"] : hint);
-  return <motion.div className="aster-external-keyboard-panel" initial={reduced ? false : { opacity: 0, y: session.top ? -14 : 14 }}
-    animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0 : .2 }}>
+  const game = session.game && !session.top;
+  return <motion.div className="aster-external-keyboard-panel"
+    initial={reduced ? false : game ? { opacity: 0, y: "22vh", scale: .96 } : { opacity: 0, y: session.top ? -14 : 14 }}
+    animate={leaving ? { opacity: 0, y: "18.5vh", scale: 1 } : { opacity: 1, y: 0, scale: 1 }}
+    transition={reduced ? { duration: 0 } : leaving ? { duration: .3, ease: [.4, 0, 1, 1] } : game ? { duration: .44, ease: [.16, 1, .3, 1] } : { duration: .2 }}>
     {keyboard.view(true)}
     <ScopedHintBar items={[...hints, ["b", "Back"]]} onAction={(action) => dispatch(action)} />
   </motion.div>;

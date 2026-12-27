@@ -49,6 +49,12 @@ pub struct State {
     /// The anti-cheat found in the game's folder, which keeps OptiScaler off.
     pub anti_cheat: Option<String>,
     pub gpu: Gpu,
+    /// Core 3.4.0 (tour 13, board M34FrameGen): the game's program loads DirectX 12 (its import or delay-load table names
+    /// d3d12.dll). OptiScaler's frame generation is offered only then. None: the program couldn't be read.
+    pub dx12: Option<bool>,
+    /// Core 3.4.0 (4K 120): the upscalers the game ships beside its program ("dlss", "fsr", "xess"), not OptiScaler's own files.
+    /// OptiScaler's FSR 4 and its frame generation need one of them.
+    pub upscalers: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Default)]
@@ -97,6 +103,9 @@ const ANTI_CHEATS: &[(&str, &str)] = &[
     ("faceit", "FACEIT"), ("anticheatexpert", "Anti-Cheat Expert"), ("denuvo-anticheat", "Denuvo Anti-Cheat"), ("equ8", "EQU8"),
 ];
 
+/// Core 3.4.0: the same check for the keyboard over a game (game_keyboard.rs).
+pub(crate) fn anti_cheat_in(folder: &Path) -> Option<String> { anti_cheat(folder) }
+
 fn anti_cheat(folder: &Path) -> Option<String> {
     let mut found = None;
     walk(folder, 4, 30_000, |path, _| {
@@ -106,6 +115,9 @@ fn anti_cheat(folder: &Path) -> Option<String> {
     });
     found
 }
+
+/// Core 3.4.0: the same program for 4K 120 (four_k.rs).
+pub(crate) fn game_exe_in(folder: &Path) -> Option<PathBuf> { game_exe(folder) }
 
 /// The game's own program: Unreal's "-Win64-Shipping.exe" first, otherwise the largest program that isn't
 /// a launcher, installer or crash reporter.
@@ -170,7 +182,8 @@ pub(crate) fn program_of(app: &tauri::AppHandle, game: &str) -> Option<PathBuf> 
 pub fn state(app: &tauri::AppHandle, game: &str) -> State {
     let gpu = gpu();
     let Some(root) = game_folder(app, game) else { return State { gpu, ..State::default() } };
-    let target = game_exe(&root).and_then(|exe| exe.parent().map(Path::to_path_buf));
+    let exe = game_exe(&root);
+    let target = exe.as_ref().and_then(|exe| exe.parent().map(Path::to_path_buf));
     let manifest = target.as_deref().and_then(read_manifest);
     State {
         supported: target.is_some(),
@@ -178,7 +191,83 @@ pub fn state(app: &tauri::AppHandle, game: &str) -> State {
         version: manifest.map(|m| m.version),
         anti_cheat: anti_cheat(&root),
         gpu,
+        dx12: exe.as_deref().and_then(exe_imports_d3d12),
+        upscalers: target.as_deref().map(|folder| {
+            let ours: Vec<String> = read_manifest(folder).map(|manifest| manifest.files.iter().map(|file| file.to_lowercase()).collect()).unwrap_or_default();
+            let names: Vec<String> = fs::read_dir(folder).map(|entries| entries.flatten().map(|entry| entry.file_name().to_string_lossy().to_lowercase())
+                .filter(|name| !ours.contains(name)).collect()).unwrap_or_default();
+            game_upscalers(&names)
+        }).unwrap_or_default(),
     }
+}
+
+/// Pure: the upscalers a game's own files name (lower-case file names beside its program).
+pub fn game_upscalers(names: &[String]) -> Vec<String> {
+    let mut found = Vec::new();
+    if names.iter().any(|name| name.starts_with("nvngx_dlss")) { found.push("dlss".to_string()); }
+    if names.iter().any(|name| name.starts_with("ffx_fsr2") || name.starts_with("ffx_fsr3") || name.starts_with("amd_fidelityfx")) { found.push("fsr".to_string()); }
+    if names.iter().any(|name| name.starts_with("libxess")) { found.push("xess".to_string()); }
+    found
+}
+
+/// Core 3.4.0: whether a Windows program names d3d12.dll in its import or delay-load table. Only the PE headers and the two
+/// tables are read (never the whole program, which can be hundreds of MB); None when it isn't a program Core can read.
+pub fn exe_imports_d3d12(exe: &Path) -> Option<bool> {
+    use std::io::{Read, Seek, SeekFrom};
+    let file = std::cell::RefCell::new(fs::File::open(exe).ok()?);
+    imports_d3d12_with(|at, len| {
+        let mut file = file.borrow_mut();
+        file.seek(SeekFrom::Start(at as u64)).ok()?;
+        let mut buffer = vec![0u8; len];
+        file.read_exact(&mut buffer).ok()?;
+        Some(buffer)
+    })
+}
+
+/// The same for a program already in memory (tests).
+pub fn imports_d3d12(bytes: &[u8]) -> Option<bool> {
+    imports_d3d12_with(|at, len| bytes.get(at..at.checked_add(len)?).map(<[u8]>::to_vec))
+}
+
+fn imports_d3d12_with(read: impl Fn(usize, usize) -> Option<Vec<u8>>) -> Option<bool> {
+    let u16_at = |at: usize| read(at, 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
+    let u32_at = |at: usize| read(at, 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    if read(0, 2)? != b"MZ" { return None; }
+    let pe = u32_at(0x3c)? as usize;
+    if read(pe, 4)? != b"PE\0\0" { return None; }
+    let sections = u16_at(pe + 6)? as usize;
+    let optional_size = u16_at(pe + 20)? as usize;
+    let optional = pe + 24;
+    let directories = match u16_at(optional)? { 0x10b => optional + 96, 0x20b => optional + 112, _ => return None };
+    let table = optional + optional_size;
+    let to_offset = |rva: u32| -> Option<usize> {
+        (0..sections.min(96)).find_map(|index| {
+            let at = table + index * 40;
+            let size = u32_at(at + 8)?.max(u32_at(at + 16)?);
+            let start = u32_at(at + 12)?;
+            let raw = u32_at(at + 20)?;
+            (rva >= start && rva < start.saturating_add(size)).then(|| (rva - start + raw) as usize)
+        })
+    };
+    let is_d3d12 = |rva: u32| -> bool {
+        let Some(at) = to_offset(rva) else { return false };
+        read(at, 10).is_some_and(|name| name.eq_ignore_ascii_case(b"d3d12.dll\0"))
+    };
+    let mut read_any = false;
+    // Directory 1: imports (20-byte entries, name at +12). Directory 13: delay-loaded imports (32-byte entries, name at +4).
+    for (directory, entry, name_field) in [(1usize, 20usize, 12usize), (13, 32, 4)] {
+        let rva = u32_at(directories + directory * 8)?;
+        if rva == 0 { continue; }
+        let Some(mut at) = to_offset(rva) else { continue };
+        read_any = true;
+        for _ in 0..512 {
+            let Some(name) = u32_at(at + name_field) else { break };
+            if name == 0 { break; }
+            if is_d3d12(name) { return Some(true); }
+            at += entry;
+        }
+    }
+    read_any.then_some(false)
 }
 
 fn safe(path: &Path) -> bool {
@@ -456,6 +545,44 @@ pub fn start(app: &tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A smallest PE32+ with one section and an import table naming `dll`.
+    fn program(dll: &str, delay: bool) -> Vec<u8> {
+        let mut bytes = vec![0u8; 0x400];
+        bytes[0..2].copy_from_slice(b"MZ");
+        bytes[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
+        bytes[0x86..0x88].copy_from_slice(&1u16.to_le_bytes()); // one section
+        bytes[0x94..0x96].copy_from_slice(&240u16.to_le_bytes()); // optional header size
+        let optional = 0x98;
+        bytes[optional..optional + 2].copy_from_slice(&0x20bu16.to_le_bytes());
+        let directories = optional + 112;
+        let (slot, name_field) = if delay { (13, 4) } else { (1, 12) };
+        bytes[directories + slot * 8..directories + slot * 8 + 4].copy_from_slice(&0x1000u32.to_le_bytes());
+        let section = optional + 240;
+        bytes[section + 8..section + 12].copy_from_slice(&0x200u32.to_le_bytes()); // virtual size
+        bytes[section + 12..section + 16].copy_from_slice(&0x1000u32.to_le_bytes()); // virtual address
+        bytes[section + 16..section + 20].copy_from_slice(&0x200u32.to_le_bytes()); // raw size
+        bytes[section + 20..section + 24].copy_from_slice(&0x200u32.to_le_bytes()); // raw offset
+        bytes[0x200 + name_field..0x200 + name_field + 4].copy_from_slice(&0x1100u32.to_le_bytes());
+        bytes[0x300..0x300 + dll.len()].copy_from_slice(dll.as_bytes());
+        bytes
+    }
+
+    #[test]
+    fn names_the_games_own_upscalers() {
+        let names = ["nvngx_dlss.dll", "libxess.dll", "game.exe"].map(String::from);
+        assert_eq!(game_upscalers(&names), ["dlss", "xess"]);
+        assert!(game_upscalers(&["game.exe".to_string()]).is_empty());
+    }
+
+    #[test]
+    fn finds_directx_12_in_imports_and_delay_loads() {
+        assert_eq!(imports_d3d12(&program("D3D12.dll", false)), Some(true));
+        assert_eq!(imports_d3d12(&program("d3d12.dll", true)), Some(true));
+        assert_eq!(imports_d3d12(&program("d3d11.dll", false)), Some(false));
+        assert_eq!(imports_d3d12(b"not a program"), None);
+    }
 
     #[test]
     fn a_second_try_at_turning_it_off_leaves_the_games_own_files() {

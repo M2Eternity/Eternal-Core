@@ -70,6 +70,7 @@ Distributed with Aster unmodified, except Cemu, under their own licenses. Versio
 | [QuickJS-NG](https://github.com/quickjs-ng/quickjs) 0.18.0 | QuickJS-NG contributors | MIT | Game themes |
 | [mpv](https://mpv.io/) (libmpv, [zhongfly](https://github.com/zhongfly/mpv-winbuild) LGPL build) | mpv contributors | LGPL-2.1-or-later | Video player |
 | [libmpv-wrapper](https://github.com/nini22P/libmpv-wrapper) 0.1.1 | nini22P | see project | Video player |
+| [Anime4K](https://github.com/bloc97/Anime4K) 4.0.1, six GLSL shaders (mode A, HQ) | bloc97 | MIT (the two AutoDownscalePre files: public domain) | Sharper 1080p anime in Stremio (Core) |
 | [7-Zip](https://www.7-zip.org/) 26.06 | Igor Pavlov | LGPL-2.1 with the unRAR restriction | RAR texture packs |
 | [Cemu](https://github.com/cemu-project/Cemu) 2.6, Aster build with a TV-frame marker | Team Cemu and contributors | MPL-2.0 | Wii U emulation |
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4 (sherpa-onnx-c-api.dll) | k2-fsa (Next-gen Kaldi) | Apache-2.0 | Core's own listening (Core 2.5.0) |

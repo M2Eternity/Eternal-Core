@@ -27,14 +27,15 @@ import { setCoreGameSettings, useCoreGameSettings, useGamePref, type CoreGameSet
 import { settingNotSaved } from "../notices/problem";
 import { useMouseOpensRow } from "../mouse/opens"; // Core 3.3.0
 import { useHardcoreRows } from "../emulation/emuFixes"; // Core 3.0.0
-import { useGameFileRows } from "./fileRows"; // Core 3.3.0 (T25GameSettings): Files, In your Library, How it starts
+import { useGameFileRows } from "./fileRows";
+import { FourKPage } from "../perf/FourKPage"; // Core 3.4.0 (board M34FourK) // Core 3.3.0 (T25GameSettings): Files, In your Library, How it starts
 
 const toggle = (on: boolean) => <span aria-hidden="true" className={`switch${on ? " on" : ""}`}><span /></span>;
 
 // OptiScaler: the upscaler and quality, written to the Control Center's own choice for the game (it applies them).
 const UPSCALERS: [OptiChoice["upscaler"], string][] = [["fsr4", "FSR 4"], ["fsr31", "FSR 3.1"], ["xess", "XeSS"], ["dlss", "DLSS"]];
 const QUALITIES: [OptiChoice["quality"], string][] = [["quality", "Quality"], ["balanced", "Balanced"], ["performance", "Performance"]];
-const FRAME_LIMITS = [0, 30, 60, 90, 120, 144] as const;
+const FRAME_LIMITS = [0, 30, 40, 45, 48, 50, 60, 72, 90, 120] as const; // Core 3.4.0: the same steps as the Control Center tile
 const HDR = [["default", "As Windows has it"], ["on", "On"], ["off", "Off"]] as const;
 const OVERLAY = [["default", "As the widget has it"], ["off", "Off"], ["fps", "FPS only"], ["graph", "FPS and graph"], ["compact", "FPS, CPU and GPU"], ["full", "Full details"]] as const; // Core 2.0.0: the overlay's four levels
 const LAUNCH_MAX = 2048;
@@ -49,7 +50,7 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   const rom = isEmulatedGame(live);
   const steamAppId = live.source === "steam" ? live.steamAppId ?? Number(live.sourceId) : 0;
   const pc = !rom && live.kind !== "app" && !live.site && !isSteamUtility(live);
-  const [popin, setPopin] = useState<"launch" | "emulation" | "emulator" | "opti" | null>(null);
+  const [popin, setPopin] = useState<"launch" | "emulation" | "emulator" | "opti" | "fourk" | null>(null);
   const [launchAvailable, setLaunchAvailable] = useState(false);
   const [skip, setSkip] = useState<LauncherSkip>({ known: false });
   const [ownEmulatorSettings, setOwnEmulatorSettings] = useState(false);
@@ -60,6 +61,7 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   const optiChoice = useOptiChoice(live.id);
   const [optiBusy, setOptiBusy] = useState(false);
   const overlay = useGameOverlay(live.id);
+  const fourK = useStore((state) => state.settings?.aster?.coreFourK?.[live.id]); // Core 3.4.0
   const inLibrary = useStore((state) => state.games.some((entry) => entry.id === game.id));
   const own = useGameFileRows(live, pc, inLibrary); // Core 3.3.0
   const hardcore = useHardcoreRows(live, rom && live.installed); // Core 3.0.0: hardcore achievements, one switch per game
@@ -121,10 +123,20 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
     ...lossless.map((item): PanelRow => ({ id: "lossless", label: t("Lossless Scaling"), detail: t("Frame generation for this game"),
       checked: item.checked, value: toggle(item.checked), run: item.run })),
     ...optiRow(),
+    // Core 3.4.0 (board M34Frames): the row starts working, through Radeon Chill while the game runs (perf/frameLimit.ts), and
+    // room for Lossless Scaling sits under it.
     ...(pc ? [{
-      id: "frame-limit", label: t("Frame limit"), detail: t("Kept for this game. Core can't cap frame rates yet, so it isn't applied"),
+      id: "frame-limit", label: t("Frame limit"), detail: t("For this game only · through the graphics driver, put back when it closes"),
       choice: { value: String(saved.frameLimit ?? 0), options: FRAME_LIMITS.map((fps) => ({ id: String(fps), label: fps ? t("{n} fps", { n: fps }) : t("No limit") })),
         onSelect: (id: string) => change({ frameLimit: Number(id) || undefined }) },
+    }, {
+      id: "frame-room", label: t("Room for Lossless Scaling"), detail: t("Only while it runs · Core lowers the limit by itself"),
+      checked: !!saved.frameRoom, value: toggle(!!saved.frameRoom), run: () => change({ frameRoom: saved.frameRoom ? undefined : true }),
+    }] satisfies PanelRow[] : []),
+    // Core 3.4.0 (board M34FourK): 4K 120, one switch for each game, on its own page.
+    ...(pc && live.installed ? [{
+      id: "four-k", label: t("4K 120"), detail: fourK ? t("On · {how}", { how: fourK.plan.smoothness === "opti" && !fourK.stepped ? "OptiScaler" : "Lossless Scaling" })
+        : t("Sharp 4K at 120, Core picks the way for this game"), value: t(fourK ? "On" : "Off"), run: () => setPopin("fourk"),
     }] satisfies PanelRow[] : []),
     {
       id: "hdr", label: t("HDR"), detail: t("Windows HDR while this game runs"),
@@ -168,6 +180,7 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
     ...section(t("Files"), own.files), ...section(t("In your Library"), own.library)];
 
   if (popin === "emulation") return <EmulatedGameSettings game={live} onClose={() => setPopin(null)} />;
+  if (popin === "fourk") return <FourKPage game={live} opti={opti.state} onClose={() => setPopin(null)} />;
   if (popin === "emulator") return <EmulatorNativeSettings game={{ id: live.id, name: live.name }} onClose={() => setPopin(null)} />;
   return <>
     <PanelList game={live} title={t("Game settings")} rows={rows} active={!popin && !own.open} themedScroll onClose={onClose} />

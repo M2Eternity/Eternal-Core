@@ -29,6 +29,8 @@ pub const UBISOFT: &str = "core-ubisoft-web";
 pub const ARTWORK: &str = "core-artwork-web";
 /// Forge's Nexus Mods window.
 pub const NEXUS: &str = "core-nexus-web";
+/// Core 3.4.0: shops and key sites opened from Buy inside Core (shop_window.rs).
+pub const SHOPS: &str = "core-shops-web";
 
 /// The folder of a service's own profile.
 pub fn profile(name: &str) -> PathBuf {

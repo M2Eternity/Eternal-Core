@@ -1770,6 +1770,10 @@ mod native {
                     else { (home_held, if home_held { chord } else { home_frame.buttons }) };
                 let home_action = crate::eternal::shortcuts::home_chord(&app, chord_home, chord_buttons, over_game, home_pad);
                 home_pip = home_action.as_deref() == Some("pip") && over_game;
+                // Core 3.4.0 (M34Keys): hold Home + Y over a game, Core's keyboard over it (never with anti-cheat).
+                if over_game && home_action.as_deref() == Some(crate::eternal::shortcuts::GAME_KEYBOARD) && super::input_available() {
+                    crate::eternal::game_keyboard::open(&app, foreground);
+                }
                 // Core 3.1.0 (A4): the shortcut list over a game shows in the Control Center's own window, as the Control Center does.
                 if over_game && home_action.as_deref() == Some(crate::eternal::shortcuts::LIST_ACTION) && super::input_available() {
                     crate::log::info("[core:shortcuts] over a game: the Control Center opens for the shortcut list");
@@ -1850,7 +1854,7 @@ mod native {
                     }).collect();
                     if !control_engine { crate::eternal::control::roster(now, &samples); }
                     // Core 3.3.0: in mouse mode the game's virtual pad rests, as it does under the Control Center.
-                    else { for out in crate::eternal::control::tick(now, foreground_renderer, panel_open || mouse_mode, &samples) {
+                    else { for out in crate::eternal::control::tick(now, foreground_renderer, panel_open || mouse_mode || external_keyboard::game_session().is_some(), &samples) {
                         let Some(pad) = pads.get(&out.id) else { continue };
                         if let (Some(rumble), Some((low, high))) = (pad_rumble, out.rumble) {
                             if rumble(pad.handle, low, high, 3000) { crate::pad_haptics::invalidate_wave_mode(); }
@@ -2284,6 +2288,17 @@ mod native {
                         mouse_raised = window as isize;
                         let focused = crate::game_dialog::raise(window);
                         crate::log::info(&format!("pad mouse: a smaller window of the game brought in front of it, focused={focused}"));
+                    }
+                }
+                // Core 3.4.0 (M34Keys): while Core's keyboard is up over a game, the controller types on it (Core Control stops
+                // feeding the game meanwhile, above).
+                if gameplay && call_target.is_none() {
+                    if let Some(token) = external_keyboard::game_session() {
+                        let typist = super::guide_pad_state::navigation_pad(pad_state.active_id, pads.keys().copied())
+                            .filter(|_| !guide_down).and_then(|id| pads.get(&id).map(|pad| (id, pad.handle)));
+                        match typist { Some((id, handle)) => keyboard_pad.update(&app, token, id, handle, axis, pressed), None => keyboard_pad.reset() }
+                        std::thread::sleep(Duration::from_millis(8));
+                        continue;
                     }
                 }
                 if (gameplay && forced != Some(true)) || call_target.is_some() {
