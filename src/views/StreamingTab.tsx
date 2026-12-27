@@ -51,6 +51,9 @@ import { Layer, navigationScrollBehavior, useInput } from "../input";
 import { language, t } from "../i18n";
 import { cinemaText as c } from "../locales/cinema";
 import { toast, useStore } from "../store";
+import { EpisodesLeft, NewMark } from "../eternal/streams/EpisodesLeft";
+import { followShows, freshShow, useShowEpisodes } from "../eternal/streams/showEpisodes";
+import { freshFirst } from "../eternal/streams/episodesLeftRules";
 import { CINEMETA, cachedPublicCatalog, cachedPublicManifest, cachedTitleMetadata, getCatalog, getCatalogPage, getManifest, getTitleMetadata, getStreams, getSubtitles, resumeTime, safeMediaUrl, stremioArtwork, type Catalog, type CatalogFacet, type CatalogPage, type Manifest, type Meta, type Stream, type Subtitle, type TitleMetadataResult, type Video } from "../stremio";
 import { nextCinemaFocus } from "./cinemaFocus";
 import "./cinema.css";
@@ -500,6 +503,7 @@ const CinemaCard = memo(function CinemaCard({ item, id, focused, saved, progress
     <Poster item={item.meta} libraryImage={libraryProfile ? <CinemaLibraryPoster item={item} profile={libraryProfile} /> : undefined}>
       {saved && !core && <span className="cinema-saved" aria-hidden="true">✓</span>}
       {progress && <progress aria-label={c("Continue watching")} value={progress.position} max={progress.duration} />}
+      {progress ? <EpisodesLeft meta={item.meta} /> : <NewMark meta={item.meta} />}{/* Core 3.4.0: drawing 29, tour 29 */}
       <span className="cover-gloss" aria-hidden="true" /><span className="cover-shine" aria-hidden="true" />
     </Poster>
     {core && progress && <WatchCaption title={item.meta.name} line={whereYouStopped(progress)} />}
@@ -926,11 +930,17 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   // Memoised: the Continue watching row keeps the same titles (and doesn't re-render) while the focus moves.
   // Core 2.1.0: newest first, films and shows mixed: Stremio's own items carry their last-watched time (they used to
   // come after the history, in the account's order, grouped by type).
-  const viewing = useMemo(() => distinct([...history, ...account.flatMap((item) => {
+  const viewingByTime = useMemo(() => distinct([...history, ...account.flatMap((item) => {
     if (!item.videoId || !item.position || !item.duration || item.position >= item.duration - 5) return [];
     const at = Date.parse(item.lastWatched ?? "");
     return [{ meta: item, videoId: item.videoId, videoTitle: item.name, position: item.position, duration: item.duration, updated: Number.isFinite(at) ? at : 0 } satisfies CinemaHistory];
   })].sort((a, b) => (b.updated || 0) - (a.updated || 0))) as CinemaHistory[], [history, account]);
+  // Core 3.4.0 (tour 29, drawing 29): the shows here get their episode lists read once a day; one with new episodes since
+  // he last watched moves to the front of Continue watching.
+  useEffect(() => { if (core) followShows(viewingByTime); }, [core, viewingByTime]);
+  const freshKey = useShowEpisodes((state) => Object.keys(state.known).length + ":" + Object.keys(state.watched).length);
+  const viewing = useMemo(() => core ? freshFirst(viewingByTime, (entry) => freshShow(entry.meta.id)) : viewingByTime,
+    [core, viewingByTime, freshKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const playingId = (meta: Meta, video?: Video | null) => video?.id ?? meta.id;
   const remoteItem = ({ meta }: CinemaItem) => ({ id: meta.id, type: meta.type, name: meta.name, poster: meta.poster });
   const isSaved = (item: CinemaItem) => savedIds.has(cinemaId(item));

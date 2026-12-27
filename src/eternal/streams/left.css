@@ -1,0 +1,16 @@
+/* Core 3.4.0 (drawing 29, board M34Left, sizes at 1080p: 46 px pill, 25.6 px text, 16 px in from the corner).
+   Tour 29's "New" mark sits in the opposite corner, so the two never cover each other. */
+.core-left {
+  position: absolute; z-index: 3; top: .67rem; right: .67rem;
+  display: inline-flex; align-items: center; height: 1.92rem; padding: 0 .6rem;
+  border-radius: .64rem; background: rgb(0 0 0 / .78); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16);
+  color: #f4f4f1; font-size: 1.07rem; font-weight: 650; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.core-left.is-last { color: #F5B84B; }
+.core-new-mark {
+  position: absolute; z-index: 3; top: .67rem; left: .67rem;
+  display: inline-flex; align-items: center; height: 1.6rem; padding: 0 .5rem;
+  border-radius: .55rem; background: var(--accent, #E0314A); color: #fff;
+  font-size: .9rem; font-weight: 750; letter-spacing: .02em; line-height: 1; white-space: nowrap; pointer-events: none;
+}

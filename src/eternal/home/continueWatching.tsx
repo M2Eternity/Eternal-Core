@@ -24,6 +24,9 @@ import { setEternal, useEternal } from "../settings";
 import { artLine, artSourceOf, continueArt, continueList, knownMetas, leftText, progressOf, stageLift, type ArtSource, type ContinueEntry, type WatchAccount,
   type WatchHistory, type WatchMeta } from "./continueRules";
 import "./continue.css";
+import { EpisodesLeft } from "../streams/EpisodesLeft";
+import { followShows, freshShow } from "../streams/showEpisodes";
+import { freshFirst } from "../streams/episodesLeftRules";
 
 const useRow = create<{ open: boolean; index: number; list: ContinueEntry[]; known: Readonly<Record<string, WatchMeta>> }>(() => ({ open: false, index: 0, list: [], known: {} }));
 
@@ -37,7 +40,10 @@ export function coreContinueDown(): boolean {
 function read(profile: string | null): { list: ContinueEntry[]; known: Record<string, WatchMeta> } {
   if (!profile) return { list: [], known: {} };
   const history = readCinemaHistory(profile) as unknown as WatchHistory[];
-  const list = continueList(history, readCinemaAccount(profile) as unknown as WatchAccount[]);
+  const byTime = continueList(history, readCinemaAccount(profile) as unknown as WatchAccount[]);
+  // Core 3.4.0 (tour 29): a show with new episodes since he last watched comes first, as in Streaming.
+  followShows(byTime);
+  const list = freshFirst(byTime, (entry) => freshShow(entry.meta.id));
   // 3.1.0: what this PC knows of each title (its background and episodes), for the ones the account gives a poster only.
   const known = knownMetas([...history.map((item) => item.meta), ...readCinemaLibrary(profile).map((item) => item.meta as unknown as WatchMeta)]);
   return { list, known };
@@ -157,6 +163,7 @@ export function HomeContinue({ active }: { active: boolean }) {
       <span className="core-cw-art">
         <TileArt entry={entry} known={known[`${entry.meta.type}:${entry.meta.id}`]} />
         <span className="core-cw-progress" aria-hidden="true"><b style={{ width: `${Math.round(progressOf(entry) * 100)}%` }} /></span>
+        <EpisodesLeft meta={entry.meta} />{/* Core 3.4.0: drawing 29 */}
       </span>
       <span className="core-cw-name">{entry.meta.name}</span>
       <span className="core-cw-sub">{series && entry.title && entry.title !== entry.meta.name ? `${entry.title} · ${left(entry)}` : left(entry)}</span>
