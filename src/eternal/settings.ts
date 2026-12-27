@@ -296,6 +296,9 @@ export interface EternalSettings {
   /** Core 3.2.0 (board M32Jarvis): Jarvis's Today cards he answered "Not this one" to (keys from jarvis/todayRules.ts), so he
    *  never brings them up again. Newest last, at most 300. */
   jarvisNotThis?: string[];
+  /** Core 3.4.0 (his 3.3.0 tour 22): games he said he's near the end of (Options › Near the end; keys from todayRules'
+   *  finishKey), so Jarvis may call them close to finishing without story achievements. */
+  jarvisNearEnd?: string[];
   /** Core 3.2.0 (V1, Ways to watch X › Use this service first): the debrid service ("Real-Debrid" …) whose ways lead the list
    *  and give the Best match; empty: every service the same. A name only. */
   streamServiceFirst?: string;
@@ -459,6 +462,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   steamOverlay: false,
   steamQuietRestart: false,
   jarvisNotThis: [],
+  jarvisNearEnd: [],
   streamServiceFirst: "",
   installSteamLibrary: "",
   steamFriendStarts: false,

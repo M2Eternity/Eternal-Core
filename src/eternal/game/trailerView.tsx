@@ -21,6 +21,9 @@ import type { Game } from "../../types";
 import { useCoreMarks, useReducedMotionSetting } from "../shell/marks";
 import { useTrailerView } from "./trailerViewState";
 import { pictureMoving, pictureStuck, samplePicture, TRAILER_BACK_MS, TRAILER_SWALLOW_MS, trailerViewEnds, trailerViewReady, type PictureSample, type TrailerBlock } from "./trailerViewRules";
+import { looksSilent, markSilent, trailerMayPlaySound } from "./trailerSound"; // 3.4.0 (tour 21)
+import { usePipState } from "../media/pip";
+import { activeMusicPlaying } from "../music/playerEngine";
 import "./trailer-view.css";
 
 /** The trailer behind the page, on screen: Background.tsx's own video, or its YouTube backdrop (marked playing only once
@@ -132,15 +135,35 @@ export function CoreTrailerView({ game, allowed }: { game: Game | null | undefin
   }, Layer.modal, live && (on || catching));
 
   // Sound: the trailer's own, faded in, only while no music plays; silent again the moment it ends or music starts.
+  // 3.4.0 (tour 21): never over other sound either (a film in picture in picture, Stremio, another video or song playing in
+  // Core), looked at twice a second; and a trailer with no sound track is noted, so this game's page picks one with sound.
+  const pip = usePipState();
+  const pipRef = useRef(pip.active);
+  pipRef.current = pip.active;
   useEffect(() => {
     if (!on) return;
     const video = document.querySelector<HTMLVideoElement>(VIDEO);
     if (!video) return;
     let frame = 0;
-    const silence = () => { cancelAnimationFrame(frame); video.muted = true; video.volume = 1; };
+    let watch = 0;
+    const others = (): boolean => !trailerMayPlaySound({
+      music: activeMusicPlaying(), pip: pipRef.current, watching: useStore.getState().watching,
+      otherMedia: [...document.querySelectorAll<HTMLMediaElement>("video, audio")].some((media) => media !== video && !media.paused && !media.muted && media.volume > 0),
+    });
+    const silence = () => { cancelAnimationFrame(frame); window.clearInterval(watch); video.muted = true; video.volume = 1; };
     const lease = claimTrailerAudio(() => { silence(); lease.release(); });
+    const startedAt = video.currentTime;
     void lease.ready.then((granted) => {
       if (!granted || !lease.isCurrent() || !onRef.current) return;
+      if (others()) { void api.log("info", "[core:game] trailer view: silent (other sound is playing)"); return; }
+      watch = window.setInterval(() => {
+        if (others()) { silence(); void api.log("info", "[core:game] trailer view: silent again (other sound started)"); return; }
+        const media = video as HTMLVideoElement & { webkitAudioDecodedByteCount?: number; audioTracks?: { length: number } };
+        if (looksSilent({ played: video.currentTime - startedAt, decoded: media.webkitAudioDecodedByteCount, tracks: media.audioTracks?.length })
+          && video.currentSrc && markSilent(video.currentSrc)) {
+          void api.log("info", "[core:game] trailer view: this trailer has no sound; the page picks one with sound next time");
+        }
+      }, 500);
       video.volume = 0;
       video.muted = false;
       const from = performance.now();

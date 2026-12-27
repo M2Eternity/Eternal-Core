@@ -41,6 +41,7 @@ import { askUninstall } from "./uninstallAsk"; // 3.1.0 (L2): Core's own confirm
 import { openSavesFor } from "../saves/screens"; // 3.1.0 (board M31Saves): Options › Saves on an emulated game's page
 import { arcadeItems } from "../emulation/arcade"; // 3.3.0 (board T25Systems)
 import { useLightsOptionItem } from "../lights/lightsRows"; // 3.2.0 (board M32Lights)
+import { setEternal, useEternal } from "../settings"; import { finishKey } from "../jarvis/todayRules"; // 3.4.0 (tour 22)
 import "./options.css";
 import { CURVE, SEC } from "../look/motion";
 
@@ -52,6 +53,7 @@ type Item = { id: string; label?: string; icon?: ReactNode; checked?: boolean; b
 
 const SETTINGS = <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>;
 const DLC = <path d="M9 4h4a1 1 0 0 1 1 1v1.5a1.5 1.5 0 0 0 3 0V5a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v4h-1.5a1.5 1.5 0 0 0 0 3H20v4a1 1 0 0 1-1 1h-4v-1.5a1.5 1.5 0 0 0-3 0V17H8a1 1 0 0 1-1-1v-3.5H5.5a1.5 1.5 0 0 1 0-3H7V5a1 1 0 0 1 1-1z" />;
+const FLAG = <><path d="M5 21V4" /><path d="M5 4h11l-2 4 2 4H5" /></>; // 3.4.0
 const CHECK = <><circle cx="12" cy="12" r="9" /><path d="m8 12.5 3 3 5-6" /></>;
 const TRASH = <path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />;
 const MOON = <path d="M17 3.5A8.5 8.5 0 1 0 20.5 15 7 7 0 0 1 17 3.5z" />;
@@ -102,6 +104,7 @@ const STORE_UNINSTALL = ["itch", "battlenet", "gog", "ea", "ubisoft"];
 export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => void): { first: Item[]; last: Item[]; top: Item[]; mods: Item[]; end: Item[]; sheet: boolean; customize?: Item } {
   const faceLabel = useFaceLabels();
   const completed = useCompletedOn(game.id);
+  const nearEnd = useEternal("jarvisNearEnd") ?? []; // 3.4.0 (tour 22)
   const { armed, arm, clear } = useArmed();
   const [busy, setBusy] = useState(false);
   // A RomM server title (not in the library yet) gets the sheet too: its Cancel left the page with the five tiles.
@@ -142,6 +145,10 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   ];
   const last: Item[] = inLibrary ? [
     { id: "core-mark-complete", label: t("Mark as complete"), icon: CHECK, checked: !!completed, sub: t("Moves it to the Complete tab"), run: () => void toggleComplete(game) },
+    // 3.4.0 (his 3.3.0 tour 22): his own answer, so Jarvis says "close to finishing" only when he or the story achievements say so.
+    ...(!completed ? [{ id: "core-near-end", label: t("Near the end"), icon: FLAG, checked: nearEnd.includes(finishKey(game)),
+      sub: t("Jarvis brings it up as close to finishing"), run: () => void setEternal({ jarvisNearEnd: nearEnd.includes(finishKey(game))
+        ? nearEnd.filter((key) => key !== finishKey(game)) : [...nearEnd.filter((key) => key !== finishKey(game)), finishKey(game)].slice(-300) }) }] : []),
   ] : [];
   const end: Item[] = [];
   if (rom && inLibrary && game.installed && !isRommServerGame(game)) {
