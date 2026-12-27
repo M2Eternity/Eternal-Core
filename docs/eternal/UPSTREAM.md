@@ -1735,3 +1735,19 @@ When the Spotify code goes: `spotify_pcm.rs` (YouTube Music's levels), `spotify_
 - `src/views/Setup.tsx`: the first screen's heading for screen readers says Core.
 - If Aster changes the name's slot (`.setup-guide-slot.is-wordmark` in `setup-guide.css`) or the scenes' box (104 × 107.6), look at
   `eternal/setup/core-name.css` and `coreNameRules.ts`.
+
+### 3.4.0: steady (build/3.4-steady)
+
+- `src-tauri/src/guide.rs`: `main_hwnd(&app)` (a cached handle in an atomic) in place of six `app.get_window("main")...hwnd()` reads;
+  the controller loop no longer asks the main thread for the window five times a second (code check 46).
+- `src-tauri/src/launcher.rs`: `focus_window_firmly` leaves a window that isn't answering alone and never attaches to a frozen front
+  window (code check 47).
+- `src-tauri/src/xenia_prompt.rs`: `xenia_launch_prompt` is async (`xenia_launch_prompt_now`), and `xenia_launch_respond` reads Core's
+  window handle before it takes `CURRENT` (code check 44).
+- `src-tauri/src/music_exclusive.rs` (`music_local_started` async, body in `music_local_started_now`) and `src-tauri/src/shell_mode.rs`
+  (`shell_mode_set` async, body in `pub(crate) shell_mode_set_now`, which eternal/gaming_mode_keep.rs calls) (code check 45).
+- `src-tauri/src/shell_ready.rs`: `same_install` accepts the 32-character tag Setup.cs's in-use rename gives (and the 8-character one).
+- `src-tauri/src/aurelia_steam.rs`: `web_cookie_there` reads the cookie through `eternal::web_cookies::cookie` (async cookie manager,
+  off the main thread) instead of wry's `cookies_for_url`, which pumped the main thread for seconds.
+- `src/store.ts`: `closeRunning` answers `false` when the close was refused; the single update look 6 s after start is now
+  `eternal/system/updateWatch.ts`'s `startUpdateWatch()` (loaded with `import()`).

@@ -105,6 +105,7 @@ fn snapshot() -> sysinfo::System {
 /// meanwhile keeps the first one's list.
 pub fn mark(fresh: bool) {
     SESSION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    if fresh { super::warp_launchers::reset(); } // 3.4.0 (N0277)
     let mut before = BEFORE.lock().unwrap_or_else(|e| e.into_inner());
     if before.is_some() && !fresh { return; }
     let system = snapshot();

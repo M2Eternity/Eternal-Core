@@ -929,7 +929,8 @@ pub(crate) async fn open(app: &AppHandle, list: Value, path: &str, start: Option
             "total": songs.len() - index - 1 });
         // The backup goes quiet; its events stop with it.
         let was_backup = BACKUP.swap(false, Ordering::AcqRel);
-        if was_backup { crate::youtube_music::pause_backup(app); }
+        // Core 3.4.0 (N0287): off this state's lock, as take_state does (the page's callback takes the same lock).
+        if was_backup { let host = app.clone(); tauri::async_runtime::spawn(async move { crate::youtube_music::pause_backup(&host); }); }
         let queue = state.queue.clone();
         emit(app, &state, Some(&queue));
     }

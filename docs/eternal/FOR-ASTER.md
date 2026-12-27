@@ -568,3 +568,15 @@ How to keep this list:
   one at start, say). That scan began with the old setting, so the games stay, or a store turned on stays empty, until the next one.
 - **Fix (Core 3.3.0, its own two switches only):** `rescanFresh()`, which waits for the running scan, then scans again.
 - **Where:** src/views/Settings.tsx (the `src-` rows), src/store.ts `rescan`.
+
+## 57. After an update that replaced a running copy, Aster thinks it's another install (Aster 1.0, Core 3.4.0)
+- **What:** Setup.cs renames an in-use exe to `name.<Guid "N">.aster-old`, a 32-character tag, but `shell_ready.rs` `same_install` only
+  accepts an 8-character one, so the copy just updated is taken for a different install.
+- **Fix (Core 3.4.0):** accept 8 or 32 hex characters as the tag.
+- **Where:** src-tauri/src/shell_ready.rs `same_install`.
+
+## 58. Reading a WebView cookie froze the window for seconds (Aster 1.2, Core 3.4.0)
+- **What:** `aurelia_steam.rs` `web_cookie_there` uses wry's `cookies_for_url`, which on Windows waits for WebView2 by pumping the main
+  thread's messages; called from a page command it held the main thread 2 to 7 s (Core's 22-minute stall log).
+- **Fix (Core 3.4.0):** ask `ICoreWebView2CookieManager::GetCookies` with a completion handler and wait on a channel off the main thread.
+- **Where:** src-tauri/src/aurelia_steam.rs; Core's helper src-tauri/src/eternal/web_cookies.rs.
