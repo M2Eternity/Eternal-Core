@@ -224,7 +224,8 @@ pub fn exe_imports_d3d12(exe: &Path) -> Option<bool> {
     })
 }
 
-/// The same for a program already in memory (tests).
+/// The same for a program already in memory (tests; join of 3.4.0: test-only, so no unused-function warning).
+#[cfg(test)]
 pub fn imports_d3d12(bytes: &[u8]) -> Option<bool> {
     imports_d3d12_with(|at, len| bytes.get(at..at.checked_add(len)?).map(<[u8]>::to_vec))
 }
