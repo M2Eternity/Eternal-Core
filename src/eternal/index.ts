@@ -138,3 +138,6 @@ warmMusicAtIdle();
 // to the TV by themselves when it goes (screens/second.ts, screens/secondWatch.ts).
 import { watchSecondScreen } from "./screens/secondWatch";
 watchSecondScreen();
+// Core 3.4.0 (M34Sharper): the YouTube trial's cost, one log line a minute beside the game that is running (perf/ytPicture.ts).
+import { watchYtPicture } from "./perf/ytPicture";
+watchYtPicture();

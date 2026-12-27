@@ -65,7 +65,7 @@ declare module "../../types" {
 /** The game in front, by its library id. */
 /** Core 3.4.0 (code check N0495): the game being played, never one suspended in Quick Resume (which stays in `running`): the
  *  newest detected entry of gamesRunning. */
-const gameInFront = (state = useStore.getState()) =>
+export const gameInFront = (state = useStore.getState()) =>
   gamesRunning(state).filter((entry) => entry.detected).reduce<Running | null>((best, entry) => (!best || entry.startedAt > best.startedAt ? entry : best), null)?.id ?? null;
 
 /** The level shown: the game in front's own (from its Game settings) when it has one, otherwise the widget's. */

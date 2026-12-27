@@ -20,6 +20,7 @@ import { NextEpisodeCard, type UpNext } from "../eternal/streams/NextEpisodeCard
 import { creditsStart } from "../eternal/streams/nextUpRules"; // Core 2.4.0: early only at marked credits
 import { streamSeeThrough, usePipHoldsStream } from "../eternal/streams/pipHome"; // Core 2.3.0
 import { settleSmoothMotion } from "../eternal/streams/mpvSmooth"; // Core 3.3.0 (N14)
+import { usePicturePick } from "../eternal/streams/sharper"; // Core 3.4.0 (M34Sharper): Core picks the picture
 
 /**
  * Stremio playback through libmpv, drawn by mpv under a transparent WebView: every container and codec,
@@ -167,6 +168,7 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
   // Keep the opaque loading screen until mpv has presented a frame below the WebView.
   const pipHeld = usePipHoldsStream((state) => state.held); // Core 2.3.0: picture in picture holds it behind Home
   const seeThrough = streamSeeThrough(started, videoOut, pipHeld);
+  const picture = usePicturePick(data.artwork, data.id, started && !failure, engine.quality === "high", { getText, command }); // Core 3.4.0
   useLayoutEffect(() => {
     if (!seeThrough) return;
     document.documentElement.classList.add("aster-mpv-active");
@@ -693,7 +695,8 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
         choices: captionSizes.map((value) => ({ id: String(value), label: percent.format(value / 100) })),
         choose: (id) => { const size = captionSizes.find((value) => String(value) === id); if (size) saveCaptions({ size }); } },
     ] },
-  ], [tracks, captions.language, captions.position, captions.size, subtitleDelay, engine, volume]); // eslint-disable-line react-hooks/exhaustive-deps
+    { id: "picture", title: c("Picture"), options: [picture.option] }, // Core 3.4.0 (M34Sharper)
+  ], [tracks, captions.language, captions.position, captions.size, subtitleDelay, engine, volume, picture.option]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useRightStick(direction => {
     lastInput.current = Date.now();

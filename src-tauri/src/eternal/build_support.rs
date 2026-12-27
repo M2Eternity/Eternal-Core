@@ -128,6 +128,7 @@ tauri_build::try_build(
                 "xbox_friends_read", "xbox_game_bar_open",
                 "core_second_screen", "core_tv_state", "core_tv_do", "core_monitor_state", "core_monitor_do", "core_two_screens", "core_two_screens_swap", "core_dock_show", "core_dock_gate", "core_dock_measure", "core_second_open_state", "core_second_arm", "core_second_move", "core_controller_move",
                 "four_k_check", "four_k_fill", "four_k_restore",
+                "sharper_shaders", "yt_picture_set",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
