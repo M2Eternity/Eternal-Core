@@ -181,20 +181,28 @@ export async function suspendGame(id: string): Promise<SuspendedGame> {
 
 /** Closes a game. `fully: false` suspends it when it may be suspended, otherwise closes it fully and says why (a notice,
  *  unless `quiet`). A suspended game closing fully is let go first, so it hears the request to close and can save. */
+/** 3.4.0 (code check 30): games being suspended now; a second Close during that waits for nothing and closes nothing. */
+const suspending = new Set<string>();
+
 export async function closeGame(id: string, options: { fully: boolean; quiet?: boolean }): Promise<{ suspended: boolean; reason?: string }> {
   let reason: string | undefined;
+  // 3.4.0 (code check 30): Close on a game that is (being) suspended leaves it suspended. Only Close fully ends it; a second
+  // tap during the suspend used to be refused as "already suspended" and then end the game without saving.
+  if (!options.fully && (suspending.has(id) || isTauri && isSuspended(id))) return { suspended: true };
   if (!options.fully && isTauri && !isSuspended(id)) {
     let verdict = useResume.getState().verdicts[id] ? canSuspend(id) : null;
     if (!verdict) verdict = await core<SuspendVerdict>("resume_check", { id }).catch(() => ({ ok: false, reason: t("Core couldn't check it.") }));
     // The settings' own reasons (Never suspend, Quick Resume off) come first.
     const local = verdictFor(id, { [id]: verdict }, useResume.getState().suspended);
     if (local.ok) {
+      suspending.add(id);
       try {
         await suspendGame(id);
         return { suspended: true };
       } catch (error) {
+        if (isSuspended(id)) return { suspended: true }; // it went in after all (another request's)
         reason = errorText(error);
-      }
+      } finally { suspending.delete(id); }
     } else {
       reason = local.reason;
     }

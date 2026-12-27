@@ -85,6 +85,7 @@ function useMusicSources(source: Source, present: boolean) {
   const [youtube, setYoutube] = useState<Spotify>();
   const versions = useRef({ spotify: 0, youtubeMusic: 0 });
   const busy = useRef({ spotify: 0, youtubeMusic: 0 });
+  const missedYtm = useRef(false);
   useEffect(() => observeRemoteVolume((provider, volume) => {
     (provider === "spotify" ? setSpotify : setYoutube)(current => current?.options ? { ...current, options: { ...current.options, volume } } : current);
   }), []);
@@ -124,7 +125,11 @@ function useMusicSources(source: Source, present: boolean) {
     void refresh();
     // Core 2.4.0: YouTube Music follows the player's own events (music/playerEngine.ts), no poll.
     const timer = source === "youtubeMusic" ? undefined : window.setInterval(refresh, 1500);
-    const follow = source === "youtubeMusic" ? followYtmPlayer((now) => { if (live && !busy.current.youtubeMusic) setYoutube(youtubeState(now as YouTubeMusicPlayer | null)); }) : () => undefined;
+    const follow = source === "youtubeMusic" ? followYtmPlayer((now) => {
+      if (!live) return;
+      if (busy.current.youtubeMusic) { missedYtm.current = true; return; }
+      setYoutube(youtubeState(now as YouTubeMusicPlayer | null));
+    }) : () => undefined;
     const stop = source === "spotify" ? onSpotifyMediaChanged(() => void refresh()) : () => {};
     return () => { live = false; window.clearInterval(timer); stop(); follow(); };
   }, [present, source]);
@@ -146,7 +151,16 @@ function useMusicSources(source: Source, present: boolean) {
       }
     } catch {
       if (versions.current[provider] === before) toast(t("Playback control is unavailable"), "warn");
-    } finally { busy.current[provider]--; }
+    } finally {
+      busy.current[provider]--;
+      // Core 3.4.0 (code check N0984): the player's own news that came while a press was answered was set aside; once
+      // nothing is in flight, the player is read once more so the card isn't left on an older answer.
+      if (provider === "youtubeMusic" && !busy.current.youtubeMusic && missedYtm.current) {
+        missedYtm.current = false;
+        const version = versions.current.youtubeMusic;
+        void readYouTube().then((state) => { if (versions.current.youtubeMusic === version) setYoutube(state); }).catch(() => {});
+      }
+    }
   };
 
   const track = local.queue[local.index];

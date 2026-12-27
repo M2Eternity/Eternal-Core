@@ -165,6 +165,11 @@ pub(crate) fn start_permit_here() -> Result<StartPermit, String> {
     }
 }
 
+/// Core 3.4.0 (code check N0240): `start_permit` without waiting, for a press that opens a link (its thread mustn't stall).
+pub(crate) fn start_permit_now() -> Result<StartPermit, String> {
+    ask_start(Instant::now()).unwrap_or_else(|| Err(GOING_IN.into()))
+}
+
 /// Ends the hold however the work ends.
 struct Held;
 
@@ -664,7 +669,8 @@ fn settle(app: &AppHandle, id: &str, appid: u32, before: Option<u64>, pass: Pass
             lock(&WAITING).remove(&appid);
             publish_failure(app, id, failure);
         }
-        Pass::Stopped => publish(app, id, "canceled", 0, 0), // Core 3.3.0
+        // Core 3.3.0. 3.4.0 (code check 39): a canceled update leaves the waiting list too, or it started again 20 s later.
+        Pass::Stopped => { lock(&WAITING).remove(&appid); publish(app, id, "canceled", 0, 0) }
     }
 }
 
@@ -683,7 +689,7 @@ fn put_in_waiting(app: &AppHandle, last_restart: &mut Option<Instant>, last_reas
                 Ready::Staged => match take_steam(app, Hold::Update, false) { Ok(held) => Some(held), Err(_) => return },
                 Ready::SteamClosed => None,
             };
-            put_in(app, appid);
+            put_in_reserved(app, appid);
         }
         return;
     }
@@ -712,10 +718,20 @@ fn put_in_waiting(app: &AppHandle, last_restart: &mut Option<Instant>, last_reas
         return;
     }
     for appid in staged {
-        if !game_running(app, &format!("steam:{appid}")) { put_in(app, appid); }
+        if !game_running(app, &format!("steam:{appid}")) { put_in_reserved(app, appid); }
     }
     open_steam_hidden();
     drop(held);
+}
+
+/// Core 3.4.0 (code check 39): the game is reserved for the whole update going in, as queued jobs are, so a move or an
+/// uninstall waits and Cancel reaches it. A game that already has a job running keeps its turn for the next pass.
+fn put_in_reserved(app: &AppHandle, appid: u32) {
+    if !lock(&TAKEN).insert(appid) { return; }
+    lock(&STOPPED).remove(&appid);
+    put_in(app, appid);
+    lock(&TAKEN).remove(&appid);
+    lock(&STOPPED).remove(&appid);
 }
 
 /// Aurelia's update again, now with Steam closed: the stage is reused and moved in.

@@ -124,7 +124,7 @@ export function gridCaption(total: number, here: number, onlyHere: boolean, coll
 }
 
 /** Where the focus can be on the page's top part, top to bottom. */
-export type HeadRow = "setup" | "continue" | "here" | "chips" | "empty";
+export type HeadRow = "setup" | "continue" | "here" | "chips" | "empty" | "name"; // "name": 3.4.0, see consolePage.tsx
 /** Core 3.2.0 (tour E3, board Tour31Cores): `setup`, a console that isn't ready gets its one button first, focused first.
  *  Core 3.3.0 (board Tour32Console): `here`, the On this PC row; `empty` only for a console with no games at all. */
 export function headRows(continueCount: number, chipCount: number, empty: boolean, setup = false, hereCount = 0): HeadRow[] {

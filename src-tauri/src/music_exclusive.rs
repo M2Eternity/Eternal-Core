@@ -55,7 +55,7 @@ pub(crate) fn youtube_started(app: &AppHandle) {
     let _ = app.emit_to("main", "aster:external-music-playing", "youtubeMusic");
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, feature = "spotify"))]
 pub(crate) fn spotify_started(app: &AppHandle) {
     crate::youtube_music::pause_if_open(app);
     let _ = app.emit_to("main", "aster:external-music-playing", "spotify");

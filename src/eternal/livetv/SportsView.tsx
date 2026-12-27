@@ -71,6 +71,9 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
   // Focus: a row by id and, in each row, the tile last focused there (as on Aster's shelves).
   const [rowId, setRowId] = useState<string>();
   const columns = useRef(new Map<string, string>());
+  // Core 3.4.0 (code check 58): a move inside the same row changes only `columns`, a ref, so it must ask for a redraw
+  // itself; before, only the first Left/Right showed and A opened the tile last drawn as focused.
+  const [, setMoved] = useState(0);
   const rowIndex = Math.max(0, rows.findIndex((row) => row.id === rowId));
   const row = rows[rowIndex] as SportsRow | undefined;
   const remembered = row ? columns.current.get(row.id) : undefined;
@@ -91,6 +94,7 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
     if (!next) return;
     columns.current.set(target.id, next.id);
     setRowId(target.id);
+    setMoved((count) => count + 1);
   };
 
   const togglePin = (kind: "team" | "league", id: string) => {

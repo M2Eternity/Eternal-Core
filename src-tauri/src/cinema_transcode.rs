@@ -922,13 +922,15 @@ async fn copy_video(
     offset: u64, mut remaining: u64,
 ) -> std::io::Result<()> {
     use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
-    use std::{io::SeekFrom, time::Duration};
+    use std::io::SeekFrom;
     input.seek(SeekFrom::Start(offset)).await?;
     let mut buffer = vec![0; 128 * 1024];
     while remaining > 0 {
         let count = remaining.min(buffer.len() as u64) as usize;
         tokio::time::timeout(TORRENT_START, input.read_exact(&mut buffer[..count])).await??;
-        tokio::time::timeout(Duration::from_secs(12), output.write_all(&buffer[..count])).await??;
+        // Core 3.4.0 (code check 51): no write limit. ffmpeg stops reading while the film is paused, so a 12 s limit broke
+        // the conversion after a pause; stopping the conversion already ends this request.
+        output.write_all(&buffer[..count]).await?;
         remaining -= count as u64;
     }
     Ok(())

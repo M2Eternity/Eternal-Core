@@ -401,8 +401,12 @@ pub fn cancel(id: &str) {
     update(id, |job| if job.state == "queued" { job.state = "canceled"; });
 }
 
-pub fn clear_finished() {
-    if let Ok(mut jobs) = JOBS.lock() { jobs.retain(|job| !matches!(job.state, "done" | "error" | "canceled")); }
+/// Finished jobs leave the list. 3.4.0 (code check 49): with `id`, only that job, the one Core just handled; clearing
+/// them all dropped a second download that finished meanwhile before Core had handled it.
+pub fn clear_finished(id: Option<&str>) {
+    if let Ok(mut jobs) = JOBS.lock() {
+        jobs.retain(|job| !(matches!(job.state, "done" | "error" | "canceled") && id.is_none_or(|id| job.id == id)));
+    }
 }
 
 /// A stable name for a file's download, so a second try continues the first.
@@ -500,11 +504,13 @@ fn safe_member(path: &Path) -> bool {
 }
 
 /// Unpacks a .zip or .7z into `into`; each member's checksum is checked as it's read. Only plain files.
-fn unpack(archive: &Path, into: &Path) -> Result<(), String> {
+/// `kind` is the real file type ("zip" or "7z"): the download itself always ends in `.part`, so its own name can't say.
+fn unpack(archive: &Path, kind: &str, into: &Path) -> Result<(), String> {
     const BROKEN: &str = "The archive is damaged or isn't one Core can open";
     let mut budget: u64 = 256 * 1024 * 1024 * 1024;
     std::fs::create_dir_all(into).map_err(|error| error.to_string())?;
-    if extension(&archive.to_string_lossy()) == "zip" {
+    log::info!("[core:sources] unpacking a .{kind} archive");
+    if kind == "zip" {
         let mut zip = zip::ZipArchive::new(std::fs::File::open(archive).map_err(|_| BROKEN)?).map_err(|_| BROKEN)?;
         if zip.len() > 4096 { return Err(BROKEN.into()); }
         for index in 0..zip.len() {
@@ -667,8 +673,8 @@ async fn run(app: &tauri::AppHandle, id: &str, source: &Source, path: &str, name
         update(id, |job| job.state = "unpacking");
         let unpacked = work.join(id);
         let _ = std::fs::remove_dir_all(&unpacked); // only Core's own unpacking folder for this download
-        let (from, into) = (part.clone(), unpacked.clone());
-        tauri::async_runtime::spawn_blocking(move || unpack(&from, &into)).await.map_err(|_| INTERRUPTED.to_owned())??;
+        let (from, into, kind) = (part.clone(), unpacked.clone(), extension(name));
+        tauri::async_runtime::spawn_blocking(move || unpack(&from, &kind, &into)).await.map_err(|_| INTERRUPTED.to_owned())??;
         let files = game_files(&unpacked);
         let first = files.first().and_then(|file| file.file_name()).map(|name| name.to_string_lossy().into_owned())
             .ok_or("There's no game in that archive Core knows how to open")?;
@@ -714,6 +720,23 @@ mod tests {
         assert_eq!(console_for(&["roms".into(), "ps2".into()], "Game.chd").as_deref(), Some("ps2"));
         assert_eq!(console_for(&[], "Game.chd"), None);
         assert!(known_extension("zip") && known_extension("chd") && !known_extension("exe"));
+    }
+
+    #[test]
+    fn a_zip_download_unpacks_although_its_file_ends_in_part() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("core-sources-zip-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let part = dir.join("job.zip.part");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&part).unwrap());
+        zip.start_file("Game (USA).chd", zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(b"game data").unwrap();
+        zip.finish().unwrap();
+        let into = dir.join("out");
+        unpack(&part, &extension("Game (USA).zip"), &into).unwrap();
+        assert_eq!(std::fs::read(into.join("Game (USA).chd")).unwrap(), b"game data");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

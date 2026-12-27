@@ -181,10 +181,18 @@ mod reader {
         next(guard.as_mut()?, finished, url)
     }
 
+    /// Core 3.4.0 (code check N0253): an account with its own profile address: Steam sends `/profiles/<id>/games/` on
+    /// to `/id/<name>/games/`, which is the same page.
+    pub(super) fn same_games_page(load_path: &str, path: &str) -> bool {
+        let games = |p: &str| p.trim_end_matches('/').ends_with("/games");
+        load_path.starts_with("/profiles/") && games(load_path) && path.starts_with("/id/") && games(path)
+            && path.trim_end_matches('/').split('/').count() == 4
+    }
+
     pub(super) fn next(turn: &mut Turn, finished: bool, url: &Url) -> Option<Next> {
         if !finished { turn.content = true; return None; }
         if !std::mem::take(&mut turn.content) || url.origin().ascii_serialization() != turn.origin { return None; }
-        if url.path() == turn.load_path { return Some(Next::Script(turn.script.clone())); }
+        if url.path() == turn.load_path || same_games_page(&turn.load_path, url.path()) { return Some(Next::Script(turn.script.clone())); }
         // The renewal page loaded (Steam renewed the sign-in on the way): the answer again.
         if turn.renewing.swap(false, std::sync::atomic::Ordering::SeqCst) { return Some(Next::Back(turn.load_target.clone())); }
         // Core 2.4.0: Steam sent the page to its sign-in: signed out, said at once (not 30 s later).
@@ -327,6 +335,16 @@ pub(crate) async fn read_page(_app: &tauri::AppHandle, _page: Page, _cookie: boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_custom_profile_address_is_the_same_games_page() {
+        assert!(reader::same_games_page("/profiles/76561198000000001/games/", "/id/vonn/games/"));
+        assert!(reader::same_games_page("/profiles/76561198000000001/games/", "/id/vonn/games"));
+        assert!(!reader::same_games_page("/profiles/76561198000000001/games/", "/id/vonn/"));
+        assert!(!reader::same_games_page("/profiles/76561198000000001/games/", "/id/vonn/games/extra"));
+        assert!(!reader::same_games_page("/chat/clientjstoken", "/id/vonn/games/"));
+    }
 
     #[test]
     fn reads_only_fixed_pages_and_keeps_only_what_core_needs() {

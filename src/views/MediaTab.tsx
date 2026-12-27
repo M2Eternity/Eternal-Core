@@ -173,6 +173,13 @@ const SpotifyTrackRow = memo(function SpotifyTrackRow({ item, id, focused, numbe
 
 /** A list of tracks: its first `shown` rows. While more are left (`hasMore`), the last drawn
     row coming near the screen asks for the next ones, so scrolling by hand grows the list too. */
+/** Core 3.4.0 (code check N1115): the place of a row's song in its list, from its id (a later copy carries "#place"). */
+function trackRowIndex(items: SpotifyRecentTrack[], prefix: string, id: string) {
+  const copy = /#(\d+)$/.exec(id);
+  if (copy) return Number(copy[1]);
+  return items.findIndex((item) => prefix + ":" + item.uri === id);
+}
+
 function SpotifyTrackList({ label, items, prefix, queue, context, shown, hasMore, focused, viewport, onSelect, onPlay, onMore }: {
   label: string; items: SpotifyRecentTrack[]; prefix: string; queue: SpotifyRecentTrack[]; context?: TrackContext;
   shown: number; hasMore: boolean; focused: string; viewport: RefObject<HTMLDivElement | null>;
@@ -192,10 +199,16 @@ function SpotifyTrackList({ label, items, prefix, queue, context, shown, hasMore
     return () => observer.disconnect();
   }, [hasMore, shown, onMore, viewport]);
   const album = !!context?.album;
+  // Core 3.4.0 (code check N1115): a song listed twice gets its own id for each later copy, so the selection can move past it.
+  const first = useMemo(() => {
+    const at = new Map<string, number>();
+    items.forEach((item, index) => { if (!at.has(item.uri)) at.set(item.uri, index); });
+    return at;
+  }, [items]);
   return <section className="music-provider-result-group spotify-section" aria-label={label}>
     <h2>{label}</h2>
-    <div ref={list} className="music-provider-track-results spotify-track-list">{items.slice(0, shown).map((item) => {
-      const id = prefix + ":" + item.uri;
+    <div ref={list} className="music-provider-track-results spotify-track-list">{items.slice(0, shown).map((item, index) => {
+      const id = prefix + ":" + item.uri + (first.get(item.uri) === index ? "" : "#" + index);
       return <SpotifyTrackRow key={id} item={item} id={id} focused={focused === id} number={album ? item.trackNumber ?? queue.indexOf(item) + 1 : undefined}
         cover={context?.cover} album={album} owner={context?.owner} onSelect={onSelect} onPlay={play} />;
     })}</div>
@@ -224,6 +237,8 @@ export function SpotifyTab({ active, setHomeWaiting, service = spotifyService }:
   const [searchDraft, setSearchDraft] = useState("");
   const [query, setQuery] = useState("");
   const [keyboard, setKeyboard] = useState(false);
+  // Core 3.4.0 (code check N1118): the tab stays mounted while hidden; its search keyboard closes with it.
+  useEffect(() => { if (!active) setKeyboard(false); }, [active]);
   const [history, setHistory] = useState<Frame[]>([]);
   const pendingHomeFocus = useRef<Pick<Frame, "focus" | "scroll"> | undefined>(undefined);
   /** The place a page is taken back to, once its rows are there. */
@@ -396,10 +411,11 @@ export function SpotifyTab({ active, setHomeWaiting, service = spotifyService }:
     if ((action === "left" || action === "right") && itemId(current).startsWith("library-tracks:")) {
       // Counted on the whole list: a jump past the rows drawn so far draws them first.
       const rows = currentCatalog?.value.tracks ?? [];
-      const index = rows.findIndex((item) => "library-tracks:" + item.uri === itemId(current));
-      const next = rows[Math.max(0, Math.min(rows.length - 1, index + (action === "right" ? 10 : -10)))];
-      if (index < 0 || !next || next === rows[index]) return "edge";
-      focusAt("library-tracks:" + next.uri);
+      const index = trackRowIndex(rows, "library-tracks", itemId(current));
+      const to = Math.max(0, Math.min(rows.length - 1, index + (action === "right" ? 10 : -10)));
+      const next = rows[to];
+      if (index < 0 || !next || to === index) return "edge";
+      focusAt("library-tracks:" + next.uri + (rows.findIndex((item) => item.uri === next.uri) === to ? "" : "#" + to));
       return;
     }
     // Inside a list of tracks (one column) the row above or below is the next one: no need to
@@ -853,7 +869,7 @@ export function SpotifyTab({ active, setHomeWaiting, service = spotifyService }:
       </SetupScroll>
     </main>
     {editingArtist && <ArtistImagesDialog artist={editingArtist} onClose={() => setEditingArtist(undefined)} />}
-    {canBrowse && keyboard && <InlineKeyboard search field={searchField} value={searchDraft} onChange={setSearchDraft}
+    {active && canBrowse && keyboard && <InlineKeyboard search field={searchField} value={searchDraft} onChange={setSearchDraft}
       onConfirm={submitSearch} onCancel={() => { setKeyboard(false); focusAt("search"); }} />}
   </>;
 }

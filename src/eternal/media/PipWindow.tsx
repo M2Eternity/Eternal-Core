@@ -153,6 +153,8 @@ export function PipWindow() {
   const statusRef = useRef(status);
   statusRef.current = status;
   const lastPosition = useRef(0);
+  // Join of 3.4.0 (code check 20, fixes slice): a 0 reported before the seek to the source's start has landed isn't a place.
+  const lastReal = useRef(false);
   const volumeRef = useRef(100);
   /** 3.4.0 (N0444): one read at a time; the chapters read once per file, the tracks every few seconds or after a change. */
   const reading = useRef(false);
@@ -174,6 +176,7 @@ export function PipWindow() {
         if (!payload || JSON.stringify(payload) === JSON.stringify(sourceRef.current)) return;
         sourceRef.current = payload;
         lastPosition.current = payload.at || 0;
+        lastReal.current = false;
         tracksAt.current = null;
         setSource(payload);
       });
@@ -386,7 +389,10 @@ export function PipWindow() {
     if (!api) return { ...now, position: lastPosition.current, ended: ended.current, ...extra };
     const text = async (name: string) => { try { return await api.getProperty<string | null>(name, "string"); } catch { return null; } };
     const [position, duration, pause, eof, volume] = await Promise.all([text("time-pos"), text("duration"), text("pause"), text("eof-reached"), text("volume")]);
-    if (position != null && Number.isFinite(Number(position))) lastPosition.current = Number(position);
+    if (position != null && Number.isFinite(Number(position)) && (Number(position) > 0 || lastReal.current || !(current?.at))) {
+      lastPosition.current = Number(position);
+      lastReal.current = true;
+    }
     // 2.4.0: the file's marked credits, so the next episode jumps early only there (streams/nextUpRules.ts). 3.4.0 (N0444):
     // read once per file, once it has a length.
     let credits = chaptersFor.current?.url === extra.url ? chaptersFor.current?.credits : undefined;
@@ -480,6 +486,7 @@ export function PipWindow() {
           setStatus((now) => ({ ...now, position: payload.source?.at ?? 0, duration: 0, playing: true }));
           sourceRef.current = payload.source;
           lastPosition.current = payload.source.at || 0;
+          lastReal.current = false;
           tracksAt.current = null;
           chaptersFor.current = null;
           setSource(payload.source);

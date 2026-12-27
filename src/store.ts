@@ -487,8 +487,9 @@ function keepStoreGames(games: Game[]) {
 let storeLanguage: string | null = null;
 
 async function loadSteamStore() {
-  if (!get().settings?.sources.steam) return set((st) => ({ steamStore: null, view: st.view === "steam" ? "home" : st.view }));
-  if (storeLanguage === steamLanguage()) return;
+  // Core 3.4.0 (code check N0622): turned off, the store forgets its language too, so turning it on reads it again.
+  if (!get().settings?.sources.steam) { storeLanguage = null; return set((st) => ({ steamStore: null, view: st.view === "steam" ? "home" : st.view })); }
+  if (storeLanguage === steamLanguage() && get().steamStore) return;
   try {
     const home = await api.steamStoreHome();
     storeLanguage = steamLanguage();
@@ -509,8 +510,8 @@ export async function steamPage(list: string, tag: number | null, start: number)
 let xboxStoreLanguage: string | null = null;
 
 async function loadXboxStore() {
-  if (!get().settings?.sources.xbox) return set({ xboxStore: null });
-  if (xboxStoreLanguage === locale()) return;
+  if (!get().settings?.sources.xbox) { xboxStoreLanguage = null; return set({ xboxStore: null }); }
+  if (xboxStoreLanguage === locale() && get().xboxStore) return;
   try {
     const shelves = await api.xboxStoreHome(locale().toLowerCase());
     xboxStoreLanguage = locale();
@@ -1092,15 +1093,26 @@ async function startupEmulationUpdate() {
 }
 
 export async function removeEmulatedLibrary() {
-  try {
+  // Core 3.4.0 (code check N0625): runs between settings saves, and a save still waiting takes the result, so the old
+  // emulation setup can't be written back over it.
+  pendingSettingsSave?.flush();
+  pendingSettingsWork++;
+  const work = settingsSave.catch(() => {}).then(async () => {
     const result = await invoke<{ removedIds: string[]; settings: Settings }>("remove_emulation_library");
     const removed = new Set(result.removedIds);
     libraryScanVersion++;
+    const apply = (settings: Settings): Settings => ({ ...settings, aster: { ...settings.aster,
+      emulation: result.settings.aster?.emulation, gameMedia: result.settings.aster?.gameMedia } });
+    for (const batch of settingsBatches) batch.settings = apply(batch.settings);
     set((state) => ({
       games: state.games.filter(({ id }) => !removed.has(id)),
-      settings: state.settings ? { ...state.settings, aster: { ...state.settings.aster,
-        emulation: result.settings.aster?.emulation, gameMedia: result.settings.aster?.gameMedia } } : result.settings,
+      settings: state.settings ? apply(state.settings) : result.settings,
     }));
+  });
+  settingsSave = work.then(() => {}, () => {});
+  void settingsSave.then(() => { pendingSettingsWork--; });
+  try {
+    await work;
     toast(t("Emulation library removed"), "good");
   } catch (error) {
     toast(errorText(error), "warn");
@@ -1284,11 +1296,20 @@ export function persistGameThemeRemoval<T extends MediaRemoval>(remove: () => Pr
 }
 
 export async function restoreSavedPreferences(restore: () => Promise<void>) {
-  await settingsSave.catch(() => {});
-  await restore();
-  const settings = await api.getSettings();
-  set({ settings });
-  syncInterfaceSounds(settings);
+  // Core 3.4.0 (code check N0625): the restore runs in the settings save queue, and a save that waits behind it writes
+  // the restored settings, not the ones in memory from before.
+  pendingSettingsSave?.flush();
+  pendingSettingsWork++;
+  const work = settingsSave.catch(() => {}).then(async () => {
+    await restore();
+    const settings = await api.getSettings();
+    for (const batch of settingsBatches) batch.settings = settings;
+    set({ settings });
+    syncInterfaceSounds(settings);
+  });
+  settingsSave = work.then(() => {}, () => {});
+  void settingsSave.then(() => { pendingSettingsWork--; });
+  await work;
   void refreshLibrary().catch(() => {});
 }
 
@@ -1435,6 +1456,7 @@ function forgetHomeRemoval(id: string) {
   }).catch(() => {});
 }
 
+let preparingLaunch: string | null = null;
 async function launchSelected(game: Game, origin?: ActivityOrigin, details = false) {
   if (get().uninstalling.includes(game.id)) return;
   if (game.steamLicenseRevoked && !get().running.some(entry => entry.id === game.id)) {
@@ -1496,8 +1518,15 @@ async function launchSelected(game: Game, origin?: ActivityOrigin, details = fal
     }
     return;
   }
-  if (isTauri && !(await import("./eternal/forge/tile").then((forge) => forge.forgeBeforePlay(game)).catch(() => true))) return; // Core: Forge checks its mods first (src/eternal/forge/tile.tsx)
-  if (isTauri && !(await import("./eternal/saves/api").then((saves) => saves.savesBeforePlay(game)).catch(() => true))) return; // Core 3.1.0: a newer save comes down from RomM first (src/eternal/saves/)
+  // Core 3.4.0 (code check N0623): the checks before Play take a moment; a second press, or Play on another game, meanwhile
+  // is let go, and the game is looked at again once they're done.
+  if (preparingLaunch) return;
+  preparingLaunch = game.id;
+  try {
+    if (isTauri && !(await import("./eternal/forge/tile").then((forge) => forge.forgeBeforePlay(game)).catch(() => true))) return; // Core: Forge checks its mods first (src/eternal/forge/tile.tsx)
+    if (isTauri && !(await import("./eternal/saves/api").then((saves) => saves.savesBeforePlay(game)).catch(() => true))) return; // Core 3.1.0: a newer save comes down from RomM first (src/eternal/saves/)
+  } finally { preparingLaunch = null; }
+  if (get().running.some((entry) => entry.id === game.id) || get().launching?.id === game.id) return;
   const curtain = get().settings?.aster?.gameMedia?.[game.id]?.curtain;
   const hideCurtain = curtain?.hidden;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1760,7 +1789,11 @@ export function wireEvents() {
     }),
     api.on("install-progress", (payload) => {
       const progress = payload as InstallProgress;
-      if (get().settings && storeHidden(get().settings?.sources, progress.id)) return void (get().installs[progress.id] && dropInstall(progress.id)); // Core 3.3.0: a store that is off
+      if (get().settings && storeHidden(get().settings?.sources, progress.id)) { // Core 3.3.0: a store that is off
+        // Core 3.4.0 (code check N0624): its update's last event still ends the update, so the next one isn't held back.
+        if (["done", "canceled", "error", "untracked"].includes(progress.state)) { removeQueuedStoreUpdate(progress.id); finishStoreUpdate(progress.id); }
+        return void (get().installs[progress.id] && dropInstall(progress.id));
+      }
       void installProgress(progress);
     }),
     api.on("game-uninstalled", (payload) => void gameUninstalled(payload as string)),
@@ -2175,6 +2208,14 @@ export async function uninstall(game: Game) {
       set(s => ({ uninstalling: s.uninstalling.filter(id => id !== game.id) }));
       opening();
     }
+    // Core 3.4.0 (code check N0626): a Steam removal that never finishes (Steam gave up, nothing said so) doesn't leave the
+    // game unplayable: after 10 minutes the mark goes and the library is read again.
+    if (game.source === "steam") globalThis.setTimeout?.(() => {
+      if (!get().uninstalling.includes(game.id)) return;
+      api.log("warn", `${game.id}: Steam's removal didn't finish within 10 minutes; the game can be played again`);
+      set(s => ({ uninstalling: s.uninstalling.filter(id => id !== game.id) }));
+      void refreshLibrary().catch(() => {});
+    }, 10 * 60_000);
   } catch (e) {
     if (get().uninstalling.includes(game.id)) set(s => ({ uninstalling: s.uninstalling.filter(id => id !== game.id) }));
     toast(t("Couldn't uninstall {name}: {error}", { name: game.name, error: errorText(e) }), "warn", "installs", game.id);

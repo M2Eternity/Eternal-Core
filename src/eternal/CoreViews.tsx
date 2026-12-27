@@ -11,7 +11,7 @@ import { CoreMotionLayer } from "./motion";
 import { CoreGamePages } from "./game/pages";
 import { useMediaPage, openMediaPage } from "./media/open";
 import { CaptureToast } from "./media/CaptureToast";
-import { ForgeLayer } from "./forge/ForgePage"; // Core 2.0.0
+import { ForgeLayer } from "./forge/ForgeLayer"; // Core 2.0.0; 3.4.0: the page itself loads when opened
 import { useControlPage } from "./control/open"; // Core 2.0.0
 import { useActivitiesPage } from "./activities/open";
 import { PipBigInput } from "./media/PipBigInput"; // Core 2.1.0: picture in picture's big view over Core

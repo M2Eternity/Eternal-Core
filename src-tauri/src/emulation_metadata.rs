@@ -302,7 +302,7 @@ fn refresh_due(running: bool, since_last: Option<Duration>) -> bool {
 
 /// Looks for a newer catalogue without making anybody wait. `catalog_archive` decides by itself
 /// whether the one on disk is old enough to ask, and swaps the new file in with a rename.
-fn refresh_catalog_later(dir: PathBuf) {
+pub(crate) fn refresh_catalog_later(dir: PathBuf) {
     static RUNNING: AtomicBool = AtomicBool::new(false);
     static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
     {

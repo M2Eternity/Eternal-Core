@@ -100,8 +100,22 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
   const pct = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
 
   // Carrying an Up next song (hold A): where it is now and where it started.
-  const [carry, setCarry] = useState<{ from: number; at: number } | null>(null);
-  const shown = useMemo(() => carry ? moved(queue, carry.from, carry.at) : queue, [queue, carry]);
+  // 3.4.0 (code check N0467/N1218): the carried song's key goes with it; when the queue changes meanwhile (the track moved
+  // on), it is found again, or the carry ends if it is gone.
+  const [carry, setCarry] = useState<{ from: number; at: number; key: string } | null>(null);
+  useEffect(() => {
+    if (!carry || queue[carry.from]?.key === carry.key) return;
+    const from = queue.findIndex((song) => song.key === carry.key);
+    setCarry(from < 0 ? null : { key: carry.key, from, at: Math.max(0, Math.min(queue.length - 1, carry.at - (carry.from - from))) });
+  }, [queue, carry]);
+  const latestQueue = useRef(queue);
+  latestQueue.current = queue;
+  /** Runs `act` on the song's place in the queue now, if it is still there (N0467). */
+  const atKey = (key: string | undefined, act: (index: number) => void) => {
+    const index = key === undefined ? -1 : latestQueue.current.findIndex((song) => song.key === key);
+    if (index >= 0) act(index);
+  };
+  const shown = useMemo(() => carry && queue[carry.from]?.key === carry.key ? moved(queue, carry.from, carry.at) : queue, [queue, carry]);
   const onQueue = panel && focused.startsWith("fp:q:");
   const queueIndex = onQueue ? Number(focused.split(":")[2]) : -1;
   useInput((action) => {
@@ -113,14 +127,18 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
       focus(`fp:q:${at}`);
       return;
     }
-    if (action === "a") { if (carry.at !== carry.from) player.moveInQueue(carry.from, carry.at); setCarry(null); return; }
+    if (action === "a") {
+      if (carry.at !== carry.from && queue[carry.from]?.key === carry.key) player.moveInQueue(carry.from, carry.at);
+      setCarry(null);
+      return;
+    }
     if (action === "b") { focus(`fp:q:${carry.from}`); setCarry(null); return; }
     return "silent";
   }, Layer.view + 4, active && !!carry);
   // On an Up next song: A plays it, hold A picks it up.
   useMeanings("item", {
     select: () => { if (queueIndex >= 0) player.jumpTo(queueIndex); },
-    move: () => { if (queueIndex >= 0 && queue.length > 1) setCarry({ from: queueIndex, at: queueIndex }); },
+    move: () => { if (queueIndex >= 0 && queue.length > 1 && queue[queueIndex]) setCarry({ from: queueIndex, at: queueIndex, key: queue[queueIndex].key }); },
   }, Layer.view + 3, active && onQueue && !carry && shownTab === "upnext");
   // Inside the player: L1/R1 previous and next, L2/R2 ten seconds back and on, X options, Y search stays the shell's.
   const lyricsBox = useRef<HTMLDivElement>(null);
@@ -151,7 +169,10 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
     // R2 opens and closes the side menu (board Tour25MusicPlayer); L2 has nothing here.
     playerSeek: (side) => {
       if (side < 0) return "silent";
-      if (performance.now() - toggledAt.current < TOGGLE_GAP_MS) return "silent";
+      // Core 3.4.0: every R2 event (repeats of a held R2 too) moves the mark, so holding it toggles the menu once.
+      const now = performance.now(), last = toggledAt.current;
+      toggledAt.current = now;
+      if (now - last < TOGGLE_GAP_MS) return "silent";
       openPanel(!panel);
     },
     options: () => { openSheet(); },
@@ -165,7 +186,8 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
   useInput((action) => {
     if (action === "a") { player.toggle(); return; }
     if (action === "b") { closeLyricsView(); return; }
-    return action === "up" || action === "down" || action === "left" || action === "right" ? "silent" : false;
+    // Core 3.4.0: L1/R1, the triggers and Y no longer fall through to Music's tabs or Search under the lyrics.
+    return ["up", "down", "left", "right", "lb", "rb", "lt", "rt", "y"].includes(action) ? "silent" : false;
   }, Layer.view + 5, active && lyricsView);
   useMeanings("screen", { scroll: fullStick }, Layer.view + 5, active && lyricsView && !lyrics.synced);
   useMeanings("screen", { scroll: panel && shownTab === "lyrics" ? stick : () => "silent" }, Layer.view + 2, active);
@@ -176,12 +198,13 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
   usePlainScroll(lyricsBox, panel && shownTab === "lyrics" && plainShown, position, duration, songPlaying);
 
   // X: the song playing (or the Up next song focused), Aster's visualiser, then Up next's own rows.
+  const focusedKey = onQueue ? queue[queueIndex]?.key : undefined;
   const extra: SheetRow[] = [
     ...(onQueue && queueIndex >= 0 ? [
       { id: "playnow", label: t("Play now"), icon: SHEET_ICONS.play, run: () => player.jumpTo(queueIndex) },
-      ...(queueIndex > 0 ? [{ id: "up", label: t("Move up"), icon: SHEET_ICONS.move, run: () => { player.moveInQueue(queueIndex, queueIndex - 1); focus(`fp:q:${queueIndex - 1}`); } }] : []),
-      ...(queueIndex < queue.length - 1 ? [{ id: "down", label: t("Move down"), icon: SHEET_ICONS.move, run: () => { player.moveInQueue(queueIndex, queueIndex + 1); focus(`fp:q:${queueIndex + 1}`); } }] : []),
-      { id: "remove", label: t("Remove from Up next"), icon: SHEET_ICONS.trash, danger: true, run: () => player.removeFromQueue(queueIndex) },
+      ...(queueIndex > 0 ? [{ id: "up", label: t("Move up"), icon: SHEET_ICONS.move, run: () => atKey(focusedKey, (index) => { if (index > 0) { player.moveInQueue(index, index - 1); focus(`fp:q:${index - 1}`); } }) }] : []),
+      ...(queueIndex < queue.length - 1 ? [{ id: "down", label: t("Move down"), icon: SHEET_ICONS.move, run: () => atKey(focusedKey, (index) => { if (index < latestQueue.current.length - 1) { player.moveInQueue(index, index + 1); focus(`fp:q:${index + 1}`); } }) }] : []),
+      { id: "remove", label: t("Remove from Up next"), icon: SHEET_ICONS.trash, danger: true, run: () => atKey(focusedKey, (index) => player.removeFromQueue(index)) },
     ] : []),
   ];
   // 3.1.0 (U2): the song's own 13 rows come from the Music tab (songSheet.tsx), for the song playing or the Up next song

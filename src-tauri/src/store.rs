@@ -660,15 +660,23 @@ pub(crate) fn read_retrying(path: &Path) -> Result<Option<Vec<u8>>, std::io::Err
     }
 }
 
+/// Core 3.4.0 (join of the saves and fixes slices): the file is there but can't be read. Its previous copy is read for
+/// this session (so a passing lock never opens Core as new), and user.json itself is never written over until restart.
+fn read_previous_copy(path: &Path) -> Option<Vec<u8>> {
+    let prev = path.with_extension("json.prev");
+    fs::read(&prev).ok().filter(|bytes| serde_json::from_slice::<serde_json::Value>(bytes).is_ok())
+}
 fn read_json<T: DeserializeOwned + Default>(path: &Path) -> T {
     let bytes = match read_retrying(path) {
         Ok(Some(bytes)) => bytes,
         Ok(None) => return T::default(),
         Err(error) => {
-            crate::log::warn(&format!("[core:store] {} couldn't be read ({error}); it won't be written over this session",
-                path.file_name().unwrap_or_default().to_string_lossy()));
+            let kept = read_previous_copy(path);
+            crate::log::warn(&format!("[core:store] {} couldn't be read ({error}); it won't be written over this session; {}",
+                path.file_name().unwrap_or_default().to_string_lossy(),
+                if kept.is_some() { "using its previous copy" } else { "no previous copy to use" }));
             if path.file_name().is_some_and(|name| name == USER_FILE) { USER_UNREADABLE.store(true, std::sync::atomic::Ordering::Release); }
-            return T::default();
+            match kept { Some(bytes) => bytes, None => return T::default() }
         }
     };
     match serde_json::from_slice(&bytes) {

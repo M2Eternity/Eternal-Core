@@ -86,13 +86,10 @@ import { activeDownload, downloadLease } from "./downloadActivity";
 import { useActivityRows } from "./activityRows";
 import { logoViewBox } from "./util";
 import { weatherConditionName } from "./weatherLocations";
-import { Details } from "./views/Details";
 import { GamePass, XboxStore } from "./views/GamePass";
 import { Apps } from "./views/Apps";
 import { Home } from "./views/Home";
 import { Library } from "./views/Library";
-import { Settings } from "./views/Settings";
-import { Setup } from "./views/Setup";
 import { Steam } from "./views/Steam";
 import { CoreViews } from "./eternal/CoreViews"; // Core: Core's own tabs and pages
 import { tabOn, useSettledView } from "./eternal/look/settle"; // Core 3.3.0 (tour Motion): tabs learn a page change in a transition
@@ -148,6 +145,7 @@ const WARM_CODE: Partial<Record<string, () => Promise<unknown>>> = {
   spotify: () => import("./views/MediaTab"),
   youtubeMusic: () => import("./views/YouTubeMusicTab"),
   streaming: () => import("./views/StreamingTab"),
+  settings: () => import("./views/Settings"), // Core 3.4.0
 };
 // News is read ahead on its own (preloadHeadlines); Discord connects when it mounts, so it waits to be opened.
 const WARM_VIEWS = new Set(["apps", "library", "steam", "gamepass", "xboxstore", "settings", "music", "spotify", "youtubeMusic", "streaming"]);
@@ -195,8 +193,11 @@ const LibraryTab = memo(Library);
 const SteamTab = memo(Steam);
 const GamePassTab = memo(GamePass);
 const XboxStoreTab = memo(XboxStore);
-const SettingsTab = memo(Settings);
-const Page = memo(Details);
+// Core 3.4.0 ("Lighter and quicker"): Settings, Setup and a game's page load their code when first opened (Settings is also
+// prepared ahead with the other tabs, WARM_CODE), not at start.
+const SettingsTab = lazy(() => import("./views/Settings").then((module) => ({ default: memo(module.Settings) })));
+const Page = lazy(() => import("./views/Details").then((module) => ({ default: memo(module.Details) })));
+const Setup = lazy(() => import("./views/Setup").then((module) => ({ default: module.Setup })));
 const Menu = memo(QuickMenu);
 const SearchOverlay = memo(Search);
 const CoreViewsLayer = memo(CoreViews); // Core 3.3.0 (tour Motion): Core's tabs and pages render when their props change, not with every App render
@@ -1085,6 +1086,9 @@ export function App() {
   const showingLaunch = !!launching && !prefs?.gameMedia?.[launching.id]?.curtain?.hidden;
   const setupStep = useStore((s) => s.setupStep);
   const setup = setupStep !== null;
+  // Core 3.4.0: Setup's code loads the first time it shows, and stays mounted after (its closing fade and clean-up).
+  const [setupSeen, setSetupSeen] = useState(setup);
+  if (setup && !setupSeen) setSetupSeen(true);
   useEffect(() => {
     if (!setup) return;
     closeMusicStage();
@@ -1685,7 +1689,7 @@ export function App() {
         <XboxStoreTab active={on("xboxstore")} />
       </RetainedTab>
       <RetainedTab selected={view === "settings"} shown={settled.shown === "settings"} warm={warm.has("settings")}>
-        <SettingsTab active={on("settings")} />
+        <Suspense fallback={null}><SettingsTab active={on("settings")} /></Suspense>
       </RetainedTab>
       {/* Views mounted on demand fade out as they leave, like the retained tabs: never a cut, never two at once. */}
       <OnDemandView selected={view === "news" && (viewActive || dashboard) && !setup}>{() => <main className="news-tab-view"><NewsWidget primary /></main>}</OnDemandView>
@@ -1710,7 +1714,7 @@ export function App() {
       <CoreControls available={coreShellAvailable} booting={coreBooting} fullScreenVideo={cinemaPlayerOpen} dashboard={dashboard}
         orbitAvailable={orbitAvailable} view={view} shellShortcuts={shellShortcuts} navigationOpen={navigationOpen}
         navigationClosing={navigationClosing} openNavigation={openNavigation} closeNavigation={closeNavigation} goTo={coreGoTo} />{/* Core 2.0.0: one controller scheme */}{/* Core: Core's own tabs and pages (src/eternal/CoreViews.tsx) */}
-      <AnimatePresence>{!setup && detailsId && <Page key="details-page" />}</AnimatePresence>
+      <Suspense fallback={null}><AnimatePresence>{!setup && detailsId && <Page key="details-page" />}</AnimatePresence></Suspense>
       </div>
       </SuspendedSurface.Provider>
       <Menu target={dashboard && !holdingCenter ? undefined : controlCenterTarget} hidden={dashboard && !holdingCenter && !centerOverDashboard} onPanelExited={panelExited} />
@@ -1740,7 +1744,7 @@ export function App() {
       <SuspendedSurface.Provider value={pageSuspended}>
       {!setup && <CancelPrompt />}
       {!setup && <StoreAccountPrompt />}
-      <Setup paused={overlay === "menu"} />
+      {setupSeen && <Suspense fallback={null}><Setup paused={overlay === "menu"} /></Suspense>}
       <UpdateOffer />
       <NewConsoleOffer />
       <XboxSavesNotice ready={ambientReady && !setup} />

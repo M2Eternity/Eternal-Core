@@ -88,6 +88,9 @@ export function DiscordSettings({ active, state, page, setPage, voice, focusLate
   const [dropdown, setDropdown] = useState<{ id: string; focus: number } | null>(null);
   const [context, setContext] = useState<{ id: string; label: string; description?: string; icon?: string } | null>(null);
   useEffect(() => { setDropdown(null); setContext(null); }, [active, page]);
+  // Core 3.4.0 (code check X4): when Settings goes away with a list open, the tab must not keep a dead list that takes
+  // every press.
+  useEffect(() => () => { dropdownRef.current = null; adjustRef.current = null; }, [dropdownRef, adjustRef]);
 
   // ---- Choices: presence, devices and Aster's notifications open a list of options ----
   const presenceNow = presenceOf(state?.accountStatus);

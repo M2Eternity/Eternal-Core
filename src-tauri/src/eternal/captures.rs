@@ -240,9 +240,11 @@ mod clipboard {
 
     /// Windows' own Set-Clipboard puts the file there as Explorer's Copy does (a file, not its path as text).
     pub(super) fn put_file(path: &Path) -> Result<(), String> {
-        let quoted = path.to_string_lossy().replace('\'', "''");
+        // Core 3.4.0: the path goes in through the environment, never inside the command text, so a window title's curly quote
+        // (PowerShell reads those as quotes too) neither breaks the command nor runs as code.
         let status = std::process::Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", &format!("Set-Clipboard -LiteralPath '{quoted}'")])
+            .args(["-NoProfile", "-NonInteractive", "-Command", "Set-Clipboard -LiteralPath $env:CORE_FILE"])
+            .env("CORE_FILE", path)
             .creation_flags(CREATE_NO_WINDOW).status().map_err(|_| "Couldn't copy it".to_owned())?;
         if status.success() { Ok(()) } else { Err("Couldn't copy it".into()) }
     }

@@ -46,7 +46,9 @@ const BAD: &str = "Aster couldn't verify this installation";
 const GAME_BUSY: &str = "This game is still being installed, updated or moved. Wait for it to finish, or cancel it first.";
 /// The download is whole, but the program the store names isn't in it. The files stay.
 pub(crate) const PROGRAM_MISSING: Failure = Failure::fixed(Code::StoreProgramMissing, "The download finished but the game's program wasn't found");
-const PROGRAM_OUTSIDE: &str = "Choose a program inside the game's folder";
+// Core 3.4.0: a pick outside the game's folder pauses the job (retryable, like a missing program) instead of failing it,
+// which deleted the whole finished download.
+const PROGRAM_OUTSIDE: Failure = Failure::fixed(Code::StoreProgramMissing, "Choose a program inside the game's folder");
 /// A folder being removed carries this ending until its last file is gone.
 const REMOVING: &str = ".aster-removing";
 const PREFIX: &str = ".aster-managed-install";
@@ -517,7 +519,9 @@ fn write_registry(app: &AppHandle, store: Store, id: &str, row: Option<Value>) -
         }.map_err(|_| BAD)?;
         if let Some(parent) = path.parent() { fs::create_dir_all(parent).map_err(|_| BAD)?; }
         let tmp = path.with_extension("json.new");
-        fs::write(&tmp, data).and_then(|_| fs::rename(&tmp, path)).map_err(|_| BAD)?;
+        // Core 3.4.0: flushed to disk before the rename, so a power cut can't leave the new name with empty contents.
+        let written = fs::File::create(&tmp).and_then(|mut file| { std::io::Write::write_all(&mut file, &data)?; file.sync_all() });
+        written.and_then(|_| fs::rename(&tmp, path)).map_err(|_| BAD)?;
     }
     Ok(())
 }

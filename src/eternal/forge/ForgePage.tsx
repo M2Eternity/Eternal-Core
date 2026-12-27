@@ -36,12 +36,12 @@ import { Glyph } from "../../components/Glyph";
 import { useMeanings } from "../controls/useMeanings";
 import { claimSearch } from "../controls/state";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
-import { toast, useStore } from "../../store";
+import { toast } from "../../store";
 import type { Game } from "../../types";
 import { CoreStarfield } from "../Starfield";
 import { forge, gameRef, refreshOverview, refreshTile, sizeText, sourceName, useForgePage,
   type BrowseAnswer, type ForgeTab, type GameRef, type GameView, type Job, type Listing, type ModView, type NexusStatus, type Plugin } from "./api";
-import { useForgeJobs, useForgeQuickClose, watchJobs } from "./background";
+import { useForgeJobs, watchJobs } from "./background";
 import { FomodWizard } from "./FomodWizard";
 import { runLegacyImport } from "./legacyImport";
 import { quiet } from "../notices/problem";
@@ -88,27 +88,12 @@ const say = (notes: string[]) => { if (notes.includes("waiting")) toast(t("The g
 const fail = (error: unknown) => toast(errorText(error), "warn");
 
 /** Mounted once in CoreViews.tsx: the Forge page, the offer to go back after a quick close. */
-export function ForgeLayer({ active }: { active: boolean }) {
-  const game = useForgePage((state) => state.game);
-  const quick = useForgeQuickClose((state) => state.gameId);
-  const quickGame = useStore((state) => quick ? state.games.find((entry) => entry.id === quick) : undefined);
-  return <>
-    <AnimatePresence>{game && <ForgePage key={game.id} game={game} active={active} />}</AnimatePresence>
-    <AnimatePresence>{quickGame && <ActionConfirmation key="quick" title={t("Go back to the last mods that worked?")}
-      description={t("{name} closed within a minute. Forge can put back the mods as they were in your last good session.", { name: quickGame.name })}
-      confirmLabel={t("Go back")} cancelLabel={t("Keep these")} showCancel priority={Layer.modal + 4} initialAction="confirm"
-      close={() => useForgeQuickClose.setState({ gameId: null })}
-      confirm={() => {
-        useForgeQuickClose.setState({ gameId: null });
-        void gameRef(quickGame).then((ref) => forge.lastGood(ref)).then(() => { toast(t("Back to the last mods that worked."), "good"); void refreshOverview(); }, fail);
-      }} />}</AnimatePresence>
-  </>;
-}
+// Core 3.4.0 ("Lighter and quicker"): ForgeLayer is in ForgeLayer.tsx; this file loads when a game's Forge page opens.
 
-type Popup = null | "profiles" | "options" | "remove" | "phone" | "key" | "legacy" | "requirements" | "emulator" | "restore"
+type Popup = null | "profiles" | "options" | { remove: { id: string; name: string } } | "phone" | "key" | "legacy" | "requirements" | "emulator" | "restore"
   | { prompt: "add" | "copy" | "rename" | "search" | "cheats" } | { fomod: Job } | { cheat: Improvement } | { choice: PackChoice };
 
-function ForgePage({ game, active }: { game: Game; active: boolean }) {
+export function ForgePage({ game, active }: { game: Game; active: boolean }) {
   const wantedTab = useForgePage((state) => state.tab);
   const [ref, setRef] = useState<GameRef | null>(null);
   const [view, setView] = useState<GameView | null>(null);
@@ -383,6 +368,19 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     : tab === "updates" ? updatable.length : (view?.saves.length ?? 0);
   const at = Math.max(0, Math.min(focus, count - 1));
   const focusedRow = tab === "installed" ? installedRows[at] : undefined;
+  // Core 3.4.0 (code check 19): the focus follows its row by id, so a download finishing above it doesn't move it to
+  // another mod.
+  const rowKey = (row: (typeof installedRows)[number] | undefined) => !row ? "" : row.kind + ":" + ("job" in row ? row.job.id
+    : "mod" in row ? row.mod.id : "entry" in row ? row.entry.id : "choice" in row ? row.choice.key : "id" in row ? row.id : "");
+  const focusedKey = useRef("");
+  const rowKeys = tab === "installed" ? installedRows.map(rowKey).join("|") : "";
+  useEffect(() => {
+    if (tab !== "installed") { focusedKey.current = ""; return; }
+    const keys = rowKeys.split("|");
+    const moved = focusedKey.current ? keys.indexOf(focusedKey.current) : -1;
+    if (moved >= 0 && moved !== at) { setFocus(moved); return; }
+    focusedKey.current = keys[at] ?? "";
+  }, [rowKeys, at, tab]); // eslint-disable-line react-hooks/exhaustive-deps
   const focusedMod = focusedRow?.kind === "mod" ? focusedRow.mod : undefined;
   const focusedCheat = focusedRow && (focusedRow.kind === "cheat" || focusedRow.kind === "patch" || focusedRow.kind === "pack") ? focusedRow.entry : undefined;
   const onCheats = !!focusedCheat || focusedRow?.kind === "all" || focusedRow?.kind === "choice" || (allCheats && listed);
@@ -432,7 +430,8 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
 
   // A popup whose subject went away (a reload took the focused mod) closes, so the page never sits under nothing.
   const popupShows = popup === null ? false
-    : popup === "options" || popup === "remove" ? !!focusedMod
+    : popup === "options" ? !!focusedMod
+    : typeof popup === "object" && "remove" in popup ? !!view?.mods.some((entry) => entry.id === popup.remove.id)
     : popup === "phone" ? !!ref
     : popup === "restore" ? !!restoreId
     : popup === "requirements" ? !!requirements
@@ -558,7 +557,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     },
     subTabs: tab === "browse" ? (direction) => sourceStep(direction) : undefined,
     move: tab === "order" && picked === null && orderList.length ? () => setPicked(at) : undefined,
-    options: () => setSheet("item"),
+    options: () => { if (!itemRows.length) return "edge"; setSheet("item"); }, // 3.4.0 (code check 24): never a sheet with no rows
     search: tab === "browse" ? () => setPopup({ prompt: "search" }) : undefined,
     more: () => setSheet("page"),
   }, PRIORITY, inputOn);
@@ -669,7 +668,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     if (rom && view?.romPatched) itemRows.push({ id: "rom", label: t("When you press Play"), icon: SHEET_ICONS.play,
       value: view.romChoice === "original" ? t("Original") : t("Patched"), run: () => { flipRom(); return "stay"; } });
     if (focusedMod) itemRows.push({ id: "remove", label: t("Remove"), sub: t("Off in every profile; its files go to the Recycle Bin"), icon: SHEET_ICONS.trash, danger: true,
-      run: () => setPopup("remove") });
+      run: () => setPopup({ remove: { id: focusedMod.id, name: focusedMod.name } }) }); // 3.4.0 (code check 19): the mod chosen, by id
   } else if (tab === "browse") {
     const listing = listings[slots.listing(at)];
     if (listing) {
@@ -695,6 +694,9 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     itemRows.push({ id: "copy", label: t("Copy saves now"), icon: SHEET_ICONS.folder, run: copySaves });
   }
   // Start: Forge's own menu.
+  // 3.4.0 (code check 24): X on a row with nothing to offer, or rows that went away while open, never leaves `sheet` set
+  // with no sheet showing (that took the page's input away).
+  useEffect(() => { if (sheet === "item" && !itemRows.length) setSheet(null); }, [sheet, itemRows.length]);
   const pageRows: SheetRow[] = [
     ...(view && !rom && view.profiles.length ? [{ id: "profiles", label: t("Profiles"), sub: t("Profile: {name}", { name: view.active }), icon: SHEET_ICONS.list, chevron: true, run: () => setPopup("profiles") }] : []),
     { id: "key", label: nexus?.key ? t("Nexus Mods key") : t("Add your Nexus Mods key"), sub: t("Scan with your phone and paste it there"), icon: SHEET_ICONS.key, run: () => setPopup("key") },
@@ -947,9 +949,9 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     </div>
     <AnimatePresence>
       {popup === "profiles" && <SettingsPopup key="profiles" label={t("Profiles")} heading={t("Mods profiles")} rows={profileRows} onClose={() => setPopup(null)} />}
-      {popup === "remove" && focusedMod && <ActionConfirmation key="remove" title={t("Remove {name}?", { name: focusedMod.name })}
+      {typeof popup === "object" && popup && "remove" in popup && (() => { const chosen = popup.remove; return <ActionConfirmation key="remove" title={t("Remove {name}?", { name: chosen.name })}
         description={t("It comes off in every profile, and its staged files go to the Recycle Bin.")} confirmLabel={t("Remove")} icon="trash" danger showCancel
-        priority={Layer.modal + 2} close={() => setPopup(null)} confirm={() => { setPopup(null); if (ref) void act(forge.remove(ref, focusedMod.id), t("Removed {name}.", { name: focusedMod.name })); }} />}
+        priority={Layer.modal + 2} close={() => setPopup(null)} confirm={() => { setPopup(null); if (ref) void act(forge.remove(ref, chosen.id), t("Removed {name}.", { name: chosen.name })); }} />; })()}
       {popup === "restore" && restoreId && <ActionConfirmation key="restore" title={t("Put these saves back?")}
         description={t("Forge copies the saves there now first, so nothing is lost.")} confirmLabel={t("Restore")} showCancel priority={Layer.modal + 2}
         close={() => setPopup(null)} confirm={() => {
@@ -999,6 +1001,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
       {fomodJob && fomodJob.installer && <FomodWizard key={`fomod-${fomodJob.id}`} job={fomodJob} modName={fomodJob.name}
         onClose={(installed) => { setPopup(null); if (installed) { toast(t("Installing {name} with your picks.", { name: fomodJob.name }), "info"); watchJobs(); } }} />}
     </AnimatePresence>
+    {/* 3.4.0 (code check 24): a sheet whose rows went away closes, so the page never sits under nothing. */}
     <OptionsSheet open={sheet === "item" && itemRows.length > 0} context={tab === "browse" ? t("Browse") : focusedMod?.name ?? game.name}
       sections={[{ rows: itemRows }]} onClose={() => setSheet(null)} />
     <OptionsSheet open={sheet === "page"} title={t("Forge")} context={game.name} sections={[{ rows: pageRows }]} onClose={() => setSheet(null)} />

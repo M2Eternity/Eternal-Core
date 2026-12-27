@@ -303,6 +303,9 @@ function NativePlayback({ data, active, onClose, onProgress, nextEpisode, seekSe
   });
   const conversionMode = useRef<"copy" | "aac" | CinemaEncoder>("copy");
   const conversionAtRef = useRef(conversionAt);
+  // Core 3.4.0 (code check 52): the conversion's error handler calls the latest recoverConversion, not the one from the
+  // render that started it (that one had no first frame yet, so it went back to where the conversion began).
+  const recoverRef = useRef<((problem: MediaProblem, detail?: string) => void) | null>(null);
   const conversionAudio = useRef<number | undefined>(undefined);
   const requestedAudio = useRef<number | undefined>(undefined);
   const keepAudioPaused = useRef(false);
@@ -472,7 +475,7 @@ function NativePlayback({ data, active, onClose, onProgress, nextEpisode, seekSe
         ...input, audioTrack: conversionAudio.current, copyVideo, copyAudio: mode === "copy",
         encoder: copyVideo ? undefined : mode as CinemaEncoder,
         hdr: metadata && !Array.isArray(metadata) ? metadata.hdr ?? undefined : undefined,
-      }, (error) => recoverConversion(error === "cinema-transcode-timeout" ? "timeout" : "decode", error), (length) => {
+      }, (error) => { if (active) recoverRef.current?.(error === "cinema-transcode-timeout" ? "timeout" : "decode", error); }, (length) => {
         if (!active || attempt !== playbackGeneration.current) return;
         const full = conversionAt + length;
         const known = probedDuration.current ?? data.durationHint;
@@ -783,6 +786,7 @@ function NativePlayback({ data, active, onClose, onProgress, nextEpisode, seekSe
     api.log("info", `Cinema stream-copy playback recovery (${conversionMode.current})`);
     startConversion(time + (firstFrame ? element?.currentTime ?? 0 : 0));
   };
+  recoverRef.current = recoverConversion;
   const retry = async () => {
     if (onRetry) {
       saveProgress();

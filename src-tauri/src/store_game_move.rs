@@ -12,6 +12,8 @@ const MOVE_FAILED: &str = "Aster couldn't move this game. It is still where it w
 const LINKED: &str = "The installation contains an unexpected filesystem link";
 const STOPPED: &str = "Move canceled. The game is still where it was.";
 const INSIDE: &str = "Choose a folder outside the game's own folder";
+/// Core 3.4.0: a game that runs (or sits in Quick Resume) is never moved: its old folder would be deleted under it.
+const RUNNING: &str = "Close the game first. It is still where it was.";
 
 /// A drive as the manage-installed-games window shows it.
 #[derive(serde::Serialize)]
@@ -432,6 +434,7 @@ pub(crate) async fn move_install(app: &AppHandle, g: &Game, destination: &str) -
     let target = desired(&root, g);
     if target.exists() { return Err(TAKEN.into()); }
     let same_volume = volume(&root).is_some_and(|drive| Some(drive) == volume(&source));
+    if managed_updates::game_running(app, g, &source) { return Err(RUNNING.into()); }
     let stop = {
         let mut jobs = JOBS.lock().unwrap();
         if jobs.contains_key(&g.id) { return Err(GAME_BUSY.into()); }
@@ -454,7 +457,8 @@ pub(crate) async fn move_install(app: &AppHandle, g: &Game, destination: &str) -
         publish(MoveStep::Copied(total));
         Ok(())
     }).await.map_err(|_| MOVE_FAILED.to_owned())??;
-    if started_meanwhile(app, &g.id, &source) {
+    // Core 3.4.0 (saves + fixes slices): started during the copy: the new copy goes and the game stays where it was.
+    if started_meanwhile(app, &g.id, &source) || managed_updates::game_running(app, g, &source) {
         if same_volume { let _ = fs::rename(&target, &source); } else { let _ = fs::remove_dir_all(&target); }
         return Err(STARTED.into());
     }
@@ -611,6 +615,7 @@ pub(crate) async fn move_epic_launcher(app: &AppHandle, g: &Game, destination: &
     }
     if target.exists() { return Err(TAKEN.into()); }
     let same_volume = volume(&root).is_some_and(|drive| Some(drive) == volume(&source));
+    if managed_updates::game_running(app, g, &source) { return Err(RUNNING.into()); }
     let stop = {
         let mut jobs = JOBS.lock().unwrap();
         if jobs.contains_key(&g.id) { return Err(GAME_BUSY.into()); }
@@ -619,7 +624,7 @@ pub(crate) async fn move_epic_launcher(app: &AppHandle, g: &Game, destination: &
         token
     };
     let _job = Job(g.id.clone());
-    let (app_name, id, events) = (g.source_id.clone(), g.id.clone(), app.clone());
+    let (app_name, id, events, game) = (g.source_id.clone(), g.id.clone(), app.clone(), g.clone());
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         let (files, folders, total) = inventory(&source).ok_or(LINKED)?;
         let closed = EpicClosed::take()?;
@@ -634,7 +639,14 @@ pub(crate) async fn move_epic_launcher(app: &AppHandle, g: &Game, destination: &
         };
         place_files(&source, &parent, &target, same_volume, (&files, &folders, total), &stop, &id, publish)?;
         let undo_files = || if same_volume { let _ = fs::rename(&target, &source); } else { let _ = fs::remove_dir_all(&target); };
-        if started_meanwhile(&events, &id, &source) { undo_files(); return Err(STARTED.into()); }
+        // Core 3.4.0 (saves + fixes slices): started during the copy: the new copy goes and the game stays where it was.
+        if started_meanwhile(&events, &id, &source) || managed_updates::game_running(&events, &game, &source) { undo_files(); return Err(STARTED.into()); }
+        // Core 3.4.0 (code check N0905): a launcher opened again during a long copy would write the old folder back over
+        // the records, so it is closed again just before they change (and started again after, if it was running).
+        let reopened = match EpicClosed::take() {
+            Ok(mut again) => { if closed.0.is_some() { again.0 = None; } again }
+            Err(error) => { undo_files(); return Err(error); }
+        };
         // The records, both or neither.
         let records = (|| -> Result<(), String> {
             let moved = moved_item(&item, &source, &target).ok_or(MOVE_FAILED)?;
@@ -658,6 +670,7 @@ pub(crate) async fn move_epic_launcher(app: &AppHandle, g: &Game, destination: &
             crate::log::warn(&format!("{id}: the moved game's old folder couldn't be removed completely"));
         }
         drop(closed);
+        drop(reopened);
         crate::log::info(&format!("{id}: moved to another drive ({})", if same_volume { "same drive" } else { "copied" }));
         Ok(())
     }).await.map_err(|_| MOVE_FAILED.to_owned())?
@@ -794,6 +807,7 @@ pub(crate) async fn move_gog_galaxy(app: &AppHandle, g: &Game, destination: &str
     }
     if target.exists() { return Err(TAKEN.into()); }
     let same_volume = volume(&root).is_some_and(|drive| Some(drive) == volume(&source));
+    if managed_updates::game_running(app, g, &source) { return Err(RUNNING.into()); }
     let stop = {
         let mut jobs = JOBS.lock().unwrap();
         if jobs.contains_key(&g.id) { return Err(GAME_BUSY.into()); }
@@ -802,7 +816,7 @@ pub(crate) async fn move_gog_galaxy(app: &AppHandle, g: &Game, destination: &str
         token
     };
     let _job = Job(g.id.clone());
-    let (product, id, events) = (g.source_id.clone(), g.id.clone(), app.clone());
+    let (product, id, events, game) = (g.source_id.clone(), g.id.clone(), app.clone(), g.clone());
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         let (files, folders, total) = inventory(&source).ok_or(LINKED)?;
         let closed = GalaxyClosed::take()?;
@@ -814,7 +828,14 @@ pub(crate) async fn move_gog_galaxy(app: &AppHandle, g: &Game, destination: &str
         };
         place_files(&source, &parent, &target, same_volume, (&files, &folders, total), &stop, &id, publish)?;
         let undo_files = || if same_volume { let _ = fs::rename(&target, &source); } else { let _ = fs::remove_dir_all(&target); };
-        if started_meanwhile(&events, &id, &source) { undo_files(); return Err(STARTED.into()); }
+        // Core 3.4.0 (saves + fixes slices): started during the copy: the new copy goes and the game stays where it was.
+        if started_meanwhile(&events, &id, &source) || managed_updates::game_running(&events, &game, &source) { undo_files(); return Err(STARTED.into()); }
+        // Core 3.4.0 (code check N0905): a launcher opened again during a long copy would write the old folder back over
+        // the records, so it is closed again just before they change (and started again after, if it was running).
+        let reopened = match GalaxyClosed::take() {
+            Ok(mut again) => { if closed.0.is_some() { again.0 = None; } again }
+            Err(error) => { undo_files(); return Err(error); }
+        };
         // The keys, then the database; both or neither.
         if crate::gog_move::point_keys(&product, &source, &target).is_err() {
             undo_files();
@@ -836,6 +857,7 @@ pub(crate) async fn move_gog_galaxy(app: &AppHandle, g: &Game, destination: &str
             crate::log::warn(&format!("{id}: the moved game's old folder couldn't be removed completely"));
         }
         drop(closed);
+        drop(reopened);
         crate::log::info(&format!("{id}: moved ({})", if same_volume { "same drive" } else { "copied" }));
         Ok(())
     }).await.map_err(|_| MOVE_FAILED.to_owned())?

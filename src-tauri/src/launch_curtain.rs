@@ -3729,7 +3729,10 @@ pub fn watch(app: AppHandle, game: Game, pid: Option<u32>, limit: Duration, hold
                     continue;
                 }
                 if !player_left && (!foreground_confirmed(surface) || !candidate(&target, surface.hwnd)
-                    .is_some_and(|current| (current.fullscreen || crate::launcher::compositor_off(&game.id))
+                    // Core 3.4.0 (code check 48): a window that was revealed windowed (a local game that refused
+                    // borderless, "shown as it is") stays accepted while it stays windowed; before, it failed this
+                    // every time and the launch timed out about 15 s later while he played.
+                    .is_some_and(|current| (current.fullscreen || !surface.fullscreen || crate::launcher::compositor_off(&game.id))
                         && current.game == surface.game && current.birth == surface.birth))
                 {
                     // Andrea, 17 Dec (Syndicate): «la finestra del gioco che viene catturata all'inizio dopo la
