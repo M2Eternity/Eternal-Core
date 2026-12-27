@@ -12,6 +12,7 @@ import { create } from "zustand";
 import { isTauri } from "../../api";
 import { core } from "../coreApi";
 import type { LiveChannel, Programme } from "./liveTvData";
+import { gameKey, rankCandidates, type Candidate, type RankContext } from "./bestMatch";
 import { LEAGUES, LIVE_WORDS, REPLAY_WORDS, SPORT_CATEGORIES, SPORTS, SPORTS_CHANNEL_WORDS, TALK_CATEGORIES, type LeagueData, type SportData } from "./sportsData";
 
 /** Lower case, no accents, anything but letters and digits as one space (as livetv.rs folds the guide). */
@@ -196,7 +197,9 @@ export function classify(programme: Guide, channel: Pick<LiveChannel, "name" | "
 
 // ——— The Sports view's rows ———
 
-export type SportsItem = { id: string; channel: LiveChannel; programme: Programme; info: SportsInfo };
+/** Core 3.4.0 (M34Live): one item for each game. `channel` is the best of `candidates` (every channel with this game, best
+ *  first, bestMatch.ts); `key` names the game across its channels. */
+export type SportsItem = { id: string; key: string; channel: LiveChannel; programme: Programme; info: SportsInfo; candidates: Candidate[] };
 export type SportsRow = { id: string; title: string; kind: "teams" | "live" | "soon" | "league" | "results"; league?: LeagueData; items: SportsItem[] };
 export type Pins = { teams: readonly string[]; leagues: readonly string[] };
 
@@ -293,22 +296,32 @@ export function eventProgramme(event: string, now: number): Programme {
 
 /** Which channel a programme is on, for telling apart copies of one channel (same tvg-id, or the same name without
  *  HD/SD) from other channels showing a programme with the same title. */
-function channelIdentity(channel: LiveChannel): string {
+export function channelIdentity(channel: LiveChannel): string {
   const id = channel.tvgId?.trim().toLowerCase();
   if (id) return `id:${id}`;
   return "name:" + fold(channel.name).replace(/\b(hd|sd|fhd|uhd|4k|hevc|h265|backup|alt|raw|\d{3,4}p)\b/g, " ").replace(/\s+/g, " ").trim();
 }
 
-/** Sports programmes from the guide (`found`, by channel key), once each: the same match on copies of one channel
- *  (HD, SD, backups) keeps the first channel in `channels`' order (favourites first). Core 2.0.0: the merge looks at
- *  the teams (or matchup) and the channel's own id, so two regional channels with one generic title stay apart, and
- *  event channels sharing one tvg-id read their game from their name. */
-export function sportsItems(channels: readonly LiveChannel[], found: Record<string, Programme[]>, now: number): SportsItem[] {
-  const seen = new Set<string>();
-  const items: SportsItem[] = [];
+/** Core 3.4.0 (plan: "a channel made for one game isn't found when your list gives it no link to the guide"): a channel with no
+ *  tvg-id and nothing in the guide whose own name names a game is read as an event channel too. */
+function eventOf(channel: LiveChannel, events: Map<string, string>, found: Record<string, Programme[]>): string | undefined {
+  const shared = events.get(channel.key);
+  if (shared) return shared;
+  if (channel.tvgId?.trim() || found[channel.key]?.length) return undefined;
+  return eventName(channel.name);
+}
+
+/** Sports programmes from the guide (`found`, by channel key), one item for each game (Core 3.4.0, M34Live): the same game
+ *  on several channels is one tile, its channels ranked best first (bestMatch.ts), copies of one channel (HD, SD, backups,
+ *  another list) one channel with spares. Something that isn't a matchup keeps one tile per channel. Event channels read their
+ *  game from their name. `context`: what Core learned and his fixes, for the ranking (by game key). */
+export function sportsItems(channels: readonly LiveChannel[], found: Record<string, Programme[]>, now: number,
+  context?: (key: string) => RankContext): SportsItem[] {
+  const games = new Map<string, { info: SportsInfo; programme: Programme; fromGuide: boolean; order: number; byIdentity: Map<string, Candidate> }>();
   const events = eventChannels(channels);
+  let order = 0;
   for (const channel of channels) {
-    const event = events.get(channel.key);
+    const event = eventOf(channel, events, found);
     const list = event ? [eventProgramme(event, now)] : found[channel.key];
     if (!list?.length) continue;
     const sportsChannel = isSportsChannel(channel);
@@ -316,13 +329,30 @@ export function sportsItems(channels: readonly LiveChannel[], found: Record<stri
       if (programme.stop <= now || programme.start > now + AHEAD) continue;
       const info = classify(programme, channel, event ? true : sportsChannel);
       if (!info) continue;
-      const teams = info.teams.map((team) => team.id).sort().join("+");
-      const what = teams || (info.matchup ? fold(info.matchup) : `${fold(programme.title)}|${fold(programme.subtitle)}`);
-      const same = `${what}|${programme.start}|${event ? "event:" + channel.key : channelIdentity(channel)}`;
-      if (seen.has(same)) continue;
-      seen.add(same);
-      items.push({ id: `${channel.key}|${programme.start}`, channel, programme, info });
+      const identity = event ? "event:" + channel.key : channelIdentity(channel);
+      // An event with no time in its name has no real start: its game is keyed by today (code check N0430: its tile id stays).
+      const keyStart = event && eventStart(event, now) === undefined ? Math.floor(now / 86400) * 86400 + 43200 : programme.start;
+      const key = gameKey({ teams: info.teams.map((team) => team.id), matchup: info.matchup, start: keyStart,
+        channelIdentity: identity, title: `${programme.title}|${programme.subtitle ?? ""}` }, fold);
+      let game = games.get(key);
+      if (!game) {
+        game = { info, programme, fromGuide: !event, order: order++, byIdentity: new Map() };
+        games.set(key, game);
+      } else if (!event && !game.fromGuide) {
+        // The guide's own times and words beat what an event channel's name says.
+        game.programme = programme; game.info = info; game.fromGuide = true;
+      }
+      const same = game.byIdentity.get(identity);
+      if (same) { if (!same.spares.some((spare) => spare.key === channel.key) && same.channel.key !== channel.key) same.spares.push(channel); continue; }
+      game.byIdentity.set(identity, { channel, programme, found: event ? "name" : "guide", spares: [], score: 0 });
     }
+  }
+  const items: SportsItem[] = [];
+  for (const [key, game] of [...games.entries()].sort((a, b) => a[1].order - b[1].order)) {
+    const candidates = rankCandidates([...game.byIdentity.values()], context?.(key) ?? { learned: {} });
+    const best = candidates[0];
+    if (!best) continue;
+    items.push({ id: key, key, channel: best.channel, programme: game.programme, info: game.info, candidates });
   }
   return items;
 }
@@ -390,6 +420,9 @@ export function sportsRows(items: readonly SportsItem[], now: number, pins: Pins
 type SportsState = { found: Record<string, Programme[]> | null; loading: boolean; at: number; revision: number };
 export const useSports = create<SportsState>(() => ({ found: null, loading: false, at: 0, revision: -1 }));
 let busy: Promise<void> | undefined;
+let busyRevision = -1;
+/** Code check N0435: a newer guide asked for while a search runs is searched once that one ends. */
+let pending: { channels: readonly LiveChannel[]; revision: number } | null = null;
 
 /** The guide's sports for the next day, read again when the guide changes or after a few minutes. */
 export function loadSports(channels: readonly LiveChannel[], revision: number, force = false): Promise<void> {
@@ -397,12 +430,22 @@ export function loadSports(channels: readonly LiveChannel[], revision: number, f
   const state = useSports.getState();
   const now = Math.floor(Date.now() / 1000);
   if (!force && state.revision === revision && now - state.at < 5 * 60) return Promise.resolve();
-  if (busy) return busy;
+  if (busy) {
+    if (revision !== busyRevision || force) pending = { channels, revision };
+    return busy;
+  }
   useSports.setState({ loading: true });
+  busyRevision = revision;
   const keys = channels.filter((channel) => isSportsChannel(channel)).map((channel) => channel.key);
   busy = core<Record<string, Programme[]>>("livetv_find", { keys, words: GUIDE_WORDS, from: now, to: now + AHEAD })
     .then((found) => useSports.setState({ found, at: now, revision }))
     .catch(() => useSports.setState((current) => ({ found: current.found ?? {}, at: now, revision })))
-    .finally(() => { busy = undefined; useSports.setState({ loading: false }); });
+    .finally(() => {
+      busy = undefined;
+      useSports.setState({ loading: false });
+      const next = pending;
+      pending = null;
+      if (next) void loadSports(next.channels, next.revision, true);
+    });
   return busy;
 }

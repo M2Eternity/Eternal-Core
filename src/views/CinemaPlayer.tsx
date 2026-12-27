@@ -43,7 +43,7 @@ type PlayerProps = {
   /** Core 2.0.0: the Next episode card (src/eternal/streams), and word that this stream couldn't play, so the next
    *  source can be tried. */
   upNext?: UpNext;
-  onFailed?: (reason: string) => void;
+  onFailed?: (reason: string) => void | boolean; // Core 3.4.0 (M34Steady): true, the caller takes over (mpv only)
   /** Core 2.0.0: the first picture is on screen. */
   onStarted?: () => void;
 };

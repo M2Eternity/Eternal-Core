@@ -14,6 +14,8 @@ import { Layer, navigationScrollBehavior, useInput } from "../../input";
 import { eternalSettings, setEternal, useEternal } from "../settings";
 import type { LiveChannel } from "./liveTvData";
 import { heading, isLive, loadSports, sportsItems, sportsRows, useSports, type SportsItem, type SportsRow } from "./sports";
+import { rankContext } from "./watchMemory";
+import { GameChannelsSheet } from "./GameChannelsSheet";
 
 type Props = {
   active: boolean;
@@ -27,6 +29,8 @@ type Props = {
   clock: (seconds: number) => string;
   duration: (seconds: number) => string;
   onWatch: (channel: LiveChannel) => void;
+  /** Core 3.4.0 (M34Live): A on a game: Core picks the channel (LiveTv.tsx tries them one at a time). */
+  onWatchGame: (item: SportsItem, pick?: LiveChannel) => void;
 };
 
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -46,7 +50,7 @@ function reveal(box: HTMLElement | null, target: HTMLElement | null, axis: "x" |
   box.scrollBy(axis === "x" ? { left: shift, behavior } : { top: shift, behavior });
 }
 
-export function SportsView({ active, channels, guide, guideLoading, guideUpdated, now, clock, duration, onWatch }: Props) {
+export function SportsView({ active, channels, guide, guideLoading, guideUpdated, now, clock, duration, onWatchGame }: Props) {
   const found = useSports((state) => state.found);
   const loading = useSports((state) => state.loading);
   const pinnedTeams = useEternal("liveTvPinnedTeams");
@@ -54,6 +58,11 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
   const [query, setQuery] = useState("");
   const [typing, setTyping] = useState(false);
   const [pinFor, setPinFor] = useState<SportsItem | null>(null);
+  // Core 3.4.0 (M34Live): X on a game: every channel with it, best first, with how Core found each one (and the pins).
+  const [channelsFor, setChannelsFor] = useState<SportsItem | null>(null);
+  const learned = useEternal("liveTvLearned");
+  const picked = useEternal("liveTvPicked");
+  const wrong = useEternal("liveTvWrong");
   const field = useRef<HTMLInputElement>(null);
 
   // Read when the view opens, when the guide changes, and every few minutes while it's open.
@@ -64,7 +73,7 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
     return () => window.clearInterval(timer);
   }, [active, guide, channels, guideUpdated]);
 
-  const items = useMemo(() => found ? sportsItems(channels, found, now) : [], [found, channels, now]);
+  const items = useMemo(() => found ? sportsItems(channels, found, now, rankContext) : [], [found, channels, now, learned, picked, wrong]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(() => sportsRows(items, now, { teams: pinnedTeams, leagues: pinnedLeagues }, query),
     [items, now, pinnedTeams, pinnedLeagues, query]);
 
@@ -73,7 +82,7 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
   const columns = useRef(new Map<string, string>());
   // Core 3.4.0 (code check 58): a move inside the same row changes only `columns`, a ref, so it must ask for a redraw
   // itself; before, only the first Left/Right showed and A opened the tile last drawn as focused.
-  const [, setMoved] = useState(0);
+  const [, redraw] = useState(0);
   const rowIndex = Math.max(0, rows.findIndex((row) => row.id === rowId));
   const row = rows[rowIndex] as SportsRow | undefined;
   const remembered = row ? columns.current.get(row.id) : undefined;
@@ -94,7 +103,7 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
     if (!next) return;
     columns.current.set(target.id, next.id);
     setRowId(target.id);
-    setMoved((count) => count + 1);
+    redraw((count) => count + 1);
   };
 
   const togglePin = (kind: "team" | "league", id: string) => {
@@ -121,22 +130,23 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
         focusTile(row, index);
         return;
       }
-      case "a": if (item) onWatch(item.channel); return item ? undefined : "edge";
-      // Core 2.3.0 (the 22 Dec control rules): Y searches (was X), X opens the Pin choices (was Y).
-      case "x": if (pinnable(item)) { setPinFor(item!); return; } return "edge"; // meaning: options
+      case "a": if (item) onWatchGame(item); return item ? undefined : "edge";
+      // Core 2.3.0 (the 22 Dec control rules): Y searches (was X). Core 3.4.0 (M34Live): X opens every channel with the game,
+      // with the pins under them.
+      case "x": if (item) { setChannelsFor(item); return; } return "edge"; // meaning: options
       case "y": if (found && items.length) { setTyping(true); return; } return false; // meaning: search
       case "b": if (query) { setQuery(""); return; } return false;
       default: return false;
     }
-  }, Layer.view + 2, active && !typing && !pinFor);
+  }, Layer.view + 2, active && !typing && !pinFor && !channelsFor);
   const hints: Hint[] = [
     ...(item ? [["a", "Watch"] as Hint] : []),
     [["lb", "rb"], "Tabs"],
-    ...(pinnable(item) ? [["x", t("Pin")] as Hint] : []),
+    ...(item ? [["x", "Options"] as Hint] : []),
     ...(found && items.length ? [["y", t("Search")] as Hint] : []),
     ...(query ? [["b", t("Clear search")] as Hint] : []),
   ];
-  useHints(hints, Layer.view + 2, active && !typing && !pinFor);
+  useHints(hints, Layer.view + 2, active && !typing && !pinFor && !channelsFor);
 
   const pinRows = pinFor ? [
     ...pinFor.info.teams.slice(0, 2).map((team) => ({ id: "team:" + team.id,
@@ -147,6 +157,9 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
       run: () => { togglePin("league", pinFor.info.league!.id); setPinFor(null); } }] : []),
   ] : [];
 
+  const sheet = <GameChannelsSheet item={channelsFor} active={active} onClose={() => setChannelsFor(null)}
+    onWatch={(entry, pick) => { setChannelsFor(null); onWatchGame(entry, pick); }}
+    onPin={pinnable(channelsFor ?? undefined) ? () => { const entry = channelsFor; setChannelsFor(null); setPinFor(entry); } : undefined} />;
   const popup = <AnimatePresence>
     {pinFor && <SettingsPopup key="pin" label={t("Pin")} heading={heading(pinFor)} intro={t("Pinned teams and leagues come first in Sports.")}
       rows={pinRows} onClose={() => setPinFor(null)} />}
@@ -187,7 +200,9 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
           {item.info.sport && item.info.sport.name !== item.info.league?.name && <span className="core-livetv-tag">{item.info.sport.name}</span>}
           {item.info.matchup && item.info.matchup !== programme.title && <span className="core-livetv-tag">{programme.title}</span>}
           {item.info.replay && <span className="core-livetv-tag">{t("Replay")}</span>}
+          {item.candidates.length > 1 && <span className="core-livetv-tag">{t("On {n} of your channels", { n: item.candidates.length })}</span>}
         </div>
+        <div className="core-livetv-meta core-sports-plays">{t("Plays on {name}", { name: item.channel.name })}</div>
       </div>}
     </section>
     <div className="core-sports-rows" ref={scroller}>
@@ -200,7 +215,7 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
           {entry.items.map((tile, index) => <Tile key={tile.id} item={tile} now={now} clock={clock} duration={duration}
             focused={active && !typing && !pinFor && entry.id === row?.id && index === column}
             pinned={tile.info.teams.some((team) => pinnedTeams.includes(team.id))}
-            onClick={() => { focusTile(entry, index); onWatch(tile.channel); }} />)}
+            onClick={() => { focusTile(entry, index); onWatchGame(tile); }} />)}
         </div> : <p className="core-sports-none">{t("Nothing found for that team or league.")}</p>}
       </section>)}
     </div>
@@ -208,6 +223,7 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
       onConfirm={(value) => { setQuery(value.trim().slice(0, 60)); setTyping(false); setRowId(undefined); }}
       onCancel={() => setTyping(false)} />}
     {popup}
+    {sheet}
   </div>;
 }
 
@@ -236,7 +252,8 @@ function Tile({ item, now, clock, duration, focused, pinned, onClick }: {
     <span className="core-sports-tile-title">{heading(item)}</span>
     <span className="core-sports-tile-foot">
       {channel.logo && <img src={channel.logo} alt="" draggable={false} loading="lazy" />}
-      <span className="core-sports-tile-channel">{channel.name}</span>
+      {/* Core 3.4.0 (M34Live): one tile for each game; how many of his channels have it. */}
+      <span className="core-sports-tile-channel">{item.candidates.length > 1 ? t("{n} channels", { n: item.candidates.length }) : channel.name}</span>
       <span className="core-sports-tile-when">{when}</span>
     </span>
   </button>;

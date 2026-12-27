@@ -138,3 +138,8 @@ warmMusicAtIdle();
 // to the TV by themselves when it goes (screens/second.ts, screens/secondWatch.ts).
 import { watchSecondScreen } from "./screens/secondWatch";
 watchSecondScreen();
+// Core 3.4.0 (M34Groups, M34Score, M34Tip): Live TV's list and guide read behind the scenes, his teams' scores and game notices.
+import { watchLiveTvReady } from "./livetv/background";
+import { watchScores } from "./livetv/scores";
+watchLiveTvReady();
+watchScores();

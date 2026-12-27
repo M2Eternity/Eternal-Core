@@ -37,6 +37,7 @@ import { useScrollFocus } from "../../hooks";
 import { api } from "../../api";
 import { t } from "../../i18n";
 import { Layer, useInput, useRightStickFlick } from "../../input";
+import { ScoreGames } from "../livetv/ScoreGames"; // Core 3.4.0 (M34Score): his games on top, A watches
 import { useNotifications } from "../../notifications";
 import { sound } from "../../sound";
 import { gameById } from "../../store";
@@ -374,6 +375,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
         {bar && <b style={fillStyle(bar.fraction)} />}
       </span>
       <div className="core-drop-body">
+        <ScoreGames active={shown && !confirmation && !sheet} priority={priority + .5} onLeave={close} />{/* Core 3.4.0 (M34Score) */}
         {entries.length ? <div ref={list} role="list" aria-label={label} className="activity-list core-activity-list">
           {showing.map((entry) => {
             const fresh = entry.kind === "notice" && entry.notice.at > seenUntil;

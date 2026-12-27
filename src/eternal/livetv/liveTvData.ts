@@ -3,6 +3,8 @@
 // are kept as Core secrets and never come back to the interface. Favourites live in Core's settings.
 import { create } from "zustand";
 import { isTauri } from "../../api";
+import { errorText } from "../../i18n";
+import { api } from "../../api";
 import { core } from "../coreApi";
 import { eternalSettings, setEternal } from "../settings";
 
@@ -12,34 +14,62 @@ export type LiveChannel = { key: string; number: number; name: string; logo?: st
 export type Programme = { start: number; stop: number; title: string; desc?: string; category?: string;
   /** Core 1.2.0 Sports: the guide's sub-title and its further categories (livetv/parse.rs). */
   subtitle?: string; tags?: string[] };
-type Status = { configured: boolean; guide: boolean; guideLoading: boolean; guideUpdated: number | null; guideError: string | null;
+export type LiveStatus = { configured: boolean; guide: boolean; guideLoading: boolean; guideUpdated: number | null; guideError: string | null;
   channels: LiveChannel[]; error: string | null;
-  /** Core 2.0.0: providers whose list couldn't be read (the rest still show). */
-  providerErrors?: { provider: number; error: string }[] };
+  /** Core 2.0.0: providers whose list couldn't be read (the rest still show). Core 3.4.0: `stale`, its channels from the
+   *  last good read still show. */
+  providerErrors?: { provider: number; error: string; stale?: boolean }[];
+  /** Core 3.4.0 (tour 31): the list is read again behind the scenes; when the one shown was read (Unix seconds). */
+  listLoading?: boolean; listUpdated?: number | null;
+  /** Core 3.4.0 (M34Groups): every group of the whole list with its count ("<provider>|<group>"), and the whole list's size;
+   *  `channels` holds the ones he keeps. */
+  groups?: { key: string; provider: number; name: string; count: number }[]; total?: number;
+  /** Moves on each time a new guide is kept. */
+  guideRevision?: number };
+type Status = LiveStatus;
 
 export const useLiveTv = create<{ status: Status | null; loading: boolean; programmes: Record<string, Programme[]>; revision: number }>(
   () => ({ status: null, loading: false, programmes: {}, revision: 0 }));
 
 let loading: Promise<void> | undefined;
+/** Code check N0435: a refresh asked for while a load runs is run once that load ends. */
+let again = false;
 let polling: number | undefined;
+
+/** Core 3.4.0 (M34Groups): the groups he turned off and his favourites (which always stay), told to Core's backend before it
+ *  answers, so the list and the guide hold only what he keeps. */
+export function keepArgs() {
+  const prefs = eternalSettings();
+  return { off: prefs.liveTvGroupsOff, keep: prefs.liveTvFavourites };
+}
+
+/** What a failed load leaves on screen (N0433): the last good status with the error on it, else an error screen (never
+ *  "Add your channel list", which would be wrong when one is set up). Pure, for the tests. */
+export function failedStatus(previous: Status | null, error: string): Status {
+  if (previous) return { ...previous, error, guideLoading: false, listLoading: false };
+  return { configured: true, guide: false, guideLoading: false, guideUpdated: null, guideError: null, channels: [], error };
+}
 
 /** Reads the channels (and, in the background, the guide when it's a few hours old). */
 export function loadLiveTv(refresh = false): Promise<void> {
   if (!isTauri) return Promise.resolve();
-  if (loading) return loading;
+  if (loading) { if (refresh) again = true; return loading; }
   useLiveTv.setState({ loading: true });
-  loading = core<Status>("livetv_load", { refresh }).then((status) => {
+  loading = core("livetv_keep", keepArgs()).catch(() => undefined).then(() => core<Status>("livetv_load", { refresh })).then((status) => {
     const previous = useLiveTv.getState().status;
-    const guideChanged = previous?.guideUpdated !== status.guideUpdated;
+    const guideChanged = previous?.guideUpdated !== status.guideUpdated || previous?.guideRevision !== status.guideRevision;
     useLiveTv.setState((state) => ({ status, programmes: guideChanged ? {} : state.programmes, revision: state.revision + (guideChanged ? 1 : 0) }));
-    // While the guide is being read, look again every few seconds.
+    // While the guide or the list is being read, look again every few seconds.
     window.clearTimeout(polling);
-    if (status.guideLoading) polling = window.setTimeout(() => void loadLiveTv(), 4000);
-  }).catch(() => {
-    useLiveTv.setState({ status: { configured: false, guide: false, guideLoading: false, guideUpdated: null, guideError: null, channels: [], error: null } });
+    if (status.guideLoading || status.listLoading) polling = window.setTimeout(() => void loadLiveTv(), 4000);
+  }).catch((error) => {
+    const text = errorText(error);
+    api.log("warn", `[core:livetv] load failed: ${text.slice(0, 160)}`);
+    useLiveTv.setState((state) => ({ status: failedStatus(state.status, text) }));
   }).finally(() => {
     loading = undefined;
     useLiveTv.setState({ loading: false });
+    if (again) { again = false; void loadLiveTv(true); }
   });
   return loading;
 }

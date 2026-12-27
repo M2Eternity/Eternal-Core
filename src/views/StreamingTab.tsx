@@ -14,6 +14,7 @@ import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../eternal/ui/OptionsS
 import { useBestMatchAutoplay } from "../eternal/streams/autoplay"; // Core 2.2.0: Play best match plays by itself
 import { usePipLandsHome } from "../eternal/streams/pipHome"; // Core 2.2.0: View + Menu in Streaming lands on Home
 import { CoreLiveTv } from "../eternal/livetv/LiveTv";
+import { useLiveRequest } from "../eternal/livetv/liveRequest"; // Core 3.4.0: a game opened from the score or a notice
 import { useCoreMarks } from "../eternal/shell/marks"; // Core 1.4.0: the Streaming tab's new look (src/eternal/watch)
 import { DISCOVER_FILTERS, GENRE_TINT, WATCH_GENRES, bytesText, clockTime, discoverHeading, onWatchlist, readRecentSearches, rememberRecentSearch, storageLine, timeLeft, useDiscoverPreset, useOpenTitleRequests, whereYouStopped, type DiscoverFilter, type LibraryFilter } from "../eternal/watch/watch";
 import { CoreWayRow, WatchCaption, WatchFilterStrip, WatchHeading, WatchMore, WatchOptions, WatchPill, WatchRemoveConfirm } from "../eternal/watch/WatchParts";
@@ -1011,6 +1012,13 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     go(null);
     setSection("downloads");
   }, [openDownloads]);
+  // Core 3.4.0 (M34Score, M34Tip): a game opened from the score at the top or a game notice lands on Live TV.
+  const liveRequest = useLiveRequest((state) => state.at);
+  useEffect(() => {
+    if (!liveRequest) return;
+    go(null);
+    setSection("livetv");
+  }, [liveRequest]); // eslint-disable-line react-hooks/exhaustive-deps
   const changeKind = (next: string) => {
     setKind(next);
     setDiscoveryShelf("");
