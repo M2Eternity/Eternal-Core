@@ -408,6 +408,13 @@ pub(crate) fn destinations(app: &AppHandle, g: &Game) -> Result<Vec<MoveDestinat
     Ok(list)
 }
 
+/// Core 3.4.0 (code check 32): the game was started while its files were being copied. Checked again just before the
+/// records change and before the old folder goes, so a running game's files (and saves it writes) are never deleted.
+fn started_meanwhile(app: &AppHandle, id: &str, source: &Path) -> bool {
+    crate::eternal::resume::in_use(app, id) || crate::eternal::forge::running::running_in(source)
+}
+const STARTED: &str = "The game was started during the move, so it stays where it was. Close it and try again";
+
 /// Moves an installed game into `<destination>\<store>\<id>`.
 pub(crate) async fn move_install(app: &AppHandle, g: &Game, destination: &str) -> Result<(), String> {
     let store = provider(g).ok_or(BAD)?;
@@ -447,6 +454,10 @@ pub(crate) async fn move_install(app: &AppHandle, g: &Game, destination: &str) -
         publish(MoveStep::Copied(total));
         Ok(())
     }).await.map_err(|_| MOVE_FAILED.to_owned())??;
+    if started_meanwhile(app, &g.id, &source) {
+        if same_volume { let _ = fs::rename(&target, &source); } else { let _ = fs::remove_dir_all(&target); }
+        return Err(STARTED.into());
+    }
     // The registry names the new folder; a move doesn't carry the update generations along.
     let mut moved = row.clone();
     moved[if g.source == "amazon" { "path" } else { "install_path" }] = Value::String(target.to_string_lossy().into_owned());
@@ -459,7 +470,9 @@ pub(crate) async fn move_install(app: &AppHandle, g: &Game, destination: &str) -
         return Err(error);
     }
     made.keep();
-    if !same_volume && fs::remove_dir_all(&source).is_err() {
+    if !same_volume && started_meanwhile(app, &g.id, &source) {
+        crate::log::warn(&format!("{}: the game started from its old folder during the move; that folder is left as it is", g.id));
+    } else if !same_volume && fs::remove_dir_all(&source).is_err() {
         crate::log::warn(&format!("{}: the moved game's old folder couldn't be removed completely", g.id));
     }
     if store != Store::Amazon { managed_updates::remove_retired(g, &old_base.join(&g.source), &target); }
@@ -621,6 +634,7 @@ pub(crate) async fn move_epic_launcher(app: &AppHandle, g: &Game, destination: &
         };
         place_files(&source, &parent, &target, same_volume, (&files, &folders, total), &stop, &id, publish)?;
         let undo_files = || if same_volume { let _ = fs::rename(&target, &source); } else { let _ = fs::remove_dir_all(&target); };
+        if started_meanwhile(&events, &id, &source) { undo_files(); return Err(STARTED.into()); }
         // The records, both or neither.
         let records = (|| -> Result<(), String> {
             let moved = moved_item(&item, &source, &target).ok_or(MOVE_FAILED)?;
@@ -638,7 +652,9 @@ pub(crate) async fn move_epic_launcher(app: &AppHandle, g: &Game, destination: &
         }
         made.keep();
         publish(MoveStep::Copied(total));
-        if !same_volume && fs::remove_dir_all(&source).is_err() {
+        if !same_volume && started_meanwhile(&events, &id, &source) {
+            crate::log::warn(&format!("{id}: the game started from its old folder during the move; that folder is left as it is"));
+        } else if !same_volume && fs::remove_dir_all(&source).is_err() {
             crate::log::warn(&format!("{id}: the moved game's old folder couldn't be removed completely"));
         }
         drop(closed);
@@ -798,6 +814,7 @@ pub(crate) async fn move_gog_galaxy(app: &AppHandle, g: &Game, destination: &str
         };
         place_files(&source, &parent, &target, same_volume, (&files, &folders, total), &stop, &id, publish)?;
         let undo_files = || if same_volume { let _ = fs::rename(&target, &source); } else { let _ = fs::remove_dir_all(&target); };
+        if started_meanwhile(&events, &id, &source) { undo_files(); return Err(STARTED.into()); }
         // The keys, then the database; both or neither.
         if crate::gog_move::point_keys(&product, &source, &target).is_err() {
             undo_files();
@@ -813,7 +830,9 @@ pub(crate) async fn move_gog_galaxy(app: &AppHandle, g: &Game, destination: &str
         }
         made.keep();
         publish(MoveStep::Copied(total));
-        if !same_volume && fs::remove_dir_all(&source).is_err() {
+        if !same_volume && started_meanwhile(&events, &id, &source) {
+            crate::log::warn(&format!("{id}: the game started from its old folder during the move; that folder is left as it is"));
+        } else if !same_volume && fs::remove_dir_all(&source).is_err() {
             crate::log::warn(&format!("{id}: the moved game's old folder couldn't be removed completely"));
         }
         drop(closed);

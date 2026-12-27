@@ -274,6 +274,12 @@ pub async fn install(app: &tauri::AppHandle, game: &str) -> Result<State, String
     if read_manifest(&folder).is_some() { return Ok(state(app, game)); }
     let (release, version) = release().await?;
     let mut manifest = Manifest { version, files: Vec::new(), backups: Vec::new() };
+    // Core 3.4.0 (code check note N0153): the record is written before each step, with the step's file already listed,
+    // so an install cut off half way (Core closed, the power went) can still be undone from it.
+    let save = |manifest: &Manifest| -> Result<(), String> {
+        let text = serde_json::to_string_pretty(manifest).map_err(|error| error.to_string())?;
+        super::safe_files::write_replace(&folder.join(MANIFEST), text.as_bytes()).map_err(|error| error.to_string())
+    };
     let result = (|| -> Result<(), String> {
         for (source, relative) in release_files(&release) {
             let target = folder.join(&relative);
@@ -283,20 +289,22 @@ pub async fn install(app: &tauri::AppHandle, game: &str) -> Result<State, String
                 if name.eq_ignore_ascii_case(INI) { continue; }
                 let backup = PathBuf::from(format!("{}{BACKUP}", target.display()));
                 if backup.exists() { return Err(format!("{name} already has a backup beside it; Core leaves this game alone")); }
-                fs::rename(&target, &backup).map_err(|_| format!("{name} is in use; close the game and try again"))?;
                 manifest.backups.push(name.clone());
+                manifest.files.push(name.clone());
+                save(&manifest)?;
+                fs::rename(&target, &backup).map_err(|_| format!("{name} is in use; close the game and try again"))?;
+            } else {
+                manifest.files.push(name.clone());
+                save(&manifest)?;
             }
             if let Some(parent) = target.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
-            fs::copy(&source, &target).map_err(|error| format!("Couldn't copy {name} ({error})"))?;
-            manifest.files.push(name);
+            fs::copy(&source, &target).map_err(|error| { let _ = fs::remove_file(&target); format!("Couldn't copy {name} ({error})") })?;
         }
-        Ok(())
+        save(&manifest)
     })();
-    let written = serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())
-        .and_then(|text| fs::write(folder.join(MANIFEST), text).map_err(|error| error.to_string()));
-    if let Err(error) = result.and(written) {
-        let _ = undo(&folder, &manifest);
-        let _ = fs::remove_file(folder.join(MANIFEST));
+    if let Err(error) = result {
+        // The record goes only once everything is back as it was; otherwise it stays, so turning it off can finish.
+        if undo(&folder, &manifest).is_ok() { let _ = fs::remove_file(folder.join(MANIFEST)); }
         return Err(error);
     }
     crate::log::info(&format!("[core] optiscaler: added to {} ({} files)", folder.display(), manifest.files.len()));
@@ -309,7 +317,11 @@ fn undo(folder: &Path, manifest: &Manifest) -> Result<(), String> {
     for name in &manifest.files {
         let relative = PathBuf::from(name);
         if !safe(&relative) { continue; }
-        if let Err(error) = fs::remove_file(folder.join(&relative)) {
+        // Core 3.4.0 (code check 3): a file Core set aside whose backup is gone is already the game's own file again
+        // (an earlier try put it back): it stays. Without this, a second try deleted the game's restored DLLs.
+        let target = folder.join(&relative);
+        if manifest.backups.iter().any(|backed| backed.eq_ignore_ascii_case(name)) && !PathBuf::from(format!("{}{BACKUP}", target.display())).exists() { continue; }
+        if let Err(error) = fs::remove_file(&target) {
             if error.kind() != io::ErrorKind::NotFound { failed = Some(format!("{name} is in use; close the game and try again")); }
         }
     }
@@ -318,13 +330,19 @@ fn undo(folder: &Path, manifest: &Manifest) -> Result<(), String> {
         if !safe(&relative) { continue; }
         let target = folder.join(&relative);
         let backup = PathBuf::from(format!("{}{BACKUP}", target.display()));
-        if backup.exists() && !target.exists() { let _ = fs::rename(&backup, &target); }
+        if backup.exists() && !target.exists() && fs::rename(&backup, &target).is_err() {
+            failed = Some(format!("{name} couldn't be put back; close the game and try again"));
+        }
     }
     failed.map_or(Ok(()), Err)
 }
 
 pub fn remove(app: &tauri::AppHandle, game: &str) -> Result<State, String> {
     let root = game_folder(app, game).ok_or("Core can't find this game's folder")?;
+    // Core 3.4.0 (code check 3): never while the game runs or waits suspended; its DLLs are loaded.
+    if super::resume::in_use(app, game) || super::forge::running::running_in(&root) {
+        return Err("Close the game first; OptiScaler comes out once it's closed.".into());
+    }
     let folder = game_exe(&root).and_then(|exe| exe.parent().map(Path::to_path_buf)).ok_or("Core can't find this game's program")?;
     let Some(manifest) = read_manifest(&folder) else { return Ok(state(app, game)) };
     undo(&folder, &manifest)?;
@@ -438,6 +456,25 @@ pub fn start(app: &tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_try_at_turning_it_off_leaves_the_games_own_files() {
+        let dir = std::env::temp_dir().join(format!("core-optiscaler-undo-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        // dxgi.dll was the game's, set aside and already put back; nvngx.dll is still OptiScaler's with its backup.
+        fs::write(dir.join("dxgi.dll"), b"game").unwrap();
+        fs::write(dir.join("nvngx.dll"), b"opti").unwrap();
+        fs::write(dir.join(format!("nvngx.dll{BACKUP}")), b"game nvngx").unwrap();
+        fs::write(dir.join("OptiScaler.dll"), b"opti").unwrap();
+        let manifest = Manifest { version: "v".into(), files: vec!["dxgi.dll".into(), "nvngx.dll".into(), "OptiScaler.dll".into()],
+            backups: vec!["dxgi.dll".into(), "nvngx.dll".into()] };
+        undo(&dir, &manifest).unwrap();
+        assert_eq!(fs::read(dir.join("dxgi.dll")).unwrap(), b"game");
+        assert_eq!(fs::read(dir.join("nvngx.dll")).unwrap(), b"game nvngx");
+        assert!(!dir.join("OptiScaler.dll").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn paths_stay_inside() {

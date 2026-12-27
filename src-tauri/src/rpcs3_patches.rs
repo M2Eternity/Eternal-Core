@@ -200,7 +200,7 @@ pub(crate) fn enable(root: &Path) -> Result<String, &'static str> {
                 let backup = file.with_extension("yml.aster-original");
                 if !backup.exists() { let _ = fs::copy(&file, backup); }
             }
-            fs::write(&file, text).map_err(|_| ERROR)?;
+            crate::eternal::safe_files::write_replace(&file, text.as_bytes()).map_err(|_| ERROR)?; // Core 3.4.0 (code check 60): never half written
             Ok(format!("{count} resolution patches available; missing ones enabled"))
         }
         None => Ok(format!("{count} resolution patches available; already set")),

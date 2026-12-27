@@ -32,11 +32,20 @@ fn listed(appid: u32) -> Option<&'static str> {
 
 /// A marker in the game's folder or one level down (bin\, Binaries\Win64\…).
 fn marker_in(dir: &Path) -> Option<&'static str> {
+    // Core 3.4.0 (code check note N0069): breadth first, four levels down (Project\Binaries\Win64 and the like), at
+    // most 300 folders.
     let mut folders = vec![dir.to_path_buf()];
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten().take(200) {
-        if entry.file_type().is_ok_and(|kind| kind.is_dir()) { folders.push(entry.path()); }
+    let mut queue = std::collections::VecDeque::from([(dir.to_path_buf(), 0u32)]);
+    while let Some((folder, depth)) = queue.pop_front() {
+        if depth >= 4 || folders.len() >= 300 { continue; }
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten().take(200) {
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) && folders.len() < 300 {
+                folders.push(entry.path());
+                queue.push_back((entry.path(), depth + 1));
+            }
+        }
     }
-    for folder in folders.iter().take(60) {
+    for folder in folders.iter() {
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten().take(400) {
             let name = entry.file_name().to_string_lossy().to_lowercase();
             if let Some((_, product)) = MARKERS.iter().find(|(marker, _)| *marker == name) { return Some(product); }

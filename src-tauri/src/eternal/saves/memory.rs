@@ -36,6 +36,8 @@ pub struct Game {
     /// Where the save in use came from, in words ("This TV", "Thor"), and when it was written there. None: not known.
     pub from: Option<String>,
     pub from_at: i64,
+    /// Core 3.4.0 (code check 29): RomM sent a save that wasn't written here; nothing goes up by itself until they agree.
+    pub unconfirmed: bool,
 }
 
 /// One save this PC sent to RomM.

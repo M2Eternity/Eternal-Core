@@ -157,7 +157,12 @@ pub(crate) enum Found {
 enum State { Missing, Unreadable(&'static str), Settings(Value) }
 
 fn state_of(path: &Path) -> State {
-    let Ok(bytes) = std::fs::read(path) else { return State::Missing };
+    // Core 3.4.0 (code check 10): only "not there" is missing; a file another program holds for a moment is tried again.
+    let bytes = match crate::store::read_retrying(path) {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return State::Missing,
+        Err(_) => return State::Unreadable("couldn't be opened"),
+    };
     let Ok(value) = serde_json::from_slice::<Value>(&bytes) else { return State::Unreadable("not JSON") };
     if serde_json::from_slice::<crate::store::UserData>(&bytes).is_err() { return State::Unreadable("doesn't fit Core's settings"); }
     match value.get("settings") {

@@ -61,6 +61,7 @@ export function askFor(answer: SaveAnswer): Promise<SavePick | "check"> {
   if (screen !== "sheet") return askOnScreen(answer, screen);
   const words = askWords(answer, whenWords, t);
   if (!words) return Promise.resolve("later");
+  useSaves.getState().sheet?.onBack?.(); // an earlier question gets its "change nothing" answer first
   return new Promise((resolve) => {
     const done = (pick: SavePick) => { useSaves.setState({ sheet: null }); resolve(pick); };
     useSaves.setState({ sheet: {
@@ -71,6 +72,9 @@ export function askFor(answer: SaveAnswer): Promise<SavePick | "check"> {
   });
 }
 
+/** Games being closed to load RomM's save; the game-stopped sync leaves them alone until the choice is in. */
+const closingToLoad = new Set<string>();
+
 async function choose(id: string, pick: SavePick | "check"): Promise<SaveAnswer | null> {
   if (pick === "later" || pick === "resume") { log(`${id}: decided later, nothing changed`); return null; }
   if (pick === "check") { // Core 3.1.0: "Check again" (the first time for a game): RomM is asked once more.
@@ -79,7 +83,16 @@ async function choose(id: string, pick: SavePick | "check"): Promise<SaveAnswer 
     if (again) settle(again, false);
     return again;
   }
-  const answer = await core<SaveAnswer>("saves_choose", { id, pick: pick === "close-and-load" ? "server" : pick }).catch((error) => {
+  if (pick === "close-and-load") {
+    // Core 3.4.0 (code check note): from a notice too, the suspended game closes first; RomM's save never goes in under it.
+    closingToLoad.add(id);
+    try {
+      const { forceCloseGame } = await import("../resume/api");
+      if (!(await forceCloseGame(id))) { log(`${id}: the suspended game didn't close, RomM's save not loaded`); return null; }
+      return await choose(id, "server");
+    } finally { closingToLoad.delete(id); }
+  }
+  const answer = await core<SaveAnswer>("saves_choose", { id, pick }).catch((error) => {
     reportProblem({ area: "saves", what: t("The save choice didn't go through"), why: t("Nothing was replaced on either side."), error });
     return null;
   });
@@ -140,9 +153,12 @@ export async function savesBeforeResume(id: string): Promise<boolean> {
   const pick = await askFor(answer);
   if (pick !== "close-and-load") return true;
   log(`${answer.title}: closing the suspended game to load RomM's newer save`);
-  const { forceCloseGame } = await import("../resume/api");
-  if (!(await forceCloseGame(id))) return false; // it's still there: RomM's save never goes in under it
-  await choose(id, "server");
+  closingToLoad.add(id);
+  try {
+    const { forceCloseGame } = await import("../resume/api");
+    if (!(await forceCloseGame(id))) return false; // it's still there: RomM's save never goes in under it
+    await choose(id, "server");
+  } finally { closingToLoad.delete(id); }
   return false;
 }
 
@@ -226,8 +242,9 @@ export function offerToUnpair() {
 }
 
 export async function unpair() {
-  const pair = await core<PairState>("romm_unpair").catch(() => null);
-  if (pair) useSaves.setState({ pair });
+  // Core 3.4.0 (code check note): a failure says so instead of "forgotten".
+  try { useSaves.setState({ pair: await core<PairState>("romm_unpair") }); }
+  catch (error) { toast(errorText(error), "warn"); await refreshCoreSecrets(); return; }
   await refreshCoreSecrets();
   toast(t("Pairing forgotten on this PC. RomM's own page can remove the token too."), "info");
 }
@@ -247,7 +264,8 @@ export async function goBack(id: string, name: string) {
 }
 
 export async function allowUpdate(id: string, name: string) {
-  useSaves.setState({ versions: await core<EmuRow[]>("emu_allow_update", { id }).catch(() => useSaves.getState().versions) });
+  try { useSaves.setState({ versions: await core<EmuRow[]>("emu_allow_update", { id }) }); }
+  catch (error) { toast(errorText(error), "warn"); return; }
   toast(t("{name} updates at Core's next start.", { name }), "info");
 }
 
@@ -277,6 +295,8 @@ export function watchSaves() {
   void import("@tauri-apps/api/event").then(({ listen }) => {
     void listen<{ id: string }>("game-stopped", ({ payload }) => {
       if (!eternalSettings().saveSync || !payload?.id) return;
+      // Closed to load RomM's save: that choice is the sync; sending this PC's old save up would undo it.
+      if (closingToLoad.has(payload.id)) { log(`${payload.id}: closed to load RomM's save, no after-play sync`); return; }
       void core<SaveAnswer>("saves_after_play", { id: payload.id }).then((answer) => settle(answer, false))
         .catch((error) => log(`after play didn't run: ${errorText(error)}`));
     });

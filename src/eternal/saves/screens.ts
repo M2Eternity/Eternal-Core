@@ -85,7 +85,12 @@ export async function loadHistory(id: string) {
 
 export async function loadOverview() {
   if (!isTauri) { useSaveScreens.setState({ overview: [] }); return; }
-  useSaveScreens.setState({ overview: await core<GameRow[]>("saves_overview").catch(() => []) });
+  // Core 3.4.0 (code check note): one failed refresh keeps the list he was looking at instead of "Nothing has travelled yet".
+  try { useSaveScreens.setState({ overview: await core<GameRow[]>("saves_overview") }); }
+  catch (error) {
+    log(`the saves list couldn't be read: ${errorText(error)}`);
+    if (!useSaveScreens.getState().overview) useSaveScreens.setState({ overview: [] });
+  }
 }
 
 export async function loadHandhelds() {
@@ -117,6 +122,10 @@ export async function goBackTo(game: Game, entry: Entry, suspended: boolean): Pr
 // ---- Questions on screen ----
 
 export function askOnScreen(answer: SaveAnswer, screen: Asked["screen"]): Promise<SavePick | "check"> {
+  // Core 3.4.0 (code check note): a second question never leaves the first one's launch waiting for good; the first gets
+  // its "change nothing" answer.
+  const previous = useSaveScreens.getState().asked;
+  if (previous) previous.resolve(previous.answer.question === "newer-than-suspended" ? "resume" : "later");
   return new Promise((resolve) => {
     useSaveScreens.setState({ asked: { answer, screen, resolve: (pick) => { useSaveScreens.setState({ asked: null }); resolve(pick); } } });
   });

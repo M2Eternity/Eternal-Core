@@ -568,3 +568,54 @@ How to keep this list:
   one at start, say). That scan began with the old setting, so the games stay, or a store turned on stays empty, until the next one.
 - **Fix (Core 3.3.0, its own two switches only):** `rescanFresh()`, which waits for the running scan, then scans again.
 - **Where:** src/views/Settings.tsx (the `src-` rows), src/store.ts `rescan`.
+
+## 57. Cloud saves: an empty save folder goes up over the cloud's (Aster 1.2, Core 3.4.0)
+- **What:** `cloud_saves_local.rs` `direction` compares each side only with the last sync, so after a reinstall or a deleted save
+  folder (local changed, cloud not) the empty or fresh folder is uploaded over the cloud's progress. A launch whose cloud check
+  timed out or ran offline also lets a fresh start go up after the session.
+- **Fix (Core 3.4.0):** no local saves while the cloud has some is always a download; a session whose pre-launch check was missed
+  turns an upload over a non-empty cloud into the usual conflict question (`guard_missed`, GOG and Epic).
+- **Where:** src-tauri/src/cloud_saves_local.rs, cloud_saves.rs, cloud_saves_epic.rs.
+
+## 58. Cloud saves: smaller faults (Aster 1.2, Core 3.4.0)
+- **What:** (a) a damaged `cloud_saves.json` (it was written without a flush) stops every later sync; (b) one 401 from Epic latches
+  the account off until restart; (c) with one GOG save folder refused (in OneDrive, say) a conflict in another folder is asked but
+  never applied (`if failed || seen != ...`); (d) a conflict answered after a session can be applied while the game runs again.
+- **Fix (Core 3.4.0):** (a) temp file, flush, rename, and a damaged record set aside (`.json.bad`) instead of blocking; (b) only 403
+  latches; (c) the `failed ||` is gone, `seen` already catches a folder that changed; (d) `settle` checks `state.running` after
+  taking the game operation.
+- **Where:** src-tauri/src/cloud_saves_local.rs, cloud_saves_epic_transport.rs, cloud_saves.rs.
+
+## 59. The user file read as missing on a busy disk (Aster 1.2, Core 3.4.0)
+- **What:** `store.rs` `read_json` treats any read error (the file held open by antivirus or a backup tool for a moment) like a
+  missing file, so the app starts empty and the next `save_user` writes that empty state over the real one.
+- **Fix (Core 3.4.0):** `read_retrying` tries 8 times, 250 ms apart; only NotFound is "missing"; while the file stays unreadable,
+  `save_user` and `save_user_checked` write nothing.
+- **Where:** src-tauri/src/store.rs (and Core's eternal/settings_recovery.rs uses the same read).
+
+## 60. A game started during its own move (Aster 1.2, Core 3.4.0)
+- **What:** `store_game_move.rs` checks the game isn't running only at the start; a launch during the copy is not seen, and the old
+  folder is deleted under the running game once the copy ends.
+- **Fix (Core 3.4.0):** `started_meanwhile` is checked again before the records change and before the old folder goes (Steam
+  library, Epic and GOG moves); a start meanwhile stops the move with the old folder kept.
+- **Where:** src-tauri/src/store_game_move.rs.
+
+## 61. An install whose program lands outside its folder (Aster 1.2, Core 3.4.0)
+- **What:** `store_game_operations.rs` `start` accepts any program path from a store's manifest, so a damaged or odd manifest can
+  launch a file outside the game's own folder.
+- **Fix (Core 3.4.0):** a program outside the install folder is refused, and the install ends with `StoreProgramMissing`.
+- **Where:** src-tauri/src/store_game_operations.rs.
+
+## 62. One bad picture spoils a whole backup (Aster 1.2, Core 3.4.0)
+- **What:** `aster_backup.rs` packs every media file it's given; one that isn't a real picture (a half-downloaded cover) makes the
+  restore stop, so a backup that saved fine never comes back.
+- **Fix (Core 3.4.0):** each asset is checked (first 256 KB with `checked_media`) when it's registered and skipped when bad; restore
+  skips one bad asset and its path, and keeps going.
+- **Where:** src-tauri/src/aster_backup.rs.
+
+## 63. Files rewritten in place (Aster 1.2, Core 3.4.0)
+- **What:** several small files are written with `fs::write` straight over the old one, so a full disk or a power cut leaves them
+  empty: `rpcs3_patches.rs` (the patch switches), `eden_setup.rs` (Eden's defaults) and `ubisoft_direct/manifest.rs` (the local
+  cache and the connect record).
+- **Fix (Core 3.4.0):** written to a temporary file beside it, flushed, then renamed over the old one (Core's `safe_files`).
+- **Where:** src-tauri/src/rpcs3_patches.rs, eden_setup.rs, ubisoft_direct/manifest.rs.

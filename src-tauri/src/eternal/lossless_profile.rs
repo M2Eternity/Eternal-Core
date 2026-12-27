@@ -132,7 +132,7 @@ pub fn save(game: &str, exe: &str, choice: &Choice) -> Result<Saved, String> {
     let backup = path.with_extension("xml.core-backup");
     let stale = std::fs::metadata(&backup).and_then(|meta| meta.modified()).map(|at| at.elapsed().map(|age| age.as_secs() > 86_400).unwrap_or(true)).unwrap_or(true);
     if stale { std::fs::copy(&path, &backup).map_err(|_| "Couldn't keep a copy of Lossless Scaling's settings")?; }
-    std::fs::write(&path, out).map_err(|_| "Couldn't save Lossless Scaling's settings")?;
+    crate::eternal::safe_files::write_replace(&path, out.as_bytes()).map_err(|_| "Couldn't save Lossless Scaling's settings")?; // Core 3.4.0 (code check 60)
     crate::log::info(&format!("[core] lossless scaling: profile saved for {game} ({})", saved.applied.join(", ")));
     Ok(saved)
 }

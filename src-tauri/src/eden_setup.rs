@@ -289,7 +289,7 @@ pub(crate) fn defaults(user: &Path) -> Result<bool, String> {
     let file = config.join("qt-config.ini");
     let mut text = read(&file)?.replace("\r\n", "\n");
     for (section, key, value) in DEFAULTS { set(&mut text, section, key, value); }
-    fs::write(&file, text).map_err(|error| error.to_string())?;
+    crate::eternal::safe_files::write_replace(&file, text.as_bytes()).map_err(|error| error.to_string())?; // Core 3.4.0 (code check 60): never half written
     fs::write(config.join(MARKER), "").map_err(|error| error.to_string())?;
     Ok(true)
 }
