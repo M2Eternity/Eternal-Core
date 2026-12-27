@@ -411,7 +411,7 @@ pub fn start(app: &tauri::AppHandle) {
     }).ok();
 }
 
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0 (N0116): file, registry and process reads off the main thread
 pub fn home_keys_status() -> Status { check() }
 
 #[tauri::command]

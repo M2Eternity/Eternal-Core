@@ -146,6 +146,18 @@ export function PipWindow() {
   const [moving, setMoving] = useState(false);
   const [volumeShown, setVolumeShown] = useState(false);
   const volumeTimer = useRef(0);
+  /** 3.4.0 (code check N0438, N1349): the source and status now, for the reads the command listener (made once) does; the
+   *  last real place in the video (the source's own start until the player has one), so a close before the video has
+   *  loaded never reports 0:00; and the level he chose (N0441), which the next episode's new player starts at. */
+  const sourceRef = useRef<PipSource | null>(null);
+  const statusRef = useRef(status);
+  statusRef.current = status;
+  const lastPosition = useRef(0);
+  const volumeRef = useRef(100);
+  /** 3.4.0 (N0444): one read at a time; the chapters read once per file, the tracks every few seconds or after a change. */
+  const reading = useRef(false);
+  const chaptersFor = useRef<{ url?: string; credits?: number } | null>(null);
+  const tracksAt = useRef<{ at: number; list: PipTrack[] } | null>(null);
 
   // 3.0.0 (B7): subtitles Streaming's web player made in its page come as text; here they become this window's own tracks.
   const vttUrls = useMemo(() => (source?.subtitles ?? []).map((sub) => sub.vtt ? URL.createObjectURL(new Blob([sub.vtt], { type: "text/vtt" })) : undefined), [source]);
@@ -156,7 +168,15 @@ export function PipWindow() {
     document.documentElement.classList.add("core-pip-window");
     let stop: (() => void) | undefined;
     void import("@tauri-apps/api/event").then(async ({ listen, emitTo }) => {
-      stop = await listen<PipSource>("core-pip-source", ({ payload }) => setSource((current) => current ?? payload));
+      // 3.4.0 (tour 7): the newest source wins (a window kept from an earlier video plays the new one instead of nothing);
+      // the same one sent twice changes nothing.
+      stop = await listen<PipSource>("core-pip-source", ({ payload }) => {
+        if (!payload || JSON.stringify(payload) === JSON.stringify(sourceRef.current)) return;
+        sourceRef.current = payload;
+        lastPosition.current = payload.at || 0;
+        tracksAt.current = null;
+        setSource(payload);
+      });
       // 3.3.0 (W1): the window showed after waiting for its first frame; the entrance plays once.
       const unreveal = await listen("core-pip-revealed", () => {
         setEntering(true);
@@ -189,7 +209,8 @@ export function PipWindow() {
       if (!alive) return;
       // 2.5.0 (his 2.4.0 tour): subtitles scale with the window, and never below a readable size (subScaleFor).
       await api.init({ initialOptions: { "keep-open": "yes", hwdec: "auto-safe", "force-window": "yes", osc: "no", "input-default-bindings": "no",
-        "sub-scale-by-window": "yes", "sub-scale": String(subScaleFor(window.innerHeight * (window.devicePixelRatio || 1), window.screen.height * (window.devicePixelRatio || 1))) }, observedProperties: [] });
+        "sub-scale-by-window": "yes", "sub-scale": String(subScaleFor(window.innerHeight * (window.devicePixelRatio || 1), window.screen.height * (window.devicePixelRatio || 1))),
+        volume: String(volumeRef.current) }, observedProperties: [] }); // 3.4.0 (N0441): the level he chose, for every episode
       if (!alive) { mpvGone = mpvGone.then(() => api.destroy()).catch(() => {}); return; }
       mpv.current = api;
       await api.setProperty("start", source.at > 0 ? String(Math.floor(source.at)) : "none").catch(() => {});
@@ -199,8 +220,11 @@ export function PipWindow() {
       const live = () => alive && mpv.current === api;
       // Its size, as soon as mpv knows it.
       let dw = 0, dh = 0;
-      for (let tries = 0; alive && tries < 40 && !(dw && dh); tries++) { await sleep(250); dw = await number("dwidth"); dh = await number("dheight"); }
+      // 3.4.0 (N0443): a slow source (over 10 s) still gets its subtitles, tracks and shape: the look goes on while the
+      // window plays it, once a second after the first 10 s.
+      for (let tries = 0; alive && !(dw && dh); tries++) { await sleep(tries < 40 ? 250 : 1000); dw = await number("dwidth"); dh = await number("dheight"); }
       if (!alive || !dw || !dh) return;
+      if (dw && dh) pipLog(`picture's size known ${dw}x${dh}`);
       await tellShape(shapeOf(dw, dh));
       void tellFirstFrame("mpv has the picture's size"); // 3.3.0 (W1)
       // 2.2.0: the add-on subtitles Streaming had, and the subtitle and audio track chosen there. 3.0.0 (B7): each add is
@@ -325,12 +349,17 @@ export function PipWindow() {
   };
 
   /** 2.2.0: the tracks now (mpv's track-list, or the web video's own). */
-  const tracksNow = async (): Promise<PipTrack[]> => {
+  const tracksNow = async (fresh = false): Promise<PipTrack[]> => {
     const player = video.current;
     if (player) return htmlTrackList(player);
     const api = mpv.current;
     if (!api) return [];
-    return mpvTrackList(getter(api)).catch(() => []); // 3.1.0 (F3)
+    // 3.4.0 (N0444): every track is eight reads; they're read again every 4 s, or at once after a change.
+    const kept = tracksAt.current;
+    if (!fresh && kept && performance.now() - kept.at < 4000) return kept.list;
+    const list = await mpvTrackList(getter(api)).catch((): PipTrack[] => []); // 3.1.0 (F3)
+    tracksAt.current = { at: performance.now(), list };
+    return list;
   };
   const wishOf = (tracks: PipTrack[]) => {
     const sub = tracks.find((track) => track.type === "sub" && track.selected);
@@ -338,33 +367,51 @@ export function PipWindow() {
     return { sub: sub ? { lang: sub.lang, title: sub.title } : tracks.some((track) => track.type === "sub") ? null : undefined,
       audio: audio ? { lang: audio.lang, title: audio.title } : undefined };
   };
-  const read = async (): Promise<{ position: number; duration: number; playing: boolean; ended: boolean; volume: number; url?: string; credits?: number;
+  const read = async (fresh = false): Promise<{ position: number; duration: number; playing: boolean; ended: boolean; volume: number; url?: string; credits?: number;
     tracks?: { subtitles?: string | null; audio?: string }; wish?: ReturnType<typeof wishOf> }> => {
-    const tracks = await tracksNow().catch((): PipTrack[] => []);
-    const extra = { url: source && "url" in source ? source.url : undefined, tracks: trackState(tracks, nameOf), wish: wishOf(tracks),
+    // 3.4.0 (N0438, N1349): the source and status now (this also runs from the listener made at the first render).
+    const current = sourceRef.current;
+    const now = statusRef.current;
+    const tracks = await tracksNow(fresh).catch((): PipTrack[] => []);
+    const extra = { url: current && "url" in current ? current.url : undefined, tracks: trackState(tracks, nameOf), wish: wishOf(tracks),
       audioCount: tracks.filter((track) => track.type === "audio").length };
     const player = video.current;
-    if (player) return { position: player.currentTime, duration: player.duration || 0, playing: !player.paused, ended: player.ended,
-      volume: Math.round(player.volume * 100), ...extra };
+    if (player) {
+      // Until the seek to the source's start has landed, its place is still that start.
+      if (player.readyState > 0 && (player.currentTime > 0 || !(current?.at))) lastPosition.current = player.currentTime;
+      return { position: lastPosition.current, duration: player.duration || 0, playing: !player.paused, ended: player.ended,
+        volume: Math.round(player.volume * 100), ...extra };
+    }
     const api = mpv.current;
-    if (!api) return { ...status, ended: ended.current, ...extra };
+    if (!api) return { ...now, position: lastPosition.current, ended: ended.current, ...extra };
     const text = async (name: string) => { try { return await api.getProperty<string | null>(name, "string"); } catch { return null; } };
     const [position, duration, pause, eof, volume] = await Promise.all([text("time-pos"), text("duration"), text("pause"), text("eof-reached"), text("volume")]);
-    // 2.4.0: the file's marked credits, so the next episode jumps early only there (streams/nextUpRules.ts).
-    const chapters = await mpvChapterList(getter(api)).catch(() => null); // 3.1.0 (F3)
-    const credits = creditsStart(chapters, Number(duration) || status.duration);
-    return { position: Number(position) || status.position, duration: Number(duration) || status.duration, playing: pause !== "yes", ended: eof === "yes",
-      volume: volume == null ? status.volume : Math.round(Number(volume) || 0), credits, ...extra };
+    if (position != null && Number.isFinite(Number(position))) lastPosition.current = Number(position);
+    // 2.4.0: the file's marked credits, so the next episode jumps early only there (streams/nextUpRules.ts). 3.4.0 (N0444):
+    // read once per file, once it has a length.
+    let credits = chaptersFor.current?.url === extra.url ? chaptersFor.current?.credits : undefined;
+    if (chaptersFor.current?.url !== extra.url && Number(duration) > 0) {
+      const chapters = await mpvChapterList(getter(api)).catch(() => null); // 3.1.0 (F3)
+      credits = creditsStart(chapters, Number(duration) || now.duration);
+      chaptersFor.current = { url: extra.url, credits };
+    }
+    return { position: lastPosition.current, duration: Number(duration) || now.duration, playing: pause !== "yes", ended: eof === "yes",
+      volume: volume == null ? now.volume : Math.round(Number(volume) || 0), credits, ...extra };
   };
 
   // Every half second, where it got to (a quarter second in the big view, for its seek bar).
   useEffect(() => {
     if (!source) return;
-    const timer = window.setInterval(() => void read().then(async (now) => {
-      setStatus({ position: now.position, duration: now.duration, playing: now.playing, volume: now.volume });
-      const { emitTo } = await import("@tauri-apps/api/event");
-      await emitTo("main", "core-pip-report", now);
-    }).catch(() => {}), big ? 250 : 500);
+    const timer = window.setInterval(() => {
+      // 3.4.0 (N0444): a tick while the last read is still going is skipped, so reads never pile up or land out of order.
+      if (reading.current) return;
+      reading.current = true;
+      void read().then(async (now) => {
+        setStatus({ position: now.position, duration: now.duration, playing: now.playing, volume: now.volume });
+        const { emitTo } = await import("@tauri-apps/api/event");
+        await emitTo("main", "core-pip-report", now);
+      }).catch(() => {}).finally(() => { reading.current = false; });
+    }, big ? 250 : 500);
     return () => window.clearInterval(timer);
   }, [source, big]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -388,6 +435,7 @@ export function PipWindow() {
         } else if (payload.cmd === "volume" && typeof payload.level === "number") {
           // 2.0.0: the Sound mixer's Player row; 2.1.0: up and down in the big view.
           const level = Math.max(0, Math.min(100, Math.round(payload.level)));
+          volumeRef.current = level; // 3.4.0 (N0441)
           if (player) { player.volume = level / 100; player.muted = false; }
           else if (api) await api.setProperty("volume", level).catch(() => {});
           setStatus((now) => ({ ...now, volume: level }));
@@ -430,10 +478,14 @@ export function PipWindow() {
           setNext(null);
           // 2.2.0: no report of the last episode's place counts for the new one.
           setStatus((now) => ({ ...now, position: payload.source?.at ?? 0, duration: 0, playing: true }));
+          sourceRef.current = payload.source;
+          lastPosition.current = payload.source.at || 0;
+          tracksAt.current = null;
+          chaptersFor.current = null;
           setSource(payload.source);
         } else if (payload.cmd === "sub-next" || payload.cmd === "audio-next") {
           // 2.2.0: the Player's Subtitles and Audio buttons.
-          const tracks = await tracksNow().catch((): PipTrack[] => []);
+          const tracks = await tracksNow(true).catch((): PipTrack[] => []);
           const to = payload.cmd === "sub-next" ? nextSubtitle(tracks) : nextAudio(tracks);
           if (to === undefined) return;
           if (api) {
@@ -445,7 +497,8 @@ export function PipWindow() {
             const list = (player as HTMLVideoElement & { audioTracks?: ArrayLike<{ enabled: boolean }> }).audioTracks;
             if (list) Array.from(list).forEach((track, index) => { track.enabled = index === to; });
           }
-          const now = await read().catch(() => null);
+          tracksAt.current = null;
+          const now = await read(true).catch(() => null);
           if (now) await emitTo("main", "core-pip-report", now);
         } else if (payload.cmd === "sleep") {
           // 2.2.0 (T21Sleep): the picture fades to black and the sound away, then it pauses.
@@ -467,7 +520,7 @@ export function PipWindow() {
         } else if (payload.cmd === "wake") {
           setDark({ on: false, ms: 0 });
         } else if (payload.cmd === "stop") {
-          const final = await read().catch(() => ({ ...status, ended: false }));
+          const final = await read().catch(() => ({ ...statusRef.current, position: lastPosition.current, ended: false }));
           if (player) player.pause();
           if (api) { mpv.current = null; mpvGone = mpvGone.then(() => api.destroy()).catch(() => {}); await mpvGone; }
           await emitTo("main", "core-pip-final", final);
@@ -490,6 +543,7 @@ export function PipWindow() {
     {source.kind === "html" && <video key={source.url} ref={video} src={source.url} autoPlay playsInline style={videoStyle}
       onLoadedMetadata={(event) => {
         const element = event.currentTarget;
+        element.volume = volumeRef.current / 100; // 3.4.0 (N0441)
         if (source.at > 0) element.currentTime = source.at;
         void tellShape(shapeOf(element.videoWidth, element.videoHeight));
       }}
@@ -498,6 +552,8 @@ export function PipWindow() {
       {(source.subtitles ?? []).map((sub, index) => <track key={sub.url} kind="subtitles" src={vttUrls[index] ?? sub.url} srcLang={sub.lang} label={sub.title || sub.lang}
         default={!!source.wish?.sub && index === (source.subtitles ?? []).findIndex((item) => item.lang === source.wish?.sub?.lang)} />)}
     </video>}
+    {/* 3.4.0 (tour 6): Core's signed-in YouTube page plays over this, inside the same window (Rust pip_youtube.rs). */}
+    {source.kind === "youtube" && <div className="core-pip-waiting" aria-hidden="true">{source.art && <img src={source.art} alt="" />}</div>}
     {source.kind === "waiting" && <div className="core-pip-waiting" role="status" aria-label={t("Getting the video ready")}>
       {source.art && <img src={source.art} alt="" />}
       <span className="core-pip-waiting-ring" aria-hidden="true" />

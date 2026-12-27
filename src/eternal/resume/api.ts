@@ -40,7 +40,7 @@ export interface SuspendVerdict { ok: boolean; reason?: string }
 type Snapshot = { suspended: SuspendedGame[]; verdicts: Record<string, SuspendVerdict>; freeBytes: number; lost: string[] };
 type Phase = {
   id: string; title: string; reason?: string; sleep?: boolean;
-  phase: "suspended" | "resuming" | "resumed" | "failed" | "closing" | "closed" | "ended" | "made-room" | "kept";
+  phase: "suspended" | "resuming" | "resumed" | "failed" | "closing" | "closed" | "ended" | "made-room" | "kept" | "running";
 };
 
 interface ResumeState {
@@ -228,6 +228,7 @@ async function closeSuspended(id: string) {
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!reduced) await new Promise((done) => setTimeout(done, LEAVE_MS));
   let forced = false;
+  let refused = false; // Core 3.4.0 (code check 36): the close itself said no (it's suspended again or still running)
   try {
     if (endsFrozen(gameById(id))) {
       await core("resume_force_close", { id });
@@ -236,16 +237,16 @@ async function closeSuspended(id: string) {
       await goneFromRunning(id, FORCE_GONE_MS);
     } else {
       api.log("info", `[core:close] ${name}: an emulated game, so it wakes off screen to write its save, then closes`);
-      await closeRunning(id);
+      refused = (await closeRunning(id)) === false;
     }
   } catch (error) {
     // It couldn't be ended frozen (it ended meanwhile, or Windows refused): the usual close, which says why if it fails.
     api.log("warn", `[core:close] ${name}: couldn't end it frozen (${errorText(error)}); closing it the usual way`);
-    await closeRunning(id);
+    refused = (await closeRunning(id)) === false;
   } finally {
     // The close failed only when the game is suspended again, or still running and no longer closing (closeRunning said why).
     const state = useStore.getState();
-    const failed = !forced && (isSuspended(id) || state.running.some((game) => game.id === id) && !state.closing.includes(id));
+    const failed = !forced && (refused || isSuspended(id) || state.running.some((game) => game.id === id) && !state.closing.includes(id));
     if (failed) endQuietClose(id);
     else {
       api.log("info", closedLogLine(name, bytes));
@@ -325,6 +326,8 @@ function onPhase(phase: Phase) {
     case "ended": notify(t("{game} ended while it was suspended.", { game }), "info"); break;
     case "made-room": notify(t("Closed {game} to make room. It had a moment to save first.", { game }), "info"); break;
     case "kept": notify(t("{game} wouldn't close, so it stays suspended.", { game }), "warn"); break;
+    // Core 3.4.0 (code check 36): it wouldn't close and couldn't be suspended again: said as it is.
+    case "running": notify(t("{game} wouldn't close and couldn't be suspended again, so it's still running.", { game }), "warn"); break;
   }
 }
 

@@ -156,6 +156,9 @@ struct Player {
 
 #[derive(Default)]
 struct Runtime {
+    /// Core 3.4.0 (code check 41): a game without Core Control started while a Core Control game is suspended: its pads
+    /// are shown again for it, and hidden again once a Core Control game is back in front.
+    paused: bool,
     sessions: HashMap<String, Session>,
     players: Vec<Player>,
     /// USB ids hidden by HidHide this session (2.5.0: only those HidHide really hid).
@@ -255,10 +258,12 @@ pub fn init(app: &AppHandle) {
 
 #[cfg(windows)]
 fn process_alive(pid: u32) -> bool {
-    use windows_sys::Win32::{Foundation::{CloseHandle, WAIT_TIMEOUT}, System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE}};
+    use windows_sys::Win32::{Foundation::{CloseHandle, GetLastError, ERROR_ACCESS_DENIED, WAIT_TIMEOUT}, System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE}};
     unsafe {
         let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
-        if process.is_null() { return true; } // can't tell (access): count it as running
+        // Core 3.4.0 (code check 17): only "access denied" means it may still run; any other failure (no such
+        // process) means it has gone, so the pads come back for Steam and other programs.
+        if process.is_null() { return GetLastError() == ERROR_ACCESS_DENIED; }
         let running = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
         CloseHandle(process);
         running
@@ -425,13 +430,23 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
     let mode = effective_mode(&reference(game));
     crate::log::info(&format!("[core] control: {} runs with {}{}", game.id, mode.mode,
         mode.reason.as_ref().map(|why| format!(" ({why})")).unwrap_or_default()));
-    if mode.mode != "core" { return false; }
+    if mode.mode != "core" {
+        // Core 3.4.0 (code check 41): a Core Control game is suspended (its session lives on): this game needs the real pads.
+        let mut runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
+        if !runtime.sessions.is_empty() && !runtime.paused {
+            runtime.paused = true;
+            release_hiding(&mut runtime);
+            crate::log::info(&format!("[core] control: {} runs without Core Control while a Core Control game waits; controllers shown for it", game.id));
+        }
+        return false;
+    }
     {
         let mut runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
         if runtime.sessions.get(&game.id).is_some_and(|old| old.requested_at >= requested_at) { return true; }
         let fresh = runtime.sessions.is_empty();
         runtime.sessions.insert(game.id.clone(), Session { requested_at, renderer: None, kept: false, launch, name: game.name.clone(), gone_since: None });
         ACTIVE.store(true, Ordering::Release);
+        runtime.paused = false;
         runtime.notice = None;
         runtime.hide_failed = None;
         // Core 3.1.0: in a guitar game the guitar is never hidden, even with Core Control chosen for it.
@@ -442,6 +457,7 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
             runtime.unlisted.clear();
             runtime.hide_tries = 0;
             runtime.hide_retry_at = None;
+            runtime.retry_after = None; // 3.4.0 (N0039)
             runtime.core_held.clear();
         }
         // 2.5.0 (2.4.0 tour log): the controller loop's late hide waits for this one, so two HidHide clients never meet.
@@ -468,6 +484,13 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
     runtime.hiding = false;
     let now = Instant::now();
     took_hide(&mut runtime, &ids, result, now);
+    // Core 3.4.0 (code check 40): the launch was cancelled (or every session ended) while HidHide worked: show the
+    // pads again rather than leave them hidden from Steam and every other program.
+    if runtime.sessions.is_empty() {
+        crate::log::info("[core] control: the session ended while the pads were being hidden; shown again");
+        release_hiding(&mut runtime);
+        return false;
+    }
     // 2.5.0 (2.4.0 tour: "virtual Xbox pad for P1" and "for P2" with one player): one virtual pad now, for whichever pad is
     // picked up first, so a game that looks for pads only as it starts finds one. Another pad becomes P2 at its first press.
     let any = sources.iter().any(|pad| plays(pad) && runtime.hidden.contains(&(pad.vendor, pad.product)));
@@ -556,8 +579,11 @@ fn ensure_driver(runtime: &mut Runtime, now: Instant) {
 fn plug(runtime: &mut Runtime, index: usize, now: Instant) {
     let Some(driver) = runtime.driver else { return };
     if runtime.players[index].pad.is_some() { return; }
+    // Core 3.4.0 (N0039): after a refused open, the next try waits its turn (it ran on every controller loop).
+    if runtime.retry_after.is_some_and(|at| now < at) { return; }
     match vpad::Pad::open(driver) {
         Ok(pad) => {
+            runtime.retry_after = None;
             runtime.players[index].pad = Some(pad);
             runtime.plugged_at = Some(now);
             crate::log::info(&format!("[core] control: virtual Xbox pad for P{} ({driver:?})", index + 1));
@@ -594,6 +620,7 @@ fn teardown(runtime: &mut Runtime) {
     runtime.injector.release();
     for player in &mut runtime.players { player.pad = None; }
     runtime.owner = None;
+    runtime.paused = false;
     runtime.gate.clear();
     // Core 3.0.0: nothing of Core Control's stays over the desktop once the game has gone.
     if let Some(app) = APP.get() { runtime.hud.show(app, hud::Frame::default(), Instant::now()); }
@@ -673,13 +700,20 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
     // A late Xbox 360 pad would look like ViGEm's own: leave it to the game rather than hide Core's pad.
     let unhidden: Vec<(u16, u16)> = unhidden.into_iter().filter(|ids| *ids != (0x045e, 0x028e) || runtime.driver != Some(vpad::Driver::Vigem)).collect();
     let may_try = runtime.hide_tries < HIDE_TRIES && runtime.hide_retry_at.is_none_or(|at| now >= at);
-    if !unhidden.is_empty() && !runtime.hiding && may_try {
+    // Core 3.4.0 (code check 41): shown for another game; hidden again once a Core Control game is in front.
+    if runtime.paused && foreground.is_some_and(|front| runtime.sessions.values().any(|session| session.renderer == Some(front))) {
+        runtime.paused = false;
+        crate::log::info("[core] control: a Core Control game is in front again; its controllers are hidden again");
+    }
+    if !unhidden.is_empty() && !runtime.hiding && may_try && !runtime.paused {
         runtime.hiding = true;
         std::thread::Builder::new().name("Core Control hide".into()).spawn(move || {
             let result = hidhide::hide(&unhidden);
             let mut runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
             runtime.hiding = false;
             took_hide(&mut runtime, &unhidden, result, Instant::now());
+            // Core 3.4.0 (code check 40): every session ended meanwhile: the late hide is undone at once.
+            if runtime.sessions.is_empty() { release_hiding(&mut runtime); }
         }).ok();
     }
 
@@ -755,10 +789,12 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
         // Core 3.3.0 (S1): during a two-screen game, player 1 points at the lower screen (touchpad, or right stick and R3).
         let report = if owner.is_some() && index == 0 { crate::eternal::two_screen_games::pointer(focus.as_deref(), source.kind, &input, report, &mut extra) } else { report };
         // Core 3.3.0: a controller moved to the monitor rests the game's virtual pad (still plugged in: no disconnect).
-        let report = if screens::on_monitor(source.id) { screens::rest(&mut extra); engine::Report::default() } else { report };
+        let resting = screens::on_monitor(source.id);
+        let report = if resting { screens::rest(&mut extra); engine::Report::default() } else { report };
         // Core 3.0.0: flick stick's "Match your game" turn, once the game is in front again.
         extra.mouse.0 += gyro::test_turn(now, owner.is_some() && index == 0);
-        hud_frame.take(&extra);
+        // Core 3.4.0 (second screen 5): a pad on the monitor never draws the radial menu over the TV game.
+        if !resting { hud_frame.take(&extra); }
         if let Some(pad) = player.pad.as_mut() {
             if let Err(error) = pad.update(report) {
                 crate::log::warn(&format!("[core] control: P{} pad interrupted: {error}", index + 1));
@@ -775,7 +811,8 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
         let fresh = player.pad.as_mut().and_then(|pad| pad.feedback()).map(|(low, high)| if owner.is_some() { engine::rumble(profile, low, high) } else { (0, 0) });
         // Core 3.0.0 (M3Press): how the game's rumble feels, and the trackpads' small ticks when nothing else is playing.
         if let Some(value) = fresh { player.game_rumble = value; }
-        let rumble = if owner.is_none() {
+        // Core 3.4.0 (second screen 5): a pad on the monitor doesn't feel the TV game's rumble either.
+        let rumble = if owner.is_none() || resting {
             player.game_rumble = (0, 0);
             player.tick_until = None;
             (player.rumble != (0, 0)).then_some((0, 0))

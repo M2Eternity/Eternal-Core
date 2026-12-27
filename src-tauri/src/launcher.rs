@@ -2108,6 +2108,16 @@ pub(crate) fn focus_window_firmly(hwnd: windows_sys::Win32::Foundation::HWND) ->
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP};
     use windows_sys::Win32::UI::WindowsAndMessaging::{BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow};
     if focus_window(hwnd) { return true; }
+    // Core 3.4.0 (code check 47): never tie Core's input to a program that has stopped answering. A frozen target is
+    // left alone, and a frozen front window gets no AttachThreadInput (Windows only marks a window hung after 5 s, so
+    // an empty message with a short wait asks it too).
+    let stalled = |window: windows_sys::Win32::Foundation::HWND| {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{IsHungAppWindow, IsWindow, SendMessageTimeoutW, SMTO_ABORTIFHUNG, SMTO_BLOCK, WM_NULL};
+        if window.is_null() || unsafe { IsWindow(window) } == 0 { return false; }
+        unsafe { IsHungAppWindow(window) != 0
+            || (SendMessageTimeoutW(window, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 250, std::ptr::null_mut()) == 0 && IsWindow(window) != 0) }
+    };
+    if stalled(hwnd) { crate::log::info("focus: the window to bring forward isn't answering; left alone"); return false; }
     unsafe {
         if hwnd.is_null() { return false; }
         let front = GetForegroundWindow();
@@ -2115,7 +2125,7 @@ pub(crate) fn focus_window_firmly(hwnd: windows_sys::Win32::Foundation::HWND) ->
         let front_thread = if front.is_null() { 0 } else { GetWindowThreadProcessId(front, &mut front_pid) };
         let current = GetCurrentThreadId();
         let mut taken = false;
-        if front_thread != 0 && front_thread != current && AttachThreadInput(current, front_thread, 1) != 0 {
+        if front_thread != 0 && front_thread != current && !stalled(front) && AttachThreadInput(current, front_thread, 1) != 0 {
             BringWindowToTop(hwnd);
             taken = SetForegroundWindow(hwnd) != 0;
             AttachThreadInput(current, front_thread, 0);

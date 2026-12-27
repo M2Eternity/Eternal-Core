@@ -177,15 +177,17 @@ pub fn screen_of(on_monitor: bool) -> &'static str { if on_monitor { "monitor" }
 pub fn home_frame(app: &AppHandle, double: &mut DoubleHome, now: Instant, events: &mut Vec<HomeEvent>, open_allowed: bool,
     presses: &[HomePad], connected: impl Fn(u32) -> bool) {
     forget_gone(&connected);
-    let waits = open_allowed && crate::eternal::two_screens::present();
-    if !waits && !double.waiting() { return; } // the monitor off: every Home event passes untouched, as today
-    // Core 3.3.0 (review): a double is the same controller pressed twice. Two people's single presses move nobody.
+    // Core 3.4.0 (second screen 6): the pad that pressed Home is noted first, before any early return, so the page's own
+    // Home twice (with a panel open) moves that pad and never an older one; a pad that went is forgotten.
     let (lead, same) = {
         let mut last = lock(&LAST_HOME);
+        if last.as_ref().is_some_and(|pad| !connected(pad.sdl_id)) { *last = None; }
         let (lead, same) = lead_of(presses, last.as_ref().map(|pad| pad.sdl_id));
         if let Some(pad) = lead { *last = Some(pad.clone()); }
         (lead, same)
     };
+    let waits = open_allowed && crate::eternal::two_screens::present();
+    if !waits && !double.waiting() { return; } // the monitor off: every Home event passes untouched, as today
     let out = double.step(now, events, waits, same);
     if out.glow {
         let screen = screen_of(lead.is_some_and(|pad| on_monitor(pad.sdl_id)));

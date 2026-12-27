@@ -35,6 +35,25 @@ pub(crate) fn guide_set_input_available(webview: tauri::Webview, available: bool
     let _ = (webview, available, home_shortcut);
 }
 
+/// Core 3.4.0 (code check 46): Core's main window handle, read once and kept. `hwnd()` asks the main thread each time,
+/// so the controller loop (every 200 ms) stalled with any main-thread stall, and the last stick or button could stay
+/// held in the game. The main window lives as long as Core, so its handle never changes.
+#[cfg(windows)]
+pub(crate) struct MainHwnd(pub *mut core::ffi::c_void);
+#[cfg(windows)]
+static MAIN_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+#[cfg(windows)]
+pub(crate) fn main_hwnd(app: &tauri::AppHandle) -> Option<MainHwnd> {
+    use std::sync::atomic::Ordering;
+    use tauri::Manager;
+    let kept = MAIN_HWND.load(Ordering::Acquire);
+    if kept != 0 { return Some(MainHwnd(kept as _)); }
+    let raw = app.get_window("main").and_then(|window| window.hwnd().ok())?.0 as isize;
+    if raw != 0 { MAIN_HWND.store(raw, Ordering::Release); }
+    (raw != 0).then(|| MainHwnd(raw as _))
+}
+
+
 #[cfg(windows)]
 pub(crate) fn start_in_home_shortcut() -> bool {
     matches!(HOME_SHORTCUT.load(AtomicOrdering::Acquire), 1 | 4 | 5)
@@ -628,7 +647,7 @@ mod native {
         if previous == Promotion::Ready && !current.is_some_and(|p| p.id == ticket && p.detached && p.launch_serial.is_some()) {
             return Promotion::Ready;
         }
-        let Some(main) = app.get_window("main").and_then(|w| w.hwnd().ok()) else { return Promotion::Cancel };
+        let Some(main) = crate::guide::main_hwnd(&app) else { return Promotion::Cancel };
         promotion_step(current, ticket, main.0 as isize, unsafe { GetForegroundWindow() } as isize,
             crate::launch_curtain::panel_launch(), previous, elapsed)
     }
@@ -823,7 +842,7 @@ mod native {
                 || window_pid(hwnd) != std::process::id() { return false; }
             let owner = unsafe { GetWindow(hwnd, GW_OWNER) };
             if !owner.is_null() && (window_pid(owner) != std::process::id()
-                || !app.get_window("main").and_then(|w| w.hwnd().ok()).is_some_and(|h| h.0 == owner)) {
+                || !crate::guide::main_hwnd(&app).is_some_and(|h| h.0 == owner)) {
                 return false;
             }
             (unsafe { IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 && (IsIconic(old) != 0 || reactivate && p.game.is_some())
@@ -2218,7 +2237,7 @@ mod native {
                     }
                 }
                 let in_core = aster && !panel_open && !crate::launch_curtain::covering_main() && !pad_mouse.with_mouse().is_empty()
-                    && app.get_window("main").and_then(|main| main.hwnd().ok()).is_some_and(|main| main.0 == foreground);
+                    && crate::guide::main_hwnd(&app).is_some_and(|main| main.0 == foreground);
                 if back_in_core.step(now, in_core) && pad_mouse.leave() {
                     crate::log::info("[core:mouse] off: back in Core");
                     let _ = app.emit_to("main", "aster-pad-control-toggle", Some(false));
@@ -2233,7 +2252,7 @@ mod native {
                     let away = !panel_open && !aster && !crate::launch_curtain::covering_main()
                         && crate::steam_dialog_frame::framed() != Some(subject)
                         && (!foreground.is_null() && forced == Some(true)
-                            || app.get_window("main").and_then(|main| main.hwnd().ok()).is_some_and(|main| crate::pad_front::covers(main.0, subject)));
+                            || crate::guide::main_hwnd(&app).is_some_and(|main| crate::pad_front::covers(main.0, subject)));
                     if !foreground.is_null() { last_front = foreground; }
                     let changed = away != elsewhere;
                     if changed || away && now.duration_since(elsewhere_told) >= Duration::from_secs(2) {
@@ -3328,7 +3347,7 @@ mod native {
 
     fn restore_main_visibility(app: &AppHandle, pending: Presentation) {
         if !pending.cloaked { return; }
-        if let Some(hwnd) = app.get_window("main").and_then(|window| window.hwnd().ok()) {
+        if let Some(hwnd) = crate::guide::main_hwnd(&app) {
             unsafe { ShowWindow(hwnd.0, SW_SHOWMINNOACTIVE) };
             cloak(hwnd.0, false);
         }
@@ -3358,7 +3377,7 @@ mod native {
     }
 
     fn is_main_window(app: &AppHandle, window: HWND) -> bool {
-        !window.is_null() && app.get_window("main").and_then(|main| main.hwnd().ok()).is_some_and(|main| main.0 == window)
+        !window.is_null() && crate::guide::main_hwnd(&app).is_some_and(|main| main.0 == window)
     }
 
 

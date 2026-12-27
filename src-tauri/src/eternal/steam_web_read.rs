@@ -292,9 +292,11 @@ async fn load_page(app: &tauri::AppHandle, page: Page, cookie: bool) -> Result<P
     let mut jar = None;
     if cookie && result.is_ok() {
         if let Ok(site) = Url::parse(&format!("{}/", page.origin())) {
+            // Core 3.4.0 (his 3.3.0 tour 5): WebView2's own asynchronous read, so the main thread never waits on it
+            // (cookies_for_url pumped the main thread's messages until the page answered; web_cookies.rs).
             let reader = window.clone();
-            jar = tauri::async_runtime::spawn_blocking(move || reader.cookies_for_url(site).ok()).await.ok().flatten()
-                .and_then(|cookies| cookies.into_iter().find(|c| c.name() == "steamLoginSecure").map(|c| c.value().to_owned()));
+            jar = tauri::async_runtime::spawn_blocking(move || super::web_cookies::cookie(&reader, site.as_str(), "steamLoginSecure",
+                std::time::Duration::from_secs(8), "Steam's web page read")).await.ok().flatten();
         }
     }
     // A reader that failed starts afresh next time; one that answered stays a while for the next read, then closes.

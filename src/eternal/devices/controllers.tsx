@@ -492,7 +492,10 @@ function ControllerPage({ onClose }: { onClose: () => void }) {
       id: `core-remap-${button}`, label: t("{button} button", { button: padButtonLabel(family, standard as Parameters<typeof padButtonLabel>[1]) }),
       sectionTitle: index === 0 ? t("Buttons in Core") : undefined,
       choice: { value: map[button], options: REMAP_ACTIONS.map(([action, label]) => ({ id: action, label: t(label) })),
-        onSelect: (action) => void setButton(key, button, action as Parameters<typeof setButton>[2]) },
+        onSelect: (action) => void setButton(key, button, action as Parameters<typeof setButton>[2]).then((done) => {
+          // Core 3.4.0 (code check 55): a change that would leave no Select or Back button isn't made.
+          if (done === false) toast(t("Another button needs to do Select (A) and Back (B) first."), "warn");
+        }) },
     })),
     ...(changed ? [{ id: "core-remap-reset", label: t("Put every button back"), detail: t("{n} changed", { n: changed }),
       run: () => void resetButtons(key) } satisfies Row] : []),

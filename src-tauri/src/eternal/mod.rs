@@ -102,6 +102,9 @@ pub mod home_assistant;
 pub mod capture;
 pub mod captures;
 pub mod pip;
+pub mod pip_youtube; // Core 3.4.0 (tour 6): a podcast's video in Core's signed-in YouTube page, inside the small window
+pub mod duck_pending; // Core 3.4.0 (code check 54): a level lowered for an app that closed comes back when it does
+pub mod web_cookies; // Core 3.4.0 (tour 5): cookie reads that never hold the main thread
 pub mod voice;
 // Core 2.0.0 (Mark II): Forge, the mod manager on every game's page (eternal/forge).
 pub mod forge;
@@ -298,10 +301,11 @@ async fn store_owned_now(app: AppHandle, apps: Vec<u32>, packages: Option<Vec<u3
 }
 
 /// Core 2.5.0: closes Core's Steam store window (the purchase shows as owned).
+/// Core 3.4.0 (tour 3): async, the window closed off the main thread.
 #[tauri::command]
-fn store_window_close(app: AppHandle, why: Option<String>) {
+async fn store_window_close(app: AppHandle, why: Option<String>) {
     let why: String = why.unwrap_or_default().chars().filter(|ch| ch.is_ascii_alphanumeric() || *ch == ' ').take(40).collect();
-    store_window::close(&app, if why.is_empty() { "asked" } else { &why });
+    let _ = tauri::async_runtime::spawn_blocking(move || store_window::close(&app, if why.is_empty() { "asked" } else { &why })).await;
 }
 
 /// Core 2.5.0: one list of the one Store's Epic, GOG or Game Pass pages (store_lists.rs).
@@ -1159,7 +1163,7 @@ async fn ha_home_confirm(address: String, entity: String) -> Result<(), String> 
 
 /// Core 2.2.0: Core is about to restart or shut the PC down itself, after asking: its own shutdown isn't held back.
 #[tauri::command]
-fn power_guard_allow(app: AppHandle) { power_guard::allow(&app); }
+async fn power_guard_allow(app: AppHandle) { let _ = tauri::async_runtime::spawn_blocking(move || power_guard::allow(&app)).await; } // 3.4.0 (tour 3)
 
 /// Core 2.3.0: the shortcut table from Settings › Controllers › Shortcuts; Rust keeps the ones that work over games.
 #[tauri::command]
@@ -1232,25 +1236,61 @@ async fn pip_place(app: AppHandle, corner: pip::Corner, size: pip::Size, aspect:
     spot: Option<pip::Spot>) -> Result<(), String> {
     if let Some(warp) = warp { pip::set_warp_stage(warp); } // 2.2.0: whether Warp's middle holds the video
     // 3.3.0 (W2): `spot`, the place he chose with Home + the left stick (outside games), wins over the corner.
-    tauri::async_runtime::spawn_blocking(move || pip::place(&app, corner, size, aspect, glide.unwrap_or(0), spot)).await.map_err(|error| error.to_string())?
+    // 3.4.0 (tour 3, 7): on picture in picture's own worker, in the order asked (pip.rs `serial`).
+    pip::serial(move || pip::place(&app, corner, size, aspect, glide.unwrap_or(0), spot)).await?
 }
 
 /// 2.0.0: moves the picture-in-picture window onto the Player card or into Warp's middle (physical pixels).
+/// 3.4.0 (his 3.3.0 tour 1 and 3): async, on picture in picture's own worker; a plain command ran on the main thread and
+/// its resize came straight back into it.
 #[tauri::command]
-fn pip_glide(app: AppHandle, rect: pip::Rect, ms: u32) -> Result<(), String> { pip::glide(&app, rect, ms) }
+async fn pip_glide(app: AppHandle, rect: pip::Rect, ms: u32) -> Result<(), String> { pip::serial(move || pip::glide(&app, rect, ms)).await? }
 
 /// 2.0.0: lowers the game's sound while picture in picture plays (`dirs`: the running games' folders), or puts it back.
+/// 3.4.0: async (it reads Windows' audio sessions).
 #[tauri::command]
-fn pip_duck(on: bool, dirs: Vec<String>) { pip::duck(on, dirs); }
+async fn pip_duck(on: bool, dirs: Vec<String>) { let _ = pip::serial(move || pip::duck(on, dirs)).await; }
 
+/// 3.4.0 (the 12:22 AM freeze, his 27 Dec log): async, on picture in picture's own worker. The plain command destroyed the
+/// window and brought Core in front from the main thread inside the page's call, and the main thread then waited on a lock
+/// inside a window message for 30 s.
 #[tauri::command]
-fn pip_close(app: AppHandle, front: bool) { pip::close(&app, front); }
+async fn pip_close(app: AppHandle, front: bool) {
+    let started = std::time::Instant::now();
+    let _ = pip::serial(move || pip::close(&app, front)).await;
+    crate::log::info(&format!("[core:pip] closed off the main thread in {} ms", started.elapsed().as_millis()));
+}
+
+/// 3.4.0 (tour 6): a podcast's video Core's own player couldn't get plays in Core's signed-in YouTube page inside the
+/// small window (pip_youtube.rs).
+#[tauri::command]
+async fn pip_youtube(app: AppHandle, id: String, at: Option<u32>) -> Result<(), String> {
+    pip::serial(move || pip_youtube::open(&app, &id, at.unwrap_or(0))).await?
+}
+
+/// 3.4.0 (tour 6): play or pause, a skip or the volume, on that page's video.
+#[tauri::command]
+async fn pip_youtube_do(app: AppHandle, action: String, by: Option<f64>, level: Option<f64>) -> Result<(), String> {
+    pip::serial(move || pip_youtube::act(&app, &action, by, level)).await?
+}
+
+/// 3.4.0 (tour 6): in the big view the page leaves the foot of the window to its controls (`share` of its height).
+#[tauri::command]
+async fn pip_youtube_fit(app: AppHandle, share: Option<f64>) -> Result<(), String> {
+    pip::serial(move || {
+        use tauri::Manager;
+        let bottom = share.filter(|value| value.is_finite() && *value > 0.0)
+            .and_then(|value| app.get_window(pip::LABEL).and_then(|window| window.inner_size().ok().zip(window.scale_factor().ok()))
+                .map(|(size, scale)| f64::from(size.height) / scale * value.min(0.5)));
+        pip_youtube::fit(&app, bottom)
+    }).await?
+}
 
 /// 3.3.0 (W1): the picture-in-picture page has its first frame; the window that waited hidden at its place shows.
 #[tauri::command]
 async fn pip_reveal(app: AppHandle, why: Option<String>) {
     let why = why.unwrap_or_else(|| "first frame ready".to_owned());
-    let _ = tauri::async_runtime::spawn_blocking(move || pip::reveal(&app, &why)).await;
+    let _ = pip::serial(move || pip::reveal(&app, &why)).await;
 }
 
 /// 2.1.0: onto the Player card's slot, given in its page's CSS pixels (`label`: "main" or the Control Center's window).
@@ -1262,13 +1302,16 @@ async fn pip_dock(app: AppHandle, label: String, rect: pip::CssRect, view: pip::
     if label != "main" && label != "control-center" { return Err("Not a Core window".into()); }
     if let Some(warp) = warp { pip::set_warp_stage(warp); } // 2.2.0: a launch is on while Warp's middle holds the video
     // 3.0.0 (B7, Q1): `open` makes the window right there when it isn't open yet (on the Player card, or full screen).
-    tauri::async_runtime::spawn_blocking(move || pip::dock(&app, &label, rect, view, ms, open.unwrap_or(false)))
-        .await.map_err(|error| error.to_string())?
+    pip::serial(move || pip::dock(&app, &label, rect, view, ms, open.unwrap_or(false))).await?
 }
 
 /// 2.1.0: the big view (about 85% of the screen's height), or its end.
+/// 3.4.0 (his 3.3.0 tour 1: the big view froze Core, 2 of 2): async, on picture in picture's own worker. As a plain command
+/// it resized the window from the main thread inside the page's call (3.2.0 resized from another thread).
 #[tauri::command]
-fn pip_big(app: AppHandle, on: bool, aspect: Option<f64>, ms: Option<u32>) -> Result<(), String> { pip::set_big(&app, on, aspect, ms.unwrap_or(0)) }
+async fn pip_big(app: AppHandle, on: bool, aspect: Option<f64>, ms: Option<u32>) -> Result<(), String> {
+    pip::serial(move || pip::set_big(&app, on, aspect, ms.unwrap_or(0))).await?
+}
 
 /// Hold Y (Jarvis) or Y in Search: listens until `voice_stop` (Core 2.5.0: Core's own ears or Windows' service, voice.rs).
 /// `source`: "y", "view" or "search". Returns once the mic is really open, or with the reason it can't listen.
@@ -1372,6 +1415,7 @@ pub fn init() -> TauriPlugin<Wry> {
             store_exclusives, store_not_on_steam, store_open_exclusive,
             resume::resume_state, resume::resume_check, resume::resume_suspend, resume::resume_resume, resume::resume_release, resume::resume_force_close,
             pip_dock, pip_big, pip_reveal,
+            pip_youtube, pip_youtube_do, pip_youtube_fit, // Core 3.4.0 (tour 6)
             steam_install_open,
             steam_downloads_open,
             bluetooth::bluetooth_state, bluetooth::bluetooth_set,
@@ -1450,6 +1494,7 @@ pub fn init() -> TauriPlugin<Wry> {
             direct_jobs::start(app); // Core 3.3.0: direct Steam downloads a restart of Core interrupted go on, or come back paused
             optiscaler::start(app); // Core 3.3.0: frame generation set before 3.3.0 moves to the keys OptiScaler reads now, once per game
             two_screens::start(app); // Core 3.3.0: the lower screen followed (on, off, renumbered); its pieces come back to the TV
+            duck_pending::start(); // Core 3.4.0 (code check 54): levels lowered for a game that closed while lowered come back
             Ok(())
         })
         .build()

@@ -249,10 +249,18 @@ pub fn restore() {
             Err(error) => { crate::log::warn(&format!("[core] control: couldn't show the controllers again: {error}")); owe(true); return; }
         }
     }
-    let _ = write_record(&Record::default());
+    // Core 3.4.0 (N0029): a record that can't be cleared is owed, so the next hide asks for those entries again.
+    if let Err(error) = write_record(&Record::default()) {
+        crate::log::warn(&format!("[core] control: the hidden-controller record couldn't be cleared ({error}); tried again later"));
+        owe(true);
+        return;
+    }
     owe(false);
     stop_watchdog();
 }
+
+/// Core 3.4.0 (N0030): Windows said the session goes on after all (a cancelled restart): hiding works again.
+pub fn session_continues() { ENDING.store(false, std::sync::atomic::Ordering::Release); }
 
 /// Core 3.3.0 (review): Windows is ending the session (power_guard.rs). HidHide keeps its list over a restart and the watchdog
 /// goes with the session, so without this every game would miss the controller until Core starts again. Never holds Windows

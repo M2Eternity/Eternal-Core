@@ -290,10 +290,11 @@ pub(crate) async fn keep_web_session(app: &AppHandle) {
 async fn web_cookie_there(app: &AppHandle, account: u64) -> bool {
     let _one = WEB_WINDOW.lock().await;
     let Some(window) = crate::eternal::web_profiles::blank_window(app, crate::eternal::web_profiles::STEAM) else { return false };
-    let Ok(site) = tauri::Url::parse("https://store.steampowered.com/") else { return false };
+    // Core 3.4.0 (his 3.3.0 tour 5): read without holding the main thread (cookies_for_url pumped its messages until the
+    // new page answered, 2 to 7 s at a time; eternal/web_cookies.rs).
     tauri::async_runtime::spawn_blocking(move || {
-        let there = window.cookies_for_url(site).is_ok_and(|cookies| cookies.iter()
-            .any(|cookie| cookie.name() == "steamLoginSecure" && cookie.value().starts_with(&account.to_string())));
+        let there = crate::eternal::web_cookies::cookie(&window, "https://store.steampowered.com/", "steamLoginSecure", Duration::from_secs(8), "Steam's web sign-in check")
+            .is_some_and(|value| value.starts_with(&account.to_string()));
         let _ = window.destroy();
         there
     }).await.unwrap_or(false)

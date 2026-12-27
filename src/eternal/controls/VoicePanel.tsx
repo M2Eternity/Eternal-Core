@@ -297,7 +297,10 @@ function runCommand(command: Command, words: string) {
       useTalk.setState({ phase: "command", words, answer: line, game: undefined, guard: false, from: "pc",
         note: t("A closes it. B keeps it going."), pending: { kind: "close", id: command.id, name: command.name ?? "" } });
       hideLater(20_000);
-      void speakLine(line);
+      const asked = useTalk.getState().pending;
+      // Core 3.4.0 (code check 34): speaking the line stopped the 20 s timer, so the question stayed and a much later A
+      // closed the game. Once the line ends, the same question gets its 20 s again.
+      void speakLine(line).finally(() => { if (useTalk.getState().pending === asked && asked) hideLater(20_000); });
       return;
     }
     case "music": {

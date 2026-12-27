@@ -798,7 +798,13 @@ mod native {
                 if system == System::ThreeDs { press(&[VK_F10]); crate::log::info("[core:twoscreens] monitor gone: Azahar's next layout puts both screens on the TV"); }
                 else { press(&[VK_CONTROL, VK_TAB]); crate::log::info("[core:twoscreens] monitor gone: Cemu shows the GamePad on the TV (Ctrl+Tab)"); }
             }
-            System::Ds if !second.is_null() => { unsafe { ShowWindow(second, SW_MINIMIZE) }; crate::log::info("[core:twoscreens] monitor gone: melonDS's lower window is hidden; the next launch uses one screen"); }
+            // Core 3.4.0 (code check X1): never a synchronous window call into a suspended melonDS (Quick Resume holds it,
+            // so ShowWindow would wait on it for ever); the minimize is posted.
+            System::Ds if !second.is_null() => {
+                if crate::eternal::resume::parked_pid(pid_of(second)) { crate::log::info("[core:twoscreens] monitor gone: melonDS is suspended, so its lower window is left as it is"); return; }
+                unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindowAsync(second, SW_MINIMIZE) };
+                crate::log::info("[core:twoscreens] monitor gone: melonDS's lower window is hidden; the next launch uses one screen");
+            }
             _ => {}
         }
     }
