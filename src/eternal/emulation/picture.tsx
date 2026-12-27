@@ -39,13 +39,15 @@ export type PictureStatus = {
 /** The screen, the add-on and (for a game) what its rows should say; read when a page with the rows opens. */
 export function usePictureStatus(game?: string, enabled = true): PictureStatus | null {
   const [status, setStatus] = useState<PictureStatus | null>(null);
+  // N0378, N1346 (Core 3.4.0): read again after every saved picture setting, so the reason a switch shows is never an old one.
+  const picture = useEternal("picture");
   useEffect(() => {
     if (!enabled) return;
     let live = true;
     void core<PictureStatus>("picture_status", { game: game ?? null })
       .then((next) => { if (live) setStatus(next); }, quiet("emulation", "The picture rows couldn't read the screen"));
     return () => { live = false; };
-  }, [game, enabled]);
+  }, [game, enabled, picture]);
   return status;
 }
 

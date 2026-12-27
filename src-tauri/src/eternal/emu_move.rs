@@ -952,15 +952,14 @@ mod tests {
 
     #[test]
     fn a_wii_save_counts_only_when_it_opens_in_cores_copy() {
-        let (from, to) = (scratch("wii-from"), scratch("wii-to"));
+        let (theirs, mine) = (scratch("wii-theirs"), scratch("wii-mine"));
         let save = Path::new("00010000").join("524d4345").join("data");
         let other = Path::new("00010000").join("53424545").join("data");
-        for folder in [from.join(&save), to.join(&save), from.join(&other)] { std::fs::create_dir_all(folder).unwrap(); }
-        std::fs::write(from.join(&save).join("banner.bin"), b"WIBN....").unwrap();
-        std::fs::write(to.join(&save).join("banner.bin"), b"WIBN....").unwrap();
-        std::fs::write(from.join(&other).join("banner.bin"), b"WIBN....").unwrap();
-        assert_eq!(wii_saves_open(&from, &to), (1, vec!["00010000/53424545".to_owned()]));
-        let _ = (std::fs::remove_dir_all(&from), std::fs::remove_dir_all(&to));
+        for folder in [theirs.join(&save), mine.join(&save), theirs.join(&other)] { std::fs::create_dir_all(folder).unwrap(); }
+        std::fs::write(theirs.join(&save).join("banner.bin"), b"WIBN....").unwrap();
+        std::fs::write(mine.join(&save).join("banner.bin"), b"WIBN....").unwrap();
+        std::fs::write(theirs.join(&other).join("banner.bin"), b"WIBN....").unwrap();
+        assert_eq!(wii_saves_open(&theirs, &mine), (1, vec!["00010000/53424545".to_owned()]));
     }
 
     #[test]

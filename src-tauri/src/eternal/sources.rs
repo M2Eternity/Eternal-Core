@@ -401,8 +401,12 @@ pub fn cancel(id: &str) {
     update(id, |job| if job.state == "queued" { job.state = "canceled"; });
 }
 
-pub fn clear_finished() {
-    if let Ok(mut jobs) = JOBS.lock() { jobs.retain(|job| !matches!(job.state, "done" | "error" | "canceled")); }
+/// N1342, N0376 (Core 3.4.0): with an id, only that finished job; another that finished since the page last looked stays
+/// until the page has settled it too.
+pub fn clear_finished(id: Option<&str>) {
+    if let Ok(mut jobs) = JOBS.lock() {
+        jobs.retain(|job| !matches!(job.state, "done" | "error" | "canceled") || id.is_some_and(|id| job.id != id));
+    }
 }
 
 /// A stable name for a file's download, so a second try continues the first.

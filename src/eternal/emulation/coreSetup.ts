@@ -183,6 +183,7 @@ export async function setUpConsole(entry: ConsoleReady): Promise<boolean> {
   const target = coreTargetFor(entry.console, entry.emulator);
   if (!target) return false;
   if (useReadiness.getState().busy) return true;
+  if (moving) { toast(t("Another move or set-up is running. Try again when it's done."), "warn"); return true; } // N1333
   const name = moveName(entry.console);
   useReadiness.setState({ busy: entry.console });
   const job = trackActivityTransfer({ id: `core:setup:${entry.console}`, kind: "batch", state: "running", icon: "emulator",
@@ -231,7 +232,9 @@ export async function setUpConsole(entry: ConsoleReady): Promise<boolean> {
 
 /** The screen's rows: every saved emulator that isn't Core's own, with the consoles it plays. */
 export function moveRows(): MoveRow[] {
-  const executables = Object.fromEntries((useCoreMove.getState().copies ?? []).map((copy) => [copy.preset, copy.executable]));
+  const copies = useCoreMove.getState().copies;
+  if (copies === null) return []; // N1335: until Core's own copies are read, none of them is offered as one to move
+  const executables = Object.fromEntries(copies.map((copy) => [copy.preset, copy.executable]));
   const known = useReadiness.getState().list?.map((entry) => entry.console) ?? null;
   return rowsOf(profiles(), executables, known);
 }
@@ -249,9 +252,14 @@ let moving = false;
 /** The copies already copied in this run (preset and program), so RetroArch's saves come over once for all its consoles. */
 const copiedIn = new Map<string, Moved>();
 /** Starts moving the chosen rows, one console after another; each shows in Activities. Leaving the screen doesn't stop it. */
-export function startMoving(rows: readonly MoveRow[]) {
+export function startMoving(rows: readonly MoveRow[]): boolean {
   const chosen = rows.filter((row) => row.checked && useCoreMove.getState().picked[row.profileId] !== false);
-  if (!chosen.length || moving) return;
+  if (!chosen.length) return false;
+  // N1332, N1333: one job at a time, a move or a set-up; the screen says so instead of closing as if it had started.
+  if (moving || useReadiness.getState().busy) {
+    toast(t("Another move or set-up is running. Try again when it's done."), "warn");
+    return false;
+  }
   for (const row of chosen) setStep(row.profileId, { state: "waiting", line: t("Waiting") });
   moving = true;
   copiedIn.clear(); // Core 3.3.0: a later move copies again, so what was saved since comes along
@@ -273,6 +281,7 @@ export function startMoving(rows: readonly MoveRow[]) {
       log(`move finished: ${moved.length} moved (${moved.join(", ") || "none"}), ${stayed.length} stayed (${stayed.join(", ") || "none"})`);
     }
   })();
+  return true;
 }
 
 async function moveOne(row: MoveRow): Promise<boolean> {
@@ -285,12 +294,13 @@ async function moveOne(row: MoveRow): Promise<boolean> {
     if (!profile) throw new Error(t("That emulator isn't set up any more"));
     if (!CHECKED.has(profile.preset)) throw new Error(t("Core has no checked copy of {name}", { name: emulatorLabel(profile.preset) }));
     const copy = await ensureCopy(profile.preset, row.consoles.slice(0, 1), step);
+    if (samePath(profile.executable, copy.executable)) throw new Error(t("That one is already Core's own copy")); // N1335
     const key = `${profile.preset}|${profile.executable.toLowerCase()}`;
     const moved = copiedIn.get(key) ?? await copyIn(profile.preset, profile.executable, copy.executable, step);
     copiedIn.set(key, moved);
-    await biosFromRomm(row.consoles, step);
     step(t("Switching to Core's copy"));
     await persistEmulatorProfiles((list) => list.map((entry) => entry.id === row.profileId ? pointedAt(entry as Profile, copy, row.consoles[0] ?? null) : entry));
+    await biosFromRomm(row.consoles, step); // N0364: after the switch, so the files go to Core's copy
     const kept = moved.saves + moved.states;
     const line = SAVES_BESIDE_GAMES.has(profile.preset) && !kept && !moved.kept ? t("{name} · its saves stay beside the games", { name: emulatorLabel(profile.preset) }) // 3.3.0: unless they were in one folder (EmuDeck's), which was copied
       : t("{name} · {n} saves kept", { name: emulatorLabel(profile.preset), n: kept });
@@ -335,6 +345,5 @@ export async function moveProfileToCore(profileId: string): Promise<string | nul
   const rest = moveRows().filter((entry) => entry.checked && entry.profileId !== row.profileId && useCoreMove.getState().picked[entry.profileId] !== false);
   useCoreMove.setState((state) => ({ picked: { ...state.picked, [row.profileId]: true } }));
   log(`forge: moving ${1 + rest.length} consoles to Core's copies`);
-  startMoving([row, ...rest]);
-  return null;
+  return startMoving([row, ...rest]) ? null : t("Another move or set-up is running. Try again when it's done.");
 }

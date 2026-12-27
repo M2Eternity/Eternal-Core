@@ -74,6 +74,8 @@ async function setUpEmulator(preset: string, setFlow: (flow: string) => void) {
       await persistEmulatorProfiles((list) => list.some((entry) => key(entry.executable) === key(found.executable)) ? list
         : [...list, { ...createEmulatorProfile(template), executable: found.executable, ...(folder ? { folder } : {}) }]);
     }
+    // N1348: its shortcuts for Core's in-game menu are written now, as Settings › Emulation does, not 30 s after the next start.
+    if (eternalSettings().emulatorHotkeys) void import("./emulators").then(({ applyEmulatorShortcuts }) => applyEmulatorShortcuts(true)).catch(quiet("emulation", "the emulator's shortcuts weren't written"));
     toast(t("{name} is set up. Its games show after the next library refresh.", { name: presetName(preset) }), "good");
   } catch (error) {
     toast(errorText(error), "warn");

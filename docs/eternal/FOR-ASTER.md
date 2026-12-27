@@ -568,3 +568,24 @@ How to keep this list:
   one at start, say). That scan began with the old setting, so the games stay, or a store turned on stays empty, until the next one.
 - **Fix (Core 3.3.0, its own two switches only):** `rescanFresh()`, which waits for the running scan, then scans again.
 - **Where:** src/views/Settings.tsx (the `src-` rows), src/store.ts `rescan`.
+
+## 57. Answering Xenia's question can freeze the app (Aster 1.2, Core 3.4.0)
+- **What:** `xenia_launch_respond` holds `CURRENT` while it asks for the main window's handle; off the main thread Tauri asks the main
+  loop for it, and the main loop may be waiting on `CURRENT` in `xenia_launch_prompt`. `xenia_launch_cancel` holds it across
+  `cancel_before_game` too.
+- **Fix (Core 3.4.0):** the handle is read before the lock; cancel copies the prompt out and lets go first.
+- **Where:** src-tauri/src/xenia_prompt.rs.
+
+## 58. The emulation setup drops a console whose files all fail, saying nothing (Aster 1.2, Core 3.4.0)
+- **What:** `prepareReviewedPlatforms` skips each game `inspectEmulationRom` refuses; when all of a console's games fail, the console
+  is left out with only a log line. A zipped game in a console folder (Game.xiso.zip in roms\xbox) is listed in the review by its
+  folder although its emulator can't open zips.
+- **Fix (Core 3.4.0):** each game left out and why, in one notice per console; zipped games for consoles that can't open archives
+  say "Unzip first" in the review and stay out of the import.
+- **Where:** src/components/SetupEmulation.tsx, src-tauri/src/rom_discovery.rs `classify_file`.
+
+## 59. A PS2 CHD over 2 GB or made with createcd gives no serial (Aster 1.2, Core 3.4.0)
+- **What:** the CHD reader allows 2 GB (a PSP disc's size) and only DVD-layout CHDs, so most PS2 DVDs and every createcd CHD give no
+  serial or patch identity.
+- **Fix (Core 3.4.0):** PS2 discs read both layouts up to 9 GB (`Disc::open_ps2`).
+- **Where:** src-tauri/src/rom_signatures.rs.
