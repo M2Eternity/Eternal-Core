@@ -97,7 +97,10 @@ test("each friend's volume: 5 at a time, 0 to 100, and put back once per call", 
 });
 
 test("spoken replies: who it's for and the words", () => {
-  assert.deepEqual(parseReplyWords("Tell Rhea on my way, give me ten minutes"), { to: "named", tail: "Rhea on my way, give me ten minutes" });
+  assert.deepEqual(parseReplyWords("Tell Rhea on my way, give me ten minutes"), { to: "named", tail: "Rhea on my way, give me ten minutes", loose: true });
+  assert.deepEqual(parseReplyWords("message Rhea on my way"), { to: "named", tail: "Rhea on my way" });
+  assert.equal(parseReplyWords("Tell me what to play"), null, "code check 56: a question for Jarvis");
+  assert.equal(parseReplyWords("ask us something"), null);
   assert.deepEqual(parseReplyWords("reply on my way"), { to: "last", text: "On my way" });
   assert.deepEqual(parseReplyWords("reply to Kai be right there"), { to: "named", tail: "Kai be right there" });
   assert.deepEqual(parseReplyWords("tell them I'll be there"), { to: "last", text: "I'll be there" });

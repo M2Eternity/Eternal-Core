@@ -43,6 +43,7 @@ import { arcadeItems } from "../emulation/arcade"; // 3.3.0 (board T25Systems)
 import { useLightsOptionItem } from "../lights/lightsRows"; // 3.2.0 (board M32Lights)
 import "./options.css";
 import { CURVE, SEC } from "../look/motion";
+import { orderOptionSheet, type OrderGroups } from "./optionOrder"; // 3.4.0 (code check 23)
 
 type Item = { id: string; label?: string; icon?: ReactNode; checked?: boolean; busy?: boolean; note?: string; run: () => void;
   /** 2.0.0 sheet: a second line under the label, and a chevron for a row that opens a page. */
@@ -211,19 +212,10 @@ const ASTER_SUBS: Record<string, string> = {
 /** The sheet's order (2.0.0, board T15Game); Aster mode and apps keep Aster's list as it is. */
 export function coreOptionOrder<I extends Item>(core: ReturnType<typeof useCoreOptionItems>, list: I[], openLook: () => void): I[] {
   if (!core.sheet) return list;
-  const by = new Map(list.map((item) => [item.id, item]));
-  const pick = (id: string) => { const item = by.get(id); if (item) by.delete(id); return item ? [{ ...item, sub: item.sub ?? (ASTER_SUBS[id] ? t(ASTER_SUBS[id]) : undefined) }] : []; };
-  const lookIds = ["artwork", "theme", "curtain"].filter((id) => by.has(id));
-  lookIds.forEach((id) => by.delete(id));
-  const look = lookIds.length ? [(core.customize ?? { id: "core-look", label: t("Customization"), icon: IMAGE, chevron: true, run: openLook }) as I] : [];
-  const coreIds = new Set([...core.first, ...core.last, ...core.top, ...core.mods, ...core.end].map((item) => item.id));
-  for (const id of coreIds) by.delete(id);
-  const settings = core.first.filter((item) => item.id === "core-game-settings") as I[];
-  const dlc = core.first.filter((item) => item.id === "core-dlc") as I[];
-  const walkthrough = core.first.filter((item) => item.id === "core-walkthrough") as I[]; // 3.0.0
-  const rest = [...pick("favorite"), ...pick("home-pin"), ...pick("emulator"), ...pick("enhancements"), ...pick("properties")];
-  return [...core.top as I[], ...settings, ...look, ...dlc, ...core.mods as I[], ...walkthrough, ...rest, ...[...by.values()],
-    ...core.last as I[], ...core.end as I[]];
+  // 3.4.0 (code check 23): optionOrder.ts keeps every row Core built; before, most of `first` was dropped.
+  return orderOptionSheet(core as unknown as OrderGroups<I>, list,
+    () => (core.customize ?? { id: "core-look", label: t("Customization"), icon: IMAGE, chevron: true, run: openLook }) as I,
+    (id) => (ASTER_SUBS[id] ? t(ASTER_SUBS[id]) : undefined));
 }
 
 /** The Artwork and theme page in the sheet: Aster's three rows, each opening its own page. */

@@ -98,6 +98,8 @@ export function takeSpokenReply(words: string): boolean {
     return true;
   }
   const found = splitNameAndText(asked.tail, contacts);
+  // Core 3.4.0 (code check 56): "tell"/"ask" with nobody of that name is for Jarvis, not a Discord reply.
+  if (!found.matches.length && asked.loose) { log("tell/ask with no matching contact: left to Jarvis"); return false; }
   if (!found.matches.length) {
     show({ step: "nobody", line: `Nobody called ${found.name} in your Discord messages.`, overGame, at: Date.now() });
     log("reply asked for someone not in his Discord messages");

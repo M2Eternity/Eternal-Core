@@ -156,17 +156,20 @@ export function volumesToPutBack(users: readonly { id: string; volume?: number }
 export type Contact = { channel: string; name: string; detail?: string; avatar?: string; dm: boolean };
 
 /** What he said: a reply to someone by name, or to the message that just came in. Null: not a reply. */
-export type ReplyWords = { to: "named"; tail: string } | { to: "last"; text: string };
+export type ReplyWords = { to: "named"; tail: string; loose?: boolean } | { to: "last"; text: string };
 
 const LAST = /^(?:them|him|her|back)\b[\s,:]*/i;
 
 export function parseReplyWords(words: string): ReplyWords | null {
   const said = words.trim().replace(/\s+/g, " ").replace(/^(?:jarvis|hey jarvis|ok jarvis)[\s,]+/i, "").replace(/^please[\s,]+/i, "");
-  let match = /^(?:tell|message|text|write to|send a message to|ask)\s+(.+)$/i.exec(said);
+  let match = /^(tell|message|text|write to|send a message to|ask)\s+(.+)$/i.exec(said);
   if (match) {
-    const tail = match[1];
+    const tail = match[2];
+    // Core 3.4.0 (code check 56): "Tell me what to play", "ask us…" are questions for Jarvis, never a Discord message.
+    if (/^(?:me|us)\b/i.test(tail)) return null;
     if (LAST.test(tail)) return { to: "last", text: cleanText(tail.replace(LAST, "")) };
-    return { to: "named", tail };
+    // "tell" and "ask" are everyday words: with nobody of that name they go to Jarvis (reply.ts).
+    return /^(?:tell|ask)$/i.test(match[1]) ? { to: "named", tail, loose: true } : { to: "named", tail };
   }
   match = /^(?:reply|answer|respond)(?:\s+(.*))?$/i.exec(said);
   if (match) {

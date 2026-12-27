@@ -579,10 +579,12 @@ export function DiscordTab({ active, embedded }: { active: boolean; embedded?: {
     if (!person.messageable || !/^\d{16,20}$/.test(person.id)) return;
     setOpening(person.id);
   }
-  async function act(action: "send" | "call", text?: string) {
+  // Core 3.4.0 (code check 25): a reply passes the message it answers; the prompt's `done` ran an `act` from the render
+  // before setReplyTo, whose `replying` was still empty, so the reply went out as a plain message.
+  async function act(action: "send" | "call", text?: string, reply?: DiscordMessage) {
     if (busy || !target?.channel || !convKey) return;
     setBusy(true);
-    const key = convKey, { guild, channel } = target, answering = replying;
+    const key = convKey, { guild, channel } = target, answering = reply ?? replying;
     if (action === "send" && text) setPending((list) => [...list, { key, text, at: Date.now() }]);
     try {
       if (action === "send" && text) {
@@ -662,7 +664,7 @@ export function DiscordTab({ active, embedded }: { active: boolean; embedded?: {
     setSheet(null);
     setReplyTo({ key, message: messageEntry });
     setPrompt({ title: t("Reply"), hint: t("Replying to {name}", { name: messageEntry.author }), initial: "", multiline: true,
-      done: (value) => { focusLater("chat", "compose"); if (value.trim()) void act("send", value.trim()); else cancelReply(); },
+      done: (value) => { focusLater("chat", "compose"); if (value.trim()) void act("send", value.trim(), messageEntry); else cancelReply(); },
       cancel: () => { cancelReply(); focusLater("chat", "msg:" + messageEntry.id); } });
   }
   function cancelReply() { setReplyTo(null); }
@@ -899,6 +901,8 @@ export function DiscordTab({ active, embedded }: { active: boolean; embedded?: {
       if (action === "b") { dropdown.close(); return "silent"; }
       return "silent";
     }
+    // Core 3.4.0 (code check 26): B closes any open sheet first, even one with nothing focusable in it.
+    if (menu && action === "b") { closeMenu(); return; }
     if (!login && !menu && (action === shoulder[0] || action === shoulder[1])) {
       const at = SECTIONS.findIndex((entry) => entry.id === section);
       const next = at + (action === shoulder[0] ? -1 : 1);

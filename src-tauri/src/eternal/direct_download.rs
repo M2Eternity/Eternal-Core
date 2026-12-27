@@ -207,7 +207,7 @@ async fn run(id: &str, stop: &AtomicBool) -> Result<(), String> {
     const FAILED: &str = "The download stopped. Try again from the stream list.";
     let Some(job) = JOBS.lock().ok().and_then(|jobs| jobs.iter().find(|job| job.id == id).cloned()) else { return Ok(()) };
     tokio::fs::create_dir_all(&job.folder).await.map_err(|error| error.to_string())?;
-    let part = job.folder.join("download.part");
+    let part = job.folder.join(part_name(&job));
     let have = if job.path.is_some() { tokio::fs::metadata(&part).await.map(|meta| meta.len()).unwrap_or(0) } else { 0 };
     let mut request = CLIENT.get(&job.url);
     if have > 0 { request = request.header(reqwest::header::RANGE, format!("bytes={have}-")); }
@@ -243,6 +243,12 @@ async fn run(id: &str, stop: &AtomicBool) -> Result<(), String> {
     tokio::fs::rename(&part, &target).await.map_err(|error| error.to_string())?;
     with_job(id, |entry| { entry.status = "complete".into(); entry.received = received; entry.total = Some(received); entry.speed = None; entry.path = Some(target.clone()); });
     Ok(())
+}
+
+/// The unfinished file's name in the job's folder. 3.4.0 (code check 16): a subtitle shares its video's folder, so it
+/// gets its own name; with the shared `download.part` it wrote into the video's file, and the video ended as a `.srt`.
+fn part_name(job: &Job) -> String {
+    if job.subtitle { format!("{}.part", job.id) } else { "download.part".into() }
 }
 
 /// pause | resume | cancel | remove | delete (delete also removes the file).
@@ -290,6 +296,14 @@ mod tests {
     fn labels_are_safe_file_names() {
         assert_eq!(super::safe_label("Movie: Part 2/3?"), "Movie  Part 2 3");
         assert_eq!(super::safe_label("..."), "Download");
+    }
+
+    #[test]
+    fn a_subtitle_never_writes_into_its_videos_unfinished_file() {
+        let video = super::Job { id: "core-dl-a".into(), ..Default::default() };
+        let subtitle = super::Job { id: "core-dl-b".into(), subtitle: true, ..Default::default() };
+        assert_eq!(super::part_name(&video), "download.part");
+        assert_ne!(super::part_name(&subtitle), super::part_name(&video));
     }
 
     #[test]
