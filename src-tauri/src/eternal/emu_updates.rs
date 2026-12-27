@@ -1,8 +1,9 @@
 //! Core 3.4.0 (his 26 Dec "Duckstation prompted update behind warp and got stuck since I couldn't see it", "Yes, add both"):
 //! the emulators Core manages never ask to update themselves; Core keeps them up to date. Before each launch of Core's own
 //! copy, its update check is switched off in its own settings file, which also covers copies installed before 3.4.0. Cemu was
-//! already done (emulator_audio.rs CEMU_DEFAULT); Dolphin is told on its command line (emulators.rs). A file that isn't there
-//! yet is left for the emulator to make.
+//! already done (emulator_audio.rs CEMU_DEFAULT); Dolphin is told on its command line (emulators.rs); xemu in xemu.toml
+//! (xemu_video.rs quiet_updates). Xenia Canary has no update check of its own. Eden's source couldn't be read from here, so
+//! Eden isn't covered yet. A file that isn't there yet is left for the emulator to make.
 
 use std::path::{Path, PathBuf};
 
@@ -12,8 +13,11 @@ fn quiet_keys(preset: &str) -> Option<(&'static str, &'static [(&'static str, &'
         "duckstation" => ("settings.ini", &[("AutoUpdater", "CheckAtStartup", "false")]),
         "pcsx2" => ("inis/PCSX2.ini", &[("AutoUpdater", "CheckAtStartup", "false")]),
         "ppsspp" => ("memstick/PSP/SYSTEM/ppsspp.ini", &[("General", "CheckForNewVersion", "False")]),
-        "azahar" => ("user/config/qt-config.ini", &[("UI", "check_for_update_on_start\\default", "false"), ("UI", "check_for_update_on_start", "false")]),
-        "rpcs3" => ("GuiConfigs/CurrentSettings.ini", &[("Meta", "checkForUpdates", "false")]),
+        // Checked against their source (27 Dec, second round): Azahar reads it in [Miscellaneous] (citra_qt config.cpp
+        // ReadMiscellaneousValues, UISettings check_for_update_on_start); RPCS3's is [Meta] checkUpdateStart (gui_settings.h
+        // m_check_upd_start, "true" / "false" / "auto" / "background").
+        "azahar" => ("user/config/qt-config.ini", &[("Miscellaneous", "check_for_update_on_start\\default", "false"), ("Miscellaneous", "check_for_update_on_start", "false")]),
+        "rpcs3" => ("GuiConfigs/CurrentSettings.ini", &[("Meta", "checkUpdateStart", "false")]),
         _ => return None,
     })
 }
@@ -63,5 +67,8 @@ mod tests {
         let off = quieted(on, keys).unwrap();
         assert!(off.contains("CheckAtStartup = false") && !off.contains("true"));
         assert!(quiet_keys("cemu").is_none(), "Cemu's own setting was already written");
+        // The keys their own source reads (Azahar: [Miscellaneous]; RPCS3: [Meta] checkUpdateStart).
+        assert_eq!(quiet_keys("azahar").unwrap().1[1], ("Miscellaneous", "check_for_update_on_start", "false"));
+        assert_eq!(quiet_keys("rpcs3").unwrap().1, &[("Meta", "checkUpdateStart", "false")]);
     }
 }
