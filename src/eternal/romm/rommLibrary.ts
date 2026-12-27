@@ -262,8 +262,9 @@ export function missingLine(missing: Missing) {
   const name = missing.name || emulatorName(missing.emulator);
   if (missing.kind === "format")
     return t("{emulator} doesn't open .{ext} files: pick one that does in Settings › Emulation", { emulator: name, ext: missing.extension });
+  // Core 3.4.0: the choice this pointed to is gone (upstream removed it); Core makes the folder when the console is set up.
   if (missing.kind === "folder")
-    return t("{emulator} has no game folder yet: choose one in Settings › Emulation", { emulator: name });
+    return t("{emulator} has no game folder yet, and Core couldn't tell where your games are kept: set up {console} in Settings › Emulation", { emulator: name, console: shortConsole(missing.console) });
   // Core 2.4.0: no emulator for the console at all. "RetroArch isn't ready" read as if RetroArch were broken.
   return t("No {console} emulator set up yet: pick one in Settings › Emulation", { console: shortConsole(missing.console) });
 }
@@ -289,7 +290,16 @@ export async function installRommGame(game: Game) {
       rommLog(`install ${rom}: emulation isn't set up`);
       return toast(t("Set up emulation in Settings › Emulation first, then install from RomM"), "warn");
     }
-    const missing = await core<Missing | null>("romm_install", { address: eternalSettings().rommUrl, rom });
+    let missing = await core<Missing | null>("romm_install", { address: eternalSettings().rommUrl, rom });
+    // Core 3.4.0 (his "Retroarch has no game folder yet for SNES install"): the console's game folder is made and linked, then
+    // the install is asked once more.
+    if (missing?.kind === "folder" && game.emulationPlatform) {
+      const { linkConsoleFolder } = await import("../emulation/coreSetup");
+      if (await linkConsoleFolder(game.emulationPlatform)) {
+        rommLog(`install ${rom}: game folder made for ${game.emulationPlatform}, asking again`);
+        missing = await core<Missing | null>("romm_install", { address: eternalSettings().rommUrl, rom });
+      }
+    }
     if (missing) {
       rommLog(`install ${rom}: not started, ${missing.kind} missing (${missing.emulator || "emulator"})`);
       return toast(missingLine(missing), "warn");

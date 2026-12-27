@@ -268,6 +268,22 @@ pub fn monitor_changed(app: &AppHandle, here: bool) {
     let _ = app.emit_to("main", "core-controller-screen", serde_json::json!({ "player": 0, "screen": "tv", "all": true }));
 }
 
+/// Core 3.4.0 (his 26 Dec log: "controller 1 moved to the monitor (a game reading it may still hear it)" before an emulated
+/// game with dead controls): an emulated game started on the TV brings every controller back to the TV, so the game hears
+/// them. Off the caller's thread (HidHide takes a moment).
+pub fn back_to_tv_for_game(app: &AppHandle, game: &str) {
+    if lock(&ON_MONITOR).is_empty() { return; }
+    let (app, game) = (app.clone(), game.to_owned());
+    std::thread::Builder::new().name("Core screens back to TV".into()).spawn(move || {
+        let _one = lock(&MOVING);
+        let had = std::mem::take(&mut *lock(&ON_MONITOR));
+        if had.is_empty() { return; }
+        crate::log::info(&format!("[core:screens] {game} started on the TV: {} controller(s) back on the TV", had.len()));
+        for entry in had.values() { show_again(entry); }
+        let _ = app.emit_to("main", "core-controller-screen", serde_json::json!({ "player": 0, "screen": "tv", "all": true }));
+    }).ok();
+}
+
 pub fn report() -> serde_json::Value {
     let set = lock(&ON_MONITOR);
     serde_json::json!({

@@ -107,10 +107,14 @@ fn switch_romfs_file(path: &Path, named: Option<&NamedFolder>) -> bool {
 }
 
 pub(crate) fn emudeck_root(path: &Path) -> Option<&Path> {
-    path.ancestors().take(12).find(|root| {
-        root.join("roms").is_dir() && root.join("bios").is_dir()
-            && (root.join("saves").is_dir() || root.join("storage").is_dir() || root.join("tools").is_dir())
-    })
+    path.ancestors().take(12).find(|root| library_layout(root.join("roms").is_dir(), |name| root.join(name).is_dir()))
+}
+
+/// Pure (Core 3.4.0, "EmuDeck is being removed"): a games library laid out the EmuDeck way: `roms` beside at least one of
+/// `bios`, `saves`, `storage` or `tools`. It needed `bios` and one more, so with EmuDeck's BIOS folder gone C:\Emulation
+/// became a plain folder and the PS3 and Vita games installed under `storage` were no longer looked for.
+fn library_layout(roms: bool, has: impl Fn(&str) -> bool) -> bool {
+    roms && ["bios", "saves", "storage", "tools"].into_iter().any(has)
 }
 
 pub(crate) fn rom_search_root(path: &Path) -> Option<PathBuf> {
@@ -140,7 +144,21 @@ pub(crate) fn emudeck_installed_games(path: &Path) -> impl Iterator<Item = PathB
 }
 
 pub(crate) fn rom_search_roots(path: &Path) -> impl Iterator<Item = PathBuf> + '_ {
+    let library = emudeck_root(path).is_some_and(|root| root == path || root.join("roms") == path)
+        || path.file_name().is_some_and(|name| name.eq_ignore_ascii_case("roms"));
     rom_search_root(path).into_iter().chain(emudeck_installed_games(path))
+        .chain(library.then(core_installed_games).into_iter().flatten())
+}
+
+/// Core 3.4.0 ("EmuDeck is being removed"): PS3 and Vita games installed in Core's own RPCS3 and Vita3K (their `dev_hdd0\game`
+/// and `ux0\app`, beside each program in Core's Emulators folder), read with the library as EmuDeck's `storage` ones are.
+fn core_installed_games() -> Vec<PathBuf> {
+    let root = crate::emulator_portable::directory();
+    let Ok(entries) = fs::read_dir(&root) else { return Vec::new() };
+    entries.flatten().filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .flat_map(|entry| [entry.path().join("dev_hdd0").join("game"), entry.path().join("ux0").join("app")])
+        .filter(|folder| folder.is_dir() && folder.ancestors().filter(|part| !part.as_os_str().is_empty()).all(plain_path))
+        .collect()
 }
 
 fn walk(
@@ -559,16 +577,21 @@ fn cartridge_archive(path: &Path, ext: &str, named: Option<&Console>) -> Option<
     if named.is_some_and(|console| matches!(console.id, "arcade" | "fbneo" | "dos" | "vita")) { return None; }
     match ext {
         "zip" => zip_cartridge(path),
-        // Only GBA from 7z: the RetroArch core that plays zipped GBA games opens 7z the same
-        // way, while zipped SNES games go to a standalone Snes9x that is not known to read 7z.
-        "7z" => crate::rom_signatures::sevenz_cartridge(path).filter(|archive| archive.platform == "gba"),
+        // Not SNES from 7z: zipped SNES games go to a standalone Snes9x that is not known to read 7z. Core 3.4.0: the other
+        // cartridges' RetroArch cores open 7z as they open zip (RetroArch unpacks it for them).
+        "7z" => crate::rom_signatures::sevenz_cartridge(path).filter(|archive| archive.platform != "snes"),
         _ => None,
     }
 }
 
-/// A cartridge identified inside an archive, which only the GBA path launches as an archive.
+/// Core 3.4.0 (his 26 Dec "Retroarch doesn't open zip files n64", "melonds doesn't work with zip files"): the cartridge
+/// consoles whose emulator opens the game inside its zip or 7z as it is (RetroArch's cores, melonDS). Was GBA alone.
+pub(crate) const ARCHIVE_CARTRIDGES: &[&str] = &["gba", "nes", "gb", "gbc", "n64", "nds"];
+
+/// A cartridge identified inside an archive, for a console that launches it as the archive.
 fn gba_cartridge_archive(ext: &str, game: &RomCandidate) -> bool {
-    matches!(ext, "zip" | "7z") && game.platform == Some("gba") && game.evidence == Evidence::Signature
+    matches!(ext, "zip" | "7z") && game.platform.is_some_and(|platform| ARCHIVE_CARTRIDGES.contains(&platform))
+        && game.evidence == Evidence::Signature
 }
 
 /// The name to start from. A file named for what it is and not for the game (`disc.gdi`,
@@ -779,7 +802,7 @@ pub(crate) fn inspect_file(raw: &str, chosen: Option<&str>) -> Result<RomFileIns
     let platform = selected.filter(|console| !missing_parts && legacy_file_format(console.id, &ext) &&
             if console.id == "ps3" { valid_ps3 }
             else if console.id == "vita" { game.platform == Some("vita") && game.evidence == Evidence::Signature }
-            else { supports(console, &ext) || (console.id == "gba" && gba_archive) })
+            else { supports(console, &ext) || (ARCHIVE_CARTRIDGES.contains(&console.id) && gba_archive) })
         .and_then(|console| profile_preset(console).map(|preset| {
             let fallback = if matches!(console.id, "ps3" | "vita") && ext == "bin" { parent.parent().unwrap_or(parent) } else { parent };
             let folder = named.filter(|(named, _)| named.id == console.id).map_or(fallback, |(_, folder)| folder);
@@ -1176,6 +1199,18 @@ pub(crate) fn scan_catalog_root(
             report.unreadable, cancelled.load(Ordering::Acquire)));
     CatalogRoot { games, cache, visited: report.counts.visited, reused: report.counts.reused,
         truncated: report.truncated, unreadable: report.unreadable }
+}
+
+#[cfg(test)]
+mod library_tests {
+    #[test]
+    fn a_library_without_emudecks_bios_folder_is_still_a_library() {
+        let has = |names: &'static [&'static str]| move |name: &str| names.contains(&name);
+        assert!(super::library_layout(true, has(&["storage"])), "C:\\Emulation once EmuDeck is gone");
+        assert!(super::library_layout(true, has(&["bios", "saves"])));
+        assert!(!super::library_layout(true, has(&[])), "a folder with only roms");
+        assert!(!super::library_layout(false, has(&["bios", "saves"])));
+    }
 }
 
 #[cfg(test)]

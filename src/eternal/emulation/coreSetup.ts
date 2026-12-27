@@ -113,11 +113,34 @@ async function copyIn(preset: string, from: string, into: string, step: (line: s
 
 function fitsConsole(profile: Profile, console: string) { return consolesOf(profile).includes(console); }
 
-/** The game folder for a console: the one a saved emulator for it already reads, else the one Core found. */
+/** The game folder for a console: the one a saved emulator for it already reads, else the one Core found, else (Core 3.4.0,
+ *  his "Azahar has no game folder yet") one Core makes beside the other console folders (console_folder.rs). */
 async function folderFor(console: string): Promise<string | undefined> {
   const known = profiles().find((profile) => fitsConsole(profile, console) && profile.folder)?.folder;
   if (known) return known;
-  try { return (await discoverEmulators()).romPlatforms?.find((entry) => entry.platform === console)?.folder; } catch { return undefined; }
+  try {
+    const found = (await discoverEmulators()).romPlatforms?.find((entry) => entry.platform === console)?.folder;
+    if (found) return found;
+  } catch { /* falls through to making one */ }
+  return makeConsoleFolder(console);
+}
+
+async function makeConsoleFolder(console: string): Promise<string | undefined> {
+  try { return (await core<string | null>("emu_console_folder", { console })) ?? undefined; }
+  catch (error) { coreLog("warn", `[core:setup] ${console}: no game folder made`, error); return undefined; }
+}
+
+/** Core 3.4.0: the console's game folder (made when there is none) linked to each emulator saved for it that has none.
+ *  Answers the folder, or null when Core can't tell where his games are kept. */
+export async function linkConsoleFolder(console: string): Promise<string | null> {
+  const folder = await folderFor(console);
+  if (!folder) return null;
+  const without = profiles().filter((profile) => fitsConsole(profile, console) && !profile.folder);
+  if (without.length) {
+    await persistEmulatorProfiles((list) => list.map((profile) => without.some((one) => one.id === profile.id) ? { ...profile, folder } : profile));
+    log(`${console}: game folder linked to ${without.length} emulator(s)`);
+  }
+  return folder;
 }
 
 /** E3 (board Tour31Cores): "Set up <console>". Core's own copy, saves of a copy he had copied in first, the console pointed
@@ -144,6 +167,7 @@ export async function setUpConsole(entry: ConsoleReady): Promise<boolean> {
     step(t("Setting {console} up", { console: name }));
     if (same.length) {
       await persistEmulatorProfiles((list) => list.map((profile) => same.some((one) => one.id === profile.id) ? pointedAt(profile as Profile, copy, entry.console) : profile));
+      await linkConsoleFolder(entry.console); // Core 3.4.0: never left without a game folder
     } else {
       const template = emulatorPresets.find((preset) => preset.id === target.preset);
       if (!template) throw new Error(t("Core has no checked copy of {name}", { name: emulatorLabel(target.preset) }));

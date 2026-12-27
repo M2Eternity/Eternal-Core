@@ -862,6 +862,12 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
     // Core 2.0.0: Core Control hides the real pads and plugs in its virtual ones before the game starts; when it
     // takes the game, Aster's own DualSense-as-Xbox pad below stays out of the way.
     #[cfg(windows)]
+    // Core 3.4.0: an emulated game started on the TV takes every controller back from the monitor first.
+    #[cfg(windows)]
+    if game.emulation_platform.is_some() && !game.is_app()
+        && crate::eternal::second_open::launch_output(app, &game.id, requested_at).is_none() {
+        crate::eternal::control::screens::back_to_tv_for_game(app, &game.id);
+    }
     // Core 3.4.0 (his 26 Dec log: "Controls work with Xbox not steam controller"): emulated games too. Core Control never ran
     // for them, so the Steam Controller (which their older SDL can't read) gave them nothing; there it takes only that pad.
     let core_control = (resolved.is_none() || game.emulation_platform.is_some()) && !game.is_app() && game.site.is_none()

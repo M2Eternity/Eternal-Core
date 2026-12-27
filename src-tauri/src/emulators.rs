@@ -2459,6 +2459,20 @@ fn profile_rom_title(profile: &Profile, formats: &HashSet<String>, path: &Path) 
         let archive = if format == "zip" { crate::rom_signatures::zip_cartridge(path) } else { crate::rom_signatures::sevenz_cartridge(path) };
         return archive.filter(|archive| archive.platform == "gba").map(|archive| archive.name);
     }
+    // Core 3.4.0: a zipped NES, Game Boy, N64 or DS cartridge, for a RetroArch whose core for that console is set up; in such
+    // a RetroArch's folder only a cartridge it plays is a game. Any other RetroArch (FinalBurn Neo, DOS) reads zips as before.
+    if matches!(format.as_str(), "zip" | "7z") && profile.preset == "retroarch" {
+        let plays: Vec<&str> = rom_discovery::ARCHIVE_CARTRIDGES.iter().copied().filter(|platform| has_retroarch_core(profile, platform)).collect();
+        if !plays.is_empty() {
+            let archive = if format == "zip" { crate::rom_signatures::zip_cartridge(path) } else { crate::rom_signatures::sevenz_cartridge(path) };
+            return archive.filter(|archive| plays.contains(&archive.platform)).map(|archive| archive.name);
+        }
+    }
+    // Core 3.4.0: melonDS opens a zipped or 7z DS game itself.
+    if matches!(format.as_str(), "zip" | "7z") && profile.preset == "melonds" {
+        let archive = if format == "zip" { crate::rom_signatures::zip_cartridge(path) } else { crate::rom_signatures::sevenz_cartridge(path) };
+        return archive.filter(|archive| archive.platform == "nds").map(|archive| archive.name);
+    }
     formats.contains(&format).then(|| file_title(path))
 }
 
@@ -2522,7 +2536,14 @@ fn preferred_refresh_binding(bindings: &[RefreshBinding], path: &str, platform: 
         let preset = entry.profile.preset.as_str();
         let extension = Path::new(path).extension().and_then(|ext| ext.to_str()).unwrap_or_default();
         let gba_archive = platform == "gba" && (extension.eq_ignore_ascii_case("zip") || extension.eq_ignore_ascii_case("7z"));
-        let format = if gba_archive { gba_archive_profile(&entry.profile) } else {
+        // Core 3.4.0: a zipped cartridge of the other consoles whose emulator opens it as it is.
+        let cartridge_archive = !gba_archive && (extension.eq_ignore_ascii_case("zip") || extension.eq_ignore_ascii_case("7z"))
+            && rom_discovery::ARCHIVE_CARTRIDGES.contains(&platform);
+        let format = if gba_archive { gba_archive_profile(&entry.profile) }
+        else if cartridge_archive {
+            (preset == "retroarch" && has_retroarch_core(&entry.profile, platform)) || (preset == "melonds" && platform == "nds")
+                || entry.profile.reads_format(extension)
+        } else {
             entry.profile.kind == "rpcs3" || entry.profile.reads_format(extension)
         };
         format && (preset != "retroarch" || has_retroarch_core(&entry.profile, platform))
@@ -3127,6 +3148,7 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
     crate::log::emulation("INFO", "launch", &game.id, format_args!(
         "preset={} kind={} executable={binary:?} installation={}",
         profile.preset, profile.kind, if managed { "managed" } else { "external" }));
+    if managed { crate::eternal::emu_updates::quiet(&profile.preset); } // Core 3.4.0: no update prompts behind Warp
     if !managed {
         crate::log::emulation("INFO", "launch", &game.id, format_args!(
             "emulator options through CLI; shared configuration and managed-only graphics left to emulator"));
@@ -3290,6 +3312,11 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
                 "--config", "Dolphin.Interface.CursorVisibility=0",
                 "--config", "Dolphin.Analytics.Enabled=False",
                 "--config", "Dolphin.Analytics.PermissionAsked=True",
+                // Core 3.4.0 (his 26 Dec "My files aren't nkit"): Dolphin's NKit warning box (Dolphin.ini [Interface]
+                // SkipNKitWarning) never stops a launch; Dolphin reads NKit from the disc's own bytes, whatever its name.
+                "--config", "Dolphin.Interface.SkipNKitWarning=True",
+                // Core 3.4.0 (emulator update prompts off): Dolphin never asks to update over a game.
+                "--config", "Dolphin.AutoUpdate.UpdateTrack=",
             ].map(str::to_owned));
         }
     } else if profile.preset == "ppsspp" {
@@ -3427,6 +3454,14 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
                 video.push_str("input_player1_joypad_index = \"0\"\n");
             }
         }
+        // Core 3.4.0 (his 26 Dec "retroarch ... controls don't work. There is also no sound"): one line naming what decides
+        // sound and controls for this launch, so the next log says which it was.
+        crate::log::emulation("INFO", "config", &game.id, format_args!(
+            "[core:emu] RetroArch: {}; joypad driver {}; pauses when not in front; audio {}; pads seen as {:?}",
+            if managed { "Core's own" } else { "not Core's own" },
+            if native.has("", "input_joypad_driver") { "his own choice" } else { "sdl2 (Core)" },
+            if native.has("", "audio_driver") { "his own driver" } else { "RetroArch's default driver" },
+            crate::eternal::steam_controller::pads_for_emulators().into_iter().filter_map(|pad| pad.sdl_name).collect::<Vec<_>>()));
         // Core 3.1.0 (items 7, 19, 21): the console's look, run-ahead and black frames, for this launch only.
         let core_shader = crate::eternal::picture::retroarch(&picture, &mut video, &crate::eternal::picture::RetroArchLaunch {
             root: binary.parent(), managed, args: &args,

@@ -71,7 +71,7 @@ export function LaunchScene({ game, settings, phase = "starting", message, trans
   const background = settings?.background || game.art.launchBackground;
   const automatic = !settings?.background && !!game.art.launchBackground;
   const art = background ? [background, ...game.art.hero] : game.art.hero;
-  const placement = curtainLogoPlacement(settings, automatic);
+  const placement = curtainLogoPlacement(settings, automatic, !!game.emulationPlatform); // Core 3.4.0: centred on emulated games
   const zoom = (settings?.zoom ?? 100) / 100;
   const [offset] = useState(() => transition ? Math.max(0, performance.now() - transition.started) : 0);
   const delay = transition ? (transition.flightMs - offset) / 1000 : 0;
