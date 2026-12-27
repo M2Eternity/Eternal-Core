@@ -178,3 +178,9 @@ html.core-dock-window, html.core-dock-window body { margin: 0; background: #000;
 @keyframes core-dock-launch { from { transform: scaleX(.04); } to { transform: scaleX(.92); } }
 .core-dock-launch .core-dock-art { opacity: .3; }
 @media (prefers-reduced-motion: reduce) { .core-dock-launch-bar i { animation: none; transform: scaleX(.55); } }
+/* M34Motion4: the ring leaves the TV and lands on the monitor, ready to press (Home twice). M34Motion5: as a game starts, the
+   monitor takes the game's colours with the TV, then settles. Reduce Motion: both only fade. */
+.core-dock.has-hands .core-dock-g34 .is-focus { animation: core-dock-land var(--core-dur-3, 320ms) var(--core-ease-out, ease) both; }
+@keyframes core-dock-land { from { opacity: 0; transform: translateY(calc(-1.5vh * var(--core-travel, 1))) scale(1.03); } }
+.core-dock-launch .core-dock-art { animation: core-dock-settle 2.4s var(--core-ease-out, ease) both; }
+@keyframes core-dock-settle { 0% { opacity: 0; } 25% { opacity: .62; } 100% { opacity: .3; } }

@@ -56,3 +56,9 @@
   .core-chip { transform: none; }
 }
 html.core-aster-mode .core-chip { display: none; }
+/* 3.4.0 (M34Motion4): the fold. The chip's width changes at once; the cover glides from where it was (FLIP, transform only),
+   and the words fade. Reduce Motion (.is-still): the words only fade. */
+.core-chip.is-shown.is-folding:not(.is-still) .core-chip-art { animation: core-chip-fold var(--core-dur-3) var(--core-ease-out) both; }
+.core-chip.is-shown.is-unfolding:not(.is-still) .core-chip-art { animation: core-chip-unfold var(--core-dur-3) var(--core-ease-out) both; }
+@keyframes core-chip-fold { from { transform: translateX(-9.625rem); } }
+@keyframes core-chip-unfold { from { transform: translateX(9.625rem); } }

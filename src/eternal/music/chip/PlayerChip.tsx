@@ -130,6 +130,17 @@ export function PlayerChip() {
   const dockShown = useDock((state) => state.shown);
   const dockPage = useDockPage((state) => state.page);
   const coverOnly = chipCoverOnly({ shown: dockShown, page: dockPage });
+  // 3.4.0 (M34Motion4): the bar folds down to its cover when the monitor takes the song, and opens again after; the opening
+  // runs only after a fold (never when the bar first shows).
+  const folded = useRef(coverOnly);
+  const [turning, setTurning] = useState<"" | "is-folding" | "is-unfolding">("");
+  useEffect(() => {
+    if (folded.current === coverOnly) return;
+    folded.current = coverOnly;
+    setTurning(coverOnly ? "is-folding" : "is-unfolding");
+    const timer = window.setTimeout(() => setTurning(""), 500);
+    return () => window.clearTimeout(timer);
+  }, [coverOnly]);
 
   // 3.4.0 (M34Bar): the 3 px line sits under the name at the foot of the cover (chip.css), the same on every page; the
   // 3.3.0 placement read from the clock's download line is gone with the bigger bar.
@@ -174,7 +185,7 @@ export function PlayerChip() {
   if (!current || !present) return null;
   const at = current.duration > 0 ? Math.min(1, Math.max(0, current.position / current.duration)) : 0;
   const classes = ["core-chip", entered && shown ? "is-shown" : "", lit ? "is-lit" : "", paused ? "is-paused" : "", long ? "is-long" : "",
-    scrolling ? "is-scrolling" : "", reduced ? "is-still" : "", coverOnly ? "is-cover-only" : ""].filter(Boolean).join(" ");
+    scrolling ? "is-scrolling" : "", reduced ? "is-still" : "", coverOnly ? "is-cover-only" : "", turning].filter(Boolean).join(" ");
   return <div ref={self} className={classes} role="status" aria-label={`${t("Now playing")}: ${current.title}${current.artist ? `, ${current.artist}` : ""}`} aria-hidden={!shown || undefined}
     style={{ "--core-chip-at": at } as CSSProperties}>
     <span className="core-chip-art" aria-hidden="true">
