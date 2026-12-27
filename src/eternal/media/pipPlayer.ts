@@ -53,6 +53,7 @@ import { mpvTrackList, type MpvGet } from "./mpvRead"; // 3.1.0 (F3)
 import { eternalSettings, setEternal } from "../settings";
 import { useCoreHold } from "../shell/hold";
 import { avoidBox, cornerFor, type Box, type Context } from "./pipPlace"; // Core 2.4.0
+import { useSecond } from "../screens/second"; // Core 3.4.0: the monitor as a place
 import { PipSeriesCopy, PIP_START_GRACE_MS, type PipEpisodeSource } from "./pipSeries";
 import type { PipCorner, PipSize, PipState } from "./pip";
 import type { PipEpisode } from "../music/pipFollow"; // 3.3.0 (M3)
@@ -201,7 +202,7 @@ function publish() {
         source: active.detail, ...upNextState(),
         // 2.2.0: what the Player's Subtitles and Audio buttons show (undefined: nothing to switch, null: subtitles off).
         subtitles: active.report.tracks?.subtitles, audio: active.report.tracks?.audio, overVideo: overVideo || undefined,
-        episode: active.episode }
+        episode: active.episode, monitor: monitorOn(), onMonitor }
     : { active: false };
   window.dispatchEvent(new CustomEvent("core:pip-state", { detail }));
 }
@@ -742,6 +743,29 @@ async function move(change: Partial<typeof place>) {
 // ---- Where the window is: its corner, the Player card's slot, Warp's middle, or the big view ---------------------------
 
 const GLIDE_MS = 300;
+
+// ---- 3.4.0: the monitor, a place of its own (second_open.rs fills it with the window) ---------------------------------
+let onMonitor = false;
+/** The monitor is on (Screens: useSecond's layout has a lower screen). */
+const monitorOn = () => !!useSecond.getState().layout?.lower;
+/** Picture in picture is on the monitor now (or back on the TV): told by second_open.rs's "core-second-open". */
+export function setPipOnMonitor(on: boolean) {
+  if (onMonitor === on) return;
+  onMonitor = on;
+  api.log("info", `[core:pip] ${on ? "on the monitor: corners, slots and free places leave it there" : "back on the TV"}`);
+  if (on && big) void setBig(false);
+  publish();
+  if (!on) void settle(GLIDE_MS);
+}
+/** "Second screen" or "Move to the TV" from the Player card or the big view, for any video in picture in picture. */
+async function toScreen(to: "monitor" | "tv") {
+  if (!active) return;
+  if (to === "monitor" && !monitorOn()) { toast(t("The monitor is off")); return; }
+  try {
+    await core("core_second_move", { what: "film", to, title: active.source.title });
+    setPipOnMonitor(to === "monitor");
+  } catch (error) { toast(t(String(error)), "warn"); }
+}
 type Label = "main" | "control-center";
 type Stage = { label: Label; box: PipBox; view: { width: number; height: number } };
 /** The places that take it from its corner for a while; Warp wins over the Player card, the big view over both, and
@@ -750,7 +774,9 @@ let stages: { warp?: Stage; dock?: Stage; sleep?: Stage; avoid?: Stage } = {};
 
 /** Moves the window to where it belongs now, over `ms` (none with Reduce Motion). */
 async function settle(ms: number) {
-  if (!active || holdPlace) return;
+  // 3.4.0 (his report, 26 Dec: "It opens in PIP not the second monitor"): on the monitor wins over the corner, the
+  // Player card's slot, Warp's middle and the free place over Core's page; nothing here moves it back to the TV.
+  if (!active || holdPlace || onMonitor) return;
   const glide = reducedMotion() ? 0 : ms;
   if (big) { await core("pip_big", { on: true, aspect: active.aspect, ms: glide }).catch(() => {}); return; }
   const target = stages.sleep ?? stages.warp ?? stages.dock ?? stages.avoid; // 2.4.0: avoid, the free place over Core's page
@@ -1247,6 +1273,9 @@ function command(cmd: string, level?: number, id?: string) {
     case "close": return void closePip();
     case "full": return void backToFullScreen();
     case "big": return void setBig(!big);
+    // 3.4.0: the Player card's "Second screen" / "Move to the TV".
+    case "monitor": return void toScreen("monitor");
+    case "tv": return void toScreen("tv");
     // build/2.1-cc's Player extended view. 2.5.0: Next starts the 5-second countdown; Next again (A) plays it now.
     case "next": if (active?.series && currentUp()) startPressCountdown("Player"); return;
     case "next-cancel": cancelPressCountdown(); return;
@@ -1280,7 +1309,8 @@ function rowState(): BigRowState {
     hasNext: !!active?.series && !!currentUp(),
     // 3.4.0 (N0439): Full screen only while there is a player to go back to (a gone clip viewer has none; Streaming's mpv is
     // checked on the press); Core's YouTube page always has one (tour 6).
-    canFull: active?.source.kind === "youtube" || (active?.origin.kind !== "own" && !(active?.origin.kind === "html" && !active.origin.element.isConnected)) };
+    canFull: active?.source.kind === "youtube" || (active?.origin.kind !== "own" && !(active?.origin.kind === "html" && !active.origin.element.isConnected)),
+    monitor: monitorOn() };
 }
 
 /** Tells the window which button has the focus and which can be pressed (drawn greyed out otherwise). */
@@ -1333,6 +1363,7 @@ function pressBig(button: BigButton) {
       void move({ corner: CORNERS[(CORNERS.indexOf(place.corner) + 1) % CORNERS.length] });
       return void emitToPip("core-pip-command", { cmd: "corner", corner: place.corner }).catch(() => {});
     case "full": return void backToFullScreen();
+    case "screen": void toScreen(onMonitor ? "tv" : "monitor"); return void emitToPip("core-pip-command", { cmd: "screen", onMonitor: !onMonitor }).catch(() => {});
     case "close": return void closePip();
   }
 }

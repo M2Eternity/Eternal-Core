@@ -16,6 +16,7 @@ tauri_build::try_build(
                 println!("cargo:rustc-link-arg=delayimp.lib");
             }
             println!("cargo:rerun-if-env-changed=CORE_TEST_MANIFEST");
+            println!("cargo:rerun-if-env-changed=CORE_SIMKL_CLIENT_ID"); // Core 3.4.0: Core's public Simkl client_id (simkl.rs)
             if std::env::var_os("CORE_TEST_MANIFEST").is_some() {
                 let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/eternal/test-common-controls.manifest");
                 println!("cargo:rerun-if-changed={}", manifest.display());
@@ -130,6 +131,8 @@ tauri_build::try_build(
                 "core_second_screen", "core_tv_state", "core_tv_do", "core_monitor_state", "core_monitor_do", "core_two_screens", "core_two_screens_swap", "core_dock_show", "core_dock_gate", "core_dock_measure", "core_second_open_state", "core_second_arm", "core_second_move", "core_controller_move",
                 "emu_console_folder", "emu_dead_emulators",
                 "livetv_keep", "livetv_hz", "livetv_hz_restore", "scores_games",
+                "simkl_status", "simkl_connect_start", "simkl_connect_poll", "simkl_disconnect", "simkl_scrobble", "simkl_playback",
+                "stremio_skip_frame",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

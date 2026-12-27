@@ -46,6 +46,8 @@ type PlayerProps = {
   onFailed?: (reason: string) => void | boolean; // Core 3.4.0 (M34Steady): true, the caller takes over (mpv only)
   /** Core 2.0.0: the first picture is on screen. */
   onStarted?: () => void;
+  /** Core 3.4.0 (Simkl): paused or playing again, after the first picture. */
+  onPaused?: (paused: boolean) => void;
 };
 
 export const playerPriority = Layer.page + 1;

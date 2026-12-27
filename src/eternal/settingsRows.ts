@@ -38,6 +38,7 @@ import { VERSIONS_FLOW } from "./emulation/emulatorVersions";
 import { versionState } from "./emulation/consoleModel"; // Core 3.1.0: saves, pairing, versions, PS2 card
 import { readinessRows } from "./emulation/readiness"; // Core 3.1.0: Consoles, ready or what each lacks
 import { lightsRows } from "./lights/lightsRows"; // Core 3.2.0 (board M32Lights)
+import { SIMKL_FLOW, useSimkl } from "./streams/simkl"; // Core 3.4.0
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -153,6 +154,16 @@ function stremioNextRows(setFlow: (flow: string) => void): CoreRow[] {
       detail: prefs.streamSourceOrder.length ? t("The add-on tried first, for Ways to watch and the next episode")
         : t("Every add-on alike, FlixStreams last. Pick the one tried first."),
       value: preferredSourceLabel(prefs.streamSourceOrder) || undefined, run: () => setFlow("core:stremio-sources") },
+    // Core 3.4.0 (drawing 24, board M34Skip): While you skip, Preview pictures.
+    { kind: "toggle", id: "core-skip-previews", label: t("Preview pictures"),
+      detail: t("A strip while you hold left or right. Pictures near you load first, and only while the film waits."),
+      value: prefs.skipPreviews, set: (skipPreviews) => void setEternal({ skipPreviews }) },
+    // Core 3.4.0 (Simkl, his yes 27 Dec): off until connected by a code on his phone (streams/SimklSheet.tsx); hidden
+    // until Core has its own Simkl client_id (the build's CORE_SIMKL_CLIENT_ID or Credential Manager).
+    ...(useSimkl.getState().configured ? [{ kind: "button" as const, id: "core-simkl", label: t("Simkl"),
+      detail: useSimkl.getState().connected ? t("What you watch here shows in Nuvio, and Nuvio's saved places show here. The newer one wins.")
+        : t("Connect with a code on your phone, so Core and Nuvio share what you've watched and where you stopped."),
+      value: useSimkl.getState().connected ? t("Connected") : t("Off"), run: () => setFlow(SIMKL_FLOW) }] : []),
   ];
 }
 

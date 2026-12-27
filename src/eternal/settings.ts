@@ -347,6 +347,8 @@ export interface EternalSettings {
   scoreHidden?: string[];
   scoreDelay?: number;
   scoreDelayByChannel?: Record<string, number>;
+  /** Core 3.4.0 (drawing 24, board M34Skip): Settings › Stremio › While you skip, Preview pictures (streams/skipStrip.tsx). */
+  skipPreviews?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -518,6 +520,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   scoreHidden: [],
   scoreDelay: 60,
   scoreDelayByChannel: {},
+  skipPreviews: true,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

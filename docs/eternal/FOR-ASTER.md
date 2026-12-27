@@ -979,3 +979,17 @@ Each is a small fix in a file that came with Aster 1.2.
   sleep, restart, quit or mode switch with only a warning.
 - **Fix (Core 3.4.0):** the failure is said and logged, and the action still runs.
 - **Where:** src/shellPower.ts.
+
+## 57. Stremio playback faults from the 3.4.0 code check (Aster code, Core 3.4.0)
+- **What:** found in Aster's Stremio code by Core's code check (notes N0677, N0679, N0682, N0912, N0970, N1122, N1134 to N1139):
+  a download copy cut off by a 12 s write timeout; `cinema_torrent_telemetry` doing file work on the main thread; a fixed
+  subtitle extraction deadline too short for big files; a removed account entry coming back without its place; a full
+  MediaSource buffer throwing instead of waiting; subtitles marked decided before the added ones landed; and in
+  StreamingTab a resume position lost when a torrent is picked, the player left open behind another title, a failed
+  add-on load never retried, metadata applied to the wrong title, subtitles arriving late ignored, and menus left open
+  across pages.
+- **Fix (Core 3.4.0):** each one small, in the same files: timeout removed, async + `spawn_blocking`, a deadline that grows
+  with the file (`subtitle_deadline`), the entry kept as temp, a retry on QuotaExceededError, `Promise.allSettled` before
+  deciding, and the StreamingTab ones as listed in Core's notes/medium-stremio.md.
+- **Where:** src-tauri/src/cinema_transcode.rs, cinema_torrent.rs, stremio_account.rs; src/cinemaTranscode.ts;
+  src/views/MpvPlayback.tsx, src/views/StreamingTab.tsx.

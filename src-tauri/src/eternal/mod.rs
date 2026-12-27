@@ -195,6 +195,8 @@ pub mod console_folder; // Core 3.4.0: a game folder made and linked for every c
 pub mod emu_updates; // Core 3.4.0: the emulators Core manages never ask to update themselves
 pub mod best_settings; // Core 3.4.0: the best emulator settings for each game, learnt on this PC and picked before Warp
 pub mod scores; // Core 3.4.0 (M34Score, M34Wait): his teams' scores from BALLDONTLIE and Highlightly, each with his own key
+pub mod simkl; // Core 3.4.0: Simkl, the bridge to Nuvio on the handhelds (connect by code, scrobble, saved places)
+pub mod skip_preview; // Core 3.4.0 (drawing 24): preview pictures while skipping in a Stremio film
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1501,7 +1503,9 @@ pub fn init() -> TauriPlugin<Wry> {
             xbox_friends_read, xbox_game_bar_open,
             two_screens::core_second_screen, screen_controls::core_tv_state, screen_controls::core_tv_do, screen_controls::core_monitor_state, screen_controls::core_monitor_do, two_screen_games::core_two_screens, two_screen_games::core_two_screens_swap, dock::core_dock_show, dock::core_dock_gate, dock::core_dock_measure, second_open::core_second_open_state, second_open::core_second_arm, second_open::core_second_move, control::screens::core_controller_move,
             console_folder::emu_console_folder, console_folder::emu_dead_emulators,
-            livetv_keep, livetv_hz, livetv_hz_restore, scores_games])
+            livetv_keep, livetv_hz, livetv_hz_restore, scores_games,
+            simkl::simkl_status, simkl::simkl_connect_start, simkl::simkl_connect_poll, simkl::simkl_disconnect, simkl::simkl_scrobble, simkl::simkl_playback,
+            skip_preview::stremio_skip_frame])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             boot_report::start(app); // Core 3.3.0: two looks per start (2 and 10 minutes in) for the tour report

@@ -6,6 +6,7 @@ import { bestMatch, orderStreams, QUALITY_FILTERS, streamInfo, type QualityFilte
 import { useSourceRanker } from "./sourcePrefs";
 import { useEternal } from "../settings";
 import { failedWays, onFailedWays, wayFailed } from "./failedWays";
+import { serverBusyUntil, useBusyServers } from "./busyServers";
 
 /** `all` and `provider`: the title's sources and Aster's source button (All sources or one add-on), as StreamingTab filters them. */
 export function useWaysToWatch(all: Stream[], provider: string, sourceId: string | undefined, locale: string, playable: (stream: Stream) => boolean, show?: string) {
@@ -22,7 +23,10 @@ export function useWaysToWatch(all: Stream[], provider: string, sourceId: string
     [streams, ranker, serviceFirst, infos]);
   // 3.3.0 (V3): ways that didn't work within the day are never the Best match and come last ("Didn't work last time").
   const failedSet = useSyncExternalStore(onFailedWays, failedWays);
-  const failed = useMemo(() => infos.map((info) => wayFailed(info.identity)), [infos, failedSet]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 3.4.0 (drawing 25): a way on a busy server waits too: last, never the Best match, with when it's tried again.
+  const busyVersion = useBusyServers();
+  const busy = useMemo(() => streams.map((stream) => serverBusyUntil(stream.url)), [streams, busyVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const failed = useMemo(() => infos.map((info, index) => wayFailed(info.identity) || busy[index] !== undefined), [infos, failedSet, busy]); // eslint-disable-line react-hooks/exhaustive-deps
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const best = useMemo(() => bestMatch(infos, streams.map(playable), rank, failed), [infos, streams, rank, failed]);
   const order = useMemo(() => orderStreams(infos, quality, best, rank, failed), [infos, quality, best, rank, failed]);
@@ -38,5 +42,5 @@ export function useWaysToWatch(all: Stream[], provider: string, sourceId: string
     const index = match ? Number(match[1]) : -1;
     return index >= 0 && index < streams.length ? index : -1;
   };
-  return { infos, best, order, quality, setQuality, step, indexOf, failed };
+  return { infos, best, order, quality, setQuality, step, indexOf, failed, busy };
 }

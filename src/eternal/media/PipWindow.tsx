@@ -33,7 +33,7 @@ import { playbackLanguageName } from "../../cinemaPlayback";
 import type { PipSource } from "./pipPlayer";
 import { CROPDETECT_KEYS, mpvChapterList, mpvFilterMetadata, mpvTrackList, type MpvGet } from "./mpvRead"; // 3.1.0 (F3)
 import { firstSubtitleIn, matchTrack, nextAudio, nextSubtitle, subScaleFor, trackState, type PipTrack } from "./pipTracks";
-import { agreed, cropFromDetect, cropFromVideo, mpvCrop, NO_CROP, sameCrop, shapeOf, type Crop } from "./pipShape";
+import { agreed, BBOX_KEYS, cropFromBbox, cropFromDetect, cropFromVideo, mpvCrop, NO_CROP, sameCrop, shapeOf, showKeyOf, type Crop } from "./pipShape";
 import { creditsStart, nextCardFill, nextCardLine } from "../streams/nextUpRules"; // 2.4.0; 2.5.0 the Next card's words
 import { bigHintLine, XBOX_BIG_LABELS, type BigPadLabels } from "./pipBigRow"; // 3.0.0: the hint line from the pad in his hands
 import "./media.css";
@@ -56,6 +56,21 @@ async function tellFirstFrame(how: string) {
   firstFrameSaid = true;
   const { emitTo } = await import("@tauri-apps/api/event");
   await emitTo("main", "core-pip-first-frame", { how });
+}
+
+/** 3.4.0: a series' black bars, kept by the show's name so its next episode opens in shape (this page's storage). */
+const SHAPES_KEY = "core.pipShapes";
+function keptShape(show: string): Crop | null {
+  try { const all = JSON.parse(localStorage.getItem(SHAPES_KEY) ?? "{}") as Record<string, Crop>; return all[show] ?? null; } catch { return null; }
+}
+function rememberShape(show: string, crop: Crop) {
+  try {
+    const all = JSON.parse(localStorage.getItem(SHAPES_KEY) ?? "{}") as Record<string, Crop>;
+    const next = { ...all, [show]: crop };
+    const keys = Object.keys(next);
+    if (keys.length > 200) delete next[keys[0]];
+    localStorage.setItem(SHAPES_KEY, JSON.stringify(next));
+  } catch { /* storage unavailable: the looks still run */ }
 }
 
 async function tellShape(aspect: number | null, crop?: string) {
@@ -258,17 +273,20 @@ export function PipWindow() {
       // Bars baked into the film: cropdetect over a few seconds of picture, then the filter goes again. The filter reads
       // the decoded picture, which the graphics card keeps to itself unless it copies it back, so a look that finds
       // nothing is tried once more with the copy (only for those seconds).
+      // 3.4.0: bbox first (the LGPL mpv Core ships has no cropdetect, so Stremio's bars were never found), cropdetect only
+      // if a build has it and bbox isn't there.
       const look = async (seconds: number): Promise<Crop | null> => {
         const once = async () => {
           if (!live()) return null;
-          const added = await api.command("vf", ["add", "@coredetect:lavfi=[cropdetect=limit=24:round=2:reset=0]"]).then(() => true, () => false);
-          if (!added) return null;
+          const bbox = await api.command("vf", ["add", "@coredetect:lavfi=[bbox=min_val=24]"]).then(() => true, () => false);
+          const added = bbox || await api.command("vf", ["add", "@coredetect:lavfi=[cropdetect=limit=24:round=2:reset=0]"]).then(() => true, () => false);
+          if (!added) { pipLog("bars: neither bbox nor cropdetect is in this mpv"); return null; }
           await sleep(seconds * 1000);
           if (!live()) return null;
-          const meta = await mpvFilterMetadata(getter(api), "coredetect", CROPDETECT_KEYS).catch(() => null); // 3.1.0 (F3)
+          const meta = await mpvFilterMetadata(getter(api), "coredetect", bbox ? BBOX_KEYS : CROPDETECT_KEYS).catch(() => null); // 3.1.0 (F3)
           await api.command("vf", ["remove", "@coredetect"]).catch(() => {});
           const [w, h] = await Promise.all([number("width"), number("height")]);
-          return cropFromDetect(meta, w, h);
+          return bbox ? cropFromBbox(meta, w, h) : cropFromDetect(meta, w, h);
         };
         const first = await once();
         if (first) return first;
@@ -283,14 +301,17 @@ export function PipWindow() {
       // 3.0.0 (B7, "PIP subtitles don't work"): mpv draws text subtitles in the black bars when it can, and cutting the bars
       // (video-crop, or panscan on older mpv, which scales past the window's edges) cut the lines off with them. While
       // subtitles show, the bars stay; turning subtitles off (the Player's Subtitles button) cuts them again.
-      const subsShowing = async () => { const sid = await text("sid"); return !!sid && sid !== "no" && sid !== "false"; };
+      // 3.4.0 (his 26 Dec words, build-notes): the bars are always cut, and subtitles go over the picture instead (mpv keeps
+      // them inside the video, not in the margins), so neither costs the other.
+      await api.setProperty("sub-use-margins", "no").catch(() => {});
+      await api.setProperty("sub-ass-force-margins", "no").catch(() => {});
+      const show = showKeyOf(source.title);
       const apply = async (wanted: Crop, how: string) => {
         const [w, h] = await Promise.all([number("width"), number("height")]);
         if (!live() || !w || !h) return;
         barsFound.current = { crop: wanted, how };
-        const keep = !sameCrop(wanted, NO_CROP, 0) && await subsShowing();
-        const found = keep ? NO_CROP : wanted;
-        if (keep) pipLog(`subtitles showing: the black bars stay so the text has room (${how})`);
+        const found = wanted;
+        if (show && how !== "this series' shape") rememberShape(show, found);
         if (sameCrop(found, NO_CROP, 0)) {
           await api.setProperty("video-crop", "").catch(() => api.setProperty("panscan", 0).catch(() => {}));
         } else {
@@ -300,8 +321,11 @@ export function PipWindow() {
         await tellShape(shapeOf(dw, dh, found), `${how}: ${describe(found)}`);
       };
       reapplyBars.current = async () => { const was = barsFound.current; if (was && live()) await apply(was.crop, `${was.how}, subtitles changed`); };
-      await sleep(2000);
-      const first = await look(2.5);
+      // 3.4.0: a series' shape from its last episode at once, then quicker looks at the start.
+      const kept = show ? keptShape(show) : null;
+      if (kept && live()) await apply(kept, "this series' shape");
+      await sleep(600);
+      const first = await look(1.5);
       if (!live()) return;
       if (first) await apply(first, "bars, first look");
       else await tellShape(null, "no bars found in the first look, or the picture couldn't be read");
@@ -606,6 +630,10 @@ export function PipWindow() {
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><rect x="12.5" y="7" width="5.5" height="4" rx="1" /></svg>
             {cornerNote && <span className="core-pip-big-note">{t(cornerNote)}</span>}
           </RowControl>
+          {/* 3.4.0 (his 26 Dec words: "in PIP options second screen should be a choice"): only while the monitor is on. */}
+          {focus.enabled.includes("screen") && <RowControl id="screen" label={t("Second screen")} focus={focus} lit={lit} small>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="10" rx="1.5" /><rect x="7" y="15" width="10" height="6" rx="1" /></svg>
+          </RowControl>}
           <RowControl id="full" label={t("Full screen")} focus={focus} lit={lit} small>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
           </RowControl>

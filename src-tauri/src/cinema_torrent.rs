@@ -1081,9 +1081,12 @@ pub async fn cinema_torrent_enqueue(downloads: State<'_, CinemaDownloads>, reque
     Ok(summary)
 }
 
+// Core 3.4.0 (code check N0679): async, so the main thread never waits on the queue lock while
+// another task holds it through a save or a folder change on a sleeping drive.
 #[tauri::command]
-pub fn cinema_torrent_telemetry(downloads: State<'_, CinemaDownloads>, id: String) -> Option<TorrentJob> {
-    downloads.telemetry(&id)
+pub async fn cinema_torrent_telemetry(downloads: State<'_, CinemaDownloads>, id: String) -> Result<Option<TorrentJob>, String> {
+    let downloads = downloads.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || downloads.telemetry(&id)).await.map_err(|error| error.to_string())
 }
 
 #[derive(Serialize)]
