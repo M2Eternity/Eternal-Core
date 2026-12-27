@@ -8,11 +8,14 @@ import type { Game } from "../../types";
 import type { OptiState } from "./menus";
 import { checkFourK, fourKFacts, fourKFailed, stepDownFourK, turnOnFourK, undoFourK, type FourKCheck } from "./fourK";
 import { planFourK, planLines } from "./fourKRules";
+import { TickValue } from "./motion34"; // Core 3.4.0 (M34Motion): each step ticks as it is done
 
 export function FourKPage({ game, opti, onClose }: { game: Game; opti: OptiState | null; onClose: () => void }) {
   const saved = useStore((state) => state.settings?.aster?.coreFourK?.[game.id]);
   const [check, setCheck] = useState<FourKCheck | null>(null);
   const [busy, setBusy] = useState(false);
+  // True right after Turn on: the steps tick one after the other (only then, never as the page opens).
+  const [ticking, setTicking] = useState(false);
   useEffect(() => {
     let live = true;
     void checkFourK(game).then((next) => { if (live) setCheck(next); }, () => { if (live) setCheck(null); });
@@ -27,7 +30,9 @@ export function FourKPage({ game, opti, onClose }: { game: Game; opti: OptiState
     void job().catch(fourKFailed(game)).finally(() => setBusy(false));
   };
 
-  const info = (id: string, label: string, detail: string, value?: string): PanelRow => ({ id, label, detail, value, readOnly: true });
+  let tick = 0;
+  const info = (id: string, label: string, detail: string, value?: string): PanelRow => ({ id, label, detail, readOnly: true,
+    value: value && saved ? <TickValue text={value} index={tick++} ticking={ticking} /> : value });
   const steps: PanelRow[] = plan.kind === "emulator"
     ? [info("emulator", t("Emulator"), t("Draws at a higher resolution instead, frame rate as made"))]
     : plan.kind === "anti-cheat"
@@ -48,7 +53,7 @@ export function FourKPage({ game, opti, onClose }: { game: Game; opti: OptiState
       detail: t("Menus look smeared? Lossless Scaling is steadier, and a bit softer"), disabled: busy, run: () => work(() => stepDownFourK(game)) }] : []),
   ] : plan.kind === "game" && plan.smoothness !== "none" ? [
     { id: "turn-on", label: t("Turn on 4K 120"), detail: check?.running ? t("Counts from the next start. Close the game so Core can fill in its settings")
-      : t("Counts from the next start"), value: <PanelRowAction label={t("Turn on")} />, disabled: busy, run: () => work(() => turnOnFourK(game, opti, check)) },
+      : t("Counts from the next start"), value: <PanelRowAction label={t("Turn on")} />, disabled: busy, run: () => work(() => turnOnFourK(game, opti, check).then((done) => { setTicking(true); return done; })) },
   ] : [];
   const section = (title: string, rows: PanelRow[]) => rows.map((row, index) => index === 0 ? { ...row, sectionTitle: title } : row);
   const rows = [

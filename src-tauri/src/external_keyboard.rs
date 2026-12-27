@@ -191,6 +191,9 @@ pub(crate) struct KeyboardSession {
     pad_haptics: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     accent: Option<String>,
+    /// Core 3.4.0 (M34Motion3): opened over a game with hold Home + Y; it rises and leaves the drawing's way.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    game: bool,
 }
 
 #[derive(Clone)]
@@ -264,12 +267,16 @@ pub(crate) fn toggle_by_hand(app: &AppHandle, window: HWND, scope: Scope) {
 /// Core 3.4.0 (M34Keys, eternal/game_keyboard.rs): the keyboard over a game, opened by hand with hold Home + Y. Tied to the
 /// game's window in front (a manual session); the pad reaches it through guide.rs's gameplay path while it is up.
 static GAME_TOKEN: AtomicU32 = AtomicU32::new(0);
+static OPENING_OVER_GAME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn open_over_game(app: &AppHandle, window: HWND) -> bool {
     let mut pid = 0;
     if window.is_null() || unsafe { GetWindowThreadProcessId(window, &mut pid) } == 0 || pid == 0 || pid == std::process::id() { return false; }
     let origin = Origin { window: window as isize, pid, scope: Scope::Anywhere };
-    match show(app, origin, None, true) {
+    OPENING_OVER_GAME.store(true, Ordering::Release);
+    let shown = show(app, origin, None, true);
+    OPENING_OVER_GAME.store(false, Ordering::Release);
+    match shown {
         Some(token) => { GAME_TOKEN.store(token, Ordering::Release); true }
         None => false,
     }
@@ -478,6 +485,7 @@ fn show(app: &AppHandle, origin: Origin, field: Option<AutomationRect>, manual: 
             pad_haptics: appearance.and_then(|s| s.get("padHaptics")).and_then(|v| v.as_bool()).unwrap_or(true),
             accent: appearance.and_then(|settings| settings.get("accent")).and_then(|value| value.as_str())
                 .filter(|value| accent(value)).map(str::to_owned),
+            game: OPENING_OVER_GAME.swap(false, Ordering::AcqRel),
         }
     };
     *SESSION.lock().unwrap() = Some(ActiveSession { origin, info: info.clone(), manual });

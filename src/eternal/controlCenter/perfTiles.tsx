@@ -44,6 +44,8 @@ export type QuickTile = {
   sheetNote?: string;
   /** Core 3.4.0 (board M34Motion4): its value rolls in when it changes. */
   roll?: boolean;
+  /** Core 3.4.0 (board M34Motion3): a small line under the value (the frame limit stepping down to leave room). */
+  trace?: number[];
 };
 
 const cycle = <T,>(list: readonly T[], current: T) => list[(list.indexOf(current) + 1) % list.length];
@@ -264,6 +266,7 @@ export function useNowPlayingTiles(game: Game): QuickTile[] {
   };
   const limit: QuickTile = chillOffered && !live.unavailable ? {
     id: "limit", label: "Frame limit", icon: ICONS.cap, roll: true,
+    trace: prefs.frameRoom && live.game === game.id && live.room !== "off" && live.history.length > 1 ? live.history : undefined,
     value: holding ? `${holding}` : ownLimit ? `${ownLimit}` : t("Off"),
     note: prefs.frameRoom && live.game === game.id && live.room !== "off" ? t("Core lowers the limit by itself") : t("For this game only"),
     press: () => setLimit(cycle(FRAME_LIMITS, FRAME_LIMITS.includes(ownLimit as typeof FRAME_LIMITS[number]) ? ownLimit as typeof FRAME_LIMITS[number] : 0)),

@@ -349,7 +349,7 @@ function NowPlayingPanel({ game, startedAt, back, leave, priority, extended, ope
           {/* 3.0.0 (2.5.0 tour P1): a six-part grid where a short last row stretches, so hidden tiles leave no hole. */}
           <div className="core-vt-grid is-six">
             {tiles.map((tile, index) => <ValueTile key={tile.id} id={tile.id} label={tile.label} value={tile.value} icon={tile.icon} title={tile.note}
-              span={spans[index]} roll={tile.roll} focused={focus === tile.id} disabled={tile.disabled} onPress={() => press(tile.id)}
+              span={spans[index]} roll={tile.roll} trace={tile.trace} focused={focus === tile.id} disabled={tile.disabled} onPress={() => press(tile.id)}
               badge={tile.options ? <span className="core-vt-x" aria-label={t("X: options")}><Glyph b="x" size={.62} /></span> : undefined} />)}
           </div>
         </div>

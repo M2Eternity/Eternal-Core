@@ -64,3 +64,10 @@ export function addedDelayMs(realFps: number | null | undefined): number | null 
   if (!realFps || !Number.isFinite(realFps) || realFps <= 0) return null;
   return Math.round(1000 / realFps);
 }
+
+/** Core 3.4.0 (board M34Motion3): the frame limit tile's line, at most `keep` points; a repeat of the last one marks that it
+ *  stayed level. */
+export function nextHistory(history: number[], limit: number | null, keep = 12): number[] {
+  if (limit === null) return [];
+  return [...history, limit].slice(-keep);
+}

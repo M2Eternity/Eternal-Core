@@ -695,7 +695,7 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
         choices: captionSizes.map((value) => ({ id: String(value), label: percent.format(value / 100) })),
         choose: (id) => { const size = captionSizes.find((value) => String(value) === id); if (size) saveCaptions({ size }); } },
     ] },
-    { id: "picture", title: c("Picture"), options: [picture.option] }, // Core 3.4.0 (M34Sharper)
+    { id: "picture", title: picture.option.label, options: [picture.option] }, // Core 3.4.0 (M34Sharper)
   ], [tracks, captions.language, captions.position, captions.size, subtitleDelay, engine, volume, picture.option]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useRightStick(direction => {

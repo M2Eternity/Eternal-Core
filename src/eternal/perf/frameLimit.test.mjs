@@ -33,3 +33,10 @@ test("the added delay is about one real frame", () => {
   assert.equal(addedDelayMs(60), 17);
   assert.equal(addedDelayMs(0), null);
 });
+
+test("Core 3.4.0 (M34Motion3): the frame limit's line keeps its last twelve points and clears when the limit goes", async () => {
+  const { nextHistory } = await import("./frameLimitRules.ts");
+  assert.deepEqual(nextHistory([60, 57], 54), [60, 57, 54]);
+  assert.deepEqual(nextHistory(Array.from({ length: 12 }, (_, i) => i), 99).length, 12);
+  assert.deepEqual(nextHistory([60], null), []);
+});

@@ -35,10 +35,12 @@ export function XPanel({ title, meta, extended = true, hints, priority, classNam
 }
 
 /** A value button: what it is (small), what's set (big). */
-export function ValueTile({ id, label, value, icon, focused, disabled, onPress, title, badge, span, roll }: {
+export function ValueTile({ id, label, value, icon, focused, disabled, onPress, title, badge, span, roll, trace }: {
   id: string; label: string; value: string; icon?: ReactNode; focused: boolean; disabled?: boolean; onPress: () => void; title?: string;
   /** Core 3.4.0 (board M34Motion4): a new value rolls in from below (never on mount). */
   roll?: boolean;
+  /** Core 3.4.0 (board M34Motion3): a step line under the value, drawn left to right as each new point arrives. */
+  trace?: number[];
   /** 2.3.0: a small mark in the tile's corner (the X that opens a tile's options). */
   badge?: ReactNode;
   /** 3.0.0: the columns it spans on a six-part grid (Now Playing's extended view, cc22.ts tileSpans). */
@@ -48,8 +50,22 @@ export function ValueTile({ id, label, value, icon, focused, disabled, onPress, 
     className={`core-vt${focused ? " is-focused" : ""}${disabled ? " is-disabled" : ""}`} onClick={onPress}>
     <span className="core-vt-label">{icon}{t(label)}</span>
     <RollingValue value={value} roll={!!roll} />
+    {trace && trace.length > 1 && <StepLine points={trace} />}
     {badge}
   </button>;
+}
+
+/** Core 3.4.0 (board M34Motion3, "The line steps down until the card has room, then stays level"): the frame limit's last
+ *  values as a step line. Each new point brings the line in from the left (transform and opacity only). */
+function StepLine({ points }: { points: number[] }) {
+  const high = Math.max(...points), low = Math.min(...points);
+  const span = Math.max(1, high - low);
+  const step = 100 / (points.length - 1);
+  const y = (value: number) => 2 + (1 - (value - low) / span) * 16;
+  const path = points.map((value, index) => index === 0 ? `M0 ${y(value)}` : `H${(index * step).toFixed(2)} V${y(value)}`).join(" ");
+  return <span className="core-vt-trace" aria-hidden="true">
+    <svg key={points.length} viewBox="0 0 100 20" preserveAspectRatio="none"><path d={path} /></svg>
+  </span>;
 }
 
 /** Core 3.4.0 (board M34Motion4, "Each press rolls to the next kind"): the value re-mounts with a roll when it changes, and

@@ -1735,3 +1735,15 @@ When the Spotify code goes: `spotify_pcm.rs` (YouTube Music's levels), `spotify_
 - `src/views/Setup.tsx`: the first screen's heading for screen readers says Core.
 - If Aster changes the name's slot (`.setup-guide-slot.is-wordmark` in `setup-guide.css`) or the scenes' box (104 × 107.6), look at
   `eternal/setup/core-name.css` and `coreNameRules.ts`.
+
+## Core 3.4.0, perf slice second round (sharper picture, Core's browser, motion)
+- `src-tauri/src/site_viewer.rs`: the YouTube child gets one more `initialization_script(crate::eternal::sharper::yt_script(app))`
+  (the HDR and Sharper trial, off unless switched on) and `crate::eternal::sharper::yt_attach(&child)` after `bridge_exit`.
+- `src/views/MpvPlayback.tsx`: one `usePicturePick(data.artwork, data.id, ...)` line (eternal/streams/sharper.ts: Anime4K or
+  mpv's High, picked per film) and a Picture section in its options.
+- `src-tauri/src/external_keyboard.rs`: `KeyboardSession.game` (serialized only when true), set through `OPENING_OVER_GAME`
+  around `open_over_game`'s `show`.
+- `src/components/ExternalKeyboard.tsx`: over a game (`session.game`) the panel rises from 22vh and leaves downwards for 300 ms
+  before `external_keyboard_close` (board M34Motion3); every other keyboard is as Aster has it.
+- New resources: `src-tauri/resources/Anime4K` (six GLSL files, MIT and public domain, in CREDITS.md), `public/shop-bar.*`
+  (Core's top line over a shop window).

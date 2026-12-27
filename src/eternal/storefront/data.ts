@@ -1,6 +1,7 @@
 // Core's Steam storefront (Core 1.3.0): prices, DLC, the facts each store game carries as tags (reviews, Steam
 // Deck, the price before the discount; src-tauri/src/eternal/store.rs) and the Buy sheet's state.
 // Rust side: src-tauri/src/eternal/storefront.rs (prices, DLC, sorted lists) and buy.rs (the three ways to buy).
+import { growFromPress } from "../perf/motion34"; // Core 3.4.0
 import { create } from "zustand";
 import { api } from "../../api";
 import { errorText, locale, steamLanguage, t } from "../../i18n";
@@ -264,6 +265,7 @@ const shopPages = new Map<string, Game>();
 export async function buyAtShop(game: Game, shop: "store" | "keys", name?: string, price?: string) {
   useBuy.setState({ game: null, extra: {} });
   shopPages.set(`core-buy:${shop}:${game.steamAppId}`, game);
+  growFromPress(); // 3.4.0 (board M34Motion3): the page grows from the press while Core's shop window opens
   await run("buy_at_shop", { appid: game.steamAppId, shop, name: name && name !== "gg.deals" ? name : null, title: shownName(game.name), price: price ?? null }); // 3.4.0: the price on Core's top line
   watchForPurchase(game, "shop");
 }

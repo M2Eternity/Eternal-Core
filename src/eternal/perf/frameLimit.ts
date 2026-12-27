@@ -18,7 +18,7 @@ import { coreLog } from "../downloads/log";
 import { core } from "../coreApi";
 import { eternalSettings } from "../settings";
 import { coreGameSettings } from "../game/prefs";
-import { chillPlan, chillRestore, roomStart, roomStep, type Chill, type ChillStep } from "./frameLimitRules";
+import { nextHistory, chillPlan, chillRestore, roomStart, roomStep, type Chill, type ChillStep } from "./frameLimitRules";
 import { create } from "zustand";
 
 declare module "../../types" {
@@ -32,8 +32,10 @@ type Control = { id: string; value: boolean | number; range?: { min: number; max
 type Status = { available: boolean; controls: Control[] };
 
 /** What the tiles show: the limit in force now for the game in front, and whether room is still being looked for. */
-export const useFrameLimitLive = create<{ game: string | null; limit: number | null; room: "off" | "looking" | "settled"; unavailable: boolean }>(
-  () => ({ game: null, limit: null, room: "off", unavailable: false }));
+export const useFrameLimitLive = create<{ game: string | null; limit: number | null; room: "off" | "looking" | "settled"; unavailable: boolean;
+  /** Core 3.4.0 (board M34Motion3): the last limits held while room is looked for, oldest first, for the tile's line. */
+  history: number[] }>(() => ({ game: null, limit: null, room: "off", unavailable: false, history: [] }));
+
 
 const log = (...parts: unknown[]) => coreLog("info", "[core:framelimit]", ...parts);
 
@@ -94,7 +96,7 @@ async function putBack(why: string) {
   const before = useStore.getState().settings?.aster?.coreChillBefore;
   stopRoom();
   active = null;
-  useFrameLimitLive.setState({ game: null, limit: null, room: "off" });
+  useFrameLimitLive.setState({ game: null, limit: null, room: "off", history: [] });
   if (!before) return;
   try {
     const status = await invoke<Status>("amd_controls_status");
@@ -121,7 +123,8 @@ async function setLimit(game: string, limit: number, room: boolean) {
   if (!saved) await patchAster({ coreChillBefore: { ...now, game } });
   await apply(chillPlan(now, clamped));
   active = { game, limit: clamped, room };
-  useFrameLimitLive.setState({ game, limit: clamped, room: room ? "looking" : "off", unavailable: false });
+  useFrameLimitLive.setState((now) => ({ game, limit: clamped, room: room ? "looking" : "off", unavailable: false,
+    history: room ? nextHistory(now.game === game ? now.history : [], clamped) : [] }));
   log(`${game}: frame limit ${clamped} through Chill (lowest and highest the same)${room ? ", leaving room for Lossless Scaling" : ""}`);
   if (room) startRoom();
 }
