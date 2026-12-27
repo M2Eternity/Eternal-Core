@@ -181,6 +181,9 @@ function NewsPlayer({ post, active, onStart, onState }: {
   report.current = onState;
   // A file player that goes away (B, another article) no longer holds Aster's music down.
   useEffect(() => () => report.current(false), []);
+  // Core 3.4.0 (code check N1028): B stops a file player without unmounting this one, and the removed <video> never
+  // reports its pause, so the music is let go when playback itself ends.
+  useEffect(() => { if (active && source) return () => report.current(false); }, [active, source]);
   useEffect(() => {
     if (!active || post.videoUrl || file !== undefined) return;
     let current = true;
@@ -397,7 +400,7 @@ export function NewsReader({ article, priority, onBack }: { article: Headline; p
     }, { root: viewport, rootMargin: "160px 0px" });
     posts.forEach((post) => observer.observe(post));
     return () => observer.disconnect();
-  }, [content, shell]);
+  }, [content, shell, loading]); // Core 3.4.0 (code check N1029): again once the posts are drawn after the cover
   const failSocial = useCallback((url: string) => {
     setFailedSocial((previous) => previous.has(url) ? previous : new Set([...previous, url]));
   }, []);

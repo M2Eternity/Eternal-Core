@@ -250,12 +250,17 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
   const startupGaming = startupModeDraft ?? (startupMode.failed ? undefined : startupMode.enabled);
   const desktopMode = startupGaming !== true;
   // Whether Aster opens when the PC starts at all: the two modes are a choice only then.
-  const [startupEntry, setStartupEntry] = useState(false);
+  // Core 3.4.0 (code check N1131): unknown until Windows answers; Continue waits for it (or for his own choice), so a
+  // slow or failed read never saves "off" for someone whose PC already opens Aster.
+  const [startupEntry, setStartupEntry] = useState<boolean>();
   const [startupOpenDraft, setStartupOpenDraft] = useState<boolean>();
   useEffect(() => {
-    if (id === "start" && interactive) void api.getAutostart().then(setStartupEntry, () => {});
+    if (id !== "start" || !interactive) return;
+    setStartupEntry(undefined);
+    void api.getAutostart().then(setStartupEntry, () => toast(t("Couldn't read whether Aster opens with Windows. Set the switch yourself."), "warn"));
   }, [id, interactive]);
-  const startupOpen = startupOpenDraft ?? (startupGaming === true || startupEntry);
+  const startupOpen = startupOpenDraft ?? (startupGaming === true || startupEntry === true);
+  const startupKnown = startupOpenDraft !== undefined || startupGaming === true || (startupGaming === false && startupEntry !== undefined);
   const [startupStage, setStartupStage] = useState<StartupStage>("modes");
   const [startupReady, setStartupReady] = useState<StartupStage>("modes");
   // The stage on screen: the guide's line (and the room the heading keeps for it) changes only once the
@@ -486,7 +491,7 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
     }
   };
   const startupNext = () => {
-    if (startupOpen && startupGaming === undefined) return;
+    if (!startupKnown || startupOpen && startupGaming === undefined) return;
     if (!startupOpen || desktopMode || startupStage === "options") { void completeStartup(); return; }
     setStartupStage("options");
     setIndex(0);
@@ -970,7 +975,7 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
             {t("Could not read the mode configured for Windows sign-in")}
           </small>}
           <motion.div className="setup-gaming-actions" variants={groupMotion} layout={reducedMotion ? false : "position"}>
-            {action("next", t("Continue"), startupBusy || startupOpen && startupGaming === undefined)}
+            {action("next", t("Continue"), startupBusy || !startupKnown || startupOpen && startupGaming === undefined)}
           </motion.div>
           </motion.div>
         </motion.div>

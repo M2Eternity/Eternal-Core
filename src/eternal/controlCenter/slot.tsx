@@ -15,13 +15,13 @@
 // Mounted by one hook in ControlCenterWidgets.tsx (WidgetPreview's "activity"); Aster mode keeps Aster's widget.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
-import { t } from "../../i18n";
+import { errorText, t } from "../../i18n";
 import { useInput } from "../../input";
 import { useHints } from "../../components/Hints";
 import { Img } from "../../components/Img";
 import { chooseActiveSession, useSessionAchievements } from "../../components/ControlCenterSession";
 import { api } from "../../api";
-import { isGame, useStore } from "../../store";
+import { isGame, toast, useStore } from "../../store";
 import type { Game } from "../../types";
 import { lastPlayed, playtime } from "../../util";
 import { isTool } from "../utilities";
@@ -271,7 +271,10 @@ function NowPlayingFace({ game, startedAt, detected, active, priority, leave }: 
     leave(() => void (async () => {
       await closeOrSuspend(game);
       await playOrResume(target.game);
-    })().catch((error) => api.log("warn", `[core:slot] switch failed: ${error instanceof Error ? error.message : String(error)}`)), false);
+    })().catch((error) => {
+      api.log("warn", `[core:slot] switch failed: ${error instanceof Error ? error.message : String(error)}`);
+      toast(t("Couldn't switch to {game}: {reason}", { game: target.game.name, reason: errorText(error) }), "warn", "system", target.game.id); // 3.4.0 (N0341)
+    }), false);
   };
   // meaning: select (A enters, A again goes back to the game or switches); back; inside, the D-pad's left and right turn pages.
   useInput((action, repeat) => {

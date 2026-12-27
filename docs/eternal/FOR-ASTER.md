@@ -568,3 +568,68 @@ How to keep this list:
   one at start, say). That scan began with the old setting, so the games stay, or a store turned on stays empty, until the next one.
 - **Fix (Core 3.3.0, its own two switches only):** `rescanFresh()`, which waits for the running scan, then scans again.
 - **Where:** src/views/Settings.tsx (the `src-` rows), src/store.ts `rescan`.
+
+## 57. A settings file that fails to write says nothing (Aster 1.2, Core 3.4.0, code check N0899)
+- **What:** `store.rs` `write_json`/`write_bytes` ignore a failed write or rename, and `save_user` records the store switch as if
+  the file had been written. A busy file (antivirus, a backup tool) leaves the old settings on disk with no trace in the log.
+- **Fix (Core 3.4.0):** both return whether the file was written, try the rename three times 40 ms apart, remove the temp file on
+  a failed write and log the file's name; the switch is noted only after a real write.
+- **Where:** src-tauri/src/store.rs.
+
+## 58. A picture that failed once never loads again (Aster 1.2, Core 3.4.0, N0964)
+- **What:** `artLoader.ts` keeps a failed entry for the whole session, so art that was briefly unreachable (network not up at
+  start) stays blank; `artworkAccent.ts` caches a failed colour read the same way.
+- **Fix (Core 3.4.0):** a failed picture is asked for again 30 s after it failed (`RETRY_FAILED_MS`); a failed accent isn't cached.
+- **Where:** src/artLoader.ts, src/artworkAccent.ts.
+
+## 59. Setup steps that lose or misreport the player's answer (Aster 1.2, Core 3.4.0, N1015 N1041-N1043 N1050 N1131)
+- **What:** a retried console finishes guided setup while another selected one still failed; a cancelled music scan still adds
+  the folder, and a cancel that didn't reach the scan can't be pressed again; the emulation offer is read again mid-step; typing
+  from an earlier prompt lands in a later one; a failed read of "open with Windows" shows the switch as off.
+- **Fix (Core 3.4.0):** finish only when no other console failed; check the cancel before and after the scan and reset it when it
+  didn't go through; take the offer once per step; keep the prompt that owns the typing; say the read failed and wait for it.
+- **Where:** src/components/GuidedEmulationSetup.tsx, SetupExtras.tsx, SetupEmulation.tsx, SetupGuide.tsx, src/views/Setup.tsx.
+
+## 60. Emulator pages that drop what was typed (Aster 1.2, Core 3.4.0, N0995 N0996 N1002 N1004)
+- **What:** a rejected Gecko code closes its prompt and loses the code; a texture download failing after the page closed is
+  silent; a failed save on B leaves the page stuck; opening a detected emulator forgets a saved profile's ROM folder.
+- **Fix (Core 3.4.0):** reopen the prompt with what was typed; a notice for a failed download (a cancel stays quiet); save
+  reports success and the next B leaves; the saved folder is kept.
+- **Where:** src/components/EmulationEnhancements.tsx, EmulationEnhancementsSettings.tsx, EmulatorProfiles.tsx.
+
+## 61. Players and readers that hang or lose their place (Aster 1.2, Core 3.4.0, N1028 N1029 N1061 N1062 N1083 N1093 N1101)
+- **What:** a trailer that never plays leaves a black viewer; YouTube's close waits forever on a page that never answers; text
+  captions vanish after a retry at the same offset (`<video key={attempt}>` makes a new track); a backdrop trailer stays hidden
+  after the focus leaves and returns within the fade; the news reader keeps music held and misses lazy pictures while loading;
+  a local song's `.lrc` is shadowed by a cached online answer.
+- **Fix (Core 3.4.0):** an error listener and a 15 s give-up with a line; capped waits; `attempt` in the caption effects' deps;
+  the trailer's on-screen flag is a ref reset with each change; release on source change and watch while loading; the sidecar is
+  read first and never cached.
+- **Where:** src/components/YouTubeTrailerViewer.tsx, YouTubeSite.tsx, NewsReader.tsx, src/views/CinemaPlayer.tsx, CinemaExtras.tsx, src/lyrics.ts.
+
+## 62. Control Center panels that show another game's data or stop refreshing (Aster 1.2, Core 3.4.0, N0985 N1034 N1049 N1055 N1063 N1069 N1072 N1086)
+- **What:** session achievements show a cached list for another game; Quick Menu's focus jumps to another row when its items
+  change; a new popup panel binds input while the old one is still bound; headlines never refresh; the popup window doesn't see
+  notification history changed in the main window; Friends history goes blank on one failed read; a Spotify action error
+  replaces the account error; Windows Update's failed check throws into the next step.
+- **Fix (Core 3.4.0):** keep the cache key with its list; remap the focus to the same item id; dispose the previous panel first;
+  a 60 s refresh and one on "online"; a `storage` listener; keep the last good history; a separate action error; catch first.
+- **Where:** src/components/ControlCenterSession.tsx, QuickMenu.tsx, src/controlCenterWindow.ts, controlCenterNews.ts,
+  src/notifications.ts, SteamFriendsWidget.tsx, SpotifyProfileAccount.tsx, WindowsUpdate.tsx.
+
+## 63. Downloads and picks that are lost on a partial failure (Aster 1.2, Core 3.4.0, N0972 N0976 N1009 N1010 N1051 N1068 N1077 N1090)
+- **What:** one failed soundbite throws away the ones that arrived; a theme that should start when a call ends never does;
+  a language answer for an earlier game lands on the next; an incomplete Spotify catalog is used as whole; a percent-encoded
+  article path isn't decoded; Reset in the art filters without a key closes the picker; Retry on a failed update doesn't wait
+  for the game; a failed automatic Steam save answer leaves the dialog with nothing to choose.
+- **Fix (Core 3.4.0):** each item on its own with the first that arrives assigned; the early return is gone; answers are dropped
+  when the game changed; only a complete catalog counts; one `decodedPath` helper; Reset clears the filters (LaunchBox from Store
+  or local files); Retry waits like Update; a failed answer reopens the chooser.
+- **Where:** src/components/GameThemeBatch.tsx, GameTheme.tsx, src/gameLanguages.ts, src/spotifyCatalog.ts, newsArticleBlocks.ts,
+  ArtPicker.tsx, AsterUpdates.tsx, SteamDialogFrame.tsx.
+
+## 64. A failed settings save cancels shutdown, sleep and restart (Aster 1.2, Core 3.4.0, N1085)
+- **What:** `shellPower.ts` awaits `flushSettings()` with no catch before `api.powerAction`, so a full disk stops a shutdown,
+  sleep, restart, quit or mode switch with only a warning.
+- **Fix (Core 3.4.0):** the failure is said and logged, and the action still runs.
+- **Where:** src/shellPower.ts.

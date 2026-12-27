@@ -12,7 +12,7 @@
 // adapter over it, and every sheet slides the same way (sheetSlide). X closes it as well as B.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useHints, type Hint } from "../../components/Hints";
 import { t } from "../../i18n";
 import { Layer, useInput, type Action } from "../../input";
@@ -140,6 +140,9 @@ function SheetBody({ title, context, sections, onClose, note, priority, initialI
   const at = Math.max(0, Math.min(focus, rows.length - 1));
   const current = rows[at];
   const list = useRef<HTMLDivElement>(null);
+  // Core 3.4.0 (code check N0563): a sheet sliding out answers nothing, so a quick second A can't run a row twice
+  // (a toggle would undo itself); the press stops at the sheet instead of reaching the page under it.
+  const present = useIsPresent();
 
   const pick = (row: SheetRow | undefined) => {
     if (!row || row.disabled) return;
@@ -155,6 +158,7 @@ function SheetBody({ title, context, sections, onClose, note, priority, initialI
   // Up and down move; everything else stops here (Start on an open sheet does nothing, X and the tabs don't reach the
   // page under it), except the shell's own buttons. The meanings below sit on the same layer and, registered later, answer first.
   useInput((action) => {
+    if (!present) return SHELL_PASS.has(action) ? false : "silent";
     if (action === "up") return step(-1);
     if (action === "down") return step(1);
     // X opened the sheet, so X closes it again (3.0.0: the Activities sheet did; now every sheet does).
@@ -172,11 +176,11 @@ function SheetBody({ title, context, sections, onClose, note, priority, initialI
     forGood: current?.forGood && !current.disabled ? () => { current.forGood?.(); onClose(); } : undefined,
     back: () => onClose(),
     listEnds: (side) => { end(side > 0); return "silent"; },
-  }, priority, true);
+  }, priority, present);
   const hold = { holding: !!ring?.holding, ms: ring?.ms ?? CONFIRM_MS };
 
   const hints: Hint[] = [["a", current?.forGood ? `Select · hold: ${current.forGoodLabel ?? "close fully"}` : "Select"], ["b", "Close"]];
-  useHints(hints, priority, true);
+  useHints(hints, priority, present);
 
   useEffect(() => {
     const box = list.current;

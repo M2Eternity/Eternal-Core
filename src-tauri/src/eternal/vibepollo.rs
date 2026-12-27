@@ -229,6 +229,9 @@ pub fn mute_outputs(ids: &[String], mute: bool) -> Vec<String> {
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED};
     let joined = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
     let mut changed = Vec::new();
+    // Core 3.4.0 (N0535): unmuting also reports an output that is already unmuted, so the caller can forget it; an output
+    // that's missing (the TV off) or refused isn't reported and is tried again later. Muting reports only what it changed.
+    let mut done = Vec::new();
     unsafe {
         let list: Result<IMMDeviceEnumerator, _> = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL);
         if let Ok(list) = list {
@@ -237,14 +240,16 @@ pub fn mute_outputs(ids: &[String], mute: bool) -> Vec<String> {
                 let Ok(device) = list.GetDevice(PCWSTR(wide.as_ptr())) else { continue };
                 let volume: Result<IAudioEndpointVolume, _> = device.Activate(CLSCTX_ALL, None);
                 let Ok(volume) = volume else { continue };
-                let was = volume.GetMute().map(|value| value.as_bool()).unwrap_or(mute);
-                if was != mute && volume.SetMute(mute, std::ptr::null()).is_ok() { changed.push(id.clone()); }
+                let Ok(was) = volume.GetMute().map(|value| value.as_bool()) else { continue };
+                if was != mute && volume.SetMute(mute, std::ptr::null()).is_ok() { changed.push(id.clone()); done.push(id.clone()); }
+                else if was == mute && !mute { done.push(id.clone()); }
             }
         }
     }
     if joined { unsafe { CoUninitialize() }; }
     if !changed.is_empty() { crate::log::info(&format!("[core] stream mode {} {} output(s)", if mute { "muted" } else { "unmuted" }, changed.len())); }
-    changed
+    if !mute && done.len() < ids.len().min(16) { crate::log::warn(&format!("[core] stream mode: {} output(s) not unmuted yet, tried again later", ids.len().min(16) - done.len())); }
+    if mute { changed } else { done }
 }
 
 #[cfg(not(windows))]

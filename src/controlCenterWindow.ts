@@ -144,6 +144,15 @@ export async function makeControlCenterWindow(ticket: number, onClosed: () => vo
   await Promise.race([Promise.all(sheets), new Promise(resolve => setTimeout(resolve, 350))]);
   markControlCenterStep("popup-styles");
   if (child.closed) return;
+  // Core 3.4.0 (code check N1072): a new window over one still closing takes its place cleanly: the old one's input
+  // binding goes and its window closes, and the old close's timer can no longer close this new one.
+  const previous = panel;
+  if (previous && previous.child !== child) {
+    window.clearTimeout(deadline);
+    exit = undefined;
+    panel = undefined;
+    previous.dispose();
+  }
   const unbind = bindPanelInput(child, ticket);
   trackGuidePresentation(ticket);
   target.dataset.preparing = "";

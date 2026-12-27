@@ -582,7 +582,8 @@ function NativePlayback({ data, active, onClose, onProgress, nextEpisode, seekSe
   const [captionUrl, setCaptionUrl] = useState("");
   const externalCaption = useRef<HTMLTrackElement>(null);
   const [externalTrack, setExternalTrack] = useState<TextTrack | null>(null);
-  useLayoutEffect(() => { setExternalTrack(captionUrl ? externalCaption.current?.track ?? null : null); }, [captionUrl]);
+  // 3.4.0 (N1101): every attempt remounts <video> and its <track>, so the new track is picked up even at the same captions address.
+  useLayoutEffect(() => { setExternalTrack(captionUrl ? externalCaption.current?.track ?? null : null); }, [captionUrl, attempt]);
   useEffect(() => {
     const element = externalCaption.current;
     if (!element) return;
@@ -600,7 +601,7 @@ function NativePlayback({ data, active, onClose, onProgress, nextEpisode, seekSe
       element.removeEventListener("load", loaded);
       element.track.removeEventListener("cuechange", changed);
     };
-  }, [captionUrl]);
+  }, [captionUrl, attempt]);
 
   const seen = useRef(0);
 
