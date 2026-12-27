@@ -1718,3 +1718,49 @@ What 3.4.0 should do, in this order, with a build and the render script to compa
 - It and Lossless Scaling's never stack, whichever comes on last (`perf/menus.tsx` `stopOptiFrames`, `configureOpti`, OptiMenu's `save`).
 - Not done: FGInput=dlssg or fsrfg for a game with frame generation of its own. Which one it runs can't be told from its files.
 - OptiScaler's main branch moves its runtimes into an `OptiScaler` folder and calls fsr31 `ffx`: both already handled.
+
+## Core 3.4.0, slice by slice (build/3.4-join; full notes: core-3.4.0-notes.md)
+
+### Steady in 3.4.0
+- Window steps off the main thread (picture in picture, guide, xenia prompt, music, shell mode); `src/eternal/mainThreadWindows.test.mjs`
+  lists sync commands that touch a window. New: `eternal/duck_pending.rs`, `eternal/pip_youtube.rs` (a podcast's video in Core's
+  YouTube page inside the PiP window), `eternal/web_cookies.rs` (cookie reads off the main thread), `devices/remapPlan.ts`,
+  `system/updateWatch.ts` + `updateRules.ts` (update notice after wake and every few hours, held during a game).
+
+### Saves in 3.4.0
+- `eternal/safe_files.rs`: `write_replace` (temporary file, flush, rename) for files Core rewrites. Cloud saves never upload an
+  empty folder; `store.rs` `read_retrying` and `USER_UNREADABLE` (an unreadable user.json is never written over).
+
+### Fixes in 3.4.0
+- Code check groups B and D. `eternal/spotify_off/` (Spotify's commands answer "not in this build" without its code), `forge/ForgeLayer.tsx`,
+  `game/optionOrder.ts` (every Options row shows), `i18nTables.ts`; Settings, Setup and a game's page load on first open (App.tsx).
+
+### Emu in 3.4.0
+- `eternal/best_settings.rs` (render scale learnt per game, picked before Warp), `eternal/console_folder.rs` (a games folder per console),
+  `eternal/emu_updates.rs` (no emulator asks to update), `emulation/consoleTileMarks.tsx`, `emulation/coverShapes.ts`; console page
+  from `consolePage.tsx`/`consoleModel.ts`/`console-page.css`. Core Control steam-only sessions for emulated games (`control/mod.rs`).
+
+### Rust and Web in 3.4.0
+- The code check's medium notes in files no feature slice owns; no new files. FOR-ASTER 92 to 94 (rust) and 95 to 102 (web).
+
+### Live in 3.4.0
+- `livetv/`: `liveSession.ts` (one channel at a time), `bestMatch.ts`, `watchMemory.ts`, `steadyRules.ts`, `background.ts`, `GroupsPage.tsx`,
+  `LiveOverlays.tsx`, `GameChannelsSheet.tsx`; scores: `eternal/scores.rs`, `scores.ts`, `scoreRules.ts` (`NBA_SCORES`, off in 3.4.0),
+  `ScoreChip.tsx` (TopBar), `ScoreGames.tsx` (Activities), `TipCard.tsx`, `TeamsPage.tsx`; `livetv/hz.rs` (100 Hz for 50 fps).
+
+### Stremio in 3.4.0
+- `eternal/simkl.rs` + `streams/simkl*.ts`, `SimklSheet.tsx` (device sign-in, no client secret), `eternal/skip_preview.rs` + `streams/skipStrip.tsx`,
+  `streams/top10.tsx`, `EpisodesLeft.tsx`, `posterOpen.ts`, `busyServers.ts`. No Trakt.
+
+### New in 3.4.0
+- `eternal/new_games.rs` and `newgames/` (Coming up, launch night, series, ports and their achievements, Workshop, the Steam Frame);
+  `newgames/launch.ts` `coreLaunchRoute` is called once from `store.ts` `launchSelected`.
+
+### Perf in 3.4.0
+- `eternal/four_k.rs`, `game_keyboard.rs`, `shop_window.rs`/`.js`, `sharper.rs`, `yt_picture.js`; `perf/` (4K pages, frame limit, frame
+  generation tile, keyboard over a game, YouTube trial cost), `streams/sharper.ts`.
+
+### Pages in 3.4.0
+- `eternal/dated_log.rs` + `datedLog/`, `eternal/dock_pad.rs` + `screens/dock/DockHands.tsx`, `eternal/launcher_tv.rs` (not for emulated
+  games), `eternal/parsec.rs` + `parsec/playTogether.ts`, `activities/` (`dropTop.ts`, `groups.tsx`, `sortRules.ts`), `club/pastYears.ts`,
+  `voteRank.ts`, `game/trailerSound.ts`, `party/xboxParty.ts`, `search/shapes.tsx`.
