@@ -202,8 +202,18 @@ impl Session {
                     let mut original = vec![0.; count as usize];
                     channels.GetAllVolumes(&mut original).ok()?;
                     if !valid_levels(&original) || original.iter().all(|&v| v == 0.) { return None; }
-                    found = Some(Self { id: instance(&control)?, control, volume, channels, target,
-                        expected: original.clone(), original, dirty: false });
+                    // Core 3.4.0: levels no louder than the held -60 dB are what an earlier launch left when its
+                    // restore failed (the device went away, the helper was ended). Windows can keep them, so they
+                    // are read as held, not as the game's own: the fade brings the game back to full instead.
+                    let loudest = original.iter().copied().fold(0f32, f32::max);
+                    let (original, expected, dirty) = if loudest <= HELD * 1.5 {
+                        crate::log::warn("[core:launch-audio] the game's sound was still held from an earlier launch; bringing it back");
+                        let held = original.clone();
+                        (held.iter().map(|&level| (level / HELD).min(1.)).collect::<Vec<f32>>(), held, true)
+                    } else {
+                        (original.clone(), original, false)
+                    };
+                    found = Some(Self { id: instance(&control)?, control, volume, channels, target, expected, original, dirty });
                 }
             }
         }

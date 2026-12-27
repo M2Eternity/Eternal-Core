@@ -107,7 +107,8 @@ impl LocalPage {
         let _language = fields.next();
         match association {
             Some(entry) => version == Some("v2") && fields.next().is_some_and(|key| key == association_key(entry)),
-            None => version == Some("v1") && fields.next() == Some(""),
+            // Core 3.4.0: `fingerprint` writes "v3" for a game with no association (it looked for the old "v1").
+            None => version == Some("v3") && fields.next() == Some(""),
         }
     }
 }
@@ -728,6 +729,9 @@ mod tests {
         assert!(page.matches_association(Some(&selected)));
         assert!(!page.matches_association(Some(&other)));
         assert!(!page.matches_association(None));
+        page.fingerprint = fingerprint(&["Fixture".into()], None, "english");
+        assert!(page.matches_association(None), "a page built without an association is current");
+        assert!(!page.matches_association(Some(&selected)));
     }
 
     #[test]

@@ -251,7 +251,11 @@ pub fn start(app: &AppHandle, requested: bool) -> Result<(), String> {
     let enabled = requested && fullscreen.is_ok();
     #[cfg(windows)]
     if !enabled && crate::shell_mode::is_shell() {
-        crate::shell_mode::open_desktop()?;
+        // Core 3.4.0: on the recovery path a desktop that won't open no longer leaves the screen empty: Core's own
+        // window still shows.
+        if let Err(error) = crate::shell_mode::open_desktop() {
+            crate::log::warn(&format!("[core:shell] the desktop didn't open at start ({error}); Core's window shows anyway"));
+        }
     }
     window.show().map_err(|error| error.to_string())?;
     // At sign-in, Aster is already the shell. An explicit Gaming launch from an open
@@ -784,6 +788,8 @@ mod session {
     impl Frame {
         fn restore(&self, window: HWND) {
             if WindowId::read(window) != Some(self.id) || !unsafe { GetWindow(window, GW_OWNER) }.is_null() { return; }
+            // Core 3.4.0: a style change waits on the window's own thread; a frozen or suspended game is left as it is.
+            if unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsHungAppWindow(window) } != 0 { return; }
             let _dpi = FrameDpi::physical();
             use windows_sys::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, IsIconic};
             unsafe {
@@ -1030,11 +1036,15 @@ mod session {
 
     pub fn restore_all() {
         emulator_screen::clear();
-        let mut session = SESSION.lock().unwrap_or_else(|e| e.into_inner());
-        for (handle, frame) in session.changed.drain() {
+        // Core 3.4.0: the frames are taken out and the lock let go before any window is touched.
+        let frames: Vec<_> = {
+            let mut session = SESSION.lock().unwrap_or_else(|e| e.into_inner());
+            session.attempts.clear();
+            session.changed.drain().collect()
+        };
+        for (handle, frame) in frames {
             frame.restore(handle as HWND);
         }
-        session.attempts.clear();
     }
 
     /// Only the Windows full-screen request for a verified Store frame in front; nothing else.

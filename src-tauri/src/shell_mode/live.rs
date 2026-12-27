@@ -431,6 +431,11 @@ pub(crate) fn retire_game_desktop(process_exit: Option<Instant>) {
     match wait_for_departure(&explorer) {
         Ok(()) => {
             super::native::clear_desktop_request();
+            // Core 3.4.0: an Explorer that let go of the desktop but is still running is noted, as take_over_desktop
+            // does, so the next Desktop Mode settles it instead of starting a new one beside it.
+            if !explorer.exited() {
+                *LINGERING.lock().unwrap_or_else(|error| error.into_inner()) = Some((explorer.identity.dwProcessId, explorer.identity.ProcessStartTime));
+            }
             super::forget_game_desktop();
             crate::log::info("shell: temporary package desktop released, staying in Gaming Mode");
         }

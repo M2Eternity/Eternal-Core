@@ -160,7 +160,13 @@ fn open_engine() -> Result<Engine, &'static str> {
 fn with_sink(f: impl FnOnce(&Sink)) -> Result<(), &'static str> {
     let mut engine = ENGINE.lock().map_err(|_| FAIL)?;
     if STALE.swap(false, Ordering::AcqRel) { *engine = None; }
-    if engine.is_none() { *engine = Some(open_engine()?); }
+    if engine.is_none() {
+        match open_engine() {
+            Ok(opened) => *engine = Some(opened),
+            // Core 3.4.0: a failed reopen is tried again by the next tick instead of leaving the player silent.
+            Err(error) => { STALE.store(true, Ordering::Release); return Err(error); }
+        }
+    }
     f(&engine.as_ref().unwrap().sink);
     Ok(())
 }

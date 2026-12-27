@@ -72,6 +72,17 @@ mod native {
     }
 
     fn explorer_still_opening(request: &mut Option<ExplorerStart<std::process::Child>>) -> bool {
+        // Core 3.4.0: an Explorer Core started that is still running a minute later without a desktop is stuck; that
+        // exact process is ended so the next request can start a fresh one instead of waiting on it for good.
+        let mut stuck = false;
+        if let Some(ExplorerStart::Running { child, started }) = request.as_mut() {
+            if started.elapsed() >= Duration::from_secs(60) && child.try_wait().is_ok_and(|status| status.is_none()) && !desktop_open() {
+                crate::log::warn("[core:shell] the Explorer Core started a minute ago never showed a desktop; ending it so a new one can start");
+                let _ = child.kill();
+                stuck = true;
+            }
+        }
+        if stuck { *request = None; return false; }
         ExplorerStart::still_opening(request, Instant::now(), |child| {
             child.try_wait().is_ok_and(|status| status.is_some())
         })

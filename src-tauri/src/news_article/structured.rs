@@ -83,12 +83,14 @@ fn attribute<'a>(attrs: &'a str, name: &str) -> Option<&'a str> {
 
 fn meta_tags(html: &str) -> HashMap<String, String> {
     let lower = html.to_ascii_lowercase();
-    let end = lower.find("</head>").unwrap_or(lower.len().min(400_000));
+    let mut end = lower.find("</head>").unwrap_or(lower.len().min(400_000));
+    // Core 3.4.0: never a slice inside a character, and never past `end` (a tag that closes after it).
+    while !lower.is_char_boundary(end) { end -= 1; }
     let mut tags = HashMap::new();
     let mut at = 0;
-    while let Some(start) = lower[at..end].find("<meta").map(|offset| at + offset) {
+    while let Some(start) = lower.get(at..end).and_then(|part| part.find("<meta")).map(|offset| at + offset) {
         let Some(close) = lower[start..].find('>').map(|offset| start + offset) else { break };
-        let attrs = &html[start + 5..close];
+        let Some(attrs) = html.get(start + 5..close) else { break };
         at = close;
         let key = attribute(attrs, "property").or_else(|| attribute(attrs, "name")).or_else(|| attribute(attrs, "itemprop"));
         if let (Some(key), Some(content)) = (key, attribute(attrs, "content")) {

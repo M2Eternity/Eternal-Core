@@ -1378,13 +1378,17 @@ fn load_credentials(state: &AppState, provider: &str) -> Credentials {
     Credentials { key: read("key"), client_id: read("clientId"), access_token: read("accessToken") }
 }
 
-#[tauri::command]
+#[tauri::command(async)] // Core 3.4.0: off the main thread (it waits on locks, the disk or another program)
 pub(crate) fn artwork_provider_keys(state: tauri::State<'_, AppState>) -> Vec<String> {
-    let user = state.user.lock().unwrap();
-    SECRET_FIELDS.iter().filter_map(|(provider, field)| {
-        let entry = format!("{provider}:{field}");
-        user.accounts.artwork_secrets.get(&entry).and_then(|value| secret::open_sealed(value)).map(|_| entry)
-    }).collect()
+    // Core 3.4.0: the sealed values are copied and the lock let go before they're opened.
+    let sealed: Vec<(String, String)> = {
+        let user = state.user.lock().unwrap();
+        SECRET_FIELDS.iter().filter_map(|(provider, field)| {
+            let entry = format!("{provider}:{field}");
+            user.accounts.artwork_secrets.get(&entry).map(|value| (entry, value.clone()))
+        }).collect()
+    };
+    sealed.into_iter().filter_map(|(entry, value)| secret::open_sealed(&value).map(|_| entry)).collect()
 }
 
 #[tauri::command]

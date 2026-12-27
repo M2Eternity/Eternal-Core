@@ -1007,9 +1007,9 @@ async fn sources_test(address: String) -> Result<sources::Tested, String> {
 }
 
 #[tauri::command]
-fn sources_add(name: String, address: String) -> Result<sources::Source, String> {
+async fn sources_add(name: String, address: String) -> Result<sources::Source, String> {
     if address.len() > 2048 { return Err("That address is too long".into()); }
-    sources::add(&name, &address)
+    sources::add(&name, &address).await
 }
 
 #[tauri::command]

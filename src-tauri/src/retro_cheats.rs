@@ -143,9 +143,11 @@ async fn fetch(segments: &[&str], limit: usize) -> Option<Arc<str>> {
     {
         return Some(entry.text.clone());
     }
+    // Core 3.4.0: the limit covers the whole body, so the big No-Intro lists get a minute; the small .cht files keep 5 s.
+    let seconds = if limit > 1024 * 1024 { 60 } else { 5 };
     let mut response = crate::art::client()
         .get(url.clone())
-        .timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(seconds))
         .send()
         .await
         .ok()?;
@@ -255,8 +257,13 @@ pub(crate) async fn dump_names(
                 .get(&path)
                 .is_some_and(|read| read.0 == size && read.1 == date)
             {
-                let hashes = crate::retro_identify::cartridge_sha1(Path::new(&path), platform)
-                    .unwrap_or_default();
+                let hashes = match crate::retro_identify::cartridge_sha1(Path::new(&path), platform) {
+                    Some(hashes) => hashes,
+                    // Core 3.4.0: a file that can't be opened right now (locked, drive asleep) isn't remembered as
+                    // read, so the next scan tries it again.
+                    None if std::fs::File::open(&path).is_err() => continue,
+                    None => Vec::new(),
+                };
                 kept.insert(path.clone(), (size, date, hashes));
                 changed = true;
             }

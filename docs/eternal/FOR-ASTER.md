@@ -568,3 +568,36 @@ How to keep this list:
   one at start, say). That scan began with the old setting, so the games stay, or a store turned on stays empty, until the next one.
 - **Fix (Core 3.3.0, its own two switches only):** `rescanFresh()`, which waits for the running scan, then scans again.
 - **Where:** src/views/Settings.tsx (the `src-` rows), src/store.ts `rescan`.
+
+## 3.4.0 rust slice: faults in Aster's own code (code check medium notes, fixed in Core 3.4.0; numbers to be given at the join)
+
+## R1. Saves, records and downloads that a failure could empty or mislead (Aster 1.0/1.2, Core 3.4.0)
+- **What / fix:** `itch_library.rs` profile written in place (temp + rename now; relinking repairs an unreadable file);
+  `widescreen_patches.rs` moved patches.zip aside before the new one was in (copy aside, rename over; a folder left with only
+  `.previous` is repaired); `save_conflict.rs` `steam_files` skipped links/placeholders without counting them, so a partial
+  backup counted as whole (counted as unplaced); `save_conflict_steam.rs` `before_steam_launch` stored a choice for a launch
+  left while saves were copied (checks `current()` after copying); `migrate.rs` `entries` read an unreadable folder as empty
+  (now postpones / keeps the link) and `rename_patiently` could wait ~9 s per locked entry (one 3 s budget per start);
+  `gog_install.rs` marked a failed runtime setup done (only 0/1638/1641/3010 now), ran runtime setups concurrently in one
+  folder (one at a time) and lost the resume journal after a late failure (`remember_finished`); `aster_update.rs`
+  download had no idle timeout (30 s per chunk); `local_metadata.rs` `matches_association(None)` looked for "v1" while
+  `fingerprint` writes "v3"; `retro_cheats.rs` 5 s limit for multi-MB lists (60 s) and a read failure cached as "no hashes";
+  `retro_identify.rs` lacked Mega Drive (1) and Master System (11); `ubisoft_direct/mod.rs` `connect_as` saved a renewed
+  session over a sign-out or new sign-in (compare tickets first).
+
+## R2. Main-thread waits and stuck input (Aster 1.0/1.2, Core 3.4.0)
+- **What / fix:** plain sync commands waiting on locks, disk or other programs on the main thread, now
+  `#[tauri::command(async)]`: lib.rs `install_game`, `start_xbox_update`, `start_managed_update`, `ubisoft_can_verify`,
+  `ubisoft_verify_game`, `install_program_folder`, `cancel_game_move`, `set_game_association`, `set_flag`,
+  `record_game_install`, `save_gaming_splash_logo`, `get_settings`, `accounts_status`, `running_games`;
+  `artwork_provider_keys` (also opens secrets with the lock released), `open_ea_library`, `resume_external_install`,
+  `list_linked_game_folders`, `spotify_profile_status`, `spotify_profile_unlink`. `devices.rs` scan stop is async with a
+  request number so start/stop can't flip; a nameless Bluetooth twin no longer hides the named one. `game_dialog.rs`
+  `raise` skips a hung window and posts the move; `gaming_mode.rs` `Frame::restore` skips a hung window and `restore_all`
+  lets the session lock go first; Explorer start failure no longer stops the window showing. `shell_mode.rs` ends an
+  Explorer it started that never shows a desktop after 60 s; `live.rs` `retire_game_desktop` records a lingering Explorer.
+  `app_controller.rs` B (Esc) in mouse mode is held like the other keys. `dualsense_xbox.rs` rebinds a kept session when
+  the game's real window comes in front, and asks the launcher without holding the bridge lock. `spotify_profile.rs`
+  `wait_for_code` resets the accepted socket to blocking. `device_sounds.rs` guard of an ended session could delete the next
+  session's record (owner token now; Aster's own path never saved as Windows' choice). `launch_audio.rs` accepted a
+  leftover -60 dB level as the game's own. `news_article/structured.rs` `meta_tags` could slice inside a character.
