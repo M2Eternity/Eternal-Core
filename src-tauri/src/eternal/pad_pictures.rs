@@ -150,7 +150,7 @@ pub fn state(app: &AppHandle) -> State {
     let mut in_pack = std::collections::HashSet::new();
     let manifest = (|| -> Option<String> {
         let mut zip = zip::ZipArchive::new(std::fs::File::open(&pack).ok()?).ok()?;
-        in_pack = zip.file_names().map(str::to_owned).collect();
+        in_pack = zip.file_names().filter_map(|name| name.ok().map(|name| name.to_string())).collect();
         let mut entry = zip.by_name("pack.json").ok()?;
         let mut text = String::new();
         entry.by_ref().take(1024 * 1024).read_to_string(&mut text).ok()?;
