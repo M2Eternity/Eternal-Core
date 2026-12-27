@@ -1802,8 +1802,8 @@ fn close_session(app: &AppHandle, id: &str, tracked_only: bool) -> Result<(), St
             #[cfg(windows)]
             crate::launch_curtain::cancel(id);
             *pending = None;
-            state.running.lock().unwrap_or_else(|e| e.into_inner()).retain(|r| r.id != id);
             drop(pending);
+            state.running.lock().unwrap_or_else(|e| e.into_inner()).retain(|r| r.id != id);
             #[cfg(windows)]
             if let Some(requested_at) = current { crate::dualsense_xbox::end(id, requested_at); }
             crate::log::info(&format!("close {}: closed while still starting; its launch is cleared", running.id));

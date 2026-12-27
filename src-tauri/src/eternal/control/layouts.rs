@@ -739,14 +739,14 @@ mod tests {
 
     #[test]
     fn ordinary_action_sets_are_not_steams_in_game_actions_and_trigger_presses_are_left_out() {
-        let legacy = r#""controller_mappings" { "actions" { "Default" { "title" "#Set_Default" "legacy_set" "1" } }
+        let legacy = r##""controller_mappings" { "actions" { "Default" { "title" "#Set_Default" "legacy_set" "1" } }
             "group" { "id" "0" "mode" "trigger" "inputs" { "edge" { "activators" { "Full_Press" { "bindings" { "binding" "xinput_button TRIGGER_LEFT" } } "Long_Press" { "bindings" { "binding" "key_press G" } } } } } }
-            "preset" { "id" "0" "group_source_bindings" { "0" "left_trigger active" } } }"#;
+            "preset" { "id" "0" "group_source_bindings" { "0" "left_trigger active" } } }"##;
         let converted = convert(&parse(legacy).unwrap(), "xbox");
         assert!(!converted.steam_actions);
         assert!(converted.profile.presses.get("lt").is_none());
         assert!(converted.left_out.iter().any(|(_, why)| why == "A kind of press Core doesn't have on a trigger"));
-        let native = r#""controller_mappings" { "actions" { "InGame" { "title" "#Set_InGame" "StickPadGyro" { } } } }"#;
+        let native = r##""controller_mappings" { "actions" { "InGame" { "title" "#Set_InGame" "StickPadGyro" { } } } }"##;
         assert!(convert(&parse(native).unwrap(), "xbox").steam_actions);
     }
 
