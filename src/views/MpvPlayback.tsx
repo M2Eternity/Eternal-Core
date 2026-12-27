@@ -8,6 +8,8 @@ import { audioDelayStep, mpvOptions, saveCinemaEngine, useCinemaEngine, type Cin
 import { cinemaMpvTarget } from "../cinemaState";
 import { createResumeWriter } from "../stremio";
 import { command, destroy, getText, init, listenEvents, observeProperties, setProperty, type MpvObservableProperty } from "../cinemaMpv";
+import { clearServerBusy, markServerBusy } from "../eternal/streams/busyServers";
+import { saysTooMany } from "../eternal/streams/busyRules";
 import { useHints, type Hint } from "../components/Hints";
 import { t, locale } from "../i18n";
 import { useInput, useRightStick } from "../input";
@@ -163,7 +165,7 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
   unavailable.current = onUnavailable;
   const failedRef = useRef(onFailed);
   failedRef.current = onFailed;
-  useEffect(() => { if (started) onStarted?.(); }, [started]); // eslint-disable-line react-hooks/exhaustive-deps -- Core 2.0.0
+  useEffect(() => { if (started) { onStarted?.(); clearServerBusy(data.url); } }, [started]); // eslint-disable-line react-hooks/exhaustive-deps -- Core 2.0.0; 3.4.0: a good answer clears a busy server
   const startedRef = useRef(false);
   const [videoOut, setVideoOut] = useState(false);
 
@@ -193,6 +195,7 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
     audioRecovery.current = audio;
     let initialized = false;
     let fileLoaded = false;
+    let busySaid = false; // Core 3.4.0: this link's server said "too many requests"
     let restarted = false;
     let lastPosition: number | undefined;
     let clockAdvanced = false;
@@ -351,6 +354,12 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
       if (!alive) return;
       stops.push(await listenEvents((event) => {
         if (!alive) return;
+        // Core 3.4.0 (drawing 25): a server that says "too many requests" is left alone for a while, every link on it.
+        // The words are only matched, never logged (they could name the server).
+        if (event.event === "log-message" && saysTooMany((event as { text?: string }).text)) {
+          if (!busySaid) { busySaid = true; markServerBusy(data.url); api.log("info", "[core:streams] a server said too many requests; its links wait"); }
+          return;
+        }
         if (event.event === "file-loaded") {
           if (!fileLoaded && local && data.at >= 1) resumeWatch = window.setTimeout(() => void retryResume(), 1_500);
           fileLoaded = true;
@@ -377,7 +386,7 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
             setOptions(false);
             setVideoOut(false);
             setFailure(c("The stream could not be read"));
-            failedRef.current?.("mpv-read-error"); // Core 2.0.0
+            failedRef.current?.(busySaid ? "mpv-read-error:busy" : "mpv-read-error"); // Core 2.0.0; 3.4.0: the film carries on (StreamingTab)
           }
         }
       }));

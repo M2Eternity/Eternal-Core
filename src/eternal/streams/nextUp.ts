@@ -8,6 +8,7 @@
 import type { Stream, Video } from "../../stremio";
 import { bestMatch, orderStreams, qualityDistance, speedRank, streamInfo, type StreamInfo } from "./streamInfo";
 import { wayFailed } from "./failedWays";
+import { serverBusyUntil } from "./busyServers";
 
 export const NEXT_TRIES = 4;
 /** How long a direct link may take to show its first picture before the next one is tried (the owner's ~15 s). A
@@ -32,7 +33,8 @@ export function nextCandidates(streams: Stream[], previous: Stream | undefined, 
   const infos = usable.map((stream) => streamInfo(stream, locale));
   const ranks = usable.map((stream) => rank(stream.provider));
   // 3.3.0 (V3): a way that played an error clip within the day is tried last.
-  const failed = infos.map((info) => wayFailed(info.identity));
+  // 3.4.0 (drawing 25): a way whose server is busy goes last too.
+  const failed = infos.map((info, index) => wayFailed(info.identity) || serverBusyUntil(usable[index].url) !== undefined);
   const best = bestMatch(infos, usable.map(() => true), ranks, failed);
   const ranked = orderStreams(infos, "best", best, ranks, failed);
   const picked: number[] = [];

@@ -59,6 +59,9 @@ import type { TopMark } from "../eternal/streams/top10Rules";
 import { followShows, freshShow, useShowEpisodes } from "../eternal/streams/showEpisodes";
 import { freshFirst } from "../eternal/streams/episodesLeftRules";
 import { backClears, didYouMean } from "../eternal/streams/searchRules";
+import { carryOnPick } from "../eternal/streams/busyRules";
+import { qualityWord } from "../eternal/streams/WaysHero";
+import { serverBusyUntil } from "../eternal/streams/busyServers";
 import "../eternal/streams/discover.css";
 import { CINEMETA, cachedPublicCatalog, cachedPublicManifest, cachedTitleMetadata, getCatalog, getCatalogPage, getManifest, getTitleMetadata, getStreams, getSubtitles, resumeTime, safeMediaUrl, stremioArtwork, type Catalog, type CatalogFacet, type CatalogPage, type Manifest, type Meta, type Stream, type Subtitle, type TitleMetadataResult, type Video } from "../stremio";
 import { nextCinemaFocus } from "./cinemaFocus";
@@ -220,6 +223,8 @@ type Addon = { url: string; manifest: Manifest };
 type Shelf = { addon: Addon; catalog: Catalog; facet?: CatalogFacet };
 type ShelfContent = { shelf: Shelf; items: CinemaItem[]; nextOffset: number | null };
 type HomeRow = ShelfContent & { group: string; label: string; top?: "series" | "movie" };
+/** Core 3.4.0 (drawing 25): a clock time in his language's own clock ("9:52 PM" or "21:52"). */
+const clockOf = (at: number) => new Intl.DateTimeFormat(language(), { hour: "numeric", minute: "2-digit" }).format(at);
 /** Core 3.4.0 (drawing 27): the two Top 10 rows, as Manage sections lists them. */
 const TOP10_ROWS = [{ id: "core:top10:series", type: "series" as const, label: "Top 10 series today" }, { id: "core:top10:movie", type: "movie" as const, label: "Top 10 films today" }];
 /** Cinemeta's popular list of a kind (Home's "Popular films" / "Popular series"). */
@@ -1248,9 +1253,11 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   };
   // Core 3.4.0 (code check N1134): "Play from the start" holds the id it asked for, so the next start of that video is at 0,
   // whatever the history state of this render still says.
-  const startAtZero = useRef<string | null>(null);
-  const fromZero = (id: string) => { if (startAtZero.current !== id) return false; startAtZero.current = null; return true; };
-  const resumeAt = (id: string) => fromZero(id) ? 0 : viewing.find((item) =>
+  // 3.4.0 (drawing 25): a link that stopped mid-film carries on from the same moment, held the same way.
+  const startAt = useRef<{ id: string; at: number } | null>(null);
+  const startAtZero = { set current(id: string | null) { startAt.current = id ? { id, at: 0 } : null; } };
+  const heldStart = (id: string) => { const held = startAt.current; if (held?.id !== id) return undefined; startAt.current = null; return held.at; };
+  const resumeAt = (id: string) => heldStart(id) ?? viewing.find((item) =>
     current && cinemaId(item) === cinemaId(current) && item.videoId === id)?.position ?? resumeTime(id);
   // Core 2.0.0: `next` plays a source of another episode than the one on screen (the next episode, src/eternal/streams).
   const pickStream = (stream: Stream, next?: NextPick) => {
@@ -1269,6 +1276,44 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         next?.back ?? (route === "sources" ? "sources" : "detail"));
     } else if (external && !next) void api.openUrl(external);
     else playTorrent(stream, next);
+  };
+  // Core 3.4.0 (drawing 25, board M34Links): a link that dies while he watches. His place is saved first, then the next ready
+  // link of the same quality opens at that moment (a smaller copy only if no other of that quality is ready), with one
+  // line saying so. A link already tried for this film is never tried again, so it never loops; when nothing is left it
+  // says so, keeps his place and shows the ways to watch.
+  const carryTried = useRef<{ id: string; urls: Set<string> } | null>(null);
+  const carrying = useRef<{ at: number; words: string } | null>(null);
+  const carryOn = (reason: string) => {
+    if (!playing || !current || !reason.startsWith("mpv-read-error") || playing.source !== "direct") return;
+    const progress = lastProgress.current;
+    const at = progress?.position ?? 0;
+    if (progress) record(playing, progress.position, progress.duration, true);
+    if (carryTried.current?.id !== playing.id) carryTried.current = { id: playing.id, urls: new Set() };
+    const tried = carryTried.current.urls;
+    tried.add(playing.url);
+    const sameVideo = sourceId === playing.id;
+    const dead = sameVideo ? visibleStreams.findIndex((stream) => safeMediaUrl(stream.url) === playing.url) : -1;
+    const pick = sameVideo ? carryOnPick(visibleStreams.map((stream, index) => ({ index, height: ways.infos[index]?.height,
+      ready: ways.infos[index]?.readiness === "ready", tried: tried.has(safeMediaUrl(stream.url) ?? ""), busy: serverBusyUntil(stream.url) !== undefined,
+      playable: !!safeMediaUrl(stream.url) })), ways.order, dead >= 0 ? ways.infos[dead]?.height : undefined) : -1;
+    const time = clockTime(at);
+    api.log("warn", `[core:streams] the link stopped at ${Math.round(at)} s${reason.endsWith(":busy") ? " (its server said too many requests)" : ""}; ${pick >= 0 ? "carrying on from the next link" : "no other link ready"}`);
+    if (pick < 0) {
+      toast(c("No other link works right now. You're at {time}. Your place is kept.", { time }), "warn", "stremio");
+      closePlayer();
+      if (sameVideo) go("sources");
+      return;
+    }
+    toast(c("That link stopped. Opening the next one at {time}", { time }), "info", "stremio");
+    carrying.current = { at, words: qualityWord(ways.infos[pick]) };
+    startAt.current = { id: playing.id, at };
+    pickStream(visibleStreams[pick]);
+  };
+  const carriedOn = () => {
+    const done = carrying.current;
+    if (!done) return;
+    carrying.current = null;
+    toast(c("Carrying on from {time}, {quality}, on the next link", { time: clockTime(done.at), quality: done.words }), "good", "stremio");
   };
   const closePlayer = () => {
     nextUp.stop(); // Core 2.0.0
@@ -1381,7 +1426,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       const url = job.streamable || job.status === "complete" ? cinemaTorrentMediaUrl(job.id) : null;
       if (url) {
         window.clearTimeout(task.deadline);
-        const at = fromZero(data.videoId) ? 0 : viewing.find((entry) => cinemaId(entry) === cinemaId(item) && entry.videoId === data.videoId)?.position ?? resumeTime(data.videoId);
+        const at = heldStart(data.videoId) ?? viewing.find((entry) => cinemaId(entry) === cinemaId(item) && entry.videoId === data.videoId)?.position ?? resumeTime(data.videoId);
         setTorrentLoading(null);
         startPlayer({ id: data.videoId, name: data.title, url, at, artwork: item.meta, source: "torrent", torrentJobId: job.id, openingSample: job,
           preferConversion, durationHint,
@@ -2294,7 +2339,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       loading={sourcesLoading && !streams.length} active={active && !modal} ringWhileWaiting={route === "sources"}
       picture={(pixels) => [route === "sources" && selectedEpisode ? safeMediaUrl(selectedEpisode.thumbnail) : undefined, stremioArtwork(current.meta.background, "background", pixels)]}
       ways={ways.order.map((index) => ({ index, focusId: "stream:" + (sourceId ?? "") + ":" + activeProvider + ":" + index + ":watch", info: ways.infos[index],
-        playable: isPlayable(visibleStreams[index]), play: () => playWay(index), failed: ways.failed[index] }))} />}
+        playable: isPlayable(visibleStreams[index]), play: () => playWay(index), failed: ways.failed[index],
+        busy: ways.busy[index] !== undefined ? clockOf(ways.busy[index]!) : undefined }))} />}
     {streams.length > 0 && !core && <div className="cinema-tools core-way-filters">
       {QUALITY_FILTERS.map(({ id, label }) => button(`quality:${id}`, t(label), () => ways.setQuality(id), ways.quality === id))}
       {sourceNames.length > 1 && <span className="core-way-gap" aria-hidden="true" />}
@@ -2369,7 +2415,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
           if (stream) playTorrent(stream);
         } : undefined}
         onProgress={(position, duration) => { if (!nextUp.progress(playing.url, position, duration)) record(playing, position, duration); }}
-        onStarted={() => nextUp.started(playing.url)} onFailed={() => nextUp.failed(playing.url)} upNext={nextUp.upNext}
+        onStarted={() => { nextUp.started(playing.url); carriedOn(); }} onFailed={(reason) => { nextUp.failed(playing.url); carryOn(reason); }} upNext={nextUp.upNext}
         nextEpisode={nextUp.canPlayNext ? () => nextUp.playNext() : current && nextEpisode ? () => {
           const progress = lastProgress.current;
           if (progress) record(playing, progress.position, progress.duration, true);
