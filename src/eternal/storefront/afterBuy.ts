@@ -26,6 +26,8 @@ import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that ma
 
 /** The notice's id prefix: Activities installs the game on A (when Core couldn't start it by itself). */
 const NEW_GAME = "core-new-game:";
+/** Core 3.4.0 (board M33Launch): a preload notice; A in Activities starts the preload the same way, silently (newgames/launchNight.ts). */
+export const PRELOAD_EVENT = "core-preload:";
 
 export type PurchaseKind = "game" | "dlc" | "bundle" | "key" | "shop";
 
@@ -196,14 +198,15 @@ function installAsked(appid: number) {
 
 /** A "New in your library" notice whose game can be installed now. */
 function installable(notice: Notice): Game | null {
-  const id = notice.media?.eventId?.startsWith(NEW_GAME) ? notice.media.eventId.slice(NEW_GAME.length) : null;
+  const event = notice.media?.eventId ?? "";
+  const id = event.startsWith(NEW_GAME) ? event.slice(NEW_GAME.length) : event.startsWith(PRELOAD_EVENT) ? event.slice(PRELOAD_EVENT.length) : null;
   const game = id ? gameById(id) : null;
   return game && !game.installed && !useStore.getState().installs[game.id] ? game : null;
 }
 
 /** Activities: the A button's word on a notice, when Core gives it one ("Install"). */
 export function coreNoticeAction(notice: Notice): string | null {
-  return installable(notice) ? "Install" : null;
+  return installable(notice) ? (notice.media?.eventId?.startsWith(PRELOAD_EVENT) ? "Preload" : "Install") : null;
 }
 
 /** Activities: A on a notice. True when Core took it (the download starts and shows as a row). */

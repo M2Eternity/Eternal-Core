@@ -50,6 +50,7 @@ type AnyRow = { kind: string; id?: string; label?: string };
 type CoreChoices = { selected: string; options: { id: string; label: string; disabled?: boolean }[]; choose: (value: string) => void;
   selectedOptions?: string[]; display?: string; keepOpen?: boolean };
 
+import { seriesRows } from "./newgames/Series";
 import { SPOTIFY_HIDDEN } from "./services";
 export { SPOTIFY_HIDDEN };
 const SPOTIFY_ROW = /^(acc-spotify|spotify-)/;
@@ -243,6 +244,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   }
   if (category === "homeAssistant") out = [...out, ...(homeAssistantRows(setFlow) as unknown as R[])];
   if (category === "homeAssistant") insert("core-ha-how", lightsRows(setFlow) as unknown as CoreRow[]); // Core 3.2.0: lights that follow the game, its own group
+  if (category === "homeAssistant") insert("core-ha-jarvis-tiles", seriesRows(setFlow) as unknown as CoreRow[]); // Core 3.4.0 (board M33Series): Series you play
   // Core 1.4.0: the Library's tabs in any order (libraryTabs.tsx).
   if (category === "library") out = [...out, ...([{ kind: "button", id: "core-library-tabs", label: t("Library tabs"),
     detail: t("Put Steam, Favorites, VR, Complete, Installed and Other Stores in any order"),

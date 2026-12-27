@@ -1,6 +1,7 @@
 // Core's Settings prompts and the data its rows show (Settings.tsx renders this once, beside Aster's
 // own flows). Secrets go straight to Windows' Credential Manager through the plugin; Core never shows
 // or reads them back, only whether they're set.
+import { SERIES_FLOW, SeriesPage } from "./newgames/Series";
 import { useEffect } from "react";
 import { errorText, t } from "../i18n";
 import { toast } from "../store";
@@ -60,6 +61,7 @@ export function CoreSettings({ category, flow, active, onClose }: { category: st
   // Every hook above this line: the flows below return early.
   if (flow?.startsWith("core:devices:")) return <CoreDeviceFlow flow={flow} onClose={onClose} />;
   if (flow === "core:library-tabs") return <LibraryTabsManager onClose={onClose} />; // 1.4.0
+  if (flow === SERIES_FLOW) return <SeriesPage onClose={onClose} />; // Core 3.4.0 (board M33Series)
   if (flow === STEAMGRID_FLOW) return <SteamGridKeyFlow onClose={onClose} />; // Core 2.5.0: Box art's SteamGridDB key
   if (flow === VERSIONS_FLOW) return <EmulatorVersions onClose={onClose} />; // Core 3.1.0: emulator versions you can take back
   if (flow === PAIR_FLOW) return <PairFlow onClose={onClose} />; // Core 3.1.0: the 8 digits from RomM's page

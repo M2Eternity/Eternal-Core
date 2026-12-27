@@ -14,6 +14,7 @@ import { openSignIn } from "../store";
 import { openAsterSettings } from "../settingsRoute";
 import type { Achievement, Game } from "../types";
 import { useHints, type Hint } from "./Hints";
+import { PortAchievementsLine } from "../eternal/newgames/PortAch"; // Core 3.4.0
 import { MasteredMark, TierMeta, masteredMeter, tierRowProps, useGameTiers } from "../eternal/achievements/gameTiers"; // Core: rarity tiers
 
 const PAGE = 6;
@@ -173,6 +174,7 @@ export function AchievementList({ game, list, error, catalogOnly = false, onChan
           </div>
           <div className="ach-meter"><span style={{ width: `${percent}%`, ...masteredMeter(tiers) }} /></div>
         </>}
+        <PortAchievementsLine game={game} hasList={count > 0} />{/* Core 3.4.0: where a PC port's achievements are earned */}
       </div>
       <div className="ach-list" ref={box}
         onScroll={(event) => event.currentTarget.toggleAttribute("data-before", event.currentTarget.scrollTop > 1)}>

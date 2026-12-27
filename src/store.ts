@@ -1437,6 +1437,8 @@ function forgetHomeRemoval(id: string) {
 
 async function launchSelected(game: Game, origin?: ActivityOrigin, details = false) {
   if (get().uninstalling.includes(game.id)) return;
+  // Core 3.4.0: a ROM's chosen PC port plays instead, and a VR game hands over to the headset (src/eternal/newgames/launch.ts).
+  if (isTauri && isGame(game)) { const routed = await import("./eternal/newgames/launch").then((n) => n.coreLaunchRoute(game)).catch(() => game); if (!routed) return; game = routed; }
   if (game.steamLicenseRevoked && !get().running.some(entry => entry.id === game.id)) {
     const appId = game.steamAppId;
     if (isTauri && game.source === "steam" && typeof appId === "number" && Number.isInteger(appId)

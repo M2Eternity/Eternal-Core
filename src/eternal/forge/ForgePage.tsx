@@ -38,6 +38,8 @@ import { claimSearch } from "../controls/state";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
 import { toast, useStore } from "../../store";
 import type { Game } from "../../types";
+import type { WorkshopItem } from "../newgames/api";
+import { useWorkshop, WorkshopCard, WorkshopRow, workshopOpen, workshopSheetRows } from "../newgames/Workshop";
 import { CoreStarfield } from "../Starfield";
 import { forge, gameRef, refreshOverview, refreshTile, sizeText, sourceName, useForgePage,
   type BrowseAnswer, type ForgeTab, type GameRef, type GameView, type Job, type Listing, type ModView, type NexusStatus, type Plugin } from "./api";
@@ -111,6 +113,7 @@ type Popup = null | "profiles" | "options" | "remove" | "phone" | "key" | "legac
 function ForgePage({ game, active }: { game: Game; active: boolean }) {
   const wantedTab = useForgePage((state) => state.tab);
   const [ref, setRef] = useState<GameRef | null>(null);
+  const workshop = useWorkshop(game, ref?.id); // 3.4.0 (board M33Workshop): Steam Workshop items, to look at only
   const [view, setView] = useState<GameView | null>(null);
   const [error, setError] = useState("");
   const [focus, setFocus] = useState(0);
@@ -346,13 +349,14 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     ...patches.map((entry) => ({ kind: "patch" as const, entry })),
     ...packs.flatMap((entry): CheatRow[] => [{ kind: "pack", entry }, ...choices.filter((choice) => choice.key === entry.id && entry.enabled).map((choice) => ({ kind: "choice" as const, choice }))]),
   ];
-  const installedRows: ({ kind: "job"; job: Job } | { kind: "framework"; id: string; name: string; from: string } | { kind: "mod"; mod: ModView } | { kind: "emulator" } | CheatRow)[] = allCheats && listed
+  const installedRows: ({ kind: "job"; job: Job } | { kind: "framework"; id: string; name: string; from: string } | { kind: "mod"; mod: ModView } | { kind: "emulator" } | { kind: "workshop"; item: WorkshopItem } | CheatRow)[] = allCheats && listed
     ? shownCheats(cheats, true, cheatQuery, pinned).map((entry) => ({ kind: "cheat" as const, entry })) : [
     ...jobs.map((job) => ({ kind: "job" as const, job })),
     ...(!rom ? missingFrameworks.map((fw) => ({ kind: "framework" as const, ...fw })) : []),
     ...mods.map((entry) => ({ kind: "mod" as const, mod: entry })),
     ...cheatRows,
     ...(rom && moreToAdd ? [{ kind: "emulator" as const }] : []),
+    ...(!rom ? workshop.items.map((item) => ({ kind: "workshop" as const, item })) : []),
   ];
   const leaveAllCheats = () => { setAllCheats(false); setCheatQuery(""); setSide(null); setFocus(jobs.length + mods.length + fewCheats.length); };
   const emuTitle = !listed ? "Texture pack, codes and patches" : lists?.addGecko ? "Texture pack and codes of your own" : "Texture pack";
@@ -464,6 +468,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     }
     if (tab === "installed") {
       if (focusedRow?.kind === "mod") return toggleMod(focusedRow.mod);
+      if (focusedRow?.kind === "workshop") { void workshopOpen(focusedRow.item.id).catch(fail); return; }
       if (focusedRow?.kind === "framework" && ref) {
         void forge.installFramework(ref, focusedRow.id).then(() => { toast(t("{name} is on its way.", { name: focusedRow.name }), "info"); watchJobs(); }, fail);
         return;
@@ -556,6 +561,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
     else if (side !== null) hints.push(["a", "Swap winner"], ["x", "Options"], ["b", "Back"]);
     else {
       if (focusedRow?.kind === "mod") hints.push(["a", "On or off"]);
+      if (focusedRow?.kind === "workshop") hints.push(["a", "Open in Steam"]);
       if (focusedCheat) hints.push(["a", "On or off"]);
       if (focusedRow?.kind === "all") hints.push(["a", "Open"]);
       if (focusedRow?.kind === "choice") hints.push(["a", "Choose"]);
@@ -634,6 +640,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
       if (job.state === "choosing" && job.installer) itemRows.push({ id: "picks", label: t("Make your picks"), icon: SHEET_ICONS.list, run: () => setPopup({ fomod: job }) });
       itemRows.push({ id: "stop", label: t("Stop"), sub: job.name, icon: SHEET_ICONS.close, run: () => void forge.cancel(job.id).then(() => toast(t("Stopped."), "info")) });
     }
+    if (focusedRow?.kind === "workshop") itemRows.push(...workshopSheetRows(focusedRow.item, fail, (text) => toast(text, "info")));
     if (focusedRow?.kind === "framework" && ref) itemRows.push({ id: "framework", label: t("Install {name}", { name: focusedRow.name }), icon: SHEET_ICONS.download,
       run: () => void forge.installFramework(ref, focusedRow.id).then(() => { toast(t("{name} is on its way.", { name: focusedRow.name }), "info"); watchJobs(); }, fail) });
     if (focusedCheat) itemRows.push({ id: "cheat", label: focusedCheat.enabled ? t("Turn off") : t("Turn on"), sub: t("Works from the next start"), icon: SHEET_ICONS.power,
@@ -760,8 +767,15 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
           <div className="core-forge-row-text"><div className="core-forge-ell">{t(emuTitle)}</div>
             <div className="core-forge-meta">{emuLine}</div></div>
         </div>;
+        if (row.kind === "workshop") {
+          const first = installedRows[index - 1]?.kind !== "workshop";
+          return <WorkshopRow key={`ws:${row.item.id}`} item={row.item} focused={focused} first={first} count={workshop.items.length}
+            index={index} clash={workshop.clashes.some((clash) => clash.item === row.item.title)} />;
+        }
         const entry = row.mod;
-        return <div key={entry.id} className={`core-forge-row${focused ? " is-focused" : ""}${picked === index ? " is-picked" : ""}`} data-core-pip-avoid={focused ? "" : undefined}>
+        const yours = workshop.items.length > 0 && installedRows[index - 1]?.kind !== "mod"
+          && <div className="core-forge-sec core-forge-sec-row"><span>{t("Your mods")}</span><span>{t("{n}, through Forge", { n: mods.length })}</span></div>;
+        return <Fragment key={entry.id}>{yours}<div className={`core-forge-row${focused ? " is-focused" : ""}${picked === index ? " is-picked" : ""}`} data-core-pip-avoid={focused ? "" : undefined}>
           <span className={`core-forge-tog${entry.on ? " on" : ""}`} aria-hidden="true" />
           <div className="core-forge-row-text"><div className="core-forge-ell">{entry.name}</div>
             <div className="core-forge-meta">{[entry.category, sourceName(entry.source), entry.place === "rom-patch" ? entry.patch?.format || t("Patch") : null,
@@ -770,7 +784,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
           {entry.update && <span className="core-forge-badge is-red">{t("Update")}</span>}
           {entry.place === "rom-patch" && entry.patch?.matches === true && <span className="core-forge-badge is-good">{t("Base ROM matches")}</span>}
           {entry.kind === "code" && view?.antiCheat.protected && <span className="core-forge-badge is-amber">{t("Offline only")}</span>}
-        </div>;
+        </div></Fragment>;
       })}
       {view && !rom && <div className="core-forge-row is-note"><Svg size={1.35}>{SHIELD}</Svg>
         <div className="core-forge-meta">{view.antiCheat.protected
@@ -801,7 +815,7 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
           <dt>{t("RomM")}</dt><dd>{t("Only read, never written")}</dd>
         </dl>
         <p className="core-forge-note">{t("If the checksum doesn't match, Forge says which version the patch wants and doesn't patch.")}</p>
-      </> : focusedMod ? <>
+      </> : focusedRow?.kind === "workshop" ? <WorkshopCard item={focusedRow.item} clashes={workshop.clashes} /> : focusedMod ? <>
         <div className="core-forge-card-head"><div className="core-forge-art">{focusedMod.name.slice(0, 3).toUpperCase()}</div>
           <div><h3>{focusedMod.name}</h3><span className="core-forge-meta">{[focusedMod.author, focusedMod.version && t("version {v}", { v: focusedMod.version }), sizeText(focusedMod.size)].filter(Boolean).join(" · ")}</span></div></div>
         <dl className="core-forge-kv">

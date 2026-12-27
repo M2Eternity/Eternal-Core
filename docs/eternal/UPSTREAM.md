@@ -1735,3 +1735,17 @@ When the Spotify code goes: `spotify_pcm.rs` (YouTube Music's levels), `spotify_
 - `src/views/Setup.tsx`: the first screen's heading for screen readers says Core.
 - If Aster changes the name's slot (`.setup-guide-slot.is-wordmark` in `setup-guide.css`) or the scenes' box (104 × 107.6), look at
   `eternal/setup/core-name.css` and `coreNameRules.ts`.
+
+### New games (Core 3.4.0, build/3.4-new)
+
+- `src/store.ts` (hotspot): `launchSelected`, after the uninstalling check, asks `eternal/newgames/launch` `coreLaunchRoute(game)`
+  what Play starts: the PC port he picked for a ROM, nothing when a port's Start menu shortcut was opened, or the game (a VR game
+  starts SteamVR first). If Aster reworks `launchSelected`'s start, keep that call before the launch state is set.
+- `src-tauri/src/achievement_events.rs` (hotspot): `watch()`, before the Flycast block, a custom game that is a known PC port takes
+  its original's console from `eternal::new_games::port_console`, or returns quietly when the port shows its own pop-ups.
+- `src/components/AchievementList.tsx` (hotspot): one line under the meter, `<PortAchievementsLine>` (eternal/newgames/PortAch.tsx).
+- `src/eternal/forge/ForgePage.tsx`, `src/eternal/game/options.tsx`, `src/eternal/motion/warp.tsx`, `src/eternal/Starfield.tsx`,
+  `src/eternal/motion/index.tsx`, `src/eternal/settingsRows.ts`, `src/eternal/CoreSettings.tsx` and the Store's `storeRules.ts`,
+  `StoreTab.tsx`, `StoreChrome.tsx`, `afterBuy.ts` carry one or a few lines each into `src/eternal/newgames/` (Core's own files).
+- Medium code-check fixes in Aster's files: `src-tauri/src/music_portraits.rs`, `src/components/DiscordIncomingCall.tsx`,
+  `src/components/GameFolderImport.tsx`, `src/components/MusicImport.tsx` (FOR-ASTER 57 to 60).

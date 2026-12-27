@@ -42,6 +42,7 @@ import { openSavesFor } from "../saves/screens"; // 3.1.0 (board M31Saves): Opti
 import { arcadeItems } from "../emulation/arcade"; // 3.3.0 (board T25Systems)
 import { useLightsOptionItem } from "../lights/lightsRows"; // 3.2.0 (board M32Lights)
 import "./options.css";
+import { useNewGameOptionItems } from "../newgames/Ports";
 import { CURVE, SEC } from "../look/motion";
 
 type Item = { id: string; label?: string; icon?: ReactNode; checked?: boolean; busy?: boolean; note?: string; run: () => void;
@@ -111,6 +112,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   const walkthrough = useWalkthroughRow(inLibrary ? game : null); // 3.0.0 (review L2)
   const lights = useLightsOptionItem(inLibrary ? game : null); // 3.2.0 (board M32Lights): the game's own scene
   const second = useSecondScreenItem(inLibrary ? game : null, close); // 3.3.0 (S2): only while the monitor is on
+  const newGames = useNewGameOptionItems(inLibrary ? game : null, close); // 3.4.0: Launch with, Not today, VR or TV
   const none = { first: [], last: [], top: [], mods: [], end: [], sheet: false };
   if (game.kind === "app" || game.site || isSteamUtility(game)) return none;
   const rom = isEmulatedGame(game);
@@ -120,6 +122,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   // Core 2.0.0: Forge's Mods profile (and Play patched/original), src/eternal/forge/tile.tsx; in the sheet, `mods`.
   const forgeRows = inLibrary ? forgeOptionItems(game) : [];
   const first: Item[] = [
+    ...newGames,
     ...arcadeItems(game, close), // Core 3.3.0: a game MAME and FinalBurn Neo both have: which one plays it
     ...rommVersionItems(game), // Core 2.4.0: a RomM game's other regions and revisions (one tile per game)
     ...(inLibrary ? [{ id: "core-game-settings", label: t("Game settings"), icon: SETTINGS, sub: t("Performance, launch options, controls"), chevron: true,
