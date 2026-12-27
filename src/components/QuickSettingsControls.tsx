@@ -453,7 +453,8 @@ export function QuickSettingsPreview({ active, priority, device, openPage }: {
         : action === "up" ? index - 2 : action === "down" ? index + 2 : -1;
       return shown[next] ? relocate(shown[next].id) : "edge";
     }
-    if (level && root.current?.contains(document.activeElement)) {
+    const focused = (root.current?.ownerDocument ?? document).activeElement; // the popup has a document of its own
+    if (level && root.current?.contains(focused)) {
       if (action === "b" || action === "a") {
         setEditing(null);
         root.current?.querySelector<HTMLButtonElement>(`[data-quick-option="${level.id}"]`)?.focus({ preventScroll: true });
@@ -463,8 +464,8 @@ export function QuickSettingsPreview({ active, priority, device, openPage }: {
       if (adjustment) return adjustment;
       if (action === "up" || action === "down") return "silent";
     }
-    if (action !== "x" || !root.current?.contains(document.activeElement)) return false;
-    const id = (document.activeElement as HTMLElement).dataset.quickOption;
+    if (action !== "x" || !root.current?.contains(focused)) return false;
+    const id = (focused as HTMLElement).dataset.quickOption;
     if (!id) return false;
     if (shown.filter(Boolean).length < 2) return "edge";
     setEditing(null);

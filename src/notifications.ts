@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { NoticeClocks } from "./noticeQueue";
 import { t } from "./i18n";
 import type { ControllerBattery, PadProfile } from "./padProfiles";
-import { coreKeptNotice } from "./eternal/shell/notices"; // Core: Core's driver and Steam client notices reach Activities
+import { coreKeepsNotice, coreKeptNotice } from "./eternal/shell/notices"; // Core: Core's driver and Steam client notices reach Activities
 import { logShownNotice } from "./eternal/notices/log"; // Core 3.0.0: warning notices reach aster.log
 
 export type NotificationCategory = "system" | "installs" | "achievements" | "discord" | "steamFriends" | "stremio";
@@ -331,7 +331,7 @@ export function notify(content: string | NoticeMessage, tone: NotificationTone =
   // A controller coming on, or changing what it works as, is a passing sign, not something to find later in the history.
   const preference = current.preferences[category];
   const required = !preview && requiredNotice(entry);
-  if (!preview && !media?.controller && !media?.padControl && (preference.keepHistory || required || coreKeptNotice(entry)) && visibleNotice(entry)) { // Core: kept notices
+  if (!preview && !media?.controller && !media?.padControl && (preference.keepHistory || required || coreKeptNotice(entry) || coreKeepsNotice(entry)) && visibleNotice(entry)) { // Core: kept notices
     // The update notice comes back at every start: the history keeps only the latest one.
     const kept = required ? noticeArchive.filter((item) => !requiredNotice(item)) : noticeArchive;
     noticeArchive = [entry, ...kept].slice(0, LIMIT);

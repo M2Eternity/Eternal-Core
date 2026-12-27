@@ -390,6 +390,12 @@ export const usePlayerPulse = create<{ at: number }>(() => ({ at: 0 }));
 // 3.4.0 (code check N1227): the episode the bar follows in picture in picture counts, for the play/pause shortcut and
 // "End of song", the same way the bar's own buttons drive it.
 export function playerHasSomething(): boolean { return !!pipFollowed(pipNow) || activeSource() !== undefined; }
+/** Core 3.4.0 (tour 21): whether Core's music plays right now (YouTube Music, a file or a podcast), for sounds that must
+ *  never play over it (the game page's trailer). */
+export function activeMusicPlaying(): boolean {
+  const ytm = useYtmPlayer.getState();
+  return !!(ytm.now?.playing && !ytm.now.loading) || useMusic.getState().playing || usePodcastPlayer.getState().playing;
+}
 
 /** 3.3.0 (N5): the last Next or Previous sent to YouTube Music's page, and the song it left. */
 let sentSkip: SentSkip | null = null;

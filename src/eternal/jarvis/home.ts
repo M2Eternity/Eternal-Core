@@ -7,6 +7,7 @@
 // Words about locks, doors, the garage or the alarm are never sent: those are confirmed on the phone, never by voice.
 // The rules are in homeRules.ts (tested); Rust (home_assistant.rs) refuses the same words and logs neither the words
 // nor the answers.
+import { noteJarvisAsk } from "../datedLog/watch"; // 3.4.0
 import { api, isTauri } from "../../api";
 import { create } from "zustand";
 import { useMusic } from "../../music";
@@ -16,7 +17,7 @@ import { PIP_STATE_EVENT, sendPipCommand, type PipState } from "../media/pip";
 import { suspendedGames } from "../resume/api";
 import { eternalSettings, setEternal, type EternalSettings } from "../settings";
 import { haConfigured } from "../system/homeAssistant";
-import { keepTalk } from "./talk";
+import { forgetTalk, keepTalk } from "./talk";
 import { askWithFallback, assistantChoices, contextLine, HOME_WAIT_MS, isBuiltInAgent, pickJarvis, securityAsk, securityLine, type Answer, type HaAssistants, type HomeReply } from "./homeRules";
 
 const log = (message: string, level: "info" | "warn" = "info") => { try { api.log(level, `[core:jarvis] ${message}`); } catch { /* no log outside the app */ } };
@@ -125,6 +126,7 @@ function screen() {
  * `from`: home (Jarvis at home answered), tv (the TV's own reply), guard (a security request, not sent).
  */
 export async function askJarvis(words: string, local: () => string): Promise<Answer> {
+  noteJarvisAsk(); // 3.4.0 (the dated log): a count for today, never the words
   if (securityAsk(words)) {
     lastGuard = securityLine(lastGuard);
     return { text: lastGuard, from: "guard" };
@@ -176,6 +178,14 @@ export function rememberExchange(asked: string, answer: Answer) {
 
 /** Core 3.2.0 (M32Natural): whether home's last answer waits for his answer (the panel keeps the mic open for four seconds). */
 export function homeAsksBack(): boolean { return askedBack; }
+
+/** Forget conversations: the Talk list, the widget's last exchange and the conversation home would carry on. */
+export function forgetJarvis() {
+  forgetTalk();
+  useJarvisLast.setState({ last: null });
+  conversation = null;
+  askedBack = false;
+}
 
 /** Whether a hold of Y goes to Jarvis at home (to show "One moment" while he thinks). */
 export function homeAnswers(): boolean { return isTauri && haConfigured(); }

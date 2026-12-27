@@ -98,6 +98,9 @@ export function NoticeOverlay() {
         // revive that meter or restart its reading time.
         if (follows && entry.sample !== undefined && Number.isSafeInteger(entry.sample)) {
           if (entry.sample <= (latestSample.get(entry.id) ?? 0)) continue;
+          // Core 3.4.0 (his 26 Dec 1:08 AM report, "the volume indicator always pops up"): a volume left waiting in the queue
+          // past its stay is old news (`sample` is when it was sent, in microseconds): a window opened later never shows it.
+          if (Date.now() - entry.sample / 1000 > entry.stay + 500) { latestSample.set(entry.id, entry.sample); continue; }
           latestSample.set(entry.id, entry.sample);
         }
         if (received.has(entry.id) && !follows) continue;

@@ -680,6 +680,10 @@ Added in 3.3.0 (the second screen, build/3.3-t-screens), each marked `Core 3.3.0
 - `src/eternal/streams/TitleOptions.tsx`, `src/eternal/game/options.tsx`, `src/eternal/controlCenter/slot.tsx`,
   `src/eternal/CoreViews.tsx`, `src/eternal/media/overlays.tsx` (Core files, listed because other slices share them): one row or
   one mount each, additive.
+- 3.4.0 pages, second round: `src/views/StreamingTab.tsx`: one `noteWatching(...)` call in `record`, after `videoTitle`
+  (the dated log's shows and films, from Core's own progress reports). `src-tauri/src/launch_curtain.rs`: one
+  `eternal::launcher_tv::keep_on_tv(...)` call in the cover branch, after `covering_window(front)` (a launcher that opened on
+  the monitor goes to the TV, under the launch screen).
 
 ## Known limits
 

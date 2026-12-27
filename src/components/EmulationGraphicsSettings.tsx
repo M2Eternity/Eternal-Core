@@ -334,7 +334,7 @@ export function EmulationGraphicsSettings({ profileId, game, onClose, configure,
     ...(audioAvailable ? [{ id: "audio-layout", run: () => setAudioOpen(true) }] : []),
     ...(disc ? [{ id: "starting-disc", run: () => setDiscOpen(true) }] : []),
     // Andrea, 9 Dec (request 132): no Save. Leaving with B saves what changed (leave()).
-  ] : [];
+  ] : disc ? [{ id: "starting-disc", run: () => setDiscOpen(true) }] : []; // the disc list comes from its own request
   const index = Math.max(0, actions.findIndex(({ id }) => id === selected));
   const current = actions[index];
   const currentId = current?.id;
@@ -509,13 +509,14 @@ export function EmulationGraphicsSettings({ profileId, game, onClose, configure,
     </>}
     {audioOnly && <div className="emulation-graphics-audio-page">
       <SetupScroll viewportRef={viewport} frameClassName="emulation-graphics-scroll" label={t("Emulation audio")}>
-        <ul className="emulation-graphics-choices">{audioControl}</ul>
+        <ul className="emulation-graphics-choices">{audioControl}{discControl}</ul>
       </SetupScroll>
       <aside className="emulation-graphics-audio-context" aria-labelledby={helpId}>
         <AsterIcon name="audioOutput" />
         <p id={helpId}>{t("Choose how this emulator outputs sound.")}</p>
       </aside>
     </div>}
+    {!loading && !videoAvailable && !audioOnly && discControl && <ul className="emulation-graphics-choices">{discControl}</ul>}
     {help && !audioOnly && <p ref={tooltip} id={helpId} role="tooltip" className="emulation-option-help">{t(help)}</p>}
     {issue && <p role="alert" className="emulation-graphics-error">{issue}</p>}
     {saving && <div className="setup-actions setup-emulation-actions emulation-graphics-settings-actions"><AsterLoader decorative /></div>}

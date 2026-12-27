@@ -490,6 +490,7 @@ export function Settings({ active }: { active: boolean }) {
     setSearchQuery(null);
     setRowId(route.rowId ?? null);
     setBatchScope(null);
+    setOpenChoice(null); // a choice list from the old row would hold the pad
     // The texture pack being downloaded, opened from the RS menu, lands on the panel that shows it.
     const consoleOffer = useSettingsRoute.getState().consoleOffer;
     if (consoleOffer) useSettingsRoute.setState({ consoleOffer: false });
@@ -559,6 +560,7 @@ export function Settings({ active }: { active: boolean }) {
     setCategory("accounts");
     setZone("rows");
     setRowId(`acc-${signInAsk}`);
+    setOpenChoice(null);
     setFlow(signInAsk);
     useStore.setState({ signInAsk: null });
   }, [signInAsk]);
@@ -615,6 +617,19 @@ export function Settings({ active }: { active: boolean }) {
     return () => window.cancelAnimationFrame(frame);
   }, [active, category, display.pending, flow, openChoice, previewFocusPending, rowId, route, signInAsk, zone]);
 
+  // Hooks stay above the early return, so their count never changes when the settings arrive.
+  const engine = useCinemaEngine();
+  // Andrea, 14 Dec: «il colore di accento dovrebbe cambiare anche se faccio l'over sul colore d'accento. Senza
+  // selezionarlo attivamente»: the DualSense light shows the swatch under the focus; leaving it brings back
+  // the colour in use. The automatic swatch has no colour of its own.
+  const accentInFocus = zone === "rows" && rowId?.startsWith("accent:#") ? rowId.slice("accent:".length) : null;
+  useEffect(() => {
+    previewPadLight(accentInFocus);
+    return () => previewPadLight(null);
+  }, [accentInFocus]);
+  // A choice list whose row went away (a device unplugged) closes, so the rows take the pad again.
+  const choiceGone = useRef(false);
+  useEffect(() => { if (choiceGone.current) { choiceGone.current = false; setOpenChoice(null); } });
   if (!settings) return null;
   const patch = (change: Partial<StoredSettings>) => saveSettings(change);
   const set = (change: Partial<NonNullable<StoredSettings["aster"]>>) => changePreference(patchAster(change));
@@ -639,7 +654,6 @@ export function Settings({ active }: { active: boolean }) {
   const autoSubtitles = captionAutoMode(savedCaptions);
   const setCaptions = (change: Partial<NonNullable<StoredSettings["aster"]>["cinemaCaptions"]>) =>
     set({ cinemaCaptions: { ...cinemaCaptions(useStore.getState().settings?.aster?.cinemaCaptions), ...change } });
-  const engine = useCinemaEngine();
   const setEngine = (change: Partial<CinemaEngineSettings>) => changePreference(saveCinemaEngine(change));
   const choice = <T extends string | number>(
     id: string, label: string, selected: T, options: readonly (readonly [T, React.ReactNode])[], choose: (value: T) => void,
@@ -1234,6 +1248,7 @@ export function Settings({ active }: { active: boolean }) {
   const selected = actions[row];
   const slider = selected?.kind === "slider" && selected.id === editingVolume && zone === "rows" ? selected : undefined;
   const activeChoices = actions.find((item): item is Extract<ActionRow, { kind: "button" }> => item.kind === "button" && item.id === openChoice)?.choices;
+  choiceGone.current = !!openChoice && !activeChoices;
   const section = shownCategories.find(([id]) => id === category) ?? CATEGORIES.find(([id]) => id === category)!; // Core 2.0.0: shown labels
   // The subtitle preview follows the value under the cursor while a subtitle choice is open.
   const previewKey = openChoice ? CAPTION_PREVIEW[openChoice] : undefined;
@@ -1268,14 +1283,6 @@ export function Settings({ active }: { active: boolean }) {
     }
     else { item.run(); sound.select(); }
   };
-  // Andrea, 14 Dec: «il colore di accento dovrebbe cambiare anche se faccio l'over sul colore d'accento. Senza
-  // selezionarlo attivamente»: the DualSense light shows the swatch under the focus; leaving it brings back
-  // the colour in use. The automatic swatch has no colour of its own.
-  const accentInFocus = zone === "rows" && rowId?.startsWith("accent:#") ? rowId.slice("accent:".length) : null;
-  useEffect(() => {
-    previewPadLight(accentInFocus);
-    return () => previewPadLight(null);
-  }, [accentInFocus]);
   const bindAppearance = (id: string) => ({
     className: zone === "rows" && selected?.id === id ? "is-focused" : "",
     onFocus: () => { setRowId(id); setZone("rows"); },
@@ -1296,7 +1303,7 @@ export function Settings({ active }: { active: boolean }) {
     setFlow("musicImport");
   };
 
-  return <SettingsInput active={active && !flow && !openChoice && !searchPrompt} zone={zone}
+  return <SettingsInput active={active && !flow && !activeChoices && !searchPrompt} zone={zone}
     onCategory={(direction) => {
       if (searchQuery !== null) { setSearchQuery(null); setRowId(null); }
       const current = shownCategories.findIndex(([id]) => id === (category === "accounts" ? "appearance" : category));
@@ -1493,7 +1500,7 @@ export function Settings({ active }: { active: boolean }) {
         }))}>
         {hidden.length === 0 && <p className="aster-panel-heading" role="status">{t("No hidden games")}</p>}
       </PanelList>}
-      {flow === "refreshMusic" && <MusicLibraryRefresh id="refreshMusic" onClose={closeFlow} />}
+      {(flow === "refreshMusic" || flow === "artistSearch") && <MusicLibraryRefresh id={flow} onClose={closeFlow} />}
       {flow === "musicImport" && musicImport && <MusicFolderImport key={musicImport} path={musicImport}
         onClose={closeFlow} />}
       {flow === "retroAchievements" && <AchievementSettings provider="retro" onClose={closeFlow} />}
@@ -1562,7 +1569,7 @@ export function Settings({ active }: { active: boolean }) {
                   executable: managedEmulator.executable, apply: () => check(true) }); } };
             }
             return found?.method === "winget" && found.status === "updateAvailable"
-              ? { id: "update", icon: "sync", label: t("Update emulator"), run: () => check(true) }
+              ? { id: "update", icon: "sync", label: t("Update emulator"), pending: !!emulatorUpdate?.working, run: () => { if (!emulatorUpdate?.working) check(true); } }
               : found?.method === "official" && found.officialUrl && ["manualUpdate", "updateAvailable", "versionUnknown"].includes(found.status)
                 ? { id: "update", icon: "sync", label: t("Official update page"), run: () => void api.openUrl(found.officialUrl!).catch((error) => toast(errorText(error), "warn")) }
                 : { id: "update", icon: "sync", label: t("Check for emulator updates"), run: () => { if (!emulatorUpdate?.working) check(false); } };

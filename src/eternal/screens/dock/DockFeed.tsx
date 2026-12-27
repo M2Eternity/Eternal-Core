@@ -24,6 +24,8 @@ import { monitorDo, useSecond } from "../second";
 import { useSecondOpen } from "../openSecond";
 import { useTwoScreenGame } from "../LowerScreen";
 import { notify } from "../../../notifications";
+import { useDockPage } from "./dockPage";
+import { DockHands } from "./DockHands"; // Core 3.4.0 (tour 10 to 12, M34Dock)
 import { dockDraws, dockShows, dockWord, endsAt, idleStage, pickPage, sameFeed, timeLeft, troubleShows, type DockFeed as Feed, type DockLook, type DockPin } from "./rules.ts";
 
 export type DockGate = { passed: boolean; cost: number | null; game: string | null; at: number | null };
@@ -52,7 +54,7 @@ const NO_YTM_LYRICS = { state: "idle", lines: [] as string[], source: null };
 export function DockFeed() {
   const present = useSecond((state) => !!state.layout?.lower);
   if (!isTauri || !present) return <DockGone />;
-  return <DockLive />;
+  return <><DockLive /><DockHands /></>;
 }
 
 /** The monitor went (or never came): the dock is hidden by Rust; once it had shown beside a game, one short notice. */
@@ -65,6 +67,7 @@ function DockGone() {
       notify(t("The monitor went away"), "info", "system", false, { detail: t("The dock comes back with it"), overGame: true });
     }
     useSecond.setState({ dockWord: null });
+    useDockPage.setState({ page: null });
   }, []);
   return null;
 }
@@ -80,7 +83,10 @@ function DockLive() {
   const playing = gamesRunning({ running, games });
   const session = playing[0];
   const game = session ? games.find((entry) => entry.id === session.id) : undefined;
-  const beside = !!game;
+  // 3.4.0 (tour 10): while a game starts the dock stays up with its art ("Starting on the TV"), so no launcher shows
+  // through on the monitor; it counts as beside the game once Core's launch screen hands over.
+  const launching = useStore((state) => !!state.launching);
+  const beside = !!game && !launching;
   // A game or a film opened on the monitor, or a DS, 3DS or Wii U game's lower screen: the monitor is taken.
   const pip = usePipState();
   const opened = useSecondOpen((state) => (!!state.film && pip.active) || (!!state.game && running.some((entry) => entry.id === state.game)));
@@ -145,7 +151,7 @@ function DockLive() {
   }, [draws]);
 
   useEffect(() => {
-    if (!draws) { useSecond.setState({ dockWord: null }); return; }
+    if (!draws) { useSecond.setState({ dockWord: null }); useDockPage.setState({ page: null }); return; }
     const song = player.current;
     const at = song && lyrics.synced ? lineAt(lyrics.lines, song.position * 1000) : -1;
     const line = at >= 0 ? lyrics.lines[at]?.text ?? null : null;
@@ -174,6 +180,7 @@ function DockLive() {
       tint: null,
     };
     useSecond.setState({ dockWord: t(dockWord(page, !!pin && page === pin)) });
+    if (useDockPage.getState().page !== page) useDockPage.setState({ page }); // 3.4.0 (M34Bar): the top bar's cover-only look
     // "Then black, or off": a monitor that sleeps over the cable sleeps once the dock goes black, and wakes with it.
     const canSleep = !!useSecond.getState().monitor?.canSleep;
     if (feed.idle === "black" && canSleep && !slept.current && !asking.current && Date.now() >= sleepAgainAt.current) {

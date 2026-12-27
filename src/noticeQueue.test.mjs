@@ -12,9 +12,9 @@ function store(reduced=false,{held=()=>false}={}) {
     let state=init();
     return {getState:()=>state,setState:update=>{ state={...state,...(typeof update==='function'?update(state):update)}; }};
   }
-  const api=Function('create','NoticeClocks','globalThis','t','coreHoldsNotice','coreKeptNotice','logShownNotice',notifications+'\nreturn {notify,notifyVolume,setDiscordNoticeAccount,setNotificationPreference,useNotifications,noticeClocks,removeNotification};')
+  const api=Function('create','NoticeClocks','globalThis','t','coreHoldsNotice','coreKeptNotice','coreKeepsNotice','logShownNotice',notifications+'\nreturn {notify,notifyVolume,setDiscordNoticeAccount,setNotificationPreference,useNotifications,noticeClocks,removeNotification};')
     (create,NoticeClocks,{matchMedia:()=>({matches:reduced})},v=>v,held,
-      entry=>['amd','problem'].includes(entry.media?.brand),()=>{});
+      entry=>['amd','problem'].includes(entry.media?.brand),()=>false /* 3.4.0: Core's look keeps every notice; Aster's look here */,()=>{});
   const state=api.useNotifications.getState;
   const sync=(entries=state().banners)=>api.noticeClocks.sync(state().banners,new Set(entries.map(row=>row.id)));
   return {...api,state,sync};

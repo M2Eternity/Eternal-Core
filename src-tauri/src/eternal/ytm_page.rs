@@ -212,6 +212,13 @@ pub(crate) async fn ytm_speed_dial(app: AppHandle) -> Result<Value, String> {
     Ok(answer)
 }
 
+/// Core 3.4.0 (the dated log): YouTube Music's listening history by day ("Today", "Yesterday", …), as the page shows it.
+/// Titles and video ids only; read through Core's own signed-in page, never logged.
+#[tauri::command]
+pub(crate) async fn ytm_history_days(app: AppHandle) -> Result<Value, String> {
+    logged(&app, "historyDays", json!({}), Duration::from_secs(25)).await
+}
+
 /// Core 2.1.0: YouTube Music's home as it lays it out: its mood chips and its shelves (`params`: a chip's).
 #[tauri::command]
 pub(crate) async fn ytm_home(app: AppHandle, params: Option<String>) -> Result<Value, String> {

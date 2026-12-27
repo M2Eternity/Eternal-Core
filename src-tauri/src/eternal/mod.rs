@@ -189,6 +189,9 @@ pub mod screen_controls; // Core 3.3.0 (R3, Tour32Screens): the TV and the monit
 pub mod two_screen_saves; // Core 3.3.0 (S1): a DS game's save across to melonDS and back
 pub mod two_screen_games; // Core 3.3.0 (S1): DS, 3DS and Wii U on the TV and the monitor
 pub mod dock; // Core 3.3.0 (S3, Tour32Dock): the dock on the monitor, and its frame-cost gate
+pub mod dock_pad; // Core 3.4.0 (tour 12, M34Dock): a controller on the monitor drives the dock
+pub mod parsec; // Core 3.4.0 (tour 37): Play together through Parsec
+pub mod dated_log; // Core 3.4.0 (build notes): Core's dated log, on this PC only
 pub mod second_open; // Core 3.3.0 (S2, Tour32Second): a game or a film opened on the monitor, Core on the TV
 pub mod safe_files; // Core 3.4.0 (code check 1, 5, 60): files written through a temporary file and a rename, never in place
 pub mod console_folder; // Core 3.4.0: a game folder made and linked for every console set up
@@ -202,6 +205,7 @@ pub mod game_keyboard; // Core 3.4.0 (M34Keys): Core's keyboard over a game, hol
 pub mod four_k; // Core 3.4.0 (M34FourK, M34FourKGames): 4K 120, the game's own settings file for the most played games
 pub mod shop_window; // Core 3.4.0 (M34Browser): shops and key sites inside Core
 pub mod sharper; // Core 3.4.0 (M34Sharper): Anime4K for Stremio, the YouTube HDR and Sharper trial
+pub mod launcher_tv; // Core 3.4.0 (tour 10): a launcher that opens on the monitor goes to the TV, under the launch screen
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -599,6 +603,38 @@ async fn mic_state() -> mixer::MicState {
 async fn mic_mute(muted: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || mixer::set_mic_muted(muted)).await
         .map_err(|_| "Could not change the microphone".to_owned())?
+}
+
+/// Core 3.4.0 (build notes): lines for Core's dated log, and the starting totals once.
+#[tauri::command]
+async fn dated_log_add(entries: Vec<dated_log::Entry>) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || dated_log::add(&entries)).await.map_err(|_| "The dated log couldn't be written".to_owned())?
+}
+
+#[tauri::command]
+async fn dated_log_starts(totals: serde_json::Value) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || dated_log::starts(&totals)).await.map_err(|_| "The starting totals couldn't be saved".to_owned())?
+}
+
+/// Core 3.4.0 (tour 37): Parsec for friends joining his games: hosting, invite, accept.
+#[tauri::command]
+async fn parsec_state() -> parsec::ParsecState {
+    tauri::async_runtime::spawn_blocking(parsec::state).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn parsec_set_hosting(on: bool, game_running: bool) -> Result<parsec::ParsecState, String> {
+    tauri::async_runtime::spawn_blocking(move || parsec::set_hosting(on, game_running)).await.map_err(|_| "Parsec didn't answer".to_owned())?
+}
+
+#[tauri::command]
+async fn parsec_open() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(parsec::open).await.map_err(|_| "Parsec didn't open".to_owned())?
+}
+
+#[tauri::command]
+async fn parsec_accept() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(parsec::accept).await.map_err(|_| "Windows didn't take the keys".to_owned())?
 }
 
 /// Puts the PC to sleep: the power button's press (1.3.0). Settings are saved first by the caller.
@@ -1413,7 +1449,7 @@ pub fn init() -> TauriPlugin<Wry> {
             livetv_load, livetv_programmes, livetv_find,
             animation_hold,
             steam_install_background, steam_vr_support, retro_extras,
-            mic_state, mic_mute, power_sleep,
+            mic_state, mic_mute, power_sleep, parsec_state, parsec_set_hosting, parsec_open, parsec_accept,
             store_prices, store_dlc, store_dlc_known, store_list, buy_on_steam, buy_at_shop, steam_activate_product, store_window_fallback,
             warp_settings, launchers_mark, launchers_after_game,
             lgtv_discover, lgtv_pair, lgtv_status, lgtv_forget, lgtv_wake, lgtv_sleep, lgtv_switch, lgtv_turn_on,
@@ -1513,7 +1549,9 @@ pub fn init() -> TauriPlugin<Wry> {
             skip_preview::stremio_skip_frame,
             new_games::core_coming_details, new_games::core_series_search, new_games::core_store_games, new_games::core_release_states, new_games::core_vr_state, new_games::core_workshop_items, new_games::core_port_shortcuts, new_games::core_port_open, new_games::core_port_link, new_games::core_vr_start, new_games::core_workshop_open,
             four_k::four_k_check, four_k::four_k_fill, four_k::four_k_restore,
-            sharper::sharper_shaders, sharper::yt_picture_set])
+            sharper::sharper_shaders, sharper::yt_picture_set,
+            dated_log_add, dated_log_starts,
+            ytm_page::ytm_history_days])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             boot_report::start(app); // Core 3.3.0: two looks per start (2 and 10 minutes in) for the tour report

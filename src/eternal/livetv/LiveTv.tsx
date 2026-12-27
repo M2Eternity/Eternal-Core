@@ -30,6 +30,7 @@ import { rankContext } from "./watchMemory";
 import { delayLabel, nextDelay } from "./steadyRules";
 import { eternalSettings, setEternal } from "../settings";
 import "./livetv.css";
+import { noteLiveTv } from "../datedLog/watch"; // Core 3.4.0: the dated log
 
 const HALF_HOUR = 1800;
 /** The grid shows three hours: six half-hour columns. */
@@ -102,6 +103,8 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
       if (game) session.watchGame(game);
     });
   }, [active, request, status?.channels]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { noteLiveTv(playing); }, [playing]); // Core 3.4.0: sports games watched, for the dated log
+  useEffect(() => () => noteLiveTv(null), []);
 
   const channels = useMemo(() => guideOrder(status?.channels ?? [], favourites), [status?.channels, favourites]);
   const [selected, setSelected] = useState<string>();

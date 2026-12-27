@@ -378,7 +378,7 @@ export function Activities({ active }: { active: boolean }) {
     }
   }, [active, installingEmulator, opened, openedOverEmulator]);
   useEffect(() => {
-    if (confirmation && !pending) setConfirmation(undefined);
+    if (confirmation && pending?.action?.kind !== "cancel") setConfirmation(undefined); // Core 3.4.0 (code check N0971): also once it can no longer be cancelled
   }, [confirmation, pending]);
 
   useEffect(() => {

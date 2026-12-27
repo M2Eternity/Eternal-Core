@@ -4404,6 +4404,9 @@ pub fn watch(app: AppHandle, game: Game, pid: Option<u32>, limit: Duration, hold
                     // Core 2.1.0: a launcher Warp covers is part of the launch here too, so Warp stays above it (Some(true)),
                     // unless the player asked to see it (Some(false)). The game's own window sends it back under.
                     let warp_launcher = crate::eternal::warp_launchers::covering_window(front as isize);
+                    // Core 3.4.0 (tour 10): a launcher that opened on the monitor goes to the TV, under this screen (eternal/launcher_tv.rs).
+                    crate::eternal::launcher_tv::keep_on_tv(&app, hwnd as isize, front as isize, &game.id, warp_launcher == Some(true),
+                        foreground.is_some_and(|surface| surface.identified), target.dir.as_deref());
                     if warp_launcher.is_none() && foreground.is_some_and(|surface| surface.identified) {
                         crate::eternal::warp_launchers::game_in_front();
                     }

@@ -32,6 +32,7 @@ import { asNumber, asNumberRecord, readChoice, writeChoice } from "../system/pag
 import { ServiceMark } from "../friends/icon"; // Core 3.3.0 (T25FriendsChat): the small mark says where a message came from
 import { noticeService, openFriendsFor, opensFriends } from "../friends/noticeOpen"; // Core 3.3.0
 import { usePlayingDiscs } from "../emulation/discs"; // Core 3.1.0 (board M31Disc)
+import { needsYou } from "./sortRules"; // Core 3.4.0 (tour 20, board M34Activities)
 
 export const NOTICE_LIMIT = 40;
 /** Notices that stand for an update (Core's own, the Steam client, the Radeon driver): holding X keeps them. */
@@ -273,8 +274,14 @@ export function useActivityModel(active: boolean, close: () => void) {
     .map(({ notice, count, ids }): Extract<Entry, { kind: "notice" }> => ({ kind: "notice", id: `notice:${notice.id}`, notice, count, ids, at: notice.at }));
   const pinned: Entry[] = rows.map((row) => ({ kind: "activity", id: row.id, row }));
   const entries: Entry[] = [...pinned, ...updateEntries, ...noticeEntries];
-  const clearable = noticeEntries.filter((entry) => !updateNotice(entry.notice));
+  // 3.4.0 (board M34Activities): Clear leaves Needs you (and Now) alone; Needs you goes only when he answers it.
+  const clearable = noticeEntries.filter((entry) => !updateNotice(entry.notice) && !needsYou(entry.notice));
   const pending = rows.find((row) => row.id === confirmation);
+  // 3.4.0 (code check N0291, N0971): the question closes, and the page answers the controller again, once that download
+  // can no longer be cancelled (it finished, failed or moved on) while "Cancel?" was open.
+  useEffect(() => {
+    if (confirmation && pending?.action?.kind !== "cancel") setConfirmation(undefined);
+  }, [confirmation, pending?.action?.kind]);
 
   const run = (action: NonNullable<ActivityRow["action"]>["run"]) => {
     void Promise.resolve().then(action).catch((error) => toast(errorText(error), "warn"));
@@ -289,6 +296,8 @@ export function useActivityModel(active: boolean, close: () => void) {
       return;
     }
     if (entry.kind === "notice") {
+      // 3.4.0 (M34Activities): a Needs you notice is answered by this press, so it leaves the list.
+      if (needsYou(entry.notice)) window.setTimeout(() => entry.ids.forEach(removeNotification), 0);
       if (runCoreNotice(entry.notice) || runProblemAction(entry.notice)) return "silent" as const;
       if (entry.notice.media?.open === "aster-update") { close(); openAsterUpdates(); return; }
       if (entry.notice.media?.open === "core-health") { close(); openHealthPage(); return; }
@@ -333,8 +342,8 @@ export function useActivityModel(active: boolean, close: () => void) {
     const targets = only ? clearable.filter(only) : clearable;
     if (!targets.length) { sound.edge(); return false; }
     sound.success();
-    if (!only && clearable.length === noticeEntries.length && history.every((notice) => !updateNotice(notice))) clearNotificationHistory();
-    else if (!only) history.filter((notice) => !updateNotice(notice)).forEach((notice) => removeNotification(notice.id));
+    if (!only && clearable.length === noticeEntries.length && history.every((notice) => !updateNotice(notice) && !needsYou(notice))) clearNotificationHistory();
+    else if (!only) history.filter((notice) => !updateNotice(notice) && !needsYou(notice)).forEach((notice) => removeNotification(notice.id));
     else targets.forEach((entry) => entry.ids.forEach(removeNotification));
     return true;
   };

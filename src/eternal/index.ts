@@ -146,3 +146,6 @@ watchScores();
 // Core 3.4.0 (M34Sharper): the YouTube trial's cost, one log line a minute beside the game that is running (perf/ytPicture.ts).
 import { watchYtPicture } from "./perf/ytPicture";
 watchYtPicture();
+// Core 3.4.0 (build notes): Core's dated log, on this PC only (datedLog/watch.ts, eternal/dated_log.rs).
+import { watchDatedLog } from "./datedLog/watch";
+watchDatedLog();

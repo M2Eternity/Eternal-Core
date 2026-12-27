@@ -136,6 +136,8 @@ tauri_build::try_build(
                 "core_coming_details", "core_series_search", "core_store_games", "core_release_states", "core_vr_state", "core_workshop_items", "core_port_shortcuts", "core_port_open", "core_port_link", "core_vr_start", "core_workshop_open",
                 "four_k_check", "four_k_fill", "four_k_restore",
                 "sharper_shaders", "yt_picture_set",
+                "parsec_state", "parsec_set_hosting", "parsec_open", "parsec_accept", "dated_log_add", "dated_log_starts",
+                "ytm_history_days",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

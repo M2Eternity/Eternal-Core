@@ -345,6 +345,7 @@ fn settings_point(dir: &Path, kind: &str, version: &str, other: Option<&str>) ->
         let _ = copy_tree(&profiles, &point_dir.join("control-profiles"), &mut budget, &mut Tally { failed: 0, skipped: 0, replace: false });
     }
     super::pad_pictures::copy_into(&point_dir); // Core 3.0.0: his controller pictures (the one packed file) go with them
+    super::dated_log::copy_into(&point_dir); // Core 3.4.0: the dated log goes with them (never OneDrive)
     let mut point = finish(&point_dir, point)?;
     point.place = place.into();
     prune(&root, keep);

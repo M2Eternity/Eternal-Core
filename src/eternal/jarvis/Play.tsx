@@ -167,6 +167,21 @@ export function JarvisPlay({ active, shown = active }: { active: boolean; shown?
   const now = useMemo(() => Math.floor(Date.now() / 1000), [turn]);
   // What X has already turned past: «Other ideas» brings other games until the library has gone round once.
   const [seen, setSeen] = useState<string[]>([]);
+  // A new day deals a new row, also when Core stayed open (or asleep) past his midnight.
+  const dealtDay = useRef(dayTurn());
+  useEffect(() => {
+    if (!shown) return;
+    const check = () => {
+      const today = dayTurn();
+      if (today === dealtDay.current) return;
+      dealtDay.current = today;
+      setSeen([]);
+      setTurn(today);
+    };
+    check();
+    const timer = window.setInterval(check, 60_000);
+    return () => window.clearInterval(timer);
+  }, [shown]);
   // The whole library: every reason looks only at what is installed, except the games trending right now,
   // which are proposed even when still to install (Andrea, 9 Dec; tonight.ts).
   const pool = useMemo(() => games.filter((game) => !game.hidden && isGame(game) && !isTool(game)), [games]); // 1.4.0: no tools

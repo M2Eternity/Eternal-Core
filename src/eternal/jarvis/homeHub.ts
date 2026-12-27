@@ -53,6 +53,9 @@ const say = (line: string) => publishJarvisLine(t(line));
  *  instead (the page does that). Returns false when nothing was sent. */
 export async function pressTile(entity: HubEntity): Promise<boolean> {
   if (!isTauri || !haConfigured() || useHomeHub.getState().busy) return false;
+  // A press wins over a level still waiting to be sent for the same tile.
+  window.clearTimeout(levelTimers.get(entity.id));
+  levelTimers.delete(entity.id);
   const address = eternalSettings().haUrl;
   useHomeHub.setState({ busy: entity.id });
   try {
@@ -76,15 +79,16 @@ export async function pressTile(entity: HubEntity): Promise<boolean> {
   }
 }
 
-let levelTimer = 0;
+const levelTimers = new Map<string, number>(); // one per tile: a second tile's change no longer drops the first
 /** The slider: a light's brightness, a TV's volume or a thermostat's target, sent once it settles (0.4 s). The tile shows
  *  the new value at once. */
 export function setTileLevel(entity: HubEntity, value: number) {
   replace({ ...entity, level: value, state: entity.domain === "light" ? (value > 0 ? "on" : "off") : entity.state });
-  window.clearTimeout(levelTimer);
-  levelTimer = window.setTimeout(() => {
+  window.clearTimeout(levelTimers.get(entity.id));
+  levelTimers.set(entity.id, window.setTimeout(() => {
+    levelTimers.delete(entity.id);
     if (!isTauri || !haConfigured()) return;
     void core<HubEntity>("ha_home_call", { address: eternalSettings().haUrl, entity: entity.id, action: "level", value })
       .then(replace, () => { say("Home Assistant didn't take that one, sir."); void refreshHub(true); });
-  }, 400);
+  }, 400));
 }

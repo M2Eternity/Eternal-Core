@@ -26,6 +26,10 @@
 // with game art and a time on each row), seen from the first frame: a gunmetal plate lights round the clock and the surface
 // under it slides down carrying its outline and shadow on the moving edge, rows 30 ms apart; transform and opacity only.
 // R3 opens it on the press (controls/shellButtons.ts), and from Search one press opens and the next closes.
+// Core 3.4.0 (his 3.3.0 tour 19 and 20, board M34Activities, signed off 27 Dec): one clock. The bar's own clock never hides
+// any more; the box grows round it (its copy sits exactly over it, so nothing blinks while the plate fades in or out).
+// The order: Needs you (until he answers), Now (downloads, installs, the song playing), then the rest by day with alike
+// notices folded into one row that A opens. 752 px at 1080p; "Hold R3 for everything" at its foot.
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -60,13 +64,18 @@ import { coreMoment } from "./moon";
 import "./core-activities.css";
 import { SEC, fillStyle } from "../look/motion";
 import { traceMove } from "../look/motionTrace";
+import { useStore } from "../../store";
+import { usePlayerState } from "../music/playerEngine";
+import { foldCount } from "../activities/sortRules";
+import { FoldContent, foldTitle, groupHeading, groupRows, MusicContent } from "../activities/groups";
+import { handUpToAbove, useDropTop } from "../activities/dropTop";
 
 const priority = Layer.modal + 3;
 const ease = [0.2, 0.8, 0.2, 1] as const;
 /** How long the footer says what Update all or Clear all did ("All cleared", "Updating all"). */
 const DONE_WORDS_MS = 1400;
 /** 2.2.0 (T21Activities): five rows show; the rest is "3 more", and hold R3 opens all of it. */
-const VISIBLE_ROWS = 5;
+const VISIBLE_ROWS = 8; // 3.4.0 (M34Activities): the taller box holds eight rows under its headings
 /** 2.5.0: how far into the roll-up the box has rolled back up to the clock, and the bar's clock shows again. 3.2.0
  *  (Tour31Activities): the surface slides up under the plate in 220 ms, then the plate fades from 180 ms to 250 ms.
  *  3.3.0 (his 3.2.0 tour A1, "still bugged"): no timer brings the clock back any more. The bar's clock is un-hidden the
@@ -143,21 +152,33 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   // A banner that isn't kept in the history (System's are not, by default) still joins the open list while it shows.
   const passing = banners.filter((banner) => !history.some((notice) => notice.id === banner.id) && !banner.media?.controller && banner.id !== "volume")
     .map((banner): Entry => ({ kind: "notice", id: `notice:${banner.id}`, notice: banner, count: 1, ids: [banner.id], at: banner.at }));
-  const entries = [...model.pinned, ...model.updateEntries, ...passing, ...model.noticeEntries];
+  // 3.4.0 (tour 20, board M34Activities): Needs you, Now, then by day with alike notices folded.
+  const player = usePlayerState(active);
+  const song = player.current;
+  const [openFolds, setOpenFolds] = useState<readonly string[]>([]);
+  const now = Date.now();
+  const { rows, needsCount } = groupRows({ notices: [...passing, ...model.noticeEntries].flatMap((entry) => entry.kind === "notice" ? [entry] : []),
+    pinned: model.pinned, updates: model.updateEntries, song: !!song, openFolds, now });
+  const entries = rows;
   const unseen = history.filter((notice) => notice.at > seenUntil);
   useClockState(unseen.some(importantNotice) ? "important" : unseen.length ? "unseen" : null);
   const currentIndex = entries.findIndex((entry) => entry.id === focused);
   const selectedIndex = currentIndex < 0 ? Math.min(previousIndex.current, entries.length - 1) : currentIndex;
-  const selected = entries[selectedIndex];
+  const selectedRow = entries[selectedIndex];
+  const selected: Entry | undefined = selectedRow?.entry;
   const selectedActivity = selected?.kind === "activity" ? selected.row : undefined;
   const confirmation = model.confirmation;
   const pending = model.pending;
   const label = t("Activities");
   const shown = opened && active;
+  const focusAbove = useDropTop((state) => state.focusAbove);
   useEffect(() => { useDropState.setState({ activitiesOpen: shown }); }, [shown]);
   useEffect(() => () => useDropState.setState({ activitiesOpen: false }), []);
   // 2.5.0: the box is drawn until its roll-up ends; the bar's clock hides under the box's copy of it while the box holds
   // it (core-activities.css), and comes back as the box rolls up to the clock, so the time never moves or doubles.
+  // The Options sheet (X). 3.4.0 (code check N0531): it closes with Activities, so it never comes back by itself next time.
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => { if (!shown) setSheet(false); }, [shown]);
   const [drawn, setDrawn] = useState(false);
   const [closing, setClosing] = useState(false);
   const [entering, setEntering] = useState(false);
@@ -180,12 +201,9 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
     if (!drawn || reduced) return;
     traceMove("drop", { el: panel.current, what: closing ? "close" : "open" });
   }, [drawn, closing]); // eslint-disable-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    if (drawn && !closing) { root.setAttribute("data-core-clock-open", ""); return; }
-    // 3.3.0 (A1): closing or gone, the bar's clock is back at once; while closing it sits under the plate's exact copy.
-    root.removeAttribute("data-core-clock-open");
-  }, [drawn, closing]);
+  // 3.4.0 (tour 19, M34Activities: "The clock, where it always is"): the bar's clock is never hidden. 3.3.0 hid it the moment
+  // the box was drawn while the plate was still fading in, so the time dimmed and came back. Its exact copy on the plate
+  // covers it once the plate is up, and the bar's own shows through while the plate fades either way.
   useEffect(() => {
     if (!closing) return;
     const timers = CLOCK_LOOKS_MS.map((at) => window.setTimeout(() => logClockLook(at), at));
@@ -259,9 +277,9 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
     if (incoming.length) setFlights((current) => [...current, ...incoming]);
   }, [model.rows, reduced, version]);
 
-  // A click outside closes it.
+  // A click outside closes it. 3.4.0 (code check N0530): not while the Options sheet is up (its rows sit outside the box).
   useEffect(() => {
-    if (!active || !opened || confirmation) return;
+    if (!active || !opened || confirmation || sheet) return;
     const dismiss = (event: MouseEvent) => {
       if (!event.detail || !(event.target instanceof Node)) return;
       if (panel.current?.contains(event.target)) return;
@@ -272,14 +290,14 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
     };
     document.addEventListener("click", dismiss, true);
     return () => document.removeEventListener("click", dismiss, true);
-  }, [active, confirmation, opened]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, confirmation, opened, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => {
-    if (!opened || !selected || confirmation) return;
+    if (!opened || !selectedRow || confirmation) return;
     previousIndex.current = selectedIndex;
-    panel.current?.querySelector<HTMLButtonElement>(`.activity-row[data-id="${CSS.escape(selected.id)}"]`)?.focus({ preventScroll: true });
-  }, [opened, selected?.id, selectedIndex, confirmation]); // eslint-disable-line react-hooks/exhaustive-deps
-  useScrollFocus(list, selected?.id, { enabled: opened });
+    panel.current?.querySelector<HTMLButtonElement>(`.activity-row[data-id="${CSS.escape(selectedRow.id)}"]`)?.focus({ preventScroll: true });
+  }, [opened, selectedRow?.id, selectedIndex, confirmation]); // eslint-disable-line react-hooks/exhaustive-deps
+  useScrollFocus(list, selectedRow?.id, { enabled: opened });
 
   // What Update all or Clear all did stays in the footer for a moment.
   const [done, setDone] = useState<"x" | "y" | null>(null);
@@ -295,9 +313,14 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   // options (Clear and Clear all first, then Update, Start now or Cancel); a sideways flick of the right stick, or a finger's
   // swipe, clears a notice, which slides out that way; A on an update updates; Start updates everything; Y is search and
   // hold Y Jarvis, as everywhere. No hold X or hold Y any more, and View closes nothing.
-  const [sheet, setSheet] = useState(false);
   const { clearNotice, leaveClass } = useNoticeLeave(model, reduced);
-  const sheetRows = activitySheetRows(model, selected, () => { if (model.clearAll()) showDone("x"); }, model.clearable.length);
+  const foldIds = new Set(selectedRow?.fold?.items.map((item) => item.id) ?? []);
+  const sheetRows = selectedRow?.fold ? [
+    { id: "open-fold", label: t(openFolds.includes(selectedRow.id) ? "Fold" : "Open"), detail: foldTitle(selectedRow.fold), run: () => toggleFold(selectedRow.id) },
+    { id: "clear-fold", label: t("Clear these"), detail: t("{n} notices", { n: foldCount(selectedRow.fold) }), run: () => { model.clearAll((entry) => foldIds.has(entry.id)); } },
+    ...activitySheetRows(model, undefined, () => { if (model.clearAll()) showDone("x"); }, model.clearable.length),
+  ] : activitySheetRows(model, selected, () => { if (model.clearAll()) showDone("x"); }, model.clearable.length);
+  function toggleFold(id: string) { setOpenFolds((list) => list.includes(id) ? list.filter((item) => item !== id) : [...list, id]); }
 
   useInput((action, repeat, _phase, origin) => {
     if (confirmation || sheet) return false;
@@ -313,11 +336,15 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
     if (action === "menu") { if (!repeat && model.updateAll()) showDone("y"); return "silent"; }
     if (!repeat && (action === "r3" || action === "b")) { close(); return "silent"; }
     if (action === "up" || action === "down") {
+      // 3.4.0: Up at the first row goes back to Tonight's games above the list (activities/dropTop.ts).
+      if (action === "up" && selectedIndex <= 0 && handUpToAbove()) return;
       const next = entries[selectedIndex + (action === "up" ? -1 : 1)];
       if (!next) return "edge";
       setFocused(next.id);
       return;
     }
+    if (action === "a" && !repeat && selectedRow?.fold) { sound.open(); toggleFold(selectedRow.id); return; }
+    if (action === "a" && !repeat && selectedRow?.music) { close(); useStore.setState({ view: "music", detailsId: null }); return; }
     if (action === "a" && !repeat && selected) {
       if (selected.kind === "update" && selected.game.actionable) { model.updateEntry(selected); return; }
       return model.activate(selected);
@@ -327,7 +354,9 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   useRightStickFlick((side) => clearNotice(selected, side), priority, shown && !confirmation && !sheet && selected?.kind === "notice");
   // One hint per button, from the controls map (map.ts).
   const hints: Hint[] = [];
-  if (selectedActivity?.resume) hints.push(["a", selectedActivity.id.startsWith("core-playing:") ? "Discs" : "Resume"]); // 3.1.0: the game you're playing (M31Disc)
+  if (selectedRow?.fold) hints.push(["a", openFolds.includes(selectedRow.id) ? "Fold" : "Open"]);
+  else if (selectedRow?.music) hints.push(["a", "Open"]);
+  else if (selectedActivity?.resume) hints.push(["a", selectedActivity.id.startsWith("core-playing:") ? "Discs" : "Resume"]); // 3.1.0: the game you're playing (M31Disc)
   else if (selected?.kind === "update" && selected.game.actionable) hints.push(["a", "Update"]);
   else if (selected?.kind === "notice" && coreNoticeAction(selected.notice)) hints.push(["a", coreNoticeAction(selected.notice)!]);
   else if (selectedActivity || (selected?.kind === "update" && gameById(selected.game.id))
@@ -352,6 +381,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
 
   // A finger's sideways swipe on a notice (touch screen, or two fingers on a trackpad) clears it, like the flick.
   const swipe = useSwipe((entry, side) => { setFocused(entry.id); clearNotice(entry, side); });
+  const headingWord = (key: string) => groupHeading(key, now);
 
   const host = document.querySelector(".app");
   return <>
@@ -377,20 +407,38 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
       <div className="core-drop-body">
         <ScoreGames active={shown && !confirmation && !sheet} priority={priority + .5} onLeave={close} />{/* Core 3.4.0 (M34Score) */}
         {entries.length ? <div ref={list} role="list" aria-label={label} className="activity-list core-activity-list">
-          {showing.map((entry) => {
+          {showing.flatMap((row, index) => {
+            const heading = index === 0 || showing[index - 1].heading !== row.heading
+              ? [<div key={`h:${row.heading}:${row.id}`} className="core-activity-heading" role="presentation">
+                <span>{headingWord(row.heading)}</span>
+                {row.heading === "needs" && needsCount > 0 && <span className="core-activity-count">{needsCount}</span>}
+              </div>] : [];
+            const focusedHere = selectedRow?.id === row.id && !focusAbove; // 3.4.0: one ring, also with Tonight's games above
+            const entry = row.entry;
+            if (!entry) {
+              const opened = !!row.fold && openFolds.includes(row.id);
+              return [...heading, <div key={row.id} className="activity-row-frame">
+                <button type="button" data-id={row.id} className={`activity-row aster-row core-activity-row${row.fold ? " is-fold" : " is-music"}${opened ? " is-open" : ""}${focusedHere ? " is-focused" : ""}`}
+                  aria-label={row.fold ? foldTitle(row.fold) : song ? `${song.title}, ${song.artist ?? ""}` : t("Music")} aria-expanded={row.fold ? opened : undefined}
+                  onFocus={() => setFocused(row.id)} onClick={() => row.fold ? toggleFold(row.id) : (close(), useStore.setState({ view: "music", detailsId: null }))}>
+                  {row.fold ? <FoldContent fold={row.fold} /> : song ? <MusicContent title={song.title} artist={song.artist ?? ""} art={song.art ?? null}
+                    position={song.position} paused={song.state === "paused"} /> : null}
+                </button>
+              </div>];
+            }
             const fresh = entry.kind === "notice" && entry.notice.at > seenUntil;
-            return <div key={entry.id} className="activity-row-frame">
-              <button type="button" data-id={entry.id} data-notice={entry.kind === "notice" || undefined}
-                className={`activity-row aster-row core-activity-row${selected?.id === entry.id ? " is-focused" : ""}${fresh ? " is-new" : ""}${leaveClass(entry)}`}
+            return [...heading, <div key={row.id} className={`activity-row-frame${row.member ? " is-member" : ""}`}>
+              <button type="button" data-id={row.id} data-notice={entry.kind === "notice" || undefined}
+                className={`activity-row aster-row core-activity-row${focusedHere ? " is-focused" : ""}${fresh ? " is-new" : ""}${leaveClass(entry)}`}
                 aria-label={rowLabel(entry)} aria-disabled={entry.kind === "update" && !entry.game.actionable || undefined}
-                onFocus={() => setFocused(entry.id)} onClick={() => { if (!swipe.swiped()) model.activate(entry); }} {...swipe.handlers(entry)}>
-                <EntryContent entry={entry} seenUntil={seenUntil} twoLine focused={selected?.id === entry.id} />
+                onFocus={() => setFocused(row.id)} onClick={() => { if (!swipe.swiped()) model.activate(entry); }} {...swipe.handlers(entry)}>
+                <EntryContent entry={entry} seenUntil={seenUntil} twoLine focused={focusedHere} />
               </button>
-            </div>;
+            </div>];
           })}
-          {more > 0 && <div className="core-activity-more is-one-line">
-            {t("{n} more", { n: more })} · {t("Hold")} <span className="core-activity-more-key">R3</span> {t("for all")}
-          </div>}
+          <div className="core-activity-more is-one-line">
+            {more > 0 ? `${t("{n} more", { n: more })} · ` : ""}{t("Hold")} <span className="core-activity-more-key">R3</span> {t("for everything")}
+          </div>
         </div> : <p className="core-drop-quiet">{t(quiet)}</p>}
       </div>
       </div></div></div>

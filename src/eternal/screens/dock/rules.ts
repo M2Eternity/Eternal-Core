@@ -106,6 +106,51 @@ export function dockDraws(input: { shows: boolean; measuring: boolean; shown: bo
   return input.measuring ? input.shown : input.shows;
 }
 
+/** Core 3.4.0 (his 3.3.0 tour 10 to 12, board M34Dock, signed off 27 Dec): what the dock shows beside a game and in his
+ *  hands, sent apart from the feed by DockHands.tsx ("core-dock-extra"), so the feed's own logic stays as it was. */
+export type DockExtra = {
+  /** The game on the TV's achievements: "31 of 48", the bar, "Last: Lantern Bearer, 8:52 PM". */
+  achievements: { unlocked: number; total: number; last: string | null; lastAt: string | null } | null;
+  /** Friends online, playing first (two show on the card, the rest when it opens). */
+  friends: { key: string; name: string; avatar: string | null; line: string; playing: boolean }[];
+  /** The newest notices (one shows on the card, with "N more"). */
+  notices: { id: string; title: string; line: string }[];
+  /** Open windows: the game on the TV, a film in picture in picture, suspended games. A brings one to the TV. */
+  windows: DockWindow[];
+  /** While a game starts: its name and art (tour 10: the game's picture, never the store's own window). */
+  launch: { name: string; art: string | null } | null;
+  /** How far into the song, 0 to 1, for the music card's line. */
+  songAt: number | null;
+};
+export type DockWindow = { id: string; kind: "game" | "film" | "resume"; name: string; line: string; art: string | null };
+export const NO_EXTRA: DockExtra = { achievements: null, friends: [], notices: [], windows: [], launch: null, songAt: null };
+
+/** Pure (M34Dock): the dock's focus stops in his hands: the music, friends and notices cards, then each open window. */
+export function dockStops(extra: Pick<DockExtra, "windows">): string[][] {
+  return [["music", "friends", "notices"], extra.windows.map((window) => `window:${window.id}`)].filter((row) => row.length > 0);
+}
+
+/** Pure: where the ring goes from `at` on a press (a row and an index), or null at an edge. Down and up keep the nearest
+ *  column. */
+export function dockMove(rows: string[][], at: { row: number; col: number }, press: "up" | "down" | "left" | "right"): { row: number; col: number } | null {
+  const row = rows[at.row];
+  if (!row) return rows.length ? { row: 0, col: 0 } : null;
+  if (press === "left") return at.col > 0 ? { row: at.row, col: at.col - 1 } : null;
+  if (press === "right") return at.col < row.length - 1 ? { row: at.row, col: at.col + 1 } : null;
+  const next = rows[at.row + (press === "down" ? 1 : -1)];
+  if (!next) return null;
+  const fraction = row.length > 1 ? at.col / (row.length - 1) : 0;
+  return { row: at.row + (press === "down" ? 1 : -1), col: Math.round(fraction * (next.length - 1)) };
+}
+
+/** Pure (tour 11): whether the dock's speed check runs by itself now: the dock on, beside a game that has drawn for a while,
+ *  never checked before, not already tried in this run of Core. */
+export const AUTO_CHECK_AFTER_S = 45;
+export function autoCheckDue(input: { on: boolean; monitor: boolean; game: boolean; playedSeconds: number | null; measured: boolean; tried: boolean; measuring: boolean }): boolean {
+  return input.on && input.monitor && input.game && !input.measured && !input.tried && !input.measuring
+    && input.playedSeconds != null && input.playedSeconds >= AUTO_CHECK_AFTER_S;
+}
+
 /** A TV notice stays on the dock this long: nothing else tells Core that he has seen it. */
 export const TROUBLE_MS = 60_000;
 export function troubleShows(at: number | undefined, now: number): boolean { return at != null && now - at < TROUBLE_MS; }

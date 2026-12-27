@@ -211,3 +211,10 @@ html[data-pointer-navigation] .core-fr :is(.core-fr-row, .core-fr-card, .core-fr
 }
 /* The panels stay dark on Aster's light theme, so their words stay light. */
 .aster-light .core-fr { --ui-ink-1: #f4f4f1; --ui-ink-2: rgb(244 244 241 / .74); --ui-ink-3: rgb(244 244 241 / .52); }
+
+/* Core 3.4.0 (his 3.3.0 tour 27, "fonts differ: Discord 20/15 px, Steam and Xbox 24/19"): one set of sizes on the Friends page.
+   Discord's own page reads Aster's type tokens, so here they take Steam's and Xbox's sizes: names 24 px, lines under them
+   19 px, messages 24 px, section labels 19 px, the chat title 28 px. Aster mode keeps Aster's sizes. */
+:root:not(.core-aster-mode) .core-friends .discord-tab {
+  --ui-text-label: 1.5rem; --ui-text-caption: 1.1875rem; --ui-text-body: 1.5rem; --ui-text-eyebrow: 1.1875rem; --ui-text-title-3: 1.75rem;
+}

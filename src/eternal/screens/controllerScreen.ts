@@ -8,7 +8,7 @@
 // - the marker where the controller lands: on the dock "Controller N is here" with a glow along the top, on the TV a 2 s notice.
 import { isTauri } from "../../api";
 import { t } from "../../i18n";
-import { notify, useNotifications } from "../../notifications";
+import { notify } from "../../notifications";
 import { core } from "../coreApi";
 import { coreLog } from "../downloads/log";
 import { markerDetail, markerText, tvNoticeText, type ControllerMoved } from "./secondRules.ts";
@@ -30,28 +30,6 @@ export async function moveController() {
   await core<ControllerMoved | null>("core_controller_move").catch(() => null); // Rust tells the page ("core-controller-screen")
 }
 
-let glowAt = 0;
-/** A soft glow along the top of the TV: in Core's window when Core is in front, above the game when a game is. */
-function glowOnTv() {
-  const now = Date.now();
-  if (now - glowAt < 120) return; // the same press told twice
-  glowAt = now;
-  if (document.hasFocus()) {
-    const glow = document.createElement("div");
-    glow.className = "core-home-glow";
-    glow.setAttribute("aria-hidden", "true");
-    document.body.appendChild(glow);
-    window.setTimeout(() => glow.remove(), 900);
-    return;
-  }
-  // The game is in front and Core's window is behind it: the notice window above the game draws it (NoticeOverlay.tsx).
-  const { global } = useNotifications.getState();
-  void import("@tauri-apps/api/core").then(({ invoke }) => invoke("notice_overlay_show", {
-    notice: { id: `core-home-glow-${now}`, text: "Home", tone: "info", category: "system", at: now, theme: global.theme,
-      position: global.position, stay: 1200, media: { homeGlow: true, silent: true } }, stay: 1200,
-  })).catch(() => {});
-}
-
 let watching = false;
 /** The marker for every move Rust makes, the glow for every first press while the monitor is on. */
 export function watchControllerScreens() {
@@ -64,6 +42,7 @@ export function watchControllerScreens() {
         ? `controller ${payload.player} stays on the TV` : `controller ${payload.player} on the ${payload.screen}`}`);
       mark(payload);
     }),
-    listen<{ screen: "tv" | "monitor" }>("core-home-glow", ({ payload }) => { if (payload?.screen !== "monitor") glowOnTv(); }),
+    // 3.4.0 (his 26 Dec 1:10 AM yes): no glow at the top on Home's first press any more (it read as a flash, and it went
+    // through the notice window, which then showed an old volume); Home twice still moves the controller.
   ])).catch(() => {});
 }

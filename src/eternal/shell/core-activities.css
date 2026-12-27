@@ -379,3 +379,28 @@
    tall in the 56 px notice square (pads/batteryWatch.ts gives it as the notice's picture). */
 .core-activity-notice-art .cc-notice-icon[data-icon="battery"] { display: grid; place-items: center; }
 .core-activity-notice-art .cc-notice-icon[data-icon="battery"] img { width: 82%; height: 66%; max-height: 2.3125rem; object-fit: contain; }
+
+/* ===== Core 3.4.0 (his 3.3.0 tour 19 and 20, board M34Activities): one clock, three groups, folds ===== */
+/* The box: 752 px at 1080p, its right edge on the notices' (where it always was), so it grows round the clock. Its own
+   --core-drop-left is redeclared here, so the clock's copy inside it still lands exactly on the bar's clock. */
+:root:not(.core-aster-mode) .core-activity-drop {
+  --core-drop-left: max(1rem, calc(100vw - var(--core-drop-right, 4.5rem) - 47rem));
+  width: min(47rem, calc(100vw - var(--core-drop-right, 4.5rem) - 1rem));
+}
+.core-activity-drop .core-activity-heading {
+  display: flex; align-items: center; gap: .625rem; padding: 1rem 1.375rem .375rem 4rem;
+  font-size: 1.3125rem; font-weight: 700; color: rgb(244 244 241 / .58);
+}
+.core-activity-drop .core-activity-count {
+  display: inline-grid; place-items: center; min-width: 1.875rem; height: 1.75rem; padding: 0 .5rem; border-radius: .875rem;
+  background: rgb(224 49 74 / .22); color: #FF8A9C; font-size: 1.0625rem; font-weight: 700;
+}
+.core-activity-drop .core-activity-row { min-height: 4.875rem; border-radius: 1.125rem; }
+.core-activity-drop .core-activity-row .activity-title, .core-activity-drop .core-activity-row .activity-row-heading { font-size: 1.5625rem; font-weight: 650; }
+.core-activity-drop .core-activity-row .activity-row-detail { font-size: 1.1875rem; font-weight: 550; color: rgb(244 244 241 / .58); }
+.core-activity-drop .core-activity-row .core-activity-when { font-size: 1.25rem; font-weight: 650; color: rgb(244 244 241 / .72); }
+/* A fold, opened: its notices sit under it, set in a little. */
+.core-activity-drop .activity-row-frame.is-member { padding-left: 2.25rem; }
+.core-activity-drop .activity-row-frame.is-member .activity-art { width: 4rem; height: 2.75rem; border-radius: .5rem; }
+.core-activity-drop .core-activity-row.is-fold.is-open .core-activity-when { color: #f4f4f1; }
+.core-activity-drop .core-activity-more { text-align: center; font-size: 1.125rem; font-weight: 600; color: rgb(244 244 241 / .58); }

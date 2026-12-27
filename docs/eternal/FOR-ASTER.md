@@ -1042,3 +1042,35 @@ Each is a small fix in a file that came with Aster 1.2.
 - **Fix (Core 3.4.0, code check N0842, N0844):** one notice per pass, put back at the front with its time when showing fails;
   the command is async and does the window work on the main thread.
 - **Where:** src-tauri/src/notice_overlay.rs.
+
+## 57. Pages slice of Core 3.4.0: small faults found in Aster's code (Aster 1.2, Core 3.4.0)
+Numbered from 57 in this slice; renumber when slices join. Each one was found by Core's code check and fixed in Core 3.4.0.
+- **Discord replies go out as plain messages:** `answer()` stores a `done` callback whose `act` comes from the render before
+  `replyTo` was set. Fix: pass the message to `act` explicitly. src/views/DiscordTab.tsx.
+- **Discord pad goes dead:** a dropdown left open when Settings unmounts (DiscordSettings never clears `dropdownRef`); an empty
+  GIF or Add friends sheet with nothing to focus (B now closes any sheet); a sheet whose message was deleted keeps the shoulders
+  off (it now closes); the sign-in page appearing while the keyboard was up (the prompt is cleared on sign-in).
+  src/views/DiscordSettings.tsx, src/views/DiscordTab.tsx.
+- **Discord "Enlarge image" in Options does nothing:** `showPicture` checked `menu` from the render where the sheet was open.
+  src/views/DiscordTab.tsx.
+- **Discord "Start voice call" rings much later, or not at all:** the waiting call never expired, and for a friend without a
+  known DM it was never remembered. src/views/DiscordTab.tsx.
+- **A failed Discord send throws away the text:** kept now as the next Write's starting text. src/views/DiscordTab.tsx.
+- **Discord markup crashes:** a failed custom emoji swapped its own `<img>` out from under React (now a small component with a
+  failed state); a `<t:...>` past the last JavaScript date threw in `toISOString()`. src/components/DiscordMarkup.tsx.
+- **Discord refresh and the hidden call page:** a hung or crashed page made the refresh fail instead of navigating; a null
+  answer from the call page didn't count as a failed poll, so an error page was never reloaded.
+  src-tauri/src/discord_account.rs, src-tauri/src/discord_calls.rs.
+- **Unrecognised emulated game identified every 3 s:** the miss is now cached for the run. src-tauri/src/achievement_links.rs.
+- **Settings:** the artistSearch flow had no panel (inert Settings); a choice list whose row vanished held the pad;
+  `useCinemaEngine` and the pad-light effect ran after `if (!settings) return null`; Update emulator could be pressed again
+  while running. src/views/Settings.tsx.
+- **Game graphics:** Starting disc unreachable when the emulator's graphics aren't managed. src/components/EmulationGraphicsSettings.tsx.
+- **Quick Settings pins in the popup window:** checked the main window's `document.activeElement`.
+  src/components/QuickSettingsControls.tsx.
+- **Activities:** a confirmation id stayed set after its row was gone. src/components/Activities.tsx.
+- **Notices:** the volume entry could show an old value when the notice window opened (stale entries are skipped).
+  src/components/NoticeOverlay.tsx.
+- **Trailers:** a trailer known to be silent was still picked for background play. src/trailerPreference.ts (Core's rule file
+  src/eternal/game/trailerSound.ts).
+- **Section icons:** the icon box counted only `path` elements, so circle-only icons sized wrong. src/components/SectionNavigation.tsx.
