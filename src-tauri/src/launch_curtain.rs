@@ -4405,8 +4405,13 @@ pub fn watch(app: AppHandle, game: Game, pid: Option<u32>, limit: Duration, hold
                     // unless the player asked to see it (Some(false)). The game's own window sends it back under.
                     let warp_launcher = crate::eternal::warp_launchers::covering_window(front as isize);
                     // Core 3.4.0 (tour 10): a launcher that opened on the monitor goes to the TV, under this screen (eternal/launcher_tv.rs).
-                    crate::eternal::launcher_tv::keep_on_tv(&app, hwnd as isize, front as isize, &game.id, warp_launcher == Some(true),
-                        foreground.is_some_and(|surface| surface.identified), target.dir.as_deref());
+                    // Join of 3.4.0: never for an emulated game. The emu slice already puts an emulator's window and its own boxes
+                    // on the TV, and a two-screen game (melonDS, Azahar, Cemu) puts its second window on the monitor on purpose;
+                    // an emulator's folder would otherwise read as the game's own launcher's and pull that window back.
+                    if !target.emulator {
+                        crate::eternal::launcher_tv::keep_on_tv(&app, hwnd as isize, front as isize, &game.id, warp_launcher == Some(true),
+                            foreground.is_some_and(|surface| surface.identified), target.dir.as_deref());
+                    }
                     if warp_launcher.is_none() && foreground.is_some_and(|surface| surface.identified) {
                         crate::eternal::warp_launchers::game_in_front();
                     }

@@ -1460,7 +1460,17 @@ let preparingLaunch: string | null = null;
 async function launchSelected(game: Game, origin?: ActivityOrigin, details = false) {
   if (get().uninstalling.includes(game.id)) return;
   // Core 3.4.0: a ROM's chosen PC port plays instead, and a VR game hands over to the headset (src/eternal/newgames/launch.ts).
-  if (isTauri && isGame(game)) { const routed = await import("./eternal/newgames/launch").then((n) => n.coreLaunchRoute(game)).catch(() => game); if (!routed) return; game = routed; }
+  // Join of 3.4.0: the route (a port's shortcut, SteamVR's start) runs under the same one-at-a-time guard as the checks
+  // below (code check N0623), so a second press while it works never opens the port or starts SteamVR twice.
+  if (preparingLaunch) return;
+  if (isTauri && isGame(game)) {
+    preparingLaunch = game.id;
+    let routed: Game | null;
+    try { routed = await import("./eternal/newgames/launch").then((n) => n.coreLaunchRoute(game)).catch(() => game); }
+    finally { preparingLaunch = null; }
+    if (!routed) return;
+    game = routed;
+  }
   if (game.steamLicenseRevoked && !get().running.some(entry => entry.id === game.id)) {
     const appId = game.steamAppId;
     if (isTauri && game.source === "steam" && typeof appId === "number" && Number.isInteger(appId)
