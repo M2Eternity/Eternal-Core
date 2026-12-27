@@ -7,7 +7,7 @@ import { coreEmulationCollections, useCoreTabDraft, useCoreTabMover } from "../e
 import { consoleShortName } from "../eternal/emulation/consoleShort"; // Core 2.4.0
 import { CoreConsoleBloom, CoreConsolePage, consoleOrder, coreConsoleUp, coreGridMoved, FRAMED_TABS, useConsoleHeadFocused, useConsolePickKey } from "../eternal/emulation/consolePage"; // Core 3.1.0
 import { CoreStoreFilter, coreStoreStep } from "../eternal/libraryStores";
-import { CoreLibraryCount, useBarLead, useGridSlide } from "../eternal/shell/libraryBar"; import { coreMarksOn, useCoreMarks } from "../eternal/shell/marks"; // Core 2.3.0 (coreMarksOn 3.3.0): the bar moves like Orbit
+import { CONSOLE_PAGE_SLIDE, CoreLibraryCount, useBarLead, useGridSlide } from "../eternal/shell/libraryBar"; import { coreMarksOn, useCoreMarks } from "../eternal/shell/marks"; // Core 2.3.0 (coreMarksOn 3.3.0): the bar moves like Orbit
 import { installRommGame, isRommServerGame, useRommInstall, useRommServerTiles } from "../eternal/romm/rommLibrary";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -33,7 +33,8 @@ import type { Game, Source } from "../types";
 import { SOURCE_NAME } from "../util";
 import { useJustifiedRows, useLibraryRows } from "./libraryRows";
 import { consoleAspect, hasWideBoxes, PORTRAIT_ASPECT, tileAspect, useEmulationCoverAspects } from "../emulationCovers";
-import { useCleanArtVersion } from "../eternal/game/boxArt"; // Core 2.4.0
+import { coreSettleArtShapes, useCleanArtVersion } from "../eternal/game/boxArt"; // Core 2.4.0; 3.4.0 settled shapes
+import { coreCoverGridShown } from "../eternal/emulation/coverShapes"; // Core 3.4.0
 import { uniqueGames } from "./Browse";
 import { GamePassMark } from "../components/GamePassMark";
 import { EmulationConsoleMark, emulationConsoleName, emulationConsoleOrder, hasExtendedConsoleLogo } from "../components/EmulationConsoleMark";
@@ -288,16 +289,23 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   const tileAspects = useMemo(() => {
     if (!original) return null;
     const list = tiles.map((x) => x.kind === "game" ? tileAspect(aspects, x.game) : PORTRAIT_ASPECT);
+    // Core 3.4.0 ("Cover sizes stay still"): a console page in Core mode always lays out in rows of one height, so a shape
+    // learnt later never flips it between columns and rows.
+    if (filter.console && emulation && !custom && coreMarksOn()) return list;
     return !filter.console || list.some((value) => Math.abs(value - list[0]) > .01) ? list : null;
   }, [original, filter.console, tiles, aspects, cleanArt]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Core 3.4.0: the shapes measured since (coverShapes.ts) are taken when a page opens or changes, never while it scrolls.
+  useLayoutEffect(() => { if (emulation) coreSettleArtShapes(); }, [emulation, filter.id, active]);
+  useEffect(() => { coreCoverGridShown(emulation && active); return () => coreCoverGridShown(false); }, [emulation, active]);
   // Core 3.3.0 (3.2.0 tour E1, E3): Core mode's All, Favorites and Installed keep every box one height (evenRows), and while a
   // console page's head has the focus the grid leaves the scroll to it.
   const headFocused = useConsoleHeadFocused();
-  const evenTab = emulation && !custom && !filter.console && filter.id in FRAMED_TABS && coreMarksOn();
+  // 3.4.0 ("Cover sizes stay still"): one tile height on every console page too.
+  const evenTab = emulation && !custom && (!!filter.console || filter.id in FRAMED_TABS) && coreMarksOn();
   const columnsLayout = useLibraryRows(tiles.length, i, page, rowAspect, active && !tileAspects, !!reduced, !headFocused);
   const justified = useJustifiedRows(tileAspects, i, page, active, !!reduced, evenTab, !headFocused);
   const { grid, scroller, range, position, onScroll } = tileAspects ? justified : columnsLayout;
-  useGridSlide(grid, filterPage, f, filters.length, coreBar && !reduced); // Core 3.1.0 (M3): L1/R1's grid slides in from that side
+  useGridSlide(grid, filterPage, f, filters.length, coreBar && !reduced, emulation && !custom && filter.console ? CONSOLE_PAGE_SLIDE : undefined); // 3.4.0: covers one after another (M34Motion4) // Core 3.1.0 (M3): L1/R1's grid slides in from that side
   const { start, end } = tileAspects ? justified : columnsLayout;
   const tileHeight = tileAspects ? justified.target : columnsLayout.tileHeight;
   // For the preloads: about one row's worth of boxes.
@@ -567,6 +575,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
                 if (x.kind === "game") {
                   const cover = <Cover shelfFocus={shelfFocus} key={x.game.id} game={x.game} focused={n === i} running={runningIds.has(x.game.id)} coreSuspended={suspendedIds.has(x.game.id)} onClick={pick} onOptions={options} artEdge={tileEdge}
                     storeCoverVisible={active}
+                    installMark={!(emulation && !custom && filter.console && coreMarksOn()) /* Core 3.4.0 (M34Emulation): console pages mark what's on this PC instead */}
                     shape={emulation ? (square ? "square" : "original") : undefined}
                     aspect={original ? tileAspect(aspects, x.game) : undefined} />;
                   return tileAspects ? <div key={x.game.id} className="library-justified-cell" style={justified.cell(n)}>{cover}</div> : cover;

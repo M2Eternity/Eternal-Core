@@ -319,6 +319,11 @@ export interface EternalSettings {
   dock?: boolean;
   dockPin?: "" | "home" | "game" | "stremio" | "music";
   dockLook?: "core" | "plain" | "game" | "jarvis";
+  /** Core 3.4.0 (tour 24, board M34Emulation): the consoles whose page lists A to Z (X › Order); the others: last played first. */
+  consoleOrderAz?: string[];
+  /** Core 3.4.0 ("Best emulator settings for each game, picked during Warp"): the games (Core's game ids) where he turned
+   *  the pick off on the game's Emulation graphics page; those start with the console's settings only. */
+  bestSettingsOff?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -472,6 +477,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   dock: true,
   dockPin: "",
   dockLook: "core",
+  consoleOrderAz: [],
+  bestSettingsOff: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {
