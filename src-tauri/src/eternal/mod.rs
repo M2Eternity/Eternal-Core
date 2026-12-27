@@ -186,6 +186,7 @@ pub mod screen_controls; // Core 3.3.0 (R3, Tour32Screens): the TV and the monit
 pub mod two_screen_saves; // Core 3.3.0 (S1): a DS game's save across to melonDS and back
 pub mod two_screen_games; // Core 3.3.0 (S1): DS, 3DS and Wii U on the TV and the monitor
 pub mod dock; // Core 3.3.0 (S3, Tour32Dock): the dock on the monitor, and its frame-cost gate
+pub mod dock_pad; // Core 3.4.0 (tour 12, M34Dock): a controller on the monitor drives the dock
 pub mod second_open; // Core 3.3.0 (S2, Tour32Second): a game or a film opened on the monitor, Core on the TV
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.

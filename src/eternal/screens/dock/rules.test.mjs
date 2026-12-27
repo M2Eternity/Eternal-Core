@@ -89,3 +89,27 @@ test("a TV notice leaves the dock after a minute", () => {
   assert.equal(troubleShows(1000, 1000 + 59_000), true);
   assert.equal(troubleShows(1000, 1000 + 60_000), false);
 });
+
+// Core 3.4.0 (tour 10 to 12, M34Dock): the dock in his hands, and the speed check by itself.
+test("dock stops: three cards, then each open window; moves stop at edges", async () => {
+  const { dockStops, dockMove } = await import("./rules.ts");
+  const rows = dockStops({ windows: [{ id: "game:1" }, { id: "film" }] });
+  assert.deepEqual(rows, [["music", "friends", "notices"], ["window:game:1", "window:film"]]);
+  assert.deepEqual(dockStops({ windows: [] }), [["music", "friends", "notices"]]);
+  assert.deepEqual(dockMove(rows, { row: 0, col: 0 }, "right"), { row: 0, col: 1 });
+  assert.equal(dockMove(rows, { row: 0, col: 0 }, "left"), null);
+  assert.equal(dockMove(rows, { row: 0, col: 0 }, "up"), null);
+  assert.deepEqual(dockMove(rows, { row: 0, col: 2 }, "down"), { row: 1, col: 1 });
+  assert.deepEqual(dockMove(rows, { row: 1, col: 0 }, "up"), { row: 0, col: 0 });
+});
+
+test("the speed check runs by itself once, beside a game that has drawn a while, never when measured", async () => {
+  const { autoCheckDue, AUTO_CHECK_AFTER_S } = await import("./rules.ts");
+  const base = { on: true, monitor: true, game: true, playedSeconds: AUTO_CHECK_AFTER_S, measured: false, tried: false, measuring: false };
+  assert.equal(autoCheckDue(base), true);
+  assert.equal(autoCheckDue({ ...base, playedSeconds: 10 }), false);
+  assert.equal(autoCheckDue({ ...base, measured: true }), false);
+  assert.equal(autoCheckDue({ ...base, tried: true }), false);
+  assert.equal(autoCheckDue({ ...base, measuring: true }), false);
+  assert.equal(autoCheckDue({ ...base, on: false }), false);
+});

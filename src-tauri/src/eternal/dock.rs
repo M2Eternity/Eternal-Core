@@ -67,6 +67,9 @@ pub fn gate() -> Gate {
 
 pub fn gate_passed() -> bool { gate().passed }
 
+/// Core 3.4.0 (dock_pad.rs): whether the dock is on the monitor now, so a controller moved there drives it.
+pub fn visible() -> bool { VISIBLE.load(Ordering::Relaxed) }
+
 /// Kept like Core's other own files: temp file, rename, the previous copy beside it; never in OneDrive.
 fn save_gate(gate: &Gate) -> Result<(), String> {
     let path = gate_path().ok_or("Core's folder isn't there")?;

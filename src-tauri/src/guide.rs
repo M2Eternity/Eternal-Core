@@ -1273,6 +1273,7 @@ mod native {
             };
             let mut navigation_pads = Vec::<NavigationPad>::new();
             let mut last_navigation_pads = Vec::<NavigationPad>::new();
+            let mut dock_pads = crate::eternal::dock_pad::DockPads::default(); // Core 3.4.0 (tour 12): pads on the monitor drive the dock
             let mut last_own_pads = Vec::<u32>::new(); // Core 2.5.0: Core Control's own virtual pads, last frame
             let mut shown_own_pads = Vec::<u32>::new(); // Core 3.3.0: the own pads the published inventory last marked
             let mut steam_echo = crate::eternal::steam_echo::Tracker::default(); // Core 2.4.x: Steam's copy of a press
@@ -2014,9 +2015,18 @@ mod native {
                         std::array::from_fn(|index| axis(pad.handle, index as c_int)),
                         crate::eternal::pads::driver_name(pad.guid.map_or(b'?', |guid| guid[14])))).collect();
                 crate::eternal::steam_echo::sample(&mut steam_echo, &steam_pads);
+                // Core 3.4.0 (tour 12, board M34Dock; eternal/dock_pad.rs): a controller moved to the monitor (Home twice) drives
+                // the dock there, beside a game too; while the dock shows, Core's main page hears nothing from it.
+                crate::eternal::dock_pad::frame(&app, &mut dock_pads, Instant::now(), pads.iter()
+                    .filter(|(id, pad)| !own_pads.contains(id) && crate::eternal::control::screens::on_monitor(**id)
+                        && pad_connected.is_none_or(|connected| connected(pad.handle)))
+                    .map(|(&id, pad)| (id, (0..SDL_GAMEPAD_BUTTON_COUNT).fold(0u32, |all, button| all | u32::from(pressed(pad.handle, button)) << button),
+                        (axis(pad.handle, 0), axis(pad.handle, 1)))));
                 navigation_pads.clear();
                 let activity = if gameplay || call_options { None } else { active_press(pad_state.active_id, pads.iter_mut().filter_map(|(&id, pad)| {
                     if own_pads.contains(&id) { return None; } // Core 2.5.0: Core Control's own virtual pads aren't Core's input
+                    // Core 3.4.0 (tour 12): a pad on the monitor while the dock shows belongs to the dock; the page sees it at rest.
+                    if crate::eternal::dock_pad::steals(id) { navigation_pads.push(NavigationPad::new(id, 0, [0; 6], false, panel_ticket, false)); return None; }
                     let mut buttons = 0u32;
                     for button in 0..SDL_GAMEPAD_BUTTON_COUNT {
                         buttons |= u32::from(pressed(pad.handle, button)) << button;
