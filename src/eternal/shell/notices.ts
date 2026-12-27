@@ -3,6 +3,7 @@
 // reach Activities whatever the System category's "keep in history" says.
 import { language, t } from "../../i18n";
 import { noticeText, type Notice } from "../../notifications";
+import { coreMarksOn } from "./marks";
 
 /** `ids`: every notice folded into the row, newest first (Activities clears them together). */
 export type NoticeGroup = { notice: Notice; count: number; ids: string[] };
@@ -16,6 +17,13 @@ export type NoticeGroup = { notice: Notice; count: number; ids: string[] };
 export const CORE_KEPT_BRANDS = ["amd", "steamClient", "setupChecklist", "restore", "problem", "saves"]; // 3.0.0: "problem", notices/problem.ts
 export function coreKeptNotice(notice: Pick<Notice, "media">): boolean {
   return !!notice.media?.brand && CORE_KEPT_BRANDS.includes(notice.media.brand);
+}
+
+/** Core 3.4.0 (board M34Activities, "Every notice is kept, Core's own too. Many weren't."): in Core's look Activities keeps
+ *  every notice it was shown, System's and Stremio's too, so nothing he saw is lost. The passing signs stay out: the
+ *  volume, a controller coming on and the pad's shortcut (notify() leaves the last two out before this). */
+export function coreKeepsNotice(notice: Pick<Notice, "media">): boolean {
+  return coreMarksOn() && !notice.media?.volume && !notice.media?.silent;
 }
 
 /** The same notice: the same words, category and game (achievements differ by their own words). */
