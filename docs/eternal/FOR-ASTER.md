@@ -993,3 +993,30 @@ Each is a small fix in a file that came with Aster 1.2.
   deciding, and the StreamingTab ones as listed in Core's notes/medium-stremio.md.
 - **Where:** src-tauri/src/cinema_transcode.rs, cinema_torrent.rs, stremio_account.rs; src/cinemaTranscode.ts;
   src/views/MpvPlayback.tsx, src/views/StreamingTab.tsx.
+
+## 57. A failed request is kept as an artist's or album's answer for days (Aster 1.2, Core 3.4.0)
+- **What:** `music_artist_bio` stores an empty biography for 3 days when MusicBrainz answered "no match" and the Wikipedia and
+  TheAudioDB requests then failed; `fetch_artist_descriptions` falls back to Wikidata's one-line description after a failed
+  Wikipedia request and stores it for 30 days; `album_article` returns `Ok(None)` after a failed article request.
+- **Fix (Core 3.4.0):** each step says whether any request failed (`fetch_artist_descriptions` returns whether its answer is
+  whole, `audiodb_bio` returns `Err` on a failed request, `album_article` returns `Err(())` when nothing was found and a request
+  failed); an empty or fallback answer is kept only when nothing failed (`bio_worth_keeping`). Test: a_failed_request_is_not_kept_as_an_answer.
+- **Where:** src-tauri/src/music_portraits.rs.
+
+## 58. Answering a Discord call can skip opening the conversation (Aster 1.2, Core 3.4.0)
+- **What:** in `DiscordIncomingCall.tsx` `answer`, Discord's ring-ended event can arrive before the reply to `call-accept`; the
+  ticket check then returns before `queueDiscordConversation`, `openDiscordTab` and the voice listeners run.
+- **Fix (Core 3.4.0):** when the accept is applied, those three run first; the ticket check guards only the banner and its error.
+- **Where:** src/components/DiscordIncomingCall.tsx.
+
+## 59. Game folder import: Retry forgets the linked games, a failed scan at Continue is silent (Aster 1.2, Core 3.4.0)
+- **What:** the Retry button scanned without `members`, so every game was ticked again and manual matches could be replaced by
+  automatic ones; `linkWhenScanned` turned a scan error into `null` after the screen had closed, so nothing said why.
+- **Fix (Core 3.4.0):** Retry passes `draft.members` as the mount effect does; a scan error in `linkWhenScanned` is shown as a toast.
+- **Where:** src/components/GameFolderImport.tsx.
+
+## 60. Music import: Cancel can be lost, a failed scan says nothing (Aster 1.2, Core 3.4.0)
+- **What:** Cancel before the scan had started asked Rust once and gave up; a scan error was swallowed.
+- **Fix (Core 3.4.0):** Cancel asks again every 100 ms until the scan stops or ends; the library isn't read after a cancel; a scan
+  error that isn't a cancel is shown as a toast.
+- **Where:** src/components/MusicImport.tsx.

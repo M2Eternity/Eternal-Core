@@ -133,6 +133,7 @@ tauri_build::try_build(
                 "livetv_keep", "livetv_hz", "livetv_hz_restore", "scores_games",
                 "simkl_status", "simkl_connect_start", "simkl_connect_poll", "simkl_disconnect", "simkl_scrobble", "simkl_playback",
                 "stremio_skip_frame",
+                "core_coming_details", "core_series_search", "core_store_games", "core_release_states", "core_vr_state", "core_workshop_items", "core_port_shortcuts", "core_port_open", "core_port_link", "core_vr_start", "core_workshop_open",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

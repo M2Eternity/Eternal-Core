@@ -41,6 +41,7 @@ import { noWarpFor } from "../resume/quietClose"; // 2.5.0: no Warp for a suspen
 import "./motion.css";
 import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 import { fillStyle } from "../look/motion";
+import { FirstLaunchMoment } from "../newgames/FirstLaunch";
 
 const warpOn = () => coreMarksOn() && eternalSettings().warp;
 const isRealGame = (game: Game | null | undefined): game is Game => !!game && isGame(game) && !isSteamUtility(game);
@@ -150,6 +151,7 @@ export function CoreWarpLaunch({ phase, message }: { phase: string; message?: st
     </div>
     {WARP_PIP_HOOK.render?.({ phase, handoff })}
     <WarpMusic root={root} on={on && !notice} handoff={handoff} />
+    {!notice && <FirstLaunchMoment handoff={handoff} />}{/* 3.4.0 (board M33First): once per game */}
     {!notice && <div className={`core-warp-launch-ui${logo ? " is-placed" : ""}`} data-handoff={handoff || undefined} style={placed}>
       <div className="core-warp-line"><b style={fillStyle(fill / 100)} /></div>
       <div className="core-warp-step" key={words} role="status">{words}</div>

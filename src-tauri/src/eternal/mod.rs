@@ -197,6 +197,7 @@ pub mod best_settings; // Core 3.4.0: the best emulator settings for each game, 
 pub mod scores; // Core 3.4.0 (M34Score, M34Wait): his teams' scores from BALLDONTLIE and Highlightly, each with his own key
 pub mod simkl; // Core 3.4.0: Simkl, the bridge to Nuvio on the handhelds (connect by code, scrobble, saved places)
 pub mod skip_preview; // Core 3.4.0 (drawing 24): preview pictures while skipping in a Stremio film
+pub mod new_games; // Core 3.4.0 (drawings 1 to 9): Coming up, preloads, series, Workshop items, the Steam Frame, PC ports
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1505,7 +1506,8 @@ pub fn init() -> TauriPlugin<Wry> {
             console_folder::emu_console_folder, console_folder::emu_dead_emulators,
             livetv_keep, livetv_hz, livetv_hz_restore, scores_games,
             simkl::simkl_status, simkl::simkl_connect_start, simkl::simkl_connect_poll, simkl::simkl_disconnect, simkl::simkl_scrobble, simkl::simkl_playback,
-            skip_preview::stremio_skip_frame])
+            skip_preview::stremio_skip_frame,
+            new_games::core_coming_details, new_games::core_series_search, new_games::core_store_games, new_games::core_release_states, new_games::core_vr_state, new_games::core_workshop_items, new_games::core_port_shortcuts, new_games::core_port_open, new_games::core_port_link, new_games::core_vr_start, new_games::core_workshop_open])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             boot_report::start(app); // Core 3.3.0: two looks per start (2 and 10 minutes in) for the tour report

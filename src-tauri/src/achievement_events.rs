@@ -261,6 +261,17 @@ pub fn watch(app: &AppHandle, id: &str, started_at: i64) {
             if game.emulated_title_path.is_none() { game.emulated_title_path = entry.rom_path.clone(); }
         }
     }
+    // Core 3.4.0 (board M33PortAch): a PC port of a classic game earns the original game's RetroAchievements list. Core only
+    // reads the result (the port unlocks and signs in by itself), and stays quiet where the port shows its own pop-up.
+    if game.source == "custom" && game.emulation_platform.is_none() {
+        if let Some((console, quiet)) = crate::eternal::new_games::port_console(id) {
+            if quiet {
+                crate::log::info(&format!("achievements: {id} is a PC port that shows its own pop-ups; Core stays quiet"));
+                return;
+            }
+            game.emulation_platform = Some(console);
+        }
+    }
     // Andrea, 14 Dec: «su Flycast continuo a vedere la notifica dell'emulatore che si sovrappone a quella di
     // Aster, quindi o una o l'altra». Flycast has no setting that hides its own achievement notice, so for its
     // games Aster shows none.

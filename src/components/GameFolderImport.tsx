@@ -116,8 +116,10 @@ const chosenExe = (row: Row) => row.exes.find((exe) => exe.path === row.exe) ?? 
 /** A folder still being scanned when Continue was pressed: linked once its scan ends, with the games the
  *  review would have checked, and the library brought up to date. */
 async function linkWhenScanned(job: Promise<GameFolderPreview>, members?: readonly string[]) {
-  const preview = await job.catch(() => null);
-  if (!preview) return;
+  // Core 3.4.0 (code check N1003): the import screen has closed by now, so a failed scan says so here.
+  let preview: GameFolderPreview;
+  try { preview = await job; }
+  catch (cause) { toast(errorText(cause), "warn"); return; }
   const rows = folderRows(preview, members ? new Set(members) : undefined);
   const chosen = new Set(rows.filter((row) => row.checked).map((row) => pathKey(chosenExe(row).path)));
   if (!chosen.size) return;
@@ -520,7 +522,7 @@ export function GameFolderImport({ onClose, onContinue, onImported }: {
               : draft.status === "failed" ? <motion.div key="failed" className="setup-folder-import-state"
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .18 }}>
                 <p className="setup-folder-status is-error" role="alert">{draft.error}</p>
-                <SetupAction compact {...retry} focused={focus === "retry:" + draft.key} onClick={() => scan(draft.key, draft.path)}>{t("Retry")}</SetupAction>
+                <SetupAction compact {...retry} focused={focus === "retry:" + draft.key} onClick={() => scan(draft.key, draft.path, draft.members ? new Set(draft.members) : undefined)}>{t("Retry")}</SetupAction>
               </motion.div>
               : <motion.div key="rows" className="setup-folder-list setup-folder-import-rows"
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .2 }}>

@@ -178,7 +178,11 @@ fn string_table<R: Read>(reader: &mut R) -> Result<Vec<String>, String> {
 }
 
 /// `appinfo › common › type` in one entry's binary key values, if it's there.
-fn common_type(data: &[u8], strings: Option<&[String]>) -> Option<String> {
+fn common_type(data: &[u8], strings: Option<&[String]>) -> Option<String> { common_value(data, strings, "type") }
+
+/// `appinfo › common › <name>` in one entry's binary key values, if it's a string there. Core 3.4.0: also the release state
+/// (new_games.rs, "preloadonly" when an owned game can be preloaded).
+pub(crate) fn common_value(data: &[u8], strings: Option<&[String]>, name: &str) -> Option<String> {
     let mut path: Vec<String> = Vec::new();
     let mut at = 0;
     loop {
@@ -208,7 +212,7 @@ fn common_type(data: &[u8], strings: Option<&[String]>) -> Option<String> {
             0x01 => {
                 let (text, next) = cstring(data, at)?;
                 at = next;
-                if path.len() == 2 && key.eq_ignore_ascii_case("type")
+                if path.len() == 2 && key.eq_ignore_ascii_case(name)
                     && path[0].eq_ignore_ascii_case("appinfo") && path[1].eq_ignore_ascii_case("common") {
                     return Some(text);
                 }
