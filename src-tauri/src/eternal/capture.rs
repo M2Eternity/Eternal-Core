@@ -101,12 +101,19 @@ static PRESSES: AtomicU64 = AtomicU64::new(0);
 /// Every tick of the controller loop: whether any pad holds its capture button now, and whether one of them is
 /// an Xbox pad (whose Share Game Bar hears too).
 pub(crate) fn pad(app: &AppHandle, down: bool, xbox: bool) {
+    SDL_DOWN.store(down, Ordering::Release);
+    let down = down || PAGE_DOWN.load(Ordering::Acquire);
     {
         let button = BUTTON.lock().unwrap_or_else(|e| e.into_inner());
         if button.down == down { return; }
     }
     edge(app, down, xbox);
 }
+
+/// Core 3.4.0 (code check N0015): the controller loop's view and the page's are kept apart, so the loop's "not held" on
+/// every tick doesn't end a hold that only the page can see; the button is held while either holds it.
+static SDL_DOWN: AtomicBool = AtomicBool::new(false);
+static PAGE_DOWN: AtomicBool = AtomicBool::new(false);
 
 /// Core 2.5.0 (controls, shortcuts.rs `create_combination`): another button joined Create, the emulators' Select on a
 /// PlayStation pad. This press takes no screenshot and starts no clip. False when there was nothing left to skip (no press,
@@ -120,7 +127,10 @@ pub(crate) fn skip_press() -> bool {
 }
 
 /// The page's own report, for a pad it reads in the browser (rare: SDL reads nearly every pad).
-pub(crate) fn button(app: &AppHandle, down: bool) { edge(app, down, false); }
+pub(crate) fn button(app: &AppHandle, down: bool) {
+    PAGE_DOWN.store(down, Ordering::Release);
+    edge(app, down || SDL_DOWN.load(Ordering::Acquire), false);
+}
 
 fn edge(app: &AppHandle, down: bool, xbox: bool) {
     let mut button = BUTTON.lock().unwrap_or_else(|e| e.into_inner());
@@ -401,11 +411,14 @@ fn start_clip(app: &AppHandle, xbox: bool) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_millis(500));
         if CLIP_SERIAL.load(Ordering::Relaxed) != serial { break; }
-        let long = RECORDING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.started.elapsed() >= LONGEST_CLIP);
-        match long {
+        let state = RECORDING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| (r.started.elapsed() >= LONGEST_CLIP, r.session.ended()));
+        match state {
             None => break,
-            Some(true) => { stop_clip(&app); break; }
-            Some(false) => overlay::follow(&app),
+            Some((true, _)) => { stop_clip(&app); break; }
+            // Core 3.4.0 (code check N0012): the recorder stopped by itself (a mode change it couldn't follow, a full disk):
+            // the clip is saved now, at the length it really has, instead of the REC pill counting on.
+            Some((_, true)) => { crate::log::warn("capture: the recorder stopped by itself; saving the clip as it is"); stop_clip(&app); break; }
+            Some((false, false)) => overlay::follow(&app),
         }
     });
 }
@@ -764,6 +777,10 @@ mod win {
             dxgi::Recorder::start(handle, pid, path).map(Session::Dxgi)
         }
 
+        /// Core 3.4.0 (code check N0012): Desktop Duplication's thread breaks off on an error; Windows Graphics Capture
+        /// keeps trying each picture, so it never counts as ended here.
+        pub(super) fn ended(&self) -> bool { matches!(self, Session::Dxgi(recorder) if recorder.ended()) }
+
         pub(super) fn finish(self) -> Result<Finished, String> {
             let (control, sound_stop, frames) = match self {
                 Session::Dxgi(recorder) => return recorder.finish(),
@@ -901,6 +918,9 @@ mod win {
                     Err(_) => { stop.store(true, Ordering::Release); Err("Windows wouldn't record the screen".into()) }
                 }
             }
+
+            /// The recording thread ended without being asked (it broke off on an error).
+            pub(super) fn ended(&self) -> bool { self.thread.as_ref().is_some_and(|thread| thread.is_finished()) }
 
             pub(super) fn finish(mut self) -> Result<Finished, String> {
                 self.stop.store(true, Ordering::Release);
@@ -1047,6 +1067,7 @@ mod win {
     pub(in super::super) struct Finished { pub frames: u64, pub how: &'static str, pub problem: Option<String> }
     impl Session {
         pub(super) fn start(_: isize, _: u32, _: &Path) -> Result<Self, String> { Err("Capture needs Windows".into()) }
+        pub(super) fn ended(&self) -> bool { false }
         pub(super) fn finish(self) -> Result<Finished, String> { Ok(Finished { frames: 0, how: "none", problem: None }) }
     }
 }

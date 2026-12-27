@@ -632,6 +632,12 @@ pub(crate) async fn move_epic_launcher(app: &AppHandle, g: &Game, destination: &
         let undo_files = || if same_volume { let _ = fs::rename(&target, &source); } else { let _ = fs::remove_dir_all(&target); };
         // Core 3.4.0: started during the copy: the new copy goes and the game stays where it was.
         if managed_updates::game_running(&events, &game, &source) { undo_files(); return Err(RUNNING.into()); }
+        // Core 3.4.0 (code check N0905): a launcher opened again during a long copy would write the old folder back over
+        // the records, so it is closed again just before they change (and started again after, if it was running).
+        let reopened = match EpicClosed::take() {
+            Ok(mut again) => { if closed.0.is_some() { again.0 = None; } again }
+            Err(error) => { undo_files(); return Err(error); }
+        };
         // The records, both or neither.
         let records = (|| -> Result<(), String> {
             let moved = moved_item(&item, &source, &target).ok_or(MOVE_FAILED)?;
@@ -653,6 +659,7 @@ pub(crate) async fn move_epic_launcher(app: &AppHandle, g: &Game, destination: &
             crate::log::warn(&format!("{id}: the moved game's old folder couldn't be removed completely"));
         }
         drop(closed);
+        drop(reopened);
         crate::log::info(&format!("{id}: moved to another drive ({})", if same_volume { "same drive" } else { "copied" }));
         Ok(())
     }).await.map_err(|_| MOVE_FAILED.to_owned())?
@@ -812,6 +819,12 @@ pub(crate) async fn move_gog_galaxy(app: &AppHandle, g: &Game, destination: &str
         let undo_files = || if same_volume { let _ = fs::rename(&target, &source); } else { let _ = fs::remove_dir_all(&target); };
         // Core 3.4.0: started during the copy: the new copy goes and the game stays where it was.
         if managed_updates::game_running(&events, &game, &source) { undo_files(); return Err(RUNNING.into()); }
+        // Core 3.4.0 (code check N0905): a launcher opened again during a long copy would write the old folder back over
+        // the records, so it is closed again just before they change (and started again after, if it was running).
+        let reopened = match GalaxyClosed::take() {
+            Ok(mut again) => { if closed.0.is_some() { again.0 = None; } again }
+            Err(error) => { undo_files(); return Err(error); }
+        };
         // The keys, then the database; both or neither.
         if crate::gog_move::point_keys(&product, &source, &target).is_err() {
             undo_files();
@@ -831,6 +844,7 @@ pub(crate) async fn move_gog_galaxy(app: &AppHandle, g: &Game, destination: &str
             crate::log::warn(&format!("{id}: the moved game's old folder couldn't be removed completely"));
         }
         drop(closed);
+        drop(reopened);
         crate::log::info(&format!("{id}: moved ({})", if same_volume { "same drive" } else { "copied" }));
         Ok(())
     }).await.map_err(|_| MOVE_FAILED.to_owned())?

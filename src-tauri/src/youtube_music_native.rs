@@ -30,6 +30,11 @@ impl Drop for Decoder {
     }
 }
 
+/// N0959: a sound device to play on is there again.
+pub(super) fn device_back() -> bool {
+    OutputStreamBuilder::from_default_device().is_ok()
+}
+
 pub(super) struct Audio {
     sink: Arc<Sink>,
     _output: OutputStream,
@@ -37,6 +42,8 @@ pub(super) struct Audio {
     cancelled: Arc<AtomicBool>,
     read_complete: Arc<AtomicBool>,
     frames: Arc<AtomicU64>,
+    /// Core 3.4.0 (code check N0959): the sound device went away under the stream (TV off, HDMI dropped, sleep).
+    device_lost: Arc<AtomicBool>,
     offset: f64,
     pub(super) title: String,
     pub(super) duration: f64,
@@ -158,8 +165,11 @@ impl Audio {
         if first.is_empty() {
             return Err(FAIL);
         }
+        let device_lost = Arc::new(AtomicBool::new(false));
+        let lost = device_lost.clone();
         let mut output = OutputStreamBuilder::from_default_device()
             .map_err(|_| FAIL)?
+            .with_error_callback(move |_| lost.store(true, Ordering::Release))
             .open_stream_or_fallback()
             .map_err(|_| FAIL)?;
         output.log_on_drop(false);
@@ -215,6 +225,7 @@ impl Audio {
             cancelled,
             read_complete,
             frames,
+            device_lost,
             offset,
             title: media.title,
             duration: media
@@ -247,7 +258,11 @@ impl Audio {
                 .is_some_and(|s| !s.success())
     }
     pub(super) fn playing(&self) -> bool {
-        !self.sink.is_paused() && !self.ended()
+        !self.sink.is_paused() && !self.ended() && !self.device_lost()
+    }
+    /// N0959: the stream's device is gone; the song is opened again at `elapsed()` once a sound device is back.
+    pub(super) fn device_lost(&self) -> bool {
+        self.device_lost.load(Ordering::Acquire)
     }
     pub(super) fn elapsed(&self) -> f64 {
         let buffered = self.sink.len() as u64 * FRAMES as u64;

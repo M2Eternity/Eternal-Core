@@ -165,6 +165,11 @@ pub(crate) fn start_permit_here() -> Result<StartPermit, String> {
     }
 }
 
+/// Core 3.4.0 (code check N0240): `start_permit` without waiting, for a press that opens a link (its thread mustn't stall).
+pub(crate) fn start_permit_now() -> Result<StartPermit, String> {
+    ask_start(Instant::now()).unwrap_or_else(|| Err(GOING_IN.into()))
+}
+
 /// Ends the hold however the work ends.
 struct Held;
 

@@ -244,6 +244,8 @@ export function ControlCenterMusicLibrary({ sources, source, selectSource, back,
   const [limit, setLimit] = useState(STEP);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selection, setSelection] = useState<string>();
+  // Core 3.4.0 (code check N0983): where the selection is, as well as what: a song listed twice keeps its own place.
+  const [selectedAt, setSelectedAt] = useState<number>();
   const [zone, setZone] = useState<"list" | "sources">("list");
   const [tab, setTab] = useState(0);
   const request = useRef(0);
@@ -256,7 +258,7 @@ export function ControlCenterMusicLibrary({ sources, source, selectSource, back,
   const card = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement | null>(null);
   const rows = view?.rows ?? [];
-  const found = rows.findIndex((item) => item.id === selection);
+  const found = selectedAt !== undefined && rows[selectedAt]?.id === selection ? selectedAt : rows.findIndex((item) => item.id === selection);
   const i = Math.max(0, found);
   const current = rows[i];
   const shown = Math.min(rows.length, Math.max(limit, i + 1));
@@ -326,6 +328,7 @@ export function ControlCenterMusicLibrary({ sources, source, selectSource, back,
       window.clearTimeout(loader);
       setView({ key: levelKey, page, rows: rowsOf(page, item), scroll: back?.scroll });
       setSelection(back?.selection);
+      setSelectedAt(undefined);
       setLimit(back?.limit ?? STEP);
       setLoadingMore(false);
     };
@@ -415,11 +418,11 @@ export function ControlCenterMusicLibrary({ sources, source, selectSource, back,
       card.current?.querySelectorAll<HTMLElement>("[data-music-source-tab]")[tab]?.focus({ preventScroll: true });
       return;
     }
-    const row = current && viewport.current?.querySelector<HTMLElement>(`[data-music-row="${CSS.escape(current.id)}"]`);
+    const row = current && viewport.current?.querySelector<HTMLElement>(`[data-music-row="${CSS.escape(current.id)}"][data-music-at="${i}"]`);
     if (row && document.activeElement === row) return;
     if (row) row.focus({ preventScroll: true });
     else if (!card.current?.contains(document.activeElement) || document.activeElement?.closest("[inert]")) card.current?.focus({ preventScroll: true });
-  }, [live, view?.key, zone, tab, current?.id]);
+  }, [live, view?.key, zone, tab, current?.id, i]);
 
   async function more() {
     const page = view?.page;
@@ -499,6 +502,7 @@ export function ControlCenterMusicLibrary({ sources, source, selectSource, back,
     if (!id) return;
     if (index >= shown - 8) void more();
     setSelection(id);
+    setSelectedAt(index);
     setZone("list");
   }
 
@@ -581,12 +585,12 @@ export function ControlCenterMusicLibrary({ sources, source, selectSource, back,
               : rows.length > 0 ? <ListScroll viewport={viewport} scroll={view?.scroll} label={opened?.title ?? title} more={() => void more()}
                 hasMore={rows.length > shown || !!page.more || !!page.loading} loadingMore={loadingMore || (!!page.loading && shown >= rows.length)}>
                 {rows.slice(0, shown).map((item, position) => <div key={item.id + ":" + position} className="cc-music-queue-entry">
-                  <PanelRowButton data-music-row={item.id} tabIndex={zone === "list" && position === i ? 0 : -1}
+                  <PanelRowButton data-music-row={item.id} data-music-at={position} tabIndex={zone === "list" && position === i ? 0 : -1}
                     row={{ label: item.action ? t(item.action === "play" ? "Play all" : "Shuffle play") : item.title,
                       detail: item.action ? <TrackCount text={rowDetail(item)} loading={loadingMore || !!page.loading} /> : rowDetail(item) }}
                     focused={zone === "list" && position === i}
                     leading={<RowArtwork item={item} />}
-                    onFocus={() => { setSelection(item.id); setZone("list"); }} onClick={() => activate(item)} />
+                    onFocus={() => { setSelection(item.id); setSelectedAt(position); setZone("list"); }} onClick={() => activate(item)} />
                 </div>)}
               </ListScroll>
               : <p className="cc-music-queue-status" role={failed ? "alert" : "status"}>{t(status ?? "No music in this category")}</p>}

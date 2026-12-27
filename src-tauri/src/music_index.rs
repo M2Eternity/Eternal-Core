@@ -243,6 +243,13 @@ fn album_folder(path: &Path) -> PathBuf {
     }
 }
 
+/// Core 3.4.0 (code check N0822): a song whose tags couldn't be read because the file itself couldn't be (a drive that
+/// dropped out, a locked file), as opposed to a file with no tags. Such a song is not remembered as read.
+fn unreadable(path: &Path) -> bool {
+    use std::io::Read;
+    fs::File::open(path).and_then(|mut file| file.read(&mut [0_u8; 1])).is_err()
+}
+
 fn read_track(path: &Path, size: u64, covers: Option<&EmbeddedCovers>) -> Track {
     let name = path.file_stem().unwrap_or_default().to_string_lossy();
     let (artist, title) = name.split_once(" - ").unwrap_or(("", &name));
@@ -733,24 +740,33 @@ fn read_folder(
                         .is_some_and(|(width, height)| width.min(height) >= meta::SHARP_COVER_SIDE))
                 });
                 let track = read_track(path, metadata.len(), covers.as_ref().filter(|_| !sharp_folder_art));
-                results.lock().unwrap().push((index, track));
+                let failed = track.duration_seconds.is_none() && unreadable(path);
+                results.lock().unwrap().push((index, track, failed));
                 let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
                 if finished % 32 == 0 || finished == total { progress("tags", finished, Some(total), partial); }
             });
         }
     });
     if stop.load(Ordering::Relaxed) || cancelled() { return Err("Music scan cancelled".into()); }
-    for (index, track) in results.into_inner().unwrap() { slots[index] = Some(track); }
+    let mut unread = std::collections::HashSet::new();
+    for (index, track, failed) in results.into_inner().unwrap() {
+        if failed { unread.insert(index); }
+        slots[index] = Some(track);
+    }
+    if !unread.is_empty() {
+        crate::log::warn(&format!("music: {} files could not be read (a drive away or files in use); they are read again next time", unread.len()));
+        partial = true;
+    }
     progress("tags", total, Some(total), partial);
 
     let mut tracks = Vec::with_capacity(total);
     let mut next_cache = HashMap::new();
-    for (mut track, (key, stamp)) in slots.into_iter().flatten().zip(stamps) {
+    for (index, (mut track, (key, stamp))) in slots.into_iter().flatten().zip(stamps).enumerate() {
         track.artist_portrait = None;
         track.artist_portrait_source = None;
         track.artist_portraits.clear();
         track.artist_backgrounds.clear();
-        if let Some(stamp) = stamp {
+        if let Some(stamp) = stamp.filter(|_| !unread.contains(&index)) {
             next_cache.insert(key, CachedTrack { stamp, artist_mbid: track.artist_mbid.clone(), track: track.clone() });
         }
         tracks.push(track);

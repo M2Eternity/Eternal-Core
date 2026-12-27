@@ -6,6 +6,12 @@ mod launch_feedback;
 mod native_cursor;
 mod login_window;
 mod artwork_account;
+// Core 3.4.0: Aster's Spotify engine (librespot) is built only with the `spotify` cargo feature (off); otherwise the
+// stand-ins in eternal/spotify_off/ keep the same names and answer that Spotify isn't in this build.
+#[cfg(feature = "spotify")]
+mod spotify_web;
+#[cfg(not(feature = "spotify"))]
+#[path = "eternal/spotify_off/web.rs"]
 mod spotify_web;
 mod ign_metadata;
 mod playstation_metadata;
@@ -127,21 +133,33 @@ mod steam_store;
 #[cfg(windows)]
 mod steam_dlc;
 mod stremio_account;
-#[cfg(windows)]
+#[cfg(all(windows, feature = "spotify"))]
+mod spotify_connect;
+#[cfg(all(windows, not(feature = "spotify")))]
+#[path = "eternal/spotify_off/connect.rs"]
 mod spotify_connect;
 mod music_volume;
 mod volume_watch;
 #[cfg(windows)]
+#[cfg_attr(not(feature = "spotify"), allow(dead_code))]
 mod spotify_equalizer;
 #[cfg(windows)]
+#[cfg_attr(not(feature = "spotify"), allow(dead_code))]
 mod spotify_pcm;
 #[cfg(windows)]
 mod provider_visuals;
-#[cfg(windows)]
+#[cfg(all(windows, feature = "spotify"))]
+mod spotify_connect_service;
+#[cfg(all(windows, not(feature = "spotify")))]
+#[path = "eternal/spotify_off/connect_service.rs"]
 mod spotify_connect_service;
 #[cfg(windows)]
+#[cfg_attr(not(feature = "spotify"), allow(dead_code))]
 mod spotify_network;
-#[cfg(windows)]
+#[cfg(all(windows, feature = "spotify"))]
+mod spotify_profile;
+#[cfg(all(windows, not(feature = "spotify")))]
+#[path = "eternal/spotify_off/profile.rs"]
 mod spotify_profile;
 mod cinema_torrent;
 mod cinema_media;

@@ -690,3 +690,29 @@ Each is a small fix in a file that came with Aster 1.2; all are in Core 3.4.0's 
 - **Theme download** (GameMusicSource.tsx): after "Continue in background" a press says why it waits instead of nothing.
 - **Local Music controller dead** (LocalMusicBigPicture.tsx): the search keyboard and artist images flags clear when the tab
   goes inactive.
+
+## 72. More medium code-check fixes in Aster's own files (Core 3.4.0, second round)
+Each is a small fix in a file that came with Aster 1.2.
+- **Store state** (store.ts): removing an emulated library and restoring saved preferences go through the settings save queue
+  (no lost write); the store language resets when its store is switched off; Play re-checks "already running" after the
+  pre-launch checks; a hidden store's last install event still ends its update; a Steam removal that never finishes clears
+  its mark after 10 minutes.
+- **Local music** (music_index.rs, LocalMusicBigPicture.tsx): a file that can't be read is left out and the scan marked
+  partial, instead of being kept as a song with no length; a failed rescan keeps the songs it had.
+- **yt-dlp update** (youtube_tool.rs): a failed update keeps an installed newer copy instead of reporting it gone.
+- **Moving an Epic or GOG game** (store_game_move.rs): the launcher closed for the move is reopened on every way out.
+- **Backup YouTube Music player** (youtube_music.rs, youtube_music_native.rs): line-up and radio work no longer block the
+  player thread; queue edits made in the last 20 s survive the gapless hand-over; an old radio answer can't fill a new queue;
+  a list read during sign-in no longer ends the sign-in's tracking; disconnect keeps the window 3 s so the clear isn't cut
+  short; a lost sound device (TV off) is noticed and the song reopens where it was once a device is back.
+- **Steam's launch questions** (steam_dialog_frame.rs): only visible windows count toward the 256 limit; a brief read error no
+  longer drops a question shown in the frame; a closed window handed to the player releases the hold.
+- **Steam install queue** (steam_install_queue.rs): a withdrawn ticket whose worker ends late no longer removes a newer
+  request for the same game (tickets keep the serial of the press that made them).
+- **Steam uninstall** (steam_removal.rs): no UI connection is "not sent", not "maybe started".
+- **Store sign-outs** (store_web_catalog.rs): the hidden window stays 3 s after clearing so the clear isn't cut short.
+- **Starting Steam during a move** (aurelia_library.rs): `start_permit_now`, a non-waiting permit for link presses.
+- **Control Center music** (ControlCenterMusic.tsx, ControlCenterMusicLibrary.tsx): a YouTube event that came while a press
+  was busy is read again after it; the library keeps the pressed row when two rows share an id.
+- **Media tab** (MediaTab.tsx): duplicate songs get their own row ids; the keyboard closes when the tab goes inactive.
+- **YouTube Music Home** (youtubeMusicCatalog.ts): a Home that needed Explore and didn't get it isn't kept as complete.

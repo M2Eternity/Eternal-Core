@@ -472,9 +472,18 @@ impl MusicSession {
             }
         }
         let verified = value["signedIn"].as_bool();
+        // Core 3.4.0 (code check N0950): a list read while the sign-in is open doesn't end its tracking: signed out
+        // leaves it waiting; signed in finishes it the way the sign-in's own poll does (its window closed).
+        let signing_in = matches!(self.phase, Phase::Waiting | Phase::Verifying);
         if verified == Some(true) {
+            if signing_in {
+                crate::youtube_audio::account_changed();
+                self.close_sign_in();
+            }
             self.phase = Phase::Connected;
             self.record_link(true);
+        } else if verified == Some(false) && signing_in {
+            // Not signed in yet: the sign-in stays open and tracked.
         } else if verified == Some(false) {
             if self.phase == Phase::Connected { self.details.clear(); }
             self.phase = Phase::Idle;
@@ -595,6 +604,9 @@ pub async fn youtube_music_disconnect(service: tauri::State<'_, YouTubeMusic>) -
                 .or_else(|| browser.window(CATALOG_WINDOW, &ORIGIN.parse().unwrap()))
                 .ok_or("youtube-music-browser")?;
             window.clear_all_browsing_data().map_err(|_| "youtube-music-browser")?;
+            // Core 3.4.0 (code check N0951): WebView2 clears in the background and a window closed at once can cut it
+            // short; the window is kept 3 s first. (Its cookies are never read to check: Core doesn't touch them.)
+            std::thread::sleep(std::time::Duration::from_secs(3));
             close_windows(&state.app);
             state.browser = None;
             state.record_link(false);
@@ -689,6 +701,7 @@ pub async fn youtube_music_open(service: tauri::State<'_, YouTubeMusic>, path: S
             let selected = order.current.as_ref().map(entry_id).unwrap_or_default();
             player.core.radio = radio.unwrap_or(true) && !crate::eternal::ytm_prefetch::is_upload(&selected);
             player.core.radio_list.clear();
+            player.core.radio_session = next_radio_session();
             player.core.radio_misses = 0;
             player.core.radio_busy = false;
             player.core.failures = 0;
@@ -915,6 +928,9 @@ struct CorePlayer {
     radio_busy: bool,
     radio_misses: u32,
     radio_count: u32,
+    /// Core 3.4.0 (code check N0949): which queue a radio lookup was made for (a new queue or a reset changes it; an
+    /// ordinary Next doesn't).
+    radio_session: u64,
     /// A short line about the last skip, for the player card.
     notice: Option<(String, Instant)>,
 }
@@ -977,9 +993,15 @@ impl Player {
                         if load_order(app.clone(), state, order, generation).await.is_err() {
                             crate::log::warn("YouTube Music could not start the next track");
                         }
+                        // Core 3.4.0 (code check N0952): a slow start isn't taken for the PC having slept.
+                        last = (Instant::now(), std::time::SystemTime::now());
                     }
-                    Some(Tick::LineUp(order, id, generation)) => line_up(app.clone(), state, order, id, generation).await,
-                    Some(Tick::Radio(seed, list, exclude, generation)) => continue_radio(app.clone(), state, seed, list, exclude, generation).await,
+                    // Core 3.4.0 (code check N0952): lining up the next song and topping up the radio run on their own (each
+                    // is marked busy before it starts), so the watch over the playing song keeps its 250 ms beat meanwhile.
+                    Some(Tick::LineUp(order, id, generation)) => { tauri::async_runtime::spawn(line_up(app.clone(), state, order, id, generation)); }
+                    Some(Tick::Radio(seed, list, exclude, generation)) => {
+                        tauri::async_runtime::spawn(continue_radio(app.clone(), state, seed, list, exclude, generation));
+                    }
                     None => {}
                 }
             }
@@ -993,6 +1015,18 @@ impl Player {
         if self.pending { return None; }
         self.sounded();
         let audio = self.audio.as_mut()?;
+        // Core 3.4.0 (code check N0959): the sound device went away (TV off, HDMI dropped, sleep): the song waits, and
+        // once a device is back it is opened again where it was (stall recovery doesn't skip it meanwhile).
+        if audio.device_lost() {
+            if !native::device_back() { return None; }
+            let elapsed = audio.elapsed();
+            let id = self.order.current.as_ref().map(entry_id).unwrap_or_default();
+            crate::log::info(&format!("[core:music] YouTube Music: the sound device came back; reopening {id} at {elapsed:.1} s"));
+            self.core.lined_up = None;
+            let generation = self.reserve();
+            self.seek = Some((elapsed, true));
+            return Some(Tick::Load((self.order.clone(), generation)));
+        }
         if audio.failed() {
             let id = self.order.current.as_ref().map(entry_id).unwrap_or_default();
             crate::log::warn(&format!("[core] YouTube Music: {id} stopped playing; skipping it"));
@@ -1006,7 +1040,14 @@ impl Player {
         if audio.ended() {
             if !self.auto_advance { return None; }
             // Gapless: the song lined up behind this one has already begun.
-            if let Some((order, next)) = self.core.lined_up.take() {
+            // Core 3.4.0 (code check N0948): the stored order only says which song was lined up; the live queue (with any
+            // add, remove or move since) is advanced to it, and a song no longer next isn't used.
+            let lined = self.core.lined_up.take().and_then(|(stored, next)| {
+                let live = self.peek_next().filter(|_| self.repeat != "one")?;
+                let same = live.current.as_ref().map(|entry| entry.id.as_str()) == stored.current.as_ref().map(|entry| entry.id.as_str());
+                same.then_some((live, next))
+            });
+            if let Some((order, next)) = lined {
                 self.audio = Some(next);
                 self.order = order;
                 self.core.still_since = None;
@@ -1063,7 +1104,7 @@ impl Player {
                 let list = if self.core.radio_list.is_empty() { format!("RDAMVM{seed}") } else { self.core.radio_list.clone() };
                 let mut exclude: Vec<String> = self.order.next.iter().map(entry_id).collect();
                 if let Some(current) = self.order.current.as_ref() { exclude.push(entry_id(current)); }
-                return Some(Tick::Radio(seed, list, exclude, self.generation));
+                return Some(Tick::Radio(seed, list, exclude, self.core.radio_session));
             }
         }
         None
@@ -1202,6 +1243,7 @@ impl Player {
         self.audio = None;
         self.order = Default::default();
         self.core = CorePlayer::default();
+        self.core.radio_session = next_radio_session();
     }
 
     /// The order after this song (Next, or the song ending), as the player will play it.
@@ -1411,13 +1453,24 @@ async fn line_up(app: tauri::AppHandle, state: Arc<Mutex<Player>>, order: youtub
     let Ok(mut player) = state.lock() else { return };
     player.core.lining_up = false;
     if player.generation != generation || player.pending { return; }
+    // N0948: not kept when repeat is now one, or the song is no longer the one that comes next.
+    let still_next = player.repeat != "one" && player.peek_next().and_then(|next| next.current.map(|entry| entry.id))
+        == order.current.as_ref().map(|entry| entry.id.clone());
+    if !still_next { return; }
     if let Some(audio) = audio { player.core.lined_up = Some((order, audio)); }
 }
 
 /// Core 2.0.0: more songs from YouTube Music's Up next, after the last one queued (a picked song carries on as a
 /// radio, as in YouTube Music and Awesome Mix).
 #[cfg(windows)]
-async fn continue_radio(app: tauri::AppHandle, state: Arc<Mutex<Player>>, seed: String, list: String, exclude: Vec<String>, generation: u64) {
+/// A new radio session number (N0949).
+fn next_radio_session() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(windows)]
+async fn continue_radio(app: tauri::AppHandle, state: Arc<Mutex<Player>>, seed: String, list: String, exclude: Vec<String>, session: u64) {
     let mut answer = crate::eternal::ytm_page::up_next(&app, &seed, &list).await;
     // Nothing new from that list: the last song's own radio.
     let own = format!("RDAMVM{seed}");
@@ -1426,8 +1479,10 @@ async fn continue_radio(app: tauri::AppHandle, state: Arc<Mutex<Player>>, seed: 
         answer = crate::eternal::ytm_page::up_next(&app, &seed, &own).await;
     }
     let Ok(mut player) = state.lock() else { return };
+    // N0949: the queue it was asked for is gone (another song, album, upload or episode opened, or a reset): nothing is
+    // touched; that queue's own state is already fresh.
+    if player.core.radio_session != session || !player.core.radio { return; }
     player.core.radio_busy = false;
-    let _ = generation;
     let Ok((tracks, returned)) = answer else { player.core.radio_misses += 1; return };
     let mut seen: std::collections::HashSet<String> = exclude.into_iter().collect();
     let mut added = 0;

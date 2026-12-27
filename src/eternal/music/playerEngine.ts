@@ -195,12 +195,30 @@ function activeSource(): ActiveMusicSource | undefined {
   return pick(activeChosen(), useYtmPlayer.getState(), !!music.queue[music.index], usePodcastPlayer.getState());
 }
 
+/** 3.4.0 (code check N0480/N1228): after a press that failed, what the player really has is read again and shown; if
+ *  that read fails too, what was on screen before the press comes back (unless an event has changed it since). */
+async function resync(before?: Pick<YtmState, "now" | "queue">) {
+  const shown = useYtmPlayer.getState();
+  const [now, queue] = await Promise.all([youtubeMusicPlayer().catch(() => undefined), youtubeMusicQueue().catch(() => undefined)]);
+  const after = useYtmPlayer.getState();
+  const untouched = after.now === shown.now && after.queue === shown.queue;
+  if (now === undefined && queue === undefined) {
+    if (before && untouched) applyYtmEvent({ now: before.now, queue: before.queue });
+    return;
+  }
+  if (!untouched) return; // an event already said what plays
+  applyYtmEvent({ now: now === undefined ? after.now : now?.title?.trim() ? now as unknown as YtmNow : null,
+    queue: queue === undefined ? after.queue : queue as YtmState["queue"] });
+}
+
 /** The Rust player's change call; the answer is also applied at once (an event follows). */
 async function ytmChange(change: Parameters<typeof youtubeMusicPlayer>[0]) {
+  const before = { now: useYtmPlayer.getState().now, queue: useYtmPlayer.getState().queue };
   try {
     const now = await youtubeMusicPlayer(change);
     if (now) applyYtmEvent({ now: now as unknown as YtmNow });
   } catch (error) {
+    void resync(before);
     reportProblem({ area: "music", what: t("YouTube Music didn't take that"), why: t("Its player page didn't answer in time"),
       action: { label: t("Try again"), run: () => ytmChange(change) }, error });
   }
@@ -222,24 +240,34 @@ function showAhead(direction: 1 | -1) {
 async function ytmQueue(change: QueueChange) {
   // On screen at once, then the Rust queue (its event confirms or puts it back).
   const state = useYtmPlayer.getState();
+  const before = { now: state.now, queue: state.queue };
   if (state.queue) applyYtmEvent({ now: state.now, queue: applyQueueChange(state.queue, change) });
   try {
     const queue = await youtubeMusicQueue(change as never);
     if (queue) applyYtmEvent({ now: useYtmPlayer.getState().now, queue: queue as YtmState["queue"] });
-  } catch (error) { console.warn("[core:music] queue", error); toast(t("Couldn't change Up next just now"), "warn"); }
+  } catch (error) {
+    console.warn("[core:music] queue", error);
+    toast(t("Couldn't change Up next just now"), "warn");
+    void resync(before);
+  }
 }
 
 const asYtm = (item: MusicItem): YouTubeMusicItem => ({ id: item.id, title: item.title, subtitle: item.artist ?? null, art: item.art ?? null,
   kind: "track", path: item.path && item.path.startsWith("/watch") ? item.path : `/watch?v=${videoIdOf(item) ?? item.id}` });
 
+/** 3.4.0 (code check N1226): every play press counts; a slow album or playlist read stops if a newer press came. */
+let playRequest = 0;
+
 export const playerActions: PlayerActions = {
   async playQueue(items, index = 0) {
+    const mine = ++playRequest;
     const chosen = items[Math.max(0, Math.min(index, items.length - 1))];
-    if (!chosen) return;
+    if (!chosen) return false;
     // An album, artist, playlist or station plays from its first song (its page's tracks).
     if (!isPlayable(chosen)) {
       const tracks = await expand(chosen).catch(() => [] as MusicItem[]);
-      if (!tracks.length) { toast(t("Nothing to play there yet"), "info"); return; }
+      if (mine !== playRequest) return false;
+      if (!tracks.length) { toast(t("Nothing to play there yet"), "info"); return false; }
       return playerActions.playQueue(tracks, 0);
     }
     if (chosen.source === "file") {
@@ -247,15 +275,15 @@ export const playerActions: PlayerActions = {
       const files = items.filter((item) => item.source === "file");
       const tracks = files.map(fileTrack).filter((track): track is Track => !!track);
       const at = tracks.findIndex((track) => track.path === chosen.id);
-      if (!tracks.length || at < 0) { toast(t("Those files aren't in the library any more"), "warn"); return; }
+      if (!tracks.length || at < 0) { toast(t("Those files aren't in the library any more"), "warn"); return false; }
       chooseWidgetSource("local");
       startTrack(tracks, at);
-      return;
+      return true;
     }
     if (chosen.source === "podcast") {
       chooseWidgetSource("podcast");
       playEpisode({ id: chosen.id, title: chosen.title, show: chosen.artist ?? "", art: chosen.art ?? null, audio: chosen.path ?? "" });
-      return;
+      return true;
     }
     // YouTube Music: songs, uploads and episodes, the list's other songs after it.
     const songs = items.filter((item) => item.source === "ytm" && (item.kind === "song" || item.kind === "episode") && videoIdOf(item));
@@ -272,9 +300,14 @@ export const playerActions: PlayerActions = {
     // own notice already says so on the player, that is the line; otherwise a toast.
     try {
       await youtubeMusicOpen(target.path, queue.length ? queue : [target], chosen.kind === "episode" ? false : undefined, chosen.start);
+      return mine === playRequest;
     } catch (error) {
       console.warn("[core:music] open", error);
-      if (!useYtmPlayer.getState().now?.notice) toast(t(openFailedLines[openFailures++ % openFailedLines.length]), "warn");
+      if (mine !== playRequest) return false;
+      // 3.4.0 (N1231): YouTube Music busy on another device says so calmly, as a press in the library does.
+      if (String(error ?? "").includes("youtube-music-elsewhere")) toast(t("YouTube Music is playing on another device. Press the song again to play it here."), "info");
+      else if (!useYtmPlayer.getState().now?.notice) toast(t(openFailedLines[openFailures++ % openFailedLines.length]), "warn");
+      return false;
     }
   },
   play() { control("play"); },
@@ -354,7 +387,9 @@ function toEntry(item: MusicItem): YtmEntry {
 export const usePlayerPulse = create<{ at: number }>(() => ({ at: 0 }));
 
 /** Whether any of the three players holds something (a song, a file, an episode). */
-export function playerHasSomething(): boolean { return activeSource() !== undefined; }
+// 3.4.0 (code check N1227): the episode the bar follows in picture in picture counts, for the play/pause shortcut and
+// "End of song", the same way the bar's own buttons drive it.
+export function playerHasSomething(): boolean { return !!pipFollowed(pipNow) || activeSource() !== undefined; }
 
 /** 3.3.0 (N5): the last Next or Previous sent to YouTube Music's page, and the song it left. */
 let sentSkip: SentSkip | null = null;
@@ -430,7 +465,18 @@ export function prefetchItem(item: MusicItem | null | undefined) {
 }
 
 /** 3.1.0 (U2, the sleep timer's "End of song"): which song plays now, whichever player has it (null: nothing). */
+/** 3.4.0 (code check N1225): the song playing has run to its end and stopped there (the queue had nothing after it). */
+export function nowPlayingAtEnd(): boolean {
+  const source = activeSource();
+  const ended = (position: number, duration: number, playing: boolean) => !playing && duration > 0 && position >= duration - 1.5;
+  if (source === "youtubeMusic") { const now = useYtmPlayer.getState().now; return !!now && ended(now.elapsed ?? 0, now.duration ?? 0, !!now.playing); }
+  if (source === "podcast") { const pod = usePodcastPlayer.getState(); return ended(pod.position, pod.duration, pod.playing); }
+  return false;
+}
+
 export function nowPlayingKey(): string | null {
+  const followed = pipFollowed(pipNow);
+  if (followed) return followed.id; // N1227
   const source = activeSource();
   if (source === "youtubeMusic") return useYtmPlayer.getState().now?.videoId ?? null;
   if (source === "local") { const music = useMusic.getState(); return music.queue[music.index]?.path ?? null; }

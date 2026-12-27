@@ -120,7 +120,12 @@ pub fn opened(uri: &str) -> Result<bool, String> {
     let lower = uri.trim().to_ascii_lowercase();
     if !lower.starts_with("steam:") { return Ok(false); }
     asked();
-    if lower.starts_with("steam://open/") || super::procs::running("steam.exe") { return Ok(false); }
+    if super::procs::running("steam.exe") { return Ok(false); }
+    // Core 3.4.0 (code check N0240): a closed Steam isn't started (by this or by the link) while a move or an update that
+    // needs it closed is going in.
+    #[cfg(windows)]
+    let _permit = crate::aurelia_library::start_permit_now()?;
+    if lower.starts_with("steam://open/") { return Ok(false); }
     let Some(client) = crate::library::steam::steam_client() else { return Ok(false) };
     std::process::Command::new(client).args(["-silent", uri.trim()]).spawn()
         .map_err(|error| format!("Couldn't start Steam: {error}"))?;
@@ -187,12 +192,21 @@ mod hook {
         INSTALLS.lock().map(|list| list.iter().map(|install| (install.appid, install.name.clone())).collect()).unwrap_or_default()
     }
 
+    /// Steam windows that showed while Steam was asked for (cleared when another program takes the front).
+    static ALLOWED: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
     /// One Steam window that has just shown (or changed its title while showing).
     fn consider(hwnd: HWND) {
         if hwnd.is_null() || unsafe { IsWindowVisible(hwnd) } == 0 || unsafe { GetAncestor(hwnd, GA_ROOT) } != hwnd { return; }
-        if is_asked() { return; }
         let pid = owner_pid(hwnd);
+        if is_asked() {
+            // Core 3.4.0 (code check N0238): a Steam window shown while he asked for Steam stays his until another
+            // program comes to the front, however long he browses.
+            if is_steam(pid) { if let Ok(mut allowed) = ALLOWED.lock() { if !allowed.contains(&(hwnd as usize)) { allowed.push(hwnd as usize); } } }
+            return;
+        }
         if !is_steam(pid) { return; }
+        if ALLOWED.lock().is_ok_and(|allowed| allowed.contains(&(hwnd as usize))) { return; }
         let owned = !unsafe { GetWindow(hwnd, GW_OWNER) }.is_null();
         let Some(kind) = classify(&title(hwnd), owned, &installs()) else { return };
         let core_in_front = LAST_FRONT.load(Ordering::Relaxed) == std::process::id();
@@ -228,7 +242,10 @@ mod hook {
     unsafe extern "system" fn event(_hook: HWINEVENTHOOK, event: u32, hwnd: HWND, object: i32, child: i32, _thread: u32, _time: u32) {
         if event == EVENT_SYSTEM_FOREGROUND {
             let pid = owner_pid(hwnd);
-            if pid != 0 && !is_steam(pid) { LAST_FRONT.store(pid, Ordering::Relaxed); }
+            if pid != 0 && !is_steam(pid) {
+                LAST_FRONT.store(pid, Ordering::Relaxed);
+                if let Ok(mut allowed) = ALLOWED.lock() { allowed.clear(); }
+            }
             return;
         }
         if object != 0 || child != 0 { return; }
