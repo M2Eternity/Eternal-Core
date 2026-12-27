@@ -188,13 +188,9 @@ pub fn save_folder(preset: &str, program: &Path) -> Option<PathBuf> {
 }
 
 /// Copies the save files under `from` into `to`, folders kept, never anything else (the games stay out). Returns how many.
-pub fn copy_saves(from: &Path, to: &Path, budget: &mut u64) -> u32 {
-    let mut failed = 0;
-    copy_saves_counted(from, to, budget, false, &mut failed)
-}
-
-/// Core 3.4.0 (code check note N0056): the same, counting what couldn't be copied; `replace` puts each file in through a
-/// temporary file and a rename (a restore, so a copy that breaks off never cuts the live save short).
+/// Core 3.4.0 (code check note N0056): counting what couldn't be copied; `replace` puts each file in through a temporary
+/// file and a rename (a restore, so a copy that breaks off never cuts the live save short). (Join: the old uncounted
+/// `copy_saves` had no caller left and went.)
 pub fn copy_saves_counted(from: &Path, to: &Path, budget: &mut u64, replace: bool, failed: &mut u32) -> u32 {
     let mut seen = 0;
     walk(from, to, budget, 4, &mut seen, replace, failed)

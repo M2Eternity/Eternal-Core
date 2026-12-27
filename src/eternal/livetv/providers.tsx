@@ -14,6 +14,7 @@ import { GroupsPage } from "./GroupsPage";
 import { TeamsPage } from "./TeamsPage";
 import { teamName } from "./scores";
 import { delayLabel, SCORE_DELAYS } from "./steadyRules";
+import { NBA_SCORES } from "./scoreRules";
 
 export const PROVIDER_SLOTS = 6;
 
@@ -121,8 +122,9 @@ function liveTvMoreRows(setFlow: (flow: string) => void): Row[] {
       value: minutes > 0 ? t("{n} min before", { n: minutes }) : t("Off"), run: () => {},
       choices: { selected: String(minutes), options: [5, 10, 15, 30, 0].map((n) => ({ id: String(n), label: n ? t("{n} min before", { n }) : t("Off") })),
         choose: (value) => void setEternal({ scoreNoticeMinutes: Number(value) }) } },
-    { kind: "toggle", id: "core-score-rest", label: t("Rest of the NBA"), detail: t("One notice a night, before the first game"),
-      value: prefs.scoreRestOfNba, set: (scoreRestOfNba) => void setEternal({ scoreRestOfNba }) },
+    // 3.4.0: hidden with NBA scores (scoreRules.ts NBA_SCORES); his teams' notices from the guide stay.
+    ...(NBA_SCORES ? [{ kind: "toggle" as const, id: "core-score-rest", label: t("Rest of the NBA"), detail: t("One notice a night, before the first game"),
+      value: prefs.scoreRestOfNba, set: (scoreRestOfNba: boolean) => void setEternal({ scoreRestOfNba }) }] : []),
     { kind: "button", id: "core-score-over-game", label: t("Over a game"), value: prefs.scoreOverGame === "off" ? t("Off") : t("Small, in the corner"), run: () => {},
       choices: { selected: prefs.scoreOverGame, options: [{ id: "small", label: t("Small, in the corner") }, { id: "off", label: t("Off") }],
         choose: (value) => void setEternal({ scoreOverGame: value === "off" ? "off" : "small" }) } },
@@ -135,8 +137,8 @@ function liveTvMoreRows(setFlow: (flow: string) => void): Row[] {
       value: t(delayLabel(prefs.scoreDelay)), run: () => {},
       choices: { selected: String(prefs.scoreDelay), options: SCORE_DELAYS.map((n) => ({ id: String(n), label: t(delayLabel(n)) })),
         choose: (value) => void setEternal({ scoreDelay: Number(value) }) } },
-    { kind: "button", id: "core-score-nba-key", label: t("NBA scores"), value: secrets.includes("balldontlie-key") ? t("Key saved") : t("Off"),
-      detail: t("BALLDONTLIE, with a free key from your own account. NBA statistics from NBA.com."), run: () => setFlow("core:livetv-key-nba") },
+    ...(NBA_SCORES ? [{ kind: "button" as const, id: "core-score-nba-key", label: t("NBA scores"), value: secrets.includes("balldontlie-key") ? t("Key saved") : t("Off"),
+      detail: t("BALLDONTLIE, with a free key from your own account. NBA statistics from NBA.com."), run: () => setFlow("core:livetv-key-nba") }] : []),
     { kind: "button", id: "core-score-nfl-key", label: t("NFL scores"), value: secrets.includes("highlightly-key") ? t("Key saved") : t("Off"),
       detail: t("Highlightly, with a free key from your own account (100 looks a day)."), run: () => setFlow("core:livetv-key-nfl") });
   return rows;
@@ -165,7 +167,7 @@ export const isLiveTvFlow = (flow: string) => FLOW.test(flow) || MORE.includes(f
 export function LiveTvFlow({ flow, onClose }: { flow: string; onClose: () => void }) {
   if (flow === "core:livetv-groups") return <GroupsPage onClose={onClose} />;
   if (flow === "core:livetv-teams") return <TeamsPage onClose={onClose} />;
-  if (flow === "core:livetv-key-nba" || flow === "core:livetv-key-nfl") return <ScoreKeyFlow league={flow.endsWith("nba") ? "nba" : "nfl"} onClose={onClose} />;
+  if ((flow === "core:livetv-key-nba" && NBA_SCORES) || flow === "core:livetv-key-nfl") return <ScoreKeyFlow league={flow.endsWith("nba") ? "nba" : "nfl"} onClose={onClose} />;
   return <ProviderFlow flow={flow} onClose={onClose} />;
 }
 

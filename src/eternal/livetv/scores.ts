@@ -14,7 +14,7 @@ import { t } from "../../i18n";
 import { useStore } from "../../store";
 import { core } from "../coreApi";
 import { eternalSettings } from "../settings";
-import { firstOfNight, noticeDue, onTop, remember, shownAt, sideIs, type Game, type Snapshot } from "./scoreRules";
+import { firstOfNight, NBA_SCORES, noticeDue, onTop, remember, scoresOn, shownAt, sideIs, type Game, type Snapshot } from "./scoreRules";
 import { teamOf } from "./sports";
 import { useLiveNow } from "./liveSession";
 
@@ -55,6 +55,7 @@ const lastAsked = { nba: 0, nfl: 0 };
 
 /** Whether a league needs a fresh look now: often while his game is on or near, seldom otherwise. */
 function wants(league: "nba" | "nfl", now: number): boolean {
+  if (!scoresOn(league)) return false; // 3.4.0: NBA scores hidden (scoreRules.ts NBA_SCORES)
   const prefs = eternalSettings();
   const mine = prefs.scoreTeams.some((id) => id.startsWith(`${league}:`));
   if (!mine && !(league === "nba" && prefs.scoreRestOfNba)) return false;
@@ -95,7 +96,7 @@ export function shownScores(now = Date.now()): Snapshot[] {
   const out: Snapshot[] = [];
   for (const [key, list] of Object.entries(history)) {
     const game = list[list.length - 1]?.game;
-    if (!game || prefs.scoreHidden.includes(key)) continue;
+    if (!game || prefs.scoreHidden.includes(key) || !scoresOn(game.league)) continue;
     const mine = teamsIn(game, prefs.scoreTeams);
     if (!mine.length) continue;
     // The channel his picture comes from keeps its own timing; elsewhere the default.
@@ -119,7 +120,7 @@ async function upcoming(now: number): Promise<Upcoming[]> {
   const prefs = eternalSettings();
   const out: Upcoming[] = [];
   for (const game of Object.values(useScores.getState().games)) {
-    if (game.state !== "scheduled" || !game.start) continue;
+    if (game.state !== "scheduled" || !game.start || !scoresOn(game.league)) continue;
     const teams = teamsIn(game, prefs.scoreTeams);
     if (teams.length) out.push({ key: `${game.league}:${game.id}`, teams, start: game.start, league: game.league,
       title: `${game.away.name} at ${game.home.name}` });
@@ -156,7 +157,7 @@ async function checkNotices() {
       { brand: "liveGame", overGame: prefs.scoreOverGame === "small", duration: prefs.scoreOverGame === "small" ? 8000 : undefined });
   }
   // The rest of the NBA: one notice a night, before the first game, never one for each game.
-  if (prefs.scoreRestOfNba) {
+  if (NBA_SCORES && prefs.scoreRestOfNba) {
     const night = new Date(now - 6 * 3600_000).toDateString();
     const starts = Object.values(useScores.getState().games).filter((game) => game.league === "nba" && game.state === "scheduled" && !teamsIn(game, prefs.scoreTeams).length).map((game) => game.start);
     const first = firstOfNight(starts, now);

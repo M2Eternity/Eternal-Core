@@ -93,7 +93,7 @@ test("code check N0429, N0430, N0433, N0435 stay fixed", () => {
   assert.match(data, /if \(refresh\) again = true/, "a refresh during a load runs after it");
 });
 
-import { firstOfNight, noticeDue, onTop, remember, shownAt, sideIs, stateText, turnOrder, FINAL_KEEP_MS } from "./scoreRules.ts";
+import { firstOfNight, noticeDue, onTop, remember, scoresOn, shownAt, sideIs, stateText, turnOrder, FINAL_KEEP_MS, NBA_SCORES } from "./scoreRules.ts";
 
 const game = (home, away, state = "live", extra = {}) => ({ league: "nba", id: "1", start: 1000, state, period: 3, clock: "4:12",
   home: { abbr: "MIN", name: "Timberwolves", score: home }, away: { abbr: "DET", name: "Pistons", score: away }, ...extra });
@@ -122,11 +122,31 @@ test("what stays on top, how the time reads, and who goes first", () => {
   assert.equal(sideIs({ abbr: "DET", name: "Pistons", score: 0 }, ["Lions"]), false);
 });
 
-test("a game notice is due in the 10 minutes before the start; one notice a night for the rest of the NBA", () => {
+// The score rules stay league-neutral (the NBA game below is only sample data): the NBA is hidden by one switch, NBA_SCORES.
+test("a game notice is due in the 10 minutes before the start; the nightly NBA notice's rule (behind NBA_SCORES)", () => {
   const start = 10_000;
   assert.equal(noticeDue(start, start * 1000 - 9 * 60_000, 10), true);
   assert.equal(noticeDue(start, start * 1000 - 11 * 60_000, 10), false);
   assert.equal(noticeDue(start, start * 1000 + 1, 10), false);
   assert.equal(noticeDue(start, start * 1000 - 60_000, 0), false, "off");
   assert.deepEqual(firstOfNight([20_000, 19_000, 5], 18_000_000), { start: 19_000, count: 2 });
+});
+
+// Join of 3.4.0 (Vonn, 27 Dec 3:38 PM ET, "Yes, both"): NBA scores hidden, by one switch; his teams' notices from the guide stay.
+test("NBA scores are hidden by one switch; the NFL's stay; guide notices for his teams are untouched", () => {
+  assert.equal(NBA_SCORES, false, "3.4.0 ships with NBA scores hidden");
+  assert.equal(scoresOn("nba"), false);
+  assert.equal(scoresOn("nfl"), true);
+  assert.equal(scoresOn("nba", true), true, "the switch brings them back");
+  const scores = read("./scores.ts");
+  assert.match(scores, /function wants\([^)]*\)[^{]*\{\n\s*if \(!scoresOn\(league\)\) return false;/, "Core never asks for NBA scores");
+  assert.match(scores, /prefs\.scoreHidden\.includes\(key\) \|\| !scoresOn\(game\.league\)/, "the top and Activities show no NBA score");
+  assert.match(scores, /if \(NBA_SCORES && prefs\.scoreRestOfNba\)/, "no nightly NBA notice");
+  assert.match(scores, /"livetv_find"/, "his teams' notices still come from the TV guide");
+  const settings = read("./providers.tsx");
+  assert.match(settings, /\.\.\.\(NBA_SCORES \? \[\{ kind: "toggle" as const, id: "core-score-rest"/, "no Rest of the NBA row");
+  assert.match(settings, /\.\.\.\(NBA_SCORES \? \[\{ kind: "button" as const, id: "core-score-nba-key"/, "no NBA key row");
+  assert.match(settings, /flow === "core:livetv-key-nba" && NBA_SCORES/, "the NBA key sheet can't open");
+  assert.match(read("./ScoreGames.tsx"), /const nba = NBA_SCORES &&/, "no NBA.com credit line in Tonight's games");
+  assert.match(settings, /id: "core-score-nfl-key"/, "the Lions' Highlightly key row stays, off until a key is entered");
 });

@@ -7,6 +7,15 @@ export type Game = { league: "nba" | "nfl" | string; id: string; start: number; 
 /** A game as it was at one moment, kept with when it came in (M34Wait: "Core keeps each change with the time it came in"). */
 export type Snapshot = { at: number; game: Game };
 
+/** Core 3.4.0 (Vonn, 27 Dec 3:38 PM ET, "Yes, both"): NBA scores are hidden in 3.4.0. NBA.com's terms restrict live display
+ *  in products and Core is a public download, so nothing about NBA scores or an NBA key shows (Settings, the score at the
+ *  top, Activities' "Tonight's games", the nightly NBA notice) and Core never asks BALLDONTLIE. The code stays: this one
+ *  switch brings it all back. Game notices for his teams come from the TV guide and stay, NBA teams included. */
+export const NBA_SCORES = false;
+
+/** Whether scores of this league are shown and fetched (the NFL, through Highlightly, always; the NBA only with NBA_SCORES). */
+export function scoresOn(league: string, nba: boolean = NBA_SCORES): boolean { return league !== "nba" || nba; }
+
 /** A final score stays this long at the top (M34Score). */
 export const FINAL_KEEP_MS = 15 * 60_000;
 /** Two or more games take turns this often. */

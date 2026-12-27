@@ -73,7 +73,7 @@ fn save_token(token: &Token) -> Result<(), String> {
 }
 
 /// A token answer (`/oauth2/token`); `old_refresh` is kept when a refresh answer leaves it out (Simkl's are non-rotating).
-pub(crate) fn token_from(body: &Value, old_refresh: Option<&str>) -> Option<Token> {
+fn token_from(body: &Value, old_refresh: Option<&str>) -> Option<Token> {
     let access = body.get("access_token")?.as_str()?.to_owned();
     let refresh = body.get("refresh_token").and_then(Value::as_str).or(old_refresh)?.to_owned();
     let expires_in = body.get("expires_in").and_then(Value::as_u64).unwrap_or(604_800);

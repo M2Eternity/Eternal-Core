@@ -2606,7 +2606,9 @@ pub struct EmulationRefresh {
 }
 
 /// Games whose ROM file is gone from a folder that is still there (Andrea, E20). A folder that is not
-/// reachable (drive unplugged) prunes nothing: only a missing file under a present folder counts.
+/// reachable (drive unplugged) prunes nothing: only a missing file under a present folder counts. N0754: the refresh itself
+/// copies `rom_checks` out under the lock and checks the disk after; this one-call form is the tests' (join of 3.4.0).
+#[cfg(test)]
 fn missing_rom_games(user: &crate::store::UserData, bindings: &[RefreshBinding], allowed: &(dyn Fn(&str) -> bool + Sync)) -> Vec<String> {
     rom_checks(user, bindings, allowed).into_iter().filter_map(RomCheck::gone).collect()
 }

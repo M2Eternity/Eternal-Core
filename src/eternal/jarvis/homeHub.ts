@@ -11,7 +11,7 @@ import { t } from "../../i18n";
 import { core } from "../coreApi";
 import { eternalSettings } from "../settings";
 import { haConfigured } from "../system/homeAssistant";
-import type { Hub, HubEntity } from "./hubRules";
+import { quietHub, type Hub, type HubEntity } from "./hubRules";
 import { publishJarvisLine } from "./state";
 
 type HubState = {
@@ -38,7 +38,10 @@ export function refreshHub(force = false): Promise<void> {
   useHomeHub.setState({ loading: true });
   reading = core<Hub>("ha_hub", { address: eternalSettings().haUrl })
     .then((hub) => useHomeHub.setState({ hub, at: Date.now(), error: null }))
-    .catch((error) => useHomeHub.setState({ at: Date.now(), error: String(error).replace(/^Error:\s*/, "").slice(0, 160) }))
+    // 3.4.0 (N0417): a failed read after a good one keeps the tiles but no old state: each reads "Not answering" (quietHub)
+    // on the page, in the Control Center widget and in Settings' tile list alike, until a read comes back.
+    .catch((error) => useHomeHub.setState((state) => ({ at: Date.now(), hub: state.hub ? quietHub(state.hub) : null,
+      error: String(error).replace(/^Error:\s*/, "").slice(0, 160) })))
     .finally(() => { reading = null; useHomeHub.setState({ loading: false }); });
   return reading;
 }
@@ -53,6 +56,8 @@ const say = (line: string) => publishJarvisLine(t(line));
  *  instead (the page does that). Returns false when nothing was sent. */
 export async function pressTile(entity: HubEntity): Promise<boolean> {
   if (!isTauri || !haConfigured() || useHomeHub.getState().busy) return false;
+  // 3.4.0 (N0417): while the house isn't answering, a press asks again instead of sending to a house that can't hear it.
+  if (useHomeHub.getState().error && entity.state === "unavailable") { say("The house isn't answering just now, sir."); void refreshHub(true); return false; }
   // A press wins over a level still waiting to be sent for the same tile.
   window.clearTimeout(levelTimers.get(entity.id));
   levelTimers.delete(entity.id);

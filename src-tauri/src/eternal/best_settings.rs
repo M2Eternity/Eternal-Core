@@ -32,7 +32,9 @@ pub const MIN_STEP: i32 = -3;
 pub const STEADY_TO_RISE: u32 = 3;
 /// A launch shorter than this (two-second samples) teaches nothing.
 pub const MIN_SAMPLES: usize = 60;
-/// What Core may change for a game while hardcore is on: the render scale only.
+/// What Core may change for a game while hardcore is on: the render scale only. Nothing else is ever picked (the code has no
+/// other setting to change), so the list is held by the test alone (join of 3.4.0: no unused-constant warning).
+#[cfg(test)]
 pub const HARDCORE_ALLOWED: [&str; 1] = ["scale"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]

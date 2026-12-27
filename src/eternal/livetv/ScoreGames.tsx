@@ -10,8 +10,10 @@ import { eternalSettings, setEternal, useEternal } from "../settings";
 import { openLiveGame } from "./liveRequest";
 import { bestChannel } from "./gamePicks";
 import { shownScores, teamsIn, useScores } from "./scores";
+import { NBA_SCORES } from "./scoreRules";
 import { ScoreLine } from "./ScoreChip";
 import { OptionsSheet, SHEET_ICONS } from "../ui/OptionsSheet";
+import { reportDropAbove, useDropTop } from "../activities/dropTop";
 import "./score.css";
 
 export function ScoreGames({ active, priority, onLeave }: { active: boolean; priority: number; onLeave: () => void }) {
@@ -24,6 +26,10 @@ export function ScoreGames({ active, priority, onLeave }: { active: boolean; pri
   const [sheet, setSheet] = useState<string | null>(null);
   useEffect(() => { if (!active) setSheet(null); }, [active]);
   const inside = active && focus >= 0 && games.length > 0 && !sheet;
+  // 3.4.0 (join, pages slice's dropTop.ts): the list below hands Up at its first row back here, to the last game.
+  useEffect(() => { reportDropAbove(games.length, inside); }, [games.length, inside]);
+  const up = useDropTop((state) => state.up);
+  useEffect(() => { if (up && games.length) setFocus(games.length - 1); }, [up]); // eslint-disable-line react-hooks/exhaustive-deps
   useInput((action, repeat) => {
     if (repeat) return "silent";
     const meaning = meaningOf(action, "tap", "item");
@@ -38,7 +44,7 @@ export function ScoreGames({ active, priority, onLeave }: { active: boolean; pri
   useHints([["a", t("Watch")], ["x", t("Options")]], priority, inside);
   const picked = games.find((entry) => entry.game.id === sheet)?.game;
   if (!games.length) return null;
-  const nba = games.some((entry) => entry.game.league === "nba");
+  const nba = NBA_SCORES && games.some((entry) => entry.game.league === "nba");
   return <div className="core-score-games" role="list" aria-label={t("Tonight’s games")}>
     <header><span>{t("Tonight’s games")}</span>{nba && <small>{t("NBA statistics: NBA.com")}</small>}</header>
     {games.map((entry, index) => {
