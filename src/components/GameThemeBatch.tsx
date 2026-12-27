@@ -83,13 +83,21 @@ async function downloadMissingSoundbite(entry: Entry, signal: AbortSignal, chang
   if (signal.aborted) return;
   if (!items.length) { rememberThemeMiss("soundbite", entry.name); change({ status: "missing" }); return; }
   change({ status: "downloading" });
+  // Core 3.4.0 (code check N1010): the first soundbite that downloads is the one assigned, whatever happens to the
+  // rest; one failed or cancelled download no longer throws the finished ones away.
   let first: { path: string; title: string } | undefined;
+  let failure: unknown;
   for (const item of items) {
-    if (signal.aborted) return;
-    const saved = await trackDownload(entry.name, requestId => downloadCurtainSoundbite(entry.id, item, requestId));
-    first ??= saved;
+    if (signal.aborted) break;
+    try {
+      const saved = await trackDownload(entry.name, requestId => downloadCurtainSoundbite(entry.id, item, requestId));
+      first ??= saved;
+    } catch (error) {
+      if (themesLimited(error)) throw error;
+      failure ??= error;
+    }
   }
-  if (!first || signal.aborted) return;
+  if (!first) { if (failure !== undefined && !signal.aborted) throw failure; return; }
   if (!liveGames().some(game => game.id === entry.id) || hasAsset(entry.id, "soundbite")) {
     change({ status: "skipped" });
     return;

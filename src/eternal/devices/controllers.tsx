@@ -472,6 +472,11 @@ function ControllerPage({ onClose }: { onClose: () => void }) {
   useEternal("buttonMaps"); // redraws the remap rows when a button changes
   const [unpairing, setUnpairing] = useState<ConnectedController | null>(null);
   const controller = open === "wiimote" ? null : list.find((c) => c.id === open);
+  // Core 3.4.0 (code check N0358, N1372): a controller that switched off or was unpaired closes its page properly, so
+  // Settings isn't left holding a flow with nothing on screen.
+  const listLoaded = useControllers((s) => s.list) != null;
+  const gone = listLoaded && open !== "wiimote" && !controller;
+  useEffect(() => { if (gone) onClose(); }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
   const kind: Kind = open === "wiimote" ? "wiimote" : controller ? kindOf(controller) : "other";
   const name = controller ? nameOf(controller) : t("Wii Remote");
   const intro = controller ? [connectionLabel(controller), batteryOf(controller, batteries, list.length)].filter(Boolean).join(" · ")

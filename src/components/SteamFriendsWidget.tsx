@@ -225,7 +225,9 @@ export function useChat(key: string, active: boolean, host: RefObject<HTMLElemen
           if (!history.voiceActive && call.active === key) publish({});
         }
       } catch {
-        if (live) setResult({ key });
+        // Core 3.4.0 (code check N1055): one failed refresh keeps the last good chat, so the keyboard and the message
+        // being typed stay; only a first read that fails shows the chat as unavailable.
+        if (live) setResult((old) => old?.key === key && old.history ? old : { key });
       } finally { pending = false; }
     }
     void read();

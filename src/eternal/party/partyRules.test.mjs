@@ -192,3 +192,25 @@ test("sources: mute is a set, the give-back is guarded, the reply hooks are in p
     for (const line of source.match(/log\("[^"]*"/g) ?? []) assert.ok(line.length < 200, name);
   }
 });
+
+// Core 3.4.0 (N0497, N1448): a typed or re-said reply keeps its first word; only a joining word followed by a space goes.
+import { cleanText as cleanText34, wholeText } from "./partyRules.ts";
+test("Core 3.4.0: replies keep their own first words", () => {
+  assert.equal(cleanText34("That's fine"), "That's fine");
+  assert.equal(cleanText34("that i'm on my way"), "I'm on my way");
+  assert.equal(wholeText("  With you in ten "), "With you in ten");
+  assert.equal(wholeText("That"), "That");
+});
+
+import { carryOwed, quietPlan as quietPlan34 } from "./partyRules.ts";
+test("Core 3.4.0 (N0494): a give-back still owed carries into the next talk", () => {
+  const read = { channelId: "1234567890123456", muted: true, deafened: false, outputVolume: 30 };
+  const plan = quietPlan34(read, { turnDown: true });
+  const owed = { channel: "1234567890123456", muted: true, volume: { from: 100, to: 30 }, at: Date.now() };
+  const carried = carryOwed(plan, owed, read);
+  assert.equal(carried.weMuted, true);
+  assert.equal(carried.plan.alreadyMuted, false);
+  assert.deepEqual(carried.volume, { from: 100, to: 30 });
+  assert.equal(carried.plan.turnDown, null);
+  assert.deepEqual(carryOwed(plan, null, read), { plan, weMuted: false, volume: null });
+});

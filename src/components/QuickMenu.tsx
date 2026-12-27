@@ -439,6 +439,20 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
     ...(canQuit ? [{ id: "quit", label: t("Quit Aster"), confirm: true, run: () => requestShellPowerAction("quit") }] : []),
   ];
   const i = Math.min(index, items.length - 1);
+  // Core 3.4.0 (code check N1034): when the row's buttons change under the focus (the game exits, an install ends),
+  // the focus stays on the same button, or goes to Settings when that one is gone, never onto Power off by position.
+  const focusedId = useRef<string | undefined>(undefined);
+  const itemsKey = items.map((item) => item.id).join("|");
+  const lastItemsKey = useRef(itemsKey);
+  useLayoutEffect(() => {
+    if (lastItemsKey.current !== itemsKey) {
+      lastItemsKey.current = itemsKey;
+      const same = focusedId.current ? items.findIndex((item) => item.id === focusedId.current) : -1;
+      const next = same >= 0 ? same : Math.max(0, items.findIndex((item) => item.id === "settings"));
+      if (next !== i) { focusedId.current = items[next]?.id; setIndex(next); return; }
+    }
+    focusedId.current = items[i]?.id;
+  });
   const wi = Math.max(0, Math.min(widgetIndex, widgets.length - 1));
   const focusedWidget = widgets[wi];
   const at = draftOrder ? "widgets" : zone === "widgets" && widgets.length

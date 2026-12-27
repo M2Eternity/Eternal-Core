@@ -141,6 +141,10 @@ export async function lgtvAction(kind: "lgtv_turn_on" | "lgtv_switch") {
     const result = await core<Outcome>(kind, { tv: payload(tv) });
     if (result.outcome !== "done") toast(kind === "lgtv_turn_on" && result.outcome === "invalid"
       ? t("Core doesn't know the TV's network address yet. Pair it again while it's on.") : lgtvWords(result.outcome), "warn");
+    // 3.4.0 (N1397): an outcome that says "Pair it again" lets the TV's row pair again (it pairs only when not paired).
+    if (result.outcome === "notPaired" || result.outcome === "certificateChanged" || (kind === "lgtv_turn_on" && result.outcome === "invalid")) {
+      useLgtv.setState({ paired: false });
+    }
   } catch { toast(lgtvWords("failed"), "warn"); }
   finally { useLgtv.setState({ busy: null }); }
 }

@@ -13,7 +13,7 @@ import { api, isTauri } from "../../api";
 import { discordSnapshot } from "../../discord";
 import { discordApi, discordErrorCode } from "../../discordData";
 import { gamesRunning, useStore } from "../../store";
-import { cleanText, DRAFT_MS, parseReplyWords, pressSends, splitNameAndText, type Contact, type ReplyPress } from "./partyRules";
+import { DRAFT_MS, wholeText, parseReplyWords, pressSends, splitNameAndText, type Contact, type ReplyPress } from "./partyRules";
 
 export type ReplyState =
   | { step: "idle" }
@@ -175,7 +175,7 @@ export async function sayItAgain(held: () => boolean) {
   window.clearInterval(watch);
   const now = useReply.getState();
   if (now.step !== "draft") return;
-  const text = cleanText(heard.text);
+  const text = wholeText(heard.text);
   useReply.setState({ ...now, text: text || now.text, listening: false, note: text ? null : "I didn’t catch that." }, true);
   if (text) { armExpiry(); log("reply said again"); }
 }
@@ -184,7 +184,7 @@ export async function sayItAgain(held: () => boolean) {
 export function editReply(on: boolean, text?: string) {
   const state = useReply.getState();
   if (state.step !== "draft") return;
-  const next = text === undefined ? state.text : cleanText(text) || state.text;
+  const next = text === undefined ? state.text : wholeText(text) || state.text;
   // Once he's typing in Core, a game is no longer in front: A sends as it does anywhere in Core.
   useReply.setState({ ...state, editing: on, text: next, overGame: on ? false : state.overGame, note: next ? null : state.note }, true);
   armExpiry();

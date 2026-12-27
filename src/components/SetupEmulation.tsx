@@ -273,7 +273,9 @@ function ReviewGames({ games, columns, selected, group, coverShape, excluded, gr
 
 export function SetupEmulation({ onBack, onNext, settingsEntry, searchFolder, onGuideChange }: Props) {
   const present = useIsPresent();
-  const offer = useStore((state) => settingsEntry === "offer" ? state.consoleOffer : undefined);
+  // Core 3.4.0 (code check N1043): the one-console offer is read once, as the flow opened: the store clearing it midway
+  // (its emulator saved) doesn't turn the flow into the full setup.
+  const [offer] = useState(() => settingsEntry === "offer" ? useStore.getState().consoleOffer : undefined);
   useEffect(() => {
     useStore.setState(state => ({ emulationSetupCount: (state.emulationSetupCount ?? 0) + 1 }));
     return () => { useStore.setState(state => ({ emulationSetupCount: Math.max(0, (state.emulationSetupCount ?? 1) - 1) })); };
@@ -373,6 +375,8 @@ export function SetupEmulation({ onBack, onNext, settingsEntry, searchFolder, on
   const saveErrorShown = useRef(false);
   const emulatorDownload = useActivityTransfers(state => Object.entries(state.jobs).find(([id]) => id.startsWith("emulator:"))?.[1].progress);
   const leaving = useRef(false);
+  // Core 3.4.0 (code check N1042): back on this step before its fade-out ended: it listens again.
+  useEffect(() => { if (present) { leaving.current = false; savingNow.current = false; setSaving(false); } }, [present]);
 
   const currentScan = useRef<ReturnType<typeof startEmulationCatalogScan> | null>(null);
   const body = useRef<HTMLDivElement>(null);
