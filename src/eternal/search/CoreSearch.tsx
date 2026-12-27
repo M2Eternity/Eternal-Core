@@ -18,7 +18,7 @@ import { isGame, launch, openGameDetails, openGameMenu, useStore } from "../../s
 import type { Game } from "../../types";
 import { megabytes, SourceDownloadCard, sourceHitDetail, sourceHitIcon, useSourceSearch, useSources, type SourceEntry } from "../emulation/sources";
 import { JarvisCore } from "../jarvis/marks";
-import { recentlyPlayed, recentSearches, rememberSearch } from "../search";
+import { recentlyPlayed, recentSearches, rememberSearch, useHltbForLengthSearch } from "../search";
 import { useReducedMotionSetting } from "../shell/marks";
 import { jarvisAnswer, type JarvisAnswer } from "./jarvis";
 import { takeSearchFirst } from "../controls/state"; // 2.3.0 (controls)
@@ -29,6 +29,7 @@ import "./core-search.css";
 import { SEC } from "../look/motion";
 import { isTool } from "../utilities";
 import { libraryChips, playedAgo, suggestedSearches, type EmptyGame } from "./emptyRules"; // 3.2.0 (S1)
+import { CoverTile, PosterTile, PriceCard, SquareTile, StoreRow } from "./shapes"; // 3.4.0 (tour 18, M34Search)
 
 type Zone = "keys" | "bar" | "chips" | "results";
 const HOLD_MS = 600; // Core 2.3.0: the controls map's one hold length (map.ts HOLD_MS)
@@ -109,6 +110,9 @@ export function CoreSearch() {
   const voice = useVoice();
   const reduced = useReducedMotionSetting();
   const holdFrom = useRef<number | null>(null);
+  // 3.4.0 (code check N0517, N1443): one start per hold of Y. B to cancel, A to finish early, or a failed start no longer
+  // looks like a fresh hold past 600 ms (which reopened the mic, or retried a failed start over and over).
+  const startedForHold = useRef(false);
 
   useLayoutEffect(() => {
     if (!open) { cancelListening(); return; }
@@ -116,9 +120,12 @@ export function CoreSearch() {
     setQuery(""); setZone("keys"); setGroup(takeSearchFirst()); setPlaceholder(searchPlaceholder(useStore.getState().view)); setFocusKey(null); setPicked(null); // 2.3.0: the screen's own results first
     // Y held from the screen behind: talk.
     holdFrom.current = performance.now();
+    startedForHold.current = false;
   }, [open]);
 
-  const local = useMemo(() => localGames(query), [query, games]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 3.4.0 (code check N1445): a length search ("something short", "under 10 hours") looks up the lengths it needs.
+  const hltbTick = useHltbForLengthSearch(query, games, open);
+  const local = useMemo(() => localGames(query), [query, games, hltbTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const found = useMemo(() => settings(query), [query]);
   const store = useLater(query, open, storeGames, 350);
   const watching = useLater(query, open, watch, 450);
@@ -133,7 +140,7 @@ export function CoreSearch() {
   const lists: Record<GroupId, Found[]> = { games: local.games, apps: local.apps, store: store.found, music: songs.found, watch: watching.found,
     settings: found, sources: fromSources, jarvis: [] };
   const total = Object.values(lists).reduce((sum, list) => sum + list.length, 0);
-  const answer: JarvisAnswer | null = useMemo(() => jarvisAnswer(query, local.games.flatMap((f) => "game" in f ? [f.game] : []), total), [query, local, total]);
+  const answer: JarvisAnswer | null = useMemo(() => jarvisAnswer(query, local.games.flatMap((f) => "game" in f ? [f.game] : []), total), [query, local, total, hltbTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts: Record<string, number> = { all: total + (answer ? 1 : 0), jarvis: answer ? 1 : 0,
     ...Object.fromEntries(Object.entries(lists).map(([id, list]) => [id, list.length])) };
   counts.jarvis = answer ? 1 : 0;
@@ -244,10 +251,11 @@ export function CoreSearch() {
       if (since === null) return;
       if (!coreActionHeld("y")) {
         holdFrom.current = null;
+        startedForHold.current = false;
         if (useVoice.getState().listening) stopListening();
         return;
       }
-      if (!useVoice.getState().listening && performance.now() - since >= HOLD_MS) listen();
+      if (!startedForHold.current && !useVoice.getState().listening && performance.now() - since >= HOLD_MS) { startedForHold.current = true; listen(); }
     }, 60);
     return () => window.clearInterval(timer);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -261,7 +269,7 @@ export function CoreSearch() {
     if (action === "b" || action === "search") return close();
     if (action === "lb") return stepGroup(-1);
     if (action === "rb") return stepGroup(1);
-    if (action === "y") { holdFrom.current = performance.now(); return "silent"; }
+    if (action === "y") { holdFrom.current = performance.now(); startedForHold.current = false; return "silent"; }
     if (zone === "bar") {
       if (action === "left") return barAt === 1 ? setBarAt(0) : "edge";
       if (action === "right") return barAt === 0 ? setBarAt(1) : "edge";
@@ -329,20 +337,34 @@ export function CoreSearch() {
     {(lists.games.length > (topKey && local.games[0]?.key === topKey ? 1 : 0) || lists.apps.length > 0) && <div className="core-s-row2">
       {lists.games.filter((item) => item.key !== topKey).length > 0 && <section>
         <Head group="Games" count={lists.games.length} note={t("Library, emulated, RomM and Game Pass")} all={lists.games.length > 7} />
-        <div className="core-gt-row">{lists.games.filter((item) => item.key !== topKey).slice(0, 6).map((item) =>
-          <Tile key={item.key} found={item as Extract<Found, { game: Game }>} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
+        <div className="core-sx-strip">{lists.games.filter((item) => item.key !== topKey).slice(0, 6).map((item) =>
+          <CoverTile key={item.key} small found={item as Extract<Found, { game: Game }>} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
       </section>}
       {lists.apps.length > 0 && <section className="core-s-apps">
         <Head group="Apps" count={lists.apps.length} />
         <div className="core-sr-list">{listFor("apps", 2).map((item) => <Row key={item.key} found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
       </section>}
     </div>}
-    <div className="core-s-row3">
-      {(["music", "watch", "store", "settings"] as const).filter((id) => lists[id].length).map((id) => <section key={id}>
-        <Head group={GROUPS.find((entry) => entry.id === id)!.label} count={lists[id].length} all={lists[id].length > 3} />
-        <div className="core-sr-list">{listFor(id, 3).map((item) => <Row key={item.key} found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
-      </section>)}
-    </div>
+    {/* 3.4.0 (M34Search): All shows the best few of each in its own shape; Settings stays rows. */}
+    {lists.watch.length > 0 && <section className="core-sx-section">
+      <Head group="Watch" count={lists.watch.length} all={lists.watch.length > 5} />
+      <div className="core-sx-strip">{listFor("watch", 5).map((item) => item.group === "watch" &&
+        <PosterTile key={item.key} small found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
+    </section>}
+    {lists.music.length > 0 && <section className="core-sx-section">
+      <Head group="Music" count={lists.music.length} all={lists.music.length > 5} />
+      <div className="core-sx-strip">{listFor("music", 5).map((item) => item.group === "music" &&
+        <SquareTile key={item.key} small found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
+    </section>}
+    {lists.store.length > 0 && <section className="core-sx-section">
+      <Head group="Store" count={lists.store.length} all={lists.store.length > 3} />
+      <div className="core-sx-strip">{listFor("store", 3).map((item) =>
+        <PriceCard key={item.key} small found={item as Extract<Found, { game: Game }>} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
+    </section>}
+    {lists.settings.length > 0 && <div className="core-s-row3"><section>
+      <Head group="Settings" count={lists.settings.length} all={lists.settings.length > 3} />
+      <div className="core-sr-list">{listFor("settings", 3).map((item) => <Row key={item.key} found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
+    </section></div>}
     {lists.sources.length > 0 && <section className="core-s-sources">
       <Head group="Sources" count={lists.sources.length} note={t("Files on the places you added")} all={lists.sources.length > 3} />
       <div className="core-sr-grid">{listFor("sources", 3).map((item) => <Row key={item.key} found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
@@ -354,8 +376,37 @@ export function CoreSearch() {
       <JarvisCore size="4rem" expression="rest" /><span className="core-s-jarvis-text"><span className="core-cap">Jarvis</span><span className="core-s-jarvis-line">{answer.text}</span></span>
     </button></div> : null;
     const list = lists[id];
-    if (id === "games" || id === "store" || id === "apps") return <div className="core-gt-grid">{list.slice(0, 40).map((item) =>
-      <Tile key={item.key} found={item as Extract<Found, { game: Game }>} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>;
+    const asGame = (item: Found) => item as Extract<Found, { game: Game }>;
+    // 3.4.0 (tour 18, board M34Search): each tab in the shape of what it finds.
+    if (id === "games") {
+      const elsewhere = lists.store.filter((item) => item.group === "store" && !item.owned).slice(0, 3);
+      return <>
+        <h3 className="core-sx-head">{t(list.length === 1 ? "1 game" : "{n} games", { n: list.length })}</h3>
+        <div className="core-sx-grid is-covers">{list.slice(0, 40).map((item) =>
+          <CoverTile key={item.key} found={asGame(item)} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
+        {elsewhere.length > 0 && <>
+          <h3 className="core-sx-head">{t("Not in your library")}</h3>
+          <div className="core-sx-rows">{elsewhere.map((item) => <StoreRow key={item.key} found={asGame(item)} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
+        </>}
+      </>;
+    }
+    if (id === "watch") return <>
+      <h3 className="core-sx-head">{t("Films and shows")}</h3>
+      <div className="core-sx-grid is-covers">{list.slice(0, 40).map((item) => item.group === "watch" &&
+        <PosterTile key={item.key} found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
+    </>;
+    if (id === "music") return <>
+      <h3 className="core-sx-head">{t("Songs and albums")}</h3>
+      <div className="core-sx-grid is-squares">{list.slice(0, 40).map((item) => item.group === "music" &&
+        <SquareTile key={item.key} found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
+    </>;
+    if (id === "store") return <>
+      <h3 className="core-sx-head">{t("To buy")}</h3>
+      <div className="core-sx-grid is-prices">{list.slice(0, 30).map((item) =>
+        <PriceCard key={item.key} found={asGame(item)} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
+    </>;
+    if (id === "apps") return <div className="core-gt-grid">{list.slice(0, 40).map((item) =>
+      <Tile key={item.key} found={asGame(item)} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>;
     return <div className="core-sr-grid">{list.slice(0, 60).map((item) => <Row key={item.key} found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>;
   };
 
@@ -390,6 +441,18 @@ export function CoreSearch() {
   };
 
   const nothing = !empty && !busy && counts.all === 0;
+  // 3.4.0 (code check N1446): a request that ended with no words says why for a moment, instead of closing silently.
+  const [unheard, setUnheard] = useState<string | null>(null);
+  useEffect(() => {
+    if (voice.listening || voice.error || !voice.reason || voice.reason === "cancelled") { setUnheard(null); return; }
+    const words: Record<string, string> = { silence: "I didn't hear anything.", no_mic: "There's no microphone to listen with.",
+      mic_blocked: "Windows is keeping the microphone from Core.", muted: "The microphone is muted.", network: "The speech service couldn't be reached.",
+      engine: "Speech recognition stopped working." };
+    setUnheard(voice.detail || t(words[voice.reason] ?? "I didn't catch that."));
+    const timer = window.setTimeout(() => setUnheard(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [voice.listening, voice.error, voice.reason, voice.detail]);
+  const said = voice.error || unheard;
   return <AnimatePresence>{open && <motion.div key="core-search" className={`core-search${zone === "keys" && !voice.listening ? " is-typing" : ""}${empty ? " is-empty" : ""}`} role="dialog" aria-modal="true" aria-label={t("Search")}
     initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: SEC.base }}>
     <div className="core-s-bar">
@@ -415,11 +478,11 @@ export function CoreSearch() {
         : group === "all" ? allView() : groupView(group)}
       {!empty && busy && <p className="core-s-busy">{t("Still asking the stores and catalogs…")}</p>}
     </div>
-    <AnimatePresence>{(voice.listening || voice.error) && <motion.section key="listening" className="core-s-listening" aria-live="polite"
+    <AnimatePresence>{(voice.listening || said) && <motion.section key="listening" className="core-s-listening" aria-live="polite"
       initial={reduced ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-      <JarvisCore size="5.5rem" expression={voice.error ? "rest" : "listening"} />
+      <JarvisCore size="5.5rem" expression={!voice.listening && said ? "rest" : "listening"} />
       <div className="core-s-listening-text">
-        {voice.error ? <span className="core-s-listening-error">{voice.error}</span> : <>
+        {!voice.listening && said ? <span className="core-s-listening-error">{said}</span> : <>
           <span className="core-s-wave" aria-hidden="true">{Array.from({ length: 12 }, (_, n) => <i key={n} style={{ animationDelay: `-${(n * .37) % 1}s` }} />)}</span>
           <span className="core-s-heard">{voice.words || t("Listening. Words appear as you speak.")}</span>
           <span className="core-s-listening-hint">{t("Let go to search")} · <Glyph b="b" /> {t("cancel")}</span>

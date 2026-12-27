@@ -24,6 +24,7 @@ import { monitorDo, useSecond } from "../second";
 import { useSecondOpen } from "../openSecond";
 import { useTwoScreenGame } from "../LowerScreen";
 import { notify } from "../../../notifications";
+import { useDockPage } from "./dockPage";
 import { dockDraws, dockShows, dockWord, endsAt, idleStage, pickPage, sameFeed, timeLeft, troubleShows, type DockFeed as Feed, type DockLook, type DockPin } from "./rules.ts";
 
 export type DockGate = { passed: boolean; cost: number | null; game: string | null; at: number | null };
@@ -65,6 +66,7 @@ function DockGone() {
       notify(t("The monitor went away"), "info", "system", false, { detail: t("The dock comes back with it"), overGame: true });
     }
     useSecond.setState({ dockWord: null });
+    useDockPage.setState({ page: null });
   }, []);
   return null;
 }
@@ -127,7 +129,7 @@ function DockLive() {
   }, [draws]);
 
   useEffect(() => {
-    if (!draws) { useSecond.setState({ dockWord: null }); return; }
+    if (!draws) { useSecond.setState({ dockWord: null }); useDockPage.setState({ page: null }); return; }
     const song = player.current;
     const at = song && lyrics.synced ? lineAt(lyrics.lines, song.position * 1000) : -1;
     const line = at >= 0 ? lyrics.lines[at]?.text ?? null : null;
@@ -154,6 +156,7 @@ function DockLive() {
       tint: null,
     };
     useSecond.setState({ dockWord: t(dockWord(page, !!pin && page === pin)) });
+    if (useDockPage.getState().page !== page) useDockPage.setState({ page }); // 3.4.0 (M34Bar): the top bar's cover-only look
     // "Then black, or off": a monitor that sleeps over the cable sleeps once the dock goes black, and wakes with it.
     const canSleep = !!useSecond.getState().monitor?.canSleep;
     if (feed.idle === "black" && canSleep && !slept.current) { slept.current = true; void monitorDo("sleep").catch(() => { slept.current = false; }); }
