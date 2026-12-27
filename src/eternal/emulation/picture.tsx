@@ -33,6 +33,8 @@ export type PictureStatus = {
     blackFramesKind: "retroarch" | "duckstation" | "trial" | "other";
     blackFramesOn: boolean; blackFramesBlocker: BlackFramesWhy | null;
     hardcore: boolean; fiftyHz: boolean; runAheadOffered: boolean; runAheadCore: boolean | null; tuned: Tuned | null;
+    /** Core 3.4.0 (best_settings.rs): what Core picks for this game at its next start. */
+    best?: { off: boolean; own: boolean; step: number; scale: number | null; line: string } | null;
   };
 };
 
@@ -92,6 +94,7 @@ export function usePicturePanelRows({ profile, preset, game }: { profile?: strin
   const consoleId = info?.console ?? live?.emulationPlatform ?? null;
   const scope: PictureScope = game ? { game: game.id, profile, console: consoleId } : { profile };
   const hardcoreGames = useHardcoreGames(); // Core 3.3.0: none with a cheat on
+  const bestOff = useEternal("bestSettingsOff") ?? []; // Core 3.4.0
   if (!preset && !game) return [];
   const rows: PanelRow[] = [];
   const section = t("Picture for this TV");
@@ -105,6 +108,19 @@ export function usePicturePanelRows({ profile, preset, game }: { profile?: strin
     add(toggleRow("tuned", TEXT.tuned, game && info ? tunedText(info.tuned) : TEXT.tunedDetail, "layoutFull"));
   }
   if (preset && LOOK_PRESETS.has(preset)) add(toggleRow("look", TEXT.look, TEXT.lookDetail, "screensaver"));
+  // Core 3.4.0 ("Best emulator settings for each game, picked during Warp"): what Core picked for this game, from what it
+  // learnt on this PC, and a switch to turn that off for this game only.
+  if (game && info?.best && preset && TUNED_PRESETS.has(preset)) {
+    const best = info.best;
+    const on = !bestOff.includes(game.id);
+    const scaleWords = best.scale && on && !best.own ? `${best.scale}x · ` : "";
+    add({ id: PICTURE_ROW + "best", label: t("Best settings for this game"), leading: <AsterIcon name="sparkles" />,
+      detail: `${scaleWords}${t(best.line)}`, checked: on, value: switchView(on),
+      run: () => {
+        const list = (eternalSettings().bestSettingsOff ?? []).filter((id) => id !== game.id);
+        void setEternal({ bestSettingsOff: on ? [...list, game.id] : list }).catch(quiet("emulation", "The best settings switch wasn't saved"));
+      } });
+  }
   if (game && info && info.blackFramesKind !== "other") {
     const trial = info.blackFramesKind === "trial";
     const wanted = effectiveValue(p, "blackFrames", scope);

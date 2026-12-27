@@ -189,6 +189,7 @@ pub mod dock; // Core 3.3.0 (S3, Tour32Dock): the dock on the monitor, and its f
 pub mod second_open; // Core 3.3.0 (S2, Tour32Second): a game or a film opened on the monitor, Core on the TV
 pub mod console_folder; // Core 3.4.0: a game folder made and linked for every console set up
 pub mod emu_updates; // Core 3.4.0: the emulators Core manages never ask to update themselves
+pub mod best_settings; // Core 3.4.0: the best emulator settings for each game, learnt on this PC and picked before Warp
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
