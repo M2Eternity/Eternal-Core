@@ -299,7 +299,7 @@ pub(crate) fn prepare(user: &Path) -> Result<String, String> {
     let wrote_defaults = defaults(user)?;
     let file = user.join("config").join("qt-config.ini");
     let current = read(&file)?;
-    let connected = crate::guide::connected_pad_guids();
+    let connected = crate::eternal::steam_controller::pad_guids_for_emulators(); // Core 3.4.0: a Steam Controller as its virtual pad
     let mut launch_config = current.clone();
     // Eden's ConfirmStop enum is Always=0, BasedOnGame=1, Never=2.
     if value(&launch_config, "UI", "confirmStop") != Some("2")

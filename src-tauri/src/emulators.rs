@@ -560,6 +560,15 @@ fn apply_dolphin_graphics(
     args.splice(insert_at..insert_at, additions);
 }
 
+/// Core 3.4.0: where a Cemu that Core didn't install keeps settings.xml and controllerProfiles: its `portable` folder, the
+/// program's own folder (older Cemu), else Cemu's folder in AppData. None when none of them has settings.xml.
+fn external_cemu_settings(binary: &Path) -> Option<PathBuf> {
+    let beside = binary.parent()?;
+    let roaming = std::env::var_os("APPDATA").map(|root| PathBuf::from(root).join("Cemu"));
+    [Some(beside.join("portable")), Some(beside.to_path_buf()), roaming].into_iter().flatten()
+        .find(|folder| folder.join("settings.xml").is_file())
+}
+
 fn managed_emulator_root(executable: &Path, preset: &str, name: &str) -> Option<PathBuf> {
     if !executable.file_name().is_some_and(|found| found.eq_ignore_ascii_case(name)) {
         return None;
@@ -3350,6 +3359,14 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
             apply_cemu_fullscreen(&mut args);
             if managed {
                 (video_launch, video_cleanup) = emulator_audio::prepare_file(binary, "cemu", &args, audio, native.has("", "console_language"))?;
+            } else if let Some(folder) = external_cemu_settings(binary) {
+                // Core 3.4.0 (his 26 Dec "Nothing works on cemu"): a Cemu Core didn't install gets its controllers set up too.
+                let sdl3 = binary.parent().zip(binary.file_name().and_then(|name| name.to_str()))
+                    .is_some_and(|(folder, program)| emulator_motion::uses_sdl3(folder, program));
+                match emulator_motion::prepare_cemu(&folder, sdl3) {
+                    Ok(changed) => crate::log::emulation("INFO", "config", &game.id, format_args!("Cemu (not Core's own) controllers: {}", if changed { "set up" } else { "unchanged" })),
+                    Err(error) => crate::log::emulation("WARN", "config", &game.id, format_args!("Cemu (not Core's own) controllers: {error}")),
+                }
             }
         }
     } else if profile.preset == "rpcs3" {
@@ -3402,7 +3419,9 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
         // switched to its full reports gives DirectInput nothing. RetroArch's SDL2 driver reads it natively and
         // ships the "PS5 Controller (DualSense)" profile, as it does Xbox, 8BitDo and the others. Player 1 is the
         // first pad, autodetected. A driver chosen in the emulator's settings stays as chosen.
-        if managed && !native.has("", "input_joypad_driver") {
+        // Core 3.4.0 (his 26 Dec ask, "controllers set up in every emulator whoever installed it"): any RetroArch, not only
+        // Core's own; it is this launch's appended settings only, so another RetroArch's own files are never changed.
+        if !native.has("", "input_joypad_driver") {
             video.push_str("input_joypad_driver = \"sdl2\"\ninput_autodetect_enable = \"true\"\n");
             if !native.has("", "input_player1_joypad_index") {
                 video.push_str("input_player1_joypad_index = \"0\"\n");

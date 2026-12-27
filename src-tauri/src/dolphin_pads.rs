@@ -188,7 +188,7 @@ pub(crate) fn prepare(config: &Path) -> Result<(String, Vec<usize>), String> {
     if !crate::emulators::rom_discovery::plain_path(config) { return Err("Dolphin configuration folder not usable".into()); }
     let profiles = config.join("Profiles/GCPad");
     let profile = profiles.join(format!("{PROFILE_NAME}.ini"));
-    let names: Vec<_> = crate::guide::connected_pads().into_iter().filter_map(|pad| pad.sdl_name).collect();
+    let names: Vec<_> = crate::eternal::steam_controller::pads_for_emulators().into_iter().filter_map(|pad| pad.sdl_name).collect();
     let names = seen_names(config, &names);
     let devices = names_to_devices(names.iter().map(String::as_str));
     let file = config.join("GCPadNew.ini");
@@ -353,7 +353,7 @@ pub(crate) fn prepare_wii(binary: &Path, rom: &Path, real: usize) -> Result<bool
     if crate::emulators::managed_binary_running(binary).map_err(|_| WII_ERROR)? { return Ok(false); }
     let root = binary.parent().ok_or(WII_ERROR)?;
     let config = root.join("User/Config");
-    let names: Vec<String> = crate::guide::connected_pads().into_iter().filter_map(|pad| pad.sdl_name).collect();
+    let names: Vec<String> = crate::eternal::steam_controller::pads_for_emulators().into_iter().filter_map(|pad| pad.sdl_name).collect();
     let names: Vec<String> = seen_names(&config, &names).into_iter()
         .filter(|name| !name.is_empty() && !name.contains([':', '`', '#', ';', '\r', '\n'])).collect();
     let devices = names_to_devices(names.iter().map(String::as_str));
