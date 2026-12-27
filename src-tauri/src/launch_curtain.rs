@@ -768,7 +768,10 @@ static PLAYER_PAGE: Mutex<Option<(u64, ForegroundOwner, Instant)>> = Mutex::new(
 fn player_page() -> Option<ForegroundOwner> {
     let mut page = PLAYER_PAGE.lock().unwrap_or_else(|e| e.into_inner());
     let (serial, owner, seen) = (*page)?;
-    if unsafe { GetForegroundWindow() } as isize == owner.hwnd { *page = Some((serial, owner, Instant::now())); }
+    // Core 3.4.0 (N0585): the pick also holds while its own dialog is in front, or while Core's panel is open.
+    let front = unsafe { GetForegroundWindow() };
+    let owned = || unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetAncestor(front, windows_sys::Win32::UI::WindowsAndMessaging::GA_ROOTOWNER) } as isize == owner.hwnd;
+    if front as isize == owner.hwnd || owned() || crate::guide::presented() { *page = Some((serial, owner, Instant::now())); }
     else if seen.elapsed() > Duration::from_secs(4) {
         *page = None;
         crate::log::info("launch: the picked window is no longer in front, the launch screen resumes");
@@ -3757,7 +3760,8 @@ pub fn watch(app: AppHandle, game: Game, pid: Option<u32>, limit: Duration, hold
                     continue;
                 }
                 if !player_left && (!foreground_confirmed(surface) || !candidate(&target, surface.hwnd)
-                    .is_some_and(|current| (current.fullscreen || crate::launcher::compositor_off(&game.id))
+                    // Core 3.4.0 (N0589): a game revealed windowed (it refused borderless) stays a game when it is still windowed.
+                    .is_some_and(|current| (current.fullscreen || !surface.fullscreen || crate::launcher::compositor_off(&game.id))
                         && current.game == surface.game && current.birth == surface.birth))
                 {
                     // Andrea, 17 Dec (Syndicate): «la finestra del gioco che viene catturata all'inizio dopo la

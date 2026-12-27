@@ -703,8 +703,14 @@ async fn install_reporting(package: Package, report: impl Fn(&str, u64, u64)) ->
     let _installing = INSTALL.lock().await;
     let root = directory();
     prepare_root(&root)?;
-    recover_interrupted(&root);
     let target = root.join(package.id);
+    let missing_before = !target.exists();
+    recover_interrupted(&root);
+    // N0746 (Core 3.4.0): an update cut short just got its emulator back: it is installed, nothing more to do now.
+    if missing_before && target.exists() {
+        crate::log::info(&format!("emulator {}: the version from an interrupted update is back in place", package.id));
+        return Ok(());
+    }
     let repair = if target.exists() {
         let missing = missing_retroarch_cores(&target, &package)?;
         if missing.is_empty() { return Ok(()); }
@@ -899,6 +905,11 @@ fn program_file(path: &Path) -> bool {
 fn shipped_folders(id: &str) -> &'static [&'static str] {
     match id {
         "xbased" => &["mods", "cheats", "shaders", "fonts", "licenses"],
+        // N0745 (Core 3.4.0): the game databases and compatibility files each package ships (PCSX2's GameIndex, DuckStation's
+        // gamedb, Dolphin's Sys/GameSettings, PPSSPP's compat.ini) come from the new version, never from the old one.
+        "pcsx2" | "duckstation" => &["resources"],
+        "dolphin" => &["Sys"],
+        "ppsspp" => &["assets"],
         _ => &[],
     }
 }
@@ -978,6 +989,16 @@ pub(crate) fn replace_installed(root: &Path, target: &Path, fresh: &Path) -> Res
     let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
     let backup_name = format!(".previous-intact-{name}-{nonce}");
     let previous = root.join(&backup_name);
+    // N0747 (Core 3.4.0): the update copies the player's data into the new version before the old one goes, so the drive
+    // must hold the old tree once more (with room to spare); otherwise nothing is touched and the log says why.
+    if let Some(free) = crate::store_game_operations::free_bytes(root) {
+        let needed = tree_size(target, 32).saturating_add(512 << 20);
+        if free < needed {
+            crate::failure::warn(Code::EmulatorUpdateFailed, &format!("emulator {name}: not updated, the drive has {} MB free and the update needs about {} MB",
+                free >> 20, needed >> 20));
+            return Err("Not enough free space on the drive to update the emulator".into());
+        }
+    }
     fs::rename(target, &previous).map_err(|_| BUSY)?;
     let result = (|| {
         carry_user_data_except(&previous, fresh, true, &previous, name)?;
@@ -996,6 +1017,14 @@ pub(crate) fn replace_installed(root: &Path, target: &Path, fresh: &Path) -> Res
     }
     crate::eternal::emu_keep::keep_previous(root, name, &previous); // Core 3.1.0 (item 11): kept to go back to, not deleted
     Ok(())
+}
+
+/// N0747: the bytes of the files under `path` (links are not followed).
+fn tree_size(path: &Path, depth: u8) -> u64 {
+    let Ok(meta) = fs::symlink_metadata(path) else { return 0 };
+    if meta.is_file() { return meta.len(); }
+    if !meta.is_dir() || depth == 0 { return 0; }
+    fs::read_dir(path).map_or(0, |entries| entries.flatten().map(|entry| tree_size(&entry.path(), depth - 1)).fold(0u64, u64::saturating_add))
 }
 
 /// Andrea, 9 Dec: an update replaces the old version, it does not keep it («è un aggiornamento!»). What is
@@ -1154,6 +1183,9 @@ pub(crate) fn update_in_background(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         {
             let _installing = INSTALL.lock().await;
+            // N0746 (Core 3.4.0): an emulator left missing by an update that was cut short comes back first, not 45 s later.
+            let root = directory();
+            if root.is_dir() && plain_path(&root) { recover_interrupted(&root); }
             // Core 3.3.0: only with his switch (Settings › Emulation › Game patches).
             if crate::eternal::emu_launch::patches_by_themselves(&app) { xenia_patches::provision(&directory()).await; }
         }

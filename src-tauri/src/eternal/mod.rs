@@ -470,7 +470,7 @@ fn romm_installs() -> Vec<romm::Install> { romm::installs() }
 fn romm_cancel(rom: u64) { romm::cancel(rom) }
 
 #[tauri::command]
-fn romm_clear_finished() { romm::clear_finished() }
+fn romm_clear_finished(ids: Option<Vec<u64>>) { romm::clear_finished(ids.as_deref()) }
 
 /// Core 3.1.0 (item 4): each console's state for Settings › Emulation's Consoles rows.
 #[tauri::command]

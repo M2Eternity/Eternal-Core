@@ -287,9 +287,18 @@ pub(crate) fn defaults(user: &Path) -> Result<bool, String> {
     if config.join(MARKER).exists() { return Ok(false); }
     fs::create_dir_all(&config).map_err(|error| error.to_string())?;
     let file = config.join("qt-config.ini");
-    let mut text = read(&file)?.replace("\r\n", "\n");
+    let original = read(&file)?;
+    let mut text = original.replace("\r\n", "\n");
     for (section, key, value) in DEFAULTS { set(&mut text, section, key, value); }
-    fs::write(&file, text).map_err(|error| error.to_string())?;
+    // N0719 (Core 3.4.0): his existing settings are kept beside it first, and the new text goes in by temp file and rename,
+    // so a failed write never leaves an emptied qt-config.ini.
+    if !original.trim().is_empty() {
+        let kept = config.join("qt-config.ini.core-before-defaults");
+        if !kept.exists() { fs::write(&kept, &original).map_err(|error| error.to_string())?; }
+    }
+    let temp = config.join("qt-config.ini.core-tmp");
+    fs::write(&temp, &text).map_err(|error| error.to_string())?;
+    if let Err(error) = fs::rename(&temp, &file) { let _ = fs::remove_file(&temp); return Err(error.to_string()); }
     fs::write(config.join(MARKER), "").map_err(|error| error.to_string())?;
     Ok(true)
 }

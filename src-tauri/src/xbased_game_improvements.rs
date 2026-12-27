@@ -430,13 +430,22 @@ impl Target {
         let known = mods(&self.root, &title);
         let item = known.iter().find(|item| item.id == id).ok_or(UNAVAILABLE)?;
         let path = settings_path(&self.root, &title);
-        let text = fs::read_to_string(&path).unwrap_or_default();
+        let text = read_settings(&path)?;
         let current = enabled_mods(&text);
         let mut wanted: Vec<&str> = known.iter().filter(|other| other.id != item.id && is_on(&current, &other.id))
             .map(|other| other.id.as_str()).collect();
         if enabled { wanted.push(&item.id); }
         write_settings(&path, &with_mods(&text, &known, &wanted))?;
         fs::write(note_path(&self.root, &title), "chosen\n").map_err(|_| WRITE.to_owned())
+    }
+}
+
+/// Core 3.4.0 (N0936): a game's xbased settings; only a missing file reads as empty, never one that can't be read.
+fn read_settings(path: &Path) -> Result<String, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(_) => Err(WRITE.to_owned()),
     }
 }
 
@@ -529,7 +538,7 @@ pub(crate) fn apply_for_screen(app: &AppHandle, root: &Path, game_id: &str, rom:
     if previous.trim() == screen.signature() { return Ok(None); }
     let wanted = pick(&known, &title, screen);
     let path = settings_path(root, &title);
-    let text = fs::read_to_string(&path).unwrap_or_default();
+    let text = read_settings(&path)?;
     let next = with_mods(&text, &known, &wanted.iter().map(String::as_str).collect::<Vec<_>>());
     if next != text { write_settings(&path, &next)?; }
     fs::write(&note, format!("{}\n", screen.signature())).map_err(|_| WRITE.to_owned())?;

@@ -66,7 +66,9 @@ fn profiles(content: &Path) -> Vec<String> {
     let Ok(entries) = fs::read_dir(content) else { return Vec::new(); };
     entries.flatten().take(1024).filter_map(|entry| {
         let name = entry.file_name().into_string().ok()?;
-        (is_xuid(&name) && entry.path().join(DASHBOARD).join(PROFILE_TYPE).join(&name).is_dir()).then_some(name)
+        // Core 3.4.0 (N0943): a profile counts only with a whole `Account` file in it.
+        let account = entry.path().join(DASHBOARD).join(PROFILE_TYPE).join(&name).join("Account");
+        (is_xuid(&name) && fs::metadata(&account).is_ok_and(|meta| meta.is_file() && meta.len() >= (0x18 + ACCOUNT_SIZE) as u64)).then_some(name)
     }).collect()
 }
 
@@ -84,9 +86,15 @@ pub(crate) fn ensure(root: &Path) -> Option<String> {
     getrandom::getrandom(&mut random).ok()?;
     // Xenia's own offline XUIDs: 0xE03 in the top bits and 31 random bits.
     let xuid = format!("{:016X}", (0xE03u64 << 52) + u64::from(u32::from_le_bytes(random) & 0x7FFF_FFFF));
-    let package = content.join(&xuid).join(DASHBOARD).join(PROFILE_TYPE).join(&xuid);
-    let written = fs::create_dir_all(&package).and_then(|()| fs::write(package.join("Account"), account_file(GAMERTAG)));
+    let folder = content.join(&xuid);
+    if folder.exists() { return None; }
+    let package = folder.join(DASHBOARD).join(PROFILE_TYPE).join(&xuid);
+    // N0943: written beside it and renamed into place; a profile that couldn't be written leaves nothing behind.
+    let temporary = package.join("Account.core-new");
+    let written = fs::create_dir_all(&package).and_then(|()| fs::write(&temporary, account_file(GAMERTAG)))
+        .and_then(|()| fs::rename(&temporary, package.join("Account")));
     if written.is_err() {
+        let _ = fs::remove_dir_all(&folder); // only the folder made just now, for a new XUID
         crate::log::warn("xenia: could not create the local profile");
         return None;
     }
