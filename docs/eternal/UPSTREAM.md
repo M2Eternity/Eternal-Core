@@ -1785,7 +1785,7 @@ When the Spotify code goes: `spotify_pcm.rs` (YouTube Music's levels), `spotify_
   `src/eternal/motion/index.tsx`, `src/eternal/settingsRows.ts`, `src/eternal/CoreSettings.tsx` and the Store's `storeRules.ts`,
   `StoreTab.tsx`, `StoreChrome.tsx`, `afterBuy.ts` carry one or a few lines each into `src/eternal/newgames/` (Core's own files).
 - Medium code-check fixes in Aster's files: `src-tauri/src/music_portraits.rs`, `src/components/DiscordIncomingCall.tsx`,
-  `src/components/GameFolderImport.tsx`, `src/components/MusicImport.tsx` (FOR-ASTER 57 to 60).
+  `src/components/GameFolderImport.tsx`, `src/components/MusicImport.tsx` (FOR-ASTER 104 to 107).
 
 ## Core 3.4.0, perf slice second round (sharper picture, Core's browser, motion)
 - `src-tauri/src/site_viewer.rs`: the YouTube child gets one more `initialization_script(crate::eternal::sharper::yt_script(app))`
