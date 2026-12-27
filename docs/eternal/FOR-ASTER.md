@@ -664,3 +664,29 @@ How to keep this list:
   keeps `open: true`, and the tab's pad handler gives every press to a list that no longer exists.
 - **Fix (Core 3.4.0):** an unmount cleanup clears `dropdownRef` and `adjustRef`.
 - **Where:** src/views/DiscordSettings.tsx.
+
+## 71. Medium code-check fixes in Aster's own files (Core 3.4.0)
+Each is a small fix in a file that came with Aster 1.2; all are in Core 3.4.0's medium code-check notes.
+- **Settings read error opens as new** (store.rs `read_json`): any read error, not only a missing file, gave empty settings.
+  Now a read is tried again for about two seconds, then `user.json.prev` is used.
+- **Moving a running game** (store_game_move.rs): `move_install`, `move_epic_launcher` and `move_gog_galaxy` now refuse a
+  running game (or one in Quick Resume) before the copy, and again after it before the records change.
+- **A wrong program pick deleted the finished download** (store_game_operations.rs): `PROGRAM_OUTSIDE` now carries
+  `StoreProgramMissing`, so the job pauses instead of failing and discarding the files.
+- **Install registry blank after a power cut** (store_game_operations.rs `write_registry`): the temp file is flushed with
+  `sync_all` before the rename.
+- **Second update with the same changed file failed for good** (store_managed_updates.rs `preserve_files`): the backup takes
+  a name free in both the stage and the installed folder (`.before-update`, `.before-update-2`, ...). The running check also
+  runs again just before `save_update`.
+- **Spent refresh token put back** (external_stores.rs `save_rotated_refresh`): on a failed save the new token stays in memory.
+- **Local music** (music_index.rs, music_metadata.rs): `System Volume Information` and `$RECYCLE.BIN` are skipped (one
+  unreadable folder kept every background check partial); a song whose extracted cover file is gone is read again; symbol-only
+  album titles and artist names ("+", "÷", "!!!") keep their own key instead of an empty one.
+- **`music_local_started` on the main thread** (music_exclusive.rs): now `#[tauri::command(async)]`, as it waits on `SWITCH`.
+- **YouTube audio Plain route** (youtube_audio.rs `resolve`): its failure no longer ends the search, since the last route that
+  worked is asked first.
+- **Steam installs** (steam_install.rs): a cancel that only marked the job detached now stops Core's silent route, and
+  `queue_updates` drops a detached job quietly.
+- **Theme download** (GameMusicSource.tsx): after "Continue in background" a press says why it waits instead of nothing.
+- **Local Music controller dead** (LocalMusicBigPicture.tsx): the search keyboard and artist images flags clear when the tab
+  goes inactive.
