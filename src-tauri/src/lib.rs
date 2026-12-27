@@ -1220,6 +1220,7 @@ async fn move_installed_game(app: AppHandle, state: State<'_, AppState>, id: Str
     }
     // Core 3.3.0: nor while something of it downloads or waits in the queue, which writes to the folder it has now.
     if eternal::download_queue::route(&id).is_some() { return Err("This game is still in the download queue".into()); }
+    if let Some(reason) = eternal::forge::move_refusal(&id) { return Err(reason); } // Core 3.4.0 (code check X11)
     let game = find_game(&state, &id).filter(|g| g.installed).ok_or("Game not found — refresh the library")?;
     // While the files move, library scans keep the game as it was: one entry, installed, with
     // the same id and everything the player set for it.

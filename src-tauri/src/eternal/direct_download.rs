@@ -15,7 +15,7 @@ use tokio::io::AsyncWriteExt;
 
 pub const PREFIX: &str = "core-";
 static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::builder()
-    .connect_timeout(Duration::from_secs(15)).user_agent("Core (Eternal)").build().unwrap_or_default());
+    .connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(60)).user_agent("Core (Eternal)").build().unwrap_or_default());
 
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -84,7 +84,10 @@ fn load() -> Vec<Job> {
 fn save(jobs: &[Job]) {
     let Some(file) = data_file() else { return };
     if let Some(parent) = file.parent() { let _ = std::fs::create_dir_all(parent); }
-    if let Ok(bytes) = serde_json::to_vec(jobs) { let _ = std::fs::write(file, bytes); }
+    // Core 3.4.0 (code check 60, note N0049): through a temporary file, so a full disk or a crash never empties the list.
+    if let Ok(bytes) = serde_json::to_vec(jobs) {
+        if let Err(error) = crate::eternal::safe_files::write_replace(&file, &bytes) { crate::log::warn(&format!("[core:downloads] the download list wasn't saved ({error})")); }
+    }
 }
 
 fn with_job(id: &str, change: impl FnOnce(&mut Job)) {
@@ -194,7 +197,10 @@ fn start(id: &str) {
     let id = id.to_string();
     tauri::async_runtime::spawn(async move {
         let result = run(&id, &stop).await;
-        if let Ok(mut running) = RUNNING.lock() { running.remove(&id); }
+        if let Ok(mut running) = RUNNING.lock() {
+            // Only take out our own entry: a stop followed by a quick restart puts a new one under the same id.
+            if running.get(&id).is_some_and(|entry| Arc::ptr_eq(&entry.stop, &stop)) { running.remove(&id); }
+        }
         match result {
             Ok(()) => {}
             Err(_) if stop.load(Ordering::Relaxed) => {}

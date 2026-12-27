@@ -428,11 +428,13 @@ impl AppState {
     }
 
     pub fn save_user(&self, user: &UserData) {
+        if USER_UNREADABLE.load(std::sync::atomic::Ordering::Acquire) { crate::log::warn("[core:store] user.json wasn't saved: it couldn't be read at start"); return; }
         write_json(&self.dir.join(USER_FILE), user);
         crate::eternal::store_switch::note(&user.settings.sources); // Core 3.3.0
     }
 
     pub fn save_user_checked(&self, user: &UserData) -> Result<(), String> {
+        if USER_UNREADABLE.load(std::sync::atomic::Ordering::Acquire) { return Err("Your settings file couldn't be read when Core started, so nothing is saved over it. Restart Core.".into()); }
         let path = self.dir.join(USER_FILE);
         let bytes = serde_json::to_vec(user).map_err(|error| error.to_string())?;
         let tmp = path.with_extension("json.tmp");
@@ -637,8 +639,38 @@ fn apply_confirmed_plays(log: &str, user: &mut UserData, now: i64) -> bool {
     changed
 }
 
+/// Core 3.4.0 (code check 10): user.json couldn't be read at start for a reason other than "not there" (a lock held by
+/// an antivirus or a backup, a disk error). Nothing writes over it for the rest of the session, so the good file stays.
+static USER_UNREADABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Core 3.4.0 (code check 10): a read that only "not found" turns into a fresh start; any other error is tried again for
+/// about two seconds first. Err when the file is there but still can't be read.
+pub(crate) fn read_retrying(path: &Path) -> Result<Option<Vec<u8>>, std::io::Error> {
+    let mut tries = 0;
+    loop {
+        match fs::read(path) {
+            Ok(bytes) => return Ok(Some(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => {
+                tries += 1;
+                if tries >= 8 { return Err(error); }
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        }
+    }
+}
+
 fn read_json<T: DeserializeOwned + Default>(path: &Path) -> T {
-    let Ok(bytes) = fs::read(path) else { return T::default() };
+    let bytes = match read_retrying(path) {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return T::default(),
+        Err(error) => {
+            crate::log::warn(&format!("[core:store] {} couldn't be read ({error}); it won't be written over this session",
+                path.file_name().unwrap_or_default().to_string_lossy()));
+            if path.file_name().is_some_and(|name| name == USER_FILE) { USER_UNREADABLE.store(true, std::sync::atomic::Ordering::Release); }
+            return T::default();
+        }
+    };
     match serde_json::from_slice(&bytes) {
         Ok(value) => value,
         Err(error) => {

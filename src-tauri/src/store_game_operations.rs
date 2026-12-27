@@ -1060,7 +1060,8 @@ async fn install_one(app: &AppHandle, g: &Game, choice: &InstallChoice, cancel: 
     }
     let data = app.state::<AppState>().dir().to_owned();
     if let Some(picked) = choice.program.as_deref() {
-        let program = picked_program(&dir, picked).ok_or(PROGRAM_OUTSIDE)?;
+        // Core 3.4.0 (code check 38): a wrong pick keeps the finished download (retryable, like a missing program).
+        let program = picked_program(&dir, picked).ok_or_else(|| Failure::fixed(Code::StoreProgramMissing, PROGRAM_OUTSIDE))?;
         note_pending(&data, &g.id, |record| record.program = Some(program))?;
     }
     crate::log::info(&format!("install {} started", g.id));
@@ -1184,6 +1185,12 @@ pub(crate) fn start(app: &AppHandle, g: &Game, choice: InstallChoice) -> Result<
         return Err(sign_in_needed(g).into());
     }
     let store = provider(g).ok_or(BAD)?;
+    // Core 3.4.0 (code check 38): a program outside the game's folder is refused here, before anything starts, so the
+    // finished download it was picked for is never thrown away.
+    if let Some(picked) = choice.program.as_deref() {
+        let dir = pending_for(app, &g.id).map(|record| PathBuf::from(record.dir)).filter(|dir| !dir.as_os_str().is_empty());
+        if dir.is_none_or(|dir| picked_program(&dir, picked).is_none()) { return Err(PROGRAM_OUTSIDE.into()); }
+    }
     let token = Arc::new(AtomicBool::new(false));
     let ticket = {
         let mut jobs = JOBS.lock().unwrap();

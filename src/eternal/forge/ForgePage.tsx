@@ -140,10 +140,18 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   const jobs = useMemo(() => allJobs.filter((job) => job.gameId === game.id && !["done", "error", "canceled"].includes(job.state)), [allJobs, game.id]);
   const rom = view?.kind === "rom";
 
+  // Core 3.4.0 (code check notes): a reload while a row is carried keeps the unsaved order, so the carried index still points
+  // at the same mod; and the game reference (running, ROM path) is read again each time instead of kept from page open.
+  const pickedNow = useRef<number | null>(null);
+  pickedNow.current = picked;
   const reload = useCallback(async () => {
-    const next = ref ?? await gameRef(game);
-    if (!ref) setRef(next);
-    try { const loaded = await forge.game(next); setView(loaded); setError(""); setOrder(null); setPlugins(null); }
+    const next = await gameRef(game).catch(() => ref);
+    if (!next) return;
+    setRef(next);
+    try {
+      const loaded = await forge.game(next); setView(loaded); setError("");
+      if (pickedNow.current === null) { setOrder(null); setPlugins(null); }
+    }
     catch (reason) { setError(errorText(reason)); }
     void refreshTile(game);
   }, [ref, game]);
@@ -219,14 +227,23 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   }, [browsing, browseMore, browse, browsePage, ref, game, query, source]);
   useEffect(() => { if (tab === "browse" && !browse && !browsing) void runBrowse(query, source); }, [tab]);
 
+  // Core 3.4.0 (code check note): a second press while the first is still checking or starting does nothing.
+  const installing = useRef(new Set<string>());
   const install = async (listing: Listing, skipNeeds = false) => {
     if (!ref) return;
     if (listing.source === "nexus" && !nexus?.key) { setPopup("key"); return; }
+    const key = `${listing.source}:${listing.id}`;
+    if (installing.current.has(key)) return;
+    installing.current.add(key);
+    try { await installNow(listing, skipNeeds, ref); } finally { installing.current.delete(key); }
+  };
+  const installNow = async (listing: Listing, skipNeeds: boolean, ref: GameRef) => {
     if (listing.source === "nexus" && !skipNeeds) {
+      toast(t("Checking what {name} needs…", { name: listing.name }), "info");
       const needs = await forge.requirements(ref, Number(listing.id)).catch(() => [] as [number, string][]);
       const installedNames = new Set((view?.mods ?? []).map((entry) => entry.name.toLowerCase()));
       const missing = needs.filter(([, name]) => !installedNames.has(name.toLowerCase()));
-      if (missing.length) { setRequirements({ listing, needs: missing }); setPopup("requirements"); return; }
+      if (missing.length) { setRequirements({ listing, needs: missing }); setPopup((current) => current ?? "requirements"); return; }
     }
     try {
       await forge.install({ game: ref, source: listing.source, id: listing.id, name: listing.name, version: listing.version, author: listing.author,
@@ -448,7 +465,10 @@ function ForgePage({ game, active }: { game: Game; active: boolean }) {
   const togglePlugin = () => {
     if (!view?.bethesda || !ref || picked !== null) return;
     const base = plugins ?? view.plugins;
-    void act(forge.plugins(ref, base.map((plugin, index) => index === at ? { ...plugin, on: !plugin.on } : plugin), false));
+    // Core 3.4.0 (code check note): the next toggle builds on this one, not on the list from before it was saved.
+    const next = base.map((plugin, index) => index === at ? { ...plugin, on: !plugin.on } : plugin);
+    setPlugins(next);
+    void act(forge.plugins(ref, next, false));
   };
   const select = () => {
     // Forge couldn't open this game: A tries again.

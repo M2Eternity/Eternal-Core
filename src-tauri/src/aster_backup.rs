@@ -334,6 +334,12 @@ impl Media {
             return None;
         }
         if bytes == 0 { return None; }
+        // Core 3.4.0 (code check X7): only a file a restore will accept goes in, so every saved backup can be restored.
+        let mut prefix = Vec::new();
+        if File::open(&path).and_then(|file| file.take(256 * 1024).read_to_end(&mut prefix)).is_err() || !checked_media(&ext.to_ascii_lowercase(), &prefix) {
+            crate::log::warn(&format!("backup: left out a picture or sound a restore wouldn't accept ({})", path.display()));
+            return None;
+        }
         let name = format!("{}.{}", self.files.len(), ext);
         let reference = format!("{REFERENCE}{name}");
         self.bytes += bytes;
@@ -470,6 +476,8 @@ fn ensure_directory(path: &Path) -> Result<(), String> {
 struct StagedAssets {
     directory: PathBuf,
     files: HashMap<String, PathBuf>,
+    /// Core 3.4.0 (code check X7): pictures or sounds in the backup that failed the check: left out, with what uses them.
+    skipped: std::collections::HashSet<String>,
     committed: bool,
 }
 
@@ -503,13 +511,18 @@ fn unpack(state: &AppState, zip: &mut Archive, manifest: &Manifest) -> Result<St
     ensure_directory(&parent)?;
     let directory = parent.join(format!("{nanos}-{sequence}"));
     fs::create_dir(&directory).map_err(|_| RESTORE_ERROR)?;
-    let mut staged = StagedAssets { directory, files: HashMap::new(), committed: false };
+    let mut staged = StagedAssets { directory, files: HashMap::new(), skipped: Default::default(), committed: false };
     for asset in &manifest.assets {
         let ext = asset.name.split_once('.').unwrap().1;
         let mut file = zip.by_name(&format!("assets/{}", asset.name)).map_err(|_| OPEN_ERROR)?;
         let mut prefix = Vec::new();
         (&mut file).take(asset.bytes.min(256 * 1024)).read_to_end(&mut prefix).map_err(|_| OPEN_ERROR)?;
-        if !checked_media(ext, &prefix) { return Err(OPEN_ERROR.into()); }
+        // Core 3.4.0 (code check X7): one bad picture leaves that picture out, not the whole restore.
+        if !checked_media(ext, &prefix) {
+            crate::log::warn(&format!("backup: restore left out {} (not a picture or sound Aster accepts)", asset.name));
+            staged.skipped.insert(asset.name.clone());
+            continue;
+        }
         let path = staged.directory.join(&asset.name);
         let mut output = OpenOptions::new().write(true).create_new(true).open(&path).map_err(|_| RESTORE_ERROR)?;
         staged.files.insert(asset.name.clone(), path);
@@ -539,6 +552,7 @@ fn restore(state: &AppState, path: &Path) -> Result<BackupInfo, String> {
     let mut invalid_reference = false;
     let mut map_path = |src: &str, image| {
         let name = src.strip_prefix(REFERENCE)?;
+        if staged.skipped.contains(name) { return None; }
         let path = staged.files.get(name).filter(|path| path.extension().and_then(|ext| ext.to_str())
             .is_some_and(if image { image_ext } else { audio_ext }));
         if path.is_none() { invalid_reference = true; }
