@@ -45,7 +45,7 @@ type Props = {
   upNext?: UpNext;
   onFailed?: (reason: string) => void;
   onStarted?: () => void;
-  onPaused?: (paused: boolean) => void; // Core 3.4.0 (Trakt)
+  onPaused?: (paused: boolean) => void; // Core 3.4.0 (Simkl)
 };
 
 const OBSERVED = [
@@ -176,7 +176,7 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
   const failedRef = useRef(onFailed);
   failedRef.current = onFailed;
   useEffect(() => { if (started) { onStarted?.(); clearServerBusy(data.url); } }, [started]); // eslint-disable-line react-hooks/exhaustive-deps -- Core 2.0.0; 3.4.0: a good answer clears a busy server
-  useEffect(() => { if (started) onPaused?.(paused); }, [started, paused]); // eslint-disable-line react-hooks/exhaustive-deps -- Core 3.4.0: Trakt's pause
+  useEffect(() => { if (started) onPaused?.(paused); }, [started, paused]); // eslint-disable-line react-hooks/exhaustive-deps -- Core 3.4.0: Simkl's pause
   const startedRef = useRef(false);
   const [videoOut, setVideoOut] = useState(false);
 

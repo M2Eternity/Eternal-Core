@@ -38,7 +38,7 @@ export type CoreSecret = "itad-key" | "romm-username" | "romm-password" | "livet
   | "romm-token" // Core 3.1.0: RomM pairing by code (romm_pair.rs); only whether it is held
   | `livetv-playlist-${2 | 3 | 4 | 5 | 6}` | `livetv-guide-${2 | 3 | 4 | 5 | 6}` // Core 2.0.0: Live TV providers 2 to 6
   | "steamgriddb-key" // Core 2.5.0: clean box art (Settings › Customization › Box art)
-  | "trakt-client-id" | "trakt-client-secret"; // Core 3.4.0: Core's own Trakt app keys (Settings › Stremio › Trakt)
+  | "simkl-client-id"; // Core 3.4.0: Core's own public Simkl client_id when the build doesn't carry it (simkl.rs)
 /** Core 3.1.0: RomM signs in with the pairing (a client token) or, until he forgets it, the username and password. */
 export const rommSignedIn = (set: readonly CoreSecret[]) => set.includes("romm-token") || (set.includes("romm-username") && set.includes("romm-password"));
 /** Which of Core's secrets are set (never their values). */

@@ -46,7 +46,7 @@ type PlayerProps = {
   onFailed?: (reason: string) => void;
   /** Core 2.0.0: the first picture is on screen. */
   onStarted?: () => void;
-  /** Core 3.4.0 (Trakt): paused or playing again, after the first picture. */
+  /** Core 3.4.0 (Simkl): paused or playing again, after the first picture. */
   onPaused?: (paused: boolean) => void;
 };
 

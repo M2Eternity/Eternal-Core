@@ -6,6 +6,7 @@
 // episode's rows first, then "Whole show". Start stays the page's own menu (TitleOptions.tsx). The rows are chosen by
 // titleSheetRules.ts.
 import { useEffect, useMemo, useState } from "react";
+import { api } from "../../api";
 import type { CinemaDownload, CinemaDownloadRequest } from "../../cinemaState";
 import { language, t } from "../../i18n";
 import { toast } from "../../store";
@@ -21,6 +22,8 @@ import { directLink } from "../directDownload";
 import { streamInfo, type StreamInfo } from "./streamInfo";
 import { qualityWord } from "./WaysHero";
 import "./title-sheet25.css";
+import { useSimkl } from "./simkl"; // Core 3.4.0
+import { simklPageOf } from "./simklRules";
 import { setShowPrefs, useShowPrefs } from "./showPrefs";
 import { nextSource, showAutoplay } from "./showRules";
 import { loadStreamAddons, useSourceRanker, useStreamAddons } from "./sourcePrefs";
@@ -88,6 +91,7 @@ export function TitleSheet({ open, host, onClose }: { open: boolean; host: Title
   const season = resumeVideo?.season ?? host.season ?? episodes.find((video) => (video.season ?? 0) > 0)?.season;
   const facts = { type: host.meta.type, resume: host.resume, episodes, season, inLibrary: host.inLibrary, inHistory: host.inHistory };
   const rows = titleRows(facts);
+  const simklPage = useSimkl((state) => simklPageOf(state.places, host.meta.id)); // Core 3.4.0 (Simkl)
   const { list: seasonList, after: afterSeason } = seasonOf(facts);
   const mine = mediaLanguageTag(language(), language());
   const subChoices = useMemo(() => ["off", ...(mine ? [mine] : [])], [mine]);
@@ -154,6 +158,9 @@ export function TitleSheet({ open, host, onClose }: { open: boolean; host: Title
     { title: t("Download"), rows: rows.download.map(row).map(finishing) },
     { title: t("Watching"), rows: rows.watching.map(row).map(finishing) },
     { rows: rows.library.map(row).map(finishing) },
+    // Core 3.4.0 (Simkl's rule): a title Core shows from Simkl's data links to its Simkl page.
+    ...(simklPage ? [{ rows: [{ id: "simkl", label: t("See it on Simkl"), sub: t("Its page at Simkl, where your Nuvio place came from"), icon: SHEET_ICONS.external,
+      run: () => { void api.openUrl(simklPage).catch(() => undefined); } }] }] : []),
   ];
   // 2.5.0 (his 2.4.0 tour, "options menu when clicking on just episode is half empty"): the episode's sheet is complete on its
   // own. Its picture, title and a two-line summary at the top, then Play, Play from the start, Download this episode, Pick a

@@ -62,8 +62,8 @@ import { backClears, didYouMean } from "../eternal/streams/searchRules";
 import { carryOnPick } from "../eternal/streams/busyRules";
 import { qualityWord } from "../eternal/streams/WaysHero";
 import { serverBusyUntil } from "../eternal/streams/busyServers";
-import { readTraktPlaces, refreshTrakt, traktScrobbler, useTrakt } from "../eternal/streams/trakt"; // Core 3.4.0
-import { cinemetaPoster, mergeTrakt, type TraktPaused } from "../eternal/streams/traktRules";
+import { readSimklPlaces, refreshSimkl, simklScrobbler, useSimkl } from "../eternal/streams/simkl"; // Core 3.4.0
+import { cinemetaPoster, mergeSimkl, type SimklPlace } from "../eternal/streams/simklRules";
 import "../eternal/streams/discover.css";
 import { CINEMETA, cachedPublicCatalog, cachedPublicManifest, cachedTitleMetadata, getCatalog, getCatalogPage, getManifest, getTitleMetadata, getStreams, getSubtitles, resumeTime, safeMediaUrl, stremioArtwork, type Catalog, type CatalogFacet, type CatalogPage, type Manifest, type Meta, type Stream, type Subtitle, type TitleMetadataResult, type Video } from "../stremio";
 import { nextCinemaFocus } from "./cinemaFocus";
@@ -273,7 +273,7 @@ function catalogLabel(shelf: Shelf) {
   return [name, shelf.facet?.value, category].filter(Boolean).join(" · ");
 }
 
-const traktShell = (place: TraktPaused, imdb: string) => ({ id: imdb, type: place.kind, name: place.title, poster: cinemetaPoster(imdb) }) as Meta;
+const simklShell = (place: SimklPlace, imdb: string) => ({ id: imdb, type: place.kind, name: place.title, poster: cinemetaPoster(imdb) }) as Meta;
 
 function distinct(items: CinemaItem[]) {
   const seen = new Set<string>();
@@ -735,7 +735,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const switchingSeason = useRef(false);
   const homeRailFocus = useRef(new Map<string, string>());
   const lastProgress = useRef<{ position: number; duration: number } | null>(null);
-  const scrobbler = useRef<ReturnType<typeof traktScrobbler> | null>(null); // Core 3.4.0 (Trakt): one per film or episode playing
+  const scrobbler = useRef<ReturnType<typeof simklScrobbler> | null>(null); // Core 3.4.0 (Simkl): one per film or episode playing
   const scene = route === "detail" && current ? `detail:${cinemaId(current)}`
     : route === "sources" && current ? `sources:${cinemaId(current)}:${selectedEpisode?.id ?? ""}` : route ??
     (section === "downloads" && downloadSeries ? `downloads:${downloadSeries}` : section);
@@ -1016,17 +1016,18 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   // Memoised: the Continue watching row keeps the same titles (and doesn't re-render) while the focus moves.
   // Core 2.1.0: newest first, films and shows mixed: Stremio's own items carry their last-watched time (they used to
   // come after the history, in the account's order, grouped by type).
-  // Core 3.4.0 (Trakt): his paused places at Trakt (from Nuvio) join in; per title the newer place wins (traktRules.ts).
-  const traktPaused = useTrakt((state) => state.paused);
-  useEffect(() => { if (active && core) void refreshTrakt().then(() => readTraktPlaces()); }, [active, core]);
+  // Core 3.4.0 (Simkl): his saved places at Simkl (from Nuvio) join in; per title the newer place wins (simklRules.ts).
+  // Read when Streaming comes into view, at most every 20 minutes (Simkl's rule: no background polling).
+  const simklPlaces = useSimkl((state) => state.places);
+  useEffect(() => { if (active && core) void refreshSimkl().then(() => readSimklPlaces()); }, [active, core]);
   const viewingByTime = useMemo(() => {
     const both = distinct([...history, ...account.flatMap((item) => {
       if (!item.videoId || !item.position || !item.duration || item.position >= item.duration - 5) return [];
       const at = Date.parse(item.lastWatched ?? "");
       return [{ meta: item, videoId: item.videoId, videoTitle: item.name, position: item.position, duration: item.duration, updated: Number.isFinite(at) ? at : 0 } satisfies CinemaHistory];
     })].sort((a, b) => (b.updated || 0) - (a.updated || 0))) as CinemaHistory[];
-    return traktPaused.length ? mergeTrakt(both, traktPaused, traktShell) : both;
-  }, [history, account, traktPaused]);
+    return simklPlaces.length ? mergeSimkl(both, simklPlaces, simklShell) : both;
+  }, [history, account, simklPlaces]);
   // Core 3.4.0 (tour 29, drawing 29): the shows here get their episode lists read once a day; one with new episodes since
   // he last watched moves to the front of Continue watching.
   useEffect(() => { if (core) followShows(viewingByTime); }, [core, viewingByTime]);
@@ -1340,7 +1341,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   };
   const closePlayer = () => {
     nextUp.stop(); // Core 2.0.0
-    scrobbler.current?.stop(); // Core 3.4.0: Trakt hears where he stopped
+    scrobbler.current?.stop(); // Core 3.4.0: Simkl hears where he stopped
     scrobbler.current = null;
     const progress = lastProgress.current;
     if (playing && progress) record(playing, progress.position, progress.duration, true);
@@ -2447,7 +2448,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         onProgress={(position, duration) => { scrobbler.current?.at(position, duration); if (!nextUp.progress(playing.url, position, duration)) record(playing, position, duration); }}
         onStarted={() => {
           nextUp.started(playing.url); carriedOn();
-          if (scrobbler.current?.id !== playing.id) { scrobbler.current?.stop(); scrobbler.current = traktScrobbler(playing.id, current?.meta.type ?? "movie"); }
+          if (scrobbler.current?.id !== playing.id) { scrobbler.current?.stop(); scrobbler.current = simklScrobbler(playing.id, current?.meta.type ?? "movie"); }
         }}
         onPaused={(paused) => scrobbler.current?.playing(!paused)} onFailed={(reason) => { nextUp.failed(playing.url); carryOn(reason); }} upNext={nextUp.upNext}
         nextEpisode={nextUp.canPlayNext ? () => nextUp.playNext() : current && nextEpisode ? () => {
