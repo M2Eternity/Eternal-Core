@@ -16,8 +16,6 @@ export function Dock() {
   const [feed, setFeed] = useState<DockFeed | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [marker, setMarker] = useState<{ text: string; detail?: string; at: number } | null>(null);
-  // Home's first press, from a controller on the monitor, while the first tap waits for a second (F-screencontrols).
-  const [glow, setGlow] = useState(0);
   const [extra, setExtra] = useState<DockExtra>(NO_EXTRA);
   const [hands, setHands] = useState(false);
   const [at, setAt] = useState({ row: 0, col: 0 });
@@ -31,7 +29,6 @@ export function Dock() {
       listen<DockFeed>("core-dock-feed", ({ payload }) => setFeed(payload), { target: "core-dock" }),
       // A controller moved here (Home twice): "Controller 1 is here" with a glow along the top, for 2 s.
       listen<{ text: string; detail?: string }>("core-dock-marker", ({ payload }) => setMarker({ text: payload.text, detail: payload.detail, at: Date.now() }), { target: "core-dock" }),
-      listen("core-dock-glow", () => setGlow(Date.now()), { target: "core-dock" }),
       listen<DockExtra>("core-dock-extra", ({ payload }) => setExtra({ ...NO_EXTRA, ...payload }), { target: "core-dock" }),
       listen<{ on: boolean }>("core-dock-hands", ({ payload }) => { setHands(!!payload?.on); if (!payload?.on) setOpen(""); }, { target: "core-dock" }),
       listen<{ press: string }>("core-dock-pad", ({ payload }) => pressRef.current(payload?.press ?? ""), { target: "core-dock" }),
@@ -88,7 +85,7 @@ export function Dock() {
     </div>
     {marker && now.getTime() - marker.at < (marker.detail ? 3500 : 2000) && <div className="core-dock-marker" role="status" key={marker.at}>
       <span>{marker.text}{marker.detail && <small>{marker.detail}</small>}</span></div>}
-    {glow > 0 && <div className="core-dock-glow" key={glow} aria-hidden="true" />}
+    {/* 3.4.0 (his 26 Dec 1:10 AM yes): no glow on Home's first press, here either. */}
     {feed.trouble && <div className="core-dock-notice" role="status"><strong>{feed.trouble.title}</strong><span>{feed.trouble.line}</span></div>}
   </div>;
 }

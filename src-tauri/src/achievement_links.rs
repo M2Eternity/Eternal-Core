@@ -352,7 +352,34 @@ async fn retro_context(state: &AppState, game: &Game) -> Result<(String, String,
 }
 
 /// Andrea, 11 Dec (E60): an emulated game without an ID finds its RetroAchievements game by itself, and keeps it.
+/// Core 3.4.0 (N0630): a ROM the site doesn't list (or whose version it doesn't support) is remembered as such, by game,
+/// path and file time, so the 3-second unlock poll doesn't hash a large disc image again and again while it runs.
+static UNKNOWN_ROMS: std::sync::Mutex<Vec<(String, String, u64, String)>> = std::sync::Mutex::new(Vec::new());
+
+fn rom_stamp(path: &str) -> u64 {
+    std::fs::metadata(path).and_then(|meta| meta.modified()).ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map(|since| since.as_secs()).unwrap_or(0)
+}
+
 async fn identify(state: &AppState, game: &Game, account: &str, key: &str, rom: Option<(String, &'static str)>) -> Result<u32, String> {
+    let stamp = rom.as_ref().map(|(path, _)| rom_stamp(path)).unwrap_or(0);
+    let known_miss = rom.as_ref().and_then(|(path, _)| UNKNOWN_ROMS.lock().ok().and_then(|misses| misses.iter()
+        .find(|(id, at, time, _)| id == &game.id && at == path && *time == stamp).map(|(_, _, _, reason)| reason.clone())));
+    if let Some(reason) = known_miss { return Err(reason); }
+    let result = identify_once(state, game, account, key, rom.clone()).await;
+    if let (Err(reason), Some((path, _))) = (&result, &rom) {
+        if reason == crate::retro_identify::NOT_FOUND || reason == crate::retro_identify::VERSION_UNSUPPORTED {
+            if let Ok(mut misses) = UNKNOWN_ROMS.lock() {
+                misses.retain(|(id, _, _, _)| id != &game.id);
+                misses.push((game.id.clone(), path.clone(), stamp, reason.clone()));
+                if misses.len() > 64 { misses.remove(0); }
+            }
+        }
+    }
+    result
+}
+
+async fn identify_once(state: &AppState, game: &Game, account: &str, key: &str, rom: Option<(String, &'static str)>) -> Result<u32, String> {
     use crate::retro_identify::{self as identify, Found};
     let Some((path, platform)) = rom else { return Err("Set this game’s RetroAchievements ID in its achievement list".into()) };
     let console = identify::console(platform).ok_or(identify::CONSOLE_UNSUPPORTED)?;
