@@ -25,6 +25,7 @@ import { CoreBrandButton } from "../eternal/shell/CoreBrand";
 import { useCoreMarks } from "../eternal/shell/marks";
 import { CoreClockProgress } from "../eternal/shell/ClockProgress"; // Core 2.2.0: the download bar under the time
 import { PlayerChip } from "../eternal/music/chip/PlayerChip"; // Core 3.2.0 (P1): the music player beside the clock
+import { ScoreChip } from "../eternal/livetv/ScoreChip"; // Core 3.4.0 (M34Score)
 
 export { timeText } from "../clock";
 
@@ -197,6 +198,7 @@ export function TopBar({ weather, navigationAvailable, navigationOpen, navigatio
         {core ? <CoreActivities active={navigationAvailable && !navigationOpen && !navigationClosing && !navigationStage} />
           : <Activities active={navigationAvailable && !navigationOpen && !navigationClosing && !navigationStage} />}
         <RunningPill />
+        {core && <ScoreChip />}{/* Core 3.4.0 (M34Score): the score sits left of the music */}
         {core && <PlayerChip />}
         <ShellHeaderStatus now={now} weather={weather} power={power} />
       </div>

@@ -187,6 +187,7 @@ pub mod two_screen_saves; // Core 3.3.0 (S1): a DS game's save across to melonDS
 pub mod two_screen_games; // Core 3.3.0 (S1): DS, 3DS and Wii U on the TV and the monitor
 pub mod dock; // Core 3.3.0 (S3, Tour32Dock): the dock on the monitor, and its frame-cost gate
 pub mod second_open; // Core 3.3.0 (S2, Tour32Second): a game or a film opened on the monitor, Core on the TV
+pub mod scores; // Core 3.4.0 (M34Score, M34Wait): his teams' scores from BALLDONTLIE and Highlightly, each with his own key
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -373,6 +374,7 @@ async fn secret_set(name: String, value: String) -> Result<(), String> {
     if !vault::valid(value) { return Err("That doesn't look right".into()); }
     vault::set(&name, value)?;
     if name.starts_with("livetv-") { livetv::forget(); } // Core 1.2.0: a new channel list or guide is read afresh
+    if name == scores::NBA_KEY || name == scores::NFL_KEY { scores::forget(&name); } // Core 3.4.0: a new key asks at once
     Ok(())
 }
 
@@ -515,6 +517,24 @@ async fn livetv_load(refresh: Option<bool>) -> livetv::Status {
 fn livetv_programmes(keys: Vec<String>, from: i64, to: i64) -> std::collections::HashMap<String, Vec<livetv::Programme>> {
     livetv::programmes(&keys, from, to)
 }
+
+/// Core 3.4.0 (M34Groups): the channel groups he turned off ("<provider>|<group>") and the channels that always stay.
+#[tauri::command]
+fn livetv_keep(off: Vec<String>, keep: Vec<String>) { livetv::set_keep(off, keep); }
+
+/// Core 3.4.0 (M34Steady): the TV at 100 Hz (or 50) for a channel at 50 frames a second; the refresh it runs at, if changed.
+#[tauri::command]
+async fn livetv_hz(fps: f64) -> Option<u32> {
+    tauri::async_runtime::spawn_blocking(move || livetv::hz::match_channel(fps)).await.ok().flatten()
+}
+
+/// Core 3.4.0 (M34Steady): the TV back to its own refresh rate when the channel stops.
+#[tauri::command]
+async fn livetv_hz_restore() { let _ = tauri::async_runtime::spawn_blocking(livetv::hz::restore).await; }
+
+/// Core 3.4.0 (M34Score): a league's games around now ("nba" or "nfl"), with his own key; `offset` is US Eastern's from UTC.
+#[tauri::command]
+async fn scores_games(league: String, offset: i64) -> scores::Reply { scores::games(&league, offset).await }
 
 /// Core 1.2.0 Live TV › Sports: the guide's programmes the Sports view may want (src/eternal/livetv.rs `find`).
 #[tauri::command]
@@ -1431,7 +1451,8 @@ pub fn init() -> TauriPlugin<Wry> {
             emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased,
             emu_move::emu_xbox_state, emu_move::emu_xbox_back, emu_cemu_choices, emu_cemu_choose, emu_patches_now,
             xbox_friends_read, xbox_game_bar_open,
-            two_screens::core_second_screen, screen_controls::core_tv_state, screen_controls::core_tv_do, screen_controls::core_monitor_state, screen_controls::core_monitor_do, two_screen_games::core_two_screens, two_screen_games::core_two_screens_swap, dock::core_dock_show, dock::core_dock_gate, dock::core_dock_measure, second_open::core_second_open_state, second_open::core_second_arm, second_open::core_second_move, control::screens::core_controller_move])
+            two_screens::core_second_screen, screen_controls::core_tv_state, screen_controls::core_tv_do, screen_controls::core_monitor_state, screen_controls::core_monitor_do, two_screen_games::core_two_screens, two_screen_games::core_two_screens_swap, dock::core_dock_show, dock::core_dock_gate, dock::core_dock_measure, second_open::core_second_open_state, second_open::core_second_arm, second_open::core_second_move, control::screens::core_controller_move,
+            livetv_keep, livetv_hz, livetv_hz_restore, scores_games])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             boot_report::start(app); // Core 3.3.0: two looks per start (2 and 10 minutes in) for the tour report

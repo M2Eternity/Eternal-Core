@@ -319,6 +319,29 @@ export interface EternalSettings {
   dock?: boolean;
   dockPin?: "" | "home" | "game" | "stremio" | "music";
   dockLook?: "core" | "plain" | "game" | "jarvis";
+  /** Core 3.4.0 (M34Groups): the channel groups he turned off ("<provider>|<group in lower case>"); favourites always stay. */
+  liveTvGroupsOff?: string[];
+  /** Core 3.4.0 (M34Steady): Settings › Stremio › Live TV › While you watch, four switches, all on at first. */
+  liveTvBestByItself?: boolean;
+  liveTvReconnect?: boolean;
+  liveTvMatchTv?: boolean;
+  liveTvKeepReady?: boolean;
+  /** Core 3.4.0 (M34Live): what Core learned from watching each channel (by its key, never its address), his picks for a game
+   *  (game key → channel key) and the channels he said show the wrong game (game key → keys, with when it ends). */
+  liveTvLearned?: Record<string, import("./livetv/bestMatch").Learned>;
+  liveTvPicked?: Record<string, string>;
+  liveTvWrong?: Record<string, { keys: string[]; until: number }>;
+  /** Core 3.4.0 (M34Score, M34Tip, M34Wait): his teams ("nba:pistons"), the notice before their games (minutes, 0 off), one
+   *  notice a night for the rest of the NBA, the notice over a game ("small" or "off"), the score at the top, the games whose
+   *  score he hid, and how long the score waits for the picture (seconds; by channel too). */
+  scoreTeams?: string[];
+  scoreNoticeMinutes?: number;
+  scoreRestOfNba?: boolean;
+  scoreOverGame?: "small" | "off";
+  scoreAtTop?: boolean;
+  scoreHidden?: string[];
+  scoreDelay?: number;
+  scoreDelayByChannel?: Record<string, number>;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -472,6 +495,22 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   dock: true,
   dockPin: "",
   dockLook: "core",
+  liveTvGroupsOff: [],
+  liveTvBestByItself: true,
+  liveTvReconnect: true,
+  liveTvMatchTv: true,
+  liveTvKeepReady: true,
+  liveTvLearned: {},
+  liveTvPicked: {},
+  liveTvWrong: {},
+  scoreTeams: ["nba:pistons", "nba:timberwolves", "nba:76ers", "nfl:lions"],
+  scoreNoticeMinutes: 10,
+  scoreRestOfNba: true,
+  scoreOverGame: "small",
+  scoreAtTop: true,
+  scoreHidden: [],
+  scoreDelay: 60,
+  scoreDelayByChannel: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {

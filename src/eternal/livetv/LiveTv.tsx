@@ -21,6 +21,14 @@ import { OptionsSheet, SHEET_ICONS } from "../ui/OptionsSheet";
 import { guideOrder, loadLiveTv, onNow, toggleFavourite, useLiveTv, wantProgrammes, type LiveChannel, type Programme } from "./liveTvData";
 import { SportsView } from "./SportsView";
 import { providerName } from "./providers";
+import { useLiveSession } from "./liveSession";
+import { FindOverlay, NoneWork, SteadyPill } from "./LiveOverlays";
+import { GameChannelsSheet } from "./GameChannelsSheet";
+import { useLiveRequest } from "./liveRequest";
+import { heading, loadSports, sportsItems, useSports, type SportsItem } from "./sports";
+import { rankContext } from "./watchMemory";
+import { delayLabel, nextDelay } from "./steadyRules";
+import { eternalSettings, setEternal } from "../settings";
 import "./livetv.css";
 
 const HALF_HOUR = 1800;
@@ -56,11 +64,15 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
   const favourites = useEternal("liveTvFavourites");
   const timeFormat = useStore((state) => state.settings?.aster?.timeFormat);
   const tabShown = useStore((state) => state.view === "streaming");
-  const [playing, setPlaying] = useState<LiveChannel | null>(null);
+  // Core 3.4.0 (M34Find, M34Steady): what plays, how Core found it and keeps it on (liveSession.ts).
+  const session = useLiveSession(() => undefined);
+  const playing = session.playing;
   // Live TV opens on Sports each time (this view mounts with the section).
   const [tab, setTab] = useState<"sports" | "guide">("sports");
   const [sheet, setSheet] = useState(false); // Core 2.3.0: the guide's Options (X)
-  const watching = !!playing;
+  // Core 3.4.0 (M34Live): X while trying or watching a game, or on "None of them work": every channel with the game.
+  const [gameSheet, setGameSheet] = useState(false);
+  const watching = !!playing || session.phase === "finding";
   const now = useNow(active || watching);
   const clock = (seconds: number) => timeText(new Date(seconds * 1000), timeFormat);
 
@@ -72,7 +84,24 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
     return () => window.clearInterval(timer);
   }, [active]);
   // Playback never goes on out of sight (as in the rest of Stremio).
-  useEffect(() => { if (!tabShown) setPlaying(null); }, [tabShown]);
+  useEffect(() => { if (!tabShown && session.phase !== "idle") session.stop(); }, [tabShown]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Core 3.4.0 (M34Score, M34Tip): a game opened from the score or a notice: its best working channel, else Sports.
+  const request = useLiveRequest((state) => state.at);
+  useEffect(() => {
+    if (!active || !request || useLiveRequest.getState().handled === request || !status?.channels.length) return;
+    useLiveRequest.setState({ handled: request });
+    const teams = useLiveRequest.getState().teams;
+    setTab("sports");
+    if (!teams.length) return;
+    void loadSports(status.channels, status.guideUpdated ?? 0).then(() => {
+      const found = useSports.getState().found;
+      if (!found) return;
+      const items = sportsItems(status.channels, found, Math.floor(Date.now() / 1000), rankContext);
+      const game = items.find((entry) => teams.every((team) => entry.info.teams.some((known) => known.id === team)))
+        ?? items.find((entry) => entry.info.teams.some((known) => teams.includes(known.id)));
+      if (game) session.watchGame(game);
+    });
+  }, [active, request, status?.channels]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const channels = useMemo(() => guideOrder(status?.channels ?? [], favourites), [status?.channels, favourites]);
   const [selected, setSelected] = useState<string>();
@@ -101,9 +130,10 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
   const lastChannel = useRef<LiveChannel | null>(null);
   const watch = (next: LiveChannel) => {
     if (playing && playing.key !== next.key) lastChannel.current = playing;
-    setPlaying(next);
+    session.watchChannel(next);
     setSelected(next.key);
   };
+  const watchGame = (item: SportsItem, pick?: LiveChannel) => { setGameSheet(false); session.watchGame(item, pick); };
 
   /** Left/Right: the programme before or after, moving the grid when it's off screen. */
   const move = (direction: 1 | -1) => {
@@ -160,7 +190,7 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
   if (!status.configured) return <div className="core-livetv core-livetv-empty">
     <AsterState kind="empty" compact title={t("Add your channel list in Settings › Stremio to watch live TV. A Stremio IPTV add-on still works meanwhile.")} />
   </div>;
-  if (status.error && !channels.length) return <div className="core-livetv core-livetv-empty">
+  if (status.error && !channels.length && !playing) return <div className="core-livetv core-livetv-empty">
     <AsterState kind="error" compact title={t(status.error)} />
   </div>;
 
@@ -168,7 +198,12 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
   const programme = focused ?? preview.now;
   const tabs = <FilterRibbon items={[{ id: "sports" as const, label: t("Sports") }, { id: "guide" as const, label: t("Guide") }]} value={tab}
     label={t("Live TV")} onSelect={setTab} buttons={["lt", "rt"]} showAll />;
-  const missing = (status.providerErrors ?? []).map((entry) => providerName(entry.provider));
+  const missing = (status.providerErrors ?? []).filter((entry) => !entry.stale).map((entry) => providerName(entry.provider));
+  // Core 3.4.0 (N0147): a provider that didn't answer keeps its channels from before.
+  const stale = (status.providerErrors ?? []).filter((entry) => entry.stale).map((entry) => providerName(entry.provider));
+  // Core 3.4.0 (M34Groups): the guide opens at once from what's saved while a new one is read.
+  const reading = status.listLoading || status.guideLoading;
+  const guideAge = status.guideUpdated ? Math.max(0, Math.round((now - status.guideUpdated) / 60)) : null;
   // 2.0.0 (Vonn's tour photo: the guide drawn over the playing stream): while a channel plays, the guide and Sports step
   // out of sight (kept, so B comes back to the same place); A on the banner brings the guide back on demand.
   return <div className="core-livetv" data-tabbed="" data-watching={watching || undefined}>
@@ -181,8 +216,12 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
     {missing.length > 0 && <div className="core-livetv-missing">{missing.length === 1
       ? t("{name}'s list didn't answer; its channels are missing for now.", { name: missing[0] })
       : t("{names}' lists didn't answer; their channels are missing for now.", { names: missing.join(", ") })}</div>}
-    {tab === "sports" ? <SportsView active={active && !watching} channels={channels} guide={status.guide} guideLoading={status.guideLoading}
-      guideUpdated={status.guideUpdated} now={now} clock={clock} duration={duration} onWatch={watch} /> : <>
+    {stale.length > 0 && <div className="core-livetv-missing">{t("{names} didn't answer just now; showing their channels from before.", { names: stale.join(", ") })}</div>}
+    {status.error && channels.length > 0 && <div className="core-livetv-missing">{t(status.error)}</div>}
+    {session.phase === "none" ? <NoneWork reasons={session.reasonsList} active={active && !gameSheet} onRetry={session.retry} onAll={() => setGameSheet(true)}
+      onBack={() => { session.stop(); setTab("sports"); }} />
+    : tab === "sports" ? <SportsView active={active && !watching} channels={channels} guide={status.guide} guideLoading={status.guideLoading}
+      guideUpdated={status.guideUpdated} now={now} clock={clock} duration={duration} onWatch={watch} onWatchGame={watchGame} /> : <>
     <section className="core-livetv-preview" aria-live="polite">
       <div className="core-livetv-picture">
         {channel?.logo && <img src={channel.logo} alt="" draggable={false} />}
@@ -204,6 +243,7 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
       </div>
     </section>
     <section className="core-livetv-guide" aria-label={t("TV guide")}>
+      {reading && guideAge !== null && <div className="core-livetv-fresh">{guideAge < 2 ? t("Reading a new guide") : t("Guide from {n} minutes ago · reading a new one", { n: guideAge })}</div>}
       <div className="core-livetv-times">
         {Array.from({ length: SPAN / HALF_HOUR }, (_, index) => windowStart + index * HALF_HOUR).map((time) =>
           <span key={time} style={{ left: `${percent(time)}%` }}>{clock(time)}</span>)}
@@ -232,12 +272,24 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
       </div>
     </section>
     </>}
-    {playing && <CinemaPlayer key={playing.key} active={tabActive} onClose={() => setPlaying(null)} onProgress={() => {}} seekSeconds={15}
+    {playing && <CinemaPlayer key={`${playing.key}#${session.attempt}`} active={tabActive && session.phase === "watching" && !gameSheet}
+      onClose={session.stop} onProgress={() => {}} seekSeconds={15}
+      onStarted={session.started} onFailed={session.failed}
       data={{ id: "livetv:" + playing.key, name: playing.name, url: playing.url, at: 0, subtitles: [], source: "direct",
         artwork: playing.logo ? { logo: playing.logo } : undefined }} />}
-    {playing && <LiveBanner channel={playing} channels={channels} programmes={programmes[playing.key]} neighbours={programmes} now={now} clock={clock}
-      active={tabActive} onChannel={watch} onLast={() => lastChannel.current && watch(lastChannel.current)} hasLast={!!lastChannel.current}
-      onGuide={() => { setTab("guide"); setPlaying(null); }} />}
+    {session.phase === "finding" && session.item && <FindOverlay title={heading(session.item)} attempts={session.attempts} active={tabActive && !gameSheet}
+      onSkip={session.skip} onAll={() => setGameSheet(true)} onStop={() => { session.stop(); setTab("sports"); }} />}
+    {playing && session.phase === "watching" && <LiveBanner channel={playing} channels={channels} programmes={programmes[playing.key]} neighbours={programmes} now={now} clock={clock}
+      active={tabActive && !gameSheet} onChannel={watch} onLast={() => lastChannel.current && watch(lastChannel.current)} hasLast={!!lastChannel.current}
+      game={session.item} onSwap={session.swap} onOptions={() => setGameSheet(true)}
+      onGuide={() => { setTab("guide"); session.stop(); }} />}
+    {session.phase === "watching" && <SteadyPill steady={session.steady} />}
+    {playing && session.phase === "watching" && !session.item && <WatchOptions open={gameSheet} channel={playing} active={tabActive}
+      hasLast={!!lastChannel.current} onLast={() => { setGameSheet(false); if (lastChannel.current) watch(lastChannel.current); }}
+      onGuide={() => { setGameSheet(false); setTab("guide"); session.stop(); }} onClose={() => setGameSheet(false)} />}
+    {(session.item && (session.phase !== "watching" || gameSheet)) ? <GameChannelsSheet item={gameSheet ? session.item : null} active={tabActive || active}
+      watching={session.phase === "watching" ? playing?.key : undefined} priority={playerPriority + 3} onClose={() => setGameSheet(false)}
+      onWatch={(item, pick) => watchGame(item, pick)} extraRows={playing ? watchRows(playing.key, () => setGameSheet(false)) : undefined} /> : null}
   </div>;
 }
 
@@ -249,14 +301,42 @@ function provider(channel: LiveChannel): string | null {
 }
 
 function Block({ item, left, right, now, focused }: { item: Programme; left: number; right: number; now: number; focused: boolean }) {
-  return <div className={`core-livetv-block${item.start <= now && item.stop > now ? " is-now" : ""}${focused ? " is-focused" : ""}`}
-    style={{ left: `${left}%`, width: `calc(${right - left}% - 6px)` }}>{item.title}</div>;
+  const on = item.start <= now && item.stop > now;
+  // Core 3.4.0 (M34Guide): how far in, from the show's own start (also when it began before the guide's left edge). `now`
+  // moves every 30 s, and the line glides there, so it costs next to nothing.
+  const far = on ? Math.min(1, Math.max(0, (now - item.start) / Math.max(60, item.stop - item.start))) : 0;
+  return <div className={`core-livetv-block${on ? " is-now" : ""}${focused ? " is-focused" : ""}`}
+    style={{ left: `${left}%`, width: `calc(${right - left}% - 6px)` }}>{item.title}
+    {on && <span className="core-livetv-far" aria-hidden="true"><i style={{ "--far": far } as CSSProperties} /></span>}</div>;
+}
+
+/** Core 3.4.0 (M34Wait): rows of the X sheet while a channel plays: how long the score at the top waits for this channel's
+ *  picture (each channel keeps its own; it starts at 1 minute). */
+function watchRows(channel: string, _close: () => void) {
+  const by = eternalSettings().scoreDelayByChannel;
+  const current = by[channel] ?? eternalSettings().scoreDelay;
+  return [{ id: "score-timing", label: t("Score timing"), sub: t("Press until the score at the top matches your picture"), icon: SHEET_ICONS.sliders,
+    value: t(delayLabel(current)), run: () => { void setEternal({ scoreDelayByChannel: { ...eternalSettings().scoreDelayByChannel, [channel]: nextDelay(current) } }); return "stay" as const; } }];
+}
+
+/** X while a guide channel plays (no game): score timing, the last channel and the guide. */
+function WatchOptions({ open, channel, active, hasLast, onLast, onGuide, onClose }: {
+  open: boolean; channel: LiveChannel; active: boolean; hasLast: boolean; onLast: () => void; onGuide: () => void; onClose: () => void;
+}) {
+  useEternal("scoreDelayByChannel");
+  return <OptionsSheet open={open && active} context={channel.name} priority={playerPriority + 3} onClose={onClose} sections={[{ rows: [
+    ...(hasLast ? [{ id: "last", label: t("Last channel"), icon: SHEET_ICONS.undo, run: onLast }] : []),
+    { id: "guide", label: t("Guide"), icon: SHEET_ICONS.list, run: onGuide },
+    ...watchRows(channel.key, onClose),
+  ] }]} />;
 }
 
 /** The banner over the live picture: Live, the channel, what's on with its progress, what's next, and the channels either side. */
-function LiveBanner({ channel, channels, programmes, neighbours, now, clock, active, onChannel, onLast, hasLast, onGuide }: {
+function LiveBanner({ channel, channels, programmes, neighbours, now, clock, active, onChannel, onLast, hasLast, onGuide, game, onSwap, onOptions }: {
   channel: LiveChannel; channels: LiveChannel[]; programmes?: Programme[]; neighbours: Record<string, Programme[]>; now: number;
   clock: (seconds: number) => string; active: boolean; onChannel: (channel: LiveChannel) => void; onLast: () => void; hasLast: boolean; onGuide: () => void;
+  /** Core 3.4.0 (M34Steady): the game this channel plays, for D-pad right (another channel with it) and left (back). */
+  game: SportsItem | null; onSwap: (direction: 1 | -1) => boolean; onOptions: () => void;
 }) {
   // Core 2.0.0 (1.4.0 tour: "Overlay over Live TV"): the banner, and its hints, only while it shows. Once it has
   // faded it leaves the page entirely, so nothing of it sits over the picture.
@@ -285,11 +365,15 @@ function LiveBanner({ channel, channels, programmes, neighbours, now, clock, act
       onChannel(next);
       return;
     }
-    if (action === "x") { if (hasLast) onLast(); return hasLast ? undefined : "edge"; }
+    // Core 3.4.0 (M34Steady): with a game, right is the same game on another channel, left goes back.
+    if (game && (action === "right" || action === "left")) return onSwap(action === "right" ? 1 : -1) ? undefined : "edge";
+    // Core 3.4.0 (the 22 Dec rule, X is options everywhere): the last channel moved into the sheet, with score timing.
+    if (action === "x") { onOptions(); return; }
     if (action === "a") { onGuide(); return; }
     return false;
   }, playerPriority + .5, active);
-  const hints: Hint[] = [["dpad", t("Channel")], ["a", t("Guide")], ...(hasLast ? [["x", t("Last channel")] as Hint] : []), ["b", "Back"]];
+  void hasLast; void onLast;
+  const hints: Hint[] = [["dpad", t("Channel")], ...(game ? [["dpadx", t("Same game, another channel")] as Hint] : []), ["a", t("Guide")], ["x", "Options"], ["b", "Back"]];
   useHints(hints, playerPriority + .5, active && shown);
   const { now: current, next } = onNow(programmes, now);
   const progress = current ? Math.min(100, Math.max(0, (now - current.start) / (current.stop - current.start) * 100)) : 0;

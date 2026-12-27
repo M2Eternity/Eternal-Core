@@ -37,7 +37,7 @@ type Props = {
   onUnavailable: (reason: string) => void;
   /** Core 2.0.0: the Next episode card and word of a failed stream (src/eternal/streams). */
   upNext?: UpNext;
-  onFailed?: (reason: string) => void;
+  onFailed?: (reason: string) => void | boolean; // Core 3.4.0: true, the caller takes over
   onStarted?: () => void;
 };
 
@@ -369,11 +369,11 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
             api.log("info", "Cinema mpv could not open the source: web engine");
             giveUp("mpv-open-error");
           }
-          else {
+          // Core 3.4.0 (M34Steady): a caller that answers true takes over (Live TV opens the channel again, to live).
+          else if (failedRef.current?.("mpv-read-error") !== true) { // Core 2.0.0: word of the failure
             setOptions(false);
             setVideoOut(false);
             setFailure(c("The stream could not be read"));
-            failedRef.current?.("mpv-read-error"); // Core 2.0.0
           }
         }
       }));
