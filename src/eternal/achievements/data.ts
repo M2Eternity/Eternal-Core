@@ -51,15 +51,16 @@ function candidates(games: Game[]) {
 
 let reading = false;
 /** Reads the lists that are missing or older than six hours, one game at a time. */
-export async function refreshAchievements() {
+/** `force` reads every list again, however new (the widget's "Read the lists again"). */
+export async function refreshAchievements(force = false) {
   if (reading || !isTauri) return;
   reading = true;
   useAchievementLists.setState({ loading: true });
   try {
     for (const game of candidates(useStore.getState().games)) {
       const kept = useAchievementLists.getState().lists[game.id];
-      if (kept && Date.now() - kept.at < KEEP_MS) continue;
-      const read = await readAchievementList(game.id, game.source, false).catch(() => null);
+      if (!force && kept && Date.now() - kept.at < KEEP_MS) continue;
+      const read = await readAchievementList(game.id, game.source, false, force).catch(() => null);
       if (read?.list) {
         const list = read.list.map(({ name, description, icon, unlocked, unlockedAt, rarity, progress, secret }) =>
           ({ name, description, icon, unlocked, unlockedAt, rarity, progress, secret }));

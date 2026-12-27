@@ -68,6 +68,7 @@ let drivesKept: { at: number; drives: InstalledDrive[] } | null = null;
 function useDrives(active: boolean): InstalledDrive[] {
   const [drives, setDrives] = useState<InstalledDrive[]>(drivesKept?.drives ?? []);
   useEffect(() => {
+    if (active && drivesKept) setDrives(drivesKept.drives); // a read that finished while away, or one the sheet made
     if (!active || !isTauri || (drivesKept && Date.now() - drivesKept.at < 10 * 60_000)) return;
     let live = true;
     void api.installedDrives().then((list) => { drivesKept = { at: Date.now(), drives: list }; if (live) setDrives(list); }, () => {});

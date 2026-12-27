@@ -260,11 +260,18 @@ export function initials(title: string) {
 
 export type LibraryMatch = { game: Game; romm: boolean };
 
+// One answer per library and pick: the fuzzy match ran again for every cover on each press (Past picks).
+const matchCache = new WeakMap<Game[], WeakMap<object, LibraryMatch | null>>();
 /** The game in Vonn's library for a pick (his emulation library, which holds his RomM downloads), if any. */
 export function libraryGame(games: Game[], pick: { title: string; console?: Maybe<string> }): LibraryMatch | null {
+  let kept = matchCache.get(games);
+  if (!kept) { kept = new WeakMap(); matchCache.set(games, kept); }
+  const known = kept.get(pick);
+  if (known !== undefined) return known;
   const game = matchGame(games, pick.title, pick.console);
-  if (!game) return null;
-  return { game, romm: /[\\/]Core[\\/]RomM[\\/]/i.test(game.installDir ?? "") || game.id.toLowerCase().includes("\\core\\romm\\") };
+  const found = game ? { game, romm: /[\\/]Core[\\/]RomM[\\/]/i.test(game.installDir ?? "") || game.id.toLowerCase().includes("\\core\\romm\\") } : null;
+  kept.set(pick, found);
+  return found;
 }
 
 export function useLibraryGames() {
