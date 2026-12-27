@@ -1309,6 +1309,18 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     startAt.current = { id: playing.id, at };
     pickStream(visibleStreams[pick]);
   };
+  // Core 3.4.0 (his words, 26 Dec: "it should pick the best option on its own when I select that"): Open on the second
+  // screen plays the Best match at once, through the same chain as the countdown (the next way when one is dead; Ways to
+  // watch only when none plays). A series' episode opens its ways first, and plays once they're in.
+  const secondPlay = useRef(false);
+  const playBestNow = () => {
+    if (isSeries && route === "detail") { if (episode) { secondPlay.current = true; selectEpisode(episode); } return; }
+    const best = ways.best;
+    if (best < 0 || !visibleStreams[best]) { secondPlay.current = true; return; }
+    secondPlay.current = false;
+    api.log("info", "[core:streams] open on the second screen: the best match plays at once");
+    nextUp.playBest(visibleStreams, visibleStreams[best], isSeries ? episode ?? undefined : undefined, route === "sources" ? "sources" : "detail", subtitles);
+  };
   const carriedOn = () => {
     const done = carrying.current;
     if (!done) return;
@@ -2079,6 +2091,11 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const sourceNames = sortByPreference([...new Set(streams.map((stream) => stream.provider).filter((name): name is string => !!name))], sourceRank);
   const activeProvider = sourceNames.includes(provider) ? provider : "";
   const visibleStreams = activeProvider ? streams.filter((stream) => stream.provider === activeProvider) : streams;
+  useEffect(() => {
+    if (!secondPlay.current || route !== "sources" && route !== "detail") return;
+    if (ways.best >= 0) playBestNow();
+    else if (!sourcesLoading && streams.length) { secondPlay.current = false; toast(c("None of these would start by itself. Pick one here.")); }
+  }, [ways.best, sourcesLoading, route]); // eslint-disable-line react-hooks/exhaustive-deps
   // Core 2.2.0 (T21Stremio): once he asked to watch, the Best match counts down four seconds and plays, falling back to
   // the next best way as the next episode does (streams/autoplay.ts). Core's look only; never back from the player.
   const bestStream = ways.best >= 0 ? visibleStreams[ways.best] : undefined;
@@ -2696,7 +2713,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         return job;
       }),
       folder: downloadFolder, pickFolder: () => { setTitleOptions(false); setFolderPicker("core"); },
-      inLibrary: isSaved(current), toggleLibrary: () => saveItem(current),
+      inLibrary: isSaved(current), toggleLibrary: () => saveItem(current), playBest: playBestNow,
     }} />}{/* Core 2.3.0: Start on a title (board T22Stremio) */}
     {core && itemSheet && <OptionsSheet open context={itemFromFocus?.meta.name ?? highlighted?.meta.name} sections={[{ rows: itemRows() }]} onClose={() => setItemSheet(false)} />}{/* Core 2.3.0 */}
     {core && titleSheetHost && <TitleSheet open={active} host={titleSheetHost} onClose={() => setTitleSheet(null)} />}{/* Core 2.4.0: X on a whole show or film */}
