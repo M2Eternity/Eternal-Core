@@ -52,6 +52,8 @@ import { language, t } from "../i18n";
 import { cinemaText as c } from "../locales/cinema";
 import { toast, useStore } from "../store";
 import { EpisodesLeft, NewMark } from "../eternal/streams/EpisodesLeft";
+import { TopMarkPill, useTopMarks } from "../eternal/streams/top10";
+import type { TopMark } from "../eternal/streams/top10Rules";
 import { followShows, freshShow, useShowEpisodes } from "../eternal/streams/showEpisodes";
 import { freshFirst } from "../eternal/streams/episodesLeftRules";
 import { CINEMETA, cachedPublicCatalog, cachedPublicManifest, cachedTitleMetadata, getCatalog, getCatalogPage, getManifest, getTitleMetadata, getStreams, getSubtitles, resumeTime, safeMediaUrl, stremioArtwork, type Catalog, type CatalogFacet, type CatalogPage, type Manifest, type Meta, type Stream, type Subtitle, type TitleMetadataResult, type Video } from "../stremio";
@@ -213,6 +215,11 @@ const NO_SUBTITLES: Subtitle[] = [];
 type Addon = { url: string; manifest: Manifest };
 type Shelf = { addon: Addon; catalog: Catalog; facet?: CatalogFacet };
 type ShelfContent = { shelf: Shelf; items: CinemaItem[]; nextOffset: number | null };
+type HomeRow = ShelfContent & { group: string; label: string; top?: "series" | "movie" };
+/** Core 3.4.0 (drawing 27): the two Top 10 rows, as Manage sections lists them. */
+const TOP10_ROWS = [{ id: "core:top10:series", type: "series" as const, label: "Top 10 series today" }, { id: "core:top10:movie", type: "movie" as const, label: "Top 10 films today" }];
+/** Cinemeta's popular list of a kind (Home's "Popular films" / "Popular series"). */
+const isPopularShelf = (shelf: Shelf, type: string) => shelf.addon.manifest.id === cinemetaManifestId && shelf.catalog.id === "top" && !shelf.facet && shelf.catalog.type === type;
 type Discovery = ShelfContent & { key: string; failed?: boolean };
 type TransientTask = { cancelled: boolean; request: Promise<CinemaDownload>; timer?: number; deadline?: number };
 let transientCleanup: Promise<void> = Promise.resolve();
@@ -489,10 +496,11 @@ type OpenCard = (item: CinemaItem, video?: Video) => void;
 type CardProps = {
   item: CinemaItem; id: string; focused: boolean; saved: boolean; progress?: CinemaHistory;
   libraryProfile?: string; onOpen: OpenCard; onFocusId: (id: string) => void; onPreview?: (item: CinemaItem) => void;
+  /** Core 3.4.0: a Top 10 poster's mark. */ mark?: TopMark;
 };
 /** A title's tile. Memoised, with stable callbacks: moving the selection re-renders the tile it leaves and
  *  the one it reaches, never every tile of every row (that cost a long task on each press while scrolling). */
-const CinemaCard = memo(function CinemaCard({ item, id, focused, saved, progress, libraryProfile, onOpen, onFocusId, onPreview }: CardProps) {
+const CinemaCard = memo(function CinemaCard({ item, id, focused, saved, progress, libraryProfile, onOpen, onFocusId, onPreview, mark }: CardProps) {
   const core = useCoreMarks(); // Core 1.4.0: no check badges; Continue Watching says where you stopped
   return <button type="button" className={actionClass(focused, "cinema-card")} data-cinema-focus={id} onFocus={() => onFocusId(id)}
     // A mouse that really moved: a row sliding under a pointer left where it was also sends this event, with no movement,
@@ -503,7 +511,7 @@ const CinemaCard = memo(function CinemaCard({ item, id, focused, saved, progress
     <Poster item={item.meta} libraryImage={libraryProfile ? <CinemaLibraryPoster item={item} profile={libraryProfile} /> : undefined}>
       {saved && !core && <span className="cinema-saved" aria-hidden="true">✓</span>}
       {progress && <progress aria-label={c("Continue watching")} value={progress.position} max={progress.duration} />}
-      {progress ? <EpisodesLeft meta={item.meta} /> : <NewMark meta={item.meta} />}{/* Core 3.4.0: drawing 29, tour 29 */}
+      {progress ? <EpisodesLeft meta={item.meta} /> : mark !== undefined ? <TopMarkPill mark={mark} /> : <NewMark meta={item.meta} />}{/* Core 3.4.0: drawings 27, 29, tour 29 */}
       <span className="cover-gloss" aria-hidden="true" /><span className="cover-shine" aria-hidden="true" />
     </Poster>
     {core && progress && <WatchCaption title={item.meta.name} line={whereYouStopped(progress)} />}
@@ -541,6 +549,26 @@ const CinemaShelf = memo(function CinemaShelf({ title, subtitle, group, items, h
       const id = history ? `history:${cinemaId(item)}` : `${group}|${cinemaId(item)}`;
       return <CinemaCard key={id} item={item} id={id} focused={active && id === focusedId} saved={savedIds.has(cinemaId(item))}
         progress={history ? item as CinemaHistory : undefined} onOpen={onOpen} onFocusId={onFocusId} onPreview={onPreview} />;
+    })}</ShelfRail>
+  </section>;
+});
+
+/** Core 3.4.0 (drawing 27, board M34Top10): a Top 10 row. Each poster has its rank as a big hairline number half behind
+ *  it, and a mark when it climbed (green), fell (quiet) or is new since the day before. */
+const TopTenShelf = memo(function TopTenShelf({ type, title, group, items, active, focusedId, savedIds, onOpen, onFocusId, onPreview }: {
+  type: "series" | "movie"; title: string; group: string; items: CinemaItem[]; active: boolean; focusedId: string; savedIds: Set<string>;
+  onOpen: OpenCard; onFocusId: (id: string) => void; onPreview?: (item: CinemaItem) => void;
+}) {
+  const marks = useTopMarks(type, items.map(cinemaId));
+  return <section className="cinema-shelf core-top10" data-cinema-home-rail={group}>
+    <h2>{title}</h2>
+    <ShelfRail homeLayout className="cinema-rail" focusKey={focusedId}>{items.map((item, rank) => {
+      const id = `${group}|${cinemaId(item)}`;
+      return <span key={id} className="core-top10-cell">
+        <span className="core-top10-num" aria-hidden="true">{rank + 1}</span>
+        <CinemaCard item={item} id={id} focused={active && id === focusedId} saved={savedIds.has(cinemaId(item))}
+          onOpen={onOpen} onFocusId={onFocusId} onPreview={onPreview} mark={marks[rank]} />
+      </span>;
     })}</ShelfRail>
   </section>;
 });
@@ -758,11 +786,19 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const sectionOrder = useStore((s) => s.settings?.aster?.cinemaSectionOrder);
   const hiddenSections = useStore((s) => s.settings?.aster?.cinemaHiddenSections);
   const everyShelf = useMemo(() => homeShelves(addons), [addons]);
+  // Core 3.4.0 (drawing 27, board M34Top10): Top 10 series and Top 10 films today are two rows of their own in Settings ›
+  // Stremio › Manage sections (hide or move them there). Both read the Popular rows' list, which then start after the ten.
+  const topShown = useMemo(() => core ? TOP10_ROWS.filter((row) => !hiddenSections?.includes(row.id)) : [], [core, hiddenSections]);
   useEffect(() => {
-    if (addonsReady) publishCinemaSections(everyShelf.map((shelf) => ({ id: shelfId(shelf), label: catalogLabel(shelf) })));
-  }, [addonsReady, everyShelf]);
-  const homePlan = useMemo(() => arrangeCinemaSections(everyShelf, shelfId, sectionOrder, hiddenSections),
-    [everyShelf, sectionOrder, hiddenSections]);
+    if (addonsReady) publishCinemaSections([...(core ? TOP10_ROWS.map((row) => ({ id: row.id, label: c(row.label) })) : []),
+      ...everyShelf.map((shelf) => ({ id: shelfId(shelf), label: catalogLabel(shelf) }))]);
+  }, [addonsReady, everyShelf, core]);
+  const homePlan = useMemo(() => {
+    const plan = arrangeCinemaSections(everyShelf, shelfId, sectionOrder, hiddenSections);
+    // A Top 10 that shows needs its Popular list even when the Popular row itself is hidden (it's fetched, not drawn).
+    const needed = topShown.flatMap((row) => everyShelf.filter((shelf) => isPopularShelf(shelf, row.type) && !plan.includes(shelf)));
+    return needed.length ? [...needed, ...plan] : plan;
+  }, [everyShelf, sectionOrder, hiddenSections, topShown]);
   const currentHomePlan = useRef(homePlan);
   const homeRequested = useRef(new Set<string>());
   // Requests of a plan that is no longer current don't count for the new one.
@@ -774,6 +810,20 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     const row = homeByKey.get(shelfResourceId(shelf));
     return row?.items.length ? [row] : [];
   }) : homeResults.filter((row) => row.items.length), [addonsReady, homeByKey, homePage, homeResults]);
+  // Core 3.4.0 (drawing 27): the rows Home draws, in Manage sections' order: the Top 10 rows (at the top unless moved),
+  // then each row; a Popular row whose Top 10 shows starts after the ten.
+  const homeRows = useMemo((): HomeRow[] => {
+    const real = shelvesContent.filter(({ shelf }) => !hiddenSections?.includes(shelfId(shelf))).map((row): HomeRow => {
+      const top = topShown.find((entry) => isPopularShelf(row.shelf, entry.type));
+      return { ...row, group: shelfId(row.shelf), label: catalogLabel(row.shelf), items: top ? row.items.slice(10) : row.items };
+    });
+    const tops = topShown.flatMap((entry): HomeRow[] => {
+      const source = shelvesContent.find(({ shelf }) => isPopularShelf(shelf, entry.type));
+      return source?.items.length ? [{ ...source, group: entry.id, label: c(entry.label), items: source.items.slice(0, 10), nextOffset: null, top: entry.type }] : [];
+    });
+    const order = [...TOP10_ROWS.map((row) => row.id).filter((id) => !sectionOrder?.includes(id)), ...(sectionOrder ?? [])];
+    return arrangeCinemaSections([...tops, ...real], (row) => row.group, order).filter((row) => row.items.length);
+  }, [shelvesContent, topShown, hiddenSections, sectionOrder]);
   const boardReady = addonsReady && homePage.every((shelf) => homeByKey.has(shelfResourceId(shelf)));
   const boardWaiting = !route && section === "home" && !shelvesContent.length && !boardReady;
   useLayoutEffect(() => { setHomeWaiting(boardWaiting); }, [boardWaiting, setHomeWaiting]);
@@ -1432,8 +1482,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   }, [active, route, isSeries, addonsReady, addons, sourceKey, sourceType, sourceId, matchingSources]);
 
   const highlighted = viewing.find((item) => focused === `history:${cinemaId(item)}`);
-  const catalogFocus = shelvesContent.find(({ shelf }) => focused.startsWith(`${shelfId(shelf)}|`));
-  const homeFocus = highlighted ?? catalogFocus?.items.find((item) => focused === `${shelfId(catalogFocus.shelf)}|${cinemaId(item)}`);
+  const catalogFocus = homeRows.find(({ group }) => focused.startsWith(`${group}|`));
+  const homeFocus = highlighted ?? catalogFocus?.items.find((item) => focused === `${catalogFocus.group}|${cinemaId(item)}`);
   const homeItem = section === "home" && !route
     ? hoveredHomeItem ?? homeFocus ?? viewing[0] ?? shelvesContent[0]?.items[0] : undefined;
   const homeMeta = homeItem?.meta;
@@ -2298,7 +2348,10 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         <SetupScroll className="cinema-scroll" key={!route && section === "downloads" ? section : scene} viewportRef={viewport} frameClassName="is-panel-list cinema-scroll-frame" label={title}>
           {!route && section === "home" && <>
             {viewing.length > 0 && rail(c("Continue watching"), "history", viewing, core ? t(viewing.length === 1 ? "{n} title" : "{n} titles", { n: viewing.length }) : undefined, true)}
-            {shelvesContent.map(({ shelf, items, nextOffset }) => rail(catalogLabel(shelf), shelfId(shelf), items, undefined, false, nextOffset !== null))}
+            {homeRows.map(({ group, label, items, nextOffset, top }) => top
+              ? <TopTenShelf key={group} type={top} title={label} group={group} items={items} active={active} focusedId={homeRailId(focused) === group ? focused : ""}
+                savedIds={savedIds} onOpen={openCard} onFocusId={focusCard} onPreview={active && scene === "home" ? setHoveredHomeItem : undefined} />
+              : rail(label, group, items, undefined, false, nextOffset !== null))}
             {!shelvesContent.length && boardReady && <p className="aster-panel-copy">{t("No titles found")}</p>}
             {homeLimit < homePlan.length && <div className="cinema-home-end" ref={homeEnd} aria-hidden="true" />}
           </>}

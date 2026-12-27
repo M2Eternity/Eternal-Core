@@ -1,0 +1,20 @@
+/* Core 3.4.0 (drawing 27, board M34Top10, measured at 1080p): the rank is a hairline outline (black fill, 62 % white
+   stroke), as tall as the poster, a third of it showing before the poster and the rest behind it. */
+.core-top10 .cinema-rail { align-items: flex-end; }
+.core-top10-cell { position: relative; display: flex; flex: 0 0 auto; align-items: flex-end; padding-left: 6.9rem; }
+.core-top10-cell .cinema-card { position: relative; z-index: 1; flex: 0 0 clamp(105px, 13.9rem, 228px); width: clamp(105px, 13.9rem, 228px); }
+.core-top10-num {
+  position: absolute; left: 0; bottom: -.04em; z-index: 0;
+  font-size: 24.6rem; font-weight: 800; line-height: .74; letter-spacing: -.075em; font-variant-numeric: tabular-nums;
+  color: #000; -webkit-text-stroke: 2px rgb(244 244 241 / .62); pointer-events: none; user-select: none;
+}
+.core-top10-mark {
+  position: absolute; z-index: 3; top: .6rem; right: .6rem;
+  display: inline-flex; align-items: center; gap: .2rem; height: 1.56rem; padding: 0 .5rem;
+  border-radius: .78rem; background: rgb(0 0 0 / .78); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16);
+  font-size: .92rem; font-weight: 700; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.core-top10-mark svg { width: .92rem; height: .92rem; }
+.core-top10-mark.is-up { color: #4fd58b; }
+.core-top10-mark.is-down { color: rgb(244 244 241 / .58); }
+.core-top10-mark.is-new { color: #f4f4f1; }
