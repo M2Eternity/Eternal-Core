@@ -45,6 +45,10 @@ struct Frame {
     position: String,
     colour: String,
     fps: Option<f64>,
+    /// Core 3.4.0: Lossless Scaling's frames beside the game's ("60 → 120"), and its added delay as a live estimate (about one
+    /// real frame held back), for the expanded view only. Never a measurement.
+    generated: Option<f64>,
+    delay_estimate_ms: Option<f64>,
     low: Option<f64>,
     frame_ms: Option<f64>,
     cpu: Option<f64>,
@@ -110,6 +114,8 @@ async fn run(app: AppHandle) {
                     level: options.level.clone(), style: options.style.clone(),
                     position: options.position.clone(), colour: options.colour.clone(),
                     fps: reading.as_ref().map(|r| r.fps), low: reading.as_ref().map(|r| r.low), frame_ms: reading.as_ref().map(|r| r.frame_ms),
+                    generated: reading.as_ref().and_then(|r| r.generated),
+                    delay_estimate_ms: reading.as_ref().filter(|r| r.generated.is_some() && r.fps > 0.0).map(|r| (1000.0 / r.fps).round()),
                     cpu: number("cpu"), gpu: number("gpu"), ram: number("memory"),
                     ram_used: Some(memory.used_memory()).filter(|used| *used > 0), ram_total: Some(memory.total_memory()).filter(|total| *total > 0),
                     vram_used: vram.used, vram_total: vram.total,

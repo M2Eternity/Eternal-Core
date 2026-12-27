@@ -34,7 +34,7 @@ const toggle = (on: boolean) => <span aria-hidden="true" className={`switch${on 
 // OptiScaler: the upscaler and quality, written to the Control Center's own choice for the game (it applies them).
 const UPSCALERS: [OptiChoice["upscaler"], string][] = [["fsr4", "FSR 4"], ["fsr31", "FSR 3.1"], ["xess", "XeSS"], ["dlss", "DLSS"]];
 const QUALITIES: [OptiChoice["quality"], string][] = [["quality", "Quality"], ["balanced", "Balanced"], ["performance", "Performance"]];
-const FRAME_LIMITS = [0, 30, 60, 90, 120, 144] as const;
+const FRAME_LIMITS = [0, 30, 40, 45, 48, 50, 60, 72, 90, 120] as const; // Core 3.4.0: the same steps as the Control Center tile
 const HDR = [["default", "As Windows has it"], ["on", "On"], ["off", "Off"]] as const;
 const OVERLAY = [["default", "As the widget has it"], ["off", "Off"], ["fps", "FPS only"], ["graph", "FPS and graph"], ["compact", "FPS, CPU and GPU"], ["full", "Full details"]] as const; // Core 2.0.0: the overlay's four levels
 const LAUNCH_MAX = 2048;
@@ -121,10 +121,15 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
     ...lossless.map((item): PanelRow => ({ id: "lossless", label: t("Lossless Scaling"), detail: t("Frame generation for this game"),
       checked: item.checked, value: toggle(item.checked), run: item.run })),
     ...optiRow(),
+    // Core 3.4.0 (board M34Frames): the row starts working, through Radeon Chill while the game runs (perf/frameLimit.ts), and
+    // room for Lossless Scaling sits under it.
     ...(pc ? [{
-      id: "frame-limit", label: t("Frame limit"), detail: t("Kept for this game. Core can't cap frame rates yet, so it isn't applied"),
+      id: "frame-limit", label: t("Frame limit"), detail: t("For this game only · through the graphics driver, put back when it closes"),
       choice: { value: String(saved.frameLimit ?? 0), options: FRAME_LIMITS.map((fps) => ({ id: String(fps), label: fps ? t("{n} fps", { n: fps }) : t("No limit") })),
         onSelect: (id: string) => change({ frameLimit: Number(id) || undefined }) },
+    }, {
+      id: "frame-room", label: t("Room for Lossless Scaling"), detail: t("Only while it runs · Core lowers the limit by itself"),
+      checked: !!saved.frameRoom, value: toggle(!!saved.frameRoom), run: () => change({ frameRoom: saved.frameRoom ? undefined : true }),
     }] satisfies PanelRow[] : []),
     {
       id: "hdr", label: t("HDR"), detail: t("Windows HDR while this game runs"),

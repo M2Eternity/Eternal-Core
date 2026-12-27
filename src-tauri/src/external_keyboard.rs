@@ -242,13 +242,15 @@ pub(crate) fn observe(origin: Option<Origin>, clicked: Option<Click>) {
 }
 
 pub(crate) fn present_for(app: &AppHandle, origin: Option<Origin>) -> Option<u32> {
+    // Core 3.4.0 (code check N0768): the window checks in is_current() can wait on the main thread, which may itself be waiting
+    // for SESSION in a command or in show/hide. The session is copied, the lock let go for the checks, then taken again briefly.
+    let active = SESSION.lock().unwrap().clone()?;
+    if if active.manual { active.is_current() } else { origin == Some(active.origin) } { return Some(active.info.token); }
     let mut session = SESSION.lock().unwrap();
-    if let Some(active) = session.as_ref() {
-        if if active.manual { active.is_current() } else { origin == Some(active.origin) } { return Some(active.info.token); }
-        *session = None;
-        drop(session);
-        hide(app);
-    }
+    if !session.as_ref().is_some_and(|now| now.info.token == active.info.token) { return session.as_ref().map(|now| now.info.token); }
+    *session = None;
+    drop(session);
+    hide(app);
     None
 }
 
@@ -257,6 +259,29 @@ pub(crate) fn toggle_by_hand(app: &AppHandle, window: HWND, scope: Scope) {
     if dismiss(app) { return; }
     let opened = Origin::by_hand(window, scope).is_some_and(|origin| show(app, origin, None, true).is_some());
     crate::log::info(&format!("keyboard: opened by hand={opened}"));
+}
+
+/// Core 3.4.0 (M34Keys, eternal/game_keyboard.rs): the keyboard over a game, opened by hand with hold Home + Y. Tied to the
+/// game's window in front (a manual session); the pad reaches it through guide.rs's gameplay path while it is up.
+static GAME_TOKEN: AtomicU32 = AtomicU32::new(0);
+
+pub(crate) fn open_over_game(app: &AppHandle, window: HWND) -> bool {
+    let mut pid = 0;
+    if window.is_null() || unsafe { GetWindowThreadProcessId(window, &mut pid) } == 0 || pid == 0 || pid == std::process::id() { return false; }
+    let origin = Origin { window: window as isize, pid, scope: Scope::Anywhere };
+    match show(app, origin, None, true) {
+        Some(token) => { GAME_TOKEN.store(token, Ordering::Release); true }
+        None => false,
+    }
+}
+
+/// The keyboard over a game, while it is up: its token.
+pub(crate) fn game_session() -> Option<u32> {
+    let token = GAME_TOKEN.load(Ordering::Acquire);
+    if token == 0 { return None; }
+    let open = SESSION.lock().unwrap().as_ref().is_some_and(|active| active.info.token == token);
+    if !open { GAME_TOKEN.store(0, Ordering::Release); }
+    open.then_some(token)
 }
 
 pub(crate) fn dismiss(app: &AppHandle) -> bool {
@@ -406,8 +431,12 @@ fn work(app: AppHandle, automation: IUIAutomation, pending: mpsc::Receiver<Reque
                 let manual = SESSION.lock().unwrap().as_ref().is_some_and(|active| active.info.token == token && active.manual);
                 let matched = manual || bound.as_ref().is_some_and(|(current, origin, field)| *current == token
                     && focused_edit(&automation, *origin).is_some_and(|focused| same_element(&automation, field, &focused)));
+                // Core 3.4.0 (code check N0768): is_current() runs without SESSION held (it can wait on the main thread); the token
+                // is confirmed again under the lock right before the keys go out.
+                let active = SESSION.lock().unwrap().clone().filter(|active| active.info.token == token);
+                let still_current = active.as_ref().is_some_and(ActiveSession::is_current);
                 let session = SESSION.lock().unwrap();
-                let still_current = session.as_ref().is_some_and(|active| active.info.token == token && active.is_current());
+                let still_current = still_current && session.as_ref().is_some_and(|active| active.info.token == token);
                 if !matched || !still_current || response.is_closed() {
                     drop(session);
                     if still_current && !matched { dismiss(&app); }

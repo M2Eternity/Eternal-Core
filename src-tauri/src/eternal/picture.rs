@@ -428,12 +428,32 @@ mod native {
         let apply = |flags| unsafe { ChangeDisplaySettingsExW(name(&device), &mode, null_mut(), flags, null()) == DISP_CHANGE_SUCCESSFUL };
         if !apply(CDS_TEST) || !apply(CDS_FULLSCREEN) { return None; }
         *CHANGED.lock().unwrap_or_else(|error| error.into_inner()) = device;
+        OWNERS.store(1, Ordering::SeqCst);
         SWITCHED.store(true, Ordering::SeqCst);
         Some(mode.dmDisplayFrequency)
     }
 
-    /// Back to Windows' own mode for the TV.
-    pub fn restore() -> bool {
+    /// Core 3.4.0 (code check N0163): how many black-frames games rely on the switch. A second game started while the TV is at
+    /// 120 Hz for the first one joins it, and the TV goes back only when the last of them closes.
+    static OWNERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    /// Another black-frames game while Core's switch to 120 Hz is on: it holds the switch too. False when Core didn't switch.
+    pub fn join() -> bool {
+        if !SWITCHED.load(Ordering::SeqCst) { return false; }
+        OWNERS.fetch_add(1, Ordering::SeqCst);
+        true
+    }
+
+    /// Back to Windows' own mode for the TV, once no black-frames game still needs 120 Hz: (Windows took it, another game
+    /// still holds it and nothing changed).
+    pub fn restore_unless_held() -> (bool, bool) {
+        if !SWITCHED.load(Ordering::SeqCst) { return (true, false); }
+        let left = OWNERS.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| Some(count.saturating_sub(1))).unwrap_or(0).saturating_sub(1);
+        if left > 0 { return (true, true); }
+        (restore_now(), false)
+    }
+
+    fn restore_now() -> bool {
         if !SWITCHED.swap(false, Ordering::SeqCst) { return true; }
         let device = CHANGED.lock().unwrap_or_else(|error| error.into_inner()).take();
         unsafe { ChangeDisplaySettingsExW(name(&device), null(), null_mut(), 0, null()) == DISP_CHANGE_SUCCESSFUL }
@@ -522,7 +542,8 @@ impl Drop for ScreenGuard {
     fn drop(&mut self) {
         #[cfg(windows)]
         {
-            let back = native::restore();
+            let (back, held) = native::restore_unless_held();
+            if held { crate::log::info(&format!("[core:picture] {}: closed; the TV stays at 120 Hz for another black-frames game", self.game)); return; }
             crate::log::info(&format!("[core:picture] {}: the TV is back to its own refresh rate{}", self.game,
                 if back { "" } else { " (Windows didn't take it; it returns at the next mode change)" }));
         }
@@ -603,6 +624,13 @@ pub fn for_launch(settings: &crate::store::Settings, game: &str, profile: &str, 
                 crate::log::warn(&format!("[core:picture] {game}: Windows didn't take 120 Hz, so black frames stay off"));
                 black_frames = Bfi::Off(Why::No120);
             }
+        }
+    } else if let Bfi::On { switch_to_120: false, .. } = black_frames {
+        // Core 3.4.0 (N0163): already at 120 Hz because Core switched it for another game still open: hold the switch too.
+        #[cfg(windows)]
+        if native::join() {
+            crate::log::info(&format!("[core:picture] {game}: the TV is at 120 Hz for another black-frames game; this one holds it too"));
+            guard = Some(ScreenGuard { game: game.to_owned() });
         }
     }
     let shown_console = console.unwrap_or("unknown console");
@@ -1059,9 +1087,18 @@ pub async fn picture_status(app: tauri::AppHandle, game: Option<String>) -> Resu
         let streaming = streaming();
         let (tier, _) = this_pc();
         let state = app.state::<crate::store::AppState>();
-        let user = state.user.lock().unwrap_or_else(|error| error.into_inner());
-        let game = game.as_deref().and_then(|id| game_status(&user.settings, &user, id, screen, presenter, streaming, tier));
-        drop(user);
+        // Core 3.4.0 (code check N0162): only the settings and this one game are copied under the lock. game_status reads the
+        // emulator's path and config files, which on a sleeping or unplugged drive held every other user of the data waiting.
+        let copied = {
+            let user = state.user.lock().unwrap_or_else(|error| error.into_inner());
+            let source = game.as_deref().and_then(|id| id.strip_prefix("custom:"));
+            crate::store::UserData {
+                settings: user.settings.clone(),
+                custom: user.custom.iter().filter(|entry| Some(entry.id.as_str()) == source).cloned().collect(),
+                ..Default::default()
+            }
+        };
+        let game = game.as_deref().and_then(|id| game_status(&copied.settings, &copied, id, screen, presenter, streaming, tier));
         Ok(Status { screen, hdr: hdr_on(), tier: Some(tier), presenter, streaming, game })
     }).await.map_err(|error| error.to_string())?
 }

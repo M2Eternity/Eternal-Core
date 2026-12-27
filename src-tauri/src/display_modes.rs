@@ -171,7 +171,10 @@ mod native {
 
     fn active_screen<'a>(list: &'a [Screen], id: Option<&str>) -> Result<&'a Screen, &'static str> {
         match id {
-            Some(id) => list.iter().find(|screen| screen.id == id).ok_or(DISPLAY_CHANGED),
+            // Core 3.4.0 (code check N0711): Windows can renumber its outputs (the \\.\DISPLAYn part of the id) while a game
+            // runs, so the same physical screen is found by its monitor too, as elsewhere in this file.
+            Some(id) => list.iter().find(|screen| screen.id == id)
+                .or_else(|| list.iter().find(|screen| same_screen(&screen.id, id))).ok_or(DISPLAY_CHANGED),
             None => list.first().ok_or(UNAVAILABLE),
         }
     }
@@ -508,15 +511,29 @@ mod native {
                 done
             }
             None => {
-                let Some(id) = before.take() else { return };
-                let _ = std::fs::remove_file(&file);
+                // Core 3.4.0 (code check N0710): the screen that was main is forgotten only once it is main again. While the old
+                // screen is off or unplugged, Windows refuses, or a streaming session has the screen detached, it stays in memory
+                // and in the file, so a later call or a restart gives it back.
+                let Some(id) = before.clone() else { return };
+                if crate::gaming_mode::streaming_session() && !leaving {
+                    crate::log::info("display: a streaming session is on; Windows' main display is given back after it");
+                    return;
+                }
                 let Some(old) = list.iter().find(|screen| same_screen(&screen.id, &id)) else {
-                    crate::log::info("display: the screen that was Windows' main display is not connected, nothing to give back");
+                    crate::log::info("display: the screen that was Windows' main display is not connected; kept to give back later");
                     return;
                 };
-                if old.primary { return; }
+                if old.primary {
+                    *before = None;
+                    let _ = std::fs::remove_file(&file);
+                    return;
+                }
                 let done = make_main(&list, old);
-                crate::log::info(&format!("display: «{}» is Windows' main display again: {}", old.name, if done { "done" } else { "Windows refused" }));
+                if done {
+                    *before = None;
+                    let _ = std::fs::remove_file(&file);
+                }
+                crate::log::info(&format!("display: «{}» is Windows' main display again: {}", old.name, if done { "done" } else { "Windows refused; kept to try again" }));
                 done
             }
         };
@@ -548,12 +565,42 @@ mod native {
             }
         }
         let list = screens();
-        let Some(target) = active_screen(&list, Some(&change.display)).ok().and_then(|s| s.hdr_target) else { return };
+        let Some(target) = active_screen(&list, Some(&change.display)).ok().and_then(|s| s.hdr_target) else {
+            // Core 3.4.0 (code check N0711): the TV is off or not found yet. The change goes back in the slot (a new game's HDR
+            // waits while it is there) and is tried again for a few minutes, instead of being lost with HDR left on.
+            crate::log::warn("[core:display] the game's screen isn't there to put HDR back; trying again as screens come back");
+            if let Ok(mut slot) = GAME_HDR.lock() { if slot.is_none() { *slot = Some(change); } }
+            retry_game_hdr();
+            return;
+        };
         if let Some((current, kind)) = hdr_state(&target) {
             if current != change.original && !set_color_state(&target, kind, change.original) {
                 crate::log::warn("HDR: Windows rejected restoration on the original display");
             }
         }
+    }
+
+    /// Core 3.4.0 (N0711): one background retry at a time, every 5 s for up to 3 minutes, while a game's HDR change waits.
+    fn retry_game_hdr() {
+        static RETRYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if RETRYING.swap(true, std::sync::atomic::Ordering::AcqRel) { return; }
+        std::thread::spawn(|| {
+            for _ in 0..36 {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                let waiting = GAME_HDR.lock().ok().and_then(|slot| slot.as_ref().map(|change| change.display.clone()));
+                let Some(display) = waiting else { break };
+                if active_screen(&screens(), Some(&display)).ok().and_then(|screen| screen.hdr_target).is_none() { continue; }
+                RETRYING.store(false, std::sync::atomic::Ordering::Release);
+                if let Ok(mut preview) = PREVIEW.lock() { restore_game_hdr(&mut preview); }
+                crate::log::info("[core:display] the game's screen is back; HDR put back as it was");
+                return;
+            }
+            // Given up: the slot is freed so the next game's own HDR choice still works.
+            if let Ok(mut slot) = GAME_HDR.lock() {
+                if slot.take().is_some() { crate::log::warn("[core:display] the game's screen didn't come back in 3 minutes; HDR left as it is"); }
+            }
+            RETRYING.store(false, std::sync::atomic::Ordering::Release);
+        });
     }
 
     pub(crate) fn game_hdr(app: &tauri::AppHandle, game: &crate::model::Game) -> Option<GameHdr> {

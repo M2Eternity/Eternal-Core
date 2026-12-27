@@ -187,6 +187,7 @@ pub mod two_screen_saves; // Core 3.3.0 (S1): a DS game's save across to melonDS
 pub mod two_screen_games; // Core 3.3.0 (S1): DS, 3DS and Wii U on the TV and the monitor
 pub mod dock; // Core 3.3.0 (S3, Tour32Dock): the dock on the monitor, and its frame-cost gate
 pub mod second_open; // Core 3.3.0 (S2, Tour32Second): a game or a film opened on the monitor, Core on the TV
+pub mod game_keyboard; // Core 3.4.0 (M34Keys): Core's keyboard over a game, hold Home + Y (never with anti-cheat)
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";

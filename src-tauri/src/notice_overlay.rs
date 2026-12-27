@@ -280,20 +280,27 @@ fn defer(app: &AppHandle, notice: Value, stay: u64) {
                 return;
             }
             if decision == Release::Wait { continue; }
-            std::mem::take(&mut *waiting)
+            // Core 3.4.0 (code check N0842): one notice per pass, and the place to show it is decided again for the next one.
+            // Taking the whole list at once lost the rest when he moved between the game and Core while they were shown.
+            waiting.remove(0)
         };
-        crate::log::info(&format!("notice overlay: {} waiting achievement(s) shown {}", ready.len(),
-            if decision == Release::Overlay { "above the game" } else { "in Aster" }));
-        for (notice, stay, _) in ready {
-            if decision == Release::Overlay {
-                present(&app, notice, stay, false);
-            } else {
-                use tauri::Emitter;
-                let _ = app.emit_to("main", "notice-overlay-deferred", notice);
-            }
-            // One after the other, as the unlock queue does.
-            std::thread::sleep(Duration::from_millis(stay.min(LONGEST) + 600));
+        let (notice, stay, since) = ready;
+        let shown = if decision == Release::Overlay {
+            present(&app, notice.clone(), stay, false)
+        } else {
+            use tauri::Emitter;
+            app.emit_to("main", "notice-overlay-deferred", notice.clone()).is_ok()
+        };
+        if !shown {
+            // The game left the front between the decision and the notice: it goes back first in line, with its own time.
+            DEFERRED.lock().unwrap_or_else(|e| e.into_inner()).insert(0, (notice, stay, since));
+            crate::log::info("notice overlay: a waiting achievement couldn't be shown just now; it stays first in line");
+            continue;
         }
+        crate::log::info(&format!("notice overlay: a waiting achievement shown {}",
+            if decision == Release::Overlay { "above the game" } else { "in Aster" }));
+        // One after the other, as the unlock queue does.
+        std::thread::sleep(Duration::from_millis(stay.min(LONGEST) + 600));
     });
 }
 
@@ -411,7 +418,9 @@ impl Ring {
 static RING: std::sync::LazyLock<Mutex<Ring>> = std::sync::LazyLock::new(|| Mutex::new(Ring::default()));
 static ARMED: AtomicU64 = AtomicU64::new(0);
 
-#[tauri::command]
+/// Core 3.4.0 (code check N0844): async, so it no longer runs on the main thread inside the overlay's own message callback;
+/// the window check that can move, raise and show the overlay is handed to the main thread, as notice_overlay_call does.
+#[tauri::command(async)]
 pub fn notice_overlay_rendered(webview: Webview, revision: u64) {
     if webview.label() != LABEL { return; }
     let mut ring = RING.lock().unwrap();
@@ -422,7 +431,11 @@ pub fn notice_overlay_rendered(webview: Webview, revision: u64) {
         drop(ring);
         crate::log::info("notice overlay: call rendered by WebView");
         #[cfg(windows)]
-        if let Some(bounds) = passive { check_surface(webview.app_handle(), bounds, true); }
+        if let Some(bounds) = passive {
+            let app = webview.app_handle().clone();
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || check_surface(&handle, bounds, true));
+        }
     }
 }
 
