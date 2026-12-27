@@ -677,8 +677,8 @@ mod native {
     /// Core 3.4.0: whether a window still fills this screen (the TV window after the second window's F11).
     fn fills(hwnd: HWND, screen: &Screen) -> bool {
         let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-        unsafe { GetWindowRect(hwnd, &mut rect) != 0 }
-            && rect.left <= screen.x && rect.top <= screen.y
+        let read = unsafe { GetWindowRect(hwnd, &mut rect) } != 0;
+        read && rect.left <= screen.x && rect.top <= screen.y
             && rect.right >= screen.x + screen.width as i32 && rect.bottom >= screen.y + screen.height as i32
     }
 
