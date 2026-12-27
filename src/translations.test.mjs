@@ -678,6 +678,13 @@ async function catalogs() {
     const locale = await import(new URL(`${declaration.source.value}.ts`, pathToFileURL(path)));
     for (const item of declaration.specifiers) imports.set(item.local.name, locale[item.imported.name]);
   }
+  // Core 3.4.0: the tables load only for a language other than English (i18n.ts imports i18nTables.ts when needed).
+  if (text.includes('import("./i18nTables")')) {
+    const tablesPath = join(source, "i18nTables.ts");
+    for (const [, name, from] of readFileSync(tablesPath, "utf8").replace(/\r\n/g, "\n").matchAll(/^export \{ (\w+) \} from "([^"]+)";$/gm)) {
+      imports.set(name, (await import(new URL(`${from}.ts`, pathToFileURL(tablesPath))))[name]);
+    }
+  }
   // Use the real fallback chain. Comparing tIn() against its key would miss
   // legitimate identical translations and would hide a missing catalog entry.
   const chains = ["t", "tIn"].map((name) => {

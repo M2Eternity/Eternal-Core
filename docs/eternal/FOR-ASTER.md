@@ -568,3 +568,99 @@ How to keep this list:
   one at start, say). That scan began with the old setting, so the games stay, or a store turned on stays empty, until the next one.
 - **Fix (Core 3.3.0, its own two switches only):** `rescanFresh()`, which waits for the running scan, then scans again.
 - **Where:** src/views/Settings.tsx (the `src-` rows), src/store.ts `rescan`.
+
+## 57. Replying on Discord sends a plain message (Aster 1.2, Core 3.4.0; code check 25)
+- **What:** `src/views/DiscordTab.tsx` `answer` opens the Reply prompt and calls `setReplyTo`, but the prompt's `done` runs the
+  `act` of the render before that, whose `replying` is still empty, so the reply goes out with no `message` id.
+- **Fix (Core 3.4.0):** `act(action, text, reply?)`: the reply passes the message it answers; `act` uses it before `replying`.
+- **Where:** src/views/DiscordTab.tsx.
+
+## 58. An empty GIF or "Add friends" sheet can't be closed with the controller (Aster 1.2, Core 3.4.0; code check 26)
+- **What:** with no GIFs or nobody to add, the sheet has nothing focusable; the pad handler looks up focus first, so the D-pad
+  and shoulders do nothing and B leaves the tab with the sheet still open.
+- **Fix (Core 3.4.0):** B closes any open sheet before focus is looked up; the empty states are focusable (`data-dc-item`).
+- **Where:** src/views/DiscordTab.tsx (pad handler), src/views/DiscordChat.tsx (`ActionSheet`).
+
+## 59. Picking the correct game can wait for the whole catalogue download (Aster 1.2, Core 3.4.0; code check 28)
+- **What:** `emulation_review_artwork.rs` `emulation_association_metadata` calls `catalog_archive(.., offline = false)`: with a
+  catalogue older than 7 days the pick waits for the 110 MB download (minutes on a slow line), and behind
+  `refresh_catalog_later`'s lock too.
+- **Fix (Core 3.4.0):** as `emulation_metadata_search` does: the catalogue on disk first (`offline = true`) with
+  `refresh_catalog_later` (now `pub(crate)`) in the background; the waiting call only when none is on disk.
+- **Where:** src-tauri/src/emulation_review_artwork.rs, src-tauri/src/emulation_metadata.rs.
+
+## 60. "This PC" can overwrite the cloud save without the backup (Aster 1.2, Core 3.4.0; code check 31)
+- **What:** `SteamDialogFrame.tsx` `keepSave` sets `keeping` only after awaiting the cloud check, so a second press, Cancel or
+  the other choice still runs the first one when the check ends; and if the check fails, "local" skips the backup and the
+  "couldn't copy" step and answers Steam anyway.
+- **Fix (Core 3.4.0):** a ref locks the chooser before the first await; each try has a number that Cancel or unmount makes
+  stale, checked after every await; a failed cloud copy for "local" asks again (adds it to `noCopy`) unless he had already
+  confirmed knowing there is no copy.
+- **Where:** src/components/SteamDialogFrame.tsx.
+
+## 61. An in-place Steam update does not reserve the game (Aster 1.2, Core 3.4.0; code check 39)
+- **What:** `aurelia_library.rs` `put_in_waiting` / `put_in`: an update with no room for a stage downloads into the game folder
+  with Steam closed, but the app id is never in `TAKEN`, so a move or uninstall runs on the same files, and Cancel returns false.
+  A canceled update also stays in `WAITING` and starts again 20 s later.
+- **Fix (Core 3.4.0):** `put_in_reserved` takes `TAKEN` (and clears `STOPPED`) for the whole `put_in`; `settle` clears `WAITING`
+  on `Pass::Stopped`.
+- **Where:** src-tauri/src/aurelia_library.rs.
+
+## 62. Answering the Xenia question can deadlock (Aster 1.2, Core 3.4.0; code check 44)
+- **What:** `xenia_prompt.rs` `xenia_launch_respond` holds `CURRENT` while asking for the window handle on the main thread, and
+  `xenia_launch_prompt` is a synchronous command (runs on the main thread) that takes the same lock.
+- **Fix (Core 3.4.0, Core's steady part):** get the window handle before locking `CURRENT`; `xenia_launch_prompt` async.
+- **Where:** src-tauri/src/xenia_prompt.rs.
+
+## 63. Two commands wait on slow locks on the main thread (Aster 1.2, Core 3.4.0; code check 45, Aster's half)
+- **What:** `music_exclusive.rs` `music_local_started` and `shell_mode.rs` `shell_mode_set` are synchronous commands (they run on
+  the main thread) that take locks held across slow work, so Core can freeze when a local song starts or the console setting
+  changes. (Core's own `mic.rs` and `ingame/mod.rs` had the same fault.)
+- **Fix (Core 3.4.0, Core's steady part):** async commands, with the locking and slow work in `spawn_blocking`.
+- **Where:** src-tauri/src/music_exclusive.rs, src-tauri/src/shell_mode.rs.
+
+## 64. The controller thread waits on the main thread during games (Aster 1.2, Core 3.4.0; code check 46)
+- **What:** `guide.rs` `native::start`: the pad loop asks the main thread for the main window every 200 ms, so any stall of
+  Core's window reaches the pad in the game, and the last stick or button can stay held.
+- **Fix (Core 3.4.0, Core's steady part):** read the main window handle once and keep it in an atomic for the loop.
+- **Where:** src-tauri/src/guide.rs.
+
+## 65. Bringing a window forward can hang on a frozen program (Aster 1.2, Core 3.4.0; code check 47)
+- **What:** `launcher.rs` `focus_window_firmly` uses `AttachThreadInput` with the target and the current front window even when
+  either has stopped responding (`IsHungAppWindow` also misses the first 5 s), so a frozen game or launcher freezes Core.
+- **Fix (Core 3.4.0, Core's steady part):** return early when the target is hung; don't attach to a hung front window.
+- **Where:** src-tauri/src/launcher.rs.
+
+## 66. A local game that stays windowed is reported as a failed launch (Aster 1.2, Core 3.4.0; code check 48)
+- **What:** `launch_curtain.rs` `watch`: `refused_borderless` lets a windowed local game through to the reveal ("shown as it
+  is"), but the check after release still demands `current.fullscreen` (or the compositor off), so it fails every pass; the
+  launch never completes and `window_timeout` fires about 15 s later while the game is played.
+- **Fix (Core 3.4.0):** accept a window that was already windowed when revealed:
+  `current.fullscreen || !surface.fullscreen || compositor_off(..)`; the process and birth checks stay.
+- **Where:** src-tauri/src/launch_curtain.rs.
+
+## 67. Pausing a film that is still converting breaks it (Aster 1.2, Core 3.4.0; code check 51)
+- **What:** `cinema_transcode.rs` `copy_video` writes each block to ffmpeg's socket with a 12 s timeout; while the film is
+  paused ffmpeg stops reading, so a pause of about 12 s ends the copy and the film stops early or fails.
+- **Fix (Core 3.4.0):** no write timeout; stopping the conversion already ends the request.
+- **Where:** src-tauri/src/cinema_transcode.rs.
+
+## 68. A conversion error mid-film jumps back to where the conversion began (Aster 1.2, Core 3.4.0; code check 52)
+- **What:** `CinemaPlayer.tsx`: the conversion effect hands `playCinemaConversion` the `recoverConversion` of the render that
+  started it (no first frame yet), so a later error restarts at the conversion's start and overwrites the resume place.
+- **Fix (Core 3.4.0):** call the latest `recoverConversion` through a ref, and only while that conversion is still active.
+- **Where:** src/views/CinemaPlayer.tsx.
+
+## 69. Epic sign-in uses up its steps on one slow page (Aster 1.2, Core 3.4.0; code check 57)
+- **What:** `epic_signin.rs` `complete_authorization`: `navigate` only starts the move, so for a moment the window still shows
+  the callback and its old JSON; each 250 ms pass reads the same step again and counts it, until `MAX_STEPS` closes the window
+  with "Epic keeps asking for more steps".
+- **Fix (Core 3.4.0):** after navigating to a step page, wait (up to 15 s, or until the window goes) for it to leave the
+  callback before reading again.
+- **Where:** src-tauri/src/epic_signin.rs.
+
+## 70. The Discord tab goes dead if Settings goes away with a list open (Aster 1.2, Core 3.4.0; code check X4)
+- **What:** `DiscordSettings.tsx` sets `dropdownRef.current` while a list is open; when Settings unmounts with it open, the ref
+  keeps `open: true`, and the tab's pad handler gives every press to a list that no longer exists.
+- **Fix (Core 3.4.0):** an unmount cleanup clears `dropdownRef` and `adjustRef`.
+- **Where:** src/views/DiscordSettings.tsx.

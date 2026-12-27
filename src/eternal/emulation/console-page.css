@@ -23,6 +23,13 @@
   animation: core-bloom-in var(--core-dur-4, 600ms) var(--core-ease-out) both; }
 @keyframes core-bloom-in { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
 
+/* 3.4.0: the name holds the focus when the top part has nothing else (A or X opens Console options): Core's short
+   white line under it. */
+.core-console-name.is-focused { position: relative; }
+.core-console-name.is-focused::after { content: ""; position: absolute; left: .04em; bottom: .02em; width: 1.2em; height: 4px;
+  border-radius: 2px; background: #fff; transform-origin: left center; animation: core-console-name-line var(--core-dur-2, 200ms) var(--core-ease-pop, cubic-bezier(.34, 1.4, .64, 1)) both; }
+@keyframes core-console-name-line { from { opacity: 0; transform: scaleX(.2); } }
+@media (prefers-reduced-motion: reduce) { .core-console-name.is-focused::after { animation: none; } }
 .core-console-name { margin: 0; font-size: 5.25rem; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; color: var(--core-ink, #f4f4f1); }
 .core-console-sub { display: flex; align-items: center; gap: 1.6rem; margin: .5rem 0 0 .25rem; font-size: 1.5rem; font-weight: 600; color: rgb(244 244 241 / .72); }
 .core-console-ready { display: inline-flex; align-items: center; gap: .55rem; font-size: 1.375rem; font-weight: 650; color: #4fd58b; }

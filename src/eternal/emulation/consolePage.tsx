@@ -130,7 +130,8 @@ export function consoleOrder(console: string | undefined, games: Game[]): Game[]
 /** Core 3.3.0 (E3): Library asks whether the head has the focus, so the grid leaves the scroll to it meanwhile. A page whose
  *  top part has nothing to focus (a ready console, all its games on RomM, no collections) leaves both to the grid. */
 export function useConsoleHeadFocused(): boolean {
-  return useConsolePage((state) => !!state.head && !!state.shown?.rows.length);
+  // 3.4.0: a page whose only place up there is its name ("name") has the head only once Up went there.
+  return useConsolePage((state) => !!state.head && !!state.shown?.rows.length && (state.shown.rows[0] !== "name" || state.head.row === "name"));
 }
 
 /** Library: he moved in the grid, so a row that turns up in the top part later (RomM's chips) doesn't take the focus back. */
@@ -279,8 +280,12 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
   // Core 3.2.0 (tour E3): a console that isn't ready has one button, "Set up <console>", first and focused first.
   const fixable = !!console && !!readiness && readiness.state !== "ready";
   const busy = useReadiness((state) => !!state.busy && (state.busy === console || state.busy === readiness?.emulator));
-  const rows = useMemo(() => headRows(recent.length, chips.length, blank, fixable, hereRow.length),
-    [recent.length, chips.length, blank, fixable, hereRow.length]);
+  // 3.4.0 ("Lighter and quicker"): a console page with nothing else in its top part still has one place to stand, its
+  // name, where A and X open Console options; before, that page had no way in to its options with a controller.
+  const rows = useMemo(() => {
+    const list = headRows(recent.length, chips.length, blank, fixable, hereRow.length);
+    return list.length || !console ? list : ["name" as HeadRow];
+  }, [recent.length, chips.length, blank, fixable, hereRow.length, console]);
   const chosenChip = Math.max(0, chips.findIndex((chip) => chip.id === (console ? pick[console] ?? null : null)));
 
   // The page on screen, for Library's Up; a new console opens on Continue playing (or its first row).
@@ -330,7 +335,8 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
   }, [on, key]);
 
   const focus = active && on && !options ? head : null;
-  const row = focus && rows.length ? (rows.includes(focus.row) ? focus.row : rows[0]) : undefined;
+  // 3.4.0: the name ("name") takes the focus only when Up brings it there, never on opening the page.
+  const row = focus && rows.length ? (rows.includes(focus.row) ? focus.row : rows[0] === "name" ? undefined : rows[0]) : undefined;
   const col = row && focus ? (focus.row === row ? focus.col : row === "chips" ? chosenChip : 0) : 0;
   // Back at the top when the top part takes the focus. Core 3.3.0 (E3): with Core's own glide, the one the grid uses, so
   // the two never fight (a browser smooth scroll read as "someone else moved it" and dropped the grid's target).
@@ -382,7 +388,7 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
     } else if (row === "chips") {
       const chip = chips[col];
       useConsolePage.setState((state) => ({ pick: { ...state.pick, [console]: chip?.id ?? null } }));
-    } else if (blank) {
+    } else if (blank || row === "name") {
       useConsolePage.setState({ options: console });
     }
   };
@@ -395,7 +401,7 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
   }, Layer.view + 1, !!row);
   useMeanings("screen", { select: () => { select(); return "silent"; }, options: () => { if (console) useConsolePage.setState({ options: console }); return "silent"; } },
     Layer.view + 1, !!row);
-  const hints: Hint[] = [["a", row === "setup" ? "Set up" : row === "continue" || row === "here" ? "Play" : row === "empty" ? "Console options" : "Select"],
+  const hints: Hint[] = [["a", row === "setup" ? "Set up" : row === "continue" || row === "here" ? "Play" : row === "empty" || row === "name" ? "Console options" : "Select"],
     ...(console ? [["x", "Console options"] as Hint] : []), [["lb", "rb"], console ? "Consoles" : "Tabs"]];
   useHints(hints, Layer.view + 1, !!row);
 
@@ -414,7 +420,7 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
   return <div ref={box} className={`core-console-head${console ? "" : " is-collection"}`}>{console && hasSystemMark(console) && <SystemBanner key={console} console={console} fade={motion === "fade"} />}<div className="core-console-inner" data-motion={motion} key={`${key}:${entry.key}`}>
     <div className="core-console-top">
       <div className="core-console-titles">
-        <h2 className="core-console-name" title={console ? t(emulationConsoleName(console)) : undefined}>{console ? t(name === console ? consoleShortName(console, name) : name) : t(name)}</h2>
+        <h2 className={`core-console-name${focused("name", 0) ? " is-focused" : ""}`} title={console ? t(emulationConsoleName(console)) : undefined}>{console ? t(name === console ? consoleShortName(console, name) : name) : t(name)}</h2>
         <div className="core-console-sub">
           <span>{console && systemKind(console) ? `${t(systemKind(console)!)} · ` : ""}{t(countLine(serverCount, here))}</span>
           {readiness && ready && <span className="core-console-ready">{CHECK}{t("Ready to play")}</span>}

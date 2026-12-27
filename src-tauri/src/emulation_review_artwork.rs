@@ -480,8 +480,12 @@ pub(crate) async fn emulation_association_metadata(
     let isolated = crate::isolated_data_dir().is_some();
     let dir = crate::paths::get().cache().join("emulation");
     let cancelled = std::sync::Arc::new(AtomicBool::new(false));
-    let archive = crate::emulation_metadata::catalog_archive(&dir, &cancelled, isolated).await
-        .ok_or("The emulation catalog is unavailable")?;
+    // Core 3.4.0 (code check 28): the catalogue already on disk answers at once, as the search does, and a newer one
+    // downloads in the background; only with none on disk does the pick wait for the download.
+    let archive = match crate::emulation_metadata::catalog_archive(&dir, &cancelled, true).await {
+        Some(path) => { if !isolated { crate::emulation_metadata::refresh_catalog_later(dir.clone()); } path }
+        None => crate::emulation_metadata::catalog_archive(&dir, &cancelled, isolated).await.ok_or("The emulation catalog is unavailable")?,
+    };
     let reading = cancelled.clone();
     let metadata = tauri::async_runtime::spawn_blocking(move || {
         let selected = std::collections::HashSet::from([(console, database_id)]);

@@ -36,12 +36,12 @@ import { Glyph } from "../../components/Glyph";
 import { useMeanings } from "../controls/useMeanings";
 import { claimSearch } from "../controls/state";
 import { OptionsSheet, SHEET_ICONS, type SheetRow } from "../ui/OptionsSheet";
-import { toast, useStore } from "../../store";
+import { toast } from "../../store";
 import type { Game } from "../../types";
 import { CoreStarfield } from "../Starfield";
 import { forge, gameRef, refreshOverview, refreshTile, sizeText, sourceName, useForgePage,
   type BrowseAnswer, type ForgeTab, type GameRef, type GameView, type Job, type Listing, type ModView, type NexusStatus, type Plugin } from "./api";
-import { useForgeJobs, useForgeQuickClose, watchJobs } from "./background";
+import { useForgeJobs, watchJobs } from "./background";
 import { FomodWizard } from "./FomodWizard";
 import { runLegacyImport } from "./legacyImport";
 import { quiet } from "../notices/problem";
@@ -88,27 +88,12 @@ const say = (notes: string[]) => { if (notes.includes("waiting")) toast(t("The g
 const fail = (error: unknown) => toast(errorText(error), "warn");
 
 /** Mounted once in CoreViews.tsx: the Forge page, the offer to go back after a quick close. */
-export function ForgeLayer({ active }: { active: boolean }) {
-  const game = useForgePage((state) => state.game);
-  const quick = useForgeQuickClose((state) => state.gameId);
-  const quickGame = useStore((state) => quick ? state.games.find((entry) => entry.id === quick) : undefined);
-  return <>
-    <AnimatePresence>{game && <ForgePage key={game.id} game={game} active={active} />}</AnimatePresence>
-    <AnimatePresence>{quickGame && <ActionConfirmation key="quick" title={t("Go back to the last mods that worked?")}
-      description={t("{name} closed within a minute. Forge can put back the mods as they were in your last good session.", { name: quickGame.name })}
-      confirmLabel={t("Go back")} cancelLabel={t("Keep these")} showCancel priority={Layer.modal + 4} initialAction="confirm"
-      close={() => useForgeQuickClose.setState({ gameId: null })}
-      confirm={() => {
-        useForgeQuickClose.setState({ gameId: null });
-        void gameRef(quickGame).then((ref) => forge.lastGood(ref)).then(() => { toast(t("Back to the last mods that worked."), "good"); void refreshOverview(); }, fail);
-      }} />}</AnimatePresence>
-  </>;
-}
+// Core 3.4.0 ("Lighter and quicker"): ForgeLayer is in ForgeLayer.tsx; this file loads when a game's Forge page opens.
 
 type Popup = null | "profiles" | "options" | { remove: { id: string; name: string } } | "phone" | "key" | "legacy" | "requirements" | "emulator" | "restore"
   | { prompt: "add" | "copy" | "rename" | "search" | "cheats" } | { fomod: Job } | { cheat: Improvement } | { choice: PackChoice };
 
-function ForgePage({ game, active }: { game: Game; active: boolean }) {
+export function ForgePage({ game, active }: { game: Game; active: boolean }) {
   const wantedTab = useForgePage((state) => state.tab);
   const [ref, setRef] = useState<GameRef | null>(null);
   const [view, setView] = useState<GameView | null>(null);

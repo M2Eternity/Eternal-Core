@@ -11,7 +11,8 @@ import "./cover-life.css";
 // look and nothing else, so they can never save settings they never loaded (the 1.4.0 settings reset).
 import "./eternal/theme.css";
 import "./eternal/ui/glass.css";
-import { App } from "./App";
+// Core 3.4.0 ("Lighter and quicker"): App is loaded only by the main window, below. Small windows (notices, overlays, the
+// keyboard, picture in picture) get the look above, then only their own code; before, each of them loaded all of Core.
 import { api } from "./api";
 import { startupMark } from "./startupTrace";
 import { watchSurfaces } from "./surfaceMarks";
@@ -58,5 +59,5 @@ if (new URLSearchParams(location.search).get("overlay") === "external-keyboard")
   void import("./components/AppHints").then(({ AppHints }) => root.render(<AppHints />));
 } else {
   startupMark("module-ready");
-  void import("./eternal").then(() => root.render(<StrictMode><App /></StrictMode>));
+  void Promise.all([import("./App"), import("./eternal")]).then(([{ App }]) => root.render(<StrictMode><App /></StrictMode>));
 }
