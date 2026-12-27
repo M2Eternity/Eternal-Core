@@ -300,6 +300,7 @@ export async function startSourceDownload(entry: SourceEntry, romm: boolean): Pr
     { source: entry.source, path: entry.path, romm: romm && rommReady() ? eternalSettings().rommUrl : null });
   if (answer.missing) { toast(missingLine(answer.missing), "warn"); return null; }
   log(`${answer.id}: started (${entry.console ?? "?"})`);
+  settled.delete(answer.id); // a second try of the same file settles again
   if (!tracked.has(answer.id)) tracked.set(answer.id, trackActivityTransfer({
     id: `core:sources:${answer.id}`, kind: "install", state: "queued", title: entry.name, icon: "install-start",
     secondary: t("Waiting to download…"), open: () => useStore.setState({ overlay: null }),
@@ -355,6 +356,7 @@ export function watchSources() {
   if (!isTauri) return;
   window.setTimeout(() => {
     void refreshSources();
-    void core<Job[]>("sources_jobs").then((list) => { if (list.some((job) => !["done", "error", "canceled"].includes(job.state))) pollJobs(); }).catch(() => {});
+    // N0377: finished jobs left from before a restart of the window are settled too.
+    void core<Job[]>("sources_jobs").then((list) => { if (list.length) pollJobs(); }).catch(() => {});
   }, 4000);
 }

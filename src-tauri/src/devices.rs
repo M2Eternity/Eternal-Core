@@ -461,6 +461,8 @@ mod native {
                 });
             }
         }
+        // Core 3.4.0: Windows' own names behind Microsoft's shared ids (his 8BitDo Arcade for Xbox), for eternal::pads.
+        crate::eternal::pads::note_windows_names(found.iter().map(|c| (c.vendor_id, c.product_id, c.name.clone())).collect());
         Ok(found)
     }
     static SCAN: Mutex<Option<DeviceWatcher>> = Mutex::new(None);

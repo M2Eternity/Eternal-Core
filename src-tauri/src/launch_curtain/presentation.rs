@@ -774,6 +774,7 @@ fn run(serial: u64, target: ConfigurationWindow, over_curtain: bool, state: &Ato
     let mut last_screen = edges(screen);
     let mut previous_front = null_mut();
     let mut waiting_input = super::launch_input_tick();
+    let mut second_window: Option<Instant> = None;
     BLACK.fetch_max(generation, Ordering::AcqRel);
     crate::log::info(&format!("configuration black pid={} generation={generation}", target.pid));
     while state.load(Ordering::Acquire) != STOP && active(serial).is_some()
@@ -802,6 +803,14 @@ fn run(serial: u64, target: ConfigurationWindow, over_curtain: bool, state: &Ato
             let _ = state.compare_exchange(SHOWN, REBUILD, Ordering::AcqRel, Ordering::Acquire);
         }
         let verified = renderer.load(Ordering::Acquire) == front as isize && !front.is_null();
+        // Core 3.4.0 (N0794): the same launcher put another window of its own in front, and it wasn't projected: after
+        // a short grace the black goes, so it never sits over a window the player can use.
+        if same && !front.is_null() && front != source && !verified {
+            if second_window.get_or_insert_with(Instant::now).elapsed() >= BLACK_GONE {
+                crate::log::info(&format!("configuration black ends pid={} generation={generation} reason=second-window", target.pid));
+                break;
+            }
+        } else { second_window = None; }
         // The last mouse-up or stick movement often lands on Aster while
         // the launcher exits. Only an unrelated foreground application
         // may claim this input. Explicit switches are handled above.

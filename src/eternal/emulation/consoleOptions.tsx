@@ -16,7 +16,7 @@ import { useReadiness, fixConsole } from "./readiness";
 import { stateLabel } from "./readinessRules";
 import { RUN_AHEAD_CONSOLES, effectiveValue, runAheadOn, toggled, withRunAhead } from "./pictureModel";
 import { savePicture } from "./picture";
-import { lookOf } from "./consoleModel";
+import { lookOf, sheetCount, type Chip, type PageGame } from "./consoleModel";
 import { ConsolePicture, FlashAsk } from "./consolePicture";
 import { useXboxAsking, useXboxRows, XboxAsk } from "./xboxMove"; // Core 3.3.0
 import type { SavedEmulatorProfile } from "../../emulator";
@@ -37,9 +37,19 @@ const ICONS = {
   files: SHEET_ICONS.folder,
   move: SHEET_ICONS.move,
   here: sheetIcon(<><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></>),
+  // Core 3.4.0 (board M34Emulation): the rows that left the page's top.
+  status: sheetIcon(<><circle cx="12" cy="12" r="9" /><path d="m8 12.5 3 3 5-6" /></>),
+  order: sheetIcon("M4 7h16M4 12h10M4 17h6"),
+  server: sheetIcon("M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18Z"),
+  saves: sheetIcon(<><path d="M5 4h11l3 3v13H5z" /><path d="M8 4v5h7V4M8 20v-6h8v6" /></>),
+  romm: sheetIcon(<><rect x="4" y="5" width="16" height="4" rx="1" /><rect x="4" y="11" width="16" height="4" rx="1" /><path d="M4 19h16" /></>),
 };
 
-export function ConsoleOptions({ console, onClose }: { console: string; onClose: () => void }) {
+export function ConsoleOptions({ console, onClose, games = [], chips = [], chosen = null, onPick }: {
+  console: string; onClose: () => void;
+  /** Core 3.4.0 (tour 24): the console's games, its RomM collections and the one chosen, which left the page's top. */
+  games?: readonly PageGame[]; chips?: readonly Chip[]; chosen?: number | null; onPick?: (id: number | null) => void;
+}) {
   const picture = useEternal("picture");
   const intros = useEternal("consoleIntros");
   const entry = useReadiness((state) => state.list?.find((item) => item.console === console));
@@ -60,23 +70,52 @@ export function ConsoleOptions({ console, onClose }: { console: string; onClose:
   const ahead = RUN_AHEAD_CONSOLES.find((item) => item.id === console);
 
   const onlyHere = useEternal("consoleOnlyHere").includes(console);
-  const rows: SheetRow[] = [
-    // Core 3.3.0 (3.2.0 tour E2, board Tour32Tabs): every game shows by default, the ones on this PC first; this narrows
-    // the page to those, saved for this console.
-    { id: "only-here", icon: ICONS.here, label: t("Only on this PC"), sub: t("Off shows every game; saved for this console"),
-      value: t(onlyHere ? "On" : "Off"),
+  const az = (useEternal("consoleOrderAz") ?? []).includes(console);
+  const saveSync = useEternal("saveSync");
+  const here = games.filter((game) => !game.server).length;
+  const onServer = games.length - here;
+  const chip = chips.find((item) => item.id === chosen) ?? chips[0];
+  // Core 3.4.0 (tour 24, board M34Emulation): what left the page's top, first: Status, Order, On your server, Saves, Picture
+  // (and his RomM collections, when he has some for this console).
+  const cleared: SheetRow[] = [
+    { id: "status", icon: ICONS.status, label: t("Status"), sub: t("Emulator, BIOS and controllers"),
+      value: entry ? t(entry.state === "ready" ? "All ready" : stateLabel(entry.state)) : t("Checking…"),
+      run: () => { if (entry && entry.state !== "ready") fixConsole(entry); else if (entry) toast(t("{console} has what it needs", { console: name }), "good"); return "stay"; } },
+    { id: "order", icon: ICONS.order, label: t("Order"), sub: t(az ? "A to Z, this PC's games first" : "The game you played last comes first"),
+      value: t(az ? "A to Z" : "Last played"),
+      run: () => {
+        const list = (eternalSettings().consoleOrderAz ?? []).filter((id) => id !== console);
+        void setEternal({ consoleOrderAz: az ? list : [...list, console] });
+        return "stay";
+      } },
+    ...(onServer > 0 || onlyHere ? [{ id: "only-here", icon: ICONS.server, label: t("On your server"),
+      // Core 3.3.0's Only on this PC, now worded from the other side: shown or hidden.
+      sub: t(onlyHere ? "Hidden; only this PC's games show" : "Shown after this PC's games"),
+      value: onlyHere ? t("Hidden") : t("{n} more", { n: onServer }),
       run: () => {
         const list = eternalSettings().consoleOnlyHere.filter((id) => id !== console);
         void setEternal({ consoleOnlyHere: onlyHere ? list : [...list, console] });
-        return "stay";
-      } },
+        return "stay" as const;
+      } }] : []),
+    { id: "saves", icon: ICONS.saves, label: t("Saves"), sub: t(saveSync ? "With your RomM, each time you stop playing" : "On this PC only"),
+      value: t(saveSync ? "Kept in step" : "Off"), chevron: true, run: () => { openAsterSettings("emulation"); } },
+    { id: "picture", icon: ICONS.picture, label: t("Picture"),
+      sub: t(effectiveValue(picture, "tuned", scope) ? "4K, sharp edges" : "The emulator's own size"), value: t(LOOK_WORDS[look]), chevron: true,
+      run: () => { setPage(true); return "stay"; } },
+    ...(chips.length > 1 && onPick ? [{ id: "romm", icon: ICONS.romm, label: t("From RomM"), sub: t("Your collections with this console's games"),
+      value: chip ? `${t(chip.name)} ${chip.count}` : undefined,
+      run: () => {
+        const at = Math.max(0, chips.findIndex((item) => item.id === chosen));
+        onPick(chips[(at + 1) % chips.length].id);
+        return "stay" as const;
+      } }] : []),
+  ];
+  const rows: SheetRow[] = [
+    ...cleared,
     { id: "emulator", icon: ICONS.emulator, label: t("Emulator"), sub: t(kept ? "Kept up to date by Core" : profile ? "Its own updates" : "One press sets it up"),
       value: emulatorName, chevron: true,
       run: () => { if (entry && entry.state === "emulator") fixConsole(entry); else openAsterSettings("emulation"); } },
     ...xbox, // Core 3.3.0: from xemu to xbased and back, when he asks
-    { id: "picture", icon: ICONS.picture, label: t("Picture"),
-      sub: t(effectiveValue(picture, "tuned", scope) ? "4K, sharp edges" : "The emulator's own size"), value: t(LOOK_WORDS[look]), chevron: true,
-      run: () => { setPage(true); return "stay"; } },
     ...(ahead ? [{ id: "delay", icon: ICONS.delay, label: t("Less delay"), sub: t("Buttons answer a frame or two sooner"),
       value: t(runAheadOn(picture, console) ? "On" : "Off"),
       run: () => { const current = eternalSettings().picture; void savePicture(withRunAhead(current, console, !runAheadOn(current, console))); return "stay" as const; } }] : []),
@@ -96,8 +135,8 @@ export function ConsoleOptions({ console, onClose }: { console: string; onClose:
   ];
 
   return <>
-    <OptionsSheet open={!page && !ask && !xboxAsk} title={t(name)} context={t("For every game on this console")} sections={[{ rows }]} onClose={onClose}
-      initialId="only-here" note={t("Its emulator, picture and system files. One game can still differ.")} />
+    <OptionsSheet open={!page && !ask && !xboxAsk} title={t(name)} context={games.length ? t(sheetCount(games.length, here)) : t("For every game on this console")} sections={[{ rows }]} onClose={onClose}
+      initialId="status" note={t("Its emulator, picture and system files. One game can still differ.")} />
     {page && <ConsolePicture console={console} onClose={() => setPage(false)} />}
     {console === "xbox" && <XboxAsk onDone={onClose} />}
     <FlashAsk open={ask} onAnswer={(on) => {

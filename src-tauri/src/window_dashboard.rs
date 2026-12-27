@@ -462,6 +462,8 @@ fn same_window(handle: isize, pid: u32, created: u64) -> bool {
 
 #[cfg(windows)]
 fn focus_target(handle: isize, pid: u32, created: u64) -> bool {
+    // Core 3.4.0: a suspended game is woken before its window is brought forward (it would show "Not responding").
+    if let Some(resumed) = crate::eternal::resume::wake_pid(pid) { return resumed; }
     if !same_window(handle, pid, created) { return false; }
     if window_pid(handle) != pid { crate::launcher::focus_window(handle as _) }
     else { crate::launcher::focus_window_firmly(handle as _) }

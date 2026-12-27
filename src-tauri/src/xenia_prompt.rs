@@ -204,19 +204,19 @@ pub(crate) async fn xenia_launch_respond(webview: Webview, launch: u64, version:
 pub(crate) async fn xenia_launch_cancel(webview: Webview, launch: u64, version: u64) -> Result<(), &'static str> {
     if webview.label() != "main" { return Err(STALE); }
     tauri::async_runtime::spawn_blocking(move || {
+        // N0942: the prompt is copied out and CURRENT let go before cancel_before_game.
         let (id, dialog) = {
             let current = CURRENT.lock().unwrap_or_else(|err| err.into_inner());
             let state = current.as_ref().filter(|state| state.serial == launch && state.version == version).ok_or(STALE)?;
-            let dialog = state.dialog;
-            if Dialog::checked(dialog.hwnd as HWND, dialog.pid, dialog.birth) != Some(dialog)
-                || !crate::launch_curtain::accepts_steam_prompt(launch)
-                || !crate::launch_curtain::cancel_before_game(launch, crate::audio_devices::GameProcess {
-                    pid: dialog.pid, created: dialog.birth,
-                }).map_err(|_| STALE)? {
-                return Err(STALE);
-            }
-            (state.id.clone(), dialog)
+            (state.id.clone(), state.dialog)
         };
+        if Dialog::checked(dialog.hwnd as HWND, dialog.pid, dialog.birth) != Some(dialog)
+            || !crate::launch_curtain::accepts_steam_prompt(launch)
+            || !crate::launch_curtain::cancel_before_game(launch, crate::audio_devices::GameProcess {
+                pid: dialog.pid, created: dialog.birth,
+            }).map_err(|_| STALE)? {
+            return Err(STALE);
+        }
         // WM_CLOSE on the message box would count as an answer to Xenia.
         let deadline = Instant::now() + Duration::from_secs(2);
         while crate::launch_curtain::live_process_creation(dialog.pid) == Some(dialog.birth) {

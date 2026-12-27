@@ -14,7 +14,7 @@ import { errorText, locale, t } from "../i18n";
 import { Layer, useInput } from "../input";
 import { ease, screenEntryDuration } from "../motion";
 import { usePanelEntry } from "../panelMotion";
-import { useStore } from "../store";
+import { toast, useStore } from "../store";
 import type { EmulationPreferences, Game } from "../types";
 import { ArtPicker } from "./ArtPicker";
 import { AsterIcon } from "./AsterIcon";
@@ -232,7 +232,7 @@ function ReviewGames({ games, columns, selected, group, coverShape, excluded, gr
       {games.slice(0, visible).map(game => {
         const id = pathKey(game.path);
         return <FocusRow key={id} title={gameName(game)} focus={focus("game:" + id)} gamePath={game.path}
-          note={game.missingParts ? t("Disc files missing") : excluded.has(id) ? t("Do not import") : undefined}
+          note={game.missingParts ? t("Disc files missing") : game.needsUnzip ? t("Unzip first") : excluded.has(id) ? t("Do not import") : undefined}
           onClick={() => options(game)} />;
       })}
     </ul>
@@ -262,6 +262,7 @@ function ReviewGames({ games, columns, selected, group, coverShape, excluded, gr
             <ReviewTitle title={game.discNumber
               ? `${gameName(game)} · ${t("Disc {n}", { n: game.discNumber })}` : gameName(game)} />
             {game.missingParts && <span className="setup-emulation-disc-issue">{t("Disc files missing")}</span>}
+            {!game.missingParts && game.needsUnzip && <span className="setup-emulation-disc-issue">{t("Unzip first")}</span>}
           </button>
         </li>;
       })}
@@ -766,10 +767,26 @@ export function SetupEmulation({ onBack, onNext, settingsEntry, searchFolder, on
     const savedProfiles = useStore.getState().settings?.aster?.emulatorProfiles ?? [];
     const batches = new Map<string, { platform: string; folder: string; games: EmulationRom[] }>();
     let incomplete = false;
+    // Core 3.4.0 (his "Original Xbox games found but not added"): each console's games left out, and why, said once.
+    const skipped: Record<string, string[]> = {};
+    const sayWhatWasSkipped = (added: readonly string[]) => {
+      const lines = Object.entries(skipped).filter(([, why]) => why.length).map(([id, why]) => {
+        const name = consoles.find((entry) => entry.id === id)?.name ?? id;
+        api.log("warn", `[core:setup] ${name}: ${why.length} games not added: ${why.join("; ")}`);
+        return added.includes(id) ? t("{console}: {n} not added. {why}", { console: name, n: why.length, why: why[0] })
+          : t("{console} wasn't added. {why}", { console: name, why: why[0] });
+      });
+      if (lines.length) toast(lines.join(" · "), "warn");
+    };
     for (const game of games) {
       if (!game.platform || !isSelectedForImport(game)) continue;
       if (game.missingParts) {
         incomplete = true;
+        continue;
+      }
+      // Core 3.4.0: a zipped game its emulator can't open stays out, and the notice below names it.
+      if (game.needsUnzip) {
+        (skipped[game.platform] ??= []).push(t("{name}: unzip it first", { name: gameName(game) }));
         continue;
       }
       const path = pathKey(game.path);
@@ -793,6 +810,7 @@ export function SetupEmulation({ onBack, onNext, settingsEntry, searchFolder, on
       else batches.set(key, { platform: game.platform, folder, games: [game] });
     }
     if (!batches.size) {
+      sayWhatWasSkipped([]);
       if (incomplete) setRomError(t("This game is missing one or more files"));
       else if (addingConsoles) exit(onNext);
       else if (!addingPlatform) graphics();
@@ -810,12 +828,16 @@ export function SetupEmulation({ onBack, onNext, settingsEntry, searchFolder, on
       for (const { platform: console, folder, games: selected } of batches.values()) {
         for (const [index, game] of selected.entries()) {
           if (request !== romGeneration.current || leaving.current) return;
+          let why = "";
           const inspected = await inspectEmulationRom(game.path, console).catch((error) => {
-            firstError ||= errorText(error);
+            why = errorText(error);
+            firstError ||= why;
             return undefined;
           });
           if (!inspected?.platform || inspected.console !== console || inspected.missingParts) {
             incomplete = true;
+            (skipped[console] ??= []).push(`${gameName(game)}: ${why || (inspected?.missingParts ? t("disc files missing")
+              : inspected && inspected.console !== console ? t("it isn't a game for this console") : t("Core couldn't open it"))}`);
             continue;
           }
           const paths = selected.slice(index).map((game) => game.path);
@@ -828,6 +850,7 @@ export function SetupEmulation({ onBack, onNext, settingsEntry, searchFolder, on
         }
       }
       if (request !== romGeneration.current || leaving.current) return;
+      sayWhatWasSkipped(sources.map((source) => source.platform));
       if (!sources.length) {
         setPage(setupFrom.current);
         setRomError(firstError || t("Could not prepare the selected games for import."));

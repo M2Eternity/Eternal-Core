@@ -804,6 +804,15 @@ pub fn resume(app: &AppHandle, id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Core 3.4.0 (his 26 Dec ask, every way back wakes it first): window_dashboard.rs's focus of a window whose process is
+/// suspended. Some(resumed) when it was suspended.
+pub fn wake_pid(pid: u32) -> Option<bool> {
+    let app = APP.get()?;
+    let id = state().games.iter().find(|game| game.processes.iter().any(|process| process.pid == pid)).map(|game| game.id.clone())?;
+    crate::log::info(&format!("[core] quick resume: woken first, its window was asked for ({id})"));
+    Some(resume(app, &id).is_ok())
+}
+
 /// launcher.rs's `switch_to` for a suspended game: resume it instead (switching to a frozen window would only show
 /// "Not responding"). Some(result) when the game was suspended.
 pub fn switch_to(app: &AppHandle, id: &str) -> Option<bool> {

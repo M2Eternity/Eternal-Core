@@ -328,7 +328,7 @@ export function ForgePage({ game, active }: { game: Game; active: boolean }) {
     : emuKnown ? t(enhancementsWhy(emuKnown)) : "";
   const moveEmulator = () => {
     if (!emuProfile) return;
-    void moveProfileToCore(emuProfile).then((why) => toast(why ?? t("Moving it to Core's copy. Activities shows how it's going."), why ? "warn" : "info"));
+    void moveProfileToCore(emuProfile).then((why) => toast(why ?? t("Moving every console to Core's copies. Activities shows how it's going."), why ? "warn" : "info"));
   };
 
   // ——— Lists per tab ———

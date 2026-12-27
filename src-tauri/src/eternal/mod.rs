@@ -191,6 +191,9 @@ pub mod two_screen_games; // Core 3.3.0 (S1): DS, 3DS and Wii U on the TV and th
 pub mod dock; // Core 3.3.0 (S3, Tour32Dock): the dock on the monitor, and its frame-cost gate
 pub mod second_open; // Core 3.3.0 (S2, Tour32Second): a game or a film opened on the monitor, Core on the TV
 pub mod safe_files; // Core 3.4.0 (code check 1, 5, 60): files written through a temporary file and a rename, never in place
+pub mod console_folder; // Core 3.4.0: a game folder made and linked for every console set up
+pub mod emu_updates; // Core 3.4.0: the emulators Core manages never ask to update themselves
+pub mod best_settings; // Core 3.4.0: the best emulator settings for each game, learnt on this PC and picked before Warp
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -472,7 +475,7 @@ fn romm_installs() -> Vec<romm::Install> { romm::installs() }
 fn romm_cancel(rom: u64) { romm::cancel(rom) }
 
 #[tauri::command]
-fn romm_clear_finished() { romm::clear_finished() }
+fn romm_clear_finished(ids: Option<Vec<u64>>) { romm::clear_finished(ids.as_deref()) }
 
 /// Core 3.1.0 (item 4): each console's state for Settings › Emulation's Consoles rows.
 #[tauri::command]
@@ -997,8 +1000,8 @@ async fn emulator_hotkeys(app: AppHandle, apply: Option<bool>) -> Vec<crate::emu
 
 /// A row of Core's in-game menu (save, load, next, previous, fastForward, rewind, screenshot) for the emulator in front.
 #[tauri::command]
-async fn emulator_action(app: AppHandle, action: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || crate::emulators::core_hotkeys::action(&app, &action)).await
+async fn emulator_action(app: AppHandle, action: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::emulators::core_hotkeys::action(&app, &action).map(|notice| notice.map(str::to_owned))).await
         .map_err(|_| "The emulator didn't answer".to_owned())?
 }
 
@@ -1043,7 +1046,7 @@ fn sources_jobs() -> Vec<sources::Job> { sources::jobs() }
 fn sources_cancel(id: String) { sources::cancel(&id); }
 
 #[tauri::command]
-fn sources_clear_finished(id: Option<String>) { sources::clear_finished(id.as_deref()); } // 3.4.0 (code check 49): one job
+fn sources_clear_finished(id: Option<String>) { sources::clear_finished(id.as_deref()); }
 
 // Core 1.4.0, system (health.rs, backup.rs, rollback.rs, home_assistant.rs).
 
@@ -1476,7 +1479,8 @@ pub fn init() -> TauriPlugin<Wry> {
             emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased,
             emu_move::emu_xbox_state, emu_move::emu_xbox_back, emu_cemu_choices, emu_cemu_choose, emu_patches_now,
             xbox_friends_read, xbox_game_bar_open,
-            two_screens::core_second_screen, screen_controls::core_tv_state, screen_controls::core_tv_do, screen_controls::core_monitor_state, screen_controls::core_monitor_do, two_screen_games::core_two_screens, two_screen_games::core_two_screens_swap, dock::core_dock_show, dock::core_dock_gate, dock::core_dock_measure, second_open::core_second_open_state, second_open::core_second_arm, second_open::core_second_move, control::screens::core_controller_move])
+            two_screens::core_second_screen, screen_controls::core_tv_state, screen_controls::core_tv_do, screen_controls::core_monitor_state, screen_controls::core_monitor_do, two_screen_games::core_two_screens, two_screen_games::core_two_screens_swap, dock::core_dock_show, dock::core_dock_gate, dock::core_dock_measure, second_open::core_second_open_state, second_open::core_second_arm, second_open::core_second_move, control::screens::core_controller_move,
+            console_folder::emu_console_folder, console_folder::emu_dead_emulators])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             boot_report::start(app); // Core 3.3.0: two looks per start (2 and 10 minutes in) for the tour report

@@ -420,18 +420,30 @@ impl Game {
     async fn catalogue(&self) -> Vec<Code> {
         let system = &self.target.system;
         let dat_name = format!("{}.dat", system.folder);
-        let Some(dat) = fetch(&["metadat", "no-intro", &dat_name], DAT_LIMIT).await else {
-            return vec![];
+        let dat = fetch(&["metadat", "no-intro", &dat_name], DAT_LIMIT).await;
+        // Core 3.4.0 (his 3.3.0 tour, 33): the code lists RetroArch itself keeps on this PC (its Online Updater's "cheats"
+        // folder) come first; the game's name is the No-Intro one, or, with no list to match against, its file's name.
+        let stem = self.target.rom.file_stem().and_then(|stem| stem.to_str()).map(str::to_owned);
+        let name: String = match dat.as_deref().and_then(|dat| cartridge(dat, &self.hashes)) {
+            Some(name) => name.to_owned(),
+            None => match stem { Some(stem) => stem, None => return vec![] },
         };
-        let Some(name) = cartridge(&dat, &self.hashes) else {
-            return vec![];
-        };
-        let jobs = system.suffixes.iter().copied().map(|suffix| async move {
-            let file = format!("{name}{suffix}.cht");
-            fetch(&["cht", system.folder, &file], 1024 * 1024)
-                .await
-                .map(|text| parse(&text))
-                .unwrap_or_default()
+        let own = self.target.binary.parent().map(|home| home.join("cheats").join(system.folder));
+        let (name, online) = (name.as_str(), dat.is_some());
+        let jobs = system.suffixes.iter().copied().map(|suffix| {
+            let own = own.clone();
+            async move {
+                let file = format!("{name}{suffix}.cht");
+                let local = own.map(|folder| folder.join(&file)).filter(|path| ppsspp::safe_path(path)
+                    && std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() <= 1024 * 1024))
+                    .and_then(|path| std::fs::read_to_string(path).ok());
+                if let Some(text) = local { return parse(&text); }
+                if !online { return Vec::new(); }
+                fetch(&["cht", system.folder, &file], 1024 * 1024)
+                    .await
+                    .map(|text| parse(&text))
+                    .unwrap_or_default()
+            }
         });
         futures::future::join_all(jobs)
             .await

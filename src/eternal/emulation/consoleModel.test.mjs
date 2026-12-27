@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   collectionChips, consoleColors, continueGames, countLine, headRows, hoursWords, lookFits, lookOf, nameKey, pickGames, romIdsOf,
   nothingHere, hereFirst, hereRoom, onThisPc, gridCaption, whenWords, versionState, keptWords, canGoBack,
+  pageOrder, continueTile, sheetCount,
 } from "./consoleModel.ts";
 import { effectiveValue, toggled, blackFramesTurnedOn } from "./pictureModel.ts";
 
@@ -153,4 +154,50 @@ test("3.3.0 review: Library's own sort keeps the games on this PC first, and a p
   const page = read("./consolePage.tsx");
   assert.match(page, /!!state\.head && !!state\.shown\?\.rows\.length/);
   assert.match(page, /const onlyEmpty = !!console && !noGames && onlyHere && here === 0;/);
+});
+
+test("3.4.0 (tour 24, M34Emulation): last played first, then this PC's games, then the server's; Continue on the last one", () => {
+  const games = [game("a", "Alpha"), game("b", "Beta", { lastPlayed: 100 }), tile(1, "Cloud"), game("c", "Charlie", { lastPlayed: 300 }), game("d", "Delta")];
+  assert.deepEqual(pageOrder(games).map((entry) => entry.id), ["c", "b", "a", "d", "romm:1"]);
+  assert.deepEqual(pageOrder(games, false, "az").map((entry) => entry.id), ["a", "b", "c", "d", "romm:1"], "A to Z keeps 3.3.0's order");
+  assert.deepEqual(pageOrder(games, true).map((entry) => entry.id), ["c", "b", "a", "d"], "Only on this PC");
+  assert.equal(continueTile(games)?.id, "c");
+  assert.equal(continueTile([game("x", "Never played"), tile(2, "Server")]), undefined);
+  assert.equal(sheetCount(39, 3), "39 games, 3 on this PC");
+  assert.equal(sheetCount(3, 3), "3 games, all on this PC");
+  assert.equal(sheetCount(1, 0), "1 game");
+});
+
+test("3.4.0 (tour 24): the page's top is the name and one mark; the rest is on X", () => {
+  const page = read("./consolePage.tsx");
+  const body = page.split("export function CoreConsolePage")[1];
+  for (const gone of ["core-console-sub", "core-console-beside", "core-console-here", "core-console-chips", "core-console-caption"]) {
+    assert.doesNotMatch(body, new RegExp(gone), `${gone} left the top`);
+  }
+  assert.match(body, /core-console-mark is-ready/);
+  assert.match(body, /core-console-mark is-missing/);
+  assert.match(body, /headRows\(0, 0, blank, fixable, 0\)/);
+  const options = read("./consoleOptions.tsx");
+  for (const id of ["status", "order", "only-here", "saves", "picture", "romm"]) assert.match(options, new RegExp(`id: "${id}"`));
+  assert.ok(options.indexOf('id: "status"') < options.indexOf('id: "emulator"'), "the drawing's rows come first");
+  const css = read("./console-page.css");
+  assert.match(css, /core-console-mark-in 340ms cubic-bezier\(\.3, 1\.45, \.5, 1\) 520ms/);
+  assert.match(css, /--core-side: 6\.875rem/);
+  assert.match(read("../shell/libraryBar.tsx"), /CONSOLE_PAGE_SLIDE: GridSlideStep = \{ shiftRem: 6\.875, durationMs: 400, perTileMs: 45 \}/);
+});
+
+test("3.4.0 (Cover sizes stay still): shapes are measured ahead, taken only when a page opens, one height per console page", async () => {
+  const { unmeasured } = await import("./coverShapes.ts").catch(() => ({ unmeasured: null }));
+  if (unmeasured) {
+    const list = [{ id: "a", emulationPlatform: "psp" }, { id: "b", emulationPlatform: "psp" }, { id: "c", emulationPlatform: null }, { id: "d", emulationPlatform: "gc", hidden: true }];
+    assert.deepEqual(unmeasured(list, (id) => id === "b", new Set()).map((g) => g.id), ["a"]);
+    assert.deepEqual(unmeasured(list, () => false, new Set(["a"])).map((g) => g.id), ["b"]);
+  }
+  const art = read("../game/boxArt.tsx");
+  assert.match(art, /const \{ clean, ratios \} = useSettled\.getState\(\);/, "the grid lays out with the settled shapes");
+  assert.match(art, /export function coreSettleArtShapes\(\)/);
+  const library = read("../../views/Library.tsx");
+  assert.match(library, /useLayoutEffect\(\(\) => \{ if \(emulation\) coreSettleArtShapes\(\); \}, \[emulation, filter\.id, active\]\);/);
+  assert.match(library, /if \(filter\.console && emulation && !custom && coreMarksOn\(\)\) return list;/);
+  assert.match(read("./prescrape.ts"), /watchCoverShapes\(\);/);
 });

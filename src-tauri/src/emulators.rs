@@ -560,6 +560,15 @@ fn apply_dolphin_graphics(
     args.splice(insert_at..insert_at, additions);
 }
 
+/// Core 3.4.0: where a Cemu that Core didn't install keeps settings.xml and controllerProfiles: its `portable` folder, the
+/// program's own folder (older Cemu), else Cemu's folder in AppData. None when none of them has settings.xml.
+fn external_cemu_settings(binary: &Path) -> Option<PathBuf> {
+    let beside = binary.parent()?;
+    let roaming = std::env::var_os("APPDATA").map(|root| PathBuf::from(root).join("Cemu"));
+    [Some(beside.join("portable")), Some(beside.to_path_buf()), roaming].into_iter().flatten()
+        .find(|folder| folder.join("settings.xml").is_file())
+}
+
 fn managed_emulator_root(executable: &Path, preset: &str, name: &str) -> Option<PathBuf> {
     if !executable.file_name().is_some_and(|found| found.eq_ignore_ascii_case(name)) {
         return None;
@@ -1525,7 +1534,13 @@ fn scan(root: &str, profile: &Profile, require_executable: bool) -> Result<Scan,
             let path = entry.path();
             if path.is_dir() {
                 if rom_discovery::add_on_folder(&path) { add_on_folders += 1; }
+                else if rom_discovery::xbox360_data_folder(&path) { /* Core 3.4.0: a Games on Demand package's insides */ }
                 else if switch.is_none() || !rom_discovery::skipped_folder(&path, switch) { todo.push(path); }
+            } else if profile.preset.starts_with("xenia") && path.extension().is_none() {
+                // Core 3.4.0 (his "Downloaded Xbox 360 games"): an arcade or Games on Demand package, named by itself.
+                if let Some(((name, _), resolved)) = rom_discovery::xbox360_download(&path).zip(contained(&path, &root)) {
+                    roms.push(Rom { path: crate::library::real_path(&resolved.to_string_lossy()), name });
+                }
             } else if profile.kind == "rpcs3" && extension(&path) == "iso" {
                 if let Some(rom) = contained(&path, &root).and_then(|path| rom_discovery::ps3_iso(&path)) {
                     roms.push(rom);
@@ -2056,10 +2071,18 @@ async fn import_roms(app: &AppHandle, root: String, profile: Profile, paths: Vec
     }).collect::<HashMap<_, _>>()).await.unwrap_or_default();
     let mut imported_art = Vec::new();
     let _importing = IMPORTS.lock().await;
+    // N0754 (Core 3.4.0): the ROM folders are looked up on disk before the `user` lock, and again under it only when
+    // the emulator profiles changed in between.
+    let profiles_before = if new_only {
+        state.user.lock().unwrap().settings.aster.as_ref().and_then(|aster| aster.get("emulatorProfiles")).cloned()
+    } else { None };
+    let bindings_before = if new_only { refresh_bindings_from(profiles_before.as_ref()) } else { Vec::new() };
     let added = {
         let mut user = state.user.lock().unwrap();
         if refresh.as_ref().is_some_and(|refresh| !refresh_may_import(&user.settings, refresh.removal_count)) { return Ok((0, false)); }
-        let current_bindings = if new_only { emulation_refresh_bindings(&user.settings) } else { Vec::new() };
+        let current_bindings = if !new_only { Vec::new() }
+            else if user.settings.aster.as_ref().and_then(|aster| aster.get("emulatorProfiles")) == profiles_before.as_ref() { bindings_before }
+            else { emulation_refresh_bindings(&user.settings) };
         let mut existing_paths: HashSet<_> = if new_only { known_emulation_paths(&user) } else { HashSet::new() };
         let original_len = user.custom.len();
         let known: HashMap<String, usize> = user.custom.iter().enumerate().map(|(i, game)| (game.id.clone(), i)).collect();
@@ -2450,6 +2473,20 @@ fn profile_rom_title(profile: &Profile, formats: &HashSet<String>, path: &Path) 
         let archive = if format == "zip" { crate::rom_signatures::zip_cartridge(path) } else { crate::rom_signatures::sevenz_cartridge(path) };
         return archive.filter(|archive| archive.platform == "gba").map(|archive| archive.name);
     }
+    // Core 3.4.0: a zipped NES, Game Boy, N64 or DS cartridge, for a RetroArch whose core for that console is set up; in such
+    // a RetroArch's folder only a cartridge it plays is a game. Any other RetroArch (FinalBurn Neo, DOS) reads zips as before.
+    if matches!(format.as_str(), "zip" | "7z") && profile.preset == "retroarch" {
+        let plays: Vec<&str> = rom_discovery::ARCHIVE_CARTRIDGES.iter().copied().filter(|platform| has_retroarch_core(profile, platform)).collect();
+        if !plays.is_empty() {
+            let archive = if format == "zip" { crate::rom_signatures::zip_cartridge(path) } else { crate::rom_signatures::sevenz_cartridge(path) };
+            return archive.filter(|archive| plays.contains(&archive.platform)).map(|archive| archive.name);
+        }
+    }
+    // Core 3.4.0: melonDS opens a zipped or 7z DS game itself.
+    if matches!(format.as_str(), "zip" | "7z") && profile.preset == "melonds" {
+        let archive = if format == "zip" { crate::rom_signatures::zip_cartridge(path) } else { crate::rom_signatures::sevenz_cartridge(path) };
+        return archive.filter(|archive| archive.platform == "nds").map(|archive| archive.name);
+    }
     formats.contains(&format).then(|| file_title(path))
 }
 
@@ -2493,7 +2530,12 @@ struct RefreshBinding {
 }
 
 fn emulation_refresh_bindings(settings: &crate::store::Settings) -> Vec<RefreshBinding> {
-    settings.aster.as_ref().and_then(|aster| aster.get("emulatorProfiles")).and_then(serde_json::Value::as_array)
+    refresh_bindings_from(settings.aster.as_ref().and_then(|aster| aster.get("emulatorProfiles")))
+}
+
+/// N0754 (Core 3.4.0): the same, from the saved profiles alone, so it can run without the `user` lock.
+fn refresh_bindings_from(profiles: Option<&serde_json::Value>) -> Vec<RefreshBinding> {
+    profiles.and_then(serde_json::Value::as_array)
         .into_iter().flatten().filter_map(|value| {
             let folder = value.get("folder").and_then(serde_json::Value::as_str)?.trim();
             let profile: Profile = serde_json::from_value(value.clone()).ok()?;
@@ -2513,7 +2555,14 @@ fn preferred_refresh_binding(bindings: &[RefreshBinding], path: &str, platform: 
         let preset = entry.profile.preset.as_str();
         let extension = Path::new(path).extension().and_then(|ext| ext.to_str()).unwrap_or_default();
         let gba_archive = platform == "gba" && (extension.eq_ignore_ascii_case("zip") || extension.eq_ignore_ascii_case("7z"));
-        let format = if gba_archive { gba_archive_profile(&entry.profile) } else {
+        // Core 3.4.0: a zipped cartridge of the other consoles whose emulator opens it as it is.
+        let cartridge_archive = !gba_archive && (extension.eq_ignore_ascii_case("zip") || extension.eq_ignore_ascii_case("7z"))
+            && rom_discovery::ARCHIVE_CARTRIDGES.contains(&platform);
+        let format = if gba_archive { gba_archive_profile(&entry.profile) }
+        else if cartridge_archive {
+            (preset == "retroarch" && has_retroarch_core(&entry.profile, platform)) || (preset == "melonds" && platform == "nds")
+                || entry.profile.reads_format(extension)
+        } else {
             entry.profile.kind == "rpcs3" || entry.profile.reads_format(extension)
         };
         format && (preset != "retroarch" || has_retroarch_core(&entry.profile, platform))
@@ -2559,15 +2608,33 @@ pub struct EmulationRefresh {
 /// Games whose ROM file is gone from a folder that is still there (Andrea, E20). A folder that is not
 /// reachable (drive unplugged) prunes nothing: only a missing file under a present folder counts.
 fn missing_rom_games(user: &crate::store::UserData, bindings: &[RefreshBinding], allowed: &(dyn Fn(&str) -> bool + Sync)) -> Vec<String> {
+    rom_checks(user, bindings, allowed).into_iter().filter_map(RomCheck::gone).collect()
+}
+
+/// N0754 (Core 3.4.0): what `missing_rom_games` looks at, copied out under the `user` lock; the disk is checked after.
+struct RomCheck { id: String, rom: String, vita: Option<(String, Vec<String>)> }
+
+impl RomCheck {
+    fn gone(self) -> Option<String> {
+        let path = Path::new(&self.rom);
+        if path.exists() || !path.parent().is_some_and(Path::is_dir) { return None; }
+        if let Some((program, args)) = &self.vita {
+            if crate::vita3k_launch::stored_game_installed(Path::new(program), args) { return None; }
+        }
+        Some(self.id)
+    }
+}
+
+fn rom_checks(user: &crate::store::UserData, bindings: &[RefreshBinding], allowed: &(dyn Fn(&str) -> bool + Sync)) -> Vec<RomCheck> {
     user.custom.iter().filter(|game| game.id.starts_with("emu-")).filter_map(|game| {
         let rom = game.rom_path.as_deref()?;
         let key = emulation_path_key(rom);
         let binding = bindings.iter().find(|binding| key.strip_prefix(&binding.key).is_some_and(|rest| rest.starts_with('\\')))?;
         let platform = game_emulation_platform(game, &user.settings)?;
-        let path = Path::new(rom);
-        if binding.profile.preset == "vita3k" && !path.exists()
-            && crate::vita3k_launch::stored_game_installed(Path::new(&game.path), &game.args) { return None; }
-        (allowed(platform) && !path.exists() && path.parent().is_some_and(Path::is_dir)).then(|| game.id.clone())
+        allowed(platform).then(|| RomCheck {
+            id: game.id.clone(), rom: rom.to_owned(),
+            vita: (binding.profile.preset == "vita3k").then(|| (game.path.clone(), game.args.clone())),
+        })
     }).collect()
 }
 
@@ -2637,7 +2704,9 @@ async fn prune_missing_roms(app: &AppHandle, bindings: &[RefreshBinding], allowe
         else { return 0 };
     let _importing = IMPORTS.lock().await;
     let state = app.state::<AppState>();
-    let gone = missing_rom_games(&state.user.lock().unwrap(), bindings, allowed);
+    // N0754: the lock is held only while the games are copied out; the ROM drives are checked without it.
+    let checks = rom_checks(&state.user.lock().unwrap(), bindings, allowed);
+    let gone: Vec<String> = checks.into_iter().filter_map(RomCheck::gone).collect();
     let mut removed = 0;
     for id in gone {
         match crate::remove_library_entry(&state, &format!("custom:{id}"), "custom:", false) {
@@ -2685,7 +2754,6 @@ fn two_screen_ds_profile(app: &AppHandle, game: &Game, platform: Option<&str>, r
     if platform != Some("nds") || profile.preset == "melonds" { return (profile, false); }
     let id = game.id.as_str();
     // One screen or two: a save the last two-screen play left in melonDS comes back before anything opens the game.
-    if !saves::settle(id) { two::ds_notice(app, "save-waits", id); }
     if !two::ds_moves(app, id, platform, &profile.preset) { return (profile, false); }
     let stays = |why: &str| crate::log::info(&format!("[core:twoscreens] DS {id}: plays on one screen with {}: {why}", profile.preset));
     if profile.preset != "retroarch" || !profile.arguments.iter().any(|arg| arg.to_ascii_lowercase().contains(saves::CORE_FILE)) {
@@ -2728,6 +2796,15 @@ fn two_screen_ds_profile(app: &AppHandle, game: &Game, platform: Option<&str>, r
     }
     crate::log::info(&format!("[core:twoscreens] DS {id}: plays with melonDS for two screens (was {})", profile.preset));
     (melon, true)
+}
+
+/// N0759 (Core 3.4.0): the two-screen save comes back from melonDS when a launch stops before the game opens.
+struct SaveBack(Option<String>);
+
+impl Drop for SaveBack {
+    fn drop(&mut self) {
+        if let Some(id) = self.0.take() { crate::eternal::two_screen_saves::ended(&id); }
+    }
 }
 
 fn dolphin_uses_explicit_profile<'a>(mut args: impl Iterator<Item = &'a str>) -> bool {
@@ -2795,8 +2872,14 @@ pub(crate) struct EmulatedGameGraphics {
     audio_options: &'static [emulator_audio::AudioLayout],
 }
 
+// N0753 (Core 3.4.0): the four commands that read or save a game's emulator settings run off the main thread, so a
+// sleeping drive or a busy `user` lock can't freeze the window (or trip the watchdog).
 #[tauri::command]
-pub(crate) fn emulated_game_graphics(state: tauri::State<'_, AppState>, id: String) -> Result<EmulatedGameGraphics, String> {
+pub(crate) async fn emulated_game_graphics(app: AppHandle, id: String) -> Result<EmulatedGameGraphics, String> {
+    tauri::async_runtime::spawn_blocking(move || emulated_game_graphics_now(app.state::<AppState>(), id)).await.map_err(|error| error.to_string())?
+}
+
+fn emulated_game_graphics_now(state: tauri::State<'_, AppState>, id: String) -> Result<EmulatedGameGraphics, String> {
     let user = state.user.lock().unwrap();
     let game = emulated_title(&user, &id).ok_or("Game not found")?;
     let profiles = saved_profiles(&user.settings);
@@ -2811,7 +2894,11 @@ pub(crate) fn emulated_game_graphics(state: tauri::State<'_, AppState>, id: Stri
 }
 
 #[tauri::command]
-pub(crate) fn emulator_profile_graphics(state: tauri::State<'_, AppState>, id: String) -> Result<EmulatedGameGraphics, String> {
+pub(crate) async fn emulator_profile_graphics(app: AppHandle, id: String) -> Result<EmulatedGameGraphics, String> {
+    tauri::async_runtime::spawn_blocking(move || emulator_profile_graphics_now(app.state::<AppState>(), id)).await.map_err(|error| error.to_string())?
+}
+
+fn emulator_profile_graphics_now(state: tauri::State<'_, AppState>, id: String) -> Result<EmulatedGameGraphics, String> {
     let user = state.user.lock().unwrap();
     let profiles = saved_profiles(&user.settings);
     let profile = profiles.iter().find(|profile| profile.id == id).ok_or("This emulator profile is no longer available.")?;
@@ -2825,7 +2912,11 @@ pub(crate) fn emulator_profile_graphics(state: tauri::State<'_, AppState>, id: S
 }
 
 #[tauri::command]
-pub(crate) fn save_emulated_game_graphics(state: tauri::State<'_, AppState>, id: String, preference: Option<GraphicsPreference>) -> Result<(), String> {
+pub(crate) async fn save_emulated_game_graphics(app: AppHandle, id: String, preference: Option<GraphicsPreference>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || save_emulated_game_graphics_now(app.state::<AppState>(), id, preference)).await.map_err(|error| error.to_string())?
+}
+
+fn save_emulated_game_graphics_now(state: tauri::State<'_, AppState>, id: String, preference: Option<GraphicsPreference>) -> Result<(), String> {
     let value = preference.map(serde_json::to_value).transpose().map_err(|error| error.to_string())?;
     let mut user = state.user.lock().unwrap();
     let game = emulated_title(&user, &id).ok_or("Game not found")?;
@@ -2950,7 +3041,14 @@ fn validate_rom_with_title(raw: &str, profile: &Profile) -> Result<(PathBuf, Opt
 }
 
 #[tauri::command]
-pub fn save_emulated_game_settings(
+pub async fn save_emulated_game_settings(
+    app: AppHandle, id: String, title: String, rom_path: String, profile_id: String,
+) -> Result<Vec<Game>, String> {
+    tauri::async_runtime::spawn_blocking(move || save_emulated_game_settings_now(app.state::<AppState>(), id, title, rom_path, profile_id))
+        .await.map_err(|error| error.to_string())?
+}
+
+fn save_emulated_game_settings_now(
     state: tauri::State<'_, AppState>, id: String, title: String, rom_path: String, profile_id: String,
 ) -> Result<Vec<Game>, String> {
     let source_id = id.strip_prefix("custom:").ok_or("Game not found")?;
@@ -3039,7 +3137,15 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
         (profile.clone(), rom.clone(), platform, graphics, game_graphics.is_some(), audio, vita_title)
     };
     // Core 3.3.0 (S1): a DS game wanted on two screens plays with melonDS for this launch, its save carried across.
+    // N0756 (Core 3.4.0): one screen or two, a save the last two-screen play left in melonDS comes back before anything
+    // opens the game. While it can't, the game doesn't open, so two saves never go separate ways.
+    if platform.as_deref() == Some("nds") && profile.preset != "melonds" && !crate::eternal::two_screen_saves::settle(&game.id) {
+        crate::eternal::two_screen_games::ds_notice(app, "save-waits", &game.id);
+        return Err("melonDS still has this game's save from two screens. Close melonDS and start the game again".into());
+    }
     let (profile, two_screen_save) = two_screen_ds_profile(app, game, platform.as_deref(), &rom, profile);
+    // N0759 (Core 3.4.0): from here on, a launch that stops early still brings the save back from melonDS.
+    let mut save_back = SaveBack(two_screen_save.then(|| game.id.clone()));
     // Core 3.1.0 (items 7, 19, 21): the picture made for his TV, run-ahead and black frames for this launch (eternal/picture.rs).
     let mut picture = {
         let settings = state.user.lock().unwrap().settings.clone();
@@ -3088,7 +3194,8 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
     let vita = profile.preset == "vita3k";
     static VITA_LAUNCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let mut video_launch = vita.then(|| VITA_LAUNCH.lock().unwrap_or_else(|error| error.into_inner()));
-    let (path, mut args) = if vita {
+    // N0755 (Core 3.4.0): `launched` is the file the emulator is handed (Forge's patched copy when there is one).
+    let (path, mut args, launched) = if vita {
         profile.validate(true)?;
         let path = PathBuf::from(&rom);
         let mut args = crate::vita3k_launch::launch(binary, &path, vita_title.as_deref())?;
@@ -3096,11 +3203,12 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
             return Err("Close the emulator before starting another game".into());
         }
         crate::vita3k_launch::use_default_config(binary, &mut args)?;
-        (path, args)
+        (path, args, rom.clone())
     } else {
         let validated = validate_rom(&rom, &profile)?;
         let started = crate::eternal::forge::rom_for_launch(&game.id, &rom); // Core: Forge's patched copy or Riivolution launch file
-        (validated, profile.launch_arguments(Path::new(&started)))
+        let args = profile.launch_arguments(Path::new(&started));
+        (validated, args, started)
     };
     // Core 3.1.0 (emulation item 4): a file the emulator can't start says why here (src/eternal/rom_check.rs).
     if !vita { crate::eternal::rom_check::before_launch(&game.id, &profile.preset, platform.as_deref(), &path)?; }
@@ -3118,6 +3226,7 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
     crate::log::emulation("INFO", "launch", &game.id, format_args!(
         "preset={} kind={} executable={binary:?} installation={}",
         profile.preset, profile.kind, if managed { "managed" } else { "external" }));
+    if managed { crate::eternal::emu_updates::quiet(&profile.preset); } // Core 3.4.0: no update prompts behind Warp
     if !managed {
         crate::log::emulation("INFO", "launch", &game.id, format_args!(
             "emulator options through CLI; shared configuration and managed-only graphics left to emulator"));
@@ -3130,7 +3239,7 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
         crate::log::emulation(if decision.starts_with("firmware found") { "INFO" } else { "WARN" },
             "launch", &game.id, format_args!("RPCS3: {decision}"));
     } else if profile.preset == "mupen64plus" && binary_is(&["mupen64plus-ui-console.exe", "mupen64plus.exe"])
-        && args.last() == Some(&rom) {
+        && args.last() == Some(&launched) {
         configure_mupen_launch(&mut args, extra, |options| mupen_output_size(app, options));
     } else {
         let end = if matches!(profile.preset.as_str(), "dolphin" | "retroarch" | "pcsx2" | "duckstation") {
@@ -3281,6 +3390,11 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
                 "--config", "Dolphin.Interface.CursorVisibility=0",
                 "--config", "Dolphin.Analytics.Enabled=False",
                 "--config", "Dolphin.Analytics.PermissionAsked=True",
+                // Core 3.4.0 (his 26 Dec "My files aren't nkit"): Dolphin's NKit warning box (Dolphin.ini [Interface]
+                // SkipNKitWarning) never stops a launch; Dolphin reads NKit from the disc's own bytes, whatever its name.
+                "--config", "Dolphin.Interface.SkipNKitWarning=True",
+                // Core 3.4.0 (emulator update prompts off): Dolphin never asks to update over a game.
+                "--config", "Dolphin.AutoUpdate.UpdateTrack=",
             ].map(str::to_owned));
         }
     } else if profile.preset == "ppsspp" {
@@ -3350,6 +3464,14 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
             apply_cemu_fullscreen(&mut args);
             if managed {
                 (video_launch, video_cleanup) = emulator_audio::prepare_file(binary, "cemu", &args, audio, native.has("", "console_language"))?;
+            } else if let Some(folder) = external_cemu_settings(binary) {
+                // Core 3.4.0 (his 26 Dec "Nothing works on cemu"): a Cemu Core didn't install gets its controllers set up too.
+                let sdl3 = binary.parent().zip(binary.file_name().and_then(|name| name.to_str()))
+                    .is_some_and(|(folder, program)| emulator_motion::uses_sdl3(folder, program));
+                match emulator_motion::prepare_cemu(&folder, sdl3) {
+                    Ok(changed) => crate::log::emulation("INFO", "config", &game.id, format_args!("Cemu (not Core's own) controllers: {}", if changed { "set up" } else { "unchanged" })),
+                    Err(error) => crate::log::emulation("WARN", "config", &game.id, format_args!("Cemu (not Core's own) controllers: {error}")),
+                }
             }
         }
     } else if profile.preset == "rpcs3" {
@@ -3402,11 +3524,47 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
         // switched to its full reports gives DirectInput nothing. RetroArch's SDL2 driver reads it natively and
         // ships the "PS5 Controller (DualSense)" profile, as it does Xbox, 8BitDo and the others. Player 1 is the
         // first pad, autodetected. A driver chosen in the emulator's settings stays as chosen.
-        if managed && !native.has("", "input_joypad_driver") {
+        // Core 3.4.0 (his 26 Dec ask, "controllers set up in every emulator whoever installed it"): any RetroArch, not only
+        // Core's own; it is this launch's appended settings only, so another RetroArch's own files are never changed.
+        if !native.has("", "input_joypad_driver") {
             video.push_str("input_joypad_driver = \"sdl2\"\ninput_autodetect_enable = \"true\"\n");
             if !native.has("", "input_player1_joypad_index") {
                 video.push_str("input_player1_joypad_index = \"0\"\n");
             }
+        }
+        // Core 3.4.0 (his 26 Dec "retroarch ... controls don't work. There is also no sound"): one line naming what decides
+        // sound and controls for this launch, so the next log says which it was.
+        crate::log::emulation("INFO", "config", &game.id, format_args!(
+            "[core:emu] RetroArch: {}; joypad driver {}; pauses when not in front; audio {}; pads seen as {:?}",
+            if managed { "Core's own" } else { "not Core's own" },
+            if native.has("", "input_joypad_driver") { "his own choice" } else { "sdl2 (Core)" },
+            if native.has("", "audio_driver") { "his own driver" } else { "RetroArch's default driver" },
+            crate::eternal::steam_controller::pads_for_emulators().into_iter().filter_map(|pad| pad.sdl_name).collect::<Vec<_>>()));
+        // Core 3.4.0: RetroArch pauses, sound and all, while it is not in front (pause_nonactive above), which looks exactly
+        // like "no sound, controls don't work". Twenty seconds in, one line says whether it is in front and, if not, who is.
+        {
+            let id = game.id.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(20));
+                let ours = crate::eternal::procs::pids_named("retroarch.exe");
+                if ours.is_empty() { return; }
+                let front = crate::eternal::procs::foreground_pid();
+                if front.is_some_and(|pid| ours.contains(&pid)) {
+                    crate::log::emulation("INFO", "config", &id, format_args!("[core:emu] RetroArch is in front, so it plays with sound and controls"));
+                } else {
+                    let who = if crate::eternal::procs::core_in_front() { "Core" } else if front.is_none() { "nothing" } else { "another program" };
+                    crate::log::emulation("WARN", "config", &id, format_args!(
+                        "[core:emu] RetroArch is not in front ({who} is), so it is paused: no sound and no controls until it comes forward"));
+                }
+            });
+        }
+        // Core 3.4.0 (his 26 Dec ask): RetroArch's own notices stay off; Core shows the useful ones (state saved or loaded,
+        // achievements) as its own notices, so nothing shows twice. A choice in his own settings stays.
+        if !native.has("", "video_font_enable") {
+            video.push_str("video_font_enable = \"false\"\n");
+        }
+        if !native.has("", "notification_show_autoconfig") {
+            video.push_str("notification_show_autoconfig = \"false\"\n");
         }
         // Core 3.1.0 (items 7, 19, 21): the console's look, run-ahead and black frames, for this launch only.
         let core_shader = crate::eternal::picture::retroarch(&picture, &mut video, &crate::eternal::picture::RetroArchLaunch {
@@ -3495,7 +3653,11 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
         }
     }
     if let Some(own) = &own_settings {
-        own.arguments(&mut args)?;
+        // N0759: a launch that stops here undoes what it already wrote for this launch (Azahar's, RPCS3's settings).
+        if let Err(error) = own.arguments(&mut args) {
+            if let Some(cleanup) = video_cleanup.take() { cleanup(); }
+            return Err(error.into());
+        }
         if own.count() > 0 {
             crate::log::emulation("INFO", "config", &game.id, format_args!("{} settings of this game alone applied", own.count()));
         }
@@ -3507,14 +3669,21 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
     video_cleanup = crate::eternal::picture::chain(video_cleanup,
         crate::eternal::two_screen_games::prepare(app, &game.id, &profile.preset, platform.as_deref(), binary, &mut args));
     // The save comes back whether or not the screens could be set up.
-    if two_screen_save {
-        let id = game.id.clone();
+    if let Some(id) = save_back.0.take() {
         video_cleanup = crate::eternal::picture::chain(video_cleanup, Some(Box::new(move || crate::eternal::two_screen_saves::ended(&id)) as VideoCleanup));
     }
     crate::emulator_bios::log_launch_firmware(&game.id, &profile.preset, &executable, &args, platform.as_deref(), managed);
     #[cfg(windows)]
     let executable = if profile.preset == "cemu" && platform.as_deref() == Some("wiiu") && managed {
-        if let Some(sidecar) = cemu_ready::select(app, binary, &path, &args)? {
+        // N0759: the TV's refresh rate, the two-screen setup and the save all go back when the runtime check fails.
+        let ready = match cemu_ready::select(app, binary, &path, &args) {
+            Ok(ready) => ready,
+            Err(error) => {
+                if let Some(cleanup) = video_cleanup.take() { cleanup(); }
+                return Err(error.into());
+            }
+        };
+        if let Some(sidecar) = ready {
             crate::log::emulation("INFO", "launch", &game.id, format_args!("using the verified Cemu 2.6 TV-frame runtime"));
             sidecar.to_str().map_or(executable, crate::library::real_path)
         } else { executable }

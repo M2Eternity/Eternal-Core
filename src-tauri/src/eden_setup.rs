@@ -287,9 +287,16 @@ pub(crate) fn defaults(user: &Path) -> Result<bool, String> {
     if config.join(MARKER).exists() { return Ok(false); }
     fs::create_dir_all(&config).map_err(|error| error.to_string())?;
     let file = config.join("qt-config.ini");
-    let mut text = read(&file)?.replace("\r\n", "\n");
+    let original = read(&file)?;
+    let mut text = original.replace("\r\n", "\n");
     for (section, key, value) in DEFAULTS { set(&mut text, section, key, value); }
-    crate::eternal::safe_files::write_replace(&file, text.as_bytes()).map_err(|error| error.to_string())?; // Core 3.4.0 (code check 60): never half written
+    // N0719 (Core 3.4.0, emu slice): his existing settings are kept beside it first. Code check 60 (saves slice): the new
+    // text goes in through a temporary file and a rename, so a failed write never leaves an emptied qt-config.ini.
+    if !original.trim().is_empty() {
+        let kept = config.join("qt-config.ini.core-before-defaults");
+        if !kept.exists() { fs::write(&kept, &original).map_err(|error| error.to_string())?; }
+    }
+    crate::eternal::safe_files::write_replace(&file, text.as_bytes()).map_err(|error| error.to_string())?;
     fs::write(config.join(MARKER), "").map_err(|error| error.to_string())?;
     Ok(true)
 }
@@ -299,7 +306,7 @@ pub(crate) fn prepare(user: &Path) -> Result<String, String> {
     let wrote_defaults = defaults(user)?;
     let file = user.join("config").join("qt-config.ini");
     let current = read(&file)?;
-    let connected = crate::guide::connected_pad_guids();
+    let connected = crate::eternal::steam_controller::pad_guids_for_emulators(); // Core 3.4.0: a Steam Controller as its virtual pad
     let mut launch_config = current.clone();
     // Eden's ConfirmStop enum is Always=0, BasedOnGame=1, Never=2.
     if value(&launch_config, "UI", "confirmStop") != Some("2")

@@ -697,6 +697,29 @@ mod native {
         unsafe { GetForegroundWindow() == hwnd }
     }
 
+    /// Core 3.4.0 (his 26 Dec log: "full screen pressed, but Windows kept another window in front", three launches of three, and
+    /// Cemu's menu bar on the TV): F11 goes only to the window it is meant for. Up to four tries to bring it in front; when it
+    /// never is, no key is pressed at all (an F11 in the TV window takes the game out of full screen and shows Cemu's bar).
+    fn press_in(hwnd: HWND, codes: &[u16]) -> bool {
+        for attempt in 1..=4 {
+            if front(hwnd) {
+                press(codes);
+                if attempt > 1 { crate::log::info(&format!("[core:twoscreens] the window came in front on try {attempt}")); }
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        false
+    }
+
+    /// Core 3.4.0: whether a window still fills this screen (the TV window after the second window's F11).
+    fn fills(hwnd: HWND, screen: &Screen) -> bool {
+        let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        let read = unsafe { GetWindowRect(hwnd, &mut rect) } != 0;
+        read && rect.left <= screen.x && rect.top <= screen.y
+            && rect.right >= screen.x + screen.width as i32 && rect.bottom >= screen.y + screen.height as i32
+    }
+
     fn key(code: u16, up: bool) -> INPUT {
         INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: code, wScan: 0, dwFlags: if up { KEYEVENTF_KEYUP } else { 0 }, time: 0, dwExtraInfo: 0 } } }
     }
@@ -785,30 +808,36 @@ mod native {
             System::Ds => {
                 place(first, &tv);
                 place(second, &lower);
-                let focused = front(first);
-                press(&[VK_F11]);
-                focused
+                press_in(first, &[VK_F11])
             }
             System::ThreeDs => {
                 place(second, &lower);
-                let focused = front(second);
-                press(&[VK_F11]);
+                let focused = press_in(second, &[VK_F11]);
                 std::thread::sleep(Duration::from_millis(250));
                 front(first);
                 focused
             }
             System::WiiU => {
-                let focused = front(second);
-                press(&[VK_F11]);
+                let focused = press_in(second, &[VK_F11]);
                 std::thread::sleep(Duration::from_millis(250));
                 front(first);
                 focused
             }
         };
+        // Core 3.4.0: the TV window must still fill the TV (3DS and Wii U). If it left full screen, one F11 in it puts it back.
+        if matches!(system, System::ThreeDs | System::WiiU) {
+            std::thread::sleep(Duration::from_millis(300));
+            if !fills(first, &tv) {
+                let back = press_in(first, &[VK_F11]);
+                std::thread::sleep(Duration::from_millis(300));
+                crate::log::warn(&format!("[core:twoscreens] {}: the TV window had left full screen; {}", system.name(),
+                    if !back { "it didn't come in front, so it stays as it is" } else if fills(first, &tv) { "full screen again" } else { "still not full screen" }));
+            }
+        }
         std::thread::sleep(Duration::from_millis(400));
         drop(cover);
         crate::log::info(&format!("[core:twoscreens] {}: windows placed in {} ms; full screen {}", system.name(), started.elapsed().as_millis(),
-            if full { "pressed with the window in front" } else { "pressed, but Windows kept another window in front (the window stays sized to the monitor)" }));
+            if full { "pressed with the window in front" } else { "not pressed: Windows kept another window in front after four tries (the window stays sized to the monitor)" }));
         // The pointer stays on the screen with the lower picture while the game is in front (let go whenever Core is).
         // Core 3.4.0 (N0263, N0264): the screen is read each time (Swap screens moves it), and only while this session is the
         // current one: a game played over it (suspended) keeps its own pointer.

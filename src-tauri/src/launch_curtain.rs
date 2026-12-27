@@ -768,7 +768,10 @@ static PLAYER_PAGE: Mutex<Option<(u64, ForegroundOwner, Instant)>> = Mutex::new(
 fn player_page() -> Option<ForegroundOwner> {
     let mut page = PLAYER_PAGE.lock().unwrap_or_else(|e| e.into_inner());
     let (serial, owner, seen) = (*page)?;
-    if unsafe { GetForegroundWindow() } as isize == owner.hwnd { *page = Some((serial, owner, Instant::now())); }
+    // Core 3.4.0 (N0585): the pick also holds while its own dialog is in front, or while Core's panel is open.
+    let front = unsafe { GetForegroundWindow() };
+    let owned = || unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetAncestor(front, windows_sys::Win32::UI::WindowsAndMessaging::GA_ROOTOWNER) } as isize == owner.hwnd;
+    if front as isize == owner.hwnd || owned() || crate::guide::presented() { *page = Some((serial, owner, Instant::now())); }
     else if seen.elapsed() > Duration::from_secs(4) {
         *page = None;
         crate::log::info("launch: the picked window is no longer in front, the launch screen resumes");
@@ -2465,7 +2468,10 @@ pub(crate) fn present_configuration(hwnd: HWND, pid: u32) {
         let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL);
         let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         if monitor.is_null() || GetMonitorInfoW(monitor, &mut info) == 0 || GetWindowRect(hwnd, &mut frame) == 0 { return; }
-        if let Some((x,y)) = centered_configuration(frame, info.rcWork) {
+        // Core 3.4.0 (his 26 Dec "The nkit warning was on the monitor and I closed it"): an emulator's own box is centred on the
+        // screen chosen for Core (the TV), not on the monitor Windows opened it on.
+        let area = crate::eternal::screen_choice::chosen_rect().unwrap_or(info.rcWork);
+        if let Some((x,y)) = centered_configuration(frame, area) {
             if GetForegroundWindow() == hwnd && window_process(hwnd) == pid {
                 SetWindowPos(hwnd, std::ptr::null_mut(), x, y, 0, 0,
                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
@@ -2545,6 +2551,27 @@ fn partner_library(hwnd: HWND) -> bool {
 
 // A Qt game and its dialogs can share a class. A blocking modal belongs to
 // the same direct child and disables its own owner until the choice is made.
+/// Core 3.4.0: a dialog-like window of an emulator (a Windows box, or a Qt window with a title bar) clearly smaller than its
+/// screen: a question, not the game's own window or the emulator's main window.
+fn emulator_box(hwnd: HWND, class: &str) -> bool {
+    if !(class == "#32770" || class.starts_with("Qt") && class.contains("QWindow")) { return false; }
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+        let mut frame = RECT::default();
+        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL);
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        style & WS_CAPTION == WS_CAPTION && !monitor.is_null() && GetMonitorInfoW(monitor, &mut info) != 0
+            && GetWindowRect(hwnd, &mut frame) != 0 && smaller_than_screen(frame, info.rcMonitor)
+    }
+}
+
+/// Pure: under 70% of the screen both ways.
+fn smaller_than_screen(frame: RECT, screen: RECT) -> bool {
+    let (w, h) = (frame.right - frame.left, frame.bottom - frame.top);
+    let (sw, sh) = (screen.right - screen.left, screen.bottom - screen.top);
+    w > 0 && h > 0 && sw > 0 && sh > 0 && w * 10 < sw * 7 && h * 10 < sh * 7
+}
+
 fn blocking_emulator_dialog(class: &str, pid: u32, owner_pid: u32, owner_enabled: bool) -> bool {
     pid != 0 && pid == owner_pid && !owner_enabled
         && (class == "#32770" || class.starts_with("Qt") && class.contains("QWindow"))
@@ -2583,9 +2610,13 @@ fn configuration_window(target: &Target, hwnd: HWND) -> Option<ConfigurationWind
         let (child, birth) = target.child?;
         if pid != child || unsafe { IsWindowEnabled(hwnd) == 0 } { return None; }
         let owner = unsafe { GetWindow(hwnd, GW_OWNER) };
-        if owner.is_null() || !blocking_emulator_dialog(&configuration_class(hwnd), pid,
-            window_process(owner), unsafe { IsWindowEnabled(owner) != 0 })
-            || !configuration_controls(hwnd) || live_process_creation(pid) != Some(birth) { return None; }
+        let class = configuration_class(hwnd);
+        // Core 3.4.0 (his 26 Dec "Duckstation prompted update behind warp and got stuck since I couldn't see it"): a box of the
+        // emulator's own that waits for an answer without disabling its owner (or with none) counts too, not only the kind
+        // that disables its owner.
+        let waits = !owner.is_null() && blocking_emulator_dialog(&class, pid, window_process(owner), unsafe { IsWindowEnabled(owner) != 0 })
+            || (owner.is_null() || unsafe { IsWindowEnabled(owner) != 0 }) && candidate(target, hwnd).is_none() && emulator_box(hwnd, &class);
+        if !waits || !configuration_controls(hwnd) || live_process_creation(pid) != Some(birth) { return None; }
         let mut cloaked = 0u32;
         if unsafe { DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED as u32, &mut cloaked as *mut _ as *mut c_void, 4) } >= 0
             && cloaked != 0 { return None; }
@@ -4778,7 +4809,12 @@ pub fn watch(app: AppHandle, game: Game, pid: Option<u32>, limit: Duration, hold
                     follow: None, observed: None,
                 });
                 // Core 3.3.0 (S2): a game opened on the second screen goes to the monitor; anything else to his screen.
-                if let Some(output) = crate::eternal::second_open::launch_output(&app, &game.id, guard.requested_at).or_else(|| crate::display_modes::destination(&app)) {
+                // Core 3.4.0 (his 26 Dec "Smash melee is opening on monitor", proven: Dolphin opened on the Sceptre and was fitted
+                // there): with no screen chosen in Settings an emulator's window still goes to the main screen (an empty name is
+                // Windows' main screen in position_window), never left where the emulator remembered it.
+                let output = crate::eternal::second_open::launch_output(&app, &game.id, guard.requested_at)
+                    .or_else(|| crate::display_modes::destination(&app)).or_else(|| target.emulator.then(String::new));
+                if let Some(output) = output {
                     if crate::display_modes::position_window(surface.hwnd, &output, surface.fullscreen) { continue; }
                 }
             }
@@ -5170,6 +5206,14 @@ mod tests {
         assert!(!run(vpk, &["-r", "../MSWEEP"]));
         assert!(!run(vpk, &["--firmware", vpk]));
         assert!(!check("vita", vita, vita, vpk, &[vpk]));
+    }
+
+    #[test]
+    fn an_emulator_box_is_clearly_smaller_than_its_screen() {
+        let screen = RECT { left: 0, top: 0, right: 3840, bottom: 2160 };
+        assert!(smaller_than_screen(RECT { left: 1400, top: 800, right: 2400, bottom: 1400 }, screen));
+        assert!(!smaller_than_screen(screen, screen), "the emulator's full-screen window");
+        assert!(!smaller_than_screen(RECT { left: 0, top: 0, right: 3000, bottom: 1000 }, screen));
     }
 
     #[test]
