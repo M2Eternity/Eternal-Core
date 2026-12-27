@@ -43,15 +43,16 @@ const lightOf = (want: string | null) => {
   return id === "touchpad-touch" ? "touchpad" : ["gyro", "grip-l", "grip-r", "rumble", "battery", "game", "nunchuk"].includes(id) ? null : id;
 };
 
-export function CheckPage({ padKey, onLeave }: { padKey?: string | null; onLeave: () => void }) {
-  const pads = useLivePads(true, 33);
+// Core 3.4.0 (N0308, N1177): `active` false while something covers the page (the Control Center): no reading, no input, no holds.
+export function CheckPage({ padKey, onLeave, active = true }: { padKey?: string | null; onLeave: () => void; active?: boolean }) {
+  const pads = useLivePads(active, 33);
   const remotes = useWiimote((state) => state.remotes);
   const wii = padKey?.startsWith("wiimote:") ? remotes.find((remote) => `wiimote:${remote.slot}` === padKey) ?? remotes[0] : null;
   const pad = wii ? undefined : pads.find((item) => item.key === padKey) ?? pads.find((item) => item.player === 1) ?? pads[0];
   const kind = wii ? "wiimote" : pad?.kind ?? "generic";
   const def = padFor(kind as LivePad["kind"]);
   const batteries = useBatteries();
-  const connections = useConnections(true);
+  const connections = useConnections(active);
   const state = useControl((s) => s.state);
   const connection = wii ? t("DolphinBar") : pad ? connectionOf(pad, connections) ?? (kind === "steam2026" ? steamConnection(pad.product) : null) : null;
   const motion = motionOf(pad);
@@ -80,8 +81,9 @@ export function CheckPage({ padKey, onLeave }: { padKey?: string | null; onLeave
   const later = useMemo(() => new Set([...(hasGyro ? [] : ["gyro"]), ...(padCount > 0 ? [] : ["trackpads"]),
     ...(motion || kind === "steam2026" ? [] : ["grips"])]), [hasGyro, padCount, !!motion, kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const battery = wii ? { percent: wii.battery, charging: false, text: wii.battery != null ? `${wii.battery}%` : null } : batteryOf(pad, batteries);
-  useEffect(() => { if (battery.text) tick(["battery"]); }, [battery.text]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (state?.game && state.hidden) tick(["game"]); }, [state?.game, state?.hidden]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Core 3.4.0 (N1181): ticked again after a fresh check starts (a new connection clears every tick).
+  useEffect(() => { if (battery.text) tick(["battery"]); }, [battery.text, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (state?.game && state.hidden) tick(["game"]); }, [state?.game, state?.hidden, key]); // eslint-disable-line react-hooks/exhaustive-deps
   const info2 = { battery, gameRunning: !!state?.game };
 
   // Live readings tick things off.
@@ -146,6 +148,7 @@ export function CheckPage({ padKey, onLeave }: { padKey?: string | null; onLeave
     }
   };
   useEffect(() => {
+    if (!active) { holds.current = {}; return; }
     const now = performance.now();
     for (const control of ["x", "menu", "b", "a", "y"]) {
       const isDown = down(control);
@@ -188,8 +191,8 @@ export function CheckPage({ padKey, onLeave }: { padKey?: string | null; onLeave
     // A keyboard's Esc leaves; the Wii Remote's B arrives the same way, so for it only a held B does.
     if (action === "b" && origin === "interface" && !wii) { onLeave(); return; }
     return "silent";
-  }, Layer.modal + 2);
-  useHints([["x", "Hold: skip this one"], ["menu", "Hold: save"], ["b", "Hold to leave"]], Layer.modal + 2);
+  }, Layer.modal + 2, active);
+  useHints([["x", "Hold: skip this one"], ["menu", "Hold: save"], ["b", "Hold to leave"]], Layer.modal + 2, active);
 
   const pictures = usePicturesFor(kind, wii ? "lego" : null);
   const okControls = useMemo(() => {

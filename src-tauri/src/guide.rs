@@ -1356,8 +1356,13 @@ mod native {
                             // (turning a wireless Xbox pad off, its battery, emulators that address XInput), so it takes the
                             // first connected slot no other pad holds.
                             let driver = guid.map_or(b'?', |guid| guid[14]);
-                            let xinput_slot = xinput_slot.or_else(|| (driver == b'g' && identity.xbox()).then(|| (0..4u32)
-                                .find(|slot| xinput_connected(*slot) && !pads.values().any(|other| other.xinput_slot == Some(*slot)))).flatten());
+                            // Core 3.4.0 (N0579): only when exactly one such slot is free; with two, which pad holds which isn't
+                            // known, and a guess could turn off (or show the battery of) the other controller.
+                            let xinput_slot = xinput_slot.or_else(|| (driver == b'g' && identity.xbox()).then(|| {
+                                let free: Vec<u32> = (0..4u32).filter(|slot| xinput_connected(*slot) && !pads.values().any(|other| other.xinput_slot == Some(*slot))).collect();
+                                if free.len() > 1 { crate::log::info(&format!("pad: {} XInput slots free for a GameInput Xbox pad; its slot is left unknown", free.len())); }
+                                (free.len() == 1).then(|| free[0])
+                            }).flatten());
                             let via = crate::eternal::pads::driver_name(driver);
                             crate::log::info(&format!("{}{}", crate::eternal::pads::change_line(true, &label, vendor, product, via),
                                 xinput_slot.map(|slot| format!(" xinput={slot}")).unwrap_or_default()));
@@ -1704,6 +1709,8 @@ mod native {
                         let (vendor, product) = pad.identity.hardware().unwrap_or_default();
                         let (rx, ry) = crate::eternal::home_guard::dial_reading((axis(pad.handle, 2), axis(pad.handle, 3)),
                             crate::eternal::home_guard::trackpad_like(vendor, product, pad.sdl_name.as_deref().unwrap_or_default()), pressed(pad.handle, 8));
+                        // Core 3.4.0 (N0578): a guitar's whammy rests full left on SDL's right stick: it never counts as a push.
+                        let (rx, ry) = if crate::eternal::pads::is_guitar(vendor, product, pad.sdl_name.as_deref().unwrap_or_default()) { (0, 0) } else { (rx, ry) };
                         let (l, r) = (i64::from(lx).pow(2) + i64::from(ly).pow(2), i64::from(rx).pow(2) + i64::from(ry).pow(2));
                         let kind = || crate::eternal::pads::identify(vendor, product, pad.sdl_name.as_deref().unwrap_or_default()).kind;
                         if l > left_size { left_size = l; frame.left = (lx, ly); dial_from.0 = Some(kind()); }
@@ -3967,6 +3974,9 @@ mod native {
                 release_opening_frame(left.id);
                 if detached {
                     if let Some(popup) = app.get_webview_window(PANEL_WINDOW) { let _ = popup.destroy(); }
+                    // Core 3.4.0 (N0582): the main window this presentation cloaked (Core was minimized) is shown again, as
+                    // take_return and panel_destroyed do; the popup's Destroyed event finds no presentation left.
+                    restore_main_visibility(app, left);
                 }
                 crate::log::warn("Home presentation was left open behind another window; presenting again");
                 release_main_topmost(&window, None);
@@ -4591,7 +4601,21 @@ mod native {
         let previous = pending.previous as HWND;
         let target = change.target as HWND;
         let current = PRESENTATION.lock().unwrap().is_some_and(|p| p.id == pending.id && p.phase == Phase::Waiting);
-        if !current { return Some(false); }
+        if !current {
+            // Core 3.4.0 (N0583): the request ended mid-switch (guide_restore while the Store game was being yielded) and no
+            // other has started: the game minimized for it comes back (without taking focus) and Core's window isn't left on top.
+            if current_request().is_none() {
+                if same_hosted_game(pending, previous) && unsafe { IsIconic(previous) } != 0 {
+                    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindowAsync(previous, SW_SHOWNOACTIVATE); }
+                    crate::log::info("Home UWP switch: ended mid-switch; the game is restored behind");
+                }
+                if !change.detached {
+                    if let Some(window) = app.get_window("main") { release_main_topmost(&window, None); }
+                    crate::window_previews::clear();
+                }
+            }
+            return Some(false);
+        }
         let same = same_hosted_game(pending, previous);
         let minimized = unsafe { IsIconic(previous) } != 0;
         let front = unsafe { GetForegroundWindow() };

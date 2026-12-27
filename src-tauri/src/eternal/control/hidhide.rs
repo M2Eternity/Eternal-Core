@@ -197,6 +197,16 @@ pub fn ids_of(devices: &[Device], asked: &[(u16, u16)]) -> Vec<(u16, u16)> {
 fn to_ask(paths: Vec<String>, recorded: &[String], owed: bool) -> Vec<String> {
     paths.into_iter().filter(|path| owed || !recorded.contains(path)).collect()
 }
+/// Pure: a hide that worked asked HidHide for every entry on the record, so nothing on it is owed a showing any more.
+fn clears_owed(recorded: &[String], asked: &[String]) -> bool { recorded.iter().all(|path| asked.contains(path)) }
+/// Core 3.4.0 (N0028, N1151): a refused run set "owed"; a later hide that covers the whole record clears it, so the 20 second
+/// check doesn't show a controller that is meant to be hidden (one on the monitor, or a game's just as it starts).
+fn settle_owed(recorded: &[String], asked: &[String]) {
+    if owes_restore() && clears_owed(recorded, asked) {
+        owe(false);
+        crate::log::info("[core] control: a hide covered every recorded entry; nothing owed a showing");
+    }
+}
 /// Each entry once on the record.
 fn note(record: &mut Record, paths: &[String]) {
     for path in paths { if !record.devices.contains(path) { record.devices.push(path.clone()); } }
@@ -230,6 +240,7 @@ pub fn hide(ids: &[(u16, u16)]) -> Result<Hidden, String> {
     for path in &paths { args.push("--dev-hide".into()); args.push(path.clone()); }
     args.push("--cloak-on".into());
     run(&args).inspect_err(|_| owe(true))?; // part of it may have been done: the record says what to undo
+    settle_owed(&record.devices, &paths);
     let named: Vec<String> = found.iter().map(|(vendor, product)| format!("{vendor:04x}:{product:04x}")).collect();
     crate::log::info(&format!("[core] control: hid {} device entries from other programs ({})", paths.len(), named.join(", ")));
     Ok(Hidden { paths, ids: found })
@@ -343,6 +354,7 @@ fn hide_entries(all: Vec<String>) -> Result<Vec<String>, String> {
     for path in &paths { args.push("--dev-hide".into()); args.push(path.clone()); }
     args.push("--cloak-on".into());
     run(&args).inspect_err(|_| owe(true))?;
+    settle_owed(&record.devices, &paths);
     crate::log::info(&format!("[core:screens] hid {} device entries of one controller while it's on the monitor", paths.len()));
     Ok(all)
 }
@@ -426,6 +438,13 @@ mod tests {
         assert!(busy("HidHide refused: Error code 0x0005 at src\\FilterDriverProxy.cpp(33) `anonymous-namespace'::Device: Access is denied."));
         assert!(!busy("HidHide isn't installed"));
         assert!(!busy("HidHide doesn't list this controller"));
+    }
+
+    #[test]
+    fn a_hide_of_the_whole_record_settles_what_was_owed() {
+        let text = |list: &[&str]| list.iter().map(|one| one.to_string()).collect::<Vec<_>>();
+        assert!(clears_owed(&text(&["A", "B"]), &text(&["B", "A"])));
+        assert!(!clears_owed(&text(&["A", "B"]), &text(&["B"])), "A is still owed a showing");
     }
 
     #[test]

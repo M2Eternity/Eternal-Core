@@ -177,7 +177,13 @@ export function tvTurnedOff(off: boolean, onMonitor: () => boolean = () => false
 export async function lgtvOnSleep() {
   const tv = configured();
   if (!tv || !isTauri || !eternalSettings().lgtvSleep || leftAlone("off for sleep")) return;
-  await Promise.race([core<Outcome>("lgtv_sleep", { tv: payload(tv) }).catch(() => null), new Promise((resolve) => window.setTimeout(resolve, 4000))]);
+  // 3.4.0 (N1394): a TV Core turned off is Core's to bring back, so a sleep or shutdown that doesn't go through leaves a press
+  // that relights it (a reply after the 4 s race still counts; a wake clears it).
+  const off = core<Outcome>("lgtv_sleep", { tv: payload(tv) }).then((result) => {
+    if (result?.outcome === "done") { offByCore = true; console.info("[core:tv] off for sleep; if the PC stays awake, the next press brings it back"); }
+    return result;
+  }).catch(() => null);
+  await Promise.race([off, new Promise((resolve) => window.setTimeout(resolve, 4000))]);
 }
 
 /** The screensaver has been up a long while: the TV goes off, the same rule as sleep. */
@@ -216,7 +222,8 @@ export function watchLgtv() {
     const idle = rawIdleFor();
     if (idle < 2_500) {
       const idleBefore = now - quietSince;
-      if (relightOnPress({ offByCore, idleBeforeMs: idleBefore - idle, sinceLastAskMs: now - lastPressAsk })) {
+      // 3.4.0 (N0454): after his own "Turn off" only his rule below counts (it holds while something of his plays on the monitor).
+      if ((offByCore || !offByHim) && relightOnPress({ offByCore, idleBeforeMs: idleBefore - idle, sinceLastAskMs: now - lastPressAsk })) {
         lastPressAsk = now;
         void lgtvOnWake(offByCore ? "a press after the screensaver turned it off" : `a press after ${Math.round((idleBefore - idle) / 60_000)} quiet minutes`, WAKE_ON_PRESS_S, offByCore);
       } else if (offByHim && relightAfterHisOff({ sinceOffMs: now - idle - offByHim.at, sincePressAskMs: now - lastPressAsk, onMonitor: offByHim.onMonitor() })) {

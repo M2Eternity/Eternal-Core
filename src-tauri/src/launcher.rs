@@ -700,9 +700,9 @@ pub(crate) fn resume_steam_launch(game: &Game, options: &[std::ffi::OsString], r
     let Launch::Uri { uri } = &game.launch else { return Err("Invalid Steam game".into()) };
     let id = crate::launch_arguments::steam_id(game, uri).ok_or("Invalid Steam game")?;
     if game.id != format!("steam:{id}") { return Err("Invalid Steam game".into()); }
-    let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
-    let launch = pending.as_mut().filter(|p| p.id == game.id && p.requested_at == requested_at)
-        .ok_or("Launch expired")?;
+    // Core 3.4.0 (N0596): the launch lock is held only to check and to note the time, never while Steam starts.
+    let current = |pending: &Option<Pending>| pending.as_ref().is_some_and(|p| p.id == game.id && p.requested_at == requested_at);
+    if !current(&PENDING.lock().unwrap_or_else(|e| e.into_inner())) { return Err("Launch expired".into()); }
     let client = crate::library::steam::steam_client().ok_or("Steam game unavailable")?;
     if options.is_empty() {
         crate::steam_update_client::open_silently(&client, uri)?;
@@ -711,7 +711,8 @@ pub(crate) fn resume_steam_launch(game: &Game, options: &[std::ffi::OsString], r
         command.args(options);
         crate::steam_update_client::spawn_silently(&mut command)?;
     }
-    launch.at = Instant::now();
+    let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+    if current(&pending) { if let Some(launch) = pending.as_mut() { launch.at = Instant::now(); } }
     Ok(())
 }
 
@@ -1789,10 +1790,26 @@ fn close_session(app: &AppHandle, id: &str, tracked_only: bool) -> Result<(), St
         let name = if name.is_empty() { "the game" } else { name.as_str() };
         return Err(format!("Windows didn't let Aster close {name}. Quit it from the game's own menu."));
     }
-    let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
     let newer = pending.as_ref().is_some_and(|request| request.id == id
         && launch_request.as_ref().is_none_or(|original| original.requested_at != request.requested_at));
-    if !newer { mark_closed(running.id); }
+    if newer { return Ok(()); }
+    // Core 3.4.0 (N0595): a launch closed before its window was confirmed has no session for the mark to end: its request,
+    // curtain and row are cleared here, as when nothing was found to close.
+    if !running.detected {
+        let current = pending.as_ref().filter(|request| request.id == id).map(|request| request.requested_at);
+        if current.is_some() && current == launch_request.as_ref().map(|request| request.requested_at) {
+            #[cfg(windows)]
+            crate::launch_curtain::cancel(id);
+            *pending = None;
+            state.running.lock().unwrap_or_else(|e| e.into_inner()).retain(|r| r.id != id);
+            drop(pending);
+            #[cfg(windows)]
+            if let Some(requested_at) = current { crate::dualsense_xbox::end(id, requested_at); }
+            crate::log::info(&format!("close {}: closed while still starting; its launch is cleared", running.id));
+        }
+    }
+    mark_closed(running.id);
     Ok(())
 }
 
@@ -2555,6 +2572,8 @@ pub fn spawn_tracker(app: AppHandle) {
         let mut setups = HashMap::<u32, (String, u64)>::new();
         #[cfg(windows)]
         let mut retired: HashMap<String, HashMap<u32, u64>> = HashMap::new();
+        // Core 3.4.0 (N0594): per session, the sleeps of the PC already taken off its time (system.rs `slept_after`).
+        let mut sleep_marks: HashMap<String, Instant> = HashMap::new();
         #[cfg(windows)]
         let mut observed_renderers = HashMap::<String, crate::audio_devices::GameProcess>::new();
         #[cfg(windows)]
@@ -2782,7 +2801,9 @@ pub fn spawn_tracker(app: AppHandle) {
                     let exited_at = filetime_at(exited);
                     let (relaunch, stale) = split_relaunched(candidates.iter()
                         .map(|&pid| (pid, current_game_process(&sys, pid).map(|process| process.created))),
-                        exited_at, requested.elapsed() < RELAUNCH_WINDOW);
+                        // Core 3.4.0 (N0593): the window is measured at the stub's exit, not now, so a relaunch still
+                        // loading after three minutes isn't retired as stale.
+                        exited_at, exited.saturating_duration_since(requested) < RELAUNCH_WINDOW);
                     if !relaunch.is_empty() {
                         retire_game_processes(&sys, stale, retired.entry(id.clone()).or_default(), &mut managed_game_pids);
                         pids.insert(id.clone(), relaunch);
@@ -2866,6 +2887,7 @@ pub fn spawn_tracker(app: AppHandle) {
             }
             *PIDS.lock().unwrap_or_else(|e| e.into_inner()) = pids;
 
+            sleep_marks.retain(|id, _| sessions.contains_key(id));
             for id in &alive {
                 match sessions.get_mut(id) {
                     Some(s) => {
@@ -2880,6 +2902,14 @@ pub fn spawn_tracker(app: AppHandle) {
                         }
                         // Core 2.1.0: time suspended (Quick Resume) is never played time.
                         if let Some(frozen) = crate::eternal::resume::parked_time(id) { s.since = (s.since + frozen).min(Instant::now()); }
+                        // Core 3.4.0 (N0594): nor is time the PC slept with the game open.
+                        let mark = *sleep_marks.entry(id.clone()).or_insert(s.since);
+                        let (slept, next) = crate::system::slept_after(mark);
+                        sleep_marks.insert(id.clone(), next);
+                        if !slept.is_zero() {
+                            s.since = (s.since + slept).min(Instant::now());
+                            crate::log::info(&format!("session {id}: {} min the PC slept aren't counted as played", slept.as_secs() / 60));
+                        }
                         let minutes = s.uncredited_minutes(s.since.elapsed().as_secs(), false);
                         if minutes > 0 {
                             persist_activity(&app, id, minutes, stamps_use(s));
@@ -2947,8 +2977,10 @@ pub fn spawn_tracker(app: AppHandle) {
             }
             for (id, native_exit) in ended {
                 // A new launch of the same title must not be cleared by its previous process.
-                let pending = native_exit.map(|_| PENDING.lock().unwrap_or_else(|e| e.into_inner()));
-                if pending.as_ref().is_some_and(|guard| guard.as_ref().is_some_and(|launch| launch.id == id)) { continue; }
+                // Core 3.4.0 (N0596): checked under the launch lock, which is let go before `finish` (saves, cloud saves, the
+                // curtain): the main thread asks for the same lock (foreground_is_tracked_game) and never waits on a finish.
+                let newer = native_exit.is_some() && PENDING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|launch| launch.id == id);
+                if newer { continue; }
                 if sessions.get(&id).is_some_and(|session| finish(&app, &id, session, native_exit, closed.contains(&id))) {
                     sessions.remove(&id);
                 }
@@ -2957,12 +2989,18 @@ pub fn spawn_tracker(app: AppHandle) {
             {
                 // A very short session can close between the first confirmed frame and
                 // the first process scan. Clear only its own still-pending request.
-                let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some(waiting) = pending.as_ref().filter(|waiting| !alive.contains(&waiting.id) && !sessions.contains_key(&waiting.id)) {
-                    if let Some(exit) = observed_game_exit(&waiting.id, Some(waiting.requested_at)) {
+                // Core 3.4.0 (N0596): the launch lock isn't held through `finish`; the request is cleared only if it's still this one.
+                let waiting = PENDING.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
+                    .filter(|waiting| !alive.contains(&waiting.id) && !sessions.contains_key(&waiting.id))
+                    .map(|waiting| (waiting.id.clone(), waiting.requested_at));
+                if let Some((waiting_id, requested_at)) = waiting {
+                    if let Some(exit) = observed_game_exit(&waiting_id, Some(requested_at)) {
                         let session = Session { since: exit, started_at: now(), playtime_target: None, misses: 0,
-                            credited_minutes: 0, game: true, launched_at: Some(waiting.requested_at) };
-                        if finish(&app, &waiting.id, &session, Some(exit), closed.contains(&waiting.id)) { *pending = None; }
+                            credited_minutes: 0, game: true, launched_at: Some(requested_at) };
+                        if finish(&app, &waiting_id, &session, Some(exit), closed.contains(&waiting_id)) {
+                            let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+                            if pending.as_ref().is_some_and(|launch| launch.id == waiting_id && launch.requested_at == requested_at) { *pending = None; }
+                        }
                     }
                 }
             }
@@ -3639,6 +3677,8 @@ fn keep_game_in_front(app: AppHandle) {
     use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     let mut empty_since: Option<Instant> = None;
     let mut tries = 0u8;
+    // Core 3.4.0 (N0599): Aster came forward for this empty front already.
+    let mut came_forward = false;
     let mut tick = 0u32;
     let mut screen_kept_on = false;
     let mut hang = signals::HangWatch::default();
@@ -3667,11 +3707,16 @@ fn keep_game_in_front(app: AppHandle) {
         if !front.is_null() && owner != 0 && !unseen && !game_return::desktop_in_front() {
             empty_since = None;
             tries = 0;
+            came_forward = false;
             continue;
         }
         let now = Instant::now();
         let since = *empty_since.get_or_insert(now);
-        if !focus_recovery_due(now.saturating_duration_since(since), tries) { continue; }
+        // Core 3.4.0 (N0599): the game said it came back each time and still left nothing in front: one grace after the
+        // last try, Aster comes forward once, so the pad never ends up reaching nothing.
+        let last_resort = tries >= EMPTY_FRONT_TRIES && !came_forward
+            && now.saturating_duration_since(since) >= EMPTY_FRONT_GRACE * (u32::from(EMPTY_FRONT_TRIES) + 1);
+        if !focus_recovery_due(now.saturating_duration_since(since), tries) && !last_resort { continue; }
         if !crate::gaming_mode::active() || crate::guide::presented() || crate::launch_curtain::covering_main()
             || crate::launch_curtain::preparing_cover() || !crate::app_controller::input_desktop_matches() { continue; }
         let state = app.state::<AppState>();
@@ -3681,12 +3726,19 @@ fn keep_game_in_front(app: AppHandle) {
         let games: Vec<String> = running
             .filter(|id| crate::find_game(&state, id).is_some_and(|game| !game.is_app())).collect();
         let [id] = games.as_slice() else { continue };
+        if last_resort {
+            crate::log::warn(&format!("focus keeper: {id} kept leaving nothing in front after {EMPTY_FRONT_TRIES} tries; Aster comes forward instead"));
+            came_forward = true;
+            to_front(&app);
+            continue;
+        }
         tries += 1;
         let back = switch_to(&app, id);
         crate::log::warn(&format!("focus keeper: no game window in front for {} ms during {id}; game brought back={back} (try {tries})",
             now.saturating_duration_since(since).as_millis()));
         if !back && tries == EMPTY_FRONT_TRIES {
             crate::log::warn("focus keeper: the game would not come forward; Aster comes forward instead");
+            came_forward = true;
             to_front(&app);
         }
     }

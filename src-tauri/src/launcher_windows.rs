@@ -868,9 +868,15 @@ pub(super) fn stay_above_connect_sync(app: &tauri::AppHandle) {
                 }
             } else if held { break; }
         }
-        if held && !crate::launch_curtain::covering_main() {
-            let _ = window.set_always_on_top(false);
-            crate::log::info("ubisoft: Aster no longer stays above");
+        // Core 3.4.0 (N0797): a launch's curtain over Aster keeps the flag while it covers; once it's gone the flag is dropped
+        // (it was skipped for good before, and Aster could stay above the next game).
+        if held {
+            let deadline = Instant::now() + Duration::from_secs(120);
+            while crate::launch_curtain::covering_main() && Instant::now() < deadline { std::thread::sleep(Duration::from_millis(100)); }
+            if !crate::launch_curtain::covering_main() {
+                let _ = window.set_always_on_top(false);
+                crate::log::info("ubisoft: Aster no longer stays above");
+            }
         }
         WATCHING.store(false, Ordering::Release);
     });

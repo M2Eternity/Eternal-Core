@@ -32,7 +32,7 @@ import { ControllerDrawing } from "./Drawing";
 import { useLivePads } from "./live";
 import { setWidgetOwnsPad } from "../controlCenter/controls";
 import { useWidgetPager } from "../controlCenter/pager";
-import { batteryOf, connectionOf, makeFirstPlayer, padTitle, pickProfile, profileChoices, useConnections, usePadProfile, usePadVariant } from "./widgetModel";
+import { batteryOf, connectionOf, makeFirstPlayer, padTitle, pickProfile, profileChoices, useConnections, usePadProfile, usePadVariant, profileForEdit } from "./widgetModel";
 import { batteryWords, padLine, promotes, shortPadName } from "./widgetLines";
 import { coreLog } from "../downloads/log";
 import { create } from "zustand";
@@ -201,9 +201,12 @@ export function ControlWidgetPreview({ active, priority, leave }: {
     const groups = choiceGroups();
     setList({ title: t("{control} sends", { control: nameOf(def, control) }), selected: profile.bindings[control] ?? defaultBinding(control),
       items: choices().map((choice) => ({ value: choice.value, label: choice.label, group: groups[choice.group] })),
-      pick: (value) => {
+      pick: async (value) => {
         setList(null);
-        const next: Profile = JSON.parse(JSON.stringify(profile));
+        let into = profile;
+        try { if (pad) into = await profileForEdit(profile, game, state?.gameName ?? "", pad.kind); } // Core 3.4.0 (N1175)
+        catch (error) { toast(errorText(error), "warn"); return; }
+        const next: Profile = JSON.parse(JSON.stringify(into));
         if (value === defaultBinding(control)) delete next.bindings[control]; else next.bindings[control] = value;
         setProfile(next);
         lastPress.current = Date.now();

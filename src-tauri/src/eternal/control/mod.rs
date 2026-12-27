@@ -163,6 +163,9 @@ struct Runtime {
     players: Vec<Player>,
     /// USB ids hidden by HidHide this session (2.5.0: only those HidHide really hid).
     hidden: HashSet<(u16, u16)>,
+    /// Core 3.4.0 (N0043, N1170): the pads (SDL ids) a hide covered. HidHide hides each device, not a model, so a second pad of a
+    /// hidden model (or the same one back over another connection) is hidden too when it joins.
+    covered: HashSet<u32>,
     /// USB ids HidHide doesn't list this session: the game sees them as they are, and Core stops asking.
     unlisted: HashSet<(u16, u16)>,
     hiding: bool,
@@ -176,6 +179,9 @@ struct Runtime {
     retry_after: Option<Instant>,
     ours: HashSet<u32>,
     plugged_at: Option<Instant>,
+    /// Core 3.4.0 (N0041, N1166): virtual pads plugged in that haven't shown up yet: no more new Xbox pads than this are taken
+    /// for Core's own, so a real one switched on just after a game starts is still a controller.
+    unclaimed: u32,
     seen: HashSet<u32>,
     injector: inject::Injector,
     owner: Option<GameProcess>,
@@ -319,8 +325,12 @@ pub fn roster(now: Instant, samples: &[PadSample]) {
 fn pad_list(runtime: &mut Runtime, now: Instant, samples: &[PadSample]) -> Vec<LivePad> {
     let present: HashSet<u32> = samples.iter().map(|pad| pad.id).collect();
     let recent = runtime.plugged_at.is_some_and(|at| now.duration_since(at) < CLAIM);
+    if !recent { runtime.unclaimed = 0; }
     for pad in samples {
-        if !runtime.seen.contains(&pad.id) && recent && pad.vendor == 0x045e { runtime.ours.insert(pad.id); }
+        if !runtime.seen.contains(&pad.id) && recent && pad.vendor == 0x045e {
+            if runtime.unclaimed > 0 { runtime.ours.insert(pad.id); runtime.unclaimed -= 1; }
+            else { crate::log::info("[core] control: a new Xbox pad beside Core's own ones: taken as a real controller"); }
+        }
     }
     runtime.seen = present.clone();
     runtime.ours.retain(|id| present.contains(id));
@@ -455,6 +465,7 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
             // A new session: players are given out again from the first press (2.5.0), and HidHide is asked afresh.
             runtime.players.clear();
             runtime.unlisted.clear();
+            runtime.covered.clear();
             runtime.hide_tries = 0;
             runtime.hide_retry_at = None;
             runtime.retry_after = None; // 3.4.0 (N0039)
@@ -484,6 +495,8 @@ pub fn prepare(game: &crate::model::Game, requested_at: Instant, launch: Option<
     runtime.hiding = false;
     let now = Instant::now();
     took_hide(&mut runtime, &ids, result, now);
+    let present: Vec<(u32, (u16, u16))> = sources.iter().map(|pad| (pad.id, (pad.vendor, pad.product))).collect();
+    cover(&mut runtime, &present);
     // Core 3.4.0 (code check 40): the launch was cancelled (or every session ended) while HidHide worked: show the
     // pads again rather than leave them hidden from Steam and every other program.
     if runtime.sessions.is_empty() {
@@ -536,16 +549,42 @@ fn took_hide(runtime: &mut Runtime, asked: &[(u16, u16)], result: Result<hidhide
 fn take_players<'a>(players: &mut Vec<Player>, eligible: &[&'a LivePad]) -> Vec<(usize, &'a LivePad)> {
     let mut given = Vec::new();
     for pad in eligible.iter().copied() {
-        if players.iter().any(|player| player.key == pad.key) || !in_use(pad) { continue; }
-        let slot = match players.iter().position(|player| player.key.is_empty()) {
+        // Core 3.4.0 (N0038, N1168, N1165): a pad a player has (by SDL id) stays that player's, whatever its key reads now (two
+        // of one model: the second's key becomes the first's when the first goes). A pad whose key a player without its pad
+        // holds comes back to it (tick).
+        if players.iter().any(|player| player.sdl_id == Some(pad.id)) { continue; }
+        if players.iter().any(|player| !player.key.is_empty() && !has_pad(player, eligible) && player.key == pad.key) { continue; }
+        if !in_use(pad) { continue; }
+        // Picked up: the slot of a player of the same kind whose pad is gone (the same controller back over USB instead of
+        // Bluetooth, or the other one of a pair), else a free slot, else a new one.
+        let gone_same = players.iter().position(|player| !player.key.is_empty() && !has_pad(player, eligible) && player.kind == pad.kind);
+        let slot = match gone_same.or_else(|| players.iter().position(|player| player.key.is_empty())) {
             Some(slot) => slot,
             None if players.len() < PLAYERS => { players.push(Player::default()); players.len() - 1 }
             None => continue,
         };
-        players[slot].key = pad.key.clone();
+        let player = &mut players[slot];
+        player.key = pad.key.clone();
+        player.sdl_id = Some(pad.id);
+        player.kind = pad.kind;
+        player.state = engine::State::default();
+        player.profile = None;
         given.push((slot, pad));
     }
     given
+}
+
+/// The player's pad is connected now (SDL never gives a returning pad its old id).
+fn has_pad(player: &Player, eligible: &[&LivePad]) -> bool { player.sdl_id.is_some_and(|id| eligible.iter().any(|pad| pad.id == id)) }
+
+/// Pure: the pad a player reads this loop: the one it has by SDL id, else the one with its key that no other player has.
+fn source_of<'a>(players: &[Player], index: usize, eligible: &[&'a LivePad]) -> Option<&'a LivePad> {
+    let me = &players[index];
+    me.sdl_id.and_then(|id| eligible.iter().copied().find(|pad| pad.id == id)).or_else(|| {
+        if me.key.is_empty() { return None; }
+        eligible.iter().copied().find(|pad| pad.key == me.key
+            && !players.iter().enumerate().any(|(other, player)| other != index && player.sdl_id == Some(pad.id)))
+    })
 }
 
 /// A pad counts as picked up at a press, or a stick or trigger well past its rest (never a resting stick's noise).
@@ -586,6 +625,7 @@ fn plug(runtime: &mut Runtime, index: usize, now: Instant) {
             runtime.retry_after = None;
             runtime.players[index].pad = Some(pad);
             runtime.plugged_at = Some(now);
+            runtime.unclaimed += 1;
             crate::log::info(&format!("[core] control: virtual Xbox pad for P{} ({driver:?})", index + 1));
         }
         Err(error) => {
@@ -631,7 +671,14 @@ fn teardown(runtime: &mut Runtime) {
     crate::log::info("[core] control: session over, controllers shown again");
 }
 
+/// The pads present at a hide whose model is hidden now.
+fn cover(runtime: &mut Runtime, pads: &[(u32, (u16, u16))]) {
+    let hidden: Vec<u32> = pads.iter().filter(|(_, ids)| runtime.hidden.contains(ids)).map(|(id, _)| *id).collect();
+    runtime.covered.extend(hidden);
+}
+
 fn release_hiding(runtime: &mut Runtime) {
+    runtime.covered.clear();
     if runtime.hidden.is_empty() && runtime.hide_failed.is_none() { return; }
     runtime.hidden.clear();
     runtime.hide_failed = None;
@@ -694,9 +741,10 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
 
     // Pads that joined mid-game: hide them too (off the loop), then give them a virtual pad. One hide at a time, never while
     // the game's start is hiding, and after a failure only every ten seconds, three times a session.
-    let unhidden: Vec<(u16, u16)> = live.iter().filter(|pad| pad.player > 0 && hides(pad, runtime.guitar_game))
-        .map(|pad| (pad.vendor, pad.product)).filter(|ids| !runtime.hidden.contains(ids) && !runtime.unlisted.contains(ids))
-        .collect::<HashSet<_>>().into_iter().collect();
+    // Core 3.4.0 (N0043, N1170): by pad, not by model: a new pad of a hidden model is hidden too.
+    let joined: Vec<(u32, (u16, u16))> = live.iter().filter(|pad| pad.player > 0 && hides(pad, runtime.guitar_game) && !runtime.covered.contains(&pad.id))
+        .map(|pad| (pad.id, (pad.vendor, pad.product))).filter(|(_, ids)| !runtime.unlisted.contains(ids)).collect();
+    let unhidden: Vec<(u16, u16)> = joined.iter().map(|(_, ids)| *ids).collect::<HashSet<_>>().into_iter().collect();
     // A late Xbox 360 pad would look like ViGEm's own: leave it to the game rather than hide Core's pad.
     let unhidden: Vec<(u16, u16)> = unhidden.into_iter().filter(|ids| *ids != (0x045e, 0x028e) || runtime.driver != Some(vpad::Driver::Vigem)).collect();
     let may_try = runtime.hide_tries < HIDE_TRIES && runtime.hide_retry_at.is_none_or(|at| now >= at);
@@ -712,6 +760,7 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
             let mut runtime = RUNTIME.lock().unwrap_or_else(|error| error.into_inner());
             runtime.hiding = false;
             took_hide(&mut runtime, &unhidden, result, Instant::now());
+            cover(&mut runtime, &joined);
             // Core 3.4.0 (code check 40): every session ended meanwhile: the late hide is undone at once.
             if runtime.sessions.is_empty() { release_hiding(&mut runtime); }
         }).ok();
@@ -751,8 +800,7 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
     let owner = runtime.owner;
     let mut hud_frame = hud::Frame::default();
     for index in 0..runtime.players.len() {
-        let key = runtime.players[index].key.clone();
-        let source = if key.is_empty() { None } else { eligible.iter().copied().find(|pad| pad.key == key) };
+        let source = source_of(&runtime.players, index, &eligible);
         if source.is_some() { plug(&mut runtime, index, now); }
         let gate = source.and_then(|pad| runtime.gate.get(&pad.id).copied());
         let runtime = &mut *runtime;
@@ -839,6 +887,8 @@ pub fn tick(now: Instant, foreground: Option<GameProcess>, panel_open: bool, sam
     if owner.is_none() { core_down.clear(); }
     let pressed: Vec<String> = core_down.difference(&runtime.core_held).cloned().collect();
     runtime.core_held = core_down;
+    // Core 3.4.0 (N0044, N1171): Core's own actions run with the controller lock let go, so nothing they call can wait on it.
+    drop(runtime);
     for action in pressed { core_action(&action); }
     outputs
 }
@@ -977,6 +1027,7 @@ pub async fn control_show_all(on: bool) {
         for player in &mut runtime.players { player.pad = None; }
         runtime.injector.release();
         runtime.hidden.clear();
+        runtime.covered.clear();
         std::thread::Builder::new().name("Core Control restore".into()).spawn(hidhide::restore).ok();
     } else {
         // Core 3.3.0: off again: a controller still on the monitor goes back to being hidden from games. The page saves its
@@ -1037,16 +1088,40 @@ mod tests {
     fn only_a_pad_in_use_becomes_a_player() {
         // The 2.4.0 tour: an Xbox pad on the desk and the Steam Controller in hand gave the game P1 and P2.
         let idle = pad("xbox", 0, [900, -700, 0, 0, 0, 0]);
-        let hand = pad("steam", 1, [0; 6]);
+        let mut hand = pad("steam", 1, [0; 6]);
+        hand.id = 1;
         let mut players = vec![Player::default()]; // P1's pad, plugged as the game started
         let given = take_players(&mut players, &[&idle, &hand]);
         assert_eq!(given.iter().map(|(slot, pad)| (*slot, pad.key.as_str())).collect::<Vec<_>>(), vec![(0, "steam")]);
         assert_eq!(players.len(), 1);
         // Picked up later, the other pad becomes P2; already a player, a pad gets nothing new.
-        let lifted = pad("xbox", 0, [0, 20_000, 0, 0, 0, 0]);
+        let mut lifted = pad("xbox", 0, [0, 20_000, 0, 0, 0, 0]);
+        lifted.id = 2;
         let given = take_players(&mut players, &[&lifted, &hand]);
         assert_eq!(given.iter().map(|(slot, pad)| (*slot, pad.key.as_str())).collect::<Vec<_>>(), vec![(1, "xbox")]);
         assert_eq!(players.iter().map(|player| player.key.as_str()).collect::<Vec<_>>(), vec!["steam", "xbox"]);
+    }
+
+    #[test]
+    fn two_of_one_model_keep_their_players_when_one_goes() {
+        let mut first = pad("guid", 1, [0; 6]);
+        first.id = 10;
+        let mut second = pad("guid#2", 1, [0; 6]);
+        second.id = 11;
+        let mut players = Vec::new();
+        assert_eq!(take_players(&mut players, &[&first, &second]).len(), 2);
+        // The first goes: the second's key now reads "guid", P1's key, but it stays P2's.
+        let mut alone = second.clone();
+        alone.key = "guid".into();
+        assert!(take_players(&mut players, &[&alone]).is_empty());
+        assert!(source_of(&players, 0, &[&alone]).is_none());
+        assert_eq!(source_of(&players, 1, &[&alone]).map(|pad| pad.id), Some(11));
+        // The first comes back (a new SDL id, key "guid#2"): picked up, it takes P1's slot again.
+        let mut back = pad("guid#2", 1, [0; 6]);
+        back.id = 12;
+        let given = take_players(&mut players, &[&alone, &back]);
+        assert_eq!(given.iter().map(|(slot, pad)| (*slot, pad.id)).collect::<Vec<_>>(), vec![(0, 12)]);
+        assert_eq!(source_of(&players, 0, &[&alone, &back]).map(|pad| pad.id), Some(12));
     }
 
     #[test]

@@ -580,3 +580,41 @@ How to keep this list:
   thread's messages; called from a page command it held the main thread 2 to 7 s (Core's 22-minute stall log).
 - **Fix (Core 3.4.0):** ask `ICoreWebView2CookieManager::GetCookies` with a completion handler and wait on a channel off the main thread.
 - **Where:** src-tauri/src/aurelia_steam.rs; Core's helper src-tauri/src/eternal/web_cookies.rs.
+
+## 59. Launcher tracker: lock held while Steam starts, sleep counted as play time (Aster 1.2, Core 3.4.0)
+- **What:** `launcher.rs` `resume_steam_launch` starts Steam with the tracker lock held, and the ended loop finishes a session under it,
+  so any other launch call waits on a slow Steam start. Play time counts the hours the PC slept. `exited - requested` can panic when
+  the clock reads are out of order. Closing a launch that was never detected leaves its curtain and pending row.
+- **Fix (Core 3.4.0):** start Steam and finish sessions with the lock let go (relock and check the session is still current);
+  `saturating_duration_since`; session start moved forward by the sleep seen since (`system.rs` `slept_after`, fed by
+  PBT_APMSUSPEND/RESUME); `close_session` clears an undetected launch. A last bring-forward after the final try (`last_resort`).
+- **Where:** src-tauri/src/launcher.rs, src-tauri/src/system.rs.
+
+## 60. Guide: window left hidden or topmost after switching (Aster 1.2, Core 3.4.0)
+- **What:** `guide.rs` `show_for` leaves the main window hidden when it was left behind while detached; `poll_switch` back to the
+  same game leaves it minimized and Core's window topmost. With more than one free XInput slot the GameInput Xbox pad is guessed
+  anyway (wrong slot). A guitar's tilt shows as a right stick in the Home frame.
+- **Fix (Core 3.4.0):** restore visibility; restore the minimized game without activating and let go of topmost; guess only when
+  one free slot exists; zero the guitar's right stick.
+- **Where:** src-tauri/src/guide.rs.
+
+## 61. Window previews: locks taken in the wrong order (Aster 1.2, Core 3.4.0)
+- **What:** `window_previews.rs` reads the guide's presentation and the curtain state while it holds its own STATE lock; the other
+  side takes them the other way round, which can deadlock the main thread.
+- **Fix (Core 3.4.0):** read the hosted crop and origin first (`facts_of`), then take STATE.
+- **Where:** src-tauri/src/window_previews.rs.
+
+## 62. Small window faults (Aster 1.2, Core 3.4.0)
+- **What:** `window_swipe.rs` `let_go` gives focus to a null window; `launcher_windows.rs` clears a held window's topmost while the
+  curtain still covers it; `youtube_music_pipe.rs` writes to the pipe on the caller's thread and blocks it when the reader stalls.
+- **Fix (Core 3.4.0):** hand focus to `GetForegroundWindow()`; wait for the curtain (up to 120 s) before clearing topmost; a writer
+  thread fed by a channel.
+- **Where:** src-tauri/src/window_swipe.rs, src-tauri/src/launcher_windows.rs, src-tauri/src/youtube_music_pipe.rs.
+
+## 63. Controller and start-up order in the page (Aster 1.2, Core 3.4.0)
+- **What:** `input.ts` sets a held press after dispatching it, so a handler that checks it sees nothing; a shortcut held when the pad
+  disconnects or the window loses focus never ends. `App.tsx` shows the welcome before start-up services settle and the tab
+  correction runs on the early guess.
+- **Fix (Core 3.4.0):** record held before dispatch; end held shortcuts on disconnect, forget and focus loss; wait for services,
+  capped at 8 s.
+- **Where:** src/input.ts, src/App.tsx.
