@@ -56,6 +56,8 @@ import { TopMarkPill, useTopMarks } from "../eternal/streams/top10";
 import type { TopMark } from "../eternal/streams/top10Rules";
 import { followShows, freshShow, useShowEpisodes } from "../eternal/streams/showEpisodes";
 import { freshFirst } from "../eternal/streams/episodesLeftRules";
+import { backClears, didYouMean } from "../eternal/streams/searchRules";
+import "../eternal/streams/discover.css";
 import { CINEMETA, cachedPublicCatalog, cachedPublicManifest, cachedTitleMetadata, getCatalog, getCatalogPage, getManifest, getTitleMetadata, getStreams, getSubtitles, resumeTime, safeMediaUrl, stremioArtwork, type Catalog, type CatalogFacet, type CatalogPage, type Manifest, type Meta, type Stream, type Subtitle, type TitleMetadataResult, type Video } from "../stremio";
 import { nextCinemaFocus } from "./cinemaFocus";
 import "./cinema.css";
@@ -711,6 +713,10 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   // Core 1.4.0 (src/eternal/watch): Discover's quick filters, Library's Watchlist, asking before a title leaves the
   // Library, and the recent searches.
   const core = useCoreMarks();
+  // Core 3.4.0 (drawing 38, tour 30): Discover and Search are one page; Streaming loses its Search tab and Y searches there.
+  const shownSections: readonly Section[] = core ? sections.filter((id) => id !== "search") : sections;
+  const searchSection: Section = core ? "discover" : "search";
+  useEffect(() => { if (core && section === "search") setSection("discover"); }, [core, section]);
   const [discoverFilter, setDiscoverFilter] = useState<DiscoverFilter>("all");
   const [watchlistOnly, setWatchlistOnly] = useState(false);
   const [removing, setRemoving] = useState<CinemaItem | null>(null);
@@ -1109,7 +1115,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     setGenre("");
   };
   const nextSection = (step: number) => {
-    const next = sections[sections.indexOf(section) + step];
+    const next = shownSections[shownSections.indexOf(section) + step];
     return next ? changeSection(next) : "edge";
   };
   const defaultMetaOrigin = addons.find(({ manifest }) => manifest.id === "com.linvo.cinemeta")?.url ?? CINEMETA;
@@ -1187,7 +1193,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     setFocused("search");
   };
   useEffect(() => {
-    if (!active || route || section !== "search" || !query || !addonsReady) return;
+    if (!active || route || section !== searchSection || !query || !addonsReady) return;
     let live = true;
     const candidates = shelves.filter(({ catalog }) => catalog.extra?.some(({ name }) => name === "search")).slice(0, 18);
     void Promise.allSettled(candidates.map(async (shelf) => mediaItems(await getCatalog(shelf.addon.url, shelf.catalog, query), shelf))).then((results) => {
@@ -1197,7 +1203,20 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       setSearchStatus(results.length && results.every((result) => result.status === "rejected") ? "failed" : "idle");
     });
     return () => { live = false; };
-  }, [active, addonsReady, query, route, searchAttempt, section, shelves]);
+  }, [active, addonsReady, query, route, searchAttempt, section, shelves, searchSection]);
+  // Core 3.4.0 (drawing 38): results from the first letter, while the keyboard stays open.
+  useEffect(() => {
+    if (!core || !active || route || section !== "discover") return;
+    const text = searchText.trim();
+    if (text === query) return;
+    const timer = window.setTimeout(() => {
+      setQuery(text);
+      setSearchResults([]);
+      setSearchStatus(text ? "loading" : "idle");
+      setSearchAttempt((previous) => previous + 1);
+    }, text ? 350 : 0);
+    return () => window.clearTimeout(timer);
+  }, [core, active, route, section, searchText]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startPlayer = (data: CinemaPlaying, from: Detail | null, selectedTorrent?: Stream) => {
     setPlayerBack(from);
@@ -1808,9 +1827,18 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         (action === "a" || action === "up" || action === "down" || action === "left" || action === "right")) {
       restoringDetailFocus.current = undefined;
     }
-    if (action === "b") return back();
+    if (action === "b") {
+      // Core 3.4.0 (drawing 38): on Discover, B clears the word first, then goes back.
+      if (core && !route && section === "discover" && backClears(searchText, query)) {
+        setSearchText(""); setQuery(""); setSearchResults([]); setSearchStatus("idle");
+        remembered.current.discover = "search";
+        setFocused("search");
+        return;
+      }
+      return back();
+    }
     if (action === "y") {
-      changeSection("search");
+      changeSection(searchSection);
       remembered.current.search = "search";
       setFocused("search");
       setSearchTyping(true);
@@ -1907,7 +1935,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       ? seasonRow[seasonRow.indexOf(currentNode) + (action === "right" ? 1 : -1)]
       : scene === "home" && !horizontal
       ? nextHomeCard(elements, currentNode, action === "down" ? 1 : -1)
-      : scene === "search" && action === "down" && currentNode === searchField.current
+      : (scene === "search" || core && scene === "discover" && !!query) && action === "down" && currentNode === searchField.current
         ? elements.find((item) => item.dataset.cinemaFocus?.startsWith("search|"))
           ?? (core ? elements.find((item) => /^(recent|genre):/.test(item.dataset.cinemaFocus ?? "")) : undefined) // Core: recent, genres
         : nextCinemaFocus(elements, currentNode, action));
@@ -1977,6 +2005,10 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     progressive={canFetchMore !== undefined} rememberedId={canFetchMore !== undefined ? homeRailFocus.current.get(group) : undefined}
     onMore={canFetchMore ? loadMoreShelf : undefined} />;
   const discoveredItems = activeDiscovery?.items ?? [];
+  // Core 3.4.0 (drawing 38): nothing found? The closest title Core already shows here, if one is close.
+  const suggestion = useMemo(() => core && query && searchStatus === "idle" && !searchResults.length
+    ? didYouMean(query, [...viewing, ...homeRows.flatMap((row) => row.items), ...saved, ...discoveredItems].map((item) => item.meta.name)) : null,
+  [core, query, searchStatus, searchResults.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const sourceRank = useSourceRanker();
   // Core 2.0.0: the add-ons' pills in Settings › Stremio › Preferred source's order.
   const sourceNames = sortByPreference([...new Set(streams.map((stream) => stream.provider).filter((name): name is string => !!name))], sourceRank);
@@ -2330,8 +2362,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         {!route &&
           <div className="cinema-tab-navigation">
             <SectionRibbon active={active && !modal && !(section === "downloads" && downloadSeasons.length > 1)}
-              preserveSpace={section === "search"}
-              items={sections.map((id) => ({ id, label: c(labels[id]) }))} value={section} label={t("Tabs")}
+              preserveSpace={section === searchSection}
+              items={shownSections.map((id) => ({ id, label: c(labels[id]) }))} value={section} label={t("Tabs")}
               onSelect={changeSection} showAll />
           </div>}
         {/* Home keeps the title's place from the first frame, so the rows never move down when it arrives. */}
@@ -2355,12 +2387,28 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
             {!shelvesContent.length && boardReady && <p className="aster-panel-copy">{t("No titles found")}</p>}
             {homeLimit < homePlan.length && <div className="cinema-home-end" ref={homeEnd} aria-hidden="true" />}
           </>}
-          {!route && section === "discover" && core && <>{/* Core 1.4.0: quick filters, a heading, six columns */}
+          {!route && section === "discover" && core && <>{/* Core 3.4.0 (drawing 38): the search box at the top of Discover */}
+            <AsterSearchField ref={searchField} className="aster-view-search core-discover-search" {...attrs("search")} focused={focused === "search"}
+              aria-label={c("Search films and shows")} placeholder={c("Search films and shows, or browse below")} value={searchText}
+              onChange={(event) => setSearchText(event.target.value)} submit={() => performSearch(searchText)} submitLabel={c("Search")} />
+          </>}
+          {!route && section === "discover" && core && !!query && <>{/* Core 3.4.0: results in the same place */}
+            {searchResults.length > 0 && <><h2 className="core-watch-label">{c("Films and shows")}</h2>
+              <div className="cinema-grid cinema-search-results">{searchResults.map((item) => card(item, "search"))}</div></>}
+            <AnimatePresence>{searchStatus === "loading" && <AsterSearching key="searching" className="cinema-searching" caption={t("Searching…")} />}</AnimatePresence>
+            {searchStatus === "failed" && <AsterState kind="error" compact title={t("Could not load the content")} />}
+            {searchStatus === "idle" && !searchResults.length && <div className="core-discover-none" role="status">
+              <h2>{c("Nothing called “{query}”", { query })}</h2>
+              {suggestion && <><p>{c("Did you mean {title}?", { title: suggestion })}</p>
+                {button("suggest", c("Search for that"), () => { setSearchText(suggestion); performSearch(suggestion); })}</>}
+            </div>}
+          </>}
+          {!route && section === "discover" && core && !query && <>{/* Core 1.4.0: quick filters, a heading, six columns */}
             <WatchFilterStrip label={t("Filters")}>{DISCOVER_FILTERS.map(({ id, label }) => pill(`dfilter:${id}`, t(label), () => setDiscoverFilter(id), discoverFilter === id))}</WatchFilterStrip>
             {presetShown ? <WatchHeading {...discoverHeading(discoverFilter)!} />
               : selectedShelf && <WatchHeading title={currentGenre ? `${catalogLabel(selectedShelf)} · ${currentGenre}` : catalogLabel(selectedShelf)} />}
           </>}
-          {!route && section === "discover" && presetShown && <>
+          {!route && section === "discover" && !(core && query) && presetShown && <>
             {preset.items.length > 0 && <div className="cinema-grid">{preset.items.map((item) => card(item, "discover"))}</div>}
             {preset.failed ? <div className="cinema-discover-feedback">
               <p className="aster-panel-copy" role="alert">{c("Could not load this catalog")}</p>
@@ -2369,7 +2417,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
               : !preset.items.length && <p className="aster-panel-copy" role="status">{t("No titles found")}</p>}
             <WatchMore root={viewport} onVisible={preset.more} />
           </>}
-          {!route && section === "discover" && !presetShown && <>
+          {!route && section === "discover" && !(core && query) && !presetShown && <>
             {selectedShelf && !officialCatalogs.includes(selectedShelf) && !core && <h2 className="cinema-catalog-name">{catalogLabel(selectedShelf)}</h2>}
             {discoveredItems.length > 0 && <div className="cinema-grid">{discoveredItems.map((item) => card(item, "discover"))}</div>}
             {activeDiscovery?.failed ? <div className="cinema-discover-feedback">
@@ -2597,7 +2645,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     {folderPicker && <FolderPicker initial={downloadFolder} title={c("Download folder")} onDone={closeFolder}
       footerNote={folderPicker === "download" && !downloadFolder && pending?.media?.type === "movie"
         ? c("This will be the folder for all future movie downloads. Aster will manage it.") : undefined} />}
-    {active && !route && section === "search" && searchTyping && <InlineKeyboard search field={searchField} value={searchText}
+    {active && !route && section === searchSection && searchTyping && <InlineKeyboard search field={searchField} value={searchText}
       onChange={setSearchText} onConfirm={performSearch} onCancel={() => setSearchTyping(false)} />}
   </>;
 }
