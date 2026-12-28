@@ -296,6 +296,14 @@ impl Accounts {
     }
 }
 
+/// A game that left the library because its file is gone (emulation_moves.rs), and when.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoneRom {
+    pub game: CustomGame,
+    pub at: i64,
+}
+
 /// Everything the user created: lost data here is lost for good.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -303,6 +311,8 @@ pub struct UserData {
     pub settings: Settings,
     pub meta: HashMap<String, GameMeta>,
     pub custom: Vec<CustomGame>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gone_roms: Vec<GoneRom>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub linked_game_folders: Vec<crate::linked_folders::FolderLink>,
     pub success_story_profiles: HashMap<String, std::path::PathBuf>,
@@ -367,6 +377,8 @@ pub struct Cache {
 
 pub struct AppState {
     dir: PathBuf,
+    /// `user.json` is there but could not be read at this start: nothing may be saved over it.
+    unread: bool,
     pub user: Mutex<UserData>,
     pub cache: Mutex<Cache>,
     /// Explicit removals during this session, so an already queued settings save
@@ -383,10 +395,24 @@ const CACHE_FILE: &str = "cache.json";
 
 impl AppState {
     pub fn load(dir: PathBuf) -> Self {
-        let mut user: UserData = read_json(&dir.join(USER_FILE));
+        let (user, readable) = read_json::<UserData>(&dir.join(USER_FILE), READ_PATIENCE);
+        // Core 3.4.0 (join of the saves and fixes slices): the file is there but can't be read. Its previous copy is read for
+        // this session (so a passing lock never opens Core as new), and user.json itself is never written over until restart.
+        let mut user = if readable { user } else {
+            match read_previous_copy(&dir.join(USER_FILE)).and_then(|bytes| serde_json::from_slice::<UserData>(&bytes).ok()) {
+                Some(previous) => { crate::log::warn("[core:store] user.json couldn't be read; using its previous copy, and it won't be written over this session"); previous }
+                None => { crate::log::warn("[core:store] user.json couldn't be read and has no previous copy; it won't be written over this session"); user }
+            }
+        };
+        // Windows did not open a sign-in kept here. The next save writes it as signed out: the file as it was stays.
+        if secret::found_unopened() {
+            let kept = fs::copy(dir.join(USER_FILE), dir.join("user.sealed.json")).is_ok();
+            crate::log::warn(&format!("an account of {USER_FILE} could not be opened by Windows; file kept aside: {kept}"));
+        }
         crate::eternal::store_switch::at_start(&mut user.settings.sources); // Core 3.3.0: the stores he switched off; before the sign-in below
         let moved = crate::eternal::ubisoft_session::load(&dir, &mut user.accounts.ubisoft_session); // Core 3.3.0: from Credential Manager
-        let mut cache: Cache = read_json(&dir.join(CACHE_FILE));
+        // The cache is rebuilt by the next scan: a damaged one is simply replaced.
+        let (mut cache, _) = read_json::<Cache>(&dir.join(CACHE_FILE), Duration::from_millis(500));
         cache.library.retain(|game| !crate::eternal::store_switch::hidden(&user.settings.sources, &game.source)); // Core 3.3.0: the last scan's rows of a store that is off
         crate::accounts::reconcile_steam_catalog(&mut cache, &user.accounts);
         let state = AppState {
@@ -396,6 +422,7 @@ impl AppState {
             running: Mutex::new(Vec::new()),
             app_choices: Mutex::new(Vec::new()),
             dir,
+            unread: !readable,
         };
         {
             let mut user = state.user.lock().unwrap();
@@ -410,6 +437,22 @@ impl AppState {
             crate::log::info("account tokens encrypted");
         }
         state
+    }
+
+    /// `user.json` is there but could not be read: nothing changed in this session is kept.
+    pub(crate) fn unread(&self) -> bool { self.unread }
+
+    /// The library in memory may not be the player's: their file could not be read, or was damaged and set aside.
+    /// Nothing on disk may be judged unused by it.
+    pub(crate) fn library_uncertain(&self) -> bool {
+        const PATIENCE: u64 = 90 * 24 * 3600;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs());
+        self.unread || match fs::read_dir(&self.dir) {
+            Ok(entries) => entries.flatten().any(|entry| entry.file_name().to_str().and_then(|name| name.strip_prefix("user.corrupt-"))
+                .and_then(|rest| rest.strip_suffix(".json")).and_then(|stamp| stamp.parse::<u64>().ok())
+                .is_some_and(|at| now.saturating_sub(at) < PATIENCE)),
+            Err(_) => true,
+        }
     }
 
     /// Copies of image files the player picked as art, so they outlive the originals.
@@ -428,7 +471,7 @@ impl AppState {
     }
 
     pub fn save_user(&self, user: &UserData) {
-        if USER_UNREADABLE.load(std::sync::atomic::Ordering::Acquire) { crate::log::warn("[core:store] user.json wasn't saved: it couldn't be read at start"); return; }
+        if self.unread { crate::log::warn("[core:store] user.json wasn't saved: it couldn't be read at start"); return; }
         // Core 3.4.0 (code check N0899): the store switch is noted only once the file is really written.
         if write_json(&self.dir.join(USER_FILE), user) {
             crate::eternal::store_switch::note(&user.settings.sources); // Core 3.3.0
@@ -436,15 +479,13 @@ impl AppState {
     }
 
     pub fn save_user_checked(&self, user: &UserData) -> Result<(), String> {
-        if USER_UNREADABLE.load(std::sync::atomic::Ordering::Acquire) { return Err("Your settings file couldn't be read when Core started, so nothing is saved over it. Restart Core.".into()); }
+        if self.unread { return Err("Your settings file couldn't be read when Core started, so nothing is saved over it. Restart Core.".into()); }
         let path = self.dir.join(USER_FILE);
         let bytes = serde_json::to_vec(user).map_err(|error| error.to_string())?;
         let tmp = path.with_extension("json.tmp");
         // Core 2.0.0: keep good copies, so one bad save can never be the only copy left.
         keep_user_copies(&self.dir, &path);
-        fs::File::create(&tmp)
-            .and_then(|mut file| { use std::io::Write; file.write_all(&bytes)?; file.sync_all() })
-            .and_then(|()| fs::rename(&tmp, path))
+        write_through(&tmp, &bytes).and_then(|()| fs::rename(&tmp, path))
             .map(|()| crate::eternal::store_switch::note(&user.settings.sources)) // Core 3.3.0
             .map_err(|_| "Could not save changes".into())
     }
@@ -514,6 +555,12 @@ pub mod secret {
 
     const PREFIX: &str = "dpapi:";
     static PLAIN: AtomicBool = AtomicBool::new(false);
+    static UNOPENED: AtomicBool = AtomicBool::new(false);
+
+    /// Whether Windows refused to open something loaded so far.
+    pub fn found_unopened() -> bool {
+        UNOPENED.load(Ordering::Relaxed)
+    }
 
     /// Whether anything loaded so far was stored in plain text.
     pub fn found_plain() -> bool {
@@ -544,7 +591,10 @@ pub mod secret {
         let raw = String::deserialize(d)?;
         Ok(match raw.strip_prefix(PREFIX) {
             // Unreadable here (another user or PC): as good as signed out.
-            Some(blob) => STANDARD.decode(blob).ok().and_then(|b| unprotect(&b)).and_then(|b| String::from_utf8(b).ok()).unwrap_or_default(),
+            Some(blob) => STANDARD.decode(blob).ok().and_then(|b| unprotect(&b)).and_then(|b| String::from_utf8(b).ok()).unwrap_or_else(|| {
+                UNOPENED.store(true, Ordering::Relaxed);
+                String::new()
+            }),
             None => {
                 if !raw.is_empty() {
                     PLAIN.store(true, Ordering::Relaxed);
@@ -641,10 +691,6 @@ fn apply_confirmed_plays(log: &str, user: &mut UserData, now: i64) -> bool {
     changed
 }
 
-/// Core 3.4.0 (code check 10): user.json couldn't be read at start for a reason other than "not there" (a lock held by
-/// an antivirus or a backup, a disk error). Nothing writes over it for the rest of the session, so the good file stays.
-static USER_UNREADABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 /// Core 3.4.0 (code check 10): a read that only "not found" turns into a fresh start; any other error is tried again for
 /// about two seconds first. Err when the file is there but still can't be read.
 pub(crate) fn read_retrying(path: &Path) -> Result<Option<Vec<u8>>, std::io::Error> {
@@ -668,32 +714,38 @@ fn read_previous_copy(path: &Path) -> Option<Vec<u8>> {
     let prev = path.with_extension("json.prev");
     fs::read(&prev).ok().filter(|bytes| serde_json::from_slice::<serde_json::Value>(bytes).is_ok())
 }
-fn read_json<T: DeserializeOwned + Default>(path: &Path) -> T {
-    let bytes = match read_retrying(path) {
-        Ok(Some(bytes)) => bytes,
-        Ok(None) => return T::default(),
-        Err(error) => {
-            let kept = read_previous_copy(path);
-            crate::log::warn(&format!("[core:store] {} couldn't be read ({error}); it won't be written over this session; {}",
-                path.file_name().unwrap_or_default().to_string_lossy(),
-                if kept.is_some() { "using its previous copy" } else { "no previous copy to use" }));
-            if path.file_name().is_some_and(|name| name == USER_FILE) { USER_UNREADABLE.store(true, std::sync::atomic::Ordering::Release); }
-            match kept { Some(bytes) => bytes, None => return T::default() }
+/// How long a file that is there but cannot be read is tried again: an antivirus or a backup lets go of it.
+const READ_PATIENCE: Duration = Duration::from_secs(5);
+
+/// What the file holds, and whether it may be written over. Only a file that does not exist means a first start: one
+/// that could not be read still holds everything the player has, and empty data must never take its place.
+pub(crate) fn read_json<T: DeserializeOwned + Default>(path: &Path, patience: Duration) -> (T, bool) {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let asked = Instant::now();
+    let bytes = loop {
+        match fs::read(path) {
+            Ok(bytes) => break bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return (T::default(), true),
+            Err(_) if asked.elapsed() < patience => std::thread::sleep(Duration::from_millis(100)),
+            Err(error) => {
+                crate::log::warn(&format!("{name} is there but could not be read ({error})"));
+                return (T::default(), false);
+            }
         }
     };
     match serde_json::from_slice(&bytes) {
-        Ok(value) => value,
+        Ok(value) => (value, true),
         Err(error) => {
             // The next save would replace a file that can't be read with empty settings:
             // keep it aside so nothing is lost for good.
+            let mut kept = true;
             if !bytes.is_empty() {
                 let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                 let aside = path.with_extension(format!("corrupt-{stamp}.json"));
-                let kept = fs::rename(path, &aside).is_ok();
-                crate::log::warn(&format!("{} could not be read ({error}); kept aside: {kept}",
-                    path.file_name().unwrap_or_default().to_string_lossy()));
+                kept = fs::rename(path, &aside).is_ok() || fs::copy(path, &aside).is_ok();
+                crate::log::warn(&format!("{name} could not be read ({error}); kept aside: {kept}"));
             }
-            T::default()
+            (T::default(), kept)
         }
     }
 }
@@ -712,6 +764,34 @@ mod tests {
         assert_eq!((ign.id, ign.steam_id(), ign.key.as_deref()), (0, None, Some("dirt-5")));
         let keyless: GameAssociation = serde_json::from_value(serde_json::json!({"source":"xbox","id":0,"title":"Forza"})).unwrap();
         assert!(keyless.checked().is_err());
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_a_first_start() {
+        let dir = std::env::temp_dir().join(format!("aster-unread-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join(USER_FILE);
+        assert!(read_json::<UserData>(&path, Duration::ZERO).1, "no file: a first start, which saves");
+        // A folder in its place cannot be read as a file: it stands for a file something else holds.
+        fs::create_dir(&path).unwrap();
+        assert!(!read_json::<UserData>(&path, Duration::ZERO).1);
+        fs::remove_dir(&path).unwrap();
+        fs::write(&path, b"{ damaged").unwrap();
+        assert!(read_json::<UserData>(&path, Duration::ZERO).1);
+        assert!(!path.exists(), "the damaged file was kept under another name");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        let mut state = AppState::load(dir.clone());
+        assert!(state.library_uncertain(), "a file just set aside: nothing is judged unused");
+        for entry in fs::read_dir(&dir).unwrap().flatten() {
+            if entry.file_name().to_string_lossy().starts_with("user.corrupt-") { fs::rename(entry.path(), dir.join("user.corrupt-1.json")).unwrap(); }
+        }
+        assert!(!state.library_uncertain());
+        state.unread = true;
+        assert!(state.library_uncertain());
+        let user = UserData::default();
+        state.save_user(&user);
+        assert!(state.save_user_checked(&user).is_err() && !path.exists());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -802,6 +882,24 @@ mod tests {
 }
 
 /// Writes through a temp file so a crash mid-write never truncates the original.
+/// Flushed to the disk before it takes the original's place: a power cut must not leave an empty file.
+fn write_through(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut file = fs::File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+/// The new contents or the old ones, never half of them: a power cut in the middle leaves the file as it was.
+pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".aster-new");
+    let fresh = PathBuf::from(name);
+    let written = write_through(&fresh, bytes).and_then(|()| fs::rename(&fresh, path));
+    if written.is_err() { let _ = fs::remove_file(&fresh); }
+    written
+}
+
 /// Core 3.4.0 (code check N0899): says whether the file was written, and a failure is logged (the file's name only).
 pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> bool {
     match serde_json::to_vec(value) {
@@ -816,13 +914,10 @@ fn file_label(path: &Path) -> String {
 
 fn write_bytes(path: &Path, bytes: &[u8]) -> bool {
     let tmp = path.with_extension("json.tmp");
-    // Flushed to the disk before it takes the original's place: a power cut must not leave an empty file.
-    let written = fs::File::create(&tmp).and_then(|mut file| {
-        use std::io::Write;
-        file.write_all(bytes)?;
-        // The large cache can be rebuilt and is written often; settings can't.
-        if bytes.len() < 1024 * 1024 { file.sync_all() } else { Ok(()) }
-    });
+    // Flushed to the disk before it takes the original's place: a power cut must not leave an empty file. Aster 1.3.0: the
+    // large cache can be rebuilt and is written often; what the player made can't, however large it is.
+    let rebuilt = bytes.len() >= 1024 * 1024 && path.file_name().is_some_and(|name| name == CACHE_FILE);
+    let written = if rebuilt { fs::write(&tmp, bytes) } else { write_through(&tmp, bytes) };
     if let Err(error) = written {
         crate::log::warn(&format!("[core:settings] {} not saved: {error}", file_label(path)));
         let _ = fs::remove_file(&tmp);

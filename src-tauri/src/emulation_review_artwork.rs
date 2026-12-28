@@ -591,6 +591,36 @@ pub(crate) fn prepared_directory() -> PathBuf {
     crate::paths::get().cache().join("emulation").join("artwork")
 }
 
+thread_local! {
+    static LISTED: std::cell::RefCell<std::collections::HashSet<PathBuf>> = std::cell::RefCell::default();
+}
+
+/// While it lives, the plain files of the folders given to `list_pictures` are known without asking the drive.
+#[must_use]
+pub(crate) struct ListedPictures(());
+
+impl Drop for ListedPictures {
+    fn drop(&mut self) { LISTED.with(|files| files.borrow_mut().clear()); }
+}
+
+/// The library is put together with `cache` and `user` locked, and it asks about every prepared picture: over
+/// 6000 files with 1300 emulated games, one at a time. With a cold drive that held the whole interface for
+/// 11 seconds. One listing per folder answers them all, taken before the locks. A name that is not in it is
+/// still looked up, so the answer never changes.
+pub(crate) fn list_pictures(folders: &[&Path]) -> ListedPictures {
+    let files = folders.iter().filter_map(|folder| std::fs::read_dir(folder).ok())
+        .flat_map(|entries| entries.flatten())
+        // Windows gives these details with the listing itself.
+        .filter(|entry| entry.metadata().is_ok_and(|meta| meta.is_file() && !crate::replaced_media::reparse_point(&meta)))
+        .map(|entry| entry.path()).collect();
+    LISTED.with(|listed| *listed.borrow_mut() = files);
+    ListedPictures(())
+}
+
+pub(crate) fn listed(path: &Path) -> bool {
+    LISTED.with(|files| files.borrow().contains(path))
+}
+
 /// A full, uncropped catalog front takes precedence over generated crops.
 /// The file name alone does not distinguish an arcade flyer or fanart from a box.
 pub(crate) fn has_original_cover(art: &crate::model::Art) -> bool {
@@ -626,7 +656,7 @@ pub(crate) fn restrict_automatic_covers(art: &mut crate::model::Art, directory: 
 
 fn is_prepared_file(directory: &Path, source: &str) -> bool {
     let path = Path::new(source);
-    path.parent() == Some(directory) && crate::emulators::rom_discovery::plain_path(path) && path.is_file()
+    path.parent() == Some(directory) && (listed(path) || (crate::emulators::rom_discovery::plain_path(path) && path.is_file()))
 }
 
 pub(crate) fn retain_prepared_art(art: &mut crate::model::Art, directory: &Path) -> bool {

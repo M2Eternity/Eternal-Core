@@ -33,7 +33,10 @@ fn exit_hint_script(app: &AppHandle) -> String {
         let user = state.user.lock().ok()?;
         Some(match user.settings.language.as_str() {
             "it" => "Chiudi", "fr" => "Fermer", "de" => "Schließen", "es" => "Cerrar", "ru" => "Закрыть",
-            "cs" => "Zavřít", "bg" => "Затвори", "da" => "Luk",
+            "cs" => "Zavřít", "bg" => "Затвори", "da" => "Luk", "el" => "Κλείσιμο", "es-419" => "Cerrar", "fi" => "Sulje",
+            "hu" => "Bezárás", "id" => "Tutup", "ja" => "閉じる", "ko" => "닫기", "nb" => "Lukk", "nl" => "Sluiten",
+            "pl" => "Zamknij", "pt-BR" | "pt-PT" => "Fechar", "ro" => "Închide", "sv" => "Stäng", "th" => "ปิด",
+            "tr" => "Kapat", "uk" => "Закрити", "vi" => "Đóng", "zh-CN" => "关闭",
             _ => "Close",
         })
     }).unwrap_or("Close");

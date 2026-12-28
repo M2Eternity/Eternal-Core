@@ -53,9 +53,11 @@ pub(crate) const RESTART_STEAM: &str = "Steam needs to restart once to finish se
 const START_FAILED: &str = "Couldn't start the game";
 
 // Aurelia's own program raises the stack to 16 MiB: its Steam futures are deep.
+// Pieces are decrypted and unpacked on these threads: two were the limit of a fast connection. Half the
+// processor stays free for everything else.
 static RUNTIME: LazyLock<Option<tokio::runtime::Runtime>> = LazyLock::new(|| {
     tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
+        .worker_threads(std::thread::available_parallelism().map_or(2, |count| count.get() / 2).clamp(2, 6))
         .thread_name("steam-downloads")
         .thread_stack_size(16 * 1024 * 1024)
         .enable_all()

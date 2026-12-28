@@ -261,7 +261,8 @@ fn with_association(game: &Game, identity: String) -> String {
 impl SavedCovers {
     pub(crate) fn apply(&self, game: &mut Game, dir: &Path, manual_square: bool, manual_portrait: bool,
         manual_logo: bool, manual_hero: bool) {
-        if let Some(path) = self.curtain.path(&curtain_identity(game), dir).filter(|path| path.is_file()) {
+        if let Some(path) = self.curtain.path(&curtain_identity(game), dir)
+            .filter(|path| crate::emulation_review_artwork::listed(path) || path.is_file()) {
             game.art.launch_background = Some(path.to_string_lossy().into_owned());
         }
         if let Some(path) = self.square.path(&square_identity(game), dir) {

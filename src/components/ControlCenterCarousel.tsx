@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useIsPresent } from "motion/react";
 import { toSrc } from "../api";
-import { artEdge, isDecoded, isScalableArt, rememberDecoded, thumbSrc } from "../artLoader";
+import { artEdge, isDecoded, isScalableArt, previewSrc, rememberDecoded, thumbSrc } from "../artLoader";
 
 /* The Control Center's paged widgets (News and Your games) turn their pages with one clock and one
    motion. Automatic turns wait for the next picture to download and decode: the card never shows
@@ -49,6 +49,18 @@ function decodeOne(src: string) {
 /** Addresses to try for a picture: a scaled copy of local art first, then the original. */
 export function pictureSources(paths: readonly string[]) {
   return paths.flatMap((path) => isScalableArt(path) ? [thumbSrc(path, artEdge.large()), toSrc(path)] : [toSrc(path)]);
+}
+
+/** The same for a game's background in its card: Steam's and Microsoft's, up to 3840 px wide, come scaled too. */
+export function cardPictureSources(paths: readonly string[]) {
+  const edge = artEdge.card();
+  return [...new Set(paths.flatMap((path) => [isScalableArt(path) ? thumbSrc(path, edge) : previewSrc(path, edge), toSrc(path)]).filter(Boolean))];
+}
+
+/** A copy that has gone since it was decoded gives way to the next address, once each. */
+export function nextPicture(image: HTMLImageElement, sources: readonly string[]) {
+  const next = sources[sources.indexOf(image.getAttribute("src") ?? "") + 1];
+  if (next && sources.includes(image.getAttribute("src") ?? "")) image.src = next;
 }
 
 /** The first of `sources` that loads and decodes, ready to paint at once; undefined if none does. */
@@ -173,7 +185,7 @@ export function useCarousel<T>({ items, keyOf, prepare, paused, reduced, initial
  * A picture that fills its frame and turns with the page. It is drawn over the one it replaces, and
  * the one leaving stays opaque under it until it is covered: no frame of the turn shows the empty card.
  */
-export function CarouselPicture({ src, reduced, className }: { src: string | undefined; reduced: boolean; className?: string }) {
+export function CarouselPicture({ src, sources, reduced, className }: { src: string | undefined; sources: readonly string[]; reduced: boolean; className?: string }) {
   const present = useIsPresent();
   const [loaded, setLoaded] = useState(() => pictureIsReady(src));
   const visible = loaded || pictureIsReady(src);
@@ -186,6 +198,7 @@ export function CarouselPicture({ src, reduced, className }: { src: string | und
     }) }}
     exit="leave" transition={motionProps.transition}>
     {src && <img src={src} alt="" decoding="sync" draggable={false} className={visible ? "is-loaded" : undefined}
+      onError={(event) => nextPicture(event.currentTarget, sources)}
       onLoad={(event) => {
         if (visible) return;
         const image = event.currentTarget;

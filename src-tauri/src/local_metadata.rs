@@ -77,6 +77,7 @@ pub const PRIORITY: &[(&str, &[Source])] = &[
     ("steamAppId", &[Steam]),
     ("language", &[Steam]),
     ("descriptionVersion", &[Steam]),
+    ("online", &[Steam]),
 ];
 
 /// Fields taken together from the source that has the first of them: a trailer belongs with the

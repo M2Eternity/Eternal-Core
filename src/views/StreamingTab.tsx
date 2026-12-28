@@ -1429,6 +1429,10 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     setExtrasPopup(undefined);
     setPersonPopup(undefined);
     setAutoArm(null);
+    setSectionMenu(false);
+    setDownloadAction(null);
+    setFolderPicker(null);
+    setPending(null);
     // Core 2.2.0: picture in picture holds the paused player (its torrent, the next episode) until it closes.
     if (route === "player" && !pipHolds.current) closePlayer();
     if (torrentLoading) { closeTransient(); setTorrentLoading(null); }

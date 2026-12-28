@@ -537,7 +537,7 @@ export function GameFolderImport({ onClose, onContinue, onImported }: {
                       className={"setup-folder-entry setup-folder-import-game " + toggleProps.className} onClick={() => toggle(draft.key, row.key)}>
                       <SetupCheck checked={row.checked} />
                       <span className="setup-folder-import-cover" aria-hidden="true">
-                        <Img srcs={[...new Set([...(row.squareCovers ?? []), ...rowCovers(row)])]} lazy requireShape="square"
+                        <Img srcs={[...new Set([...(row.squareCovers ?? []), ...rowCovers(row)])]} lazy preview={128} requireShape="square"
                           fallback={row.support ? EXE_ICON : <CoverPlaceholder game={previewGame(row)} />} />
                       </span>
                       <span className="setup-folder-import-text">

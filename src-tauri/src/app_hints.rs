@@ -83,10 +83,10 @@ fn hints(app: &AppHandle, state: &State) -> Hints {
         mouse: state.mouse,
         keyboard: state.keyboard,
         keyboard_held: state.keyboard_held,
-        language: match user.settings.language.as_str() {
-            id @ ("en" | "de" | "es" | "fr" | "it" | "ru") => id.to_owned(),
-            _ => String::new(),
-        },
+        // Any of Aster's languages: the page loads its strings and ignores what it doesn't know.
+        language: Some(user.settings.language.as_str())
+            .filter(|id| id.len() <= 16 && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'))
+            .unwrap_or_default().to_owned(),
         theme: if appearance.and_then(|settings| settings.get("theme")).and_then(|value| value.as_str()) == Some("light") { "light" } else { "dark" },
         accent: appearance.and_then(|settings| settings.get("accent")).and_then(|value| value.as_str())
             .filter(|value| value.len() == 7 && value.starts_with('#') && value[1..].bytes().all(|b| b.is_ascii_hexdigit()))

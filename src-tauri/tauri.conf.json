@@ -89,7 +89,8 @@
                                      "resources/voice/sherpa-onnx-c-api.dll":  "voice/sherpa-onnx-c-api.dll",
                                      "resources/sherpa-onnx-LICENSE.txt":  "sherpa-onnx-LICENSE.txt",
                                      "resources/ONNXRuntime-LICENSE.txt":  "ONNXRuntime-LICENSE.txt",
-                                     "resources/Parakeet-NOTICE.txt":  "Parakeet-NOTICE.txt"
+                                     "resources/Parakeet-NOTICE.txt":  "Parakeet-NOTICE.txt",
+                                     "in-game/NOTICE.md":  "Aster-Vision-NOTICE.md"
                                  },
                    "windows":  {
                                    "webviewInstallMode":  {

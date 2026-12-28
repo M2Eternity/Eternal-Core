@@ -67,6 +67,12 @@ impl Call {
         })
     }
 
+    /// The signed-in player's own time in every game they have started, borrowed ones included.
+    /// CPlayer_GetLastPlayedTimes_Request: min_last_played = 1, and no account field.
+    pub(super) fn played() -> Result<Self, String> {
+        Self::new("ClientGetLastPlayedTimes", false, false, |out| out.write_uint32(1, 0))
+    }
+
     pub(super) fn family() -> Result<Self, String> {
         Self::new("GetFamilyGroupForUser", true, false, |out| out.write_bool(2, true))
     }

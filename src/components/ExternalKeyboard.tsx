@@ -7,7 +7,7 @@ import { languageReady, loadLanguage, setLanguage } from "../i18n";
 import { dispatch, Layer, setPadHaptics, useInput, type Action, type PadPhase } from "../input";
 import { DEFAULT_SOUND_VOLUME, setSoundEnabled, setSoundVolume, warmUpSound, wakeSound } from "../sound";
 import { ScopedHintBar, type Hint } from "./Hints";
-import { KEYBOARD_HINTS, useKeyboard } from "./Keyboard";
+import { keyboardHints, useKeyboard } from "./Keyboard";
 import "./external-keyboard.css";
 
 type Session = { token: number; language?: string; theme?: string; accent?: string; top?: boolean;
@@ -20,7 +20,7 @@ function KeyboardOverlay({ session, onClose }: { session: Session; onClose: () =
   const reduced = useReducedMotion();
   const closing = useRef(false);
   const writes = useRef(Promise.resolve<unknown>(undefined));
-  const send = (action: "text" | "backspace" | "left" | "right", text?: string) => {
+  const send = (action: "text" | "backspace" | "left" | "right" | "paste", text?: string) => {
     if (closing.current) return;
     writes.current = writes.current.then(() => invoke("external_keyboard_key", { token: session.token, action, text })).catch(() => {});
   };
@@ -38,6 +38,7 @@ function KeyboardOverlay({ session, onClose }: { session: Session; onClose: () =
     external: {
       edit: (text, backspace) => send(backspace ? "backspace" : "text", backspace ? undefined : text),
       moveCaret: (forward) => send(forward ? "right" : "left"),
+      paste: () => send("paste"),
     },
   });
   // This non-activating WebView receives SDL events directly. Route them through
@@ -56,7 +57,7 @@ function KeyboardOverlay({ session, onClose }: { session: Session; onClose: () =
     }, { target: "external-keyboard" });
     return () => { live = false; void input.then((off) => off(), () => {}); };
   }, []);
-  const hints: Hint[] = KEYBOARD_HINTS.map((hint) => hint[0] === "menu" ? ["menu", "Done"] : hint);
+  const hints: Hint[] = keyboardHints(keyboard.canPaste).map((hint) => hint[0] === "menu" ? ["menu", "Done"] : hint);
   const game = session.game && !session.top;
   return <motion.div className="aster-external-keyboard-panel"
     initial={reduced ? false : game ? { opacity: 0, y: "22vh", scale: .96 } : { opacity: 0, y: session.top ? -14 : 14 }}
@@ -72,22 +73,23 @@ export function ExternalKeyboard() {
   const [session, setSession] = useState<Session | null>(null);
   useEffect(() => {
     let live = true;
+    let latest: Session | null = null;
     const update = (next: Session | null) => {
       if (!live) return;
+      latest = next;
       if (next) {
-        setLanguage(next.language ?? "");
         setPadHaptics(next.padHaptics !== false);
         setSoundEnabled(next.sounds !== false);
         setSoundVolume(next.interfaceSoundsVolume ?? DEFAULT_SOUND_VOLUME);
         if (next.sounds !== false && next.interfaceSoundsVolume !== 0) { wakeSound(); warmUpSound(); }
       } else setSoundEnabled(false);
-      setSession(next);
-      // A language loaded on demand: draw the same session again once its strings arrive.
-      if (next && !languageReady(next.language ?? "")) void loadLanguage(next.language).then(() => {
-        if (!live) return;
-        setLanguage(next.language ?? "");
-        setSession((current) => current?.token === next.token ? { ...current } : current);
-      });
+      // The strings come first, or the keyboard would open in English for a moment.
+      const show = () => {
+        if (!live || latest !== next) return;
+        if (next) setLanguage(next.language ?? "");
+        setSession(next);
+      };
+      if (!next || languageReady(next.language ?? "")) show(); else void loadLanguage(next.language).then(show);
     };
     const event = listen<Session | null>("aster-external-keyboard-session", ({ payload }) => update(payload), { target: "external-keyboard" });
     void event.then(() => invoke<Session | null>("external_keyboard_session")).then(update, () => {});

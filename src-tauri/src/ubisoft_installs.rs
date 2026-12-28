@@ -240,7 +240,7 @@ fn value_note(id: &str) -> String {
 /// The elevated task's half: one fresh request, checked, carried out, answered. False when no
 /// request of this kind is waiting, so the task goes on with its usual work.
 pub fn run_task_request() -> bool {
-    let Some(dir) = exchange_dir() else { return false };
+    let Some(dir) = crate::gog_move::task_folder(exchange_dir()) else { return false };
     let file = dir.join("request");
     let Ok(meta) = std::fs::metadata(&file) else { return false };
     let fresh = meta.modified().ok().and_then(|at| at.elapsed().ok()).is_some_and(|age| age <= REQUEST_AGE);
@@ -249,7 +249,7 @@ pub fn run_task_request() -> bool {
     if !fresh { return false; }
     let Some(request) = text.and_then(|text| serde_json::from_str::<Request>(&text).ok()) else { return true };
     let ok = request.valid() && apply(&request).is_ok();
-    let _ = std::fs::write(dir.join("reply"), format!("{} {}", request.nonce, if ok { "ok" } else { "failed" }));
+    let _ = crate::gog_move::task_answer(&dir, format!("{} {}", request.nonce, if ok { "ok" } else { "failed" }).as_bytes());
     true
 }
 

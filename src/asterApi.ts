@@ -34,6 +34,11 @@ export const gameLaunchOptionsAvailable = (game: Game) => isTauri
   ? invoke<boolean>("game_launch_options_available", { id: game.id })
   : Promise.resolve(game.kind !== "app" && (game.source === "steam" || game.source === "custom"));
 
+/** Whose launcher this game can start without: CD PROJEKT RED's, Larian's, or none. */
+export const gameLauncherSkip = (id: string) => isTauri
+  ? invoke<"red" | "larian" | null>("game_launcher_skip", { id })
+  : Promise.resolve(null);
+
 /** Arguments written in the shortcut a local game was added from. */
 export const gameShortcutArguments = (id: string) => isTauri
   ? invoke<string | null>("game_shortcut_arguments", { id })

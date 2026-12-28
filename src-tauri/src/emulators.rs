@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 #[path = "rom_discovery.rs"]
 pub(crate) mod rom_discovery;
+#[path = "emulation_moves.rs"]
+pub(crate) mod moves;
 #[cfg(windows)]
 #[path = "cemu_ready.rs"]
 pub(crate) mod cemu_ready;
@@ -1908,6 +1910,11 @@ fn cached_emulation_title(game: &Game) -> bool {
     game.source == "custom" && game.source_id.starts_with("emu-") && game.emulated_title_path.is_some()
 }
 
+/// Rows an earlier version left marked as not installed, read again before the first screen.
+pub(crate) fn present_emulated_rows(games: &mut [Game]) {
+    for game in games.iter_mut().filter(|game| cached_emulation_title(game)) { game.installed = true; }
+}
+
 pub(crate) fn remove_stale_emulation_rows(games: &mut Vec<Game>, user: &crate::store::UserData) {
     let active: HashSet<_> = user.custom.iter().filter(|game| imported_emulation_title(game))
         .map(|game| game.id.as_str()).collect();
@@ -1945,6 +1952,8 @@ fn remove_emulated_catalog(state: &AppState) -> Result<RemovedEmulationLibrary, 
         .filter_map(|game| game.rom_path.as_deref()).chain(cache.library.iter().filter(|game| cached_emulation_title(game))
             .filter_map(|game| game.emulated_title_path.as_deref())).map(emulation_path_key).collect::<HashSet<_>>();
     let mut media = Vec::new();
+    let waiting: Vec<_> = user.gone_roms.iter().map(|entry| format!("custom:{}", entry.game.id)).collect();
+    let roms = roms.into_iter().chain(user.gone_roms.iter().filter_map(|entry| entry.game.rom_path.as_deref()).map(emulation_path_key)).collect::<HashSet<_>>();
 
     if !emulation_library_removed(&user.settings) || !removed_ids.is_empty() {
         let mut settings = user.settings.clone();
@@ -1952,10 +1961,13 @@ fn remove_emulated_catalog(state: &AppState) -> Result<RemovedEmulationLibrary, 
         let retained = user.custom.iter().filter(|game| !imported_emulation_title(game)).cloned().collect();
         let previous_custom = std::mem::replace(&mut user.custom, retained);
         let previous_settings = std::mem::replace(&mut user.settings, settings);
-        let previous_meta: Vec<_> = removed_ids.iter().filter_map(|id| user.meta.get(id).cloned().map(|meta| (id.clone(), meta))).collect();
-        media = crate::replaced_media::remove_library_media(&mut user, &removed_ids, &roms, state.dir());
+        let previous_gone = std::mem::take(&mut user.gone_roms);
+        let every_id: Vec<_> = removed_ids.iter().chain(&waiting).cloned().collect();
+        let previous_meta: Vec<_> = every_id.iter().filter_map(|id| user.meta.get(id).cloned().map(|meta| (id.clone(), meta))).collect();
+        media = crate::replaced_media::remove_library_media(&mut user, &every_id, &roms, state.dir());
         if let Err(error) = state.save_user_checked(&user) {
             user.custom = previous_custom;
+            user.gone_roms = previous_gone;
             user.settings = previous_settings;
             user.meta.extend(previous_meta);
             return Err(error);
@@ -1965,7 +1977,7 @@ fn remove_emulated_catalog(state: &AppState) -> Result<RemovedEmulationLibrary, 
 
     let previous_len = cache.library.len();
     remove_stale_emulation_rows(&mut cache.library, &user);
-    for id in &removed_ids {
+    for id in removed_ids.iter().chain(&waiting) {
         cache.art.remove(id);
         cache.covers.remove(id);
     }
@@ -1991,6 +2003,7 @@ async fn import_roms(app: &AppHandle, root: String, profile: Profile, paths: Vec
     let profile_id = profile.id.clone();
     let profile_preset = profile.preset.clone();
     let new_only = refresh.is_some();
+    let importer = profile.clone();
     let (proposed, mut incomplete) = tauri::async_runtime::spawn_blocking(move || {
         let roms = if new_only {
             paths.iter().flat_map(|path| selected_rom(&root, path, &profile).unwrap_or_default()).collect()
@@ -2035,6 +2048,20 @@ async fn import_roms(app: &AppHandle, root: String, profile: Profile, paths: Vec
         Ok::<_, String>((games, incomplete))
     }).await.map_err(|error| error.to_string())??;
     let state = app.state::<AppState>();
+    if refresh.is_none() {
+        // A game that only changed folder is given its new path first, and is then found as the one it was.
+        let found = {
+            let user = state.user.lock().unwrap();
+            let console = stored_profile_console(&user.settings, &profile_id, &profile_preset);
+            proposed.iter().filter_map(|game| Some(moves::FoundRom {
+                path: game.rom_path.clone()?,
+                platforms: game_emulation_platform(game, &user.settings).or(console).into_iter().collect(),
+            })).collect::<Vec<_>>()
+        };
+        let importing = app.clone();
+        tauri::async_runtime::spawn_blocking(move || moves::reconcile(&importing, &found, Some(&importer)))
+            .await.map_err(|error| error.to_string())?;
+    }
     let (review, proposed_console, associations) = {
         let user = state.user.lock().unwrap();
         let console = stored_profile_console(&user.settings, &profile_id, &profile_preset);
@@ -2135,8 +2162,20 @@ async fn import_roms(app: &AppHandle, root: String, profile: Profile, paths: Vec
                 });
             let official_title = catalog.as_ref().map(|entry| entry.title.as_str());
             if let Some(title) = reviewed_title.as_deref().or(official_title) { custom.name = title.to_owned(); }
-            let existing = known.get(&custom.id).or_else(|| known_roms.get(&key)).copied();
+            // An id is made from the path the game had when it was added: a game that moved since keeps it, and
+            // another file put in that old place is another game. On Vita the title is the identity.
+            let taken = known.get(&custom.id).copied();
+            let existing = taken.filter(|index| profile_preset == "vita3k"
+                    || user.custom[*index].rom_path.as_deref().is_some_and(|path| emulation_path_key(path) == key))
+                .or_else(|| known_roms.get(&key).copied());
             if new_only && existing.is_some() { continue; }
+            if existing.is_none() {
+                let mut salt = 1;
+                while user.custom.iter().any(|game| game.id == custom.id) || user.gone_roms.iter().any(|entry| entry.game.id == custom.id) {
+                    salt += 1;
+                    custom.id = import_key(&rom, &format!("{profile_id}|{salt}"));
+                }
+            }
             if let Some(index) = existing {
                 let previous = &user.custom[index];
                 if !previous.rom_path.as_deref().is_some_and(|path| emulation_path_key(path) == key)
@@ -2580,14 +2619,20 @@ fn preferred_refresh_binding(bindings: &[RefreshBinding], path: &str, platform: 
 
 pub(crate) fn retain_new_roms(app: &AppHandle, games: &mut Vec<rom_discovery::RomCandidate>) {
     let state = app.state::<AppState>();
+    if emulation_library_removed(&state.user.lock().unwrap().settings) {
+        games.clear();
+        return;
+    }
+    // Before anything is looked up or downloaded for a file: it may be a game that only changed folder.
+    let found: Vec<_> = games.iter().filter(|game| !game.missing_parts()).flat_map(|game| {
+        std::iter::once(game.path()).chain(game.discs().iter().map(String::as_str).filter(|disc| *disc != game.path()))
+            .map(|path| moves::FoundRom { path: path.to_owned(), platforms: game.possible_platforms() })
+    }).collect();
+    moves::reconcile(app, &found, None);
     let (settings, known) = {
         let user = state.user.lock().unwrap();
         (user.settings.clone(), known_emulation_paths(&user))
     };
-    if emulation_library_removed(&settings) {
-        games.clear();
-        return;
-    }
     let bindings = emulation_refresh_bindings(&settings);
     games.retain(|game| {
         let path = emulation_path_key(game.path());
@@ -2603,23 +2648,27 @@ pub struct EmulationRefresh {
     added: usize,
     partial: bool,
     removed: usize,
+    /// Emulators the player set up whose program is not there any more: their consoles find no new games.
+    missing: Vec<String>,
 }
 
 /// Games whose ROM file is gone from a folder that is still there (Andrea, E20). A folder that is not
-/// reachable (drive unplugged) prunes nothing: only a missing file under a present folder counts. N0754: the refresh itself
-/// copies `rom_checks` out under the lock and checks the disk after; this one-call form is the tests' (join of 3.4.0).
+/// reachable (drive unplugged) prunes nothing: only a missing file under a present ROM folder counts, also
+/// when the folder inside it that held the game went with it (Aster 1.3.0). N0754: the refresh itself copies `rom_checks`
+/// out under the lock and checks the disk after; this one-call form is the tests' (join of 3.4.0).
 #[cfg(test)]
 fn missing_rom_games(user: &crate::store::UserData, bindings: &[RefreshBinding], allowed: &(dyn Fn(&str) -> bool + Sync)) -> Vec<String> {
     rom_checks(user, bindings, allowed).into_iter().filter_map(RomCheck::gone).collect()
 }
 
 /// N0754 (Core 3.4.0): what `missing_rom_games` looks at, copied out under the `user` lock; the disk is checked after.
-struct RomCheck { id: String, rom: String, vita: Option<(String, Vec<String>)> }
+struct RomCheck { id: String, rom: String, folder: String, vita: Option<(String, Vec<String>)> }
 
 impl RomCheck {
     fn gone(self) -> Option<String> {
+        // Aster 1.3.0: gone (not just unreadable now) while its console's ROM folder is there.
         let path = Path::new(&self.rom);
-        if path.exists() || !path.parent().is_some_and(Path::is_dir) { return None; }
+        if !moves::gone(path) || !Path::new(&self.folder).is_dir() { return None; }
         if let Some((program, args)) = &self.vita {
             if crate::vita3k_launch::stored_game_installed(Path::new(program), args) { return None; }
         }
@@ -2634,7 +2683,7 @@ fn rom_checks(user: &crate::store::UserData, bindings: &[RefreshBinding], allowe
         let binding = bindings.iter().find(|binding| key.strip_prefix(&binding.key).is_some_and(|rest| rest.starts_with('\\')))?;
         let platform = game_emulation_platform(game, &user.settings)?;
         allowed(platform).then(|| RomCheck {
-            id: game.id.clone(), rom: rom.to_owned(),
+            id: game.id.clone(), rom: rom.to_owned(), folder: binding.folder.clone(),
             vita: (binding.profile.preset == "vita3k").then(|| (game.path.clone(), game.args.clone())),
         })
     }).collect()
@@ -2653,17 +2702,22 @@ pub async fn refresh_emulation_library(app: AppHandle, scan_id: String, platform
     };
     if emulation_library_removed(&settings) { return Err("Set up an emulator and choose its ROM folder first.".into()); }
     let bindings = emulation_refresh_bindings(&settings);
+    let mut missing: Vec<String> = saved_profiles(&settings).into_iter()
+        .filter(|profile| !profile.executable.is_empty() && moves::gone(Path::new(&profile.executable))).map(|profile| profile.name).collect();
+    missing.sort();
+    missing.dedup();
+    if !missing.is_empty() { crate::log::warn(&format!("emulation: the program of {} is not where it was", missing.join(", "))); }
     let configured_folders: HashSet<_> = settings.aster.as_ref().and_then(|aster| aster.get("emulatorProfiles"))
         .and_then(serde_json::Value::as_array).into_iter().flatten()
         .filter_map(|profile| profile.get("folder").and_then(serde_json::Value::as_str))
         .filter(|folder| Path::new(folder).is_absolute()).map(emulation_path_key).collect();
     if configured_folders.is_empty() { return Err("Set up an emulator and choose its ROM folder first.".into()); }
     let available_folders: HashSet<_> = bindings.iter().map(|binding| emulation_path_key(&binding.folder)).collect();
-    if available_folders.is_empty() { return Ok(EmulationRefresh { added: 0, partial: true, removed: 0 }); }
+    if available_folders.is_empty() { return Ok(EmulationRefresh { added: 0, partial: true, removed: 0, missing }); }
     let roots = bindings.iter().map(|binding| binding.folder.clone()).collect::<std::collections::BTreeSet<_>>()
         .into_iter().collect();
     let scan = crate::emulation_scan::emulation_scan_catalog(app.clone(), roots, false, scan_id, None, None, Some(true)).await?;
-    let mut status = EmulationRefresh { added: 0, partial: scan.partial() || scan.cancelled || !configured_folders.is_subset(&available_folders), removed: 0 };
+    let mut status = EmulationRefresh { added: 0, partial: scan.partial() || scan.cancelled || !configured_folders.is_subset(&available_folders), removed: 0, missing };
     if scan.cancelled { return Ok(status); }
     let mut batches = BTreeMap::<(usize, &str), Vec<&rom_discovery::RomCandidate>>::new();
     for game in &scan.games {
@@ -2709,17 +2763,12 @@ async fn prune_missing_roms(app: &AppHandle, bindings: &[RefreshBinding], allowe
     // N0754: the lock is held only while the games are copied out; the ROM drives are checked without it.
     let checks = rom_checks(&state.user.lock().unwrap(), bindings, allowed);
     let gone: Vec<String> = checks.into_iter().filter_map(RomCheck::gone).collect();
-    let mut removed = 0;
-    for id in gone {
-        match crate::remove_library_entry(&state, &format!("custom:{id}"), "custom:", false) {
-            Ok(media) => {
-                let user = state.user.lock().unwrap();
-                crate::replaced_media::retire_library_media(&state, &user, media);
-                removed += 1;
-            }
-            Err(error) => crate::log::warn(&format!("emulation: could not drop a game whose ROM is gone: {error}")),
-        }
-    }
+    // Aster 1.3.0: hours, choices and pictures wait with the game: the file can come back, here or in another folder.
+    let removed = moves::park(&state, &gone).unwrap_or_else(|error| {
+        crate::log::warn(&format!("emulation: could not drop the games whose ROM is gone: {error}"));
+        0
+    });
+    moves::forget_expired(&state);
     if removed > 0 { crate::log::info(&format!("emulation: {removed} games left the library, their ROM files are gone")); }
     removed
 }
@@ -3058,11 +3107,15 @@ fn save_emulated_game_settings_now(
     if title.is_empty() || title.chars().count() > 180 || title.chars().any(char::is_control) {
         return Err("Enter a game title".into());
     }
+    // The file is asked for with nothing locked: its drive can be asleep.
+    let profiles = saved_profiles(&state.user.lock().unwrap().settings);
+    let profile = profiles.into_iter().find(|profile| profile.id == profile_id).ok_or("Choose an emulator profile")?;
+    let path = validate_rom(&rom_path, &profile)?;
+    // Both held to the end: of two saves that overlap, the list shows the one that was written last.
+    let mut cache = state.cache.lock().unwrap();
     let updated = {
         let mut user = state.user.lock().unwrap();
-        let profile = saved_profiles(&user.settings).into_iter().find(|profile| profile.id == profile_id).ok_or("Choose an emulator profile")?;
         let index = user.custom.iter().position(|game| game.id == source_id && game.rom_path.is_some()).ok_or("Game not found")?;
-        let path = validate_rom(&rom_path, &profile)?;
         let rom_path = display_path(&path);
         if user.custom.iter().any(|entry| entry.id != source_id && entry.rom_path.as_deref().is_some_and(|candidate|
             candidate.eq_ignore_ascii_case(&rom_path)) && game_profile(entry, std::slice::from_ref(&profile)).is_some()) {
@@ -3096,7 +3149,6 @@ fn save_emulated_game_settings_now(
         }
         crate::library::custom_game(&user.custom[index])
     };
-    let mut cache = state.cache.lock().unwrap();
     cache.library.retain(|game| game.id != updated.id);
     cache.library.push(updated);
     cache.library.sort_by_key(|game| crate::library::sort_key(&game.name));
@@ -3483,10 +3535,7 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
             let root = managed_emulator_root(binary, "mame", "mame.exe");
             let present = cfg!(windows) && mame_default
                 && app.get_window("main").is_some_and(|window| window.is_focused().unwrap_or(false));
-            let external = root.is_none() && present
-                && !state.user.lock().unwrap_or_else(|error| error.into_inner()).settings.aster.as_ref()
-                    .and_then(|prefs| prefs.get("gameCompositorOff")).and_then(|games| games.get(&game.id))
-                    .and_then(serde_json::Value::as_bool).unwrap_or(false);
+            let external = root.is_none() && present;
             if let Some(flags) = mame_external_window(binary, &args, external) {
                 args.extend(flags.into_iter().map(str::to_owned));
             } else {

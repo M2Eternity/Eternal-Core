@@ -25,7 +25,7 @@ import { useScreenEntry, useSettled } from "../motion";
 import { spotifyService, type MusicService } from "../musicService";
 import { spotifyFullImage, spotifyLargeImage, type SpotifyCatalog, type SpotifyCollection, type SpotifyLibraryKind, type SpotifyRecentTrack } from "../spotifyConnect";
 import { playlistCover, cardArtRevision, firstArtistHeader, heroArtists, pageArtists, rememberPageArtists, spotifyCardPictures, spotifyHeroPictures, subscribeCardArt, PROFILE_HOME_TITLES, spotifyPageKey, withRememberedRest, type SpotifyPage } from "../spotifyCatalog";
-import { toast } from "../store";
+import { toast, useStore } from "../store";
 import { moveMusicFocus } from "./musicProviderFocus";
 import "./music-big-picture.css";
 import "./music-provider.css";
@@ -227,6 +227,9 @@ export function SpotifyTab({ active, setHomeWaiting, service = spotifyService }:
   const presence = service.usePresence(active);
   const { hasTrack, connected, checked: checkedConnection } = presence;
   const [editingArtist, setEditingArtist] = useState<string>();
+  // The tab stays mounted while another one is on screen: the dialog would keep the pad there.
+  const shownView = useStore((state) => state.view);
+  useEffect(() => setEditingArtist(undefined), [shownView]);
   const images = useArtistImages();
   const [extraPage, setExtraPage] = useState(0);
   const [catalog, setCatalog] = useState<SpotifyPage & { key: string }>({ key: "", value: emptyCatalog, more: false, partial: false });

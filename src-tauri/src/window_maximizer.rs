@@ -12,7 +12,7 @@
 //! maximized (launch_feedback.rs), and its first main window is maximized the moment it is shown.
 //! A game's windows are fitted at the event itself: the borderless tools (Borderless Gaming, NoMoreBorder)
 //! look at the windows a few times a second, so the game is first seen in its window. The frame styles and
-//! the geometry are gaming_mode.rs's. A window that already covers its whole screen (fullscreen video, a
+//! the geometry are gaming_mode.rs's, in Borderless Gaming's own order: frame off, sized to the screen, maximized. A window that already covers its whole screen (fullscreen video, a
 //! borderless game, F11 in a browser) is left as it is, and so is an app that keeps undoing the change.
 
 use std::{sync::Mutex, time::{Duration, Instant}};
@@ -89,6 +89,7 @@ fn fit_game(hwnd: HWND, pid: u32, birth: u64) -> bool {
         if !game_turn(front == hwnd, owner(front), std::process::id(), pid, covers_screen(front)) { return true; }
     }
     if crate::guide::presented() || crate::launch_curtain::live_process_creation(pid) != Some(birth) { return true; }
+    if crate::in_game::kept_window(hwnd) { return true; }
     if !crate::gaming_mode::fit_now(hwnd as isize, pid, true) { return covers_screen(hwnd); }
     let mut games = GAMES.lock().unwrap_or_else(|e| e.into_inner());
     let Some(game) = games.iter_mut().find(|game| game.pid == pid) else { return true };

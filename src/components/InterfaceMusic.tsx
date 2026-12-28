@@ -18,7 +18,7 @@ const mediaEvents = ["play", "playing", "pause", "ended", "volumechange", "empti
 
 export function InterfaceMusic({ blocked, idle, callHold = false }: { blocked: boolean; idle: boolean; callHold?: boolean }) {
   // After setup's last A nothing plays until the Home has composed itself; then the soundtrack fades in slowly.
-  const intro = useHomeIntro((state) => state.playing);
+  const intro = useHomeIntro((state) => state.playing || state.waking);
   const fadeIn = useHomeIntro((state) => state.musicFade);
   const online = useStore((state) => !!youtubeVideoId(state.settings?.aster?.interfaceMusic?.track?.path ?? ""));
   // Web Audio cannot read a cross-origin media stream. Give online playback its own audio element.

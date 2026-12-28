@@ -89,7 +89,7 @@ function Artwork({ cover, artworkRef, portrait = false, frame = false }: { cover
     data-art-ready={(!!cover && ready === cover) || undefined} aria-hidden="true">
     <AsterIcon name={portrait ? "artist" : "music"} />
     {cover && <span className="music-bp-skeleton" />}
-    {cover && <Img className="music-bp-art-image" srcs={[cover]} lazy={portrait && !frame} onLoad={reveal}
+    {cover && <Img className="music-bp-art-image" srcs={[cover]} cacheLocalCover={isLocalImage(cover)} tilePreview lazy={portrait && !frame} onLoad={reveal}
       fallback={<span className="music-bp-art-missing" />} />}
     {frame && <><span className="cover-gloss" /><span className="cover-shine" /></>}
   </span>;
@@ -420,6 +420,9 @@ export function LocalMusicBigPicture({ active, selectedFolderId, setHomeWaiting 
   const [searchTyping, setSearchTyping] = useState(false);
   const customImages = useArtistImages();
   const [editImages, setEditImages] = useState(false);
+  // The tab stays mounted while another one is on screen: the dialog would keep the pad there.
+  const shownView = useStore((state) => state.view);
+  useEffect(() => setEditImages(false), [shownView]);
   const [artist, setArtist] = useState("");
   const [albumId, setAlbumId] = useState("");
   const [playlistId, setPlaylistId] = useState("");

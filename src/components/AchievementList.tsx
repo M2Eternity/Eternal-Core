@@ -214,7 +214,7 @@ export function AchievementList({ game, list, error, catalogOnly = false, onChan
         )}
       </div>
       {prompt !== null && <TextPrompt title={t("RetroAchievements game ID")} hint="retroachievements.org/game/…" initial={prompt}
-        inputPriority={Math.max(Layer.modal + 5, priority + 1)} onDone={(value) => void submit(value)} />}
+        inputPriority={Math.max(Layer.modal + 5, priority + 1)} page={box.current?.ownerDocument} onDone={(value) => void submit(value)} />}
     </motion.div>
   );
 }

@@ -121,7 +121,7 @@ fn unpack_zip(archive: &Path, output: &Path, budget: &mut u64) -> Result<(), Str
     Ok(())
 }
 
-fn unpack_7z(archive: &Path, output: &Path, budget: &mut u64) -> Result<(), String> {
+pub(crate) fn unpack_7z(archive: &Path, output: &Path, budget: &mut u64) -> Result<(), String> {
     let file = fs::File::open(archive).map_err(|error| error.to_string())?;
     let mut reader = sevenz_rust2::ArchiveReader::new_with_memory_limit(file, sevenz_rust2::Password::empty(), 1024 * 1024)
         .map_err(|error| error.to_string())?;

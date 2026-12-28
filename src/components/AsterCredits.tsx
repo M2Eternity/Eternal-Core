@@ -28,6 +28,7 @@ const groups: readonly { title: string; items: readonly Credit[] }[] = [
     lozaza("Playhub", "Playhub"),
     { projects: [project("Mantel", "https://github.com/jarto666/mantel")], by: "jarto666" },
     { projects: [project("Gamescope", "https://github.com/ValveSoftware/gamescope")], by: "Valve" },
+    { projects: [project("ILDaviz", "https://github.com/ILDaviz")], by: "Pull requests" },
   ] },
   { title: "Features and assets", items: [
     lozaza("Now Playing", "Now-Playing"),
@@ -73,6 +74,10 @@ const groups: readonly { title: string; items: readonly Credit[] }[] = [
     { projects: [project("Lutris", "https://github.com/lutris/lutris")], by: "Lutris team" },
     { projects: [project("Deezer", "https://www.deezer.com/"), project("TheAudioDB", "https://www.theaudiodb.com/"), project("MusicBrainz", "https://musicbrainz.org/")] },
     { projects: [project("Wikimedia Commons", "https://commons.wikimedia.org/"), project("Wikipedia", "https://www.wikipedia.org/"), project("Wikidata", "https://www.wikidata.org/")] },
+    { projects: [project("MangoHud", "https://github.com/flightlessmango/MangoHud"), project("ReShade", "https://github.com/crosire/reshade"),
+      project("Vulkan Loader", "https://github.com/KhronosGroup/Vulkan-Loader")], by: "flightlessmango · crosire · Khronos Group" },
+    { projects: [project("G-Helper", "https://github.com/seerge/g-helper"), project("Panel de Control", "https://github.com/Hooandee/panel-de-control"),
+      project("Lenovo Legion Toolkit", "https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit")], by: "seerge · Hooandee · Lenovo Legion Toolkit team" },
   ] },
   { title: "Bundled software", items: [
     { projects: [project("sherpa-onnx", "https://github.com/k2-fsa/sherpa-onnx"), project("ONNX Runtime", "https://github.com/microsoft/onnxruntime"), project("Parakeet", "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3")], by: "k2-fsa · Microsoft · NVIDIA (CC BY 4.0)" }, // Core 2.5.0: Core's own ears
@@ -86,6 +91,7 @@ const groups: readonly { title: string; items: readonly Credit[] }[] = [
   ] },
   { title: "Downloadable components", items: [
     { projects: [project("Xenia Canary game patches", "https://github.com/xenia-canary/game-patches")] },
+    { projects: [project("OptiScaler", "https://github.com/optiscaler/OptiScaler")], by: "OptiScaler team" },
     { projects: [project("xbased", "https://github.com/crazyriddler/xbased"), project("xemu", "https://xemu.app/")], by: "crazyriddler · hakuX · xemu" },
   ] },
   { title: "Integrations", items: [

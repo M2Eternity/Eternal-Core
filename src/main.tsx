@@ -14,6 +14,7 @@ import "./eternal/ui/glass.css";
 // Core 3.4.0 ("Lighter and quicker"): App is loaded only by the main window, below. Small windows (notices, overlays, the
 // keyboard, picture in picture) get the look above, then only their own code; before, each of them loaded all of Core.
 import { api } from "./api";
+import { loadLanguage } from "./i18n";
 import { startupMark } from "./startupTrace";
 import { watchSurfaces } from "./surfaceMarks";
 
@@ -59,5 +60,6 @@ if (new URLSearchParams(location.search).get("overlay") === "external-keyboard")
   void import("./components/AppHints").then(({ AppHints }) => root.render(<AppHints />));
 } else {
   startupMark("module-ready");
-  void Promise.all([import("./App"), import("./eternal")]).then(([{ App }]) => root.render(<StrictMode><App /></StrictMode>));
+  // Aster 1.3.0: the strings are in a file of their own: the first screen waits for it, or it would start in English.
+  void Promise.all([import("./App"), import("./eternal"), loadLanguage()]).then(([{ App }]) => root.render(<StrictMode><App /></StrictMode>));
 }

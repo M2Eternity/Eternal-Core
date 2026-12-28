@@ -405,6 +405,14 @@ fn with_mods(text: &str, known: &[Mod], wanted: &[&str]) -> String {
     out
 }
 
+/// A game without its file has no settings yet. One that can't be read now has them: it is never written over.
+fn read_settings(path: &Path) -> Result<String, String> {
+    match fs::read_to_string(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(READ.to_owned()),
+        read => Ok(read.unwrap_or_default()),
+    }
+}
+
 fn write_settings(path: &Path, text: &str) -> Result<(), String> {
     if let Some(folder) = path.parent() { fs::create_dir_all(folder).map_err(|_| WRITE.to_owned())?; }
     let temporary = path.with_extension("ini.aster-new");
@@ -530,7 +538,7 @@ pub(crate) fn apply_for_screen(app: &AppHandle, root: &Path, game_id: &str, rom:
     if !crate::eternal::aster_guards::xbox_patches_by_themselves(app) { return Ok(None); }
     let Some(title) = title(rom) else { return Ok(None) };
     let note = note_path(root, &title);
-    let previous = fs::read_to_string(&note).unwrap_or_default();
+    let previous = read_settings(&note)?;
     if previous.trim() == "chosen" { return Ok(None); }
     let known = mods(root, &title);
     if known.is_empty() { return Ok(None); }

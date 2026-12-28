@@ -544,7 +544,7 @@ mod win {
                     !monitor.is_null() && GetCursorPos(&mut p) != 0
                         && MonitorFromPoint(p, MONITOR_DEFAULTTONULL) == monitor
                 })) { Front::Transition }
-            else if VISIBLE_PROJECTION.load(Ordering::Acquire) != 0 && crate::launch_curtain::projected_pointer(front) {
+            else if VISIBLE_PROJECTION.load(Ordering::Acquire) != 0 && (crate::launch_curtain::projected_pointer(front) || crate::in_game::kept_window(front)) {
                 // The projected sprite already owns this point, even when
                 // controller input is briefly gated during a focus change.
                 Front::Projection(true)

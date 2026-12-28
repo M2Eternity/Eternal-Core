@@ -350,7 +350,7 @@ export const useGameThemeHoldsMusic = () => useThemeFloor((state) => state.held)
 
 export function GameTheme({ blocked: shellBlocked = false, callHold = false }: { blocked?: boolean; callHold?: boolean }) {
   // After setup's last A no theme starts until the Home has composed itself; the first one then fades in.
-  const intro = useHomeIntro((state) => state.playing);
+  const intro = useHomeIntro((state) => state.playing || state.waking);
   const fadeIn = useHomeIntro((state) => state.musicFade);
   const blocked = shellBlocked || intro;
   const homeId = useThemeScene((state) => state.homeId);

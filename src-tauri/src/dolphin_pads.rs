@@ -217,7 +217,7 @@ pub(crate) fn prepare(config: &Path) -> Result<(String, Vec<usize>), String> {
         fs::create_dir_all(&profiles).map_err(|error| error.to_string())?;
         let default = fallback_device(1);
         let first = devices.first().unwrap_or(&default);
-        fs::write(&profile, section("Profile", first)).map_err(|error| error.to_string())?;
+        crate::store::write_whole(&profile, section("Profile", first).as_bytes()).map_err(|error| error.to_string())?;
     }
     if let Some(text) = updated {
         if !current.is_empty() {

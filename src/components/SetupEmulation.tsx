@@ -255,7 +255,7 @@ function ReviewGames({ games, columns, selected, group, coverShape, excluded, gr
             role="checkbox" aria-checked={!excluded.has(id)} data-emulation-game={game.path} data-ui-context="" {...events}
             onContextMenu={event => { event.preventDefault(); options(game); }} onClick={() => toggle(id)}>
             <span className="setup-emulation-game-cover" aria-hidden="true">
-              <Img key={coverShape} srcs={sources} lazy
+              <Img key={coverShape} srcs={sources} lazy cacheLocalCover edge={512}
                 fallback={<CoverPlaceholder game={{ name: gameName(game) }} />} />
               <SetupCheck checked={!excluded.has(id)} />
             </span>

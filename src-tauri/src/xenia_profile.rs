@@ -76,6 +76,8 @@ fn profiles(content: &Path) -> Vec<String> {
 /// `None` with several profiles, or when the profile could not be written.
 pub(crate) fn ensure(root: &Path) -> Option<String> {
     let content = root.join("content");
+    // A folder that can't be read now may hold the player's profile: no second one is made.
+    if fs::read_dir(&content).is_err_and(|error| error.kind() != std::io::ErrorKind::NotFound) { return None; }
     let mut found = profiles(&content);
     match found.len() {
         1 => return found.pop(),

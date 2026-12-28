@@ -521,6 +521,11 @@ impl RomCandidate {
         self.platform.or_else(|| self.candidates.iter().copied().find(|candidate| Some(*candidate) == assignment))
     }
 
+    /// The consoles this file can belong to.
+    pub(crate) fn possible_platforms(&self) -> Vec<&'static str> {
+        self.platform.map_or_else(|| self.candidates.clone(), |platform| vec![platform])
+    }
+
     // The single-console picker explicitly assigns this folder, not its subfolders.
     // File signatures and existing per-game choices remain authoritative.
     pub(crate) fn select_for_folder(&mut self, console: &'static Console, root: &Path) {

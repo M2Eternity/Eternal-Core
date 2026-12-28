@@ -14,7 +14,7 @@ import { openAsterSettings } from "./settingsRoute";
 import type { EmulationScanProgress } from "./emulationCatalog";
 import { withoutRemovedGameMedia, type MediaRemoval } from "./gameMediaSelection";
 import { errorText, loadLanguage, locale, resolveLanguageId, steamLanguage, t } from "./i18n";
-import { ACHIEVEMENT_PROVIDERS, notify, showWaitingAchievement, type AchievementProvider, type Notice, type NoticeMessage, type NotificationCategory, type NotificationTone } from "./notifications";
+import { ACHIEVEMENT_PROVIDERS, notify, showWaitingNotice, type AchievementProvider, type Notice, type NoticeMessage, type NotificationCategory, type NotificationTone } from "./notifications";
 import { DEFAULT_SOUND_VOLUME, setSoundEnabled, setSoundVolume, sound } from "./sound";
 import type { AccountsStatus, ArtKind, Editions, Game, InstallProgress, Running, SavedGameArtwork, Settings, StoreHome, StoreInstallChoice, StoreShelf } from "./types";
 import { accentFor, baseTitle, DEFAULT_ACCENT, downloadComplete, money, SOURCE_NAME } from "./util";
@@ -109,6 +109,8 @@ interface State {
   youtubeSiteBackground: boolean;
   /** The Control Center opened with Home over the window manager: closing it goes back there. */
   centerOverDashboard: boolean;
+  /** The game that covers the performance overlay, until the player has been told. */
+  overlayCovered: string | null;
   youtubeSiteVideo?: string;
   /** Andrea (E20): games of a console not set up yet were found at startup. */
   consoleOffer?: { platform: string; folder: string; count: number; paths?: string[] };
@@ -158,6 +160,7 @@ export const useStore = create<State>(() => ({
   youtubeSiteOpen: false,
   youtubeSiteBackground: false,
   centerOverDashboard: false,
+  overlayCovered: null,
   games: [],
   catalog: [],
   steamStore: null,
@@ -334,6 +337,9 @@ useStore.subscribe((state, previous) => {
   if (state.running === previous.running && state.launching === previous.launching && state.games === previous.games) return;
   setGameBusy(state.launching?.phase === "starting" || gamesRunning(state).length > 0);
 });
+
+/** Nobody can see Aster's page. Windows never calls it hidden behind a game: the sheet says so. */
+export const outOfSight = () => document.hidden || get().gameVeil;
 
 /** Whether the pad may drive Aster while it isn't focused: not while a game runs, nor while an
  *  app's window is in front of Aster. */
@@ -820,6 +826,9 @@ async function initialize() {
   }
   void api.installs().then(restoreInstallSnapshot, () => restoreInstallSnapshot([]));
   api.appVersion().then((version) => set({ version }));
+  if (isTauri) void invoke<boolean>("saved_data_unread").then((unread) => {
+    if (unread) toast(t("Aster could not open your saved data, so the changes you make now are not kept. Restart Aster."), "warn", "system");
+  }, () => {});
   // The library scan carries on behind it, so setup can show what it found.
   // Core 2.4.0: blank settings next to a good copy ask "Restore from <time>?" first (system/recovery.ts); Setup waits.
   if (await settingsHeld()) api.log("info", "[core:setup] Setup waits: Core is asking whether to restore the settings");
@@ -1141,7 +1150,11 @@ async function runEmulationRefresh({ platforms, prune, quiet }: EmulationRefresh
       platforms = platforms?.filter(platform => configured.has(platform) && options.autoRescan?.[platform] !== false);
       if (!platforms?.length) return;
     }
-    const result = await invoke<{ added: number; partial: boolean; removed?: number }>("refresh_emulation_library", { scanId, platforms, prune });
+    const result = await invoke<{ added: number; partial: boolean; removed?: number; missing?: string[] }>("refresh_emulation_library", { scanId, platforms, prune });
+    // At startup only once for the same emulators.
+    const missing = (result.missing ?? []).join(", ");
+    if (missing && (!quiet || localStorage.getItem("aster.emulatorsMissing") !== missing)) toast(`${t("Emulator installation not found")}: ${missing}`, "warn");
+    if (missing) localStorage.setItem("aster.emulatorsMissing", missing); else localStorage.removeItem("aster.emulatorsMissing");
     if (result.added > 0 || result.removed || !quiet) await refreshLibrary();
     // At startup the update speaks only when something changed (Andrea, E20).
     if (result.partial && !quiet) toast(t("Some emulation folders could not be fully refreshed."), "warn");
@@ -1311,6 +1324,18 @@ export async function restoreSavedPreferences(restore: () => Promise<void>) {
   void settingsSave.then(() => { pendingSettingsWork--; });
   await work;
   void refreshLibrary().catch(() => {});
+}
+
+/** The backend gave moved ROMs their new path: the choices kept by path, and by the id of a joined duplicate, are read again. */
+export async function readMovedGames() {
+  const work = settingsSave.catch(() => {}).then(async () => {
+    const aster = (await api.getSettings()).aster;
+    set(({ settings }) => settings ? { settings: { ...settings, aster: { ...settings.aster,
+      emulation: aster?.emulation, gameMedia: aster?.gameMedia } } } : {});
+  });
+  settingsSave = work.catch(() => {});
+  await work.catch(() => {});
+  await refreshLibrary().catch(() => {});
 }
 
 // Serialize a commit that must update the interface only after the settings are saved.
@@ -1724,7 +1749,9 @@ export function wireEvents() {
       notify({ key: "Aster pressed OK on a message from {name}", vars: { name } }, "info", "system", false,
         { ...gameNoticeMedia({ id: event.gameId }), detail: text || name, overGame: true });
     }),
-    api.on("notice-overlay-deferred", (payload) => showWaitingAchievement(payload)),
+    // A game with the screen to itself: said in the Control Center, the first place where it can be read.
+    api.on("performance-overlay-covered", (id) => set({ overlayCovered: typeof id === "string" ? id : null })),
+    api.on("notice-overlay-deferred", (payload) => showWaitingNotice(payload)),
     api.on("game-started", (id) => {
       set((s) => ({
         running: s.running.some((r) => r.id === id)
@@ -1733,6 +1760,10 @@ export function wireEvents() {
         launching: !isTauri && s.launching?.id === id ? { id: id as string, phase: "started" } : s.launching,
       }));
       // Andrea, 14 Dec: no notice for an app that has just opened.
+    }),
+    api.on("aster-slept", (payload) => {
+      const asleep = new Map((payload as Running[]).map((row) => [row.id, row.asleep]));
+      set((s) => ({ running: s.running.map((r) => asleep.has(r.id) ? { ...r, asleep: asleep.get(r.id) } : r) }));
     }),
     api.on("steam-license-error", () => toast(t("Could not verify the license"), "warn")),
     // A Steam update downloaded with Aurelia's session waits for Steam to be free before it goes in.
@@ -1839,6 +1870,11 @@ export function wireEvents() {
       // The game is left running: it may still be saving. Close game in the quick menu ends it.
       toast(name ? t("{name} isn’t responding. You can close it with Close game.", { name })
         : t("The game isn’t responding. You can close it with Close game."), "warn", "system", id);
+    }),
+    api.on("aster-optiscaler", (payload) => {
+      const { id, name, reason } = payload as { id: string; name: string; reason: string };
+      toast(t(reason === "closed" ? "OptiScaler was removed from {name}: the game closed as soon as it started."
+        : "OptiScaler was removed from {name}: the game's files have changed.", { name }), "warn", "system", id);
     }),
     api.on("steam-sign-in-lost", () => {
       // Sent once, only when Steam refused the saved sign-in: a slow or offline Steam never gets here.

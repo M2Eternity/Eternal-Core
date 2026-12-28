@@ -71,7 +71,14 @@ pub struct Choice {
 }
 
 #[derive(Deserialize, Serialize, Default)]
-struct Manifest { version: String, files: Vec<String>, backups: Vec<String> }
+struct Manifest {
+    version: String,
+    files: Vec<String>,
+    backups: Vec<String>,
+    /// Core 3.5.0 (from Aster 1.3): the game has had a good session with it, so one crash alone doesn't take it out.
+    #[serde(default)]
+    proven: bool,
+}
 
 fn tools() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|root| PathBuf::from(root).join("Core").join("Tools").join("OptiScaler"))
@@ -365,7 +372,7 @@ pub async fn install(app: &tauri::AppHandle, game: &str) -> Result<State, String
     let folder = game_exe(&root).and_then(|exe| exe.parent().map(Path::to_path_buf)).ok_or("Core can't find this game's program")?;
     if read_manifest(&folder).is_some() { return Ok(state(app, game)); }
     let (release, version) = release().await?;
-    let mut manifest = Manifest { version, files: Vec::new(), backups: Vec::new() };
+    let mut manifest = Manifest { version, files: Vec::new(), backups: Vec::new(), proven: false };
     // Core 3.4.0 (code check note N0153): the record is written before each step, with the step's file already listed,
     // so an install cut off half way (Core closed, the power went) can still be undone from it.
     let save = |manifest: &Manifest| -> Result<(), String> {
@@ -545,9 +552,89 @@ pub fn start(app: &tauri::AppHandle) {
     });
 }
 
+// ---- Core 3.5.0, from Aster 1.3 (src-tauri/src/optiscaler.rs `after_session`, `not_started`): taken out after a crash.
+
+/// A session shorter than this that failed is laid at OptiScaler's door.
+const TOO_SOON: u64 = 60;
+/// A session this long proves the game gets along with it.
+const LONG_ENOUGH: u64 = 300;
+
+/// Pure: whether a session ended as a failed start. Only a crash status of Windows counts for certain (many games answer 1
+/// to a normal close), or a launch from Core that ended before any window of the game was seen.
+pub(crate) fn failed(from_core: bool, seen: bool, code: Option<u32>) -> bool {
+    let crash = code.is_some_and(|code| code == 0x8000_0003 || (0xC000_0000..0xF000_0000).contains(&code) && code != 0xC000_013A);
+    crash || from_core && !seen && code != Some(0)
+}
+
+/// Pure: what a session's end does to OptiScaler in a game: None, it stays; Some(true), out; Some(false), on trial again.
+pub(crate) fn after_crash(proven: bool, seconds: u64, closed_by_core: bool, from_core: bool, seen: bool, code: Option<u32>) -> Option<bool> {
+    (!closed_by_core && seconds < TOO_SOON && failed(from_core, seen, code)).then_some(!proven)
+}
+
+fn save_manifest(folder: &Path, manifest: &Manifest) {
+    if let Ok(text) = serde_json::to_string_pretty(manifest) { let _ = super::safe_files::write_replace(&folder.join(MANIFEST), text.as_bytes()); }
+}
+
+/// After every session of a game (launcher.rs). A game that crashed, or never showed its window, in its first minute with
+/// OptiScaler, before any good session with it, has it taken out, so the next start is a clean one; a game that had good
+/// sessions is put back on trial instead, and the next such crash takes it out. A long session proves it.
+pub fn after_session(app: &tauri::AppHandle, game: &str, seconds: u64, closed_by_core: bool, from_core: bool, seen: bool, code: Option<u32>) {
+    if seconds >= TOO_SOON && seconds < LONG_ENOUGH { return; }
+    // A launch cut by the PC's sleep says nothing about it.
+    if crate::system::woke_lately() { return; }
+    let (app, game) = (app.clone(), game.to_owned());
+    // Off the launcher's thread: it reads the game's folder.
+    std::thread::spawn(move || {
+        let Some(folder) = game_folder(&app, &game).and_then(|root| game_exe(&root)).and_then(|exe| exe.parent().map(Path::to_path_buf)) else { return };
+        let Some(mut manifest) = read_manifest(&folder) else { return };
+        if seconds >= LONG_ENOUGH {
+            if !manifest.proven { manifest.proven = true; save_manifest(&folder, &manifest); }
+            return;
+        }
+        match after_crash(manifest.proven, seconds, closed_by_core, from_core, seen, code) {
+            None => {}
+            Some(false) => {
+                manifest.proven = false;
+                save_manifest(&folder, &manifest);
+                crate::log::info(&format!("[core] optiscaler: {game} crashed with it, on trial again"));
+            }
+            Some(true) => {
+                // The program may need a moment to be gone.
+                for _ in 0..5 {
+                    std::thread::sleep(Duration::from_secs(2));
+                    match remove(&app, &game) {
+                        Ok(_) => {
+                            crate::log::warn(&format!("[core] optiscaler: {game} ended at once with it (code={code:?}), taken out"));
+                            return;
+                        }
+                        Err(_) => continue,
+                    }
+                }
+                crate::log::warn(&format!("[core] optiscaler: {game} ended at once with it, could not take it out yet"));
+            }
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_crash_in_the_first_minute_takes_it_out_unless_the_game_did_well_with_it() {
+        let crash = Some(0xC000_0005);
+        assert_eq!(after_crash(false, 20, false, true, true, crash), Some(true));
+        assert_eq!(after_crash(true, 20, false, true, true, crash), Some(false));
+        // A normal close, a close by Core, or a later crash never counts.
+        assert_eq!(after_crash(false, 20, false, true, true, Some(1)), None);
+        assert_eq!(after_crash(false, 20, true, true, true, crash), None);
+        assert_eq!(after_crash(false, 90, false, true, true, crash), None);
+        // Ctrl+C is no crash; a launch from Core that never showed a window is a failed start.
+        assert!(!failed(false, true, Some(0xC000_013A)));
+        assert!(failed(true, false, Some(1)));
+        assert!(!failed(true, false, Some(0)));
+        assert!(!failed(false, false, None));
+    }
 
     /// A smallest PE32+ with one section and an import table naming `dll`.
     fn program(dll: &str, delay: bool) -> Vec<u8> {

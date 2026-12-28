@@ -31,7 +31,7 @@ import { useDiscordMusicHold } from "./discord";
 import "./steamFriendNotices";
 import "./musicLastSource";
 import { diveIntoEye, HomeIntro } from "./components/HomeIntro";
-import { homeIntroPlaying, introPupil, useHomeIntroPlaying } from "./homeIntro";
+import { homeIntroPlaying, introPupil, useHomeIntro, useHomeIntroPlaying } from "./homeIntro";
 import { ModeTransition } from "./components/GamingSplash";
 import "./components/startup-welcome.css";
 import { AsterIntro, introDuration, STARTUP_INTRO_VARIANT } from "./components/AsterIntro"; // Core: introDuration
@@ -58,8 +58,8 @@ import { PadShortcutsNote } from "./components/PadShortcuts";
 import { tabOrder, timeText, TopBar, useClock } from "./components/TopBar";
 import { useShellWeather, type ShellWeather } from "./components/TopBarWeather";
 import { WeatherMark } from "./components/WeatherMark";
-import { api, isTauri, toSrc } from "./api";
-import { cancelPreloads, loadImage, Priority } from "./artLoader";
+import { api, isTauri } from "./api";
+import { cancelPreloads, loadImage, logoSrc, Priority } from "./artLoader";
 import { publishRuntimeMode, refreshRuntimeMode, useRuntimeMode } from "./runtimeMode";
 import { dateText } from "./clock";
 import { updateRuntimeIcon } from "./runtimeIcon";
@@ -474,7 +474,7 @@ function useShowcase(ambient: boolean) {
     const prepare = (next: ShowcasePick) => {
       useStore.setState({ showcaseNextVideo: { id: next.id, status: "loading" } });
       const logo = gameById(next.id)?.art.logo[0];
-      const src = logo ? toSrc(logo) : "";
+      const src = logo ? logoSrc(logo) : "";
       cancelPreloads(new Set(src ? [src] : []), Priority.near, "screensaver-logo");
       if (!src) return;
       void loadImage(src, Priority.preload, "screensaver-logo").then((image) => {
@@ -1083,6 +1083,17 @@ export function App() {
       return () => window.clearTimeout(id);
     }
   }, [idle, gameRunning, launching, overlay, gameVeil, controlCenterTarget]);
+  // Under the sheet the scene is not drawn (control-center.css), and what is not drawn cannot keep the focus:
+  // the control that had it gets it back when the sheet goes.
+  const focusUnderVeil = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (gameVeil) { focusUnderVeil.current = document.activeElement; return; }
+    const held = focusUnderVeil.current;
+    focusUnderVeil.current = null;
+    if (held instanceof HTMLElement && held.isConnected && document.activeElement === document.body && !held.closest("[inert]")) {
+      held.focus({ preventScroll: true });
+    }
+  }, [gameVeil]);
   const showingLaunch = !!launching && !prefs?.gameMedia?.[launching.id]?.curtain?.hidden;
   const setupStep = useStore((s) => s.setupStep);
   const setup = setupStep !== null;
@@ -1104,6 +1115,8 @@ export function App() {
   const license = useSteamLicense();
   const ambientReady = loaded && welcomePhase === "finished" && !startupError && !setup;
   const watchingTrailer = useStore((s) => s.watching);
+  // The hours asleep are not a quiet spell: the screensaver started at the wake, under the opening.
+  const waking = useHomeIntro((s) => s.waking);
   const emulationSetupOpen = useStore((s) => !!s.emulationSetupCount);
   // Andrea, 11 Dec: from every tab and every game page, except while a film or a series plays (Stremio, or a local
   // file from its downloads), with music full screen, the window manager or the Control Center open, and during
@@ -1112,7 +1125,7 @@ export function App() {
   const ambientAllowed = !idle && !gameRunning && prefs?.ambient !== false && !overlay && !dashboard &&
     !navigationOpen && !navigationClosing && !navigationGuidePending && !controlCenterGuidePending && !incomingCall &&
     !musicFullscreen && !launching && !license.request && hasGames && !updateShown && !youtubeInFront &&
-    !cinemaPlayerOpen && !watchingTrailer && !emulationSetupOpen;
+    !cinemaPlayerOpen && !watchingTrailer && !emulationSetupOpen && !waking;
   const ambientInterrupted = setup || emulationSetupOpen || emulationLoading || newsReaderOpen || !!menuGame || !!license.request;
   const ambient = useAmbient(ambientReady, ambientAllowed, (prefs?.ambientSeconds ?? AMBIENT_AFTER / 1000) * 1000, ambientInterrupted);
   useShowcase(ambient && !coreSaverChosen(prefs)); // Core: Core's screensaver instead of the trailers (src/eternal/motion/saver.tsx)
@@ -1545,41 +1558,34 @@ export function App() {
     setNavigationClosing(true);
     setNavigationOpen(false);
   };
+  const showSection = (section: typeof view) => {
+    closeMusicStage();
+    if (dashboard) {
+      setDashboard(false);
+      void restoreGuide(false).catch(() => {});
+    }
+    useStore.setState({
+      ...(section === "settings" ? {} : { view: section }),
+      overlay: null, gameMenu: null, installAsk: null, cancelAsk: null, accountAsk: null, youtubeSiteOpen: false,
+      detailsId: null, detailsBackToSearch: false, resumeSearch: false, mediaFromHome: false, mediaFolderId: null,
+    });
+    if (section === "settings") openAsterSettings();
+  };
   const selectSection = (section: typeof view) => {
     if (!orbitAvailable || navigationClosing || selectedSection.current !== null) return; // Core 2.5.0: Orbit opens from every screen
     selectedSection.current = section;
     closeNavigation();
     if (section === view && viewActive && !dashboard) return;
-
-    closeMusicStage();
-    if (dashboard) {
-      setDashboard(false);
-      void restoreGuide(false).catch(() => {});
-    }
-    useStore.setState({
-      ...(section === "settings" ? {} : { view: section }),
-      overlay: null, gameMenu: null, installAsk: null, cancelAsk: null, accountAsk: null, youtubeSiteOpen: false,
-      detailsId: null, detailsBackToSearch: false, resumeSearch: false, mediaFromHome: false, mediaFolderId: null,
-    });
-    if (section === "settings") openAsterSettings();
+    showSection(section);
   };
   // Core 2.0.0: hold L3 goes Home from any screen, Orbit open or not; Settings for a shortcut (src/eternal/controls; 2.3.0: no hold View).
+  // Core 3.4.0 (N0611): the window manager closes too, as when Orbit picks a page (showSection does it).
   const coreGoTo = (section: "home" | "settings") => {
     if (navigationOpen) return selectSection(section);
     if (!navigationAvailable) return; // Core 3.0.0: hold L3 goes Home while Orbit is still closing too (it used to be dropped)
-    closeMusicStage();
-    // Core 3.4.0 (N0611): the window manager closes too, as when Orbit picks a page.
-    if (dashboard) {
-      setDashboard(false);
-      void restoreGuide(false).catch(() => {});
-    }
-    useStore.setState({
-      ...(section === "settings" ? {} : { view: section }),
-      overlay: null, gameMenu: null, installAsk: null, cancelAsk: null, accountAsk: null, youtubeSiteOpen: false,
-      detailsId: null, detailsBackToSearch: false, resumeSearch: false, mediaFromHome: false, mediaFolderId: null,
-    });
-    if (section === "settings") openAsterSettings();
+    showSection(section);
   };
+  // Core 3.5.0: Aster 1.3's hold Back for Home (useBackHome) is left out: Vonn's rule, B never means Home (sorted category 3).
   const navigationExit = () => {
     navigationOnScreen.current = false;
     setNavigationClosing(false);
@@ -1779,6 +1785,7 @@ export function App() {
       {!startupError && <div className="home-intro-veil" aria-hidden="true" />}
     </div>}
     <HomeIntro />
+    {/* Core 3.5.0: Aster 1.3's start animation on wake (WakeIntro) is left out: Core plays its own on wake (sorted category 3). */}
     <ModeTransition />
     </MotionConfig>
   );

@@ -136,6 +136,10 @@ fn unix_ms() -> u64 {
 pub(crate) async fn retry_wait(delay: std::time::Duration) {
     // Shorter waits pass before the row could even redraw.
     const SHOWN_FROM: std::time::Duration = std::time::Duration::from_secs(2);
+    // The network takes some seconds to come back after a sleep: a few quick tries would all fail and leave the download paused.
+    let delay = if crate::system::woke_lately() && TRANSFER.try_with(|_| ()).is_ok() {
+        delay.max(std::time::Duration::from_secs(10))
+    } else { delay };
     let at = unix_ms().saturating_add(delay.as_millis() as u64);
     let shown = delay >= SHOWN_FROM
         && TRANSFER.try_with(|(app, id)| show_phase(app, id, Some(Phase::Retrying { at }))).is_ok();

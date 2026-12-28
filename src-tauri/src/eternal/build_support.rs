@@ -24,7 +24,9 @@ tauri_build::try_build(
                 println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", manifest.display());
                 tauri_build::WindowsAttributes::new_without_app_manifest()
             } else {
-                tauri_build::WindowsAttributes::new()
+                // Core 3.5.0 (Aster 1.3.0): Tauri's manifest plus Windows 10 and 11 (aster.exe.manifest); without it Windows
+                // tells every library in the process that it runs on Windows 8, and Lossless Scaling captures nothing.
+                tauri_build::WindowsAttributes::new().app_manifest(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/aster.exe.manifest")))
             }
         })
         .plugin(

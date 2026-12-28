@@ -14,6 +14,7 @@ type Process = { pid: number; name: string; cpu: Metric; memory: number; started
 type DiskSample = { name: string; read: Metric; write: Metric };
 type Telemetry = {
   cpu: Metric; gpu: Metric; memory: number; memoryTotal: number;
+  gpuTemperature?: Metric; gpuMemory?: Metric; gpuMemoryTotal?: Metric;
   download: Metric; upload: Metric; diskRead: Metric; diskWrite: Metric;
   disks?: DiskSample[];
 };
@@ -51,6 +52,19 @@ function bytes(value: Metric | undefined, rate = false) {
 
 function percent(value: Metric | undefined) {
   return value == null || !Number.isFinite(value) ? "—" : new Intl.NumberFormat(locale(), { style: "percent", maximumFractionDigits: 0 }).format(value / 100);
+}
+
+function degrees(value: number) {
+  return new Intl.NumberFormat(locale(), { style: "unit", unit: "celsius", maximumFractionDigits: 0 }).format(value);
+}
+
+/** The card's temperature and its own memory. Chips that share the PC's memory keep a token amount that says nothing. */
+function gpuDetail(sample: Telemetry | undefined) {
+  const parts = [
+    sample?.gpuTemperature != null && degrees(sample.gpuTemperature),
+    sample?.gpuMemory != null && (sample.gpuMemoryTotal ?? 0) >= 1024 ** 3 && `${bytes(sample.gpuMemory)} / ${bytes(sample.gpuMemoryTotal)}`,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : undefined;
 }
 
 const sampleInterval = 1200;
@@ -222,20 +236,23 @@ export function SystemMonitor({ back, priority }: { back: () => void; priority: 
     if (!viewport || latestAt === undefined) return;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
-    const update = (now: number) => {
-      const advance = Math.max(0, Math.min(plotWidth, (now - latestAt) * pixelsPerMs));
+    // Drawn on the clock of the window it is in: over a game that is the Control Center's own. The time comes from
+    // here, as `latestAt` does: the two windows count it from different moments.
+    const view = viewport.ownerDocument.defaultView ?? window;
+    const update = () => {
+      const advance = Math.max(0, Math.min(plotWidth, (performance.now() - latestAt) * pixelsPerMs));
       viewport.style.setProperty("--monitor-chart-shift", `${-advance}px`);
-      if (advance < plotWidth) frame = requestAnimationFrame(update);
+      if (advance < plotWidth) frame = view.requestAnimationFrame(update);
     };
     const applyPreference = () => {
-      cancelAnimationFrame(frame);
+      view.cancelAnimationFrame(frame);
       if (motion.matches) viewport.style.removeProperty("--monitor-chart-shift");
-      else update(performance.now());
+      else update();
     };
     applyPreference();
     motion.addEventListener("change", applyPreference);
     return () => {
-      cancelAnimationFrame(frame);
+      view.cancelAnimationFrame(frame);
       motion.removeEventListener("change", applyPreference);
     };
   }, [latestAt]);
@@ -248,7 +265,7 @@ export function SystemMonitor({ back, priority }: { back: () => void; priority: 
   const subtitle = (key: string, value: Metric | undefined) => <>{label(key)} <b>{bytes(value, true)}</b></>;
   const metrics: MetricCardData[] = [
     { id: "cpu", name: "CPU", value: percent(sample?.cpu), history: trend("cpu"), limit: 100 },
-    { id: "gpu", name: "GPU", value: percent(sample?.gpu), history: trend("gpu"), limit: 100 },
+    { id: "gpu", name: "GPU", value: percent(sample?.gpu), detail: gpuDetail(sample), history: trend("gpu"), limit: 100 },
     { id: "memory", name: label("Memory"), value: percent(sample && memRatio(sample)),
       detail: sample && `${bytes(sample.memory)} / ${bytes(sample.memoryTotal)}`, history: readings(memRatio), limit: 100 },
     { id: "network", name: label("Network"), value: bytes(sample?.download, true), detail: subtitle("Upload", sample?.upload),

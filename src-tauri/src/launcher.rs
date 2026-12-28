@@ -37,6 +37,19 @@ pub struct Running {
     pub started_at: i64,
     /// False while a launch from Aster is still waiting for the game's process.
     pub detected: bool,
+    /// Seconds the PC has slept since then: not time played.
+    pub asleep: i64,
+}
+
+/// The PC is awake again with these open: the time shown for them leaves the sleep out.
+pub(crate) fn slept(app: &AppHandle, asleep: Duration) {
+    let state = app.state::<AppState>();
+    let rows = {
+        let mut running = state.running.lock().unwrap_or_else(|e| e.into_inner());
+        for row in running.iter_mut() { row.asleep += asleep.as_secs() as i64; }
+        running.clone()
+    };
+    if !rows.is_empty() { let _ = app.emit("aster-slept", rows); }
 }
 
 #[derive(Clone, Serialize)]
@@ -438,6 +451,13 @@ pub(crate) fn compositor_off_for(pid: u32) -> bool {
         && window_game_id(pid).is_some_and(|id| compositor_off(&id))
 }
 
+/// The player's choice as it is now, not as it was at the launch: it also counts for a game that is already running.
+pub(crate) fn compositor_off_now(app: &AppHandle, id: &str) -> bool {
+    app.state::<AppState>().user.lock().unwrap_or_else(|error| error.into_inner()).settings.aster.as_ref()
+        .and_then(|prefs| prefs.get("gameCompositorOff")).and_then(|games| games.get(id))
+        .and_then(serde_json::Value::as_bool).unwrap_or(false)
+}
+
 fn remember_compositor_choice(id: &str, off: bool) {
     let mut games = COMPOSITOR_OFF.lock().unwrap_or_else(|e| e.into_inner());
     games.retain(|game| game != id);
@@ -496,6 +516,20 @@ fn foreground_game_pid(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<u32
     } else {
         Some(owner)
     }
+}
+
+/// The game this window belongs to, an emulator's own window included. `confirmed_foreground_game` needs the game's
+/// folder or program, which an emulated game does not have, and refuses all of those.
+#[cfg(windows)]
+pub(crate) fn game_of_window(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<String> {
+    foreground_game_pid(hwnd).and_then(window_game_id)
+}
+
+/// The same, with the process that draws it: for a Windows app that is not the one its window belongs to.
+#[cfg(windows)]
+pub(crate) fn game_and_pid(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<(String, u32)> {
+    let pid = foreground_game_pid(hwnd)?;
+    Some((window_game_id(pid)?, pid))
 }
 
 #[cfg(windows)]
@@ -789,6 +823,7 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
         }.map(|_| None);
     }
     crate::eternal::resume::before_launch(app, &game.id); // Core 2.1.0: Quick Resume makes room for the new game
+    // OptiScaler's files are looked at further down, under the launch screen: never between the press and the picture.
     let extra = if resolved.is_some() { Vec::new() } else { crate::launch_arguments::configured(app, game)? };
     // Aster waits for the game before starting it (Mantel 0.5.5). Through the shell, a program
     // that asks for administrator rights can be running before the shell call returns, and the
@@ -858,13 +893,19 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
         if game.source == "steam" { guard.steam_options = extra.clone(); }
         Some(guard)
     };
-    {
-        let state = app.state::<AppState>();
-        let off = state.user.lock().unwrap_or_else(|error| error.into_inner()).settings.aster.as_ref()
-            .and_then(|prefs| prefs.get("gameCompositorOff")).and_then(|games| games.get(&game.id))
-            .and_then(serde_json::Value::as_bool).unwrap_or(false);
-        remember_compositor_choice(&game.id, off);
+    // The first copy into a game's folder can take seconds (three and a half in LEGO Batman's, 28 Dec): it goes on under
+    // the launch screen, not before it.
+    if resolved.is_none() { crate::optiscaler::before_launch(app, &game.id); }
+    // In those seconds the player may have closed this launch or started another game: two never start.
+    #[cfg(windows)]
+    if resolved.is_none() && curtain.as_ref().is_some_and(|guard|
+        !crate::launch_curtain::launch_current(guard.ticket()) || crate::launch_curtain::launch_requested()) {
+        gave_up(&mut PENDING.lock().unwrap_or_else(|e| e.into_inner()), &game.id, requested_at, earlier);
+        if let Some(cleanup) = video_cleanup.take() { cleanup(); }
+        return Ok(Some(skip_launch(app, &game.id, SkippedLaunch::Superseded, None)));
     }
+    // For an emulated game the choice is only about drawing in it: its emulator would stay a framed window.
+    remember_compositor_choice(&game.id, resolved.is_none() && compositor_off_now(app, &game.id));
     // Core 2.0.0: Core Control hides the real pads and plugs in its virtual ones before the game starts; when it
     // takes the game, Aster's own DualSense-as-Xbox pad below stays out of the way.
     #[cfg(windows)]
@@ -1052,6 +1093,10 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
             if let Some(dir) = cwd.as_deref().or_else(|| Path::new(path).parent().and_then(Path::to_str)) {
                 cmd.current_dir(dir);
             }
+            #[cfg(windows)]
+            let drawing = resolved.as_ref().and_then(|_| crate::in_game::emulator(app, &game.id, Path::new(path)));
+            #[cfg(windows)]
+            let drawing = drawing.map(|prepared| { cmd.envs(prepared.variables); prepared.serial });
             // An emulator (resolved) keeps its own start: it goes fullscreen by itself.
             let started = if resolved.is_none() { spawn_for(game, &mut cmd) } else { cmd.spawn() };
             #[cfg(windows)]
@@ -1071,6 +1116,8 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
                 break 'executable process.map(|(pid, _)| pid);
             }
             let mut child = started.map_err(|error| {
+                #[cfg(windows)]
+                if let Some(serial) = drawing { crate::in_game::forget(app, serial); }
                 if resolved.is_some() {
                     crate::log::emulation("ERROR", "launch", &game.id, format_args!(
                         "[{}] spawn failed os_error={:?}", crate::failure::Code::LaunchFailed, error.raw_os_error()));
@@ -1084,7 +1131,10 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
                 && rpcs3_without_vulkan(&mut child, Path::new(path), &game.id, requested_at) {
                 let _ = child.kill();
                 let _ = child.wait();
-                child = cmd.spawn().map_err(|error| format!("Couldn't start {path}: {error}"))?;
+                child = cmd.spawn().map_err(|error| {
+                    if let Some(serial) = drawing { crate::in_game::forget(app, serial); }
+                    format!("Couldn't start {path}: {error}")
+                })?;
             }
             let pid = child.id();
             #[cfg(windows)]
@@ -1092,6 +1142,7 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
             if resolved.is_some() {
                 let cleanup = video_cleanup.take();
                 let id = game.id.clone();
+                let app = app.clone();
                 crate::log::emulation("INFO", "launch", &id, format_args!("started pid={pid}"));
                 let started_at = Instant::now();
                 let worker = std::thread::Builder::new().name("Aster emulator cleanup".into()).spawn(move || {
@@ -1104,6 +1155,8 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
                                 let _diagnostics = crate::log::emulator_config_scope(&id, "restore");
                                 cleanup();
                             }
+                            #[cfg(windows)]
+                            if let Some(serial) = drawing { crate::in_game::emulator_closed(&app, serial, status.code().map(|code| code as u32)); }
                         }
                         Err(error) => crate::log::emulation("WARN", "launch", &id,
                             format_args!("could not observe exit pid={pid} os_error={:?}", error.raw_os_error())),
@@ -1553,7 +1606,7 @@ fn gave_up(pending: &mut Option<Pending>, id: &str, requested_at: Instant, earli
 fn launched(running: &mut Vec<Running>, id: &str, at: i64) {
     running.retain(|r| r.detected);
     if !running.iter().any(|r| r.id == id) {
-        running.push(Running { id: id.to_string(), started_at: at, detected: false });
+        running.push(Running { id: id.to_string(), started_at: at, detected: false, asleep: 0 });
     }
 }
 
@@ -1561,7 +1614,7 @@ fn launched(running: &mut Vec<Running>, id: &str, at: i64) {
 fn detected(running: &mut Vec<Running>, id: &str, at: i64) {
     match running.iter_mut().find(|r| r.id == id) {
         Some(r) => r.detected = true,
-        None => running.push(Running { id: id.to_string(), started_at: at, detected: true }),
+        None => running.push(Running { id: id.to_string(), started_at: at, detected: true, asleep: 0 }),
     }
 }
 
@@ -1574,6 +1627,15 @@ const KILL_WAIT: Duration = Duration::from_secs(3);
 
 /// Filled by [`close`] once a game is gone, so its session ends without the usual grace.
 static CLOSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Games the player has just asked Aster to close. A game's own exit wakes the tracker before `close_session` has looked
+/// again and filled CLOSED: it must not be taken for one that ended by itself.
+static CLOSING: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
+/// More than CLOSE_GRACE and KILL_WAIT together.
+const CLOSING_FOR: Duration = Duration::from_secs(15);
+
+fn asked_to_close(id: &str) -> bool {
+    CLOSING.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(asked, at)| asked == id && at.elapsed() < CLOSING_FOR)
+}
 
 /// Closes a running game: asks its windows to close, as Alt+F4 would, then terminates
 /// whatever is left. Anti-cheat can refuse the second step, and a game stuck inside Windows
@@ -1696,6 +1758,11 @@ fn close_session(app: &AppHandle, id: &str, tracked_only: bool) -> Result<(), St
         return Ok(());
     }
     crate::log::info(&format!("close {}: {} processes", running.id, found.len()));
+    {
+        let mut closing = CLOSING.lock().unwrap_or_else(|e| e.into_inner());
+        closing.retain(|(asked, at)| *asked != running.id && at.elapsed() < CLOSING_FOR);
+        closing.push((running.id.clone(), Instant::now()));
+    }
     // A frozen window cannot act on the request to close: the log says so, and the usual grace
     // then ends the game as on any close that is not obeyed.
     #[cfg(windows)]
@@ -2103,13 +2170,11 @@ fn without_own_key(raw: u32, own: u64) -> u32 {
     if own != 0 && raw.wrapping_sub(sent) <= 60 { before } else { raw }
 }
 
-/// When the keyboard, the mouse or a pad Windows counts as input was last used, never Aster's own silent key.
+/// When the keyboard, the mouse or the pad was last used, never Aster's own silent key nor a pad nobody holds.
 /// Every check that asks whether the player has touched something since a moment reads this one.
 #[cfg(windows)]
 pub(crate) fn player_input_tick() -> Option<u32> {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
-    let mut input = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-    (unsafe { GetLastInputInfo(&mut input) } != 0).then(|| without_own_key(input.dwTime, OWN_KEY.load(Ordering::Acquire)))
+    crate::person_input::tick().map(|tick| without_own_key(tick, OWN_KEY.load(Ordering::Acquire)))
 }
 
 /// Called right before Aster sends its silent key.
@@ -2585,8 +2650,6 @@ pub fn spawn_tracker(app: AppHandle) {
         let mut setups = HashMap::<u32, (String, u64)>::new();
         #[cfg(windows)]
         let mut retired: HashMap<String, HashMap<u32, u64>> = HashMap::new();
-        // Core 3.4.0 (N0594): per session, the sleeps of the PC already taken off its time (system.rs `slept_after`).
-        let mut sleep_marks: HashMap<String, Instant> = HashMap::new();
         #[cfg(windows)]
         let mut observed_renderers = HashMap::<String, crate::audio_devices::GameProcess>::new();
         #[cfg(windows)]
@@ -2608,7 +2671,9 @@ pub fn spawn_tracker(app: AppHandle) {
         loop {
             #[cfg(windows)]
             let periodic = {
-                std::thread::park_timeout(next_poll.saturating_duration_since(Instant::now()));
+                let parked = Instant::now();
+                std::thread::park_timeout(next_poll.saturating_duration_since(parked));
+                crate::system::waited(&app, parked, Instant::now());
                 let now = Instant::now();
                 let elapsed = now >= next_poll;
                 if elapsed { next_poll = now + POLL; }
@@ -2900,7 +2965,6 @@ pub fn spawn_tracker(app: AppHandle) {
             }
             *PIDS.lock().unwrap_or_else(|e| e.into_inner()) = pids;
 
-            sleep_marks.retain(|id, _| sessions.contains_key(id));
             for id in &alive {
                 match sessions.get_mut(id) {
                     Some(s) => {
@@ -2915,15 +2979,9 @@ pub fn spawn_tracker(app: AppHandle) {
                         }
                         // Core 2.1.0: time suspended (Quick Resume) is never played time.
                         if let Some(frozen) = crate::eternal::resume::parked_time(id) { s.since = (s.since + frozen).min(Instant::now()); }
-                        // Core 3.4.0 (N0594): nor is time the PC slept with the game open.
-                        let mark = *sleep_marks.entry(id.clone()).or_insert(s.since);
-                        let (slept, next) = crate::system::slept_after(mark);
-                        sleep_marks.insert(id.clone(), next);
-                        if !slept.is_zero() {
-                            s.since = (s.since + slept).min(Instant::now());
-                            crate::log::info(&format!("session {id}: {} min the PC slept aren't counted as played", slept.as_secs() / 60));
-                        }
-                        let minutes = s.uncredited_minutes(s.since.elapsed().as_secs(), false);
+                        // Core 3.5.0 (Aster 1.3.0, sorted category 2): time the PC slept is never played time. Aster's
+                        // own count (system.rs `asleep`, which also finds sleeps Windows didn't announce) replaces Core 3.4.0's.
+                        let minutes = s.uncredited_minutes(s.since.elapsed().saturating_sub(crate::system::asleep(s.since, Instant::now())).as_secs(), false);
                         if minutes > 0 {
                             persist_activity(&app, id, minutes, stamps_use(s));
                             s.credited_minutes += minutes;
@@ -3150,6 +3208,8 @@ fn started(app: &AppHandle, id: &str) -> (bool, Option<Instant>, i64) {
     let _ = app.emit("game-started", id);
     if !an_app {
         crate::achievement_events::watch(app, id, started_at);
+        crate::game_power::follow(app);
+        crate::lossless_scaling::game_started(app, id);
         // A GOG game's box with only OK, which its fullscreen window can cover (gog_dialog.rs).
         #[cfg(windows)]
         crate::gog_dialog::watch(app, id);
@@ -3183,6 +3243,7 @@ pub(crate) fn mark_app_used(app: &AppHandle, id: &str) {
 }
 
 fn finish(app: &AppHandle, id: &str, session: &Session, native_exit: Option<Instant>, closed_by_aster: bool) -> bool {
+    let closed_by_aster = closed_by_aster || asked_to_close(id);
     #[cfg(windows)]
     let mut observation = None;
     #[cfg(not(windows))]
@@ -3208,11 +3269,12 @@ fn finish(app: &AppHandle, id: &str, session: &Session, native_exit: Option<Inst
         } else { crate::dualsense_xbox::stop_live(id); }
     }
     let state = app.state::<AppState>();
-    // The game was gone for every missed poll.
+    // The game was gone for every missed poll. The hours the PC slept with the game open were not played.
+    let asleep = crate::system::asleep(session.since, native_exit.unwrap_or_else(Instant::now)).as_secs();
     let seconds = native_exit.map_or_else(
         || session.since.elapsed().as_secs().saturating_sub(POLL.as_secs() * session.misses as u64),
         |exited| exited.saturating_duration_since(session.since).as_secs(),
-    );
+    ).saturating_sub(asleep);
     // Only the watch that survived the relaunch check belongs to this session.
     let surface = observation.map(|(v, _)| v.to_string()).unwrap_or_else(|| "unknown".into());
     let code = observation.and_then(|(_, c)| c).map(|v| v.to_string()).unwrap_or_else(|| "unknown".into());
@@ -3228,7 +3290,16 @@ fn finish(app: &AppHandle, id: &str, session: &Session, native_exit: Option<Inst
         crate::playtime_sync::record(app, session.playtime_target.as_ref(), session.started_at, seconds);
     }
     // Saves changed during the session go to the store's cloud (GOG games Aster installed).
-    if !an_app { crate::cloud_saves::after_session(app, id); }
+    if !an_app {
+        crate::cloud_saves::after_session(app, id);
+        #[cfg(windows)]
+        crate::in_game::after_session(app, id, closed_by_aster, observation.and_then(|(_, code)| code));
+        crate::optiscaler::after_session(app, id, seconds, closed_by_aster, session.launched_at.is_some(),
+            observation.is_some_and(|(seen, _)| seen), observation.and_then(|(_, code)| code));
+        // Core 3.5.0: Aster's removal after a crash, for OptiScaler put in by Core (eternal/optiscaler.rs).
+        crate::eternal::optiscaler::after_session(app, id, seconds, closed_by_aster, session.launched_at.is_some(),
+            observation.is_some_and(|(seen, _)| seen), observation.and_then(|(_, code)| code));
+    }
     state.running.lock().unwrap_or_else(|e| e.into_inner()).retain(|r| r.id != id);
     #[cfg(windows)]
     if session.game {
@@ -3497,7 +3568,8 @@ fn expire_pending(app: &AppHandle, sessions: &HashMap<String, Session>) {
     #[cfg(windows)]
     if crate::launch_curtain::watching(&p.id) { return; }
     let limit = if p.trackable { DETECT_WINDOW } else { Duration::from_secs(8) };
-    if sessions.contains_key(&p.id) || p.at.elapsed() < limit {
+    // The hours the PC slept are not hours the game took to appear.
+    if sessions.contains_key(&p.id) || p.at.elapsed().saturating_sub(crate::system::asleep(p.at, Instant::now())) < limit {
         return;
     }
     let id = p.id.clone();
@@ -3510,15 +3582,20 @@ fn expire_pending(app: &AppHandle, sessions: &HashMap<String, Session>) {
     crate::dualsense_xbox::end(&id, requested_at);
     crate::log::warn(&format!("launch {id}: no process seen within {}s", limit.as_secs()));
     let _ = app.emit("game-launch-timeout", &id);
+    crate::optiscaler::not_started(app, &id);
 }
 
 #[cfg(windows)]
 pub(crate) fn window_timeout(app: &AppHandle, id: &str, requested_at: Instant) {
-    if end_launch(id, requested_at, app) { let _ = app.emit("game-launch-timeout", id); }
+    if end_launch(id, requested_at, app) {
+        let _ = app.emit("game-launch-timeout", id);
+        crate::optiscaler::not_started(app, id);
+    }
 }
 
 /// The player left the game's launcher without starting the game: no notice, Aster is simply back.
 pub(crate) fn launcher_closed(app: &AppHandle, id: &str, requested_at: Instant) {
+    crate::optiscaler::only_the_launcher(id);
     if end_launch(id, requested_at, app) { let _ = app.emit_to("main", "game-launch-dismiss", id); }
 }
 
@@ -6235,6 +6312,19 @@ fn shell_execute_show(verb: &str, uri: &str, owner: isize, show: i32, directory:
 /// The same store link once more, for a launch that is still being followed (launch_curtain/ea_licence.rs).
 #[cfg(windows)]
 pub(crate) fn start_uri_again(uri: &str) -> Result<(), String> { open_uri(uri) }
+
+/// The same launch once more, to a Battle.net that was closed when it was first asked and has only opened
+/// (launch_curtain/client_pages.rs).
+#[cfg(windows)]
+pub(crate) fn start_battle_net_again(game: &Game) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let Launch::Exe { path, args, .. } = &game.launch else { return Err("not a program".to_owned()) };
+    let raw = battle_net_exec_argument(&game.source, path, args).ok_or("not a Battle.net launch")?;
+    let mut command = std::process::Command::new(path);
+    command.raw_arg(raw);
+    if let Some(dir) = Path::new(path).parent() { command.current_dir(dir); }
+    command.spawn().map(|_| ()).map_err(|error| error.to_string())
+}
 
 #[cfg(windows)]
 fn open_uri(uri: &str) -> Result<(), String> {

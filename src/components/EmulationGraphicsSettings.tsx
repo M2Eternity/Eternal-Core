@@ -111,15 +111,18 @@ export function EmulationGraphicsSettings({ profileId, game, onClose, configure,
   }, [gameId]);
   const discs = discGame?.discs ?? [];
   const disc = discs.length > 1 ? discs.find((item) => item.path === discGame?.romPath) : undefined;
+  const savingDisc = useRef(false);
   async function chooseDisc(path: string) {
     setDiscOpen(false);
-    if (!gameId || !discGame || path === discGame.romPath) return;
+    if (savingDisc.current || !gameId || !discGame || path === discGame.romPath) return;
+    savingDisc.current = true;
     try {
       const games = await saveEmulatedGameSettings(gameId, { ...discGame, romPath: path });
       useStore.setState({ games });
       setDiscGame({ ...discGame, romPath: path });
       toast(t("Settings saved"), "good");
     } catch (error) { toast(errorText(error), "warn"); }
+    finally { savingDisc.current = false; }
   }
   const interactive = present && !customizing && !replacement && !texturesOpen && !discOpen && (embedded?.active ?? true);
   const scopeId = gameId ?? profileId;

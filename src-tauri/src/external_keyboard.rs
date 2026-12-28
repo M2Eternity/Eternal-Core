@@ -29,7 +29,7 @@ use windows_sys::Win32::{
         HiDpi::GetDpiForWindow,
         Input::KeyboardAndMouse::{
             SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
-            KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VK_BACK, VK_LEFT, VK_RETURN, VK_RIGHT,
+            KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VK_BACK, VK_CONTROL, VK_LEFT, VK_RETURN, VK_RIGHT, VK_V,
         },
         Shell::{DefSubclassProc, SetWindowSubclass},
         WindowsAndMessaging::{
@@ -474,10 +474,10 @@ fn show(app: &AppHandle, origin: Origin, field: Option<AutomationRect>, manual: 
         let appearance = user.settings.aster.as_ref();
         KeyboardSession {
             token,
-            language: match user.settings.language.as_str() {
-                id @ ("en" | "de" | "es" | "fr" | "it" | "ru") => id.to_owned(),
-                _ => String::new(),
-            },
+            // Any of Aster's languages: the page loads its strings and ignores what it doesn't know.
+            language: Some(user.settings.language.as_str())
+                .filter(|id| id.len() <= 16 && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'))
+                .unwrap_or_default().to_owned(),
             theme: if appearance.and_then(|settings| settings.get("theme")).and_then(|value| value.as_str()) == Some("light") { "light" } else { "dark" },
             top: placement.top,
             sounds: user.settings.sounds,
@@ -570,6 +570,11 @@ fn packets(action: &str, text: Option<&str>) -> Result<Vec<INPUT>, &'static str>
             Ok(text.encode_utf16().flat_map(|unit| key(0, unit, KEYEVENTF_UNICODE)).collect())
         }
         "backspace" => Ok(key(VK_BACK, 0, 0).to_vec()),
+        // The program pastes by itself: what is copied never passes through Aster.
+        "paste" => {
+            let ([hold, let_go], [down, up]) = (key(VK_CONTROL, 0, 0), key(VK_V, 0, 0));
+            Ok(vec![hold, down, up, let_go])
+        }
         "enter" => Ok(key(VK_RETURN, 0, 0).to_vec()),
         "left" => Ok(key(VK_LEFT, 0, KEYEVENTF_EXTENDEDKEY).to_vec()),
         "right" => Ok(key(VK_RIGHT, 0, KEYEVENTF_EXTENDEDKEY).to_vec()),
@@ -589,6 +594,16 @@ pub(crate) async fn external_keyboard_key(webview: WebviewWindow, token: u32, ac
     let (response, outcome) = oneshot::channel();
     WORKER.get().ok_or(UNAVAILABLE)?.try_send(Request::Key(token, packets(&action, text.as_deref())?, response)).map_err(|_| UNAVAILABLE)?;
     tokio::time::timeout(Duration::from_secs(2), outcome).await.map_err(|_| UNAVAILABLE)?.map_err(|_| UNAVAILABLE)?
+}
+
+#[link(name = "user32")]
+unsafe extern "system" { fn IsClipboardFormatAvailable(format: u32) -> i32; }
+
+/// Whether some text is copied, for the Paste key. Nothing is read.
+#[tauri::command]
+pub(crate) fn clipboard_has_text() -> bool {
+    const CF_UNICODETEXT: u32 = 13;
+    unsafe { IsClipboardFormatAvailable(CF_UNICODETEXT) != 0 }
 }
 
 #[tauri::command]
@@ -616,12 +631,12 @@ const SDL_AXIS_RIGHT_TRIGGER: i32 = 5;
 const TRIGGER_PRESS: i16 = 18_000;
 const TRIGGER_RELEASE: i16 = 14_000;
 
-const CONTROLS: [(KeyboardControl, &str); 14] = [
+const CONTROLS: [(KeyboardControl, &str); 15] = [
     (Button(0), "a"), (Button(1), "b"), (Button(2), "x"), (Button(3), "y"), (Button(6), "menu"),
     (Button(9), "lb"), (Button(10), "rb"), (Button(11), "up"), (Button(12), "down"),
     (Button(13), "left"), (Button(14), "right"),
     (Trigger(SDL_AXIS_LEFT_TRIGGER), "lt"), (Trigger(SDL_AXIS_RIGHT_TRIGGER), "rt"),
-    (Button(7), "l3"),
+    (Button(7), "l3"), (Button(8), "r3"),
 ];
 
 #[derive(Default)]
@@ -790,6 +805,8 @@ mod tests {
             key[0].Anonymous.ki.wScan
         }).collect();
         assert_eq!(String::from_utf16(&encoded).unwrap(), "è🎮");
+        let keys: Vec<_> = packets("paste", None).unwrap().iter().map(|input| unsafe { (input.Anonymous.ki.wVk, input.Anonymous.ki.dwFlags & KEYEVENTF_KEYUP != 0) }).collect();
+        assert_eq!(keys, [(VK_CONTROL, false), (VK_V, false), (VK_V, true), (VK_CONTROL, true)]);
         assert!(packets("text", Some("line\n")).is_err());
         assert!(packets("close", None).is_err());
     }

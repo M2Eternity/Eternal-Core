@@ -37,7 +37,7 @@ pub fn achievement_link_status(state: State<'_, AppState>, id: Option<String>) -
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_rpcs3_trophy_folder(state: State<'_, AppState>, folder: String) -> Result<(), String> {
     let value = if folder.is_empty() {
         String::new()

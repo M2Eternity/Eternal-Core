@@ -29,7 +29,9 @@ export const DISCORD_HOME = "https://discord.com/channels/@me";
 export const DISCORD_LOGIN = "https://discord.com/login";
 export const DISCORD_DOWNLOAD = "https://discord.com/download";
 
-export type DiscordLink = { id: string; name: string; url: string; discordAccount?: string; avatar?: string };
+export type DiscordLink = { id: string; name: string; url: string; discordAccount?: string; avatar?: string;
+  /** The friend a pinned conversation is with, kept once Discord has said it. */
+  person?: string };
 
 const snowflake = /^[0-9]{16,20}$/;
 const invite = /^[a-z0-9_-]{2,64}$/i;
@@ -143,6 +145,8 @@ export type DiscordWidgetState = { requiresLogin?: boolean; inCall: boolean; con
   presenceReport?: string;
   /** One-to-one conversations the client has loaded, drawn or not: conversation ID → friend's user ID. */
   dmOwners?: Record<string, string>;
+  /** One-to-one conversations with somebody who is not a friend. */
+  dmOthers?: string[];
   accountName?: string; accountAvatar?: string; accountStatus?: DiscordStatus; accountNote?: string; accountNoteRead?: boolean; accountTag?: string; speaking?: string[];
   muted?: boolean; deafened?: boolean; voiceChannel?: string; settingsOpen?: boolean;
   guilds?:DiscordEntry[]; channels?:DiscordEntry[]; people?:DiscordEntry[]; events?:DiscordEntry[]; guildId?:string; home?:boolean;
@@ -260,7 +264,7 @@ export function changeDiscordStatus(kind: "presence" | "custom-status", value: s
 const CACHE_KEY = "aster.discordCache";
 type Cache = { v: 2; accountId?: string; accountName?: string; accountAvatar?: string; friends: DiscordFriend[]; people: DiscordEntry[]; guilds: DiscordEntry[];
   channels: Record<string, DiscordEntry[]>; conversations: Record<string, DiscordConversation & { at: number }>;
-  friendLists?: Partial<Record<FriendsTab, DiscordEntry[]>>; friendsAll?: DiscordEntry[]; dmOwners?: Record<string, string>; settings?: Partial<Record<DiscordSettingsSection, DiscordSettingsPage>> };
+  friendLists?: Partial<Record<FriendsTab, DiscordEntry[]>>; friendsAll?: DiscordEntry[]; dmOwners?: Record<string, string>; dmOthers?: string[]; settings?: Partial<Record<DiscordSettingsSection, DiscordSettingsPage>> };
 const emptyCache = (): Cache => ({ v: 2, friends: [], people: [], guilds: [], channels: {}, conversations: {} });
 // A list survives a restart. Presence text and the game that was open do not.
 function withoutActivity<T extends DiscordGames & { detail?: string }>(entry: T): T {
@@ -342,6 +346,7 @@ function cacheState(next: DiscordWidgetState) {
   if (next.friendsAllComplete || next.people?.length) cache.people = (next.people ?? []).slice(0, 120).map(withoutActivity);
   if (next.friendsAll) cache.friendsAll = next.friendsAll.map(withoutActivity);
   if (next.dmOwners && Object.keys(next.dmOwners).length) cache.dmOwners = next.dmOwners;
+  if (next.dmOthers) cache.dmOthers = next.dmOthers;
   if (next.friendLists) cache.friendLists = Object.fromEntries(Object.entries(next.friendLists).map(([tab, list]) => [tab, list?.slice(0, 200).map(withoutActivity)]));
   if (next.guilds?.length) cache.guilds = next.guilds.slice(0, 100);
   // Channels are kept only from reads by server id (rememberDiscordChannels): the page's address can name
@@ -357,7 +362,7 @@ export function discordSnapshot(): DiscordWidgetState | null {
   if (!profile && !cache.friends.length && !cache.guilds.length && !cache.people.length && !cache.friendsAll?.length) return null;
   return { inCall: false, controls: [], participants: [], friends: cache.friends, people: cache.people, guilds: orderGuilds(cache.guilds, guildOrder),
     accountStatus: profile?.accountStatus, accountNote: profile?.accountNote,
-    friendLists: cache.friendLists, friendsAll: cache.friendsAll, dmOwners: cache.dmOwners, accountId: cache.accountId, accountName: cache.accountName, accountAvatar: cache.accountAvatar };
+    friendLists: cache.friendLists, friendsAll: cache.friendsAll, dmOwners: cache.dmOwners, dmOthers: cache.dmOthers, accountId: cache.accountId, accountName: cache.accountName, accountAvatar: cache.accountAvatar };
 }
 /** The channels last seen for a server, in this session or the previous one. */
 export function discordChannels(guild: string) { return cache.channels[guild]; }
@@ -554,6 +559,8 @@ function remember(next: DiscordWidgetState | null) {
     const online = tab === "all" && next.friendsAll?.length ? next.friendsAll.filter((person) => person.status && person.status !== "offline") : undefined;
     next = { ...next, friendLists: Object.keys(lists).length ? lists : cache.friendLists,
       people: next.friendsPage && tab !== "online" ? online : next.people };
+    // While Discord loads its conversations the list is empty or partial: what was known of this account stays.
+    if (next.accountId && next.accountId === cache.accountId) next.dmOwners = { ...cache.dmOwners, ...next.dmOwners };
   }
   if (next && !next.requiresLogin && lastState && !lastState.requiresLogin) {
     // While Discord's settings are open over its window, keep the call as it was last read.
@@ -566,7 +573,7 @@ function remember(next: DiscordWidgetState | null) {
       guilds: next.guilds?.length ? next.guilds : lastState.guilds,
       friends: next.friends.length ? next.friends : lastState.friends,
       friendsAll: next.friendsAll ?? lastState.friendsAll,
-      dmOwners: next.dmOwners ?? lastState.dmOwners,
+      dmOwners: next.dmOwners ?? lastState.dmOwners, dmOthers: next.dmOthers ?? lastState.dmOthers,
       accountName: next.accountName ?? lastState.accountName, accountAvatar: next.accountAvatar ?? lastState.accountAvatar,
       // Directory fields stay when a lighter status poll answers in between.
       channels: next.channels ?? lastState.channels, guildId: next.guilds ? next.guildId : lastState.guildId };
@@ -578,6 +585,7 @@ function remember(next: DiscordWidgetState | null) {
   if (next?.friendActivity) next = refreshDiscordActivity(next);
   if (next && !next.requiresLogin && next.guilds) next = { ...next, guilds: orderGuilds(next.guilds, guildOrder) };
   if (next) cacheState(next);
+  if (next && !next.requiresLogin) keepPinOwners(next);
   // A call's length is known only when Aster saw it begin; one already running has no timer.
   if (next && !next.requiresLogin) {
     if (!next.inCall) callSince = undefined;
@@ -748,10 +756,22 @@ export function visibleDiscordPins(pins: DiscordLink[] | undefined, state: Disco
     return !!state?.friends.some(friend => friend.id === link.id);
   });
 }
+const pinOwnersKept = new Set<string>();
+/** Saves with each pin the friend it is with, so the pin and the friend are one person from the first screen. */
+function keepPinOwners(state: DiscordWidgetState) {
+  const pins = useStore.getState().settings?.aster?.discordLinks;
+  const owners = state.dmOwners;
+  if (!pins?.length || !owners || !state.accountId) return;
+  const missing = (pin: DiscordLink) => pin.discordAccount === state.accountId && snowflake.test(owners[pin.id] ?? "") && pin.person !== owners[pin.id];
+  const found = pins.filter((pin) => missing(pin) && !pinOwnersKept.has(pin.id));
+  if (!found.length) return;
+  for (const pin of found) pinOwnersKept.add(pin.id);
+  void patchAster({ discordLinks: pins.map((pin) => missing(pin) ? { ...pin, person: owners[pin.id] } : pin) }).catch(() => {});
+}
 export async function pinDiscordFriend(friend: DiscordLink, accountId?: string) {
   if (!snowflake.test(friend.id) || friend.url !== DISCORD_HOME + "/" + friend.id) return;
   const pins = useStore.getState().settings?.aster?.discordLinks ?? [];
-  const next = pins.some(p => p.id === friend.id) ? pins.filter(p => p.id !== friend.id) : [...pins, {id: friend.id, name: friend.name, url: friend.url, avatar: friend.avatar, discordAccount: accountId || "visible"}];
+  const next = pins.some(p => p.id === friend.id) ? pins.filter(p => p.id !== friend.id) : [...pins, {id: friend.id, name: friend.name, url: friend.url, avatar: friend.avatar, discordAccount: accountId || "visible", person: lastState?.dmOwners?.[friend.id]}];
   await patchAster({discordLinks:next}).catch(() => toast(t("Could not save changes"), "warn"));
 }
 let pendingConversation: string | undefined;

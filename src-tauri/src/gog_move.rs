@@ -214,10 +214,25 @@ fn rewrite_keys(request: &Request) -> Result<usize, Refusal> {
     Ok(planned.len())
 }
 
+/// Where the elevated task looks for a request, as Windows really finds it: any program of this account can put a link
+/// in the folder's place, and one that does not lead to a folder on a disk is refused.
+pub(crate) fn task_folder(dir: Option<PathBuf>) -> Option<PathBuf> {
+    std::fs::canonicalize(dir?).ok().filter(|dir| dir.is_dir())
+}
+
+/// The elevated task's answer. Only ever a new file: with these rights nothing that is already there may be written
+/// over, wherever a link points.
+pub(crate) fn task_answer(dir: &Path, answer: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let reply = dir.join("reply");
+    let _ = std::fs::remove_file(&reply);
+    std::fs::OpenOptions::new().write(true).create_new(true).open(reply)?.write_all(answer)
+}
+
 /// The elevated task's half: one fresh request, checked, carried out, answered. False when no
 /// request of this kind is waiting, so the task goes on with its usual work.
 pub fn run_task_request() -> bool {
-    let Some(dir) = exchange_dir() else { return false };
+    let Some(dir) = task_folder(exchange_dir()) else { return false };
     let file = dir.join("request");
     let Ok(meta) = std::fs::metadata(&file) else { return false };
     let fresh = meta.modified().ok().and_then(|at| at.elapsed().ok()).is_some_and(|age| age <= REQUEST_AGE);
@@ -234,7 +249,7 @@ pub fn run_task_request() -> bool {
             false
         }
     };
-    let _ = std::fs::write(dir.join("reply"), format!("{} {}", request.nonce, if ok { "ok" } else { "failed" }));
+    let _ = task_answer(&dir, format!("{} {}", request.nonce, if ok { "ok" } else { "failed" }).as_bytes());
     true
 }
 

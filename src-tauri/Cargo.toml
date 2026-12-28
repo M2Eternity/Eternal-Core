@@ -1,6 +1,6 @@
 [package]
 name = "aster"
-version = "1.2.0"
+version = "1.3.0"
 description = "Console-style game launcher"
 license = "GPL-3.0-or-later"
 edition = "2021"
@@ -155,6 +155,7 @@ windows = { version = "0.62", features = [
   "Win32_Graphics_Gdi",
 ] }
 windows-sys = { version = "0.60", features = [
+  "Wdk_Graphics_Direct3D",
   "Win32_Globalization",
   "Win32_Devices_DeviceAndDriverInstallation",
   "Win32_Devices_Display",
@@ -163,16 +164,20 @@ windows-sys = { version = "0.60", features = [
   "Win32_Graphics_Gdi",
   "Win32_NetworkManagement_IpHelper",
   "Win32_NetworkManagement_Ndis",
+  "Win32_NetworkManagement_NetManagement",
   "Win32_NetworkManagement_WiFi",
   "Win32_NetworkManagement_WindowsConnectionManager",
   "Win32_Networking_WinSock",
   "Win32_Security",
+  "Win32_Security_Authentication_Identity",
+  "Win32_Security_Authorization",
   "Win32_Security_Credentials",
   "Win32_Security_Cryptography",
   "Win32_Storage_FileSystem",
   "Win32_Storage_Packaging_Appx",
   "Win32_System_Com",
   "Win32_System_Diagnostics_Debug",
+  "Win32_System_Diagnostics_Etw",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_IO",
   "Win32_System_JobObjects",
@@ -185,9 +190,11 @@ windows-sys = { version = "0.60", features = [
   "Win32_System_RemoteDesktop",
   "Win32_System_RestartManager",
   "Win32_System_Services",
+  "Win32_System_Shutdown",
   "Win32_System_StationsAndDesktops",
   "Win32_System_SystemInformation",
   "Win32_System_Threading",
+  "Win32_System_Time",
   "Win32_UI_Accessibility",
   "Win32_UI_Controls",
   "Win32_UI_HiDpi",

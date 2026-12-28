@@ -262,6 +262,13 @@ export interface EternalSettings {
   /** Core 3.3.0: "Pause the game under the Control Center" (Settings › Control Center). Off: the game plays on behind it. Read by
    *  Rust (aster_guards.rs). */
   pauseUnderPanel?: boolean;
+  /** Core 3.5.0: Aster 1.3's Aster Vision, per game (a game's id to true). Off for every game; even switched on, only where
+   *  the shared anti-cheat check says clear (anticheat.rs). Read by Rust (aster_guards.rs `aster_vision`). The row per game
+   *  comes with drawing 50. */
+  asterVision?: Record<string, boolean>;
+  /** Core 3.5.0: Aster 1.3's automatic Windows sign-in and lock on leaving Gaming Mode (console_logon.rs). Off until he turns it
+   *  on; Rust refuses to turn sign-in on without it (aster_guards.rs `windows_sign_in`). The row comes with drawing 52. */
+  windowsSignIn?: boolean;
   /** Core 3.1.0 (emulation item 1): Settings › Emulation › Saves follow you. Each game's own save goes between this PC and
    *  RomM before play and after quit (src-tauri/src/eternal/saves/). Off until he turns it on; turning it on makes the
    *  restore point of every emulator's saves first. Read by Rust. */
@@ -486,6 +493,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   selectForGame: [],
   mouseOnOpen: [],
   pauseUnderPanel: false,
+  asterVision: {},
+  windowsSignIn: false,
   saveSync: false,
   picture: {},
   guitar: {},

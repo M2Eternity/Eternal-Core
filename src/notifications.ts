@@ -346,18 +346,24 @@ export function notify(content: string | NoticeMessage, tone: NotificationTone =
   showNotice(entry, preview, position);
 }
 
-/** An achievement that waited while a game held the screen in exclusive fullscreen (notice_overlay.rs),
- *  shown in Aster's own window now that the player is back. It is already in the history. */
-export function showWaitingAchievement(payload: unknown) {
+/** A notice that waited while a game held the screen in exclusive fullscreen (notice_overlay.rs),
+ *  shown in Aster's own window now that the player is back. What belongs in the history is already there. */
+export function showWaitingNotice(payload: unknown) {
   const value = payload as Partial<Notice> | null;
-  if (!value || value.category !== "achievements" || typeof value.text !== "string" || !value.text.trim()) return;
+  if (!value || !NOTIFICATION_CATEGORIES.includes(value.category as NotificationCategory)
+    || typeof value.text !== "string" || !value.text.trim()) return;
+  const category = value.category as NotificationCategory, unlock = category === "achievements";
   const entry: Notice = {
-    id: `${Date.now().toString(36)}-${++sequence}`, text: value.text.trim().slice(0, 450), tone: "good",
-    category: "achievements", at: typeof value.at === "number" ? value.at : Date.now(), media: value.media,
+    // The sign of a controller or of its shortcut keeps its name: the next one takes its place.
+    id: !unlock && typeof value.id === "string" ? value.id : `${Date.now().toString(36)}-${++sequence}`, text: value.text.trim().slice(0, 450),
+    tone: unlock ? "good" : TONES.includes(value.tone as NotificationTone) ? value.tone as NotificationTone : "info",
+    category, at: typeof value.at === "number" ? value.at : Date.now(), media: value.media,
   };
   const position = NOTIFICATION_POSITIONS.find(item => item === (value as { position?: unknown }).position);
-  // Its sound already played at the unlock, from the first banner: shown now without it.
-  unlockQueue.push({ entry: { ...entry, media: { ...entry.media, overGame: false, silent: true } }, position });
+  // Its sound already played when it came, from the first banner: shown now without it.
+  const shown = { ...entry, media: { ...entry.media, overGame: false, silent: true } };
+  if (!unlock) return showNotice(shown, false, position);
+  unlockQueue.push({ entry: shown, position });
   nextUnlock();
 }
 

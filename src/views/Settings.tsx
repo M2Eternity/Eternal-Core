@@ -55,6 +55,9 @@ import { EmulationTexturesDownload } from "../components/EmulationTexturesDownlo
 import { previewScreensaver } from "../screensaverPreview";
 import { EMULATION_AUDIO_LABELS, EMULATION_AUDIO_LAYOUTS } from "../components/EmulationAudio";
 import { EmulationTextureManager } from "../components/EmulationTextureManager";
+import { OptiScalerManager } from "../components/OptiScalerManager";
+import { useOptiScaler } from "../optiScaler";
+import { useInGame } from "../inGame";
 import { LinkedGameFolders, useLinkedFolders } from "../components/LinkedGameFolders";
 import { SettingsGameFolderImport } from "../components/GameFolderImport";
 import { GamingStartupProcesses } from "../components/GamingStartupProcesses";
@@ -131,6 +134,7 @@ import { storeSwitchRows } from "../eternal/storeSwitch"; // Core 3.3.0
 import { storeHidden, WHOLE_STORES } from "../eternal/storeSwitchRules"; // Core 3.3.0
 import { CoreScreens } from "../eternal/screens/CoreScreens"; // Core
 import { useCoreScreens } from "../eternal/screens/state"; // Core
+import { ASTER_OPTISCALER_ROWS, ASTER_VISION_ROWS } from "../eternal/asterGuards"; // Core 3.5.0
 import "../components/raised-key.css";
 import "./aster-settings.css";
 
@@ -158,14 +162,17 @@ function rowMark(item: ActionRow): React.ReactNode {
 const SCREENSAVER_MINUTES = [1, 3, 5, 10, 20, 30, 40, 50, 60];
 const systemActions = Object.entries(SYSTEM_POWER_ACTIONS) as [SystemPowerAction, typeof SYSTEM_POWER_ACTIONS[SystemPowerAction]][];
 
-type Flow = "windowsUpdate" | "asterUpdate" | "gamingStartupProcesses" | "steam" | "xbox" | ExternalStore | "stremio" | "add" | "tabs" | "cinemaSections" | "emulationGraphics" | "emulationLibrarySetup" | "emulationAddPlatform" | "emulationOffer" | "emulationLibraryRemove" | "emulationFolders" | "emulationFolderSearch" | "emulationTexturesDownload" | "emulationTextures" | "disableAudioControl"
+interface WindowsSignIn {
+  available: boolean; enabled: boolean; managed: boolean; otherUser: string | null; account: string; helloOnly: boolean; wakePassword: boolean; wakeChoice: boolean;
+}
+type Flow = "autoSignIn" | "optiscaler" | "freeSpace" | "windowsUpdate" | "asterUpdate" | "gamingStartupProcesses" | "steam" | "xbox" | ExternalStore | "stremio" | "add" | "tabs" | "cinemaSections" | "emulationGraphics" | "emulationLibrarySetup" | "emulationAddPlatform" | "emulationOffer" | "emulationLibraryRemove" | "emulationFolders" | "emulationFolderSearch" | "emulationTexturesDownload" | "emulationTextures" | "disableAudioControl"
   | "addGameFolder" | "linkedFolders" | "hiddenGames" | "installedGames" | "gameThemesStream" | "gameThemesDownload" | "gameSoundbitesDownload" | "texturesDownload" | "gameThemesDelete" | "gameSoundbitesDelete" | "ytdlpUpdate" | "gameThemesUnlink" | "coverVertical" | "coverSquare" | "missingLogos" | "missingBackgrounds" | "curtainBackgrounds" | "musicFolder" | "musicImport" | "manageMusicFolder" | "manageEmulator" | "removeMusic" | "credits" | "startupMode" | "interfaceTrack" | "cinemaFolder"
   | "weather" | "artworkSources" | "iidbKey" | "newsCountry" | "newsTopics" | "newsFeeds" | "refreshMusic" | "spotify" | "spotifyLibrary" | "spotifyPlayback" | "youtubeMusic" | "emulators" | "retroAchievements" | "rpcs3Trophies" | "discord" | "backup" | "diagnostics" | "speakers" | "speakerLevels" | "musicEqualizer" | "artistSearch" | "bluetooth" | "wifiJoin" | "network" | typeof SYSTEM_POWER_ACTIONS[SystemPowerAction]["id"] | null;
 /** Pop-ups that fade in and out by themselves over Settings, without the page transition (139). */
 // Pop-ups in the top layer (<dialog> opened with showModal) fade on their own. The page transition snapshots the screen
 // without them while they are still transparent, then covers them: the pop-up appeared, vanished and came back.
 // Andrea, 10 Dec: «Manage tabs» and the emulators' pop-ups too: the page fade under them read as a flash when opening and closing.
-const POPUP_FLOWS: ReadonlySet<Flow> = new Set<Flow>(["bluetooth", "wifiJoin", "texturesDownload", "emulationTextures", "installedGames", "emulationLibraryRemove", "tabs", "cinemaSections", "manageEmulator", "disableAudioControl"]);
+const POPUP_FLOWS: ReadonlySet<Flow> = new Set<Flow>(["bluetooth", "wifiJoin", "texturesDownload", "emulationTextures", "installedGames", "emulationLibraryRemove", "tabs", "cinemaSections", "manageEmulator", "disableAudioControl", "autoSignIn", "freeSpace", "optiscaler"]);
 
 const CATEGORIES = [
   ["appearance", "General", "appearance"],
@@ -246,12 +253,16 @@ function StartupModeIcon({ gaming }: { gaming: boolean }) {
   return <ModeIcon mode={gaming ? "gaming" : "desktop"} />;
 }
 
-/** A cache size people can read: kB under a megabyte, MB above, in the interface language. */
+/** A size people can read, in the interface language: kB under a megabyte, then MB, then GB. */
 const byteSize = (bytes: number) => new Intl.NumberFormat(locale(), {
-  style: "unit", unit: bytes < 1024 ** 2 ? "kilobyte" : "megabyte", unitDisplay: "short", maximumFractionDigits: bytes < 1024 ** 2 ? 0 : 1,
-}).format(bytes < 1024 ** 2 ? Math.max(bytes ? 1 : 0, bytes / 1024) : bytes / 1024 ** 2);
+  style: "unit", unit: bytes < 1024 ** 2 ? "kilobyte" : bytes < 1024 ** 3 ? "megabyte" : "gigabyte", unitDisplay: "short", maximumFractionDigits: bytes < 1024 ** 2 ? 0 : 1,
+}).format(bytes < 1024 ** 2 ? Math.max(bytes ? 1 : 0, bytes / 1024) : bytes < 1024 ** 3 ? bytes / 1024 ** 2 : bytes / 1024 ** 3);
+type Freeable = { id: "temporary" | "recycle" | "steam-shaders" | "graphics"; bytes: number };
+const FREEABLE: Record<Freeable["id"], string> = {
+  temporary: "Temporary files", recycle: "Recycle Bin", "steam-shaders": "Shaders of uninstalled Steam games", graphics: "Graphics driver cache",
+};
 const WHERE: { category: Category; zone: Zone; rowId: string | null } = { category: "appearance", zone: "categories", rowId: null };
-const WIDGET_NAMES: Record<WidgetId, string> = withCoreTitles({ activity: "Your game", weather: "Weather", news: "News", music: "Music", audio: "Quick settings", apps: "Apps", notifications: "Notifications", discord: "Discord", steamFriends: "Steam Friends",
+const WIDGET_NAMES: Record<WidgetId, string> = withCoreTitles({ activity: "Your game", weather: "Weather", news: "News", music: "Music", audio: "Quick settings", apps: "Apps", notifications: "Notifications", discord: "Discord", steamFriends: "Steam Friends", lossless: "Lossless Scaling",
   ...CORE_WIDGET_TITLES }); // Core: Core's own widgets; 2.0.0 Music is the Player
 const isAction = (row: Row): row is ActionRow => row.kind !== "group";
 const isExternal = (flow: Flow): flow is ExternalStore => EXTERNAL_STORES.some((store) => store.id === flow);
@@ -350,6 +361,9 @@ export function Settings({ active }: { active: boolean }) {
   const [openChoice, setOpenChoice] = useState<string | null>(null);
   const [choiceFocus, setChoiceFocus] = useState("");
   const [flow, updateFlow] = useState<Flow>(null);
+  // Read again when its list of games closes.
+  const opti = useOptiScaler(ASTER_OPTISCALER_ROWS && active && category === "video" && flow !== "optiscaler", true);
+  const inGame = useInGame(active && category === "video");
   const controllerDriverRows = useControllerDriverRows();
   const asterRelease = useAsterUpdate((state) => state.phase === "available" || state.phase === "installed" ? state.release : null);
   const [iidbConnected, setIidbConnected] = useState(false);
@@ -405,6 +419,59 @@ export function Settings({ active }: { active: boolean }) {
   // Read for the search too: its results show these rows from any category.
   const startupShown = active && (category === "gaming" || category === "system" || searchQuery !== null); // Core: also in System
   const startupMode = useWindowsStartupMode(startupShown, !!settings?.aster?.gamingModeDefault);
+  // Windows' automatic sign-in, for a PC that starts in Gaming Mode.
+  const [autoSignIn, setAutoSignIn] = useState<WindowsSignIn | null>(null);
+  const savingSignIn = useRef(false);
+  useEffect(() => {
+    if (!startupShown || !isTauri) return;
+    let current = true;
+    void invoke<WindowsSignIn>("windows_autologon_status").then((status) => { if (current && !savingSignIn.current) setAutoSignIn(status); }, () => {});
+    return () => { current = false; };
+  }, [startupShown]);
+  const changeSignIn = async (command: "windows_autologon_set" | "windows_wake_password_set", enabled: boolean) => {
+    if (savingSignIn.current) return;
+    savingSignIn.current = true;
+    const signingIn = command === "windows_autologon_set" && enabled;
+    const unlocked = signingIn && !useStore.getState().settings?.aster?.gamingLockOnExit;
+    try {
+      // Nobody reaches the desktop without the password: the lock is in place before Windows stops asking.
+      if (unlocked) await patchAster({ gamingLockOnExit: true });
+      setAutoSignIn(await invoke<WindowsSignIn>(command, { enabled }));
+    } catch (error) {
+      // What Windows has now, not what was asked: the lock goes only if Windows still asks for the password.
+      const now = await invoke<WindowsSignIn>("windows_autologon_status").catch(() => null);
+      if (now) setAutoSignIn(now);
+      if (unlocked && now && !now.enabled) await patchAster({ gamingLockOnExit: false }).catch(() => {});
+      toast(errorText(error), "warn");
+    } finally {
+      savingSignIn.current = false;
+    }
+  };
+  // «Free up space»: measured a moment after System opens, not while the pad only passes over it.
+  const [freeable, setFreeable] = useState<Freeable[]>([]);
+  const [freeing, setFreeing] = useState<Freeable["id"] | null>(null);
+  const [freeChoice, setFreeChoice] = useState<Freeable | null>(null);
+  const freeableShown = isTauri && active && (category === "system" || searchQuery !== null);
+  const measureFreeable = () => invoke<Freeable[]>("free_space_status").then((found) => setFreeable((shown) =>
+    // A row already on screen stays there, or the focus would jump away from the one just used.
+    found.filter((item) => item.bytes >= 1024 ** 2 || shown.some((row) => row.id === item.id))), () => {});
+  useEffect(() => {
+    if (!freeableShown) { setFreeable([]); return; }
+    const timer = setTimeout(() => void measureFreeable(), 500);
+    return () => clearTimeout(timer);
+  }, [freeableShown]);
+  const freeUp = async ({ id }: Freeable) => {
+    if (freeing) return;
+    setFreeing(id);
+    try {
+      const bytes = await invoke<number>("free_space_clear", { id });
+      if (bytes) toast(t("{size} freed up", { size: byteSize(bytes) }), "good");
+      else toast(t("These files are in use right now. Nothing was deleted."), "warn");
+      await measureFreeable();
+    } catch (error) {
+      toast(errorText(error), "warn");
+    } finally { setFreeing(null); }
+  };
   // Aster in this user's startup list in Windows: how it opens with the PC in Desktop Mode.
   const [startupEntry, setStartupEntry] = useState(false);
   const readStartupEntry = () => void api.getAutostart().then(setStartupEntry, () => {});
@@ -420,8 +487,10 @@ export function Settings({ active }: { active: boolean }) {
   const exportingDiagnostics = useRef(false);
   const categoryList = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const rowPlace = useRef<{ id?: string | null; page?: string; index: number }>({ index: 0 });
   const [previewFocusPending, setPreviewFocusPending] = useState(false);
   const prefs = settings?.aster;
+  const coreSignIn = prefs?.eternal?.windowsSignIn === true; // Core 3.5.0
   const hasEmulationLibrary = !!prefs?.emulatorProfiles?.length || emulationPlatforms.length > 0;
   const themeEffects = gameThemeEffects(prefs);
   useEffect(() => {
@@ -465,11 +534,8 @@ export function Settings({ active }: { active: boolean }) {
     }
     setFlow(id);
   };
-  useEffect(() => {
-    if (activeView !== "settings" && flow && (flow in batchRoutes || flow === "windowsUpdate" ||
-      flow === "emulationLibrarySetup" || flow === "emulationFolderSearch" || flow === "emulationAddPlatform" ||
-      flow === "emulationOffer" || flow === "emulationLibraryRemove" || flow === "disableAudioControl")) setFlow(null);
-  }, [activeView, flow]);
+  // Settings stays mounted: whatever it had open would keep the pad on the next page. At once, with no page transition.
+  useEffect(() => { if (activeView !== "settings" && flow) updateFlow(null); }, [activeView, flow]);
 
   // Leaving Settings (the navigation opened over the search keyboard, a power confirmation or a choice list)
   // closes what was open on it: the keyboard stayed over the next screen holding the pad, and a Shutdown
@@ -479,8 +545,7 @@ export function Settings({ active }: { active: boolean }) {
     setSearchPrompt(false);
     setOpenChoice(null);
     setEditingVolume(null);
-    if (pendingPower) setFlow(null);
-  }, [activeView, pendingPower]);
+  }, [activeView]);
 
   useEffect(() => void Object.assign(WHERE, { category, zone, rowId }), [category, zone, rowId]);
   useEffect(() => {
@@ -756,7 +821,7 @@ export function Settings({ active }: { active: boolean }) {
       { kind: "button", id: "news-feeds", label: t("News sources"), run: () => setFlow("newsFeeds") },
       { kind: "group", label: t("Accessibility") },
       // A blind player with NVDA heard nothing of the notices drawn over a game: they are announced unless turned off here.
-      { kind: "toggle", id: "read-notices-aloud", label: t("Read notices aloud to screen readers"), value: prefs?.readNoticesAloud !== false,
+      { kind: "toggle", id: "read-notices-aloud", label: t("Read notifications aloud to screen readers"), value: prefs?.readNoticesAloud !== false,
         set: (readNoticesAloud) => { set({ readNoticesAloud }); api.log("info", `accessibility: read notices aloud=${readNoticesAloud}`); } },
     ],
     library: [
@@ -1077,6 +1142,13 @@ export function Settings({ active }: { active: boolean }) {
       ...displayChoices("resolution", t("Display resolution"), display.resolution),
       ...displayChoices("refresh-rate", t("Refresh rate"), display.refresh),
       ...(display.hdr ? [{ kind: "toggle", id: "hdr", label: "HDR", value: display.hdr.enabled, set: display.hdr.set } as Row] : []),
+      // Andrea, 28 Dec: right after HDR, with no group of its own; then OptiScaler, before the graphics card's settings.
+      ...(ASTER_VISION_ROWS && inGame.on != null ? [{ kind: "toggle", id: "in-game", label: "Aster Vision", value: inGame.on, set: (on: boolean) => void inGame.set(on) } as Row] : []),
+      ...(ASTER_OPTISCALER_ROWS && opti.overview ? [{ kind: "group", label: "OptiScaler" } as const,
+        { kind: "toggle", id: "optiscaler-auto", label: t("Turn on OptiScaler automatically"),
+          detail: opti.overview.downloading ? t("Setting up OptiScaler. The first time it is downloaded (70 MB).") : undefined, value: opti.overview.auto || opti.overview.downloading, set: (on: boolean) => void opti.setAuto(on) } as Row,
+        { kind: "button", id: "optiscaler-games", label: t("Games with OptiScaler"), value: String(opti.overview.games.filter(({ on }) => on).length),
+          run: () => setFlow("optiscaler") } as Row] : []),
       ...(nvidia.length ? [{ kind: "group", label: "NVIDIA" } as const, ...nvidia.map((control): Row => control.toggle
         ? { kind: "toggle", id: control.id, label: control.label, value: control.value === "1", set: (next) => control.select(next ? "1" : "0") }
         : choice(control.id, control.label, control.value, control.options.map(option => [option.id, option.label] as const), control.select))] : []),
@@ -1124,6 +1196,17 @@ export function Settings({ active }: { active: boolean }) {
           setStartupChoice(option);
           setFlow("startupMode");
         } })),
+      // Turned off, its row stays while it is selected: without it the focus falls on the first row, which changes mode.
+      // Core 3.5.0: Aster 1.3's sign-in and lock rows only once he turns them on (settings `eternal.windowsSignIn`, drawing 52).
+      ...(coreSignIn && autoSignIn?.available && (startup === "gaming" || autoSignIn.enabled || rowId === "gaming-auto-sign-in") ? [
+        { kind: "toggle", id: "gaming-auto-sign-in", label: t("Sign in to Windows automatically"), value: autoSignIn.enabled,
+          detail: autoSignIn.otherUser ? t("Set for {account}", { account: autoSignIn.otherUser }) : undefined,
+          set: (enabled) => { if (enabled) setFlow("autoSignIn"); else void changeSignIn("windows_autologon_set", false); } } satisfies Row,
+        ...(autoSignIn.enabled && autoSignIn.wakeChoice ? [{ kind: "toggle", id: "gaming-wake-password", label: t("Skip the password after sleep"), value: !autoSignIn.wakePassword,
+          set: (skip) => { void changeSignIn("windows_wake_password_set", !skip); } } satisfies Row] : []),
+      ] : []),
+      ...(coreSignIn || prefs?.gamingLockOnExit ? [{ kind: "toggle", id: "gaming-lock-on-exit", label: t("Lock Windows when leaving Gaming Mode"), value: !!prefs?.gamingLockOnExit,
+        set: (gamingLockOnExit: boolean) => set({ gamingLockOnExit }) } satisfies Row] : []),
       { kind: "toggle", id: "gaming-stream-services", label: t("Start installed Sunshine and streaming services"), value: prefs?.gamingStreamServices !== false,
         set: gamingStreamServices => set({ gamingStreamServices }) },
       { kind: "toggle", id: "xbox-game-bar", icon: "xbox", label: t("Open Xbox Game Bar with Home in Xbox games"), value: !!prefs?.xboxGameBar,
@@ -1194,6 +1277,12 @@ export function Settings({ active }: { active: boolean }) {
             } };
         }),
       ] : []),
+      ...(freeable.length ? [
+        { kind: "group" as const, label: t("Free up space") },
+        ...freeable.map((item): ActionRow => ({ kind: "button", id: `free-${item.id}`, label: t(FREEABLE[item.id]),
+          value: freeing === item.id ? t("Working…") : byteSize(item.bytes),
+          run: () => { if (item.bytes && !freeing) { setFreeChoice(item); setFlow("freeSpace"); } } })),
+      ] : []),
       ...(isTauri ? [
         { kind: "group", label: t("Aster backup") },
         { kind: "button", id: "backup-create", label: t("Create a backup"), run: () => { setBackupAction("create"); setFlow("backup"); } },
@@ -1244,7 +1333,16 @@ export function Settings({ active }: { active: boolean }) {
   const effectiveRow = category === "appearance"
     ? rowId === "accent" ? accentSelected : rowId === "theme" ? themeSelected : rowId
     : startup === "off" && rowId?.startsWith("mode-") ? "startup-open" : rowId;
-  const row = Math.max(0, actions.findIndex((item) => item.id === effectiveRow));
+  // A row that goes away while it is selected (a controller turned off, a folder unlinked, a service that answers)
+  // leaves the focus to its neighbour, as PanelList does: the first row can be off the screen, and A acted on it.
+  const foundRow = actions.findIndex((item) => item.id === effectiveRow);
+  const rowPage = searchRows ? "search" : category;
+  let row = Math.max(0, foundRow);
+  if (foundRow >= 0) rowPlace.current = { id: effectiveRow, page: rowPage, index: foundRow };
+  else if (rowPlace.current.id === effectiveRow && rowPlace.current.page === rowPage) {
+    row = Math.max(0, Math.min(rowPlace.current.index, actions.length - 1));
+    while (row > 0 && startup === "off" && isMode(actions[row])) row--;
+  }
   const selected = actions[row];
   const slider = selected?.kind === "slider" && selected.id === editingVolume && zone === "rows" ? selected : undefined;
   const activeChoices = actions.find((item): item is Extract<ActionRow, { kind: "button" }> => item.kind === "button" && item.id === openChoice)?.choices;
@@ -1283,6 +1381,10 @@ export function Settings({ active }: { active: boolean }) {
     }
     else { item.run(); sound.select(); }
   };
+  // Aster 1.3.0: the row of an open list can go away (Spatial audio, when the headphones are unplugged): with the list still
+  // counted as open, neither the page nor the list answered any button, B included.
+  const lostChoice = !!openChoice && !activeChoices;
+  useEffect(() => { if (lostChoice) setOpenChoice(null); }, [lostChoice]);
   const bindAppearance = (id: string) => ({
     className: zone === "rows" && selected?.id === id ? "is-focused" : "",
     onFocus: () => { setRowId(id); setZone("rows"); },
@@ -1635,6 +1737,7 @@ export function Settings({ active }: { active: boolean }) {
       {flow === "add" && <AddGame onClose={closeFlow} />}
       <AnimatePresence>{flow === "emulators" && <EmulatorProfiles key="emulators" entry={emulatorEntry} onClose={closeFlow} onGraphics={openEmulationGraphics} />}</AnimatePresence>
       <AnimatePresence>{keepPopup && flow === "texturesDownload" && <EmulationTexturesDownload key="textures-download" origin={batchScope?.origin} onClose={closeFlow} />}</AnimatePresence>
+      <AnimatePresence>{keepPopup && flow === "optiscaler" && <OptiScalerManager key="optiscaler" onClose={closeFlow} />}</AnimatePresence>
       <AnimatePresence>{keepPopup && flow === "emulationTextures" && <EmulationTextureManager key="textures" onClose={closeFlow} />}</AnimatePresence>
       <AnimatePresence>{flow === "emulationFolders" && <EmulationFoldersSettings key="emulation-folders" onClose={closeFlow}
         onSearch={(folder) => { setEmulationSearchFolder(folder); setFlow("emulationFolderSearch"); }} />}</AnimatePresence>
@@ -1643,6 +1746,21 @@ export function Settings({ active }: { active: boolean }) {
           searchFolder={flow === "emulationFolderSearch" ? emulationSearchFolder : undefined}
           onBack={flow === "emulationFolderSearch" ? () => setFlow("emulationFolders") : undefined}
           onClose={() => { if (flow === "emulationOffer") useStore.setState({ consoleOffer: undefined }); closeFlow(); }} />}</AnimatePresence>
+      <AnimatePresence>{keepPopup && flow === "autoSignIn" && autoSignIn && <ActionConfirmation key="autoSignIn"
+        title={t("Sign in to Windows automatically?")}
+        description={[
+          t("When the PC starts, Windows opens {account} without asking for the password. Anyone who turns on the PC enters this account, and a program running as administrator can recover the password.", { account: autoSignIn.account }),
+          autoSignIn.otherUser && t("It replaces the automatic sign-in set for {account}.", { account: autoSignIn.otherUser }),
+          autoSignIn.helloOnly && t("Windows will also accept the password again, besides Windows Hello, for every Microsoft account on this PC."),
+          t("Windows now asks for your permission, then once for the password. Aster will lock Windows whenever you leave Gaming Mode."),
+        ].filter(Boolean).join(" ")}
+        confirmLabel={t("Continue")} priority={Layer.modal + 1} showCancel close={closeFlow}
+        confirm={() => { closeFlow(); void changeSignIn("windows_autologon_set", true); }} />}</AnimatePresence>
+      <AnimatePresence>{keepPopup && flow === "freeSpace" && freeChoice && <ActionConfirmation key="freeSpace"
+        title={t("Free up {size}?", { size: byteSize(freeChoice.bytes) })}
+        description={[settingHelpText(`free-${freeChoice.id}`), freeChoice.id === "recycle" && t("You won’t be able to recover these files.")].filter(Boolean).join(" ")}
+        confirmLabel={t("Free up space")} icon="trash" priority={Layer.modal + 1} showCancel danger close={closeFlow}
+        confirm={() => { closeFlow(); void freeUp(freeChoice); }} />}</AnimatePresence>
       <AnimatePresence>{keepPopup && flow === "disableAudioControl" && <ActionConfirmation key="disableAudioControl"
         title={t("Turn off Aster audio control?")}
         description={t("Games can take exclusive control of the audio output. Aster's music, notifications and Control Center sounds may be silent while you play. You can turn audio control back on here.")}

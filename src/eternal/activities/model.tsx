@@ -250,11 +250,11 @@ export function rowLabel(entry: Entry) {
 }
 
 /** Everything in Activities, in order (Now, then Today, then Earlier), and what each button does on a row. */
-export function useActivityModel(active: boolean, close: () => void) {
+export function useActivityModel(_active: boolean, close: () => void) {
   const playing = usePlayingDiscs(close); // Core 3.1.0 (board M31Disc): the game you're playing, with its discs
   const transfers = useQueueRows(useActivityRows()); // 3.3.0: downloads first, in the queue's order
   const rows = playing.length ? [...playing, ...transfers] : transfers;
-  const updates = useStoreUpdates(active);
+  const updates = useStoreUpdates((state) => state.list); // 3.5.0: Aster 1.3 scans in the top bar (useStoreUpdateScan)
   const installs = useStore((state) => state.installs);
   const history = useNotifications((state) => state.history);
   const [confirmation, setConfirmation] = useState<string>();

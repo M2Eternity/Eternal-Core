@@ -79,8 +79,12 @@ fn migrate(app: &AppHandle) -> Option<Session> {
 }
 
 fn stored(app: &AppHandle) -> Option<Session> {
-    fs::read_to_string(root(app).join("session.dpapi")).ok().and_then(|s| secret::open_sealed(&s))
-        .and_then(|json| serde_json::from_str(&json).ok()).or_else(|| migrate(app))
+    match fs::read_to_string(root(app).join("session.dpapi")) {
+        Ok(sealed) => secret::open_sealed(&sealed).and_then(|json| serde_json::from_str(&json).ok()),
+        // Only an Aster without a session of its own takes the one of an earlier version.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => migrate(app),
+        Err(_) => None,
+    }
 }
 
 pub(crate) fn signed_in(app: &AppHandle) -> bool {

@@ -207,6 +207,8 @@ pub fn game_of(entry: &AppEntry, edge: Option<&str>) -> Game {
     let mut game = Game::new("custom", entry.id(), entry.name.clone(), launch);
     game.id = format!("app:{}", entry.id());
     game.kind = Some("app".into());
+    // The maker's program of a handheld: Quick Settings has a row for it, and Aster's pad control starts off.
+    if crate::handheld::maker_app(&entry.name) { game.tags.push("handheld".into()); }
     game.color = entry.color.clone();
     game.art.icon.extend(entry.icon.clone());
     if is_youtube(entry) {

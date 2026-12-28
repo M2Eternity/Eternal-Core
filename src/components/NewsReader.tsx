@@ -12,7 +12,7 @@ import { registerOpenNewsReader } from "../newsReaderPresence";
 import { FailedArticlePicture, useArticlePicture, type Headline } from "./controlCenterNews";
 import { ScopedHintBar, useHints, type Hint } from "./Hints";
 import { Img } from "./Img";
-import { artEdge } from "../artLoader";
+import { artEdge, previewSrc } from "../artLoader";
 import { SetupAction } from "./SetupAction";
 import { SetupScroll } from "./SetupScroll";
 import { MusicTransportIcon } from "./MusicTransportIcon";
@@ -526,7 +526,8 @@ export function NewsReader({ article, priority, onBack }: { article: Headline; p
 
   function closeFullscreen() {
     setFullscreen(null);
-    requestAnimationFrame(() => body.current?.querySelector<HTMLElement>(`[data-news-embed="${focused}"]`)?.focus({ preventScroll: true }));
+    const view = body.current?.ownerDocument.defaultView ?? window;
+    view.requestAnimationFrame(() => body.current?.querySelector<HTMLElement>(`[data-news-embed="${focused}"]`)?.focus({ preventScroll: true }));
   }
 
   function bringMediaIntoView(index: number) {
@@ -675,7 +676,13 @@ export function NewsReader({ article, priority, onBack }: { article: Headline; p
             return <List key={index} className="news-reader-list">{block.items.map((item, position) => <li key={position}>{item}</li>)}</List>;
           }
           if (block.kind === "image") return index === repeatedImage ? null : <figure className="news-reader-image" key={index}>
-            <img src={block.url} alt={block.alt ?? ""} loading="lazy" decoding="async" />
+            <img src={previewSrc(block.url, artEdge.large()) || block.url} alt={block.alt ?? ""} loading="lazy" decoding="async"
+              onError={(event) => {
+                const image = event.currentTarget;
+                if (image.dataset.original || image.getAttribute("src") === block.url) return;
+                image.dataset.original = "1";
+                image.src = block.url;
+              }} />
             {block.caption && <figcaption>{block.caption}</figcaption>}
           </figure>;
           const place = ++mediaIndex;

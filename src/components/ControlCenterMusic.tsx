@@ -4,6 +4,7 @@ import { useIsPresent } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { toSrc } from "../api";
+import { artEdge, isLocalArt, thumbSrc } from "../artLoader";
 import { mediaSession, type MediaSession } from "../asterApi";
 import { t } from "../i18n";
 import { useInput } from "../input";
@@ -282,7 +283,11 @@ function MusicWidgetPlayer({ active, priority, expand }: { active: boolean; prio
   const volumeUpdate = useRef<{ timer: number; source: Remote; value: number } | undefined>(undefined);
   const playback = useMusicSources(source, present);
   const [shownArtwork, setShownArtwork] = useState<ArtworkTransition>({});
-  const wantedArtworkUrl = playback.cover ? toSrc(playback.cover) : undefined;
+  // A file's cover can be 3000 px wide: the card asks for a copy, and for the file itself if there is none.
+  const [uncopied, setUncopied] = useState<string>();
+  const cover = playback.cover;
+  const copied = !!cover && isLocalArt(cover) && uncopied !== cover;
+  const wantedArtworkUrl = cover ? copied ? thumbSrc(cover, artEdge.cover()) : toSrc(cover) : undefined;
   const wantedArtwork = useRef({ source, url: wantedArtworkUrl });
   wantedArtwork.current = { source, url: wantedArtworkUrl };
   // Switching source keeps the cover on screen until the new source's cover is decoded (at most
@@ -351,7 +356,9 @@ function MusicWidgetPlayer({ active, priority, expand }: { active: boolean; prio
         return { current, previous: frame.current?.url };
       });
     }, () => {
-      if (live) setShownArtwork((frame) => frame.current ? {} : frame);
+      if (!live) return;
+      if (copied) setUncopied(cover);
+      else setShownArtwork((frame) => frame.current ? {} : frame);
     });
     return () => { live = false; };
   }, [source, wantedArtworkUrl, playback.coverSettled, playback.ready, playback.tint, playback.tintReady]);

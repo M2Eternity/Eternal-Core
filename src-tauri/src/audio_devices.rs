@@ -330,6 +330,18 @@ pub async fn set_audio_control(on: bool) -> Result<bool, String> {
     { let _ = on; Err(NO_DEVICE.into()) }
 }
 
+/// Aster is being uninstalled: every output lets a program take it for itself again, as Windows had it. The choice stays
+/// in the file, for an Aster installed again over kept data.
+#[cfg(windows)]
+pub(crate) fn leave(data: &std::path::Path) {
+    let file = data.join("audio-control.json");
+    let Ok(mut saved) = read_audio_control(&file) else { return };
+    if saved.originals.is_empty() { return; }
+    // Those that are not connected now too: no Aster will be there when they come back.
+    saved.originals.retain(|id, original| windows_audio::exclusive_set(id, [original[0].or(Some(1)), original[1].or(Some(1))]).is_err());
+    if let Ok(bytes) = serde_json::to_vec(&saved) { let _ = crate::store::write_whole(&file, &bytes); }
+}
+
 /// At start: with the control on, outputs plugged in since last time get it too.
 pub fn audio_control_refresh() {
     #[cfg(windows)]

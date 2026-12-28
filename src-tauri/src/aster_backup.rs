@@ -45,7 +45,7 @@ const SIMPLE_PREFS: &[&str] = &[
     "dimUninstalled", "emulationCoverShape", "outputMainInGaming", "setupPad", "homeShortcut", "interfaceSoundsVolume",
     "ambientKids", "cinemaEngine", "cinemaSeekSeconds", "cinemaShoulderSeekSeconds", "cinemaVideoFullscreen", "compactTabs",
     "gameThemeInHome", "gameThemeVolume", "launchSoundbiteVolume", "padHaptics", "youtubeDefaultArt",
-    "keyboardLayout", "readNoticesAloud", "musicAutoStage",
+    "keyboardLayout", "readNoticesAloud", "musicAutoStage", "performanceOverlay", "performanceOverlayStyle", "performanceOverlayBackground", "performanceOverlayColor",
 ];
 /// Choices with a shape of their own (the person's tabs, the equalizer, the news feeds, what each artwork
 /// source is filtered by, launch options, chosen trailers): carried as they are, entry by entry, and an entry
@@ -54,8 +54,10 @@ const PLAIN_PREFS: &[&str] = &["tabs", "homeMedia", "musicEqualizer", "artworkFi
     "newsCustomFeeds", "preferredGameTrailers", "gameLaunchOptions", "compactByTab", "cinemaSectionOrder", "steamLaunchWays"];
 /// What the person did with each game, kept among the preferences so that an older Aster still opens the file.
 const LIBRARY_STATE: &str = "libraryState";
+/// The choices of each game for Lossless Scaling, which are in a file of their own (lossless_scaling.rs).
+const LOSSLESS: &str = "losslessScaling";
 const ARRAY_PREFS: &[&str] = &["hiddenTabs", "widgets", "widgetOrder", "tabOrder", "newsTopics", "completedGuides", "quickPins", "homePinnedGames"];
-const MAP_PREFS: &[&str] = &["tabIcons", "heroByGame", "artworkSources", "gameDualSenseAsXbox", "gameXboxPadType", "gameHdr", "gameCompositorOff", "appPadControlOff", "homePinAddedAt", "homeRemovedAt"];
+const MAP_PREFS: &[&str] = &["tabIcons", "heroByGame", "artworkSources", "gameDualSenseAsXbox", "gameXboxPadType", "gameHdr", "gamePowerMode", "gameCompositorOff", "gameSkipLauncher", "appPadControlOff", "homePinAddedAt", "homeRemovedAt"];
 const CURTAIN_PREFS: &[&str] = &[
     "hidden", "showLogo", "brightness", "zoom", "position", "size", "backgroundX", "backgroundY",
     "logoX", "logoY", "logoShadowOpacity", "logoShadowBlur", "finishDelay",
@@ -140,7 +142,7 @@ fn simple(value: &Value) -> bool {
     value.is_boolean() || value.is_number() || value.as_str().is_some_and(safe_text)
 }
 
-fn plain_text(text: &str) -> bool {
+pub(crate) fn plain_text(text: &str) -> bool {
     let bytes = text.as_bytes();
     text.len() <= 4096 && !text.chars().any(char::is_control) && !text.contains('\\')
         && (!text.contains("://") || text.starts_with("https://"))
@@ -382,6 +384,7 @@ fn snapshot(state: &AppState, timestamp: u64) -> Result<(Manifest, Media), Strin
     }).collect();
     let mut settings = settings;
     if !library.is_empty() { settings.preferences.insert(LIBRARY_STATE.into(), Value::Object(library)); }
+    if let Some(choices) = crate::lossless_scaling::for_backup(&state.dir()) { settings.preferences.insert(LOSSLESS.into(), choices); }
     let manifest = Manifest { format: FORMAT.into(), version: VERSION, timestamp, settings, artwork,
         assets: assets.files.iter().map(|(asset, _)| asset.clone()).collect() };
     Ok((manifest, assets))
@@ -609,6 +612,7 @@ fn restore(state: &AppState, path: &Path) -> Result<BackupInfo, String> {
     }
     staged.committed = true;
     drop(user);
+    if let Some(choices) = portable.preferences.get(LOSSLESS) { crate::lossless_scaling::from_backup(&state.dir(), choices); }
     crate::log::info(&format!("backup: restored, {} choices, {} games with their own pictures, {} games with favourites, time or names, {} files",
         portable.preferences.len(), manifest.artwork.len(),
         portable.preferences.get(LIBRARY_STATE).and_then(Value::as_object).map_or(0, Map::len), manifest.assets.len()));
@@ -664,7 +668,7 @@ pub async fn restore_aster_backup(app: AppHandle, path: PathBuf) -> Result<Backu
         let info = restore(app.state::<AppState>().inner(), &path)?;
         crate::eternal::store_switch::after_save(&app); // Core 3.3.0
         #[cfg(windows)]
-        crate::steam_awake::sync(&app);
+        { crate::steam_awake::sync(&app); crate::performance_overlay::follow(&app); }
         Ok(info)
     })
         .await.map_err(|_| RESTORE_ERROR)?

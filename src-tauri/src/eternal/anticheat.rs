@@ -271,6 +271,44 @@ pub fn check_id(app: &tauri::AppHandle, id: &str) -> Answer {
     }
 }
 
+/// Without waiting, for a caller on a launch or window thread: true only when the game's answer is already known and clear.
+/// An answer not known yet is looked up on a thread of its own, and this time the caller does as if it were not clear.
+pub fn clear_now_id(app: &tauri::AppHandle, id: &str) -> bool {
+    let known = ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).get(id).filter(|(at, answer)| fresh(*at, answer)).map(|(_, answer)| answer.clear());
+    if let Some(clear) = known { return clear; }
+    let (app, id) = (app.clone(), id.to_owned());
+    warm(format!("id:{id}"), move || { check_id(&app, &id); });
+    false
+}
+
+/// The same for a running program, by its path.
+pub fn clear_now_exe(exe: &str) -> bool {
+    let key = exe.to_lowercase();
+    let known = EXES.lock().unwrap_or_else(|e| e.into_inner()).get(&key).filter(|(at, answer)| fresh(*at, answer)).map(|(_, answer)| answer.clear());
+    if let Some(clear) = known { return clear; }
+    let exe = exe.to_owned();
+    warm(format!("exe:{key}"), move || {
+        let answer = check_exe(crate::eternal::resume::app(), &exe);
+        let mut exes = EXES.lock().unwrap_or_else(|e| e.into_inner());
+        if exes.len() > 256 { exes.retain(|_, (at, answer)| fresh(*at, answer)); }
+        exes.insert(key, (Instant::now(), answer));
+    });
+    false
+}
+
+static EXES: LazyLock<Mutex<HashMap<String, (Instant, Answer)>>> = LazyLock::new(Default::default);
+static WARMING: LazyLock<Mutex<std::collections::HashSet<String>>> = LazyLock::new(Default::default);
+
+/// One look-up per game at a time, on its own thread.
+fn warm(key: String, work: impl FnOnce() + Send + 'static) {
+    if !WARMING.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone()) { return; }
+    let started = std::thread::Builder::new().name("anti-cheat check".into()).spawn({
+        let key = key.clone();
+        move || { work(); WARMING.lock().unwrap_or_else(|e| e.into_inner()).remove(&key); }
+    });
+    if started.is_err() { WARMING.lock().unwrap_or_else(|e| e.into_inner()).remove(&key); }
+}
+
 /// A program found running (a window in front, a process Aster Vision would join). A program Core knows as an
 /// emulator is clear; one inside a library game's folder is that game; otherwise its own folder is looked in.
 pub fn check_exe(app: Option<&tauri::AppHandle>, exe: &str) -> Answer {

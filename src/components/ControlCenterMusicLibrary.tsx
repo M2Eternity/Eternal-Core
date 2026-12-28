@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { toSrc } from "../api";
-import { artEdge, hasFailed, isDecoded, isLocalArt, loadImage, Priority, thumbSrc } from "../artLoader";
+import { hasFailed, isDecoded, isLocalArt, loadImage, Priority, thumbSrc } from "../artLoader";
 import { carriesFailure } from "../failureCodes";
 import { useScrollFocus } from "../hooks";
 import { musicFolders } from "../homeMedia";
@@ -65,8 +65,10 @@ function artOf(item: MusicItem): string | null | undefined {
   const path = item.kind !== "artist" ? item.local?.path : undefined;
   return path ? localCovers.get(path) : null;
 }
-/** The address the row's <Img> asks for (a tile-sized copy of local art, as Img.tsx makes it). */
-const artSrc = (art: string) => isLocalArt(art) ? thumbSrc(art, artEdge.cover()) : toSrc(art);
+/** A row's picture is 54 px, twice that in 4K. */
+const ROW_ART = 192;
+/** The address the row's <Img> asks for (a copy of local art, as Img.tsx makes it; a service's comes sized already). */
+const artSrc = (art: string) => isLocalArt(art) ? thumbSrc(art, ROW_ART) : toSrc(art);
 
 function artReady(items: MusicItem[]) {
   return items.every((item) => {
@@ -160,7 +162,7 @@ function RowArtwork({ item }: { item: Row }) {
     {item.action ? <MusicTransportIcon name={item.action === "play" ? "play" : "shuffle"} />
       : <AsterIcon name={item.kind === "artist" ? "artist" : "music"} />}
     {/* Shown once: decoded and kept (artLoader), so the next list that shows it paints it at once. */}
-    {image && <Img srcs={[image]} lazy cacheLocalCover tilePreview onLoad={(src) => { void loadImage(src, Priority.preload); }} />}
+    {image && <Img srcs={[image]} lazy cacheLocalCover={isLocalArt(image)} edge={ROW_ART} onLoad={(src) => { void loadImage(src, Priority.preload); }} />}
   </span>;
 }
 

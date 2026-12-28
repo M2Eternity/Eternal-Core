@@ -41,7 +41,7 @@ export function ActionConfirmation({ title, description, confirmLabel, cancelLab
     onCancel={(event) => { event.preventDefault(); finish(close); }}>
     <motion.div className="action-confirm-layer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       transition={{ duration: reduced ? 0 : screenEntryDuration, ease }}>
-      <AccountCard role="alertdialog" active={present} title={title} inputPriority={danger ? priority - .5 : undefined}
+      <AccountCard role="alertdialog" active={present} title={title} inputPriority={danger ? priority - .5 : Math.max(Layer.modal, priority - .5)}
         intro={description} onClose={() => finish(close)} backLabel="Cancel"
         actions={actions} initialAction={showCancel ? initialAction ?? "cancel" : undefined} />
       <HintBar />

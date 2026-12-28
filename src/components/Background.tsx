@@ -2,7 +2,7 @@ import { motion } from "motion/react";
 import { useHomeIntro } from "../homeIntro";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, isTauri, toSrc } from "../api";
-import { artEdge, demote, hasFailed, isDecoded, isThumbSrc, loadImage, Priority, thumbSrc } from "../artLoader";
+import { artEdge, demote, hasFailed, isDecoded, isLocalArt, isThumbSrc, loadImage, Priority, thumbSrc } from "../artLoader";
 import { cachedGameInfo, fetchGameInfo } from "../gameInfo";
 import { usePageHidden } from "../hooks";
 import { heroCrop, knownHeroCrop } from "../heroArtwork";
@@ -63,7 +63,8 @@ function heroFallback(game: Game, path: string) {
   const scaled = thumbSrc(path, artEdge.hero());
   if (!isThumbSrc(scaled)) return [scaled];
   const original = toSrc(path);
-  return game.source === "custom" ? [original, scaled] : [scaled, original];
+  // Its own file only: a web picture chosen for it was fetched again from the web at every start.
+  return game.source === "custom" && isLocalArt(path) ? [original, scaled] : [scaled, original];
 }
 const softSources = (game: Game) => candidates(game.art.cover, artEdge.soft());
 const revisionFor = (id: string) => useStore.getState().gameAssociationRevisions[id] ?? 0;
@@ -474,7 +475,6 @@ export function Background({ mode, ambient = false, hideArtwork = false }: {
         {!appScene && <Trailer pageId={pageId} />}
         <div className="bg-light" />
         <div className="bg-shade" />
-        <div className="bg-grain" />
       </>}
     </div>
   );
@@ -551,6 +551,11 @@ function Layers({ layer, revisions, mode, pageId, appScene, layout, mark, markId
     {visible.map(({ key, layer, leaving }, index) => {
       const newest = index === visible.length - 1 && !leaving;
       const plain = mode === "dim" || layout === "fit" || layer.cropped;
+      const picture = {
+        backgroundImage: layer.src
+          ? `url("${layer.src}")`
+          : `radial-gradient(60% 70% at 72% 28%, hsl(${(layer.hue + 42) % 360} 70% 45% / 0.75), transparent 70%), linear-gradient(160deg, hsl(${layer.hue} 50% 22%), hsl(${(layer.hue + 42) % 360} 60% 7%))`,
+      };
       return (
         <motion.div
           key={key}
@@ -570,13 +575,10 @@ function Layers({ layer, revisions, mode, pageId, appScene, layout, mark, markId
               <img className="aster-hero-image" style={layer.centered ? { aspectRatio: "16 / 9" } : undefined} src={layer.src} alt="" draggable={false} />
               {newest && layer.id === markId && mark}
             </div>
-          ) : <><div className="bg-image"
-            style={{
-              backgroundImage: layer.src
-                ? `url("${layer.src}")`
-                : `radial-gradient(60% 70% at 72% 28%, hsl(${(layer.hue + 42) % 360} 70% 45% / 0.75), transparent 70%), linear-gradient(160deg, hsl(${layer.hue} 50% 22%), hsl(${(layer.hue + 42) % 360} 60% 7%))`,
-            }}
-          />{newest && layer.id === markId && mark}</>}
+          ) : <><div className="bg-image" style={layer.soft ? undefined : picture}>
+            {/* What drifts and what is blurred are two elements, or the blur is worked out again at every step. */}
+            {layer.soft && <div className="bg-soft" style={picture} />}
+          </div>{newest && layer.id === markId && mark}</>}
         </motion.div>
       );
     })}

@@ -350,6 +350,9 @@ async fn observe(app: &AppHandle, game: Game, mut started_at: i64) {
             let mut watching = WATCHING.lock().unwrap_or_else(|e| e.into_inner());
             if running_since(&state, &game.id).is_none() {
                 watching.remove(&game.id);
+                if let Some((Some(watch), _)) = &local {
+                    crate::log::info(&format!("achievements: watch ended {}: {}", game.id, watch.report()));
+                }
                 return;
             }
             continue;
@@ -395,7 +398,10 @@ async fn observe(app: &AppHandle, game: Game, mut started_at: i64) {
                         unlocked_at: Some(time),
                     });
                 }
-                if !identity.can_read_web() || Instant::now() < steam_fallback_at || watch.readable() {
+                // While the game runs a readable local file is enough. Once it has closed, Steam's own list is
+                // compared too, so an unlock the file missed is still announced.
+                if !identity.can_read_web() || Instant::now() < steam_fallback_at
+                    || (stopped_at.is_none() && watch.readable()) {
                     tokio::time::sleep(LOCAL_POLL).await;
                     continue;
                 }

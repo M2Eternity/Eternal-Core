@@ -58,7 +58,7 @@ fn executable_path(raw: Option<&str>) -> Option<PathBuf> {
 }
 
 #[cfg(windows)]
-fn version_of(path: &Path) -> Option<String> {
+pub(crate) fn version_of(path: &Path) -> Option<String> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, VS_FIXEDFILEINFO};
     let path: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();

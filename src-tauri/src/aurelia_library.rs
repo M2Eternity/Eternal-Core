@@ -425,12 +425,21 @@ enum Ready {
 }
 
 static WAITING: Mutex<BTreeMap<u32, Ready>> = Mutex::new(BTreeMap::new());
+/// The installed build each waiting update was prepared for.
+static WAITING_FROM: Mutex<BTreeMap<u32, u64>> = Mutex::new(BTreeMap::new());
 /// Updates already announced as waiting, so the player hears once per update.
 static ANNOUNCED: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
 
 struct Found {
     at: Instant,
-    titles: BTreeMap<u32, String>,
+    /// Title and the build installed when the update was found.
+    titles: BTreeMap<u32, (String, Option<u64>)>,
+}
+
+/// Another build is in place than the one an update was found for: Steam, or the player in Steam's window,
+/// updated the game meanwhile. An unreadable record says nothing.
+fn superseded(before: Option<u64>, now: Option<u64>) -> bool {
+    matches!((before, now), (Some(before), Some(now)) if before != now)
 }
 
 static FOUND: Mutex<Option<Found>> = Mutex::new(None);
@@ -440,15 +449,29 @@ static FOUND: Mutex<Option<Found>> = Mutex::new(None);
 /// more exact than a build number. None without the session or a recent check.
 pub(crate) fn found_updates() -> Option<Vec<(u32, String)>> {
     if !crate::aurelia_steam::linked_now() { return None; }
-    let found = lock(&FOUND);
-    let found = found.as_ref().filter(|found| found.at.elapsed() < CHECK_KEPT)?;
-    Some(found.titles.iter().map(|(id, title)| (*id, title.clone())).collect())
+    let titles = lock(&FOUND).as_ref().filter(|found| found.at.elapsed() < CHECK_KEPT)?.titles.clone();
+    // The check is kept for hours: a game Steam updated since then has no update to show.
+    Some(titles.into_iter().filter(|(id, (_, before))| !superseded(*before, installed_build(*id)))
+        .map(|(id, (title, _))| (id, title)).collect())
 }
 
 fn forget_update(appid: u32) {
     if let Some(found) = lock(&FOUND).as_mut() { found.titles.remove(&appid); }
     lock(&WAITING).remove(&appid);
+    lock(&WAITING_FROM).remove(&appid);
     lock(&ANNOUNCED).remove(&appid);
+}
+
+/// Steam is never closed for an update it has already put in itself.
+fn drop_superseded() {
+    let waiting: Vec<(u32, u64)> = lock(&WAITING_FROM).iter().map(|(id, build)| (*id, *build)).collect();
+    for (appid, before) in waiting {
+        if lock(&LANGUAGE_WAITING).contains_key(&appid) || lock(&DLC_WAITING).contains_key(&appid) { continue; }
+        if !superseded(Some(before), installed_build(appid)) { continue; }
+        crate::log::info(&format!("[steam.updates] steam:{appid}: Steam updated it meanwhile, nothing left to put in"));
+        forget_update(appid);
+        if let Some(path) = crate::library::steam::manifest_path(appid) { aurelia::steam_client::drop_stage_if_steam_installed(&path); }
+    }
 }
 
 /// The player asked for this update: Aurelia takes it when its session is linked. False leaves
@@ -686,6 +709,10 @@ fn settle(app: &AppHandle, id: &str, appid: u32, before: Option<u64>, pass: Pass
         Pass::Staged | Pass::SteamClosed => {
             let ready = if matches!(pass, Pass::Staged) { Ready::Staged } else { Ready::SteamClosed };
             lock(&WAITING).insert(appid, ready);
+            match before {
+                Some(build) => { lock(&WAITING_FROM).insert(appid, build); }
+                None => { lock(&WAITING_FROM).remove(&appid); }
+            }
             crate::log::info(&format!("[steam.updates] steam:{appid} ready, waiting for Steam to be free"));
             publish(app, id, "untracked", 0, 0);
         }
@@ -704,6 +731,7 @@ fn settle(app: &AppHandle, id: &str, appid: u32, before: Option<u64>, pass: Pass
         }
         Pass::Failed(failure) => {
             lock(&WAITING).remove(&appid);
+            lock(&WAITING_FROM).remove(&appid);
             publish_failure(app, id, failure);
         }
         // Core 3.3.0. 3.4.0 (code check 39): a canceled update leaves the waiting list too, or it started again 20 s later.
@@ -714,6 +742,7 @@ fn settle(app: &AppHandle, id: &str, appid: u32, before: Option<u64>, pass: Pass
 /// Put in the updates waiting for Steam: at once when Steam is closed, or by closing Steam for
 /// a moment when nothing needs it. Told to the player once when they have to wait.
 fn put_in_waiting(app: &AppHandle, last_restart: &mut Option<Instant>, last_reason: &mut &'static str) {
+    drop_superseded();
     let waiting: Vec<(u32, Ready)> = lock(&WAITING).iter().map(|(id, ready)| (*id, *ready)).collect();
     if waiting.is_empty() { return; }
     if !SteamClient::steam_is_running() {
@@ -1033,7 +1062,7 @@ fn check(app: &AppHandle) {
     crate::log::info(&format!("[steam.updates] Aurelia found {} update(s)", found.len()));
     let mut list = BTreeMap::new();
     for appid in &found {
-        if let Some((title, _)) = titles.get(appid) { list.insert(*appid, title.clone()); }
+        if let Some((title, _)) = titles.get(appid) { list.insert(*appid, (title.clone(), installed_build(*appid))); }
     }
     *lock(&FOUND) = Some(Found { at: Instant::now(), titles: list });
     // While a game runs its bandwidth stays its own, as with Steam's own downloads.

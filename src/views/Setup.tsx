@@ -7,8 +7,8 @@ import { headphoneStep, preloadHeadphoneSong, startHeadphoneLeak, useHeadphoneSo
 import { SetupAccentCarousel } from "../components/SetupAccentCarousel";
 import { SetupProgress } from "../components/SetupProgress";
 import { ChatScene, CatalogScene, CoversScene, FarewellScene, FolderScene, GreetScene, MusicScene, NewsScene, ScreenScene, StartScene, ThemeScene, WeatherScene, AccentScene } from "../components/asterScenes";
-import { api, toSrc } from "../api";
-import { preloadImages } from "../artLoader";
+import { api } from "../api";
+import { preloadImages, thumbSrc } from "../artLoader";
 import { useEaConnection } from "../useEaConnection";
 import { externalStoreStatus, type ExternalStore, type ExternalStoreStatus } from "../asterApi";
 import { DEFAULT_ACCENT, patchAster, saveSetupPad, saveStartupChoice, saveStartupMode } from "../aster";
@@ -429,7 +429,7 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
 
   useEffect(() => {
     if (!beforeLibraries) return;
-    preloadImages(libraries.flatMap(({ covers }) => covers.map(game => toSrc(libraryCovers(game)[0]))));
+    preloadImages(libraries.flatMap(({ covers }) => covers.map(game => thumbSrc(libraryCovers(game)[0], 192))));
   }, [libraries, beforeLibraries]);
 
   useEaConnection(id === "games" && flow !== "ea" && !storeHidden(sources, "ea"), status => setExternalStores(previous => ({ ...previous, ea: status })));
@@ -791,7 +791,7 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
                 <b>{store.name}{store.tag && <span className="setup-tag">{store.tag}</span>}</b>
                 <span className="setup-store-count">{count ? (count === 1 ? t("1 game") : t("{n} games", { n: count })) : external && !signedIn ? "" : t("No games")}</span>
                 <span className="setup-minis" aria-hidden="true">
-                  {covers.map((g) => <span key={g.id} className="setup-mini"><Img srcs={libraryCovers(g)} /></span>)}
+                  {covers.map((g) => <span key={g.id} className="setup-mini"><Img srcs={libraryCovers(g)} cacheLocalCover edge={192} /></span>)}
                 </span>
                 <span className={`setup-state ${signedIn ? "is-good" : "is-do"}${connects ? " is-action" : ""}`}>{connects && <Glyph b="a" size={.8} />}{actionLabel}</span>
               </button>

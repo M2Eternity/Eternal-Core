@@ -205,6 +205,11 @@ mod native {
         unsafe { DisplayConfigSetDeviceInfo(&packet.header) == 0 }
     }
 
+    /// A television, nearly always: after a sleep its picture comes seconds later than Windows thinks.
+    pub fn on_hdmi() -> bool {
+        active_paths().iter().any(|path| path.targetInfo.outputTechnology == windows_sys::Win32::Devices::Display::DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI)
+    }
+
     /// Virtual displays that Apollo-style streaming hosts attach for the length of a session.
     pub fn virtual_display_attached() -> bool {
         const DRIVERS: [&str; 4] = ["sudomaker", "sudovda", "virtual display", "iddsampledriver"];
@@ -484,6 +489,17 @@ mod native {
         unsafe { ChangeDisplaySettingsExW(null(), null(), null_mut(), 0, null()) == DISP_CHANGE_SUCCESSFUL }
     }
 
+    /// Aster is being uninstalled: the screen that was Windows' main one, when an Aster that was ended could not give it back.
+    pub(crate) fn leave(data: &std::path::Path) {
+        let file = data.join("main-display-before.txt");
+        let Ok(id) = std::fs::read_to_string(&file) else { return };
+        let list = screens();
+        if let Some(old) = list.iter().find(|screen| same_screen(&screen.id, id.trim())) {
+            if !old.primary && !make_main(&list, old) { return; }
+            let _ = std::fs::remove_file(&file);
+        }
+    }
+
     /// Called when Gaming Mode starts or ends, when the settings change and when Aster closes (`leaving`).
     pub(crate) fn sync_main(app: &tauri::AppHandle, leaving: bool) {
         use tauri::Manager;
@@ -504,7 +520,7 @@ mod native {
                 if before.is_none() {
                     let Some(main) = list.iter().find(|screen| screen.primary) else { return };
                     *before = Some(main.id.clone());
-                    let _ = std::fs::write(&file, &main.id);
+                    let _ = crate::store::write_whole(&file, main.id.as_bytes());
                 }
                 let done = make_main(&list, target);
                 crate::log::info(&format!("display: «{}» made Windows' main display for Gaming Mode: {}", target.name, if done { "done" } else { "Windows refused" }));
@@ -644,6 +660,18 @@ mod native {
         Some(GameHdr)
     }
 
+    /// Whether the screen this window is on shows HDR now.
+    pub(crate) fn hdr_on(window: isize) -> bool {
+        use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST};
+        let mut info = MONITORINFOEXW::default();
+        info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+        let monitor = unsafe { MonitorFromWindow(window as _, MONITOR_DEFAULTTONEAREST) };
+        if unsafe { GetMonitorInfoW(monitor, (&mut info as *mut MONITORINFOEXW).cast::<MONITORINFO>()) } == 0 { return false; }
+        let name = |text: &[u16; 32]| text.iter().copied().take_while(|&unit| unit != 0).collect::<Vec<_>>();
+        screens().iter().find(|screen| name(&screen.gdi_name) == name(&info.szDevice))
+            .and_then(|screen| hdr_state(screen.hdr_target.as_ref()?)).is_some_and(|(on, _)| on)
+    }
+
     pub fn revert() {
         if let Ok(mut state) = PREVIEW.lock() {
             if let Some(trial) = state.take() { restore(&trial); }
@@ -680,7 +708,7 @@ mod native {
 }
 
 #[cfg(windows)]
-pub(crate) use native::{apply_destination, core_screens, destination, game_hdr, position_window, same_screen, sync_main}; // Core: core_screens, same_screen
+pub(crate) use native::{apply_destination, core_screens, destination, game_hdr, hdr_on, leave, on_hdmi, position_window, same_screen, sync_main}; // Core: core_screens, same_screen
 
 /// Physical output pixels, independent of the emulator's internal rendering scale.
 pub(crate) fn launch_resolution(app: &tauri::AppHandle) -> Option<(u32, u32)> {

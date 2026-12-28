@@ -53,7 +53,8 @@ fn space(dir: &Path) -> (Option<u64>, Option<u64>) {
 
 /// The drive a path is on (`C:`), compared case-insensitively.
 fn volume(path: &Path) -> Option<String> {
-    let full = fs::canonicalize(path).ok()?;
+    let existing = path.ancestors().find(|p| p.exists())?;
+    let full = fs::canonicalize(existing).ok()?;
     match full.components().next()? {
         Component::Prefix(prefix) => Some(match prefix.kind() {
             std::path::Prefix::VerbatimDisk(letter) | std::path::Prefix::Disk(letter) => format!("{}:", letter.to_ascii_uppercase() as char),
@@ -358,20 +359,21 @@ impl Drop for Job {
     fn drop(&mut self) { JOBS.lock().unwrap().remove(&self.0); }
 }
 
-/// A folder a move made at its destination. Unless the move finishes (`keep`), it goes again when
+/// Folders a move made at its destination. Unless the move finishes (`keep`), they go again when
 /// dropped, and only while empty: whatever was already there is never touched.
-struct Made(Option<PathBuf>);
+struct Made(Vec<PathBuf>);
 impl Made {
     fn folder(dir: &Path) -> Result<Self, String> {
-        let made = (!dir.exists()).then(|| dir.to_owned());
+        // Made first: folders left by a creation that fails half way go again too.
+        let made = Self(missing_folders(dir));
         fs::create_dir_all(dir).map_err(|_| MOVE_FAILED.to_owned())?;
-        Ok(Self(made))
+        Ok(made)
     }
-    fn keep(mut self) { self.0 = None; }
+    fn keep(mut self) { self.0.clear(); }
 }
 impl Drop for Made {
     fn drop(&mut self) {
-        if let Some(dir) = self.0.take() { let _ = fs::remove_dir(dir); }
+        for dir in self.0.iter().rev() { let _ = fs::remove_dir(dir); }
     }
 }
 
@@ -976,6 +978,10 @@ mod tests {
     fn a_folder_made_for_a_move_goes_unless_kept_and_never_with_files_in_it() {
         let base = std::env::temp_dir().join(format!("aster-move-made-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        assert_eq!(volume(&base.join("Games")), volume(&base));
+        drop(Made::folder(&base.join("Games").join("epic")).unwrap());
+        assert!(!base.join("Games").exists());
         drop(Made::folder(&base.join("new")).unwrap());
         assert!(!base.join("new").exists());
         fs::create_dir_all(base.join("there")).unwrap();

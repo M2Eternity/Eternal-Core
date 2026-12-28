@@ -268,6 +268,8 @@ fn scan_game_themes(root: &Path, bucket: &Path, candidates: &mut HashSet<PathBuf
 }
 
 fn remove_downloads(state: &AppState, game_id: Option<&str>, known_collision: bool) -> Result<ThemeRemoval, String> {
+    // The player asks for it: only while nothing can be saved is it refused, not after a damaged file set aside.
+    if state.unread() { return Err("Could not save changes".into()); }
     let mut user = state.user.lock().unwrap();
     let root = state.dir();
     let themes_root = root.join("game-themes");
@@ -363,6 +365,7 @@ pub(crate) struct SoundbiteRemoval {
 /// files, including downloads no game uses. Themes, imported soundbites and
 /// files that something else still references are kept.
 fn remove_soundbites(state: &AppState) -> Result<SoundbiteRemoval, String> {
+    if state.unread() { return Err("Could not save changes".into()); }
     let mut user = state.user.lock().unwrap();
     let root = state.dir();
     let games = user.settings.aster.as_ref().and_then(|aster| aster.get("gameMedia")).and_then(Value::as_object);
@@ -521,6 +524,7 @@ pub(crate) fn save_settings(state: &AppState, mut settings: Settings) -> Result<
     }
     // A settings form can have opened before removal or before a manual import restored the library.
     crate::emulators::set_emulation_library_removed(&mut settings, crate::emulators::emulation_library_removed(&user.settings))?;
+    crate::emulators::moves::keep_moves(&mut settings, &user);
     let previous_files = settings_media(&user.settings, state.dir());
     let next_files = settings_media(&settings, state.dir());
     // A queued save can otherwise try to restore a soundbite after a replacement retired it.

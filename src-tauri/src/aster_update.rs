@@ -284,7 +284,16 @@ pub fn relaunch_from_command_line() {
                 }
             }
         };
-        if failed && gaming && !crate::shell_mode::desktop_open() { let _ = crate::shell_mode::open_desktop(); }
+        if failed && gaming && !crate::shell_mode::desktop_open() {
+            let _ = crate::shell_mode::open_desktop();
+            // Explorer can take minutes to open: its desktop is still locked when it appears.
+            let limit = std::time::Instant::now() + std::time::Duration::from_secs(180);
+            while !crate::shell_mode::desktop_open() {
+                if std::time::Instant::now() >= limit { return; }
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+            crate::shell_mode::lock_after_gaming_mode();
+        }
     }
 }
 

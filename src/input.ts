@@ -373,6 +373,8 @@ export function onHoldOwnerLost(cancel: () => void) {
   });
 }
 
+// Aster 1.3.0's hold Back for Home is left out of Core (category 3, Vonn: B never means Home).
+
 // ---- Which device -------------------------------------------------------
 
 /** Keyboard and pointer use the same hints. The most recent pad input supplies the controller profile. */
@@ -581,6 +583,7 @@ export function setNativeNavigation(samples: readonly NativeNavigationSample[]) 
   // SDL devices and WebView2 devices have separate ID spaces. Only use one source of
   // navigation actions per frame to avoid replaying the same physical press.
   nativePanelTicket = samples[0]?.panel_ticket;
+  if (samples.length) wakeInput();
   nativeYouTubeBackHeld = samples.some(sample => sample.youtube_back_held);
   const seen = new Set<number>();
   nativeNavigation = samples.map(({ id, buttons, axes, home_chord }) => {
@@ -1374,6 +1377,7 @@ export const mainInputReady = () => mainInputPolled;
 function poll(t: number) {
   try {
     const listening = pollFrame(t);
+    inputListening = listening;
     if (!mainInputPolled && listening && inputWindow === window) mainInputPolled = true;
   }
   catch (error) {
@@ -1395,8 +1399,22 @@ function logInput(message: string) {
   void import("./api").then(({ api }) => api.log("info", `[ui] input: ${message}`), () => {});
 }
 
+/** Whether the last pass read the pads. The first one that does not still runs at once: it lets go of what is held. */
+let inputListening = true;
+let inputRest: number | undefined;
 function scheduleInputFrame() {
+  if (inputRest !== undefined) { window.clearTimeout(inputRest); inputRest = undefined; }
+  // Behind a game Windows still calls the page visible, and asking for frames kept it awake at the refresh rate of the
+  // screen to read nothing. It looks twenty times a second until the pads are its own again; focus and a sample from
+  // the native side wake it at once.
+  if (inputWindow === window && !window.document.hidden && !inputListening && !resumeAfterYouTubeBack && !acceptsPadInput()) {
+    inputRest = window.setTimeout(() => { inputRest = undefined; poll(performance.now()); }, 50);
+    return;
+  }
   inputFrame = inputWindow.requestAnimationFrame(() => poll(performance.now()));
+}
+function wakeInput() {
+  if (inputRest !== undefined) scheduleInputFrame();
 }
 
 /** Core 3.4.0 (N0614): the Nintendo A/B swap (Settings › Controllers), applied to a pad's action once. */
@@ -1838,6 +1856,7 @@ function bindInputWindow(window: Window, signal: AbortSignal) {
     const action = KEYS[event.key];
     if (action && repeatingKeys.delete(action)) syncFastNavigation();
   }, { signal });
+  window.addEventListener("focus", wakeInput, { signal });
   window.addEventListener("blur", () => {
     if (inputWindow === window && !acceptsPadInput()) { guideScope++; pausePad(); }
     repeatingKeys.clear();

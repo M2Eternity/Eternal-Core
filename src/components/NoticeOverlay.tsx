@@ -69,7 +69,9 @@ export function NoticeOverlay() {
     let lastCall = -1;
     const received = new Set<string>();
     const latestSample = new Map<string, number>();
-    const pull = () => !live ? undefined : invoke<Pending>("notice_overlay_pending").then((pending) => {
+    const pull = () => !live ? undefined : invoke<Pending>("notice_overlay_pending").then(async (pending) => {
+      // The strings come first, or a notice would open in English for a moment.
+      if (!languageReady(pending.language ?? "")) await loadLanguage(pending.language);
       if (!live) return;
       // Pending reads can complete out of order. An old answer must never resurrect a ring.
       if (pending.callRevision > lastCall) {
@@ -79,13 +81,6 @@ export function NoticeOverlay() {
           && NOTIFICATION_POSITIONS.includes(ring.position) ? { ...ring, revision: pending.callRevision } : null);
       }
       setLanguage(pending.language ?? "");
-      // A language loaded on demand: draw what is shown again once its strings arrive.
-      if (!languageReady(pending.language ?? "")) void loadLanguage(pending.language).then(() => {
-        if (!live) return;
-        setLanguage(pending.language ?? "");
-        setBanners((current) => [...current]);
-        setCall((current) => current && { ...current });
-      });
       setLook({ theme: pending.theme === "light" ? "light" : "dark",
         accent: pending.accent && /^#[0-9a-f]{6}$/i.test(pending.accent) ? pending.accent : undefined, core: pending.coreLook === true });
       setReadAloud(pending.readAloud !== false);

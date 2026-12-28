@@ -1011,7 +1011,8 @@ pub(crate) async fn libraries() -> Result<Vec<SteamLibrary>, String> {
 fn libraries_on_disk(root: &std::path::Path) -> Vec<SteamLibrary> {
     use crate::store_game_operations::disk_space;
     // While Steam rewrites its list the file may not read whole: Steam's own folder is always one.
-    let folders = steam::cancellation_libraries(root).unwrap_or_else(|| vec![root.to_path_buf()]);
+    let folders = steam::cancellation_libraries(root).or_else(|| steam::listed_libraries(root))
+        .unwrap_or_else(|| vec![root.to_path_buf()]);
     let own = root.to_string_lossy();
     let mut found: Vec<SteamLibrary> = Vec::new();
     for folder in folders {

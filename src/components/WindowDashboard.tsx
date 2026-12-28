@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/
 import { Channel } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type WheelEvent as ReactWheelEvent } from "react";
 import { api, isTauri } from "../api";
+import { artEdge } from "../artLoader";
 import { invoke, restoreGuide } from "../asterApi";
 import { errorText, t } from "../i18n";
 import { useInput } from "../input";
@@ -206,7 +207,7 @@ function WindowArt({ entry, near }: { entry: WindowEntry; near: boolean }) {
   const fallback = icon ? <img src={icon} alt="" className="window-card-icon" /> :
     <span aria-hidden="true" className="window-card-monogram">{Array.from(entry.title.trim())[0]?.toLocaleUpperCase() || "◻"}</span>;
   return <span className="window-card-art" style={{"--window-hue":placeholderHue(entry.title)} as CSSProperties}>
-    {art && near ? <Img srcs={[...art.hero,...art.cover,...art.icon]} className="window-card-image" fallback={fallback} /> : fallback}
+    {art && near ? <Img srcs={[...art.hero,...art.cover,...art.icon]} className="window-card-image" cacheLocalCover edge={artEdge.hero()} fallback={fallback} /> : fallback}
   </span>;
 }
 

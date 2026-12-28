@@ -96,6 +96,8 @@ check for `eternal` in the repo's branch protection (a repo setting, Vonn's call
 | 3.1.0 | 1.0.0 |
 | 3.2.0 | 1.0.0 |
 | 3.3.0 | 1.2.0 (Aster's `main` at b7cf8d4, 1.1 and 1.2 in one commit) |
+| 3.4.0 | 1.2.0 |
+| 3.5.0 | 1.3.0 (313c8fd, tag and `main`) |
 
 A patch version is based on the same Aster as its minor version.
 
@@ -1815,3 +1817,57 @@ when Aster reworks the file; the FOR-ASTER entries say what and why):
 - join: `src/store.ts` `launchSelected` (the port and VR route under the one-at-a-time guard), `src-tauri/src/launch_curtain.rs`
   (`keep_on_tv` skipped for emulated games), `src-tauri/src/store_game_operations.rs` (PROGRAM_OUTSIDE), `src-tauri/src/store.rs`
   (`read_previous_copy` beside `read_retrying`), `src/views/MpvPlayback.tsx` (one onFailed call carries the busy mark).
+
+## 3.5.0: Aster 1.3.0 merged
+
+Aster 1.3.0 (tag and main at 313c8fd) is sorted in [aster-sorting/1.3.0.md](aster-sorting/1.3.0.md), signed off by Vonn on
+28 Dec 2026 6:08 PM ET, and merged with `git merge --no-ff 313c8fd` on top of Core 3.4.0 (9cdde0b): 54 files, 139 places in
+conflict. Lines this merge needed are marked `Core 3.5.0`. Everything above still holds unless its entry says otherwise.
+Aster tagged 1.3.5 (a25a29a) the same evening; it is not in this build and needs its own sorting file.
+
+### The shared anti-cheat check (built first)
+
+`src-tauri/src/eternal/anticheat.rs` answers clear, no or unsure for a game, with its reason, cached per game (30 minutes, two
+for unsure) and logged once as `[core:anticheat] <game>: <verdict> (<reason>)`. It joins what Core's separate checks knew:
+Quick Resume's online list, Forge's list of anti-cheat Steam games, the anti-cheat files and folders in a game's folder, and
+Steam's VAC mark in appinfo.vdf; an emulator is always clear; anything Core can't read is unsure. Callers: Forge and Quick
+Resume (`forge/anticheat.rs`), OptiScaler (both), 4K 120 (`four_k.rs`), the keyboard over a game (`game_keyboard.rs`), the
+in-game shortcuts (`ingame/mod.rs`), Aster Vision, and the window picture below. The page asks with `anticheat_check`
+(`src/eternal/anticheat/anticheat.ts`, `useAntiCheat`). Each caller kept its own rule for unsure; none was loosened.
+
+### What 1.3 brought that Core switches off or guards
+
+`src-tauri/src/eternal/aster_guards.rs` and `src/eternal/asterGuards.ts`:
+
+| Switch | What it keeps off | Asked by |
+|---|---|---|
+| `aster_vision`, `aster_vision_now`, `aster_vision_switched_on`, `aster_vision_any` | Aster Vision in a PC game unless his switch for that game is on (settings `eternal.asterVision`, a game's id to true) and the anti-cheat check says clear. Its thread starts only once a game is switched on. | `in_game.rs` (`start`, `chosen`, `leads`, `look_for_game`, `refused`, `emulator`) |
+| `ASTER_VISION_EMULATORS` | Aster Vision as a Vulkan layer in emulators. | `in_game.rs` `emulator` |
+| `ASTER_VISION_ROWS` (TS) | Aster's own Aster Vision switch in Settings › Video and in a game's Properties. | `views/Settings.tsx`, `GameQuickMenu.tsx` |
+| `window_picture_allowed` | Asking a window to draw a copy of itself (PrintWindow, `gaming_mode/session/fixed_picture.rs`) unless the window's program is already known to be clear; otherwise Core fills the window as 3.4.0 did. | `gaming_mode.rs` (`fit_frame`) |
+| `ASTER_OVERLAY`, `ASTER_OVERLAY_BUTTON` (TS) | Aster's performance overlay and its button in the Control Center: Core's overlay wins. | `performance_overlay.rs` `follow`, `QuickMenu.tsx` |
+| `windows_sign_in` | Turning on Windows' automatic sign-in until `eternal.windowsSignIn` is on (turning it off always works); Aster's sign-in and lock rows show only then. | `console_logon.rs` `windows_autologon_set`, `views/Settings.tsx` |
+| `OPTISCALER_EVERY_GAME`, `ASTER_OPTISCALER_ROWS` (TS) | Aster's switch that puts OptiScaler in every game, and its own OptiScaler rows. Core's OptiScaler (one game at a time, Core's anti-cheat block and settings) now takes it out after a crash as Aster's does (`eternal/optiscaler.rs` `after_session`). A game the check says no to never gets Aster's either. | `optiscaler.rs` (`optiscaler_auto`, `choose`, `before_launch`), `launcher.rs` |
+
+Left out without a switch: hold Back for Home (taken out of `input.ts`, `Hints.tsx` and `NowPlayingStage.tsx` keep Core's;
+`App.tsx` never mounts it), the start animation on wake (`WakeIntro.tsx` not mounted), rows of five for wide covers
+(`Library.tsx` keeps Core's), Aster's "skip the launcher" toggle in Properties (`launch_arguments.rs` `game_launcher_skip`
+answers None; Core's own setting drives Aster's GOG and Epic argument through `launch_skip::wanted`), Aster's Lossless
+Scaling card (retired in Core's widget list; Core's tile stays). Aster's web Steam chat opens in Core's Steam profile, never
+the main window's (`steam_chat_web.rs`).
+
+### New hotspots
+
+- `src-tauri/src/store.rs`: Aster's `read_json(path, patience)` and `write_through`/`write_whole` beside Core's previous copies,
+  `read_retrying` and its rule never to write an emptied file over a full one. `AppState.unread` replaces Core's own flag.
+- `src-tauri/src/system.rs`: Aster's sleep record (`asleep`, `woke_lately`) replaced Core 3.4.0's `slept_after`; Core's LG TV
+  wake still runs beside the handheld's.
+- `src-tauri/src/launch_curtain.rs`: Core's Warp, screen choice and first frame beside Aster Vision's `unseen` and `full`.
+- `src-tauri/src/emulator_portable.rs`, `emulators.rs`: Aster's repair of a broken folder and its moves beside Core's restore
+  points, keep-previous and lock-free checks.
+- `src-tauri/setup/Setup.cs`: Aster's `Traces` and `SignIn` classes; Core's Home keys and drivers clean-up run inside them, and
+  only shells that name this copy's folder are taken.
+- `src/i18n.ts`, `src/locales/built-in.ts`: languages load per file; Core's words come from `locales/core.ts` in the first five.
+  `src/translations.test.mjs` names the words Core wrote into Aster's five catalogs (`CORE_IN_ASTER_CATALOGS`).
+- `src/components/QuickMenu.tsx`, `GameQuickMenu.tsx`, `Keyboard.tsx`, `ControlCenterWidgets.tsx`, `views/Settings.tsx`: both
+  sides edit the same rows.

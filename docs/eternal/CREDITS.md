@@ -80,3 +80,13 @@ Downloaded from their own sites when a feature needs them, never bundled:
 
 Not used in Core, though Aster has them: RetroBIOS (BIOS files come only from his own RomM) and the hltb-dataset list (Core has its
 own times).
+
+## What came with Aster 1.3.0 (Core 3.5.0)
+
+Aster's own new credits (ILDaviz's contributions, Aster Vision and what it learned from MangoHud, the Vulkan loader, ReShade
+and Borderless Gaming) are in the repo's [CREDITS.md](../../CREDITS.md), which Core keeps and ships.
+
+| Component | What it does in Core | License, and where it's stated |
+|---|---|---|
+| Aster Vision by LoZazaMastro, https://github.com/LoZazaMastro/Aster (`src-tauri/in-game/`, `in_game*.rs`), changed for Core | Drawing over a game in exclusive fullscreen: off for every game, a switch per game, only where the anti-cheat check is clear | GPL-3.0-or-later with section 7 terms (`src-tauri/in-game/NOTICE.md`, shipped as Aster-Vision-NOTICE.md) |
+| Aster 1.3's OptiScaler removal after a crash, ported into `src-tauri/src/eternal/optiscaler.rs` | Takes OptiScaler out of a game that crashed at once with it | GPL-3.0 (the repo's LICENSE) |

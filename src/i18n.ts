@@ -1,10 +1,6 @@
 import { coreBrand } from "./eternal/brand";
-// Core 3.4.0 ("Lighter and quicker"): the tables come from i18nTables.ts, loaded with the first language that isn't
-// English (loadLanguage); Core in English loads none of them.
-type Tables = typeof import("./i18nTables");
-let tables: Tables | null = null;
-let tablesLoading: Promise<Tables> | null = null;
-const loadTables = () => tablesLoading ??= import("./i18nTables").then((module) => (tables = module), (error) => { tablesLoading = null; throw error; });
+// Core 3.5.0 (Aster 1.3.0): each language is its own file, built from locales/built-in.ts (Core's words included, from
+// locales/core.ts); Core 3.4.0's i18nTables.ts did the same job and is gone.
 import { extraLanguages } from "./locales/translations/languages";
 
 /** Forms of a counted phrase, by `Intl.PluralRules` category; `other` is the fallback. */
@@ -15,17 +11,26 @@ export type Catalog = Record<string, string | Plural>;
  * Interface languages. The code is written in English and English strings are the lookup
  * keys, so a missing translation shows the English text rather than a key.
  */
-const CATALOGS: Record<string, Catalog> = { en: {} };
-/** The first five languages' own catalogs, in i18nTables.ts. */
-const BASE = ["de", "es", "fr", "ru", "it"] as const;
+// "Installed" elsewhere describes a single game and translates in the singular.
+const CATALOGS: Record<string, Catalog> = { en: { "Installed (collection)": "Installed" } };
 const LOCALES: Record<string, string> = { en: "en-US", fr: "fr-FR", de: "de-DE", es: "es-ES", ru: "ru-RU", it: "it-IT" };
 const STEAM: Record<string, string> = { fr: "french", de: "german", es: "spanish", ru: "russian", it: "italian" };
 for (const extra of extraLanguages) { LOCALES[extra.id] = extra.locale; STEAM[extra.id] = extra.steam; }
 
-/** The later languages' strings, one file each, fetched only when the language is used. */
-const LOADERS = Object.fromEntries(Object.entries(
-  import.meta.glob<Catalog>("./locales/translations/*.json", { import: "default" }),
-).map(([path, load]) => [path.replace(/^.*\/|\.json$/g, ""), load]));
+/** Every language's strings, one file each, fetched only when the language is used. The first five are written side by
+ *  side, a table for each subject (locales/built-in.ts), and the build makes one file for each language out of them
+ *  (vite-languages.ts). Every window of Aster has a page of its own, the notices over a game too: with the tables
+ *  imported here, each of them kept all five languages in memory to use one. */
+const LOADERS: Record<string, () => Promise<Catalog>> = {
+  ...Object.fromEntries(Object.entries(
+    import.meta.glob<Catalog>("./locales/translations/*.json", { import: "default" }),
+  ).map(([path, load]) => [path.replace(/^.*\/|\.json$/g, ""), load])),
+  de: () => import("virtual:aster-language/de").then((file) => file.default),
+  es: () => import("virtual:aster-language/es").then((file) => file.default),
+  fr: () => import("virtual:aster-language/fr").then((file) => file.default),
+  it: () => import("virtual:aster-language/it").then((file) => file.default),
+  ru: () => import("virtual:aster-language/ru").then((file) => file.default),
+};
 const loading = new Map<string, Promise<void>>();
 
 /** Labels are in their own language, as consoles do. Only complete languages are listed. */
@@ -74,11 +79,9 @@ export function loadLanguage(id?: string): Promise<void> {
   if (Object.hasOwn(CATALOGS, resolved)) return Promise.resolve();
   let pending = loading.get(resolved);
   if (!pending) {
-    const base = (BASE as readonly string[]).includes(resolved);
-    pending = Promise.all([loadTables(), base ? Promise.resolve(null) : LOADERS[resolved]()]).then(([module, strings]) => {
-      const loaded = base ? module[resolved as (typeof BASE)[number]] : strings!;
-      CATALOGS[resolved] = loaded;
-      if (lang === resolved) catalog = loaded;
+    pending = LOADERS[resolved]().then((strings) => {
+      CATALOGS[resolved] = strings;
+      if (lang === resolved) catalog = strings;
     }, () => { loading.delete(resolved); });
     loading.set(resolved, pending);
   }
@@ -94,7 +97,7 @@ const XBOX_BRAND = /(?<!Microsoft )\bXbox\b/g;
 /** A string in a language other than the interface's, such as setup's greeting in the language
  *  the player is looking at. */
 export function tIn(id: string, text: string): string {
-  const entry = tables?.deviceStrings[id]?.[text] ?? tables?.tonightStrings[id]?.[text] ?? tables?.steamDialogStrings[id]?.[text] ?? tables?.steamDownloadsStrings[id]?.[text] ?? tables?.controllerBatteryStrings[id]?.[text] ?? tables?.activityPanelStrings[id]?.[text] ?? tables?.navigationStrings[id]?.[text] ?? tables?.windowsUpdateStrings[id]?.[text] ?? tables?.networkStrings[id]?.[text] ?? tables?.asterUpdateStrings[id]?.[text] ?? tables?.creditsStrings[id]?.[text] ?? tables?.libraryViewStrings[id]?.[text] ?? tables?.stremioSettingsStrings[id]?.[text] ?? tables?.settingsHelpStrings[id]?.[text] ?? tables?.batchStrings[id]?.[text] ?? tables?.desktopStrings[id]?.[text] ?? tables?.discordStrings[id]?.[text] ?? tables?.emulationSetupStrings[id]?.[text] ?? tables?.emulatorStrings[id]?.[text] ?? tables?.serviceStrings[id]?.[text] ?? tables?.setupExtrasStrings[id]?.[text] ?? tables?.controlCenterStrings[id]?.[text] ?? tables?.gameCustomizationStrings[id]?.[text] ?? tables?.musicWelcomeStrings[id]?.[text] ?? tables?.nativeEmulatorStrings[id]?.[text] ?? tables?.nativeSettingHelpTranslations[id]?.[text] ?? tables?.coreStrings[id]?.[text] ?? CATALOGS[id]?.[text] ?? text;
+  const entry = CATALOGS[id]?.[text] ?? text;
   return coreBrand(text, (typeof entry === "string" ? entry : entry.other).replace(XBOX_BRAND, "XBOX"));
 }
 
@@ -139,7 +142,7 @@ export const errorText = (e: unknown) => {
  * else the first number among the vars.
  */
 export function t(text: string, vars?: Record<string, string | number>): string {
-  const entry = tables?.deviceStrings[lang]?.[text] ?? tables?.tonightStrings[lang]?.[text] ?? tables?.steamDialogStrings[lang]?.[text] ?? tables?.steamDownloadsStrings[lang]?.[text] ?? tables?.controllerBatteryStrings[lang]?.[text] ?? tables?.activityPanelStrings[lang]?.[text] ?? tables?.navigationStrings[lang]?.[text] ?? tables?.windowsUpdateStrings[lang]?.[text] ?? tables?.networkStrings[lang]?.[text] ?? tables?.asterUpdateStrings[lang]?.[text] ?? tables?.creditsStrings[lang]?.[text] ?? tables?.libraryViewStrings[lang]?.[text] ?? tables?.stremioSettingsStrings[lang]?.[text] ?? tables?.settingsHelpStrings[lang]?.[text] ?? tables?.batchStrings[lang]?.[text] ?? tables?.desktopStrings[lang]?.[text] ?? tables?.discordStrings[lang]?.[text] ?? tables?.emulationSetupStrings[lang]?.[text] ?? tables?.emulatorStrings[lang]?.[text] ?? tables?.serviceStrings[lang]?.[text] ?? tables?.setupExtrasStrings[lang]?.[text] ?? tables?.controlCenterStrings[lang]?.[text] ?? tables?.gameCustomizationStrings[lang]?.[text] ?? tables?.musicWelcomeStrings[lang]?.[text] ?? tables?.nativeEmulatorStrings[lang]?.[text] ?? tables?.nativeSettingHelpTranslations[lang]?.[text] ?? tables?.coreStrings[lang]?.[text] ?? catalog[text] ?? text;
+  const entry = catalog[text] ?? text;
   let s: string;
   if (typeof entry === "string") s = entry;
   else {

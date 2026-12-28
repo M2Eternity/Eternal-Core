@@ -23,6 +23,8 @@ import { FilterRibbon } from "./FilterRibbon";
 import { FolderPicker } from "./FolderPicker";
 import { Glyph } from "./Glyph";
 import { useHints, type Hint } from "./Hints";
+import { artEdge } from "../artLoader";
+import { GalleryPicture } from "./GalleryPicture";
 import { Img } from "./Img";
 import { FirstVisitGuide, useFirstVisit, type GuideStep } from "./FirstVisitGuide";
 import { PanelList, type PanelRow } from "./PanelList";
@@ -617,7 +619,7 @@ backdrop?: { current?: string;
               disabled={busy}
               onFocus={() => setSavedKind(id)} onClick={() => editSaved(id)}>
               <span className="art-saved-media" style={proportions(ratio, size)}>
-                <Img srcs={sources} className="art-saved-image"
+                <Img srcs={sources} className="art-saved-image" preview={artEdge.cover()}
                   onLoad={(_src, size) => rememberSize(sizeKey, size)} fallback={<span aria-hidden="true">—</span>} />
               </span>
               <span className="art-saved-meta">
@@ -712,7 +714,7 @@ backdrop?: { current?: string;
                           }}
                         >
                           {tile.srcs ? (
-                            <Img srcs={tile.srcs} className="artpick-img artwork-proportional-img" showLoading lazy
+                            <GalleryPicture choice={tile.choice} srcs={tile.srcs} className="artpick-img artwork-proportional-img" showLoading lazy preview={artEdge.cover()}
                               hero={kind === "hero" ? tile.choice?.url ?? true : undefined}
                               onLoad={(_source, size, cropped, original) => {
                                 rememberSize(sizeKey, cropped ? size : tile.dimensions ?? size);
