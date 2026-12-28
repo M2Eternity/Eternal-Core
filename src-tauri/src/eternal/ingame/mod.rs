@@ -91,11 +91,12 @@ fn front_hinted(app: &AppHandle, emulated: Option<bool>) -> Option<Front> {
 
 // ---- Anti-cheat ----------------------------------------------------------------------------------------------------
 
-/// Answers per process, since a check can read the game's folder.
+/// Answers per process, so a dial refresh never asks again.
 static ANTI_CHEAT: LazyLock<Mutex<HashMap<u32, Option<String>>>> = LazyLock::new(Default::default);
 
-/// The anti-cheat this game runs, if any: an online game Quick Resume already refuses (resume.rs), Forge's list of
-/// protected games, or anti-cheat files in its folder (forge/anticheat.rs). Emulators never count.
+/// The anti-cheat this game runs, if any. Core 3.5.0: the shared anti-cheat check (eternal/anticheat.rs), which holds
+/// what this function knew before (Quick Resume's online list, Forge's list, anti-cheat files in the game's folder) and
+/// more. Its no dims what sends keys, as a found anti-cheat did; emulators are always clear.
 fn anti_cheat(app: &AppHandle, front: &Front) -> Option<String> {
     if front.emulator.is_some() { return None; }
     if let Some(known) = ANTI_CHEAT.lock().unwrap_or_else(|e| e.into_inner()).get(&front.pid) { return known.clone(); }
@@ -103,16 +104,14 @@ fn anti_cheat(app: &AppHandle, front: &Front) -> Option<String> {
         use tauri::Manager;
         app.try_state::<crate::store::AppState>().and_then(|state| crate::find_game(&state, id))
     });
-    let appid = game.as_ref().and_then(|game| game.steam_app_id);
+    let answer = match game.as_ref().filter(|game| game.install_dir.as_deref().is_some_and(|dir| std::path::Path::new(dir).is_dir())) {
+        Some(game) => crate::eternal::anticheat::check_game(game),
+        None => crate::eternal::anticheat::check_exe(Some(app), &front.exe),
+    };
+    // The program in front counts for the online list too, as it did before 3.5.0.
     let file = front.exe.rsplit(['\\', '/']).next().unwrap_or(&front.exe).to_ascii_lowercase();
-    let found = crate::eternal::resume::listed(appid, &[file]).map(|name| format!("{name} is played online"))
-        .or_else(|| {
-            let folder = game.as_ref().and_then(|game| game.install_dir.clone()).map(std::path::PathBuf::from)
-                .filter(|dir| dir.is_dir())
-                .or_else(|| std::path::Path::new(&front.exe).parent().map(std::path::Path::to_path_buf))?;
-            let verdict = crate::eternal::forge::anticheat::check(appid, &folder);
-            verdict.protected.then(|| verdict.product.unwrap_or_else(|| "anti-cheat".into()))
-        });
+    let online = crate::eternal::resume::listed(game.as_ref().and_then(|game| game.steam_app_id), &[file]).map(|name| format!("{name} is played online"));
+    let found = answer.no().then(|| answer.product.unwrap_or_else(|| "anti-cheat".into())).or(online);
     let mut cache = ANTI_CHEAT.lock().unwrap_or_else(|e| e.into_inner());
     if cache.len() > 64 { cache.clear(); }
     cache.insert(front.pid, found.clone());

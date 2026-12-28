@@ -30,37 +30,24 @@ fn listed(appid: u32) -> Option<&'static str> {
     LIST.binary_search_by_key(&appid, |(id, _)| *id).ok().map(|index| LIST[index].1)
 }
 
-/// A marker in the game's folder or one level down (bin\, Binaries\Win64\…).
-fn marker_in(dir: &Path) -> Option<&'static str> {
-    // Core 3.4.0 (code check note N0069): breadth first, four levels down (Project\Binaries\Win64 and the like), at
-    // most 300 folders.
-    let mut folders = vec![dir.to_path_buf()];
-    let mut queue = std::collections::VecDeque::from([(dir.to_path_buf(), 0u32)]);
-    while let Some((folder, depth)) = queue.pop_front() {
-        if depth >= 4 || folders.len() >= 300 { continue; }
-        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten().take(200) {
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) && folders.len() < 300 {
-                folders.push(entry.path());
-                queue.push_back((entry.path(), depth + 1));
-            }
-        }
-    }
-    for folder in folders.iter() {
-        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten().take(400) {
-            let name = entry.file_name().to_string_lossy().to_lowercase();
-            if let Some((_, product)) = MARKERS.iter().find(|(marker, _)| *marker == name) { return Some(product); }
-        }
-    }
-    None
+/// Core 3.5.0: the list, for the shared anti-cheat check (eternal/anticheat.rs).
+pub(crate) fn listed_product(appid: u32) -> Option<&'static str> { listed(appid) }
+
+/// Core 3.5.0: an exact anti-cheat file or folder name (MARKERS), for the shared check's folder scan.
+pub(crate) fn exact_marker(name: &str) -> Option<&'static str> {
+    let lower = name.to_lowercase();
+    MARKERS.iter().find(|(marker, _)| *marker == lower).map(|(_, product)| *product)
 }
 
+/// Core 3.5.0: one check for every feature (eternal/anticheat.rs). Forge's rules stay as they were: protected when the
+/// shared check says no (its list, the folder's anti-cheat files, which now include every name Core knows, and Steam's own
+/// Valve Anti-Cheat mark); a game the check is unsure about is treated as before, not protected.
 pub fn check(appid: Option<u32>, dir: &Path) -> Verdict {
     let offline = super::rules::offline_exe(appid).is_some();
-    if let Some(product) = appid.and_then(listed) {
-        return Verdict { protected: true, product: Some(product.into()), found_by: Some("list".into()), official_offline: offline };
-    }
-    if let Some(product) = marker_in(dir) {
-        return Verdict { protected: true, product: Some(product.into()), found_by: Some("folder".into()), official_offline: offline };
+    let answer = crate::eternal::anticheat::check_folder(appid, dir);
+    if answer.no() {
+        let found_by = if answer.source == "folder" { "folder" } else { "list" };
+        return Verdict { protected: true, product: answer.product, found_by: Some(found_by.into()), official_offline: offline };
     }
     Verdict { official_offline: offline, ..Default::default() }
 }

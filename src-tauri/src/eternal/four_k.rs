@@ -117,9 +117,15 @@ fn running(exe: &Path) -> bool {
     exe.file_name().map(|name| name.to_string_lossy().to_string()).is_some_and(|name| crate::eternal::procs::running(&name))
 }
 
+/// Core 3.5.0: the shared anti-cheat check (eternal/anticheat.rs). 4K 120 leaves a game's files alone where it says no.
+fn blocked_by(app: &tauri::AppHandle, game: &str) -> Option<String> {
+    let answer = crate::eternal::anticheat::check_id(app, game);
+    answer.no().then(|| answer.product.unwrap_or_else(|| "anti-cheat".into()))
+}
+
 pub fn check(app: &tauri::AppHandle, game: &str) -> Check {
-    let Some((root, exe)) = game_exe(app, game) else { return Check { kind: "none", why_not: Some("Core can't find this game's program".into()), ..Check::default() } };
-    let anti_cheat = crate::eternal::optiscaler::anti_cheat_in(&root);
+    let Some((_, exe)) = game_exe(app, game) else { return Check { kind: "none", why_not: Some("Core can't find this game's program".into()), ..Check::default() } };
+    let anti_cheat = blocked_by(app, game);
     let Some(file) = settings_file(&exe) else { return Check { kind: "none", anti_cheat, running: running(&exe), ..Check::default() } };
     let text = std::fs::read_to_string(&file).unwrap_or_default();
     let filled = backup_of(&file).is_file();
@@ -134,8 +140,8 @@ fn replace(file: &Path, text: &str) -> Result<(), String> {
 /// Fills the file in: copy first, then only Core's lines. Refused while the game runs, with anti-cheat, in OneDrive, or when
 /// the layout looks different.
 pub fn fill(app: &tauri::AppHandle, game: &str) -> Result<Vec<Change>, String> {
-    let (root, exe) = game_exe(app, game).ok_or("Core can't find this game's program")?;
-    if let Some(name) = crate::eternal::optiscaler::anti_cheat_in(&root) { return Err(format!("It has anti-cheat ({name}), so Core leaves its files alone")); }
+    let (_, exe) = game_exe(app, game).ok_or("Core can't find this game's program")?;
+    if let Some(name) = blocked_by(app, game) { return Err(format!("It has anti-cheat ({name}), so Core leaves its files alone")); }
     if running(&exe) { return Err("Close the game first. Core only changes its settings while it's closed".into()); }
     let file = settings_file(&exe).ok_or("Core doesn't know this game's settings file")?;
     if crate::eternal::core_folders::is_onedrive(&file) { return Err("Its settings are in OneDrive, so Core leaves them alone".into()); }

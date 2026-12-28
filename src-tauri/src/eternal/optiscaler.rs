@@ -103,17 +103,19 @@ const ANTI_CHEATS: &[(&str, &str)] = &[
     ("faceit", "FACEIT"), ("anticheatexpert", "Anti-Cheat Expert"), ("denuvo-anticheat", "Denuvo Anti-Cheat"), ("equ8", "EQU8"),
 ];
 
-/// Core 3.4.0: the same check for the keyboard over a game (game_keyboard.rs).
-pub(crate) fn anti_cheat_in(folder: &Path) -> Option<String> { anti_cheat(folder) }
+/// Core 3.5.0: OptiScaler's words for anti-cheat files, which match anywhere in a name, are part of the shared anti-cheat
+/// check's folder scan (eternal/anticheat.rs).
+pub(crate) fn anti_cheat_word(name: &str) -> Option<&'static str> {
+    let name = name.to_lowercase();
+    ANTI_CHEATS.iter().find(|(needle, _)| name.contains(needle)).map(|(_, label)| *label)
+}
 
-fn anti_cheat(folder: &Path) -> Option<String> {
-    let mut found = None;
-    walk(folder, 4, 30_000, |path, _| {
-        let name = lower_name(path);
-        if let Some((_, label)) = ANTI_CHEATS.iter().find(|(needle, _)| name.contains(needle)) { found = Some(label.to_string()); return false; }
-        true
-    });
-    found
+/// Core 3.5.0: the anti-cheat that keeps OptiScaler off, from the shared check. OptiScaler stays off where the check says
+/// no (as before, on any anti-cheat Core finds; now also on Quick Resume's online list and Steam's VAC mark). A game the
+/// check is unsure about is treated as before.
+fn anti_cheat(app: &tauri::AppHandle, game: &str) -> Option<String> {
+    let answer = crate::eternal::anticheat::check_id(app, game);
+    answer.no().then(|| answer.product.unwrap_or_else(|| "anti-cheat".into()))
 }
 
 /// Core 3.4.0: the same program for 4K 120 (four_k.rs).
@@ -189,7 +191,7 @@ pub fn state(app: &tauri::AppHandle, game: &str) -> State {
         supported: target.is_some(),
         installed: manifest.is_some(),
         version: manifest.map(|m| m.version),
-        anti_cheat: anti_cheat(&root),
+        anti_cheat: anti_cheat(app, game),
         gpu,
         dx12: exe.as_deref().and_then(exe_imports_d3d12),
         upscalers: target.as_deref().map(|folder| {
@@ -359,7 +361,7 @@ fn release_files(release: &Path) -> Vec<(PathBuf, PathBuf)> {
 
 pub async fn install(app: &tauri::AppHandle, game: &str) -> Result<State, String> {
     let root = game_folder(app, game).ok_or("Core can't find this game's folder")?;
-    if let Some(found) = anti_cheat(&root) { return Err(format!("This game uses {found}, so OptiScaler stays off")); }
+    if let Some(found) = anti_cheat(app, game) { return Err(format!("This game uses {found}, so OptiScaler stays off")); }
     let folder = game_exe(&root).and_then(|exe| exe.parent().map(Path::to_path_buf)).ok_or("Core can't find this game's program")?;
     if read_manifest(&folder).is_some() { return Ok(state(app, game)); }
     let (release, version) = release().await?;

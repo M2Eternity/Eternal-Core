@@ -203,6 +203,7 @@ pub mod skip_preview; // Core 3.4.0 (drawing 24): preview pictures while skippin
 pub mod new_games; // Core 3.4.0 (drawings 1 to 9): Coming up, preloads, series, Workshop items, the Steam Frame, PC ports
 pub mod game_keyboard; // Core 3.4.0 (M34Keys): Core's keyboard over a game, hold Home + Y (never with anti-cheat)
 pub mod four_k; // Core 3.4.0 (M34FourK, M34FourKGames): 4K 120, the game's own settings file for the most played games
+pub mod anticheat; // Core 3.5.0: the shared anti-cheat check (clear / no / unsure, with the reason) every feature asks
 pub mod shop_window; // Core 3.4.0 (M34Browser): shops and key sites inside Core
 pub mod sharper; // Core 3.4.0 (M34Sharper): Anime4K for Stremio, the YouTube HDR and Sharper trial
 pub mod launcher_tv; // Core 3.4.0 (tour 10): a launcher that opens on the monitor goes to the TV, under the launch screen
@@ -1549,6 +1550,7 @@ pub fn init() -> TauriPlugin<Wry> {
             skip_preview::stremio_skip_frame,
             new_games::core_coming_details, new_games::core_series_search, new_games::core_store_games, new_games::core_release_states, new_games::core_vr_state, new_games::core_workshop_items, new_games::core_port_shortcuts, new_games::core_port_open, new_games::core_port_link, new_games::core_vr_start, new_games::core_workshop_open,
             four_k::four_k_check, four_k::four_k_fill, four_k::four_k_restore,
+            anticheat::anticheat_check,
             sharper::sharper_shaders, sharper::yt_picture_set,
             dated_log_add, dated_log_starts,
             ytm_page::ytm_history_days])

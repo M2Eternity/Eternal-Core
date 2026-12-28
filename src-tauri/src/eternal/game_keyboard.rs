@@ -3,8 +3,8 @@
 //! stays play or pause. Home first, so the game never gets the presses while the keyboard is up (Core Control stops feeding the
 //! game, guide.rs); B closes it and nothing is typed; Enter puts the words in the game.
 //!
-//! Never in a game with anti-cheat: typed keys could look like a cheat there. The same anti-cheat list as OptiScaler's, read
-//! in the game's own folder. Core says so once, over the game ("Core won't type into this game").
+//! Never in a game with anti-cheat: typed keys could look like a cheat there. Core 3.5.0: the shared anti-cheat check
+//! (eternal/anticheat.rs) decides. Core says so once, over the game ("Core won't type into this game").
 
 use tauri::{AppHandle, Emitter};
 
@@ -38,9 +38,11 @@ pub(crate) fn open(app: &AppHandle, window: windows_sys::Win32::Foundation::HWND
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(window, &mut pid) };
     let exe = (pid != 0).then(|| crate::launcher::exe_of(pid)).flatten();
-    let found = exe.as_deref().and_then(game_root).and_then(|root| crate::eternal::optiscaler::anti_cheat_in(&root));
+    // Core 3.5.0: the shared anti-cheat check (eternal/anticheat.rs); its no keeps the keyboard off, as a found anti-cheat did.
+    let found = exe.as_deref().map(|exe| crate::eternal::anticheat::check_exe(Some(app), exe))
+        .filter(|answer| answer.no()).map(|answer| answer.product.unwrap_or_else(|| "anti-cheat".into()));
     let answer = if let Some(name) = found {
-        crate::log::info(&format!("[core:keys] the keyboard stays off over this game: {name} found in its folder"));
+        crate::log::info(&format!("[core:keys] the keyboard stays off over this game: {name}"));
         Answer { opened: false, refused: Some("anti-cheat"), anti_cheat: Some(name) }
     } else if exe.is_none() {
         crate::log::info("[core:keys] the game's program couldn't be read, so Core can't check for anti-cheat; the keyboard stays off");

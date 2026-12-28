@@ -183,6 +183,12 @@ fn common_type(data: &[u8], strings: Option<&[String]>) -> Option<String> { comm
 /// `appinfo › common › <name>` in one entry's binary key values, if it's a string there. Core 3.4.0: also the release state
 /// (new_games.rs, "preloadonly" when an owned game can be preloaded).
 pub(crate) fn common_value(data: &[u8], strings: Option<&[String]>, name: &str) -> Option<String> {
+    value_at(data, strings, &["appinfo", "common"], name)
+}
+
+/// Core 3.5.0: a string value at any depth of one entry's binary key values (`appinfo › common › category › category_8`,
+/// Steam's mark for a game Valve Anti-Cheat protects, read by the shared anti-cheat check in anticheat.rs).
+pub(crate) fn value_at(data: &[u8], strings: Option<&[String]>, at_path: &[&str], name: &str) -> Option<String> {
     let mut path: Vec<String> = Vec::new();
     let mut at = 0;
     loop {
@@ -212,8 +218,8 @@ pub(crate) fn common_value(data: &[u8], strings: Option<&[String]>, name: &str) 
             0x01 => {
                 let (text, next) = cstring(data, at)?;
                 at = next;
-                if path.len() == 2 && key.eq_ignore_ascii_case(name)
-                    && path[0].eq_ignore_ascii_case("appinfo") && path[1].eq_ignore_ascii_case("common") {
+                if path.len() == at_path.len() && key.eq_ignore_ascii_case(name)
+                    && path.iter().zip(at_path).all(|(have, want)| have.eq_ignore_ascii_case(want)) {
                     return Some(text);
                 }
             }
