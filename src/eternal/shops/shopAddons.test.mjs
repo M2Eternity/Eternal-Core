@@ -59,6 +59,7 @@ test("item 17: autoconsent is DuckDuckGo's file unchanged, refuses by default an
   assert.match(workflow, /python scripts\/eternal\/fetch_ublock_lite\.py \./);
   const pin = JSON.parse(read("../../../src-tauri/resources/ShopAddons/ublock-lite.json"));
   assert.equal(pin.repo, "uBlockOrigin/uBOL-home");
+  assert.match(pin.sha256, /^[0-9a-f]{64}$/, "pinned");
 });
 
 // The wrapper with a stand-in for autoconsent, run in a fresh context as a page of `host` (and, inside a frame, of `top`).
