@@ -108,4 +108,12 @@ export function startFriends() {
   };
   useStore.subscribe(check);
   setInterval(check, 30_000);
+  // Core 3.5.0 review: after Core restarts while an adult game still runs, Rust leaves Discord and Xbox put away (adult.rs
+  // at_start); they come back here once that game closes.
+  setTimeout(() => {
+    const state = useStore.getState();
+    for (const live of state.running) {
+      if (!putAway.has(live.id) && isAdult(live.id)) putAway.set(live.id, { seen: true, at: Date.now() });
+    }
+  }, 15_000);
 }
