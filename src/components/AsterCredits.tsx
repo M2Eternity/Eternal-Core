@@ -26,6 +26,7 @@ const lozaza = (name: string, repository: string): Credit => ({ projects: [proje
 const groups: readonly { title: string; items: readonly Credit[] }[] = [
   { title: "Acknowledgments", items: [
     lozaza("Playhub", "Playhub"),
+    lozaza("Aster Vision", "Aster"), // Core 3.5.0: its NOTICE.md (section 7b) asks for this credit in the program's credits
     { projects: [project("Mantel", "https://github.com/jarto666/mantel")], by: "jarto666" },
     { projects: [project("Gamescope", "https://github.com/ValveSoftware/gamescope")], by: "Valve" },
     { projects: [project("ILDaviz", "https://github.com/ILDaviz")], by: "Pull requests" },
@@ -88,6 +89,8 @@ const groups: readonly { title: string; items: readonly Credit[] }[] = [
       project("usbip-win2", "https://github.com/vadimgrn/usbip-win2"), project("VIIPER", "https://github.com/Alia5/VIIPER")],
       by: "Chase Payne · Nonary · Vadym Hrynchyshyn · Alia5" },
     { projects: [project("Cemu 2.6, Aster build", "https://github.com/cemu-project/Cemu", () => t("Cemu 2.6, Aster build"))], by: "Team Cemu" },
+    { projects: [project("uBlock Origin Lite", "https://github.com/uBlockOrigin/uBOL-home"), project("autoconsent", "https://github.com/duckduckgo/autoconsent")],
+      by: "Raymond Hill · DuckDuckGo" }, // Core 3.5.0: the shop window's ad blocking and cookie answers (CREDITS.md)
   ] },
   { title: "Downloadable components", items: [
     { projects: [project("Xenia Canary game patches", "https://github.com/xenia-canary/game-patches")] },

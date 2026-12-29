@@ -158,3 +158,34 @@ test("the Settings page and the Options rows say the drawing's words", () => {
   assert.match(src("views/Settings.tsx"), /coreRowStep\(actions, selected\?\.id/);
   assert.doesNotMatch(rows + options + read("./adultRules.ts"), /—/, "no em dashes in UI text");
 });
+
+test("review: Jarvis's length answer, typed Search, the monitor and the first seconds after a start", () => {
+  // Jarvis never names an adult game among the short ones he suggests.
+  assert.match(src("eternal/search/jarvis.ts"), /game\.installed && !game\.hidden && !isAdult\(game\)\)/);
+  // Typed Search still finds an adult game, covered in Cover and Hide, and acts on the real game.
+  const search = src("eternal/search/CoreSearch.tsx");
+  assert.match(search, /isCovered\(item\.game\)\) return item;/);
+  assert.match(search, /game: coveredGame\(item\.game\)/);
+  assert.match(search, /openGameDetails\(real\(item\.game\)\)/);
+  assert.match(search, /launch\(real\(item\.game\)\)/);
+  assert.match(search, /openGameMenu\(real\(item\.game\)\)/);
+  assert.match(src("eternal/search/shapes.tsx"), /isVeiled\(game\) \? <CoveredArt small \/>/);
+  // The monitor hears nothing of an adult game: windows, Quick Resume entries, its launch or achievements.
+  const hands = src("eternal/screens/dock/DockHands.tsx");
+  assert.match(hands, /if \(entry && !isAdult\(entry\)\) windows\.push/);
+  assert.match(hands, /suspended\.filter\(\(item\) => !isAdult\(item\.id\)\)/);
+  assert.match(hands, /entry && !isAdult\(entry\) \? \{ name: entry\.name/);
+  assert.match(hands, /const kept = shownGame \?/);
+  // At start the check answers at once, without waiting for Steam's tag list; a quick answer never replaces a full one.
+  const adult = read("./adult.ts");
+  assert.match(adult, /void refreshAdult\(true\);/);
+  assert.match(adult, /if \(quick && fullLanded\) return;/);
+  assert.match(rust("eternal/adult.rs"), /pub async fn adult_found\(app: AppHandle, quick: Option<bool>\)/);
+});
+
+test("review: Aster Vision, uBlock Origin Lite and autoconsent are in the in-app credits too", () => {
+  const credits = src("components/AsterCredits.tsx");
+  assert.match(credits, /lozaza\("Aster Vision", "Aster"\)/);
+  assert.match(credits, /project\("uBlock Origin Lite", "https:\/\/github\.com\/uBlockOrigin\/uBOL-home"\)/);
+  assert.match(credits, /project\("autoconsent", "https:\/\/github\.com\/duckduckgo\/autoconsent"\)/);
+});
