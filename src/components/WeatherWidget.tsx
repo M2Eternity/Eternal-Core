@@ -103,7 +103,8 @@ function hourCells(forecast: Weather, clock: Clock): HourCell[] {
 function speedText(value: unknown, unit: string | undefined) {
   return number(value) && unit ? Math.round(value) + " " + unit : "";
 }
-const kmh = (value: number, unit: string | undefined) => unit === "mph" ? value * 1.609 : unit === "m/s" ? value * 3.6 : unit === "kn" ? value * 1.852 : value;
+// Core 3.5.0 (code check N1060): Open-Meteo names miles per hour "mp/h".
+const kmh = (value: number, unit: string | undefined) => unit === "mph" || unit === "mp/h" ? value * 1.609 : unit === "m/s" ? value * 3.6 : unit === "kn" ? value * 1.852 : value;
 
 /** One or two short sentences under the temperature: what the next hours hold. */
 function summary(forecast: Weather, cells: HourCell[], clock: Clock) {

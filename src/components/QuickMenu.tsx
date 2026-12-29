@@ -651,6 +651,11 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
       const moved = draftOrder.slice();
       [moved[from], moved[to]] = [moved[to], moved[from]];
       setDraftOrder(moved);
+      // Core 3.5.0 (code check N1037): a swap with a double-width widget can move where pages break; the one held is
+      // found again in the new layout.
+      restoreWidget(moved, focusedWidget);
+      setZone("widgets");
+      return;
     }
     setPageDirection(direction);
     setPage(next);
@@ -821,6 +826,8 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
           const moved = draftOrder.slice();
           [moved[from], moved[to]] = [moved[to], moved[from]];
           setDraftOrder(moved);
+          restoreWidget(moved, widgets[wi]); // Core 3.5.0 (code check N1037)
+          return;
         } else if (card) {
           cards[next].focus({ preventScroll: true }); // Core: the next card, not its first button
         }

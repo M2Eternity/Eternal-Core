@@ -296,9 +296,14 @@ pub(super) fn check_hang(app: &AppHandle, games: &[String], watch: &mut HangWatc
         HangStep::Raise(frozen) => {
             let console = crate::gaming_mode::active() && !crate::guide::presented()
                 && crate::app_controller::input_desktop_matches();
-            crate::log::warn(&format!("game {id}: still not responding after {} s; Aster comes forward={console}, the game keeps running",
+            // Core 3.5.0 (code check N0796): Aster can't come forward now (lock screen, a permission prompt, Control Center):
+            // the freeze stays unraised, so it's offered once Aster can.
+            if !console {
+                if let Some(hung) = watch.hung.as_mut() { hung.raised = false; }
+                return;
+            }
+            crate::log::warn(&format!("game {id}: still not responding after {} s; Aster comes forward, the game keeps running",
                 frozen.as_secs()));
-            if !console { return; }
             let name = crate::find_game(&app.state::<AppState>(), id).map(|game| game.name).unwrap_or_default();
             let _ = app.emit("game-not-responding", serde_json::json!({ "id": id, "name": name }));
             super::to_front(app);

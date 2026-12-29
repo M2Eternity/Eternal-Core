@@ -190,8 +190,8 @@ export function AchievementList({ game, list, error, catalogOnly = false, onChan
               style={tierRowProps(tiers, a).style} onClick={() => setIndex(n)}>{/* Core: tier class and bar */}
               <AchievementBadge a={a} />
               <div className="ach-text">
-                <div className="ach-name">{a.secret ? t("Secret achievement") : a.name}</div>
-                <div className="ach-desc">{a.secret && !catalogOnly ? t("Unlock it to see what it is.") : a.description}</div>
+                <div className="ach-name">{a.secret && !a.unlocked ? t("Secret achievement") : a.name /* Core 3.5.0 (code check N0973): earned ones show */}</div>
+                <div className="ach-desc">{a.secret && !a.unlocked && !catalogOnly ? t("Unlock it to see what it is.") : a.description}</div>
                 {!a.unlocked && a.progress && a.progress.target > 0 && (
                   <div className="ach-progress" role="progressbar" aria-label={t("Achievement progress")}
                     aria-valuemin={0} aria-valuemax={a.progress.target} aria-valuenow={a.progress.current}>

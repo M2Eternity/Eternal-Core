@@ -185,11 +185,18 @@ fn present(app: &AppHandle, notice: Value, stay: u64, quiet: bool) -> bool {
         .is_ok_and(|user| read_aloud(user.settings.aster.as_ref()));
     let handle = app.clone();
     let queued = app.run_on_main_thread(move || {
-        let Some(window) = overlay(&handle) else { return; };
-        let Some(bounds) = destination(quiet) else { return; };
+        // Core 3.5.0 (code check N0845): a notice the overlay can't show goes to the main window's waiting notices
+        // instead of being lost (the rapid volume popups excepted).
+        let hand_back = |handle: &AppHandle, notice: Value, why: &str| {
+            if quiet { return; }
+            crate::log::info(&format!("[core:notice] overlay {why}; the notice waits in the main window"));
+            let _ = handle.emit_to("main", "notice-overlay-deferred", notice);
+        };
+        let Some(window) = overlay(&handle) else { return hand_back(&handle, notice, "window unavailable"); };
+        let Some(bounds) = destination(quiet) else { return hand_back(&handle, notice, "game no longer in front"); };
         if !choosing_in_game(bounds.front as HWND) && !position(&window, bounds) {
             crate::log::warn("notice overlay: could not be placed above the game");
-            return;
+            return hand_back(&handle, notice, "not placed");
         }
         QUEUE.lock().unwrap().push(notice);
         if !quiet {

@@ -695,7 +695,7 @@ export function SetupEmulation({ onBack, onNext, settingsEntry, searchFolder, on
       for (const key of failed) pendingMetadata.current.delete(key);
       if (failed.length) {
         savingNow.current = false; setSaving(false);
-        saveErrorShown.current = true; setSaveError(t("A corrected game's details didn't load. Continue again to save it without its pictures."));
+        saveErrorShown.current = true; setSaveError(t("Could not load the content"));
         return;
       }
       list = list.map((game) => {

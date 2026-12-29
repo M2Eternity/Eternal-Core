@@ -225,7 +225,12 @@ export async function mediaSession(action?: "toggle" | "next" | "previous" | "pa
     const readYouTube = () => invoke<Omit<MediaSession, "app"> | null>("youtube_music_player", {
       change: provider === "youtubeMusic" && action ? { action } : null,
     }).then(player => player && { ...player, app: "YouTube Music" });
-    const youtube = await readYouTube().catch(() => null);
+    // Core 3.5.0 (code check N0969): a control he pressed that fails says so (callers toast it); only the background look
+    // for a player reads a failure as "no player".
+    const youtube = await readYouTube().catch((error) => {
+      if (provider === "youtubeMusic" && action) throw error;
+      return null;
+    });
     if (provider === "youtubeMusic") return youtube;
     if (youtube?.playing) {
       if (action) return mediaSession(action, includeCover, "youtubeMusic");

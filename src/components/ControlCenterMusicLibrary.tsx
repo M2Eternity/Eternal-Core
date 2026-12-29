@@ -82,8 +82,9 @@ function prepareArt(items: MusicItem[], priority: Priority) {
   return Promise.all(items.map(async (item) => {
     let art = artOf(item);
     if (art === undefined && item.local) {
-      art = await requestLocalTrackCover(item.local.path).catch(() => null);
-      localCovers.set(item.local.path, art);
+      // Core 3.5.0 (code check N0986): only a read that worked is remembered; a failed one (a drive waking) is asked again.
+      const path = item.local.path;
+      art = await requestLocalTrackCover(path).then((cover) => { localCovers.set(path, cover); return cover; }, () => null);
     }
     if (art) await loadImage(artSrc(art), priority);
   }));
@@ -292,6 +293,7 @@ export function ControlCenterMusicLibrary({ sources, source, selectSource, back,
   useLayoutEffect(() => {
     const refresh = () => {
       local.current = null;
+      localCovers.clear(); // Core 3.5.0 (code check N0986): covers changed on disk show after a refresh
       for (const key of pages.current.keys()) if (key.startsWith("local|")) pages.current.delete(key);
       // A local trail holds the previous scan's tracks and artist portraits.
       setTrails(old => old.local.length ? { ...old, local: [] } : old);
@@ -533,7 +535,8 @@ export function ControlCenterMusicLibrary({ sources, source, selectSource, back,
         return;
       }
       if (action === "down") {
-        if (!current) return "edge";
+        // Core 3.5.0 (code check N0988): a list that failed is reachable, so its Try again works.
+        if (!current && !failed) return "edge";
         setZone("list");
         return;
       }

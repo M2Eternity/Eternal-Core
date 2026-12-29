@@ -1023,7 +1023,7 @@ impl Player {
             self.core.failures += 1;
             self.core.notice = Some(("Skipped a song that wouldn't play".into(), Instant::now()));
             if self.core.failures > 6 { self.auto_advance = false; self.audio = None; return None; }
-            return self.advance(true).map(Tick::Load);
+            return self.skip_broken();
         }
         if audio.ended() {
             if !self.auto_advance { return None; }
@@ -1069,7 +1069,7 @@ impl Player {
                 }
                 crate::log::warn(&format!("[core] YouTube Music: {id} kept stalling; skipping it"));
                 self.core.notice = Some(("Skipped a song that kept stalling".into(), Instant::now()));
-                return self.advance(true).map(Tick::Load);
+                return self.skip_broken();
             }
         } else {
             self.core.still_since = None;
@@ -1262,6 +1262,18 @@ impl Player {
     }
 
     /// The song after this one starts by itself (it ended, failed or kept stalling): shown at once, loaded next.
+    /// Core 3.5.0 (code check N0955): a song that failed or kept stalling moves on without repeat-one choosing it again;
+    /// with nothing after it, playback stops (the dead audio goes) instead of staying "playing" and retrying forever.
+    fn skip_broken(&mut self) -> Option<Tick> {
+        if let Some(request) = self.advance(false) { return Some(Tick::Load(request)); }
+        crate::log::info("[core:music] YouTube Music: nothing after the song that stopped; playback stopped");
+        self.audio = None;
+        self.auto_advance = false;
+        self.core.reloads = 0;
+        self.core.notice = Some(("Playback stopped: the last song wouldn't play".into(), Instant::now()));
+        None
+    }
+
     fn advance(&mut self, automatic: bool) -> Option<TrackRequest> {
         let order = self.next_order(automatic)?;
         let generation = self.reserve();

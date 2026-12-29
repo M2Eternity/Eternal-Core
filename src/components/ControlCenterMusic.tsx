@@ -368,6 +368,11 @@ function MusicWidgetPlayer({ active, priority, expand }: { active: boolean; prio
     card.style.setProperty("--cc-music-card-accent", artwork.tint);
     return () => { card.style.removeProperty("--cc-music-card-accent"); };
   }, [artwork?.tint]);
+  // Core 3.5.0 (code check N0987): podcasts have no queue window; one open when a podcast takes over closes, instead of
+  // loading for ever.
+  useEffect(() => {
+    if (queueOpen && source === "podcast") setQueueOpen(false);
+  }, [queueOpen, source]);
   useEffect(() => {
     if (!queueOpen || source === "local" || source === "podcast") return;
     const before = ++queueSession.current;

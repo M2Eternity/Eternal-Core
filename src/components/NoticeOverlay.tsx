@@ -68,6 +68,7 @@ export function NoticeOverlay() {
     let live = true;
     let lastCall = -1;
     const received = new Set<string>();
+    let lastGlow = ""; // Core 3.5.0 (code check N1033): the Home glow plays once per Home press
     const latestSample = new Map<string, number>();
     const pull = () => !live ? undefined : invoke<Pending>("notice_overlay_pending").then(async (pending) => {
       // The strings come first, or a notice would open in English for a moment.
@@ -86,7 +87,11 @@ export function NoticeOverlay() {
       setReadAloud(pending.readAloud !== false);
       for (const entry of pending.notices.map(shown)) {
         if (!entry) continue;
-        if ((entry.media as { homeGlow?: boolean } | undefined)?.homeGlow) { setHomeGlow(Date.now()); continue; } // Core 3.3.0
+        if ((entry.media as { homeGlow?: boolean } | undefined)?.homeGlow) { // Core 3.3.0
+          const glow = `${entry.id}|${entry.sample ?? ""}`;
+          if (glow !== lastGlow) { lastGlow = glow; setHomeGlow(Date.now()); }
+          continue;
+        }
         // The volume is one banner that follows the level: each change replaces it and counts its time again.
         const follows = entry.media?.volume !== undefined || entry.media?.padControl !== undefined || entry.media?.controller?.padId !== undefined;
         // Retain the last sample after expiry so a delayed answer cannot

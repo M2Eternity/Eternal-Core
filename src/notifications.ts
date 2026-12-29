@@ -251,6 +251,7 @@ export function clearNotificationHistory() {
 }
 
 let sequence = 0;
+let lastShownNotice: Notice | undefined;
 let audio: AudioContext | undefined;
 const decodedSounds = new Map<string, Promise<AudioBuffer>>();
 
@@ -318,7 +319,9 @@ export function notify(content: string | NoticeMessage, tone: NotificationTone =
   if (guidance) media = { ...media, duration: Math.max(8_000, media?.duration ?? current.preferences[category].duration) };
   const at = Date.now();
   if (!preview && category === "achievements" && media?.eventId && !rememberAchievementNotice(media.eventId, at)) return;
-  const latest = current.history[0];
+  // Core 3.5.0 (code check N1089): the last notice shown, kept or not, so System and Stremio (not kept by default) are
+  // guarded against a double too.
+  const latest = lastShownNotice;
   if (!preview && latest?.text === cleaned && latest.category === category && at - latest.at < 800
     && latest.media?.gameId === media?.gameId && latest.media?.provider === media?.provider && latest.media?.detail === media?.detail
     && latest.media?.eventId === media?.eventId) return;
@@ -326,6 +329,7 @@ export function notify(content: string | NoticeMessage, tone: NotificationTone =
   // One banner for the pad's shortcut as well: pressed again, it changes in place.
   const id = media?.padControl ? "pad-control" : padId === undefined ? `${at.toString(36)}-${++sequence}` : `controller-${padId}`;
   const entry: Notice = { id, text: cleaned, message, tone, category, at, media };
+  if (!preview) lastShownNotice = entry;
   if (category === "discord") entry.discordAccount = discordNoticeAccount;
   if (!preview) logShownNotice(entry); // Core 3.0.0 (M6): what he saw is in the log
   // A controller coming on, or changing what it works as, is a passing sign, not something to find later in the history.

@@ -156,7 +156,11 @@ export function AsterCredits({ version, onClose }: { version: string; onClose: (
     const { row, col } = spot;
     const vertical = (to: number) => {
       if (to < 1 || to >= grid.length) return "edge" as const;
-      return focus({ row: to, col: Math.min(column.current, grid[to].length - 1) });
+      // Core 3.5.0 (code check N0982): focusing fires onFocus, which would overwrite the remembered column with the clamped one.
+      const remembered = column.current;
+      const result = focus({ row: to, col: Math.min(remembered, grid[to].length - 1) });
+      column.current = remembered;
+      return result;
     };
     if (row === 0) {
       if (action === "right" && !stacked || action === "down" && stacked) return focus(lastInList.current);

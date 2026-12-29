@@ -756,6 +756,9 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const [removing, setRemoving] = useState<CinemaItem | null>(null);
   const [itemSheet, setItemSheet] = useState(false); // Core 2.3.0: X's Options for the focused title or download
   const [titleSheet, setTitleSheet] = useState<{ item: CinemaItem; episode?: Video } | null>(null); // Core 2.4.0: X on a show or film
+  // Core 3.5.0 (code check N1140): the tile's sheet that opened the folder picker, so the picker goes back to it and never
+  // leaves a title's Options to open by itself later.
+  const folderFromSheet = useRef<{ item: CinemaItem; episode?: Video } | null>(null);
   const [recentSearches, setRecentSearches] = useState(() => readRecentSearches(profile));
   // Core 3.4.0 (code check N1139): only a sheet that can really be drawn holds the pad (sectionModal and wayModal are
   // worked out where their content is known, further down, and fed back here).
@@ -1138,6 +1141,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     setFailure("");
     setWayDetails(undefined); // Core 3.4.0 (code check N1139)
     setSectionMenu(false);
+    // Core 3.5.0 (code check N1141): leaving the title drops a Play still waiting for its episodes, and an armed autoplay.
+    if (next === null) { pendingPlay.current = null; setAutoArm(null); }
   };
   const changeSection = (next: Section) => {
     if (next === section && !route) return "edge" as const;
@@ -1171,6 +1176,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   };
   const defaultMetaOrigin = addons.find(({ manifest }) => manifest.id === "com.linvo.cinemeta")?.url ?? CINEMETA;
   const openItem = (item: CinemaItem, video?: Video) => {
+    pendingPlay.current = null; // Core 3.5.0 (code check N1141): an ordinary open never inherits an earlier Play
     if (route === "player") closePlayer(); // Core 3.4.0 (code check N1135): close it first, so its progress stays with its own title
     if (!route && section === "library") {
       libraryScroll.current = viewport.current?.scrollTop ?? 0;
@@ -1435,16 +1441,18 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     setPending(null);
     // Core 2.2.0: picture in picture holds the paused player (its torrent, the next episode) until it closes.
     if (route === "player" && !pipHolds.current) closePlayer();
-    if (torrentLoading) { closeTransient(); setTorrentLoading(null); }
+    if (torrentLoading) { nextUp.stop(); closeTransient(); setTorrentLoading(null); } // Core 3.5.0 (code check N1142): nextUp told too
   };
   const pipHolds = usePipLandsHome(route === "player" && !!playing, () => closeOnLeave.current?.());
   useEffect(() => { if (!tabShown) closeOnLeave.current?.(); }, [tabShown]);
 
-  function playTorrent(stream: Stream, next?: NextPick) {
+  /** Core 3.5.0 (code check N1143): `retry` carries the page and subtitles of the play being retried from the player, where
+   *  `route` already reads "player". */
+  function playTorrent(stream: Stream, next?: NextPick, retry?: { back: Detail; subtitles: Subtitle[] }) {
     const data = torrentRequest(stream, next?.video ?? episode);
     if (!current || !data || !cinemaDownloadsAvailable || transient.current) { next?.onFail(); return; }
     const item = current;
-    const back: Detail = next?.back ?? (route === "sources" ? "sources" : "detail");
+    const back: Detail = next?.back ?? retry?.back ?? (route === "sources" ? "sources" : "detail");
     const request = transientCleanup.then(() => {
       if (task.cancelled) throw new Error("Stream selection cancelled");
       return addCinemaDownload({ ...data, transient: true });
@@ -1474,7 +1482,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         setTorrentLoading(null);
         startPlayer({ id: data.videoId, name: data.title, url, at, artwork: item.meta, source: "torrent", torrentJobId: job.id, openingSample: job,
           preferConversion, durationHint,
-          subtitles: [...(Array.isArray(stream.subtitles) ? stream.subtitles : []), ...(next?.subtitles ?? subtitles)] }, back, stream);
+          subtitles: [...(Array.isArray(stream.subtitles) ? stream.subtitles : []), ...(next?.subtitles ?? retry?.subtitles ?? subtitles)] }, back, stream);
         return;
       }
       setTorrentLoading({ ...pending, job });
@@ -2259,7 +2267,10 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
     pendingActivityOrigin.current = undefined;
     setFolderPicker(null);
     setPending(null);
-    if (action === "core" && !folder) { setTitleOptions(true); return; } // Core 2.3.0: back to the title's Options
+    const sheet = folderFromSheet.current;
+    folderFromSheet.current = null;
+    const backToTitle = () => { if (sheet) setTitleSheet(sheet); else setTitleOptions(true); };
+    if (action === "core" && !folder) { backToTitle(); return; } // Core 2.3.0: back to the title's Options
     if ((action === "manage" || action === "core") && folder && folder !== downloadFolder && !savingDestination.current) {
       savingDestination.current = true;
       setMovingDownloads(true);
@@ -2272,12 +2283,12 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         .finally(() => {
           savingDestination.current = false;
           setMovingDownloads(false);
-          if (action === "core") setTitleOptions(true); // Core 2.3.0
+          if (action === "core") backToTitle(); // Core 2.3.0
           else if (sectionRef.current === "downloads") setSectionMenu(true);
         });
       return;
     }
-    if (action === "core") { setTitleOptions(true); return; } // Core 2.3.0
+    if (action === "core") { backToTitle(); return; } // Core 2.3.0
     if (action === "manage") { setSectionMenu(true); return; }
     if (!folder) return;
     savingDestination.current = true;
@@ -2361,8 +2372,8 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
       play: (video: Video | undefined, fromStart: boolean) => {
         setTitleSheet(null);
         if (here) { playOnPage(video, fromStart); return; }
-        pendingPlay.current = { id: cinemaId(item), video, fromStart };
         openItem(item, video);
+        pendingPlay.current = { id: cinemaId(item), video, fromStart };
       },
       markWatched: (after: Video | undefined) => { setTitleSheet(null); markWatched(item, after); },
       details: () => { setTitleSheet(null); if (!here) openItem(item); },
@@ -2371,7 +2382,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         setJobs((previous) => [...previous.filter((entry) => entry.id !== job.id), job]);
         return job;
       }),
-      folder: downloadFolder, pickFolder: () => { setTitleSheet(null); setFolderPicker("core"); },
+      folder: downloadFolder, pickFolder: () => { folderFromSheet.current = titleSheet; setTitleSheet(null); setFolderPicker("core"); },
     };
   })();
   const resumeLine = core && resumeEntry && (isSeries
@@ -2462,8 +2473,11 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         shoulderSeekSeconds={shoulderSeekSeconds}
         onRetry={playbackTorrent.current ? () => {
           const stream = playbackTorrent.current;
+          const back: Detail = playerBack === "sources" ? "sources" : "detail";
+          const own = Array.isArray(stream?.subtitles) ? stream.subtitles : [];
+          const subtitlesThen = (playing.subtitles ?? []).filter((subtitle) => !own.includes(subtitle));
           closePlayer();
-          if (stream) playTorrent(stream);
+          if (stream) playTorrent(stream, undefined, { back, subtitles: subtitlesThen });
         } : undefined}
         onProgress={(position, duration) => { scrobbler.current?.at(position, duration); if (!nextUp.progress(playing.url, position, duration)) record(playing, position, duration); }}
         onStarted={() => {
@@ -2753,7 +2767,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
         setJobs((previous) => [...previous.filter((entry) => entry.id !== job.id), job]);
         return job;
       }),
-      folder: downloadFolder, pickFolder: () => { setTitleOptions(false); setFolderPicker("core"); },
+      folder: downloadFolder, pickFolder: () => { folderFromSheet.current = null; setTitleOptions(false); setFolderPicker("core"); },
       inLibrary: isSaved(current), toggleLibrary: () => saveItem(current), playBest: playBestNow,
     }} />}{/* Core 2.3.0: Start on a title (board T22Stremio) */}
     {core && itemSheet && <OptionsSheet open context={itemFromFocus?.meta.name ?? highlighted?.meta.name} sections={[{ rows: itemRows() }]} onClose={() => setItemSheet(false)} />}{/* Core 2.3.0 */}

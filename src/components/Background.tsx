@@ -238,10 +238,17 @@ function TrailerPlayback({ focusId, revision, leaving = false, held = false, pri
   // The Home composing itself after setup shows the game's art first: the trailer waits for it to end.
   const intro = useHomeIntro((s) => s.playing);
   const live = enabled && onStage && !running && !hidden && !intro && (!leaving || held);
+  // Core 3.5.0 (code check N0979): a trailer stopped by idling starts again when the screensaver opens on the same game.
+  const idled = useRef(false);
+  const [idleRestart, setIdleRestart] = useState(0);
+  useEffect(() => {
+    if (showcase && idled.current) { idled.current = false; setIdleRestart((n) => n + 1); }
+  }, [showcase]);
 
   useEffect(() => {
     const game = gameById(focusId);
     const el = video.current;
+    idled.current = false;
     if (!live || !game || !isGame(game) || !el) return;
     const stream = new AbortController();
     let retired = false;
@@ -325,6 +332,8 @@ function TrailerPlayback({ focusId, revision, leaving = false, held = false, pri
       // The screensaver is made of trailers: there they play for as long as it is up.
       if (useStore.getState().showcaseOn || idleFor() < IDLE_STOP) return;
       clearInterval(idle);
+      idled.current = true;
+      setYoutube(undefined); // Core 3.5.0 (code check N0980): a YouTube trailer gives way to still art too
       retire();
     }, 5000);
     const watchdog = setInterval(() => {
@@ -363,7 +372,7 @@ function TrailerPlayback({ focusId, revision, leaving = false, held = false, pri
       setYoutube(undefined);
       retire();
     };
-  }, [focusId, live, preference, revision]);
+  }, [focusId, live, preference, revision, idleRestart]);
 
   useEffect(() => {
     const el = video.current;

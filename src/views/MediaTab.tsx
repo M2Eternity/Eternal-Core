@@ -35,7 +35,8 @@ type Filter = SpotifyLibraryKind;
 type GroupKind = "album" | "artist" | "playlist";
 type Group = { id: string; kind: GroupKind; title: string; artist?: string; cover?: string | null; remote: SpotifyCollection; tracks: SpotifyRecentTrack[] };
 type Route = { tab: Tab; group?: Group; backdrop?: SpotifyHomePicture };
-type Frame = { route: Route; focus: string; scroll: number; limit: number };
+// Core 3.5.0 (code check N1119): `extraPage` ("Show more") belongs to the page it was asked on: saved here, put back on Back.
+type Frame = { route: Route; focus: string; scroll: number; limit: number; extraPage?: number };
 /** Track rows drawn at a time, as in the Music widget's library (ControlCenterMusicLibrary.tsx):
     more follow as the selection or the scroll comes near the end of the drawn ones. */
 const TRACK_STEP = 100;
@@ -334,7 +335,7 @@ export function SpotifyTab({ active, setHomeWaiting, service = spotifyService }:
     focusAt(kind === "tracks" ? "library-tracks-play" : "", 0);
   };
   const openRoute = (next: Route, nextFocus: string) => {
-    setHistory([...history, { route, focus: focused, scroll: viewport.current?.scrollTop ?? 0, limit }]);
+    setHistory([...history, { route, focus: focused, scroll: viewport.current?.scrollTop ?? 0, limit, extraPage }]);
     setExtraPage(0);
     setRoute(next);
     focusAt(nextFocus, 0);
@@ -349,6 +350,7 @@ export function SpotifyTab({ active, setHomeWaiting, service = spotifyService }:
     const previous = history.at(-1);
     if (!group || !previous) return false;
     setHistory(history.slice(0, -1));
+    setExtraPage(previous.extraPage ?? 0);
     setRoute(previous.route);
     // As it was left: the rows drawn then are drawn again, so the scroll finds its place.
     setDrawn({ page: pageIdOf(previous.route), limit: previous.limit });
@@ -464,7 +466,8 @@ export function SpotifyTab({ active, setHomeWaiting, service = spotifyService }:
         // The content key is independent of which Home shelf contains the card.
         const picture = homePicture.current;
         const backdrop = tab === "home" && !group && picture?.key === item.id ? picture : undefined;
-        setHistory([...history, { route, focus: id, scroll: viewport.current?.scrollTop ?? 0, limit }]);
+        setHistory([...history, { route, focus: id, scroll: viewport.current?.scrollTop ?? 0, limit, extraPage }]);
+        setExtraPage(0);
         setRoute({ tab, group: item, backdrop });
         focusAt("collection-play", 0);
       })}
@@ -805,9 +808,10 @@ export function SpotifyTab({ active, setHomeWaiting, service = spotifyService }:
       }
       const picture = homePicture.current;
       const backdrop = picture?.key === item.id ? picture : undefined;
-      const previousPage = { route, focus: id, scroll: viewport.current?.scrollTop ?? 0, limit };
+      const previousPage = { route, focus: id, scroll: viewport.current?.scrollTop ?? 0, limit, extraPage };
       setFocused(id);
       setHistory((previous) => [...previous, previousPage]);
+      setExtraPage(0);
       setRoute({ tab, group: item, backdrop });
       focusAt("collection-play", 0);
     };

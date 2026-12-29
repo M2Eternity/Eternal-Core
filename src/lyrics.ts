@@ -167,7 +167,7 @@ export function useLyrics(track: LyricsTrack | undefined, enabled = true): Lyric
     if (!enabled || !track || !key) return;
     const known = track.path ? undefined : cachedLyrics(key);
     if (known !== undefined) {
-      setResult((previous) => previous?.key === key && previous.lyrics.state !== "loading" ? previous : { key, lyrics: toLyrics(known) });
+      setResult((previous) => previous?.key === key && previous.lyrics.state === "ready" ? previous : { key, lyrics: toLyrics(known) }); // Core 3.5.0 (code check N1084): a failure placeholder gives way to lyrics found since
       return;
     }
     let current = true;

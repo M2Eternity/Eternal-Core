@@ -227,6 +227,8 @@ pub fn take_media(page: &mut Value, association: &Value) {
 const BUILD_WORDS: &[&str] = &["win64", "win32", "x64", "x86", "64bit", "32bit", "shipping", "dx9", "dx10", "dx11", "dx12", "vulkan",
     "opengl", "launcher", "gog", "steam", "epic", "repack", "portable", "release", "retail", "final", "client", "game", "pc",
     "windows", "setup", "binaries", "bin", "exe", "debug", "test", "demo", "trial"];
+/// The build words that also go from the start of a name.
+const LEADING_TAGS: &[&str] = &["win64", "win32", "x64", "x86", "64bit", "32bit", "dx9", "dx10", "dx11", "dx12", "setup"];
 const EXTENSIONS: &[&str] = &["exe", "lnk", "url", "bat", "cmd", "iso", "nsp", "xci", "nsz", "xcz", "cue", "bin", "chd", "rvz", "wbfs",
     "gcm", "cso", "pbp", "nds", "3ds", "cia", "gba", "gbc", "gb", "sfc", "smc", "nes", "n64", "z64", "v64", "elf", "zip", "7z",
     "wua", "wud", "wux", "rpx", "md", "gen", "sms", "pkg", "xex", "gdi", "ccd", "img", "m3u", "dol", "ciso", "vpk", "app"];
@@ -279,7 +281,10 @@ pub fn clean_title(raw: &str) -> Option<String> {
         }
         break;
     }
-    while words.len() > 1 && build(words[0]) { words.remove(0); }
+    // Core 3.5.0 (code check N0810): at the start only clear technical tags go; "Final", "Epic", "Test" and "Game"
+    // begin real titles ("Final Fantasy VII", "Epic Mickey", "Test Drive Unlimited").
+    let leading_tag = |word: &str| LEADING_TAGS.contains(&word.to_lowercase().as_str());
+    while words.len() > 1 && leading_tag(words[0]) { words.remove(0); }
     if words.iter().all(|w| build(w)) { return None; }
     // Word boundaries in joined names: "HollowKnight", "witcher3".
     let words: Vec<String> = words.iter().map(|word| {
@@ -684,6 +689,10 @@ mod tests {
         assert_eq!(clean_title("Celeste v1.4.0.0").as_deref(), Some("Celeste"));
         assert_eq!(clean_title("witcher3.exe").as_deref(), Some("witcher 3"));
         assert_eq!(clean_title("Hades II").as_deref(), Some("Hades II"));
+        assert_eq!(clean_title("Final Fantasy VII (USA).cue").as_deref(), Some("Final Fantasy VII"));
+        assert_eq!(clean_title("Epic Mickey.iso").as_deref(), Some("Epic Mickey"));
+        assert_eq!(clean_title("Test Drive Unlimited.exe").as_deref(), Some("Test Drive Unlimited"));
+        assert_eq!(clean_title("Win64_Celeste").as_deref(), Some("Celeste"));
         assert_eq!(clean_title("Game.exe"), None);
         assert_eq!(clean_title("launcher.exe"), None);
         assert_eq!(clean_title("Win64"), None);

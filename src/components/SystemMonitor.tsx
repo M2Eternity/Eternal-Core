@@ -351,6 +351,11 @@ export function SystemMonitor({ back, priority }: { back: () => void; priority: 
       const message = String(error);
       const failure = failureCode(message);
       setResult(failure === "process.protected" || failure === "process.gone" ? message : "Could not end the process");
+      // Core 3.5.0 (code check N1058): one that had already ended leaves the list too.
+      if (failure === "process.gone") {
+        const gone = processKey(process);
+        setProcesses((previous) => previous.filter((entry) => processKey(entry) !== gone));
+      }
     } finally {
       ending.current = false;
     }
@@ -423,6 +428,7 @@ export function SystemMonitor({ back, priority }: { back: () => void; priority: 
         {result && <p className="monitor-state" role="status">{label(result)}</p>}
       </header>
       {!sample && <p className="monitor-state" role="status">{label(failed ? "System monitor unavailable" : "Waiting for a sample")}</p>}
+      {!!sample && failed && <p className="monitor-state" role="status">{label("System monitor unavailable")}</p> /* Core 3.5.0 (code check N1059) */}
       {!!sample && <SetupScroll label={label("Processes")} className="monitor-table-frame"
         frameClassName="is-panel-list monitor-table-scroll" viewportRef={tableFrame}>
         {table}
