@@ -404,3 +404,24 @@
 .core-activity-drop .activity-row-frame.is-member .activity-art { width: 4rem; height: 2.75rem; border-radius: .5rem; }
 .core-activity-drop .core-activity-row.is-fold.is-open .core-activity-when { color: #f4f4f1; }
 .core-activity-drop .core-activity-more { text-align: center; font-size: 1.125rem; font-weight: 600; color: rgb(244 244 241 / .58); }
+
+/* ===== Core 3.5.0 (his 3.4.0 tour 7, "menu too big. Still bugged"; board T34Activities, signed off 28 Dec) =====
+   About a third of the screen (32%, so the clock and the music mark both fit inside it without moving), six rows that always
+   fit, then the list scrolls (CoreActivities.tsx, dropRows.ts). Nothing in the top bar moves or hides: while the box is drawn
+   the bar's clock, its download line and the music mark sit on top of it where they always are, and the clock's copy on the
+   plate stays hidden under the real one. The header fades in with the box over its own 0.3 s drop, as the page dims. */
+:root:not(.core-aster-mode) .core-activity-drop {
+  --core-drop-left: max(1rem, calc(100vw - var(--core-drop-right, 4.5rem) - 32vw));
+  width: min(32vw, calc(100vw - var(--core-drop-right, 4.5rem) - 1rem));
+}
+:root[data-core-drop-up]:not(.core-aster-mode) .topbar .status :is(.core-chip, .topbar-clock) { position: relative; z-index: 61; }
+:root[data-core-drop-up]:not(.core-aster-mode) .core-activity-drop .core-drophead-clock { visibility: hidden; }
+.core-activity-drop.is-opening .core-drop-plate { animation: core-drop-plate-in var(--core-drop-open) var(--core-drop-ease-open) backwards; }
+.core-activity-drop.is-opening :is(.core-drophead.is-lines, .core-drop-progress, .core-drop-quiet, .core-activity-more) {
+  animation-duration: var(--core-drop-open); animation-timing-function: var(--core-drop-ease-open);
+}
+.core-activity-drop.is-opening .core-activity-list > :nth-child(6) { animation-delay: calc(var(--core-stagger) * 5); }
+.core-activity-drop.is-opening .core-activity-list > :nth-child(7) { animation-delay: calc(var(--core-stagger) * 6); }
+/* Narrower rows: titles and their second line keep to one line each. */
+.core-activity-drop .core-activity-row .activity-title, .core-activity-drop .core-activity-row .activity-row-detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-activity-drop .core-activity-heading { padding-left: 1.375rem; }

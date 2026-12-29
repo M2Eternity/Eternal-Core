@@ -79,7 +79,7 @@ test("the Activities box: the clock is its header (no second big clock), five ro
   const activities = readFileSync(new URL("./CoreActivities.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   assert.match(activities, /<DropClockHead part="clock" \/>/);
   assert.ok(!activities.includes('<ClockHeader size="drop"'), "2.4.0's big clock header is gone from the drop");
-  assert.match(activities, /const VISIBLE_ROWS = 8;/, "3.4.0 (M34Activities): the taller box holds eight rows");
+  assert.match(activities, /const VISIBLE_ROWS = 6;/, "3.5.0 (T34Activities): six rows that always fit, then the list scrolls");
   // 3.4.0 (tour 19): one clock: the bar's clock is never hidden while the box shows (it blinked as the plate faded in).
   assert.doesNotMatch(activities, /setAttribute\("data-core-clock-open"/);
   assert.match(activities, /groupRows\(\{/, "3.4.0 (tour 20): Needs you, Now, then by day with folds");

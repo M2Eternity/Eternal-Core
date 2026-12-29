@@ -33,6 +33,7 @@ import { ServiceMark } from "../friends/icon"; // Core 3.3.0 (T25FriendsChat): t
 import { noticeService, openFriendsFor, opensFriends } from "../friends/noticeOpen"; // Core 3.3.0
 import { usePlayingDiscs } from "../emulation/discs"; // Core 3.1.0 (board M31Disc)
 import { needsYou } from "./sortRules"; // Core 3.4.0 (tour 20, board M34Activities)
+import { noticeOpener, runNoticeOpener } from "./noticeOpen"; // Core 3.5.0 (tour 32)
 
 export const NOTICE_LIMIT = 40;
 /** Notices that stand for an update (Core's own, the Steam client, the Radeon driver): holding X keeps them. */
@@ -221,7 +222,9 @@ export function NoticeRow({ notice, count, fresh, twoLine, focused, now }: { not
       <ActivityTitle title={title} still={!focused} />
       <span className="activity-row-detail">{detail}{count > 1 ? ` · ${t("{n} times", { n: count })}` : ""}</span>
     </span>
-    {now ? noticeService(notice) ? <ServiceMark service={noticeService(notice)!} /> : <span className="core-activity-when">{t("Now")}</span> : <RowWhen at={notice.at} focused={focused} />}
+    {noticeOpener(notice) ? <span className="core-activity-when is-action">{t(noticeOpener(notice)!.label)}</span>
+      : notice.media?.kind === "invite" && !now ? <span className="core-activity-when is-action">{t("Answer")}</span>
+      : now ? noticeService(notice) ? <ServiceMark service={noticeService(notice)!} /> : <span className="core-activity-when">{t("Now")}</span> : <RowWhen at={notice.at} focused={focused} />}
   </>;
   return <>
     {icon}
@@ -274,8 +277,9 @@ export function useActivityModel(_active: boolean, close: () => void) {
     .map(({ notice, count, ids }): Extract<Entry, { kind: "notice" }> => ({ kind: "notice", id: `notice:${notice.id}`, notice, count, ids, at: notice.at }));
   const pinned: Entry[] = rows.map((row) => ({ kind: "activity", id: row.id, row }));
   const entries: Entry[] = [...pinned, ...updateEntries, ...noticeEntries];
-  // 3.4.0 (board M34Activities): Clear leaves Needs you (and Now) alone; Needs you goes only when he answers it.
-  const clearable = noticeEntries.filter((entry) => !updateNotice(entry.notice) && !needsYou(entry.notice));
+  // 3.5.0 (his 3.4.0 tour 7, board T34Activities "Everything can be cleared, also health, backup and driver notices. The
+  // problem itself stays in Health."): every notice can be cleared, Needs you and Core's own kept ones too (3.4.0 left them).
+  const clearable = noticeEntries;
   const pending = rows.find((row) => row.id === confirmation);
   // 3.4.0 (code check N0291, N0971): the question closes, and the page answers the controller again, once that download
   // can no longer be cancelled (it finished, failed or moved on) while "Cancel?" was open.
@@ -286,7 +290,7 @@ export function useActivityModel(_active: boolean, close: () => void) {
   const run = (action: NonNullable<ActivityRow["action"]>["run"]) => {
     void Promise.resolve().then(action).catch((error) => toast(errorText(error), "warn"));
   };
-  const opensNotice = (notice: Notice) => opensFriends(notice) || notice.media?.open === "aster-update" || notice.media?.open === "core-health" || !!(notice.media?.gameId && gameById(notice.media.gameId));
+  const opensNotice = (notice: Notice) => !!noticeOpener(notice) || opensFriends(notice) || notice.media?.open === "aster-update" || notice.media?.open === "core-health" || !!(notice.media?.gameId && gameById(notice.media.gameId));
   const activate = (entry: Entry) => {
     if (entry.kind === "update") {
       const game = gameById(entry.game.id);
@@ -298,6 +302,8 @@ export function useActivityModel(_active: boolean, close: () => void) {
     if (entry.kind === "notice") {
       // 3.4.0 (M34Activities): a Needs you notice is answered by this press, so it leaves the list.
       if (needsYou(entry.notice)) window.setTimeout(() => entry.ids.forEach(removeNotification), 0);
+      // 3.5.0 (tour 32): a notice that carries what A opens (a game on TV plays its channel).
+      if (noticeOpener(entry.notice)) { close(); runNoticeOpener(entry.notice); return; }
       if (runCoreNotice(entry.notice) || runProblemAction(entry.notice)) return "silent" as const;
       if (entry.notice.media?.open === "aster-update") { close(); openAsterUpdates(); return; }
       if (entry.notice.media?.open === "core-health") { close(); openHealthPage(); return; }
@@ -342,8 +348,7 @@ export function useActivityModel(_active: boolean, close: () => void) {
     const targets = only ? clearable.filter(only) : clearable;
     if (!targets.length) { sound.edge(); return false; }
     sound.success();
-    if (!only && clearable.length === noticeEntries.length && history.every((notice) => !updateNotice(notice) && !needsYou(notice))) clearNotificationHistory();
-    else if (!only) history.filter((notice) => !updateNotice(notice) && !needsYou(notice)).forEach((notice) => removeNotification(notice.id));
+    if (!only) clearNotificationHistory();
     else targets.forEach((entry) => entry.ids.forEach(removeNotification));
     return true;
   };

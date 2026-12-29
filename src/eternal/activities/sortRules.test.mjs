@@ -51,3 +51,15 @@ test("Clear all leaves Needs you alone", () => {
   assert.equal(clearsWithAll({ id: "b", text: "", category: "system", tone: "info", at: 0 }, () => false), true);
   assert.equal(clearsWithAll({ id: "c", text: "", category: "system", tone: "info", at: 0 }, () => true), false);
 });
+
+// Core 3.5.0 (tour 7, the suggestion he agreed): battery, controller and save notices show and go.
+test("battery, controller and save notices are no longer kept; a save that differs still waits", async () => {
+  const { keptInActivities } = await import("./sortRules.ts");
+  const notice = (media, extra = {}) => ({ id: "1", text: "x", category: "system", tone: "info", at: 1, media, ...extra });
+  assert.equal(keptInActivities(notice({ brand: "battery" })), false);
+  assert.equal(keptInActivities(notice({ kind: "controller" })), false);
+  assert.equal(keptInActivities(notice({ brand: "saves" })), false);
+  assert.equal(keptInActivities(notice({ brand: "saves" }, { tone: "warn", text: "Your saves differ" })), true);
+  assert.equal(keptInActivities(notice({ brand: "setupChecklist" })), true);
+  assert.equal(keptInActivities(notice({ kind: "achievement" })), true);
+});

@@ -286,6 +286,7 @@ function useSheetBesideText(anchor: React.RefObject<HTMLElement | null>) {
       const text = Math.max(0, ...parts.map((part) => part.getBoundingClientRect()).filter((box) => box.width > 0 && box.top < window.innerHeight).map((box) => box.right));
       if (!text && !row) {
         ["--core-sheet-left", "--core-sheet-right", "--core-sheet-bottom"].forEach((name) => overlay.style.removeProperty(name));
+        overlay.removeAttribute("data-core-sheet-narrow");
         return;
       }
       const box = sheetBox(text, row, { width: window.innerWidth, height: window.innerHeight }, rem);
@@ -293,6 +294,7 @@ function useSheetBesideText(anchor: React.RefObject<HTMLElement | null>) {
       overlay.style.setProperty("--core-sheet-right", `${box.right}px`);
       if (box.bottom != null) overlay.style.setProperty("--core-sheet-bottom", `${box.bottom}px`);
       else overlay.style.removeProperty("--core-sheet-bottom");
+      overlay.toggleAttribute("data-core-sheet-narrow", box.narrow); // 3.5.0 (tour note 34): one column when space is short
     };
     place();
     const watch = new ResizeObserver(place);

@@ -35,8 +35,14 @@ export const BLACK_AFTER_MS = 30 * 60_000;
 
 /** Pure: the page. His pin wins while it has something to show; otherwise the page follows the TV: a game, then a film in
  *  Stremio, then a song, then Home; and after a while with nothing happening, the idle clock. */
-export function pickPage(input: { pin: DockPin; game: boolean; film: boolean; song: boolean; quietMs: number }): DockPage {
+export function pickPage(input: { pin: DockPin; game: boolean; film: boolean; song: boolean; quietMs: number; hands?: boolean }): DockPage {
   const has = { home: true, game: input.game, stremio: input.film, music: input.song } as const;
+  // Core 3.5.0 (tour 3, board T34Dock): with a controller here the page is one it can work: the game's, the film's, or Home
+  // with its cards (never the lyrics or the idle clock, where nothing can be selected).
+  if (input.hands) {
+    if (input.pin && input.pin !== "music" && has[input.pin]) return input.pin;
+    return input.game ? "game" : input.film ? "stremio" : "home";
+  }
   if (input.pin && has[input.pin]) return input.pin;
   if (input.game) return "game";
   if (input.film) return "stremio";
@@ -96,8 +102,18 @@ export function dockWord(page: DockPage, pinned: boolean): string {
 /** Pure: whether the dock shows at all. Off by his switch, without the monitor, beside a game until the check passed, and
  *  while the monitor shows something else (`taken`: a game or a film opened there, or a game's lower screen), so the dock is
  *  never drawn under it, nor comes up over it. */
-export function dockShows(input: { on: boolean; monitor: boolean; game: boolean; gatePassed: boolean; taken?: boolean }): boolean {
-  return input.on && input.monitor && !input.taken && (!input.game || input.gatePassed);
+export function dockShows(input: { on: boolean; monitor: boolean; game: boolean; gatePassed: boolean; taken?: boolean; hands?: boolean }): boolean {
+  // Core 3.5.0 (tour 3): a controller moved here shows the dock at once, beside a game too, without waiting for the check.
+  return input.on && input.monitor && !input.taken && (!input.game || input.gatePassed || !!input.hands);
+}
+
+/** Pure (Core 3.5.0, tour 3, T34Dock "If the monitor can't take it, Core says why"): why a controller can't move to the monitor
+ *  now, as a word Rust keeps (dock.rs) and hands back in `Moved.why`; "" when it can. A film opened there takes it (its pause and
+ *  time line); a game's lower screen doesn't, and neither does a dock he switched off. */
+export function dockRefusal(input: { on: boolean; twoScreens: boolean }): "" | "dockOff" | "twoScreens" {
+  if (input.twoScreens) return "twoScreens";
+  if (!input.on) return "dockOff";
+  return "";
 }
 
 /** Pure: whether the dock's window draws its page. During the frame-cost check Rust alone shows and hides it, and it has to
@@ -121,13 +137,68 @@ export type DockExtra = {
   launch: { name: string; art: string | null } | null;
   /** How far into the song, 0 to 1, for the music card's line. */
   songAt: number | null;
+  /** Core 3.5.0 (T34Dock): tonight's game from Live TV's scores, top right of Home ("Pistons at Timberwolves"). */
+  tonight?: { title: string; line: string } | null;
+  /** Core 3.5.0 (T34Dock): "Start on the TV", three games (Quick Resume first, then the last played). */
+  start?: DockStart[];
 };
 export type DockWindow = { id: string; kind: "game" | "film" | "resume"; name: string; line: string; art: string | null };
-export const NO_EXTRA: DockExtra = { achievements: null, friends: [], notices: [], windows: [], launch: null, songAt: null };
+export type DockStart = { id: string; name: string; line: string; art: string | null };
+export const NO_EXTRA: DockExtra = { achievements: null, friends: [], notices: [], windows: [], launch: null, songAt: null, tonight: null, start: [] };
 
-/** Pure (M34Dock): the dock's focus stops in his hands: the music, friends and notices cards, then each open window. */
-export function dockStops(extra: Pick<DockExtra, "windows">): string[][] {
-  return [["music", "friends", "notices"], extra.windows.map((window) => `window:${window.id}`)].filter((row) => row.length > 0);
+/** Pure (M34Dock, T34Dock): the dock's focus stops in his hands, page by page. Beside a game: the music, friends and notices
+ *  cards, then each open window. Home: the same three cards, then the games to start on the TV. A film: its pause and time
+ *  line. Every page a controller can land on has at least one stop, so something is always selected. */
+export function dockStops(page: DockPage | "launch", extra: Pick<DockExtra, "windows"> & { start?: DockStart[] }): string[][] {
+  const cards = ["music", "friends", "notices"];
+  if (page === "game") return [cards, extra.windows.map((window) => `window:${window.id}`)].filter((row) => row.length > 0);
+  if (page === "home") return [cards, (extra.start ?? []).map((game) => `start:${game.id}`)].filter((row) => row.length > 0);
+  if (page === "stremio") return [["film"]];
+  return [];
+}
+
+/** Pure (T34Dock, "X Options"): what X offers for the focused stop on Home, as short as its choices. Each id is an action the
+ *  main window runs (DockHands.tsx runDockAction). */
+export function dockOptions(stop: string, playing: boolean): { id: string; label: string }[] {
+  if (stop === "music") return [{ id: "music:toggle", label: playing ? "Pause" : "Play" }, { id: "music:next", label: "Next song" }, { id: "music:previous", label: "Previous song" }];
+  if (stop === "friends") return [{ id: "friends:open", label: "Open Friends on the TV" }];
+  if (stop === "notices") return [{ id: "notices:open", label: "Open Activities on the TV" }];
+  if (stop.startsWith("start:")) {
+    const id = stop.slice("start:".length);
+    return [{ id: `start:${id}`, label: "Start on the TV" }, { id: `page:${id}`, label: "Open its page on the TV" }];
+  }
+  if (stop.startsWith("window:")) return [{ id: stop, label: "Bring to the TV" }];
+  return [];
+}
+
+/** The few fields of a library game "Start on the TV" reads (types.ts Game). */
+export type StartGame = { id: string; name: string; installed: boolean; hidden: boolean; kind?: string | null; site?: string | null;
+  lastPlayed?: number | null; playtimeMinutes: number };
+
+/** Pure (T34Dock "Start on the TV"): three games, suspended ones first ("In Quick Resume"), then the last played, installed
+ *  games only (no apps, nothing hidden, nothing never played). `lastPlayed` is in seconds, `now` in milliseconds.
+ *  For the adult slice: this is a place that lists games (Continue playing's kind). */
+export function startList<G extends StartGame>(games: readonly G[], suspended: readonly string[], now: number, count = 3): { game: G; line: string }[] {
+  const out: { game: G; line: string }[] = [];
+  for (const id of suspended) {
+    const game = games.find((entry) => entry.id === id);
+    if (game && !out.some((item) => item.game.id === id)) out.push({ game, line: "In Quick Resume" });
+  }
+  const played = games.filter((game) => game.installed && !game.hidden && game.kind !== "app" && !game.site && (game.lastPlayed ?? 0) > 0
+    && (game.lastPlayed ?? 0) * 1000 <= now && !out.some((item) => item.game.id === game.id))
+    .sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0));
+  for (const game of played) out.push({ game, line: playedLine(game.lastPlayed ?? 0, game.playtimeMinutes, now) });
+  return out.slice(0, count);
+}
+
+/** Pure: "Yesterday, 41 h", "Today, 25 min", "Last week", "Dec 3, 12 h". */
+export function playedLine(lastPlayedSeconds: number, minutes: number, now: number): string {
+  const startOfDay = (ms: number) => { const day = new Date(ms); day.setHours(0, 0, 0, 0); return day.getTime(); };
+  const days = Math.round((startOfDay(now) - startOfDay(lastPlayedSeconds * 1000)) / 86_400_000);
+  const when = days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? `${days} days ago` : days < 14 ? "Last week"
+    : new Date(lastPlayedSeconds * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const time = minutes >= 60 ? `${Math.round(minutes / 60)} h` : minutes > 0 ? `${minutes} min` : "";
+  return time ? `${when}, ${time}` : when;
 }
 
 /** Pure: where the ring goes from `at` on a press (a row and an index), or null at an edge. Down and up keep the nearest
@@ -146,8 +217,9 @@ export function dockMove(rows: string[][], at: { row: number; col: number }, pre
 /** Pure (tour 11): whether the dock's speed check runs by itself now: the dock on, beside a game that has drawn for a while,
  *  never checked before, not already tried in this run of Core. */
 export const AUTO_CHECK_AFTER_S = 45;
-export function autoCheckDue(input: { on: boolean; monitor: boolean; game: boolean; playedSeconds: number | null; measured: boolean; tried: boolean; measuring: boolean }): boolean {
-  return input.on && input.monitor && input.game && !input.measured && !input.tried && !input.measuring
+export function autoCheckDue(input: { on: boolean; monitor: boolean; game: boolean; playedSeconds: number | null; measured: boolean; tried: boolean; measuring: boolean; hands?: boolean }): boolean {
+  // 3.5.0: never while a controller works the dock (the check hides it for 30 seconds).
+  return input.on && input.monitor && input.game && !input.measured && !input.tried && !input.measuring && !input.hands
     && input.playedSeconds != null && input.playedSeconds >= AUTO_CHECK_AFTER_S;
 }
 

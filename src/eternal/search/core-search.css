@@ -279,3 +279,30 @@
 :root:not(.core-aster-mode) :is(.core-sx-grid, .core-sx-strip) > :nth-child(3) { animation-delay: 60ms; }
 :root:not(.core-aster-mode) :is(.core-sx-grid, .core-sx-strip) > :nth-child(n+4) { animation-delay: 90ms; }
 @keyframes core-sx-shape { from { opacity: 0; transform: scale(calc(1 - .06 * var(--core-travel, 1))); } }
+
+/* 3.5.0 (3.4.0 tour note 6, drawing 54 T34Search): every tab opens on its own things, and a panel beside the results says more
+   about the one you're on (523 px wide at 1080p, 15.5rem of wide art, the name, one line, a few facts, what A and X do). It
+   shows once the keys are down; while typing the keys sit on the left and the results keep the room. L2 and R2 sit at the ends
+   of the tab row. Aster mode keeps Aster's search. */
+.core-s-chip-pad { display: inline-grid; place-items: center; height: 2.75rem; padding: 0 .25rem; opacity: .7; }
+.core-s-chip-pad svg { height: 1.5rem; width: auto; }
+.core-sx-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3rem; align-items: start; min-width: 0; }
+.core-sx-split.has-panel { grid-template-columns: minmax(0, 1fr) 32.5rem; }
+.core-sx-main { display: flex; flex-direction: column; min-width: 0; }
+.core-sx-first + .core-sx-first { margin-top: 2.5rem; }
+.core-sx-panel { position: sticky; top: 0; margin-top: 3.6rem; display: flex; flex-direction: column; min-width: 0; border-radius: 1.25rem; overflow: hidden;
+  background: #0b0b0c; box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .1); animation: core-sx-panel-in var(--core-dur-2) var(--core-ease-out) both; }
+@keyframes core-sx-panel-in { from { opacity: 0; transform: translate3d(calc(.75rem * var(--core-travel, 1)), 0, 0); } }
+.core-sx-panel-art { position: relative; height: 15.5rem; background: #131315; overflow: hidden; }
+.core-sx-panel-art .core-sx-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.core-sx-panel-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, #0b0b0c); }
+.core-sx-panel-body { display: flex; flex-direction: column; gap: .25rem; padding: .5rem 2rem 1.75rem; }
+.core-sx-panel-title { font-size: 2.25rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-sx-panel-line { font-size: 1.25rem; font-weight: 600; color: rgb(244 244 241 / .62); }
+.core-sx-panel-rows { display: flex; flex-direction: column; margin-top: 1.25rem; }
+.core-sx-panel-row { display: flex; justify-content: space-between; gap: 1rem; padding: .8rem 0; font-size: 1.25rem; font-weight: 600; color: rgb(244 244 241 / .62);
+  border-top: 1px solid rgb(244 244 241 / .08); }
+.core-sx-panel-row b { font-weight: 700; color: #f4f4f1; text-align: right; }
+.core-sx-panel-row b.is-good { color: #5fd38a; }
+.core-sx-panel-acts { display: flex; gap: 1.75rem; margin-top: 1.5rem; font-size: 1.25rem; font-weight: 650; }
+.core-sx-panel-acts > span { display: inline-flex; align-items: center; gap: .625rem; }

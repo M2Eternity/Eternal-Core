@@ -11,7 +11,7 @@ import { useEffect, useRef } from "react";
 import { isTauri, toSrc } from "../../../api";
 import { t } from "../../../i18n";
 import { noticeText, notify, useNotifications } from "../../../notifications";
-import { gamesRunning, switchTo, useStore } from "../../../store";
+import { gamesRunning, launch, openGameDetails, switchTo, useStore } from "../../../store";
 import { coreLog } from "../../downloads/log";
 import { useAchievementLists } from "../../achievements/data";
 import { usePipState, sendPipCommand } from "../../media/pip";
@@ -22,8 +22,13 @@ import { agoText, resumeGame, useSuspendedGames } from "../../resume/api";
 import { openFriends } from "../../friends/open";
 import { useEternal } from "../../settings";
 import { steamFriendsFeed } from "../../../steamFriends";
+import { openActivitiesPage } from "../../activities/open";
+import { openLiveGame } from "../../livetv/liveRequest";
+import { shownScores, teamsIn, useScores } from "../../livetv/scores";
+import { stateText } from "../../livetv/scoreRules";
 import { measureDock, useDock } from "./DockFeed";
-import { autoCheckDue, timeLeft, type DockExtra, type DockWindow } from "./rules.ts";
+import { useDockHands } from "./dockPage";
+import { autoCheckDue, startList, timeLeft, type DockExtra, type DockWindow } from "./rules.ts";
 
 const SEND_MS = 1000;
 const clock = (seconds: number) => new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(seconds * 1000);
@@ -45,6 +50,8 @@ export function DockHands() {
   const pip = usePipState();
   const music = usePlayerState(shown);
   const suspended = useSuspendedGames();
+  const scores = useScores((state) => state.history);
+  const hands = useDockHands((state) => state.players.length > 0);
   const sent = useRef("");
 
   // ---- Tour 11: the speed check by itself, in the first game with the monitor on ----
@@ -57,7 +64,7 @@ export function DockHands() {
       const now = useStore.getState();
       const live = gamesRunning(now)[0];
       if (!autoCheckDue({ on, monitor: true, game: !!live && !now.launching, playedSeconds: live?.startedAt ? Date.now() / 1000 - live.startedAt : null,
-        measured: state.gate?.cost != null, tried: autoTried, measuring: state.measuring })) return;
+        measured: state.gate?.cost != null, tried: autoTried, measuring: state.measuring, hands: useDockHands.getState().players.length > 0 })) return;
       autoTried = true;
       coreLog("info", "[core:dock] the speed check runs by itself, beside the first game played with the monitor on");
       void measureDock().then((result) => {
@@ -116,10 +123,33 @@ export function DockHands() {
         return entry ? { name: entry.name, art: art(entry.art.hero) ?? art(entry.art.cover) } : null;
       })() : null;
       const song = music.current;
-      return { achievements, friends, notices, windows: windows.slice(0, 3), launch,
+      // Core 3.5.0 (board T34Dock): Home's own two: tonight's game from Live TV's scores, and three games to start on the TV.
+      const first = shownScores()[0]?.game;
+      const tonight = first ? { title: t("{away} at {home}", { away: first.away.name, home: first.home.name }),
+        line: stateText(first, (seconds) => t("Tonight at {time}", { time: clock(seconds) })) } : null;
+      const start = startList(state.games, suspended.map((entry) => entry.id), Date.now())
+        .map(({ game: entry, line }) => ({ id: entry.id, name: entry.name, line: t(line), art: art(entry.art.hero) ?? art(entry.art.cover) }));
+      return { achievements, friends, notices, windows: windows.slice(0, 3), launch, tonight, start,
         songAt: song && song.duration > 0 ? Math.min(1, Math.max(0, song.position / song.duration)) : null };
     }
-  }, [shown, launching, game, lists, history, pip, music, suspended]);
+  }, [shown, launching, game, lists, history, pip, music, suspended, scores]);
+
+  // Core 3.5.0 (T34Dock, "With a film on the monitor, its pause and time line take the controller"): Rust sends a controller's
+  // presses here while a film opened on the monitor has it (dock_pad.rs).
+  useEffect(() => {
+    if (!isTauri) return;
+    let off = () => {};
+    let live = true;
+    void import("@tauri-apps/api/event").then(({ listen }) => listen<{ press: string }>("core-dock-film-pad", ({ payload }) => {
+      const press = payload?.press ?? "";
+      if (press === "a" || press === "x") runDockAction("window:film");
+      else if (press === "left") runDockAction("film:back");
+      else if (press === "right") runDockAction("film:forward");
+    })).then((stop) => { if (live) off = stop; else stop(); }, () => {});
+    return () => { live = false; off(); };
+  }, []);
+  // The red edge and the ring land with the controller: the log says when the dock is answering one.
+  useEffect(() => { if (hands) coreLog("info", "[core:dock] a controller is on the monitor: the dock answers it"); }, [hands]);
 
   // Friends while the dock shows: the list stays fresh (the Friends page does the same while it's open).
   useEffect(() => {
@@ -150,6 +180,18 @@ export function runDockAction(action: string) {
   if (action === "music:previous") return player.previous();
   if (action === "friends:open") return openFriends("steam");
   if (action === "window:film") return sendPipCommand("play-pause");
+  // Core 3.5.0 (board T34Dock): Home's cards, and a film's time line.
+  if (action === "film:back") return sendPipCommand("back-10");
+  if (action === "film:forward") return sendPipCommand("forward-10");
+  if (action === "notices:open") return openActivitiesPage();
+  if (action === "tonight:watch") { const first = shownScores()[0]?.game; if (first) openLiveGame(teamsIn(first)); return; }
+  if (action.startsWith("start:") || action.startsWith("page:")) {
+    const id = action.slice(action.indexOf(":") + 1);
+    const game = useStore.getState().games.find((entry) => entry.id === id);
+    if (!game) return;
+    // Starting any game gives every controller back to the TV (launcher.rs); its page opens on the TV.
+    return void (action.startsWith("start:") ? launch(game) : openGameDetails(game));
+  }
   if (action.startsWith("window:game:")) return void switchTo(action.slice("window:game:".length));
   if (action.startsWith("window:resume:")) return void resumeGame(action.slice("window:resume:".length));
 }

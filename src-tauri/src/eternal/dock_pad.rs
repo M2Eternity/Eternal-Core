@@ -62,18 +62,27 @@ pub fn presses(state: &mut DockPads, id: u32, buttons: u32, stick: (i16, i16), n
     out
 }
 
-/// Whether the main page should hear nothing from this pad: it's on the monitor and the dock is up to answer it.
-pub fn steals(id: u32) -> bool { super::control::screens::on_monitor(id) && super::dock::visible() }
+/// Whether the main page should hear nothing from this pad: it's on the monitor and the dock is up to answer it, or (3.5.0,
+/// T34Dock) a film opened on the monitor takes it.
+pub fn steals(id: u32) -> bool { super::control::screens::on_monitor(id) && (super::dock::visible() || super::dock::film_takes()) }
+
+/// Pure (3.5.0): where a pad on the monitor's presses go: the dock's window while it shows, else the main window while a film
+/// opened on the monitor takes them (its pause and time line), else nowhere.
+pub fn target(visible: bool, film: bool) -> Option<&'static str> {
+    if visible { Some(super::dock::LABEL) } else if film { Some("main") } else { None }
+}
 
 /// guide.rs's hook: every pad on the monitor (id, SDL's buttons, the left stick), every time round.
 pub fn frame(app: &AppHandle, state: &mut DockPads, now: Instant, pads: impl Iterator<Item = (u32, u32, (i16, i16))>) {
     let visible = super::dock::visible();
+    let to = target(visible, super::dock::film_takes());
     let mut seen = Vec::new();
     for (id, buttons, stick) in pads {
         seen.push(id);
         let words = presses(state, id, buttons, stick, now);
-        if !visible { continue; }
-        for word in words { let _ = app.emit_to(super::dock::LABEL, "core-dock-pad", serde_json::json!({ "press": word, "pad": id })); }
+        let Some(to) = to else { continue };
+        let event = if visible { "core-dock-pad" } else { "core-dock-film-pad" };
+        for word in words { let _ = app.emit_to(to, event, serde_json::json!({ "press": word, "pad": id })); }
     }
     state.pads.retain(|id, _| seen.contains(id));
     let hands = visible && !seen.is_empty();
@@ -99,6 +108,13 @@ mod tests {
         assert_eq!(presses(&mut state, 1, 1 << 12, (0, 0), start + Duration::from_millis(1100)), vec!["down"], "repeats after 420 ms");
         assert!(presses(&mut state, 1, 1 << 12, (0, 0), start + Duration::from_millis(1200)).is_empty());
         assert_eq!(presses(&mut state, 1, 1 << 12, (0, 0), start + Duration::from_millis(1260)), vec!["down"], "then every 150 ms");
+    }
+
+    #[test]
+    fn a_film_on_the_monitor_takes_the_presses_when_the_dock_is_hidden() {
+        assert_eq!(target(true, true), Some(super::super::dock::LABEL), "the dock first");
+        assert_eq!(target(false, true), Some("main"));
+        assert_eq!(target(false, false), None);
     }
 
     #[test]
