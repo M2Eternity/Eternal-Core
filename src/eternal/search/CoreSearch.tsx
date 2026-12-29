@@ -3,7 +3,8 @@
 // grouped with a count on each group (L1 and R1 step through them; All shows the best of each). Hold Y to talk:
 // Windows' own speech recognition hears it and the words become the search. Aster mode keeps Aster's search
 // (src/components/Search.tsx wraps both).
-import { notAdult, useAdult } from "../adult/adult"; // Core 3.5.0
+import { coveredGame, isCovered, notAdult, useAdult, useAdultLook } from "../adult/adult"; // Core 3.5.0
+import { CoveredArt } from "../adult/Covered";
 import { useEternal } from "../settings";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -33,7 +34,7 @@ import "./core-search.css";
 import { SEC } from "../look/motion";
 import { isTool } from "../utilities";
 import { libraryChips, playedAgo, suggestedSearches, type EmptyGame } from "./emptyRules"; // 3.2.0 (S1)
-import { CoverTile, PosterTile, PriceCard, SquareTile, StoreRow } from "./shapes"; // 3.4.0 (tour 18, M34Search)
+import { CoverTile, isVeiled, PosterTile, PriceCard, SquareTile, StoreRow } from "./shapes"; // 3.4.0 (tour 18, M34Search)
 import { DetailPanel, MusicFirst, panelFor, useFirstPage, type FirstSection } from "./firstPage"; // 3.5.0 (tour note 6, T34Search)
 import { jarvisTries, nothingLine, stepTab } from "./tabRules";
 
@@ -90,7 +91,7 @@ function Row({ found, focused, onPick }: { found: Found; focused: boolean; onPic
 
 function Tile({ found, focused, onPick, big }: { found: Extract<Found, { game: Game }>; focused: boolean; onPick: () => void; big?: boolean }) {
   return <button type="button" data-sk={found.key} className={`core-gt${big ? " is-big" : ""}${focused ? " is-focused" : ""}`} onClick={onPick}>
-    <Img srcs={art(found.game)} lazy className="core-gt-img" fallback={<span className="core-gt-initials">{initials(found.game.name)}</span>} />
+    {isVeiled(found.game) ? <CoveredArt small /> : <Img srcs={art(found.game)} lazy className="core-gt-img" fallback={<span className="core-gt-initials">{initials(found.game.name)}</span>} />}
     <span className="core-gt-badge">{found.group === "store" && found.owned ? t("Owned") : found.detail}</span>
     <span className="core-gt-name">{found.game.name}</span>
   </button>;
@@ -147,7 +148,20 @@ export function CoreSearch() {
     ({ group: "sources", key: `source:${entry.source}:${entry.path}`, entry, detail: sourceHitDetail(entry) })) : [], [hasSources, hits, query]);
   const [picked, setPicked] = useState<SourceEntry | null>(null);
   const groups = useMemo(() => hasSources ? GROUPS : GROUPS.filter((entry) => entry.id !== "sources"), [hasSources]);
-  const lists: Record<GroupId, Found[]> = { games: local.games, apps: local.apps, store: store.found, music: songs.found, watch: watching.found,
+  // Core 3.5.0 (drawing 61, review): in Cover and Hide a typed search still finds an adult game, but covered (no picture, no
+  // name), as everywhere else it still shows. Buttons act on the real game (`real`).
+  const adultLook = useAdultLook();
+  const veiled = useMemo(() => {
+    const originals = new Map<string, Game>();
+    const veil = (list: Found[]) => adultLook === "show" ? list : list.map((item): Found => {
+      if (!("game" in item) || item.group === "store" || !isCovered(item.game)) return item;
+      originals.set(item.game.id, item.game);
+      return { ...item, game: coveredGame(item.game) } as Found;
+    });
+    return { games: veil(local.games), apps: veil(local.apps), originals };
+  }, [local, adultLook, adultMarks, adultFound]); // eslint-disable-line react-hooks/exhaustive-deps
+  const real = (game: Game) => veiled.originals.get(game.id) ?? game;
+  const lists: Record<GroupId, Found[]> = { games: veiled.games, apps: veiled.apps, store: store.found, music: songs.found, watch: watching.found,
     settings: found, sources: fromSources, jarvis: [] };
   const total = Object.values(lists).reduce((sum, list) => sum + list.length, 0);
   const answer: JarvisAnswer | null = useMemo(() => jarvisAnswer(query, local.games.flatMap((f) => "game" in f ? [f.game] : []), total), [query, local, total, hltbTick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -155,7 +169,7 @@ export function CoreSearch() {
     ...Object.fromEntries(Object.entries(lists).map(([id, list]) => [id, list.length])) };
   counts.jarvis = answer ? 1 : 0;
   const busy = store.busy || watching.busy || songs.busy;
-  const top: Found | undefined = local.games[0] ?? local.apps[0] ?? store.found[0] ?? watching.found[0] ?? songs.found[0];
+  const top: Found | undefined = veiled.games[0] ?? veiled.apps[0] ?? store.found[0] ?? watching.found[0] ?? songs.found[0];
   const empty = !query.trim();
   const recents = empty ? recentSearches() : [];
   const played = useMemo(() => empty ? recentlyPlayed(quiet).slice(0, 6).map((game): Found => ({ group: "games", key: `recent:${game.id}`, game, detail: t("Recently played") })) : [], [empty, quiet]);
@@ -172,8 +186,8 @@ export function CoreSearch() {
   const pick = (item: Found) => {
     rememberSearch(query);
     switch (item.group) {
-      case "games": case "store": return openGameDetails(item.game);
-      case "apps": close(); return void launch(item.game);
+      case "games": case "store": return openGameDetails(real(item.game));
+      case "apps": close(); return void launch(real(item.game));
       case "music": {
         const queue = lists.music.flatMap((entry) => entry.group === "music" ? [entry.track] : []);
         close();
@@ -189,7 +203,7 @@ export function CoreSearch() {
     }
   };
   const pickTop = (item: Found) => {
-    if ((item.group === "games") && item.game.installed && isGame(item.game)) { rememberSearch(query); close(); return void launch(item.game); }
+    if ((item.group === "games") && item.game.installed && isGame(item.game)) { rememberSearch(query); close(); return void launch(real(item.game)); }
     pick(item);
   };
   const goToResults = () => {
@@ -317,7 +331,7 @@ export function CoreSearch() {
       return item ? pick(item) : "silent";
     }
     // Core 2.3.0 (the 22 Dec control rules): X is a game's Options (was Start).
-    if (action === "x") return item && "game" in item && isGame(item.game) ? openGameMenu(item.game) : "edge";
+    if (action === "x") return item && "game" in item && isGame(item.game) ? openGameMenu(real(item.game)) : "edge";
     return "silent";
   }, Layer.overlay, open && !picked && (zone !== "keys" || voice.listening));
   // 3.5.0 (drawing 54, "L2 and R2 still change tabs while you type"): the map's second row of tabs (L2/R2), above the keys
@@ -341,7 +355,7 @@ export function CoreSearch() {
   const allView = () => <>
     {(top || answer) && <div className="core-s-row1">
       {top && <button type="button" data-sk="top" className={`core-top${focused("top") ? " is-focused" : ""}`} onClick={() => pickTop(top)}>
-        <span className="core-top-art">{"game" in top ? <Img srcs={art(top.game)} className="core-gt-img" fallback={<span className="core-gt-initials">{initials(top.game.name)}</span>} />
+        <span className="core-top-art">{"game" in top && isVeiled(top.game) ? <CoveredArt /> : "game" in top ? <Img srcs={art(top.game)} className="core-gt-img" fallback={<span className="core-gt-initials">{initials(top.game.name)}</span>} />
           : top.group === "watch" && top.meta.background ? <Img srcs={[top.meta.background]} className="core-gt-img" /> : <Icon group={top.group} />}</span>
         <span className="core-top-text">
           <span className="core-cap">{t("Top result")} · {t(GROUPS.find((entry) => entry.id === top.group)?.label ?? "")}</span>

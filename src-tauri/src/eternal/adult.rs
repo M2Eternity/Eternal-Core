@@ -194,9 +194,13 @@ pub(crate) fn count_line(rows: &[FoundRow]) -> String {
 
 /// The page asks after each library read: what the sure and unsure sources say about the library's games (RomM's server
 /// games are judged on the page from `romm_games`, which carries RomM's own answer).
+///
+/// `quick` (Core 3.5.0 review): at Core's start the page asks once without waiting for Steam's tag list (up to 12 s, or
+/// every time while Steam can't be reached), so Home, the dock and Home Assistant leave adult games out from the first
+/// second: the adult-only rating and his marks count at once, the tag rules once the list is in.
 #[tauri::command]
-pub async fn adult_found(app: AppHandle) -> Vec<FoundRow> {
-    let tags = adult_tags().await;
+pub async fn adult_found(app: AppHandle, quick: Option<bool>) -> Vec<FoundRow> {
+    let tags = if quick.unwrap_or(false) { TAGS.lock().ok().and_then(|tags| *tags).unwrap_or_default() } else { adult_tags().await };
     let rows = tauri::async_runtime::spawn_blocking(move || library_found(&app, tags)).await.unwrap_or_default();
     static LAST: Mutex<String> = Mutex::new(String::new());
     let line = count_line(&rows);
@@ -456,12 +460,25 @@ async fn put_back(app: &AppHandle) {
     }
 }
 
-/// At Core's start: anything a crash left put away comes back (Discord hidden, Xbox Active).
+/// Whether an adult game (the page's final list) runs now. Core 3.5.0 review: after Core restarts while one still runs, putting
+/// Discord and Xbox back at start would show it to friends; the page puts them back once it closes (friends.ts).
+fn adult_running(app: &AppHandle) -> bool {
+    let Ok(adult) = ADULT_IDS.lock() else { return false };
+    if adult.is_empty() { return false; }
+    let Some(state) = app.try_state::<crate::store::AppState>() else { return false };
+    let Ok(running) = state.running.lock() else { return false };
+    running.iter().any(|entry| adult.contains(&entry.id))
+}
+
+/// At Core's start: anything a crash left put away comes back (Discord hidden, Xbox Active), unless the adult game it was
+/// put away for still runs.
 pub fn at_start(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(20)).await;
-        if read_restore() != Restore::default() { log("putting back what an earlier run put away for an adult game"); }
+        if read_restore() == Restore::default() { return; }
+        if adult_running(&app) { log("an adult game still runs: Discord and Xbox come back once it closes"); return; }
+        log("putting back what an earlier run put away for an adult game");
         put_back(&app).await;
     });
 }

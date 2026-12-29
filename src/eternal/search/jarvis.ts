@@ -31,7 +31,7 @@ export function jarvisAnswer(query: string, games: Game[], total: number): Jarvi
   if (text.length < 2) return null;
   const hours = lengthQuery(text);
   if (hours != null) {
-    const short = useStore.getState().games.filter((game) => isGame(game) && game.installed && !game.hidden).filter((game) => {
+    const short = useStore.getState().games.filter((game) => isGame(game) && game.installed && !game.hidden && !isAdult(game)).filter((game) => { // 3.5.0: Jarvis never suggests an adult game
       const times = hltbCached(game);
       const main = times ? times.main || times.extras || times.completionist : 0;
       return main > 0 && main < hours;

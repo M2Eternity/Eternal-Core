@@ -29,7 +29,7 @@ import { stateText } from "../../livetv/scoreRules";
 import { measureDock, useDock } from "./DockFeed";
 import { useDockHands } from "./dockPage";
 import { autoCheckDue, startList, timeLeft, type DockExtra, type DockWindow } from "./rules.ts";
-import { notAdult, notAdultIds } from "../../adult/adult"; // Core 3.5.0 (drawing 61)
+import { isAdult, notAdult, notAdultIds } from "../../adult/adult"; // Core 3.5.0 (drawing 61)
 
 const SEND_MS = 1000;
 const clock = (seconds: number) => new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(seconds * 1000);
@@ -97,10 +97,13 @@ export function DockHands() {
     function buildExtra(): DockExtra {
       const state = useStore.getState();
       const art = (list: string[] | undefined) => { const path = list?.find(Boolean); return path ? toSrc(path) : null; };
-      const kept = game ? lists[game.id] : undefined;
+      // Core 3.5.0 (drawing 61, review): the monitor hears nothing of an adult game: not its achievements, its window, its
+      // Quick Resume entry or its launch.
+      const shownGame = game && !isAdult(game) ? game : undefined;
+      const kept = shownGame ? lists[shownGame.id] : undefined;
       const unlocked = kept?.list.filter((item) => item.unlocked).sort((a, b) => (b.unlockedAt ?? 0) - (a.unlockedAt ?? 0)) ?? [];
-      const summary = game?.achievements;
-      const achievements = game && summary && summary.total > 0 ? {
+      const summary = shownGame?.achievements;
+      const achievements = shownGame && summary && summary.total > 0 ? {
         unlocked: summary.unlocked, total: summary.total, last: unlocked[0]?.name ?? null, lastAt: unlocked[0]?.unlockedAt ? clock(unlocked[0].unlockedAt) : null,
       } : null;
       const friends = (steamFriendsFeed.get().friends ?? []).filter((friend) => friend.status !== "offline")
@@ -110,18 +113,18 @@ export function DockHands() {
       const windows: DockWindow[] = [];
       for (const live of gamesRunning(state)) {
         const entry = state.games.find((item) => item.id === live.id);
-        if (entry) windows.push({ id: `game:${entry.id}`, kind: "game", name: entry.name, line: t("On the TV"), art: art(entry.art.hero) ?? art(entry.art.cover) });
+        if (entry && !isAdult(entry)) windows.push({ id: `game:${entry.id}`, kind: "game", name: entry.name, line: t("On the TV"), art: art(entry.art.hero) ?? art(entry.art.cover) });
       }
       if (pip.active) windows.push({ id: "film", kind: "film", name: pip.title || t("Picture in picture"),
         line: [pip.playing === false ? t("Paused") : null, timeLeft(pip.position, pip.duration)].filter(Boolean).join(", ") || t("Playing"), art: null });
-      for (const entry of suspended.slice(0, 3)) {
+      for (const entry of suspended.filter((item) => !isAdult(item.id)).slice(0, 3)) {
         const known = state.games.find((item) => item.id === entry.id);
         windows.push({ id: `resume:${entry.id}`, kind: "resume", name: known?.name ?? entry.title, line: t("Suspended {ago}", { ago: agoText(entry.suspendedAt) }),
           art: known ? art(known.art.hero) ?? art(known.art.cover) : null });
       }
       const launch = launching ? (() => {
         const entry = state.games.find((item) => item.id === launching.id);
-        return entry ? { name: entry.name, art: art(entry.art.hero) ?? art(entry.art.cover) } : null;
+        return entry && !isAdult(entry) ? { name: entry.name, art: art(entry.art.hero) ?? art(entry.art.cover) } : null;
       })() : null;
       const song = music.current;
       // Core 3.5.0 (board T34Dock): Home's own two: tonight's game from Live TV's scores, and three games to start on the TV.

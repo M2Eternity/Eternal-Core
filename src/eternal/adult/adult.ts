@@ -129,11 +129,16 @@ function rommFound(games: readonly Game[]): Record<string, Found> {
 }
 
 let lastSent = "";
-/** After each library read: ask Rust, add RomM's answer, send the final list back (counts only in the log). */
-export async function refreshAdult(): Promise<void> {
+/** True once a full answer (with Steam's tag rules) has landed: a quick one never replaces it. */
+let fullLanded = false;
+/** After each library read: ask Rust, add RomM's answer, send the final list back (counts only in the log). `quick`: the first
+ *  pass at start, without waiting for Steam's tag list (review: adult games showed on Home for up to 12 s after each start). */
+export async function refreshAdult(quick = false): Promise<void> {
   if (!isTauri) return;
+  const rows = await core<FoundRow[]>("adult_found", { quick }).catch(() => null);
+  if (quick && fullLanded) return;
+  if (!quick && rows) fullLanded = true;
   const games = useStore.getState().games;
-  const rows = await core<FoundRow[]>("adult_found").catch(() => null);
   const found: Record<string, Found> = rows ? Object.fromEntries(rows.map((row) => [row.id, { found: row.found, from: row.from }])) : { ...useAdult.getState().found };
   Object.assign(found, rommFound(games));
   useAdult.setState({ found, loaded: true });
@@ -190,6 +195,7 @@ export function startAdult() {
     if (page && isCovered(page) && !shownPages.has(page)) void askToShow(page);
     else if (!page && useAdultPage.getState().asking) useAdultPage.setState({ asking: null });
   });
+  void refreshAdult(true); // at once: the adult-only rating and his marks, before Steam's tag list is in
   soon();
   void import("./friends").then((friends) => friends.startFriends()).catch(() => {});
 }
