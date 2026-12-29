@@ -1086,3 +1086,12 @@ Found by Core's build check after merging Aster 1.3.0 (313c8fd). The code under 
   found, and it isn't known yet whether Core's own changes play a part (Core asks the anti-cheat check before 1.3's
   `fixed_picture::look`, which then isn't called in the test). Core now prints the thread's windows there instead of failing.
   src-tauri/src/gaming_mode.rs.
+
+## 113. GameCube and Wii games in .ciso or .gcz files have no disc ID (Aster 1.3, Core 3.5.0, emu slice)
+- **What:** emulation_catalog.rs lists .ciso and .gcz for GameCube and Wii, but rom_signatures.rs `dolphin_disc_header` reads
+  the header only from plain images, WBFS, WIA and RVZ, so those games never get their ID: no texture packs, Gecko codes or
+  patches match them.
+- **Fix (Core 3.5.0):** CISO keeps the disc's first block as it is at 0x8000 (after its block map); GCZ's first block is
+  zlib-compressed unless the top bit of its offset is set. Both are read for the first 32 bytes only (eternal/disc_ids.rs),
+  then checked with the same `disc_magic`.
+- **Where:** src-tauri/src/rom_signatures.rs (`dolphin_disc_header`), src-tauri/src/eternal/disc_ids.rs.

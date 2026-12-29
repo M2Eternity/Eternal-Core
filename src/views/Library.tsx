@@ -5,7 +5,7 @@ import { orderLibraryTabs, useLibraryTabPrefs } from "../eternal/libraryTabs";
 import { useCoreVr } from "../eternal/vr";
 import { coreEmulationCollections, useCoreTabDraft, useCoreTabMover } from "../eternal/emulation/tabs";
 import { consoleShortName } from "../eternal/emulation/consoleShort"; // Core 2.4.0
-import { CoreConsoleBloom, CoreConsolePage, consoleOrder, coreConsoleUp, coreGridMoved, FRAMED_TABS, useConsoleHeadFocused, useConsolePickKey } from "../eternal/emulation/consolePage"; // Core 3.1.0
+import { CoreConsoleBloom, CoreConsolePage, consoleOrder, coreConsoleStart, coreConsoleUp, coreGridMoved, FRAMED_TABS, useConsoleHeadFocused, useConsolePickKey } from "../eternal/emulation/consolePage"; // Core 3.1.0
 import { CoreStoreFilter, coreStoreStep } from "../eternal/libraryStores";
 import { CONSOLE_PAGE_SLIDE, CoreLibraryCount, useBarLead, useGridSlide } from "../eternal/shell/libraryBar"; import { coreMarksOn, useCoreMarks } from "../eternal/shell/marks"; // Core 2.3.0 (coreMarksOn 3.3.0): the bar moves like Orbit
 import { installRommGame, isRommServerGame, useRommInstall, useRommServerTiles } from "../eternal/romm/rommLibrary";
@@ -477,6 +477,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
           setIndex(i);
           return openGameMenu(game);
         case "menu":
+          if (emulation && !custom && coreConsoleStart(filter.console)) return; // Core 3.5.0 (T34Emulation): the console's own panel
           if (!filter.view) return "edge";
           return setViewPanel(true);
         default:
@@ -488,7 +489,8 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   );
   // X opens Sort and filter; while the collection is sorted or filtered, the hint says how many choices are on.
   const changes = filter.view?.changes ?? 0;
-  const viewHint: Hint[] = filter.view ? [["menu", changes
+  const viewHint: Hint[] = emulation && !custom && filter.console && coreMarksOn() ? [["menu", "Options"]] // Core 3.5.0 (T34Emulation)
+    : filter.view ? [["menu", changes
     ? `${t("Sort and filter")} · ${t(changes === 1 ? "1 active" : "{n} active", { n: changes })}` : "Sort and filter"]] : [];
   // With a single collection LB/RB have nowhere to go, so they aren't offered.
   const tabsHint: Hint[] = filters.length > 1 ? [[["lb", "rb"], "Tabs"]] : [];

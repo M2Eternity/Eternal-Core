@@ -158,9 +158,10 @@ export function readyWhere(title: string): string {
   return t("Ready for your handhelds");
 }
 
-/** Board M31Travel, "You stop, or suspend it": the save went up, said once under the clock. */
+/** Board M31Travel, "You stop, or suspend it": the save went up. Core 3.5.0 (his 3.4.0 tour, item 4: "just if something
+ *  went wrong"): said in the log only; a save that didn't go up still speaks (api.ts settle, reportProblem). */
 export function sentNotice(answer: SaveAnswer) {
-  notify(t("Save sent to your server"), "good", "system", false, { brand: "saves", detail: `${readyWhere(answer.title)} · ${answer.title}`, gameId: answer.id });
+  coreLog("info", `[core:saves] ${answer.title || answer.id}: save sent to your server (${readyWhere(answer.title)})`);
 }
 
 /** Board M31Travel, "If your server is off": he still plays; the save waits here and goes up later. */

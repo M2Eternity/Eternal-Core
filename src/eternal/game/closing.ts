@@ -4,15 +4,13 @@
 // with one line; whatever happens here, the close goes on.
 import { isTauri } from "../../api";
 import { t } from "../../i18n";
-import { notify } from "../../notifications";
 import { gameById } from "../../store";
 import { isEmulatedGame } from "../../views/libraryView";
 import { gamePref } from "./prefs";
 import { isParked } from "../resume/parked";
-import { quiet } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
-
-const SAVED = ["Saved your place in {name} before closing.", "{name}: a save state first, then off it goes.", "Your progress in {name} is in a save state."];
-let line = 0;
+import { quiet, reportProblem } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
+import { coreLog } from "../downloads/log";
+import { closeSaveWords } from "./closeSaveWords";
 
 export async function saveBeforeClose(id: string): Promise<void> {
   // Core 2.1.0: a suspended game is let go first, so it hears the save and the close (resume/api.ts, resume.rs).
@@ -22,9 +20,13 @@ export async function saveBeforeClose(id: string): Promise<void> {
   try {
     const { invoke } = await import("@tauri-apps/api/core");
     const saved = await invoke<{ state: string; emulator: string | null }>("plugin:eternal|emulator_save_state");
-    console.info("[core] save before close", id, saved.state, saved.emulator ?? "");
-    if (saved.state === "saved") notify(t(SAVED[line++ % SAVED.length], { name: game.name }), "info", "system");
+    // Core 3.5.0 (his 3.4.0 tour, item 4: "don't need notification that it was saved on close, just if something went
+    // wrong"): a save that worked goes only to the log; a save that didn't, or two emulators running, is said once.
+    const words = closeSaveWords(saved.state, game.name, saved.emulator);
+    coreLog(words ? "warn" : "info", `[core:save] save before close: ${game.name}: ${saved.state}${saved.emulator ? ` (${saved.emulator})` : ""}`);
+    if (words) reportProblem({ area: "saves", gameId: id, what: t(words.what, { name: game.name }), why: t(words.why, { emulator: saved.emulator ?? "" }) });
   } catch (error) {
-    console.warn("[core] save before close", error);
+    reportProblem({ area: "saves", gameId: id, what: t("{name} closed without a save state", { name: game.name }),
+      why: t("Core couldn't ask the emulator just now. The game's own saves are as it last wrote them."), error });
   }
 }

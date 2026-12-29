@@ -1871,3 +1871,8 @@ the main window's (`steam_chat_web.rs`).
   `src/translations.test.mjs` names the words Core wrote into Aster's five catalogs (`CORE_IN_ASTER_CATALOGS`).
 - `src/components/QuickMenu.tsx`, `GameQuickMenu.tsx`, `Keyboard.tsx`, `ControlCenterWidgets.tsx`, `views/Settings.tsx`: both
   sides edit the same rows.
+
+### 3.5.0 emu slice (build/3.5-emu): Aster files touched
+- `src/views/Library.tsx`: Start on a console's tab opens the console's own panel (`coreConsoleStart`, consolePage.tsx) in
+  place of Sort and filter, and the hint reads Options there (Aster mode and the mixed tabs keep Sort and filter).
+- `src-tauri/src/rom_signatures.rs`: `dolphin_disc_header` reads .ciso and .gcz through `eternal/disc_ids.rs` (FOR-ASTER 113).

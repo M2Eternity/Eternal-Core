@@ -9,7 +9,7 @@
 import { create } from "zustand";
 import { isTauri } from "../../api";
 import { errorText, t } from "../../i18n";
-import { toast } from "../../store";
+import { gameById, toast } from "../../store";
 import type { Game } from "../../types";
 import { core, refreshCoreSecrets } from "../coreApi";
 import { coreLog } from "../downloads/log";
@@ -297,8 +297,10 @@ export function watchSaves() {
       if (!eternalSettings().saveSync || !payload?.id) return;
       // Closed to load RomM's save: that choice is the sync; sending this PC's old save up would undo it.
       if (closingToLoad.has(payload.id)) { log(`${payload.id}: closed to load RomM's save, no after-play sync`); return; }
+      // Core 3.5.0 (tour item 4): an upload that stops says so (it used to go only to the log).
       void core<SaveAnswer>("saves_after_play", { id: payload.id }).then((answer) => settle(answer, false))
-        .catch((error) => log(`after play didn't run: ${errorText(error)}`));
+        .catch((error) => reportProblem({ area: "saves", gameId: payload.id, what: t("{game}'s save didn't go up", { game: gameById(payload.id)?.name ?? t("A game") }),
+          why: t("This PC's save is kept, and Core sends it next time."), error }));
     });
     void listen<SaveAnswer>("core-saves-answer", ({ payload }) => { if (payload) settle(payload, false); });
   });
