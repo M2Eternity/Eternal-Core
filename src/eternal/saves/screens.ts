@@ -1,6 +1,7 @@
 // Core 3.1.0, the save screens' state and the calls behind them (boards M31Saves, M31Travel, M31TwoSaves, M31Handhelds,
 // M31Pair). One store: the page that's open (a game's saves, every game's save, the handhelds, connecting to RomM), the
 // question on screen, and the launch screen's "getting your save" line. Mounted once by SaveScreens.tsx.
+import { reportTitle } from "../adult/adult"; // Core 3.5.0 (drawing 61): notices never name an adult game
 import { create } from "zustand";
 import { isTauri } from "../../api";
 import { errorText, t } from "../../i18n";
@@ -113,8 +114,8 @@ export async function goBackTo(game: Game, entry: Entry, suspended: boolean): Pr
   log(`${game.name}: going back to the save from ${entry.from} (${entry.key.startsWith("k:") ? "a kept copy" : "on RomM"})`);
   const went = await core<WentBack>("saves_go_back", { id: game.id, key: entry.key, from: entry.from, at: entry.at }).catch((error) =>
     ({ state: "failed", line: errorText(error), answer: null } as WentBack));
-  if (went.state === "failed") notify(t("Nothing changed: {why}.", { why: went.line }), "warn", "system", false, { brand: "saves", detail: game.name, gameId: game.id });
-  else notify(t("Back to the save from {from}", { from: entry.from }), "good", "system", false, { brand: "saves", detail: `${went.line} · ${game.name}`, gameId: game.id });
+  if (went.state === "failed") notify(t("Nothing changed: {why}.", { why: went.line }), "warn", "system", false, { brand: "saves", detail: reportTitle(game), gameId: game.id });
+  else notify(t("Back to the save from {from}", { from: entry.from }), "good", "system", false, { brand: "saves", detail: `${went.line} · ${reportTitle(game)}`, gameId: game.id });
   void loadHistory(game.id);
   return went;
 }

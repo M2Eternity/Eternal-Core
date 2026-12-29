@@ -1285,6 +1285,7 @@ fn launchbox_archive_details(record: &crate::emulation_metadata::PickerArchiveGa
         .all(|(at, byte)| if at == 4 || at == 7 { *byte == b'-' } else { byte.is_ascii_digit() }));
     put_text(&mut page, "releaseDate", date.and_then(text));
     if let Some(id) = record.steam_app_id { page.insert("catalogSteamApp".into(), json!(id)); }
+    put_text(&mut page, "esrb", text(&record.esrb)); // Core 3.5.0: read by the adult games check (eternal/adult.rs)
     put_score(&mut page, "userScore", record.community_rating.parse::<f64>().ok()
         .filter(|score| (0.0..=5.0).contains(score)).map(|score| score * 20.0));
     put_videos(&mut page, catalog_youtube(&record.video, None).into_iter().collect());

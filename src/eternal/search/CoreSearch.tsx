@@ -3,6 +3,8 @@
 // grouped with a count on each group (L1 and R1 step through them; All shows the best of each). Hold Y to talk:
 // Windows' own speech recognition hears it and the words become the search. Aster mode keeps Aster's search
 // (src/components/Search.tsx wraps both).
+import { notAdult, useAdult } from "../adult/adult"; // Core 3.5.0
+import { useEternal } from "../settings";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AsterSearchField } from "../../components/AsterSearchField";
@@ -102,6 +104,10 @@ function Head({ group, count, note, all }: { group: string; count: number; note?
 export function CoreSearch() {
   const open = useStore((s) => s.overlay === "search");
   const games = useStore((s) => s.games);
+  // Core 3.5.0 (adult games, drawing 61): before typing, Search never offers an adult game; typing its name still finds it.
+  const adultMarks = useEternal("adultMarks");
+  const adultFound = useAdult((state) => state.found);
+  const quiet = useMemo(() => notAdult(games), [games, adultMarks, adultFound]); // eslint-disable-line react-hooks/exhaustive-deps
   const [query, setQuery] = useState("");
   const [zone, setZone] = useState<Zone>("keys");
   const [barAt, setBarAt] = useState<0 | 1>(0);
@@ -152,13 +158,13 @@ export function CoreSearch() {
   const top: Found | undefined = local.games[0] ?? local.apps[0] ?? store.found[0] ?? watching.found[0] ?? songs.found[0];
   const empty = !query.trim();
   const recents = empty ? recentSearches() : [];
-  const played = useMemo(() => empty ? recentlyPlayed(games).slice(0, 6).map((game): Found => ({ group: "games", key: `recent:${game.id}`, game, detail: t("Recently played") })) : [], [empty, games]);
+  const played = useMemo(() => empty ? recentlyPlayed(quiet).slice(0, 6).map((game): Found => ({ group: "games", key: `recent:${game.id}`, game, detail: t("Recently played") })) : [], [empty, quiet]);
   // 3.2.0 (S1, board Tour31Search): before the first letter the screen fills with the library's parts and searches that find
   // something, not a black void.
   const chips = useMemo(() => empty ? libraryChips(games as EmptyGame[], (game) => isTool(game as Game),
     { library: t("Your library"), installed: t("Installed"), emulation: t("Emulation"), apps: t("Apps") }) : [], [empty, games]);
   // 3.5.0 (drawing 54 T34Search): every tab but All opens on its own things before a letter is typed.
-  const first = useFirstPage(group, open && empty && group !== "all", games);
+  const first = useFirstPage(group, open && empty && group !== "all", quiet);
   const suggestions = useMemo(() => empty ? suggestedSearches(games as EmptyGame[], (text) => localGames(text).games.length > 0,
     [t("something short"), t("under 10 hours")]) : [], [empty, games]);
 
@@ -406,7 +412,7 @@ export function CoreSearch() {
   const firstView = (id: GroupId) => {
     if (id === "music") return <MusicFirst focusKey={focusKey} focused={focused} panel={zone === "results"} close={close} />;
     if (id === "jarvis") {
-      const tries = jarvisTries(recentlyPlayed(games)[0]?.name, [t("something short"), t("under 10 hours"), t("under 5 hours")]);
+      const tries = jarvisTries(recentlyPlayed(quiet)[0]?.name, [t("something short"), t("under 10 hours"), t("under 5 hours")]);
       return <section className="core-s-block"><span className="core-s-block-title">{t("Questions to try")}<JarvisCore size="1.75rem" expression="rest" /></span>
         <div className="core-s-chiprow">{tries.map((text) => <button key={text} type="button" data-sk={`suggest:${text}`}
           className={`core-s-suggest${focused(`suggest:${text}`) ? " is-focused" : ""}`} onClick={() => setQuery(text)}>

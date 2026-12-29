@@ -2,6 +2,7 @@
 // before a manual close of an emulated game, Core asks the emulator for a save state first
 // (src-tauri/src/eternal/emu_save.rs). On by default (Settings › Emulation). store.ts's closeRunning calls this
 // with one line; whatever happens here, the close goes on.
+import { reportTitle } from "../adult/adult"; // Core 3.5.0 (drawing 61): notices never name an adult game
 import { isTauri } from "../../api";
 import { t } from "../../i18n";
 import { gameById } from "../../store";
@@ -22,11 +23,11 @@ export async function saveBeforeClose(id: string): Promise<void> {
     const saved = await invoke<{ state: string; emulator: string | null }>("plugin:eternal|emulator_save_state");
     // Core 3.5.0 (his 3.4.0 tour, item 4: "don't need notification that it was saved on close, just if something went
     // wrong"): a save that worked goes only to the log; a save that didn't, or two emulators running, is said once.
-    const words = closeSaveWords(saved.state, game.name, saved.emulator);
+    const words = closeSaveWords(saved.state, reportTitle(game), saved.emulator);
     coreLog(words ? "warn" : "info", `[core:save] save before close: ${game.name}: ${saved.state}${saved.emulator ? ` (${saved.emulator})` : ""}`);
-    if (words) reportProblem({ area: "saves", gameId: id, what: t(words.what, { name: game.name }), why: t(words.why, { emulator: saved.emulator ?? "" }) });
+    if (words) reportProblem({ area: "saves", gameId: id, what: t(words.what, { name: reportTitle(game) }), why: t(words.why, { emulator: saved.emulator ?? "" }) });
   } catch (error) {
-    reportProblem({ area: "saves", gameId: id, what: t("{name} closed without a save state", { name: game.name }),
+    reportProblem({ area: "saves", gameId: id, what: t("{name} closed without a save state", { name: reportTitle(game) }),
       why: t("Core couldn't ask the emulator just now. The game's own saves are as it last wrote them."), error });
   }
 }

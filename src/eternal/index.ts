@@ -149,3 +149,7 @@ watchYtPicture();
 // Core 3.4.0 (build notes): Core's dated log, on this PC only (datedLog/watch.ts, eternal/dated_log.rs).
 import { watchDatedLog } from "./datedLog/watch";
 watchDatedLog();
+// Core 3.5.0 (tour 2, drawing 61): adult games. The shared check follows the library, RomM's list and his marks; Steam's
+// privacy and Discord/Xbox follow it while Keep from friends is on (adult/adult.ts, adult/friends.ts).
+import { startAdult } from "./adult/adult";
+startAdult();

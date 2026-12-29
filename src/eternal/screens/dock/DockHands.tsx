@@ -29,6 +29,7 @@ import { stateText } from "../../livetv/scoreRules";
 import { measureDock, useDock } from "./DockFeed";
 import { useDockHands } from "./dockPage";
 import { autoCheckDue, startList, timeLeft, type DockExtra, type DockWindow } from "./rules.ts";
+import { notAdult, notAdultIds } from "../../adult/adult"; // Core 3.5.0 (drawing 61)
 
 const SEND_MS = 1000;
 const clock = (seconds: number) => new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(seconds * 1000);
@@ -127,7 +128,7 @@ export function DockHands() {
       const first = shownScores()[0]?.game;
       const tonight = first ? { title: t("{away} at {home}", { away: first.away.name, home: first.home.name }),
         line: stateText(first, (seconds) => t("Tonight at {time}", { time: clock(seconds) })) } : null;
-      const start = startList(state.games, suspended.map((entry) => entry.id), Date.now())
+      const start = startList(notAdult(state.games), notAdultIds(suspended.map((entry) => entry.id)), Date.now()) /* 3.5.0: never an adult game */
         .map(({ game: entry, line }) => ({ id: entry.id, name: entry.name, line: t(line), art: art(entry.art.hero) ?? art(entry.art.cover) }));
       return { achievements, friends, notices, windows: windows.slice(0, 3), launch, tonight, start,
         songAt: song && song.duration > 0 ? Math.min(1, Math.max(0, song.position / song.duration)) : null };

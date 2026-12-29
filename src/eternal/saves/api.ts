@@ -6,6 +6,7 @@
 // - before a suspended game resumes (resume/api.ts), a newer save on RomM is a question;
 // - turning syncing on makes the restore point of every emulator's saves first, and only then flips the switch.
 // Also: item 15's pairing by code, item 11's emulator versions and item 18's PS2 folder card, for the Settings rows.
+import { isAdult, reportTitle } from "../adult/adult"; // Core 3.5.0 (drawing 61): notices never name an adult game
 import { create } from "zustand";
 import { isTauri } from "../../api";
 import { errorText, t } from "../../i18n";
@@ -108,7 +109,7 @@ function settle(answer: SaveAnswer, playing: boolean) {
     reportProblem({ area: "saves", gameId: answer.id, what: words?.title ?? t("A save waits for your choice"),
       why: t("Core changed nothing on either side."), action: { label: t("Choose"), run: () => void askFor(answer).then((pick) => choose(answer.id, pick)) } });
   } else if (answer.state === "failed") {
-    reportProblem({ area: "saves", gameId: answer.id, what: t("{game}'s save didn't sync", { game: answer.title || t("A game") }),
+    reportProblem({ area: "saves", gameId: answer.id, what: t("{game}'s save didn't sync", { game: isAdult(answer.id) ? t("An adult game") : answer.title || t("A game") }),
       why: t("Nothing was replaced, and Core tries again next time."), error: answer.line });
   } else if (answer.state === "done" && answer.line.startsWith("sent this PC's save")) {
     sentNotice(answer); // Core 3.1.0 (M31Travel): the save went up, said once under the clock
@@ -337,7 +338,7 @@ export function watchSaves() {
       if (closingToLoad.has(payload.id)) { log(`${payload.id}: closed to load RomM's save, no after-play sync`); return; }
       // Core 3.5.0 (tour item 4): an upload that stops says so (it used to go only to the log).
       void core<SaveAnswer>("saves_after_play", { id: payload.id }).then((answer) => settle(answer, false))
-        .catch((error) => reportProblem({ area: "saves", gameId: payload.id, what: t("{game}'s save didn't go up", { game: gameById(payload.id)?.name ?? t("A game") }),
+        .catch((error) => reportProblem({ area: "saves", gameId: payload.id, what: t("{game}'s save didn't go up", { game: reportTitle(gameById(payload.id), t("A game")) }),
           why: t("This PC's save is kept, and Core sends it next time."), error }));
     });
     void listen<SaveAnswer>("core-saves-answer", ({ payload }) => { if (payload) settle(payload, false); });

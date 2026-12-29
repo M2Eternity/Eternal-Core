@@ -1,4 +1,5 @@
 import { SuspendedSurface } from "./surface";
+import { isAdult } from "./eternal/adult/adult"; // Core 3.5.0 (drawing 61)
 import { AsterLoader } from "./components/AsterLoader";
 import { SteamLicense, useSteamLicense } from "./components/SteamLicense";
 import { AsterListening } from "./components/AsterListening";
@@ -309,7 +310,7 @@ function useShowcase(ambient: boolean) {
   useEffect(() => {
     if (!ambient) return;
     const state = useStore.getState();
-    const pool = [...new Set(state.games.filter((game) => !game.hidden && isGame(game)).map((game) => game.id))];
+    const pool = [...new Set(state.games.filter((game) => !game.hidden && isGame(game) && !isAdult(game)).map((game) => game.id))]; // Core 3.5.0: the screensaver never plays an adult game's trailer
     let stopped = false;
     const timers = new Map<number, () => void>();
     const wait = (ms: number) => new Promise<void>((resolve) => {

@@ -29,6 +29,7 @@
 // console drawing and no count, on every console's page and on All, Favorites and Installed. The amber "needs setup"
 // line takes a row above the games only while something is missing ("BIOS missing. A fixes it"). Start opens the
 // console's panel (Order, Only on this PC, Console options), since the big name was the only way to those.
+import { isAdult } from "../adult/adult"; // Core 3.5.0 (drawing 61)
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { create } from "zustand";
 import { isTauri } from "../../api";
@@ -256,7 +257,7 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
   const server = useMemo(() => console ? serverRoms(console) : [], [console, games]); // eslint-disable-line react-hooks/exhaustive-deps
   const here = all.filter((game) => !game.server).length;
   // Core 3.4.0 (tour 24, board M34Emulation): the game played last carries "Continue" in the grid (consoleTileMarks.tsx).
-  const goOn = useMemo(() => console ? continueTile(all)?.id ?? null : null, [console, all]);
+  const goOn = useMemo(() => console ? continueTile(all.filter((game) => !isAdult(game.id)))?.id ?? null : null, [console, all]); // 3.5.0: never Continue on an adult game
   useEffect(() => {
     if (!on || !console) return;
     useConsoleTileMarks.setState({ console, continueId: goOn });

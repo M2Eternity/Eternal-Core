@@ -2,6 +2,7 @@
 // list of today's picks. The Jarvis page publishes the row it deals; the widget's opening line and its "Play <game>" take the
 // first of it. Before the page has dealt, the widget works out the same row the same way. Both turn the day at his own
 // midnight (hubRules.ts `localDay`), not at UTC's.
+import { isAdult } from "../adult/adult"; // Core 3.5.0 (drawing 61)
 import { create } from "zustand";
 import { isGame } from "../../store";
 import { mostPlayedGenre, tonightPicks, type TonightPick, type TonightReason } from "../../tonight";
@@ -29,7 +30,7 @@ export function publishPicks(dealt: TonightPick[]) {
   useJarvisPicks.setState({ day, ids, picks });
 }
 
-export const pickPool = (games: Game[]) => games.filter((game) => !game.hidden && isGame(game) && !isTool(game));
+export const pickPool = (games: Game[]) => games.filter((game) => !game.hidden && isGame(game) && !isTool(game) && !isAdult(game)); // 3.5.0: never an adult game
 
 /** Today's first picks: the page's own row when it has dealt today, else the same deal without the charts. */
 export function todayPicks(games: Game[], count = 5): TonightPick[] {

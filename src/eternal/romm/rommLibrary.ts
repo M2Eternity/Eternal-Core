@@ -37,6 +37,8 @@ export type ServerGame = {
   matchId?: string | null; regions?: string[]; revision?: string | null;
   /** 3.1.0 (emulation item 3): RomM keeps it as several files (discs, tracks, a PS3 folder, updates, DLC), and how many. */
   multi?: boolean; files?: number | null;
+  /** 3.5.0 (adult games, drawing 61): RomM's answer says adult (IGDB's "Erotic" theme or an ESRB "AO"), romm.rs. */
+  adult?: boolean;
 };
 type Install = { id: number; console: string; state: "queued" | "downloading" | "done" | "error" | "canceled";
   received: number; total: number | null; error: string | null; file: string | null;

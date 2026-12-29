@@ -27,6 +27,7 @@ import { useTwoScreenGame } from "../LowerScreen";
 import { notify } from "../../../notifications";
 import { useDockHands, useDockPage } from "./dockPage";
 import { DockHands } from "./DockHands"; // Core 3.4.0 (tour 10 to 12, M34Dock)
+import { isAdult } from "../../adult/adult"; // Core 3.5.0
 import { dockDraws, dockRefusal, dockShows, dockWord, endsAt, idleStage, pickPage, sameFeed, timeLeft, troubleShows, type DockFeed as Feed, type DockLook, type DockPin } from "./rules.ts";
 
 export type DockGate = { passed: boolean; cost: number | null; game: string | null; at: number | null };
@@ -170,17 +171,19 @@ function DockLive() {
     // Core 3.5.0 (media slice, tour 19): the song stays on the monitor while the next one loads, and a moment after.
     if (song?.state === "playing") songPlayedAt.current = Date.now();
     const songOn = !!song && songStaysOnMonitor(song.state, songPlayedAt.current, Date.now());
-    const page = pickPage({ pin, game: !!game, film: filmOn, song: songOn, quietMs: songOn ? 0 : quiet, hands });
+    // Core 3.5.0 (adult games, drawing 61): the monitor keeps its clock and music page beside an adult game; never its art or name.
+    const shownGame = game && !isAdult(game) ? game : undefined;
+    const page = pickPage({ pin, game: !!shownGame, film: filmOn, song: songOn, quietMs: songOn ? 0 : quiet, hands });
     const now = new Date();
     const art = (list: string[] | undefined) => list?.find(Boolean) ?? null;
     const feed: Feed = {
       page, look, besideGame: beside, reduced: matchMedia("(prefers-reduced-motion: reduce)").matches, hour12,
       idle: idleStage(page, quiet),
       weather: weather ? { temp: weather.temperature, sky: t(weatherConditionName(weather.code)) } : null,
-      resume: suspended.slice(0, 3).map((entry) => ({ name: games.find((g) => g.id === entry.id)?.name ?? entry.title, ago: agoText(entry.suspendedAt) })),
+      resume: suspended.filter((entry) => !isAdult(entry.id)).slice(0, 3).map((entry) => ({ name: games.find((g) => g.id === entry.id)?.name ?? entry.title, ago: agoText(entry.suspendedAt) })), // 3.5.0: never an adult game
       song: song ? { title: song.title, artist: song.artist ?? "", art: song.art ? toSrc(song.art) : null, line, nextLine,
         playing: song.state === "playing" } : null,
-      game: game ? { name: game.name, art: (() => { const path = art(game.art?.hero) ?? art(game.art?.cover); return path ? toSrc(path) : null; })(),
+      game: shownGame ? { name: shownGame.name, art: (() => { const path = art(shownGame.art?.hero) ?? art(shownGame.art?.cover); return path ? toSrc(path) : null; })(),
         fps: reading ? Math.round(reading.fps) : null, low: reading ? reading.low : null, frameMs: reading ? reading.frameMs : null,
         minutes: session?.startedAt ? Math.max(0, Math.floor((Date.now() / 1000 - session.startedAt) / 60)) : null } : null,
       film: film ? { title: film.title ?? "", detail: film.detail ?? film.source ?? null, left: timeLeft(film.position, film.duration),

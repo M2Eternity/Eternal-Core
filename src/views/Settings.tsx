@@ -1,4 +1,5 @@
 import { coreCategories, coreCategoryRoute, coreSettingsRows } from "../eternal/settingsRows";
+import { coreRowStep, coreSettingsNode } from "../eternal/adult/settingsRows"; // Core 3.5.0 (drawing 61)
 import { useCoreStreaming } from "../eternal/streaming/useCoreStreaming"; // Core 1.4.0
 import { coreMarksOn, useCoreMarks } from "../eternal/shell/marks";
 import { CoreSettings } from "../eternal/CoreSettings";
@@ -1426,6 +1427,11 @@ export function Settings({ active }: { active: boolean }) {
       chooseCategory(next[0]);
     }}
     onRow={(direction, horizontal) => {
+      // Core 3.5.0 (drawing 61): left and right inside a group of choices, notes never focused (src/eternal/adult/segmentRules.ts).
+      const coreStep = coreRowStep(actions, selected?.id, direction, !!horizontal);
+      if (coreStep === "edge") return "edge";
+      if (coreStep === "categories") return setZone("categories");
+      if (coreStep) return setRowId(coreStep);
       if (category === "appearance" && !searchRows && selected) {
         const onTheme = selected.id.startsWith("theme:");
         const onAccent = selected.id.startsWith("accent:");
@@ -1516,6 +1522,10 @@ export function Settings({ active }: { active: boolean }) {
             <CoreScreens picture={category === "video" && searchQuery === null} />{/* Core 3.3.0 (T25Screen) */}
             {rows.map((item, index) => {
               if (item.kind === "group") return <h2 className="aster-settings-group" key={`group-${index}`}>{item.label}</h2>;
+              // Core 3.5.0 (drawing 61): rows Core draws itself (a group of choices side by side, a line that's read) (src/eternal/adult/settingsRows.tsx).
+              const coreNode = coreSettingsNode(item, actions, zone === "rows" ? selected?.id : null,
+                (id) => { setRowId(id); setZone("rows"); activate(actions.find((entry) => entry.id === id)); });
+              if (coreNode !== undefined) return coreNode;
               if (item.kind === "slider") {
                 const selectedVolume = zone === "rows" && selected?.id === item.id;
                 const editing = editingVolume === item.id;

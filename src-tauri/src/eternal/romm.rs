@@ -352,6 +352,9 @@ pub struct ServerGame {
     /// Core 3.1.0: RomM's hash of a single-file game, to check the download (not sent to the page).
     #[serde(skip)]
     pub(crate) hashes: super::romm_files::Hashes,
+    /// Core 3.5.0 (adult games, drawing 61): RomM's answer says adult (IGDB's theme "Erotic", or an ESRB "AO"), eternal/adult.rs.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub adult: bool,
 }
 
 /// Core 2.4.0: the database number RomM matched the game with, first of IGDB, MobyGames, ScreenScraper, LaunchBox.
@@ -491,6 +494,7 @@ fn server_game(root: &Path, platform: u64, console: &str, rom: &Value) -> Option
         multi: super::romm_files::is_multi(rom),
         files: rom.get("files").and_then(Value::as_array).map(|files| files.len() as u32),
         hashes: super::romm_files::Hashes::of(rom),
+        adult: super::adult::romm_adult(rom),
     })
 }
 

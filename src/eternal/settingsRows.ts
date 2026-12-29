@@ -41,6 +41,7 @@ import { ytPictureRows } from "./perf/ytPicture"; // Core 3.4.0 (M34Sharper): th
 import { versionState } from "./emulation/consoleModel"; // Core 3.1.0: saves, pairing, versions, PS2 card
 import { readinessRows } from "./emulation/readiness"; // Core 3.1.0: Consoles, ready or what each lacks
 import { lightsRows } from "./lights/lightsRows"; // Core 3.2.0 (board M32Lights)
+import { adultSettingsRows } from "./adult/settingsRows"; // Core 3.5.0 (drawing 61)
 import { SIMKL_FLOW, useSimkl } from "./streams/simkl"; // Core 3.4.0
 
 type CoreRow =
@@ -278,6 +279,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     }
   }
   if (category === "library") out = [...out, ...(gameLibraryRows() as unknown as R[])]; // 1.4.0: skip launchers
+  if (category === "library") out = [...out, ...(adultSettingsRows(setFlow) as unknown as R[])]; // 3.5.0 (drawing 61): adult games, under Skip launchers
   if (category === "library") out = [...out, ...(directRows((error) => toast(errorText(error), "warn"), !storeHidden(useStore.getState().settings?.sources, "ubisoft")) as unknown as R[])]; // 3.3.0: Aster's direct downloads, a switch per store
   if (category === "library") out = [...out, ...(forgeLegacyRows() as unknown as R[])]; // 3.0.0: Forge Legacy's mods again (forge/legacyImport.ts)
   if (category === "emulation") {

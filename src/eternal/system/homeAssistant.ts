@@ -7,6 +7,7 @@
 // Core 2.2.0: holding Y asks Jarvis at home through the same address and token (src/eternal/jarvis/home.ts).
 // Core 3.2.0 (board M32Anywhere): home may ask for more (open and resume games, play/pause/skip, volume, search), each
 // behind its switch in Settings › Home Assistant › What home may ask; the asks are answered in ../anywhere/anywhere.ts.
+import { isAdult } from "../adult/adult"; // Core 3.5.0
 import { create } from "zustand";
 import { api, isTauri } from "../../api";
 import { errorText, t } from "../../i18n";
@@ -100,17 +101,26 @@ export async function haGoingToSleep() {
 // ——— What Core shares ———
 
 let playing = "";
+let playingName = "";
+let playingAdult = false;
 function sharePlaying() {
   const state = useStore.getState();
   const running = gamesRunning(state);
   const game = running.length ? state.games.find((entry) => entry.id === running[running.length - 1].id) : undefined;
-  const name = game?.name ?? (running.length ? t("A game") : "");
-  if (name !== playing) {
-    if (name) void fire("game_started", { game: name }); else if (playing) void fire("game_ended", { game: playing });
-    playing = name;
+  // Core 3.5.0 (adult games, drawing 61): never reported as being played. Home gets "Nothing" and no game_started or
+  // game_ended; Core's own listeners still hear it, so the room's lights react, without a name.
+  const adult = !!game && isAdult(game);
+  const name = adult ? t("A game") : game?.name ?? (running.length ? t("A game") : "");
+  const key = adult ? `adult:${game!.id}` : name;
+  if (key !== playing) {
+    if (name && adult && playing && !playingAdult) void fire("game_ended", { game: playingName }); // home hears the last game end
+    if (name) void fire("game_started", { game: name }, !adult); else if (playing) void fire("game_ended", { game: playingName }, !playingAdult);
+    playing = key;
+    playingName = name;
+    playingAdult = adult;
   }
   const started = running.length ? running[running.length - 1].startedAt : null;
-  void publish("sensor.core_playing", name || "Nothing", game ? { store: game.source, started: started ? new Date(started).toISOString() : null } : {});
+  void publish("sensor.core_playing", adult ? "Nothing" : name || "Nothing", game && !adult ? { store: game.source, started: started ? new Date(started).toISOString() : null } : {});
 }
 
 let video = false;

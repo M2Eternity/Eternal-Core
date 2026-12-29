@@ -1,4 +1,5 @@
 import { useShelfFocus } from "../useShelfFocus";
+import { shownInLibrary, useAdultLibraryKey } from "../eternal/adult/adult"; // Core 3.5.0
 import { useShallow } from "zustand/react/shallow";
 import { coreEmptyLine, coreLibraryCollections, useCoreStoreFilter } from "../eternal/library";
 import { orderLibraryTabs, useLibraryTabPrefs } from "../eternal/libraryTabs";
@@ -131,11 +132,13 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   const coreTabs = useLibraryTabPrefs(); // Core: the Library tabs' order (Settings › Library)
   // Andrea (E9): emulated games live in the Emulation tab only, never among the PC games («Installed»,
   // «Local games»). Custom collections still see every game.
-  const visible = useMemo(() => games.filter((g) => !g.hidden && isGame(g)
-    && (emulation || !!custom || !(g.source === "custom" && (g.sourceId.startsWith("emu-") || !!g.emulationPlatform)))), [games, emulation, custom]);
+  const adultKey = useAdultLibraryKey(); // Core 3.5.0 (drawing 61): Hide takes adult games out of the library views
+  const visible = useMemo(() => games.filter((g) => !g.hidden && isGame(g) && shownInLibrary(g)
+    && (emulation || !!custom || !(g.source === "custom" && (g.sourceId.startsWith("emu-") || !!g.emulationPlatform)))), [games, emulation, custom, adultKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const installed = useMemo(() => visible.filter((g) => g.installed), [visible]);
   // Core: the RomM server's games not on this PC, as tiles of their own in the Emulation tab (src/eternal/romm).
-  const rommTiles = useRommServerTiles(emulation && !custom, active, visible);
+  const rommAll = useRommServerTiles(emulation && !custom, active, visible);
+  const rommTiles = useMemo(() => rommAll.filter((tile) => shownInLibrary(tile)), [rommAll, adultKey]); // eslint-disable-line react-hooks/exhaustive-deps -- Core 3.5.0: RomM's adult tiles too
   const coreVr = useCoreVr(emulation || custom ? [] : visible, active); // Core: the VR tab (src/eternal/vr.ts)
   const tabDraft = useCoreTabDraft(emulation && !custom ? "emulation" : null); // Core 1.4.0: a tab being moved
   const consolePicks = useConsolePickKey(); // Core 3.1.0: a console page's chip

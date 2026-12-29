@@ -4,6 +4,7 @@
 // open the game, or the sheet of what the PC needs, each with one press that fixes it); X on a card is its Options, with
 // "Not this one", which drops that suggestion for good. A card with nothing to say isn't there. Logged as [core:home], counts
 // and kinds only. The rules are pure in todayRules.ts.
+import { isAdult } from "../adult/adult"; // Core 3.5.0 (drawing 61)
 import { useEffect, useMemo, useState } from "react";
 import { api, isTauri, type InstalledDrive } from "../../api";
 import { readCinemaAccount, readCinemaHistory, readCinemaLibrary } from "../../cinemaState";
@@ -81,7 +82,7 @@ export function useNewTodayCards(active: boolean, openPc: () => void): { cards: 
   const hidden = useEternal("jarvisNotThis");
   const games = useStore((state) => state.games);
   const { list: watching, known } = useWatchList(active);
-  const playable = useMemo(() => games.filter((game) => !game.hidden && isGame(game) && !isTool(game)), [games]);
+  const playable = useMemo(() => games.filter((game) => !game.hidden && isGame(game) && !isTool(game) && !isAdult(game)), [games]); // 3.5.0: never an adult game (Watch next, Close to finishing)
   const tick = useAchievementLists((state) => state.lists); // 3.4.0 (tour 22): story achievements, not times to beat
   const saidNear = useEternal("jarvisNearEnd");
   const rows = useHealth((state) => state.rows);

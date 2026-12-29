@@ -13,6 +13,7 @@
 // - Now Playing (was Your game) while a game runs: today's look, with achievement progress (31 / 50 and the tier bar)
 //   where time to beat was. A opens its page; Start its extended view with the quick performance settings.
 // Mounted by one hook in ControlCenterWidgets.tsx (WidgetPreview's "activity"); Aster mode keeps Aster's widget.
+import { coveredGame, isAdult, isCovered, useAdultLibraryKey } from "../adult/adult"; // Core 3.5.0
 import { useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { errorText, t } from "../../i18n";
@@ -65,6 +66,7 @@ export function useSlotSession() {
 /** Quick Resume's pages: suspended games, newest first, then the recently played. */
 export function useSlotGames(enabled: boolean): SlotEntry[] {
   const games = useStore((state) => state.games);
+  const adultKey = useAdultLibraryKey();
   const suspended = useSuspended();
   return useMemo(() => {
     if (!enabled) return [];
@@ -72,15 +74,16 @@ export function useSlotGames(enabled: boolean): SlotEntry[] {
     const held: SlotEntry[] = [];
     for (const entry of [...suspended].sort((a, b) => b.suspendedAt - a.suspendedAt)) {
       const game = byId.get(entry.id);
-      if (game) held.push({ game, suspended: entry });
+      // Core 3.5.0 (drawing 61): Quick Resume keeps a suspended adult game, covered in Cover and Hide (no picture, no name).
+      if (game) held.push({ game: isCovered(game) ? coveredGame(game) : game, suspended: entry });
     }
     const now = Date.now() / 1000;
     const recent = games.filter((game) => isGame(game) && !game.hidden && !isTool(game) && !!game.lastPlayed && game.lastPlayed > 0 && game.lastPlayed <= now
-      && !held.some((entry) => entry.game.id === game.id))
+      && !held.some((entry) => entry.game.id === game.id) && !isAdult(game)) // 3.5.0: recently played never lists an adult game
       .sort((a, b) => b.lastPlayed! - a.lastPlayed! || a.id.localeCompare(b.id))
       .map((game) => ({ game, suspended: null }));
     return [...held, ...recent].slice(0, MAX_PAGES);
-  }, [enabled, games, suspended]);
+  }, [enabled, games, suspended, adultKey]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** The page shown: the one chosen, else the first. */

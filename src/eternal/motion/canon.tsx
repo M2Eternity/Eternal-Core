@@ -3,6 +3,7 @@
 // orb wears a snow cap, a countdown sits on Home ("Christmas in 5 days · New Year in 11") and Holiday picks from
 // the library wait one press down from the shelf. What it never changes: black stays black, crimson stays Core's
 // colour, nothing moves and focus looks the same; everything rests while a game or video is in front.
+import { isAdult } from "../adult/adult"; // Core 3.5.0 (drawing 61)
 import { coreContinueDown } from "../home/continueWatching";
 import { garlandBox, type GarlandBox } from "./garlandRules"; // 3.0.0 (review L6): the garland on the bar, out of every drop's path
 import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
@@ -112,7 +113,7 @@ const COUCH = /it takes two|split fiction|overcooked|mario kart|mario party|supe
 const CLASSIC = new Set(["snes", "n64", "gamecube", "wii", "nes", "genesis", "megadrive", "ps1", "psx", "ps2"]);
 
 export function holidayPicks(games: Game[]): { game: Game; reason: string }[] {
-  const pool = games.filter((game) => isGame(game) && !game.hidden && !isSteamUtility(game));
+  const pool = games.filter((game) => isGame(game) && !game.hidden && !isSteamUtility(game) && !isAdult(game)); // 3.5.0: never an adult game
   const picks: { game: Game; reason: string }[] = [];
   const add = (game: Game, reason: string) => { if (picks.length < 5 && !picks.some((pick) => pick.game.id === game.id)) picks.push({ game, reason }); };
   for (const [pattern, reason] of SEASONAL) pool.filter((game) => pattern.test(game.name)).forEach((game) => add(game, t(reason)));

@@ -29,6 +29,7 @@ import { directAllows, steamDirectBackup, steamDirectEnded, steamDirectReady, st
 import { storeHidden } from "./eternal/storeSwitchRules"; // Core 3.3.0
 import { coreMarksOn } from "./eternal/shell/marks"; // Core 3.3.0: Core's install sheet (board T25Install)
 import { saveBeforeClose } from "./eternal/game/closing"; // Core: save before closing an emulator
+import { withoutAdultRows } from "./eternal/adult/storeRows"; // Core 3.5.0 (a leaf, no imports)
 import { isParked, updateHold } from "./eternal/resume/parked"; // Core 2.1.0: Quick Resume (a leaf, no imports)
 import { decideSetup, settingsSaySetUp } from "./eternal/setup/setupMark"; // Core 2.4.0: Setup's mark in the settings file (a leaf)
 import { followUntilInstalled } from "./eternal/game/installCheck"; // Core 3.0.0 (review B2): rescans until Steam's record lands
@@ -497,7 +498,8 @@ async function loadSteamStore() {
   if (!get().settings?.sources.steam) { storeLanguage = null; return set((st) => ({ steamStore: null, view: st.view === "steam" ? "home" : st.view })); }
   if (storeLanguage === steamLanguage() && get().steamStore) return;
   try {
-    const home = await api.steamStoreHome();
+    const found = await api.steamStoreHome();
+    const home = { ...found, shelves: found.shelves.map((shelf) => ({ ...shelf, games: withoutAdultRows(shelf.games) })) }; // Core 3.5.0: rows never offer an adult game
     storeLanguage = steamLanguage();
     keepStoreGames(home.shelves.flatMap((s) => s.games));
     set({ steamStore: home });
@@ -508,7 +510,8 @@ async function loadSteamStore() {
 
 /** A page of a Steam store list, all games if `tag` is null. */
 export async function steamPage(list: string, tag: number | null, start: number) {
-  const page = await api.steamStorePage(list, tag, start);
+  const found = await api.steamStorePage(list, tag, start);
+  const page = { ...found, games: withoutAdultRows(found.games) }; // Core 3.5.0: store lists never offer an adult game; search still finds it
   keepStoreGames(page.games);
   return page;
 }
@@ -1581,6 +1584,7 @@ async function launchSelected(game: Game, origin?: ActivityOrigin, details = fal
   try {
     if (isTauri && !(await import("./eternal/forge/tile").then((forge) => forge.forgeBeforePlay(game)).catch(() => true))) return; // Core: Forge checks its mods first (src/eternal/forge/tile.tsx)
     if (isTauri && !(await import("./eternal/saves/api").then((saves) => saves.savesBeforePlay(game)).catch(() => true))) return; // Core 3.1.0: a newer save comes down from RomM first (src/eternal/saves/)
+    if (isTauri && !(await import("./eternal/adult/friends").then((friends) => friends.friendsBeforePlay(game)).catch(() => true))) return; // Core 3.5.0: an adult game kept from friends (src/eternal/adult/friends.ts)
   } finally { preparingLaunch = null; }
   if (get().running.some((entry) => entry.id === game.id) || get().launching?.id === game.id) return;
   const curtain = get().settings?.aster?.gameMedia?.[game.id]?.curtain;

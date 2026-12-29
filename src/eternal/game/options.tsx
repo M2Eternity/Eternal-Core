@@ -12,6 +12,7 @@
 // T13RomOptions and T13Dlc: Game settings and DLC first; Mark as complete, and on a ROM a red Uninstall that takes
 // a second press like every other game's (Vonn: "the same word as other games"), last. Install stays the main
 // button on a ROM's page until the ROM is here.
+import { useAdultOptionItems } from "../adult/optionRows"; // Core 3.5.0
 import { offersDlc } from "../../gameLanguages"; // Core 3.3.0
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { emulatedGameSettings } from "../../emulator";
@@ -52,7 +53,9 @@ type Item = { id: string; label?: string; icon?: ReactNode; checked?: boolean; b
   /** 2.0.0 sheet: a second line under the label, and a chevron for a row that opens a page. */
   sub?: string; chevron?: boolean;
   /** 2.1.0: a row that leaves for another place (Settings): the outward arrow instead of the chevron. */
-  external?: boolean };
+  external?: boolean;
+  /** 3.5.0 (drawing 61): a short value at the row's end ("Yes"). */
+  value?: string };
 
 const SETTINGS = <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>;
 const DLC = <path d="M9 4h4a1 1 0 0 1 1 1v1.5a1.5 1.5 0 0 0 3 0V5a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v4h-1.5a1.5 1.5 0 0 0 0 3H20v4a1 1 0 0 1-1 1h-4v-1.5a1.5 1.5 0 0 0-3 0V17H8a1 1 0 0 1-1-1v-3.5H5.5a1.5 1.5 0 0 1 0-3H7V5a1 1 0 0 1 1-1z" />;
@@ -122,6 +125,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   const lights = useLightsOptionItem(inLibrary ? game : null); // 3.2.0 (board M32Lights): the game's own scene
   const second = useSecondScreenItem(inLibrary ? game : null, close); // 3.3.0 (S2): only while the monitor is on
   const newGames = useNewGameOptionItems(inLibrary ? game : null, close); // 3.4.0: Launch with, Not today, VR or TV
+  const adultItems = useAdultOptionItems(inLibrary || isRommServerGame(game) ? game : null); // 3.5.0 (drawing 61)
   const none = { first: [], last: [], top: [], mods: [], end: [], sheet: false };
   if (game.kind === "app" || game.site || isSteamUtility(game)) return none;
   const rom = isEmulatedGame(game);
@@ -183,7 +187,7 @@ export function useCoreOptionItems(game: Game, inLibrary: boolean, close: () => 
   }
   if (!sheet) return { first, last, top: [], mods: [], end: [], sheet: false };
   // 2.1.0: Close game, Cancel and Manage in Steam are back on the page's row (GameTiles.tsx), so the sheet has no `top`.
-  const top: Item[] = [];
+  const top: Item[] = [...adultItems]; // Core 3.5.0 (drawing 61): Adult game first, and Leave Discord open for one
   const mods: Item[] = forgeRows;
   const storeGame = game.managedInstall || game.source === "xbox" || game.source === "steam" || STORE_UNINSTALL.includes(game.source);
   if (!rom && game.installed && storeGame && !running) {
@@ -248,7 +252,8 @@ export function CoreOptionSub({ item }: { item: object }) {
   return sub ? <span className="core-option-sub">{sub}</span> : null;
 }
 export function CoreOptionChevron({ item }: { item: object }) {
-  const { chevron, checked, external } = item as { chevron?: boolean; checked?: boolean; external?: boolean };
+  const { chevron, checked, external, value } = item as { chevron?: boolean; checked?: boolean; external?: boolean; value?: string };
+  if (value) return <span className="core-option-value">{value}</span>; // Core 3.5.0 (drawing 61)
   if (external) return <svg className="core-option-chevron is-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>;
   return chevron && checked === undefined
     ? <svg className="core-option-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>

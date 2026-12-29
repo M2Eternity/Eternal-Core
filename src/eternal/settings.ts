@@ -333,6 +333,17 @@ export interface EternalSettings {
   xboxMessages?: boolean;
   /** Core 3.5.0 (board T34Xbox): an offline Xbox friend's row says the last game they played. On at first. */
   xboxLastPlayed?: boolean;
+  /** Core 3.5.0 (tour 2, drawing 61): how adult games look in the library: Show, Cover the picture, or Hide. Starts on
+   *  Show (his "Lock it in", 28 Dec 5:37 PM). His three rules hold in all three (src/eternal/adult/). */
+  adultLook?: "show" | "cover" | "hide";
+  /** His own mark per game (game id: adult or not), from the game's Options. Always wins over what Core found. */
+  adultMarks?: Record<string, boolean>;
+  /** Keep from friends: Steam, Discord and Xbox don't show an adult game to friends. On at first (his 6:07 PM words). */
+  adultKeepFromFriends?: boolean;
+  /** Games he left Discord open for (the game's Option "Leave Discord open"). */
+  adultLeaveDiscordOpen?: string[];
+  /** Steam app ids Core itself made private; switching off undoes only these, never one he made private himself. */
+  adultSteamPrivateByCore?: number[];
   /** Core 3.3.0 (S1, Tour32TwoScreens): DS, 3DS and Wii U games on the TV and the monitor under it. Read by Rust (two_screen_games.rs). */
   twoScreens?: boolean;
   twoScreensDs?: boolean;
@@ -541,6 +552,11 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   steamFriendStarts: false,
   xboxMessages: false,
   xboxLastPlayed: true,
+  adultLook: "show",
+  adultMarks: {},
+  adultKeepFromFriends: true,
+  adultLeaveDiscordOpen: [],
+  adultSteamPrivateByCore: [],
   twoScreens: true,
   twoScreensDs: true,
   twoScreens3ds: true,

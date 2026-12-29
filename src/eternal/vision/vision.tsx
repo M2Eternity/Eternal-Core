@@ -4,6 +4,7 @@
 // The first time it goes on for a game, Core holds it off for one minute of that game (settings `eternal.asterVisionHeld`,
 // read by Rust), measures the frame rate, lets it on, measures one more minute and tells him once. When Core can't read the
 // frame rate (PresentMon not set up), it says so and lets it on without comparing.
+import { isAdult } from "../adult/adult"; // Core 3.5.0
 import { api } from "../../api";
 import { t } from "../../i18n";
 import { notify } from "../../notifications";
@@ -47,7 +48,8 @@ let running: string | null = null;
 
 async function compare(game: string) {
   running = game;
-  const name = useStore.getState().games.find((entry) => entry.id === game)?.name ?? t("this game");
+  const found = useStore.getState().games.find((entry) => entry.id === game);
+  const name = found && isAdult(found) ? t("this game") : found?.name ?? t("this game"); // Core 3.5.0: never an adult game's name
   try {
     const status = await core<FpsStatus>("fps_status").catch(() => null);
     if (!status?.ready) {

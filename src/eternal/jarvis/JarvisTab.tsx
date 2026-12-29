@@ -13,6 +13,7 @@
 //   Talk: what he asked lately, kept on this PC only and never logged (talk.ts). X › Forget conversations.
 // Today and Talk always show, even on a new PC with no games and no Home Assistant.
 // App.tsx mounts this as the For You tab (one Core hook, docs/eternal/UPSTREAM.md).
+import { isAdult } from "../adult/adult"; // Core 3.5.0
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Glyph } from "../../components/Glyph";
@@ -204,7 +205,7 @@ function useTodayCards(active: boolean, go: (section: HubSection) => void, openP
   const hub = useHomeHub((state) => state.hub);
   const installs = useStore((state) => state.installs);
   const games = useStore((state) => state.games);
-  const suspended = useSuspendedGames();
+  const suspended = useSuspendedGames().filter((game) => !isAdult(game.id)); // Core 3.5.0: what waits for him never names an adult game
   const { sale, free } = useStoreBits(active);
   return useMemo(() => {
     // 3.2.0: the three new cards come first; the weather, the car, downloads and the rest fill in after them.

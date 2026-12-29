@@ -143,6 +143,7 @@ tauri_build::try_build(
                 "parsec_state", "parsec_set_hosting", "parsec_open", "parsec_accept", "dated_log_add", "dated_log_starts",
                 "ytm_history_days",
                 "pip_youtube_time", "stremio_skip_want",
+                "adult_found", "adult_ids_set", "adult_steam_private", "adult_friends_before", "adult_friends_after",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

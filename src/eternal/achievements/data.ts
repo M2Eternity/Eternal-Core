@@ -3,6 +3,7 @@
 // games played most recently (gameInfo.readAchievementList: Steam, Xbox and RetroAchievements through
 // Aster's own sign-ins) for unlocks, rarity and progress. Lists are kept on this PC for six hours, so the
 // page and the widget open at once; an unlock announced by Aster marks that game's list for a new read.
+import { isAdult } from "../adult/adult"; // Core 3.5.0 (drawing 61)
 import { useMemo } from "react";
 import { create } from "zustand";
 import { api, isTauri } from "../../api";
@@ -114,7 +115,7 @@ export function useAchievementSummary(source: AchievementSource | "all" = "all")
     const sources = new Set<AchievementSource>();
     for (const [id, kept] of Object.entries(lists)) {
       const game = byId.get(id);
-      if (!game || game.hidden) continue;
+      if (!game || game.hidden || isAdult(game)) continue; // 3.5.0: recent achievements leave an adult game out
       sources.add(sourceOf(game));
       if (!wanted(game)) continue;
       for (const item of kept.list) {

@@ -7,6 +7,7 @@
 // Words about locks, doors, the garage or the alarm are never sent: those are confirmed on the phone, never by voice.
 // The rules are in homeRules.ts (tested); Rust (home_assistant.rs) refuses the same words and logs neither the words
 // nor the answers.
+import { isAdult } from "../adult/adult"; // Core 3.5.0
 import { noteJarvisAsk } from "../datedLog/watch"; // 3.4.0
 import { api, isTauri } from "../../api";
 import { create } from "zustand";
@@ -108,8 +109,10 @@ const PAGES: Record<string, string> = { home: "Home", tonight: "Tonight", apps: 
 function screen() {
   const state = useStore.getState();
   const running = gamesRunning(state);
-  const playing = running.length ? gameById(running[running.length - 1].id)?.name ?? null : null;
-  const details = state.detailsId ? gameById(state.detailsId)?.name : null;
+  // Core 3.5.0 (drawing 61): home's assistant never hears an adult game's name ("a game"), playing, open or suspended.
+  const front = running.length ? gameById(running[running.length - 1].id) : undefined;
+  const playing = front ? isAdult(front) ? "a game" : front.name : null;
+  const details = state.detailsId ? isAdult(state.detailsId) ? "a game" : gameById(state.detailsId)?.name : null;
   const page = state.overlay === "search" ? "Search" : details ? `${details} (game page)` : PAGES[state.view] ?? (String(state.view).startsWith("custom:") ? "a tab of their own" : String(state.view));
   let player: string | null = null;
   if (pip.active && pip.title) player = [pip.title, pip.detail ?? pip.source].filter(Boolean).join(" · ");
@@ -118,7 +121,7 @@ function screen() {
     const track = music.queue[music.index];
     if (track && music.playing) player = [track.title, track.artist].filter(Boolean).join(" · ");
   }
-  return contextLine({ page, playing, suspended: suspendedGames().map((game) => game.title), player });
+  return contextLine({ page, playing, suspended: suspendedGames().filter((game) => !isAdult(game.id)).map((game) => game.title), player });
 }
 
 /**

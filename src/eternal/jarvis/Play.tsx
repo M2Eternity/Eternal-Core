@@ -10,6 +10,7 @@
 //
 // This is a Core copy of Tonight.tsx, used by one Core hook in src/App.tsx. When upstream changes Tonight.tsx,
 // port the change here by hand (docs/eternal/UPSTREAM.md). Unchanged pieces keep Aster's comments.
+import { isAdult } from "../adult/adult"; // Core 3.5.0 (drawing 61)
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { artEdge, preloadImages, prepareThumbnails, Priority } from "../../artLoader";
@@ -184,7 +185,7 @@ export function JarvisPlay({ active, shown = active }: { active: boolean; shown?
   }, [shown]);
   // The whole library: every reason looks only at what is installed, except the games trending right now,
   // which are proposed even when still to install (Andrea, 9 Dec; tonight.ts).
-  const pool = useMemo(() => games.filter((game) => !game.hidden && isGame(game) && !isTool(game)), [games]); // 1.4.0: no tools
+  const pool = useMemo(() => games.filter((game) => !game.hidden && isGame(game) && !isTool(game) && !isAdult(game)), [games]); // 1.4.0: no tools; 3.5.0: no adult games
   // The library's games that the stores list at the top right now, and where.
   const trends = useMemo(() => {
     const top = new Set((steamTop ?? []).map((game) => game.steamAppId).filter(Boolean));

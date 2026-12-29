@@ -1063,6 +1063,25 @@ mod real {
 
     pub(crate) struct Web { pub app: AppHandle, pub account: u64 }
 
+    /// Core 3.5.0 (adult games, Keep from friends): one call to another Steam account service
+    /// ("IAccountPrivateAppsService/ToggleAppPrivacy") through the same passes, in the same order. Answers the body; never
+    /// logs or returns the address or the pass. `input` is the call's input_json.
+    pub(crate) async fn account_service(app: &AppHandle, method: &str, input: String, post: bool) -> Result<String, String> {
+        let account = match who(app) {
+            Who::Use(account) => account,
+            Who::NoAccount => return Err("Core isn't signed in to Steam".into()),
+            Who::Other { .. } => return Err("Steam on this PC is signed in to another account than Core's".into()),
+        };
+        let web = Web { app: app.clone(), account };
+        let url = format!("https://api.steampowered.com/{method}/v1/");
+        let reply = if post {
+            web.call(|token| client().post(&url).query(&[("access_token", token)]).form(&[("input_json", input.as_str())])).await
+        } else {
+            web.call(|token| client().get(&url).query(&[("access_token", token), ("input_json", input.as_str())])).await
+        };
+        if reply.status == Status::Ok { Ok(reply.body.unwrap_or_default()) } else { Err(reply.detail) }
+    }
+
     fn client() -> reqwest::Client {
         reqwest::Client::builder().timeout(Duration::from_secs(15)).user_agent("Core (Steam downloads)").build().unwrap_or_default()
     }
