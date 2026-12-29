@@ -13,7 +13,18 @@
 //! shop's window sitting right under it; the D-pad ring that jumps link to link with the pointer following, so A presses
 //! it; X opens the page in Edge; and a sign-in that refuses Core's window (Google, Apple) asks "Open it in Edge / Stay
 //! here" instead of Edge opening by itself (shop_window.js). The page itself is never restyled, filtered or filled in.
+//!
+//! Core 3.5.0 (3.4.0 tour, items 17 and 18):
+//! - Ads: uBlock Origin Lite (GPL-3.0, from its own releases, unpacked by the Windows build into resources\ShopAddons\uBOLite)
+//!   is loaded into this window's own profile as a browser add-on. Cookie prompts: DuckDuckGo's autoconsent (MPL-2.0,
+//!   src-tauri/vendor/autoconsent, unmodified) runs in every frame and answers with the most private choice; a prompt with no
+//!   way to refuse is hidden; Core never accepts. X's sheet in the window turns both off for one site if a shop misbehaves
+//!   (%LOCALAPPDATA%\Core\shop-sites.json, settings_guard's rules); the page then opens again with the new choice.
+//! - Controller: B goes back a page and closes only when there is no page to go back to (back(), from login_window's
+//!   dismiss); L1 / R1 move a page; the ring reaches boxes laid over the page and starts on its main button
+//!   (shop_window.js). Core still never fills in, presses or buys anything on a shop's page.
 
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
@@ -27,6 +38,95 @@ static STEP: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 const BAR_1080: f64 = 56.0;
 
 fn log(text: &str) { crate::log::info(&format!("[core:shop] {text}")); }
+
+/// Core 3.5.0 (item 18): whether the shop's page has a page to go back to (WebView2's HistoryChanged), whether X's sheet is
+/// open, the shop window's handle, and the app, so B (login_window's dismiss) can go back before it closes.
+static CAN_BACK: AtomicBool = AtomicBool::new(false);
+static SHEET: AtomicBool = AtomicBool::new(false);
+static SHOP_HWND: AtomicUsize = AtomicUsize::new(0);
+static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+/// The window's title and top line, kept to open the page again after a change of the site's choice.
+static LAST: Mutex<Option<(String, String)>> = Mutex::new(None);
+/// While the window is made again for a changed choice: its closing isn't the shop closing.
+static REOPENING: AtomicBool = AtomicBool::new(false);
+/// What Core last set the ad blocker to in the shops' profile (None: not known yet).
+static BLOCKER: Mutex<Option<bool>> = Mutex::new(None);
+
+const SITE_JS: &str = include_str!("shop_site.js");
+const COOKIES_JS: &str = include_str!("shop_cookies.js");
+const AUTOCONSENT_JS: &str = include_str!("../../vendor/autoconsent/autoconsent.standalone.js");
+
+/// Pure (Core 3.5.0, item 17): a page's site for the per-site choice, the same rule as coreSite in shop_site.js: the last two
+/// labels of the host, three where the second-last is a country's co/com/net/org/gov/ac/edu.
+pub fn site_of(host: &str) -> String {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    if host.is_empty() || host.contains(':') || host.bytes().all(|b| b.is_ascii_digit() || b == b'.') { return host; }
+    let parts: Vec<&str> = host.split('.').collect();
+    if parts.len() <= 2 { return host; }
+    let (tld, second) = (parts[parts.len() - 1], parts[parts.len() - 2]);
+    let keep = if tld.len() == 2 && matches!(second, "co" | "com" | "net" | "org" | "gov" | "ac" | "edu") { 3 } else { 2 };
+    parts[parts.len() - keep..].join(".")
+}
+
+/// Core 3.5.0 (item 17): the sites where he allowed ads and cookie prompts. A site switched back keeps its line (false), so
+/// the file is never written empty over a full one (settings_guard's rule).
+#[derive(serde::Serialize, serde::Deserialize, Default, Debug, PartialEq)]
+#[serde(default)]
+struct Sites { allowed: std::collections::BTreeMap<String, bool> }
+
+fn sites_path() -> Option<std::path::PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|root| std::path::PathBuf::from(root).join("Core").join("shop-sites.json"))
+}
+fn load_sites() -> Sites {
+    sites_path().and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+/// settings_guard's rules: loaded first by the caller, a temp file and a rename, the last copy kept, never an emptied one over a
+/// full one.
+fn save_sites(sites: &Sites) {
+    let Some(path) = sites_path() else { return };
+    if sites.allowed.is_empty() && path.exists() { return; }
+    let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
+    let Ok(text) = serde_json::to_string_pretty(sites) else { return };
+    if path.exists() { let _ = std::fs::copy(&path, path.with_extension("json.bak")); }
+    let temporary = path.with_extension("json.tmp");
+    if std::fs::write(&temporary, text).is_ok() { let _ = std::fs::rename(&temporary, &path); }
+}
+/// Pure: the allowed sites, for the page's scripts.
+fn allowed_of(sites: &Sites) -> Vec<String> { sites.allowed.iter().filter(|(_, on)| **on).map(|(site, _)| site.clone()).collect() }
+
+/// Pure (Core 3.5.0, item 17): autoconsent inside Core's wrapper, which skips the sites he allowed.
+pub fn cookie_script(allowed: &[String]) -> String {
+    COOKIES_JS.replace("/*SITE*/", SITE_JS)
+        .replace("/*ALLOWED*/", &serde_json::to_string(allowed).unwrap_or_else(|_| "[]".into()))
+        .replace("/*BUNDLE*/", AUTOCONSENT_JS)
+}
+
+/// Pure: Core's controller script for the page, with the site rule beside it (inside one closure, so nothing is left on the
+/// page's own globals but __coreShop).
+pub fn page_script(token: &str, accent: &str, allowed: &[String]) -> String {
+    format!("(() => {{\n{SITE_JS}\n({})({}, {}, {});\n}})()", include_str!("shop_window.js"), serde_json::json!(token),
+        serde_json::json!(accent), serde_json::json!({ "allowed": allowed }))
+}
+
+/// Core 3.5.0 (item 18): B in the shop window (login_window's dismiss, for the controller's B and for Esc). Closes Core's
+/// prompt or X's sheet first, then goes back a page; false when there's nothing to go back to, and the window closes.
+pub fn back(hwnd: usize) -> bool {
+    if hwnd == 0 || SHOP_HWND.load(Ordering::Relaxed) != hwnd { return false; }
+    let Some(app) = APP.get() else { return false };
+    let Some(window) = CURRENT.lock().ok().and_then(|label| label.clone()).and_then(|label| app.get_webview_window(&label)) else { return false };
+    let pending = PENDING.lock().map(|mut pending| pending.take().is_some()).unwrap_or(false);
+    if pending || SHEET.swap(false, Ordering::Relaxed) {
+        let _ = window.eval("window.__coreShop && window.__coreShop.dismiss()");
+        log("B closed Core's prompt or options");
+        return true;
+    }
+    if CAN_BACK.load(Ordering::Relaxed) {
+        let _ = window.eval("history.back()");
+        log("B went back a page");
+        return true;
+    }
+    false
+}
 
 fn where_(url: &Url) -> String { format!("{}{}", url.host_str().unwrap_or(url.scheme()), url.path()) }
 
@@ -47,14 +147,26 @@ pub fn step_for(url: &Url) -> Option<u8> {
 }
 
 /// Pure: a message from Core's script in the shop page, checked against this window's token.
+/// Core 3.5.0: Sheet (X's sheet opened or closed), Site (allow or block ads and cookie prompts on this site), Cookies (what
+/// autoconsent did, for one log line: refused or failed, and the prompt maker's short name).
 #[derive(Debug, PartialEq)]
-pub enum PageAsk { Point(i32, i32), Edge, OpenEdge, Stay }
+pub enum PageAsk { Point(i32, i32), Edge, OpenEdge, Stay, Sheet(bool), Site(bool), Cookies(&'static str, String) }
 pub fn page_ask(text: &str, token: &str) -> Option<PageAsk> {
     let rest = text.strip_prefix("core-shop:")?.strip_prefix(token)?.strip_prefix(':')?;
     match rest {
         "edge" => Some(PageAsk::Edge),
         "open-edge" => Some(PageAsk::OpenEdge),
         "stay" => Some(PageAsk::Stay),
+        "sheet:1" => Some(PageAsk::Sheet(true)),
+        "sheet:0" => Some(PageAsk::Sheet(false)),
+        "site:allow" => Some(PageAsk::Site(true)),
+        "site:block" => Some(PageAsk::Site(false)),
+        _ if rest.starts_with("cookies:") => {
+            let (result, cmp) = rest["cookies:".len()..].split_once(':')?;
+            let result = match result { "refused" => "refused", "failed" => "failed", _ => return None };
+            let cmp: String = cmp.chars().filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '_' | '.' | '-')).take(40).collect();
+            (!cmp.is_empty()).then_some(PageAsk::Cookies(result, cmp))
+        }
         _ => {
             let (x, y) = rest.strip_prefix("point:")?.split_once(',')?;
             let (x, y) = (x.parse::<i32>().ok()?, y.parse::<i32>().ok()?);
@@ -145,6 +257,8 @@ pub fn allowed(url: &Url) -> bool { url.scheme() == "https" || url.scheme() == "
 pub fn open(app: &AppHandle, url: &str, name: &str, offer: &str) -> Result<(), String> {
     let url = Url::parse(url).map_err(|error| error.to_string())?;
     if url.scheme() != "https" { return Err("Not a web page".into()); }
+    let _ = APP.set(app.clone());
+    if let Ok(mut last) = LAST.lock() { *last = Some((name.to_owned(), offer.to_owned())); }
     if let Some(window) = CURRENT.lock().ok().and_then(|label| label.clone()).and_then(|label| app.get_webview_window(&label)) {
         if window.is_visible().unwrap_or(false) && window.navigate(url.clone()).is_ok() {
             let _ = window.set_focus();
@@ -163,10 +277,18 @@ pub fn open(app: &AppHandle, url: &str, name: &str, offer: &str) -> Result<(), S
     let title: String = name.chars().filter(|ch| !ch.is_control()).take(80).collect();
     let offer: String = offer.chars().filter(|ch| !ch.is_control()).take(80).collect();
     let token = new_token();
-    let script = format!("({})({}, {})", include_str!("shop_window.js"), serde_json::json!(token), serde_json::json!(accent(app)));
+    // Core 3.5.0 (item 17): the sites he allowed ads and cookie prompts on, read once for this window (a change opens it again).
+    let allowed_sites = allowed_of(&load_sites());
+    let script = page_script(&token, &accent(app), &allowed_sites);
     STEP.store(step_for(&url).unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
+    CAN_BACK.store(false, Ordering::Relaxed);
+    SHEET.store(false, Ordering::Relaxed);
     let window = crate::login_window::configure(app, builder)
         .title(format!("{title} · Core"))
+        // Core 3.5.0 (item 17): add-ons in this window's own profile (only the shops' profile has them), and autoconsent in
+        // every frame, where cookie prompts often live.
+        .browser_extensions_enabled(true)
+        .initialization_script_for_all_frames(cookie_script(&allowed_sites))
         .initialization_script(script)
         .on_navigation(move |next| {
             if refuses_embedded(next) {
@@ -193,12 +315,19 @@ pub fn open(app: &AppHandle, url: &str, name: &str, offer: &str) -> Result<(), S
             if load.event() != tauri::webview::PageLoadEvent::Finished { return; }
             crate::login_window::apply_scrollbar(&window);
             log(&format!("showing {}", where_(load.url())));
+            // Core 3.5.0 (item 17): on another site, the ad blocker follows that site's choice (the page loads once more when
+            // it changes).
+            let wanted = !allowed_of(&load_sites()).contains(&site_of(load.url().host_str().unwrap_or_default()));
+            if BLOCKER.lock().ok().and_then(|known| *known).is_some_and(|known| known != wanted) { follow_blocker(&window, wanted); }
         })
         .build()
         .map_err(|error| format!("WebView2 couldn't make the window: {error}"))?;
     crate::login_window::track(&window);
     if let Ok(mut current) = CURRENT.lock() { *current = Some(label.clone()); }
+    #[cfg(windows)]
+    { SHOP_HWND.store(window.hwnd().map(|hwnd| hwnd.0 as usize).unwrap_or_default(), Ordering::Relaxed); }
     listen_page(app, &window, &label, token);
+    start_blocker(app, &window, !allowed_sites.contains(&site_of(url.host_str().unwrap_or_default())));
     add_bar(app, &window, &label, serde_json::json!({ "game": title, "offer": offer, "step": STEP.load(std::sync::atomic::Ordering::Relaxed), "accent": accent(app) }));
     let handle = app.clone();
     let closed = label.clone();
@@ -207,6 +336,11 @@ pub fn open(app: &AppHandle, url: &str, name: &str, offer: &str) -> Result<(), S
             if let Some(bar) = handle.get_webview_window(&format!("{closed}-bar")) { let _ = bar.destroy(); }
             if let Ok(mut pending) = PENDING.lock() { *pending = None; }
             if let Ok(mut current) = CURRENT.lock() { if current.as_deref() == Some(closed.as_str()) { *current = None; } }
+            SHEET.store(false, Ordering::Relaxed);
+            CAN_BACK.store(false, Ordering::Relaxed);
+            // Core 3.5.0: made again for a changed site choice; the shop hasn't closed.
+            if REOPENING.load(Ordering::Relaxed) { log("shop window made again for the site's new choice"); return; }
+            SHOP_HWND.store(0, Ordering::Relaxed);
             log("shop window closed");
             // Core has the screen back: the after-buy check (a key on the clipboard, a new game) runs as for the Steam window.
             let _ = handle.emit("core-store-window-closed", "shop");
@@ -226,8 +360,38 @@ fn listen_page(app: &AppHandle, window: &tauri::WebviewWindow, label: &str, toke
     let app = app.clone();
     let label = label.to_string();
     let hwnd = window.hwnd().map(|hwnd| hwnd.0 as usize).unwrap_or_default();
+    let pages = app.clone();
+    let page_label = label.clone();
     let _ = window.with_webview(move |webview| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
+        use webview2_com::{AcceleratorKeyPressedEventHandler, HistoryChangedEventHandler};
         let Ok(core) = webview.controller().CoreWebView2() else { return; };
+        // Core 3.5.0 (item 18): whether B has a page to go back to.
+        let history = core.clone();
+        let mut changed = 0;
+        let _ = core.add_HistoryChanged(&HistoryChangedEventHandler::create(Box::new(move |_, _| {
+            let mut back = windows::core::BOOL::default();
+            let _ = history.CanGoBack(&mut back);
+            CAN_BACK.store(back.as_bool(), Ordering::Relaxed);
+            Ok(())
+        })), &mut changed);
+        // Core 3.5.0 (item 18): L1 / R1 arrive as the browser's Back and Forward keys; here they move a page instead.
+        let mut bumpers = 0;
+        let _ = webview.controller().add_AcceleratorKeyPressed(&AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else { return Ok(()); };
+            let mut key = 0;
+            let mut kind = Default::default();
+            args.VirtualKey(&mut key)?;
+            args.KeyEventKind(&mut kind)?;
+            let direction = match key { 0xA6 => -1, 0xA7 => 1, _ => return Ok(()) }; // VK_BROWSER_BACK, VK_BROWSER_FORWARD
+            args.SetHandled(true)?;
+            if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
+                if let Some(window) = pages.get_webview_window(&page_label) {
+                    let _ = window.eval(format!("window.__coreShop && window.__coreShop.page({direction})"));
+                }
+            }
+            Ok(())
+        })), &mut bumpers);
         let mut cookie = 0;
         let _ = core.add_WebMessageReceived(&WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
             let Some(args) = args else { return Ok(()); };
@@ -247,6 +411,13 @@ fn listen_page(app: &AppHandle, window: &tauri::WebviewWindow, label: &str, toke
                     if let Ok(mut pending) = PENDING.lock() { *pending = None; }
                     log("he stayed in Core's window");
                 }
+                Some(PageAsk::Sheet(open)) => SHEET.store(open, Ordering::Relaxed),
+                Some(PageAsk::Site(allow)) => change_site(&app, &label, allow),
+                Some(PageAsk::Cookies(result, cmp)) => {
+                    let host = app.get_webview_window(&label).and_then(|window| window.url().ok())
+                        .and_then(|page| page.host_str().map(str::to_owned)).unwrap_or_default();
+                    log(&format!("cookie prompt {result} on {host} ({cmp})"));
+                }
                 None => {}
             }
             Ok(())
@@ -256,6 +427,105 @@ fn listen_page(app: &AppHandle, window: &tauri::WebviewWindow, label: &str, toke
 
 #[cfg(not(windows))]
 fn listen_page(_app: &AppHandle, _window: &tauri::WebviewWindow, _label: &str, _token: String) {}
+
+/// Core 3.5.0 (item 17): X's sheet › Ads and cookie prompts. Keeps the site's choice, then opens the same page again in a new
+/// window, so autoconsent and the ad blocker start with it. Never inside a WebView2 callback.
+fn change_site(app: &AppHandle, label: &str, allow: bool) {
+    let Some(page) = app.get_webview_window(label).and_then(|window| window.url().ok()).filter(|page| page.scheme() == "https") else { return };
+    let site = site_of(page.host_str().unwrap_or_default());
+    if site.is_empty() { return; }
+    let mut sites = load_sites();
+    sites.allowed.insert(site.clone(), allow);
+    save_sites(&sites);
+    log(&format!("ads and cookie prompts {} on {site}", if allow { "allowed" } else { "blocked again" }));
+    let (title, offer) = LAST.lock().ok().and_then(|last| last.clone()).unwrap_or_default();
+    let app = app.clone();
+    let label = label.to_owned();
+    tauri::async_runtime::spawn(async move {
+        REOPENING.store(true, Ordering::Relaxed);
+        if let Some(window) = app.get_webview_window(&label) { let _ = window.destroy(); }
+        tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+        let opened = open(&app, page.as_str(), &title, &offer);
+        REOPENING.store(false, Ordering::Relaxed);
+        if let Err(error) = opened { log(&format!("couldn't open the page again ({error})")); let _ = app.emit("core-store-window-closed", "shop"); }
+    });
+}
+
+/// Core 3.5.0 (item 17): loads uBlock Origin Lite into the shops' profile (WebView2 keeps it there; adding it again is
+/// harmless) and sets it to the site's choice. Without the add-on in this build, cookie prompts are still answered.
+#[cfg(windows)]
+fn start_blocker(app: &AppHandle, window: &tauri::WebviewWindow, wanted: bool) {
+    let folder = app.path().resource_dir().ok().map(|dir| dir.join("ShopAddons").join("uBOLite"));
+    let Some(folder) = folder.filter(|folder| folder.join("manifest.json").is_file()) else {
+        log("the ad blocker isn't in this build (ShopAddons\\uBOLite); cookie prompts are still answered");
+        return;
+    };
+    let path = folder.to_string_lossy().into_owned();
+    let _ = window.with_webview(move |view| unsafe {
+        use webview2_com::ProfileAddBrowserExtensionCompletedHandler;
+        let Ok(core) = view.controller().CoreWebView2() else { return };
+        let Some(profile) = extension_profile(&core) else { log("this WebView2 can't load add-ons; ads aren't blocked"); return };
+        let page = core.clone();
+        let added = profile.AddBrowserExtension(&windows::core::HSTRING::from(path.as_str()), &ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |result, _| {
+            match &result {
+                Ok(()) => log("ad blocker ready (uBlock Origin Lite)"),
+                Err(error) => log(&format!("ad blocker: WebView2 answered {} when adding it (kept from before if it's there)", error)),
+            }
+            set_blocker(&page, wanted);
+            Ok(())
+        })));
+        if let Err(error) = added { log(&format!("ad blocker couldn't be added ({})", error)); }
+    });
+}
+#[cfg(not(windows))]
+fn start_blocker(_app: &AppHandle, _window: &tauri::WebviewWindow, _wanted: bool) {}
+
+/// The ad blocker to a new site's choice in an open window.
+#[cfg(windows)]
+fn follow_blocker(window: &tauri::WebviewWindow, wanted: bool) {
+    let _ = window.with_webview(move |view| unsafe {
+        if let Ok(core) = view.controller().CoreWebView2() { set_blocker(&core, wanted); }
+    });
+}
+#[cfg(not(windows))]
+fn follow_blocker(_window: &tauri::WebviewWindow, _wanted: bool) {}
+
+#[cfg(windows)]
+unsafe fn extension_profile(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2)
+    -> Option<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Profile7> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_13, ICoreWebView2Profile7};
+    use windows::core::Interface;
+    core.cast::<ICoreWebView2_13>().ok()?.Profile().ok()?.cast::<ICoreWebView2Profile7>().ok()
+}
+
+/// Turns the shops' add-ons on or off; the page loads once more when that changed anything.
+#[cfg(windows)]
+unsafe fn set_blocker(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2, wanted: bool) {
+    use webview2_com::{BrowserExtensionEnableCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler};
+    let Some(profile) = extension_profile(core) else { return };
+    let page = core.clone();
+    let _ = profile.GetBrowserExtensions(&ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |result, list| {
+        if let Ok(mut known) = BLOCKER.lock() { *known = Some(wanted); }
+        let Some(list) = list.filter(|_| result.is_ok()) else { return Ok(()) };
+        let mut count = 0u32;
+        let _ = list.Count(&mut count);
+        for n in 0..count {
+            let Ok(extension) = list.GetValueAtIndex(n) else { continue };
+            let mut on = windows::core::BOOL::default();
+            let _ = extension.IsEnabled(&mut on);
+            if on.as_bool() == wanted { continue; }
+            let page = page.clone();
+            let _ = extension.Enable(wanted, &BrowserExtensionEnableCompletedHandler::create(Box::new(move |done| {
+                match done {
+                    Ok(()) => { log(if wanted { "ad blocker on for this site" } else { "ad blocker off for this site" }); let _ = page.Reload(); }
+                    Err(error) => log(&format!("the ad blocker couldn't be switched ({})", error)),
+                }
+                Ok(())
+            })));
+        }
+        Ok(())
+    })));
+}
 
 /// The pointer onto a point of the shop's page (device pixels from its top left), kept inside the window.
 #[cfg(windows)]
@@ -300,5 +570,36 @@ mod tests {
         assert_eq!(page_ask("core-shop:abc:point:-5,10", "abc"), None);
         assert_eq!(page_ask("core-shop:abc:open-edge", "abc"), Some(PageAsk::OpenEdge));
         assert_ne!(new_token(), "");
+        // Core 3.5.0
+        assert_eq!(page_ask("core-shop:abc:sheet:1", "abc"), Some(PageAsk::Sheet(true)));
+        assert_eq!(page_ask("core-shop:abc:site:allow", "abc"), Some(PageAsk::Site(true)));
+        assert_eq!(page_ask("core-shop:abc:site:block", "abc"), Some(PageAsk::Site(false)));
+        assert_eq!(page_ask("core-shop:zzz:site:allow", "abc"), None);
+        assert_eq!(page_ask("core-shop:abc:cookies:refused:Sourcepoint top", "abc"), Some(PageAsk::Cookies("refused", "Sourcepoint top".into())));
+        assert_eq!(page_ask("core-shop:abc:cookies:accepted:x", "abc"), None);
+        assert_eq!(page_ask("core-shop:abc:cookies:failed:<b>", "abc"), Some(PageAsk::Cookies("failed", "b".into())));
+    }
+
+    #[test]
+    fn a_site_is_its_last_two_labels() {
+        // Core 3.5.0 (item 17): the same cases as src/eternal/shops/shopAddons.test.mjs checks for coreSite.
+        for (host, site) in [("www.gamebillet.com", "gamebillet.com"), ("us.gamesplanet.com", "gamesplanet.com"), ("shop.example.co.uk", "example.co.uk"),
+            ("www.nuuvem.com.br", "nuuvem.com.br"), ("fanatical.com", "fanatical.com"), ("GamersGate.com.", "gamersgate.com"), ("127.0.0.1", "127.0.0.1"), ("", "")] {
+            assert_eq!(site_of(host), site, "{host}");
+        }
+    }
+
+    #[test]
+    fn the_cookie_script_skips_allowed_sites_and_carries_autoconsent_unchanged() {
+        let script = cookie_script(&["gamebillet.com".to_owned()]);
+        assert!(script.contains(r#"})(["gamebillet.com"]);"#));
+        assert!(script.contains("function coreSite(host)"));
+        assert!(script.contains(AUTOCONSENT_JS));
+        assert!(!script.contains("/*BUNDLE*/") && !script.contains("/*ALLOWED*/") && !script.contains("/*SITE*/"));
+        assert!(AUTOCONSENT_JS.contains(r#"autoAction: "optOut""#), "autoconsent must refuse by default");
+        let page = page_script("tok", "#E0314A", &[]);
+        assert!(page.starts_with("(() => {") && page.contains(r##"("tok", "#E0314A", {"allowed":[]})"##));
+        let allowed = allowed_of(&Sites { allowed: [("a.com".to_owned(), true), ("b.com".to_owned(), false)].into_iter().collect() });
+        assert_eq!(allowed, vec!["a.com".to_owned()]);
     }
 }

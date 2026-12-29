@@ -88,6 +88,8 @@ Distributed with Aster unmodified, except Cemu, under their own licenses. Versio
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.28.2, as built by sherpa-onnx | Microsoft | MIT | Core's own listening (Core 2.5.0) |
 | [libvirtualgamepad](https://github.com/Nonary/libvirtualgamepad) 0.1.0-beta.10, signed driver catalog | Chase Payne (Nonary) | MIT | Xbox One controller driver |
 | [usbip-win2](https://github.com/vadimgrn/usbip-win2) 0.9.8.1, drivers only | Vadym Hrynchyshyn | BSD-2-Clause | Xbox 360 controller driver |
+| [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home) (Chromium build from its own releases; source: [gorhill/uBlock](https://github.com/gorhill/uBlock), platform/mv3) | Raymond Hill and contributors | GPL-3.0 (ShopAddons/uBlock-Origin-Lite-LICENSE.txt) | Blocking ads in Core's shop window (Core 3.5.0) |
+| [autoconsent](https://github.com/duckduckgo/autoconsent) 19.6.0, its standalone build | DuckDuckGo | MPL-2.0 (licenses/autoconsent/LICENSE) | Refusing cookie prompts in Core's shop window, the most private choice, never "accept all" (Core 3.5.0) |
 
 Team Cemu does not publish or support Aster's Cemu build. The patch is included with it.
 

@@ -58,6 +58,8 @@
                                      "resources/AMD-ADLX-LICENSE.pdf": "AMD-ADLX-LICENSE.pdf",
                                      "resources/YouTubeRuntime": "YouTubeRuntime",
                                      "resources/Anime4K": "Anime4K",
+                                     "resources/ShopAddons": "ShopAddons",
+                                     "vendor/autoconsent/LICENSE": "licenses/autoconsent/LICENSE",
                                      "../../work/package-resources/CemuReady-2.6": "CemuReady",
                                      "lib/":  "lib/",
                       "resources/SDL3.dll":  "SDL3.dll",
