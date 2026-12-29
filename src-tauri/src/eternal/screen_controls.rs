@@ -432,6 +432,13 @@ pub fn wake_if_asleep(app: &AppHandle) {
     if asleep { let _ = monitor_do(app, "wake", None); }
 }
 
+/// Core 3.5.0 (tour 3, T34Dock "The monitor is off"): wakes the monitor if Core put it to sleep; false only when it was asleep
+/// and didn't wake (a controller then stays on the TV and Core says why).
+pub fn woke_if_asleep(app: &AppHandle) -> bool {
+    let asleep = KNOWN.lock().ok().and_then(|known| known.as_ref().map(|k| k.asleep)).unwrap_or(false);
+    !asleep || monitor_do(app, "wake", None).is_ok()
+}
+
 /// What the tour report says about the screens: the monitor's answer over the cable (no names of anything private).
 pub fn report() -> Value {
     let known = KNOWN.lock().ok();

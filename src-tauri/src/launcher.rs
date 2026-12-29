@@ -909,9 +909,10 @@ pub fn launch(app: &AppHandle, game: &Game, curtain_hold_ms: Option<u64>,
     // Core 2.0.0: Core Control hides the real pads and plugs in its virtual ones before the game starts; when it
     // takes the game, Aster's own DualSense-as-Xbox pad below stays out of the way.
     #[cfg(windows)]
-    // Core 3.4.0: an emulated game started on the TV takes every controller back from the monitor first.
+    // Core 3.4.0: an emulated game started on the TV takes every controller back from the monitor first. Core 3.5.0 (tour 3,
+    // T34Dock): every game started on the TV does, PC games too.
     #[cfg(windows)]
-    if game.emulation_platform.is_some() && !game.is_app()
+    if !game.is_app() && game.site.is_none()
         && crate::eternal::second_open::launch_output(app, &game.id, requested_at).is_none() {
         crate::eternal::control::screens::back_to_tv_for_game(app, &game.id);
     }

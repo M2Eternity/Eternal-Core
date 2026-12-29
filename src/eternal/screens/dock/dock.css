@@ -184,3 +184,29 @@ html.core-dock-window, html.core-dock-window body { margin: 0; background: #000;
 @keyframes core-dock-land { from { opacity: 0; transform: translateY(calc(-1.5vh * var(--core-travel, 1))) scale(1.03); } }
 .core-dock-launch .core-dock-art { animation: core-dock-settle 2.4s var(--core-ease-out, ease) both; }
 @keyframes core-dock-settle { 0% { opacity: 0; } 25% { opacity: .62; } 100% { opacity: .3; } }
+
+/* Core 3.5.0 (his 3.4.0 tour 3, board T34Dock): the monitor answers with or without a game. Home takes drawing 32's frame:
+   the big clock, the date with the weather and tonight's game top right, the three cards, then three games to start on the
+   TV. The ring is there the moment a controller lands, and the monitor's own edge turns crimson while it stays. */
+.core-dock.page-home:not(.look-plain) .core-dock-page, .core-dock.page-home.has-hands .core-dock-page { padding: 0; display: block; }
+.core-dock-g34-game.is-day h1 { font-size: calc(48 * var(--u)); }
+.core-dock-g34-game.is-day p.is-tonight { margin-top: calc(30 * var(--u)); font-weight: 650; color: #f4f4f1; }
+.core-dock-g34-game.is-day p.is-last { margin-top: calc(4 * var(--u)); }
+.core-dock-hints { position: absolute; right: calc(96 * var(--u)); bottom: calc(36 * var(--u)); display: flex; gap: calc(30 * var(--u));
+  font-size: calc(24 * var(--u)); font-weight: 600; color: rgb(244 244 241 / .72); animation: core-dock-in var(--core-dur-2, 200ms) var(--core-ease-out, ease) both; }
+.core-dock-hints span { display: inline-flex; align-items: center; gap: calc(10 * var(--u)); }
+.core-dock-hints i { font-style: normal; display: inline-grid; place-items: center; min-width: calc(30 * var(--u)); height: calc(30 * var(--u)); border-radius: 50%;
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) rgb(244 244 241 / .72); font-size: calc(17 * var(--u)); font-weight: 700; }
+.core-dock-hints i.is-word { border-radius: calc(7 * var(--u)); padding: 0 calc(8 * var(--u)); font-size: calc(15 * var(--u)); }
+.core-dock-edge { position: absolute; inset: 0; pointer-events: none; z-index: 5; box-shadow: inset 0 0 0 calc(6 * var(--u)) var(--core-accent, #E0314A);
+  animation: core-dock-edge var(--core-dur-3, 320ms) var(--core-ease-out, ease) both; }
+@keyframes core-dock-edge { from { opacity: 0; } to { opacity: 1; } }
+/* X on Home: the focused card's choices, only as tall as they are. */
+.core-dock-menu { position: absolute; right: calc(96 * var(--u)); bottom: calc(96 * var(--u)); z-index: 4; min-width: calc(520 * var(--u)); padding: calc(14 * var(--u));
+  border-radius: calc(24 * var(--u)); background: #0e0f11; box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .14);
+  animation: core-dock-in var(--core-dur-2, 200ms) var(--core-ease-out, ease) both; }
+.core-dock-menu p { position: relative; margin: 0; padding: calc(18 * var(--u)) calc(24 * var(--u)); border-radius: calc(14 * var(--u)); font-size: calc(29 * var(--u)); font-weight: 650; }
+.core-dock-menu p.is-focus { box-shadow: 0 0 0 calc(3 * var(--u)) var(--core-accent, #E0314A); }
+/* A film beside the TV: its time block takes the ring (A pauses, left and right move 10 s). */
+.core-dock-times { position: relative; width: fit-content; border-radius: 1.4vh; padding: 1vh 1.4vh; margin-left: -1.4vh; transition: box-shadow var(--core-dur-2, 180ms) var(--core-ease-out, ease); }
+.core-dock-times.is-focus { box-shadow: 0 0 0 .5vh var(--core-accent, #E0314A); }

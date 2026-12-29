@@ -12,12 +12,14 @@ import { notify } from "../../notifications";
 import { core } from "../coreApi";
 import { coreLog } from "../downloads/log";
 import { markerDetail, markerText, tvNoticeText, type ControllerMoved } from "./secondRules.ts";
+import { playersAfter, useDockHands } from "./dock/dockPage";
 import "./homeGlow.css";
 
 function mark(moved: ControllerMoved) {
   const text = t(markerText(moved));
   const detail = markerDetail(moved) ? t(markerDetail(moved)) : undefined;
   if (moved.screen === "monitor" && !moved.stays && !moved.all) {
+    // Reaches a dock that is already up; one that comes up for this controller shows the red edge (T34Dock) instead.
     // The dock shows it with a glow along the top for 2 s (Dock.tsx); a dock that isn't up shows nothing, so say it on the TV too.
     void import("@tauri-apps/api/event").then(({ emitTo }) => emitTo("core-dock", "core-dock-marker", { text, detail })).catch(() => {});
   }
@@ -40,6 +42,8 @@ export function watchControllerScreens() {
       if (!payload) return;
       coreLog("info", `[core:screens] the page heard: ${payload.all ? "every controller back on the TV" : payload.stays
         ? `controller ${payload.player} stays on the TV` : `controller ${payload.player} on the ${payload.screen}`}`);
+      // 3.5.0 (tour 3): the dock shows the moment a controller lands there (DockFeed.tsx reads this).
+      useDockHands.setState({ players: playersAfter(useDockHands.getState().players, payload) });
       mark(payload);
     }),
     // 3.4.0 (his 26 Dec 1:10 AM yes): no glow at the top on Home's first press any more (it read as a flash, and it went

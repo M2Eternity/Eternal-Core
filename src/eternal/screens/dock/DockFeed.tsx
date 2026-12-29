@@ -24,9 +24,9 @@ import { monitorDo, useSecond } from "../second";
 import { useSecondOpen } from "../openSecond";
 import { useTwoScreenGame } from "../LowerScreen";
 import { notify } from "../../../notifications";
-import { useDockPage } from "./dockPage";
+import { useDockHands, useDockPage } from "./dockPage";
 import { DockHands } from "./DockHands"; // Core 3.4.0 (tour 10 to 12, M34Dock)
-import { dockDraws, dockShows, dockWord, endsAt, idleStage, pickPage, sameFeed, timeLeft, troubleShows, type DockFeed as Feed, type DockLook, type DockPin } from "./rules.ts";
+import { dockDraws, dockRefusal, dockShows, dockWord, endsAt, idleStage, pickPage, sameFeed, timeLeft, troubleShows, type DockFeed as Feed, type DockLook, type DockPin } from "./rules.ts";
 
 export type DockGate = { passed: boolean; cost: number | null; game: string | null; at: number | null };
 export const useDock = create<{ gate: DockGate | null; shown: boolean; measuring: boolean }>(() => ({ gate: null, shown: false, measuring: false }));
@@ -90,8 +90,13 @@ function DockLive() {
   // A game or a film opened on the monitor, or a DS, 3DS or Wii U game's lower screen: the monitor is taken.
   const pip = usePipState();
   const opened = useSecondOpen((state) => (!!state.film && pip.active) || (!!state.game && running.some((entry) => entry.id === state.game)));
+  const filmThere = useSecondOpen((state) => !!state.film && pip.active);
   const twoScreens = useTwoScreenGame((state) => !!state.session?.active);
-  const shows = dockShows({ on, monitor: true, game: beside, gatePassed: !!gate?.passed, taken: opened || twoScreens });
+  // Core 3.5.0 (tour 3, board T34Dock): a controller moved here (Home twice) shows the dock at once, beside a game too; the
+  // speed check still runs by itself later and says if the monitor costs frames.
+  const hands = useDockHands((state) => state.players.length > 0);
+  const shows = dockShows({ on, monitor: true, game: beside, gatePassed: !!gate?.passed, taken: opened || twoScreens, hands });
+  const refusal = dockRefusal({ on, twoScreens });
   const measuring = useDock((state) => state.measuring);
   const up = useDock((state) => state.shown);
   const draws = dockDraws({ shows, measuring, shown: up });
@@ -137,13 +142,14 @@ function DockLive() {
     ])).then((stops) => { const stop = () => stops.forEach((each) => each()); if (live) off = stop; else stop(); }, () => {});
     return () => { live = false; off(); };
   }, []);
-  // Rust shows or hides the window; the gate is checked there again (it's the one that measured).
+  // Rust shows or hides the window; the gate is checked there again (it's the one that measured). 3.5.0: it also keeps why the
+  // monitor can't take a controller now (`why`), and whether a film opened there takes its presses (`film`).
   useEffect(() => {
-    void core<boolean>("core_dock_show", { show: shows, besideGame: beside }).then((shown) => {
+    void core<boolean>("core_dock_show", { show: shows, besideGame: beside, why: refusal, film: filmThere }).then((shown) => {
       if (shown !== useDock.getState().shown) coreLog("info", `[core:dock] ${shown ? "showing" : "hidden"}${beside ? " beside a game" : ""}`);
       useDock.setState({ shown });
     }, () => {});
-  }, [shows, beside]);
+  }, [shows, beside, refusal, filmThere]);
   useEffect(() => {
     if (!draws) return;
     const timer = window.setInterval(() => setTick((value) => value + 1), SEND_MS);
@@ -159,7 +165,7 @@ function DockLive() {
     const film = pip.active ? pip : null;
     const filmOn = !!film || mpvFull;
     const quiet = rawIdleFor();
-    const page = pickPage({ pin, game: !!game, film: filmOn, song: !!song && song.state === "playing", quietMs: song?.state === "playing" ? 0 : quiet });
+    const page = pickPage({ pin, game: !!game, film: filmOn, song: !!song && song.state === "playing", quietMs: song?.state === "playing" ? 0 : quiet, hands });
     const now = new Date();
     const art = (list: string[] | undefined) => list?.find(Boolean) ?? null;
     const feed: Feed = {
@@ -192,7 +198,7 @@ function DockLive() {
     sent.current = feed;
     lastSent.current = Date.now();
     void import("@tauri-apps/api/event").then(({ emitTo }) => emitTo("core-dock", "core-dock-feed", feed)).catch(() => {});
-  }, [draws, tick, pin, look, beside, game, session, player, pip, weather, suspended, reading, trouble, hour12, games, lyrics, mpvFull]);
+  }, [draws, tick, pin, look, beside, game, session, player, pip, weather, suspended, reading, trouble, hour12, games, lyrics, mpvFull, hands]);
   return null;
 }
 
