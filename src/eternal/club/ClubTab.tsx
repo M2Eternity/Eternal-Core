@@ -23,7 +23,8 @@ import {
 } from "./data";
 import { filterPast, isPlainView, movePast, PAST_DEFAULT, PAST_SORTS, pastRows, SORT_LABEL, sortPast, systemsLabel, systemsOf, type PastView } from "./pastModel";
 import { useClubRequest } from "./open";
-import { movePastYears, newestFocus, pastYears, type PastFocus } from "./pastYears"; // 3.4.0 (tour 25, M34Club)
+import { keepFocus, movePastYears, newestFocus, pastYears, type PastFocus } from "./pastYears"; // 3.4.0 (tour 25, M34Club)
+import { askWide, catalogWide, useWideArt } from "./wideArt"; // 3.5.0 (tour note 12)
 import { loadRanking, raiseRank, rankingText, rankKey, saveRanking, toggleRank } from "./voteRank"; // 3.4.0 (tour 35)
 import { toSrc } from "../../api";
 import { CLUB_TABS, type ClubTabId } from "./tabs";
@@ -587,7 +588,21 @@ function PastPicks({ active, feed, site, open }: PanelProps) {
   const byYear = view.sort === "newest";
   const years = useMemo(() => pastYears(shown, startOf), [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   const [yearFocus, setYearFocus] = useState<PastFocus>(() => newestFocus(years));
-  useEffect(() => { setYearFocus(newestFocus(years)); }, [years]);
+  // 3.5.0 (tour note 12): a refresh of the club's list keeps the focus on the same pick; a new filter or order starts at the newest.
+  const focusedTitle = useRef<string | null>(null);
+  const lastView = useRef(view);
+  useEffect(() => {
+    const sameView = lastView.current === view;
+    lastView.current = view;
+    setYearFocus((now) => keepFocus(years, sameView ? focusedTitle.current : null, (game) => game.title, now.months));
+  }, [years]); // eslint-disable-line react-hooks/exhaustive-deps
+  focusedTitle.current = byYear ? years[yearFocus.year]?.games[yearFocus.pick]?.title ?? null : null;
+  // 3.5.0 (tour note 12): every pick gets wide art; the catalog is asked for the focused one and the two after it.
+  useEffect(() => {
+    if (!byYear || !active) return;
+    const year = years[yearFocus.year];
+    if (year) askWide(year.games.slice(yearFocus.pick, yearFocus.pick + 3).filter((game) => !wideArtFor(games, game)));
+  }, [byYear, active, years, yearFocus.year, yearFocus.pick, games]);
   const row = Math.min(focus.row, Math.max(0, rows.length - 1));
   const col = Math.min(focus.col, Math.max(0, (rows[row]?.games.length ?? 1) - 1));
   const focusedGame = byYear ? years[yearFocus.year]?.games[yearFocus.pick] : rows[row]?.games[col];
@@ -726,11 +741,12 @@ function PastByYear({ years, focus, active, mine, member, startOf, wideArt, inLi
   const strip = useRef<HTMLDivElement | null>(null);
   useScrollFocus(box, `${focus.year}`);
   useScrollFocus(strip, `${focus.year}:${focus.pick}`, { axis: "x", page: focus.year });
+  useWideArt(); // 3.5.0: redraws when the catalog's picture arrives
   const game = years[focus.year]?.games[focus.pick];
   if (!game) return <Calm>{t("No past picks fit this filter. X › Show every pick brings them all back.")}</Calm>;
   const started = startOf(game);
   const run = latestRun(game);
-  const art = wideArt(game);
+  const art = wideArt(game) || catalogWide(game.console, game.title) || null;
   const focusMonth = started === null ? -1 : new Date(started).getMonth();
   return <div className="core-club-py">
     <div className="core-club-py-art" aria-hidden="true">{art && <img key={art} src={art} alt="" draggable={false} />}</div>

@@ -70,3 +70,15 @@ export function movePastYears(years: readonly PastYear<unknown>[], at: PastFocus
   }
   return null;
 }
+
+/** Core 3.5.0 (3.4.0 tour note 12, "jumps back to the newest pick on each refresh"): after the club's list is read again, the
+ *  focus stays on the same pick (found by `keyOf`), its months mark too; only a pick that is gone sends it to the newest. */
+export function keepFocus<T>(years: readonly PastYear<T>[], key: string | null, keyOf: (game: T) => string, months = false): PastFocus {
+  if (key !== null) {
+    for (let year = 0; year < years.length; year++) {
+      const pick = years[year].games.findIndex((game) => keyOf(game) === key);
+      if (pick >= 0) return { year, pick, months };
+    }
+  }
+  return newestFocus(years);
+}
