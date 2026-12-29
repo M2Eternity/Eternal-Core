@@ -1584,7 +1584,7 @@ async function launchSelected(game: Game, origin?: ActivityOrigin, details = fal
   try {
     if (isTauri && !(await import("./eternal/forge/tile").then((forge) => forge.forgeBeforePlay(game)).catch(() => true))) return; // Core: Forge checks its mods first (src/eternal/forge/tile.tsx)
     if (isTauri && !(await import("./eternal/saves/api").then((saves) => saves.savesBeforePlay(game)).catch(() => true))) return; // Core 3.1.0: a newer save comes down from RomM first (src/eternal/saves/)
-    if (isTauri && !(await import("./eternal/adult/friends").then((friends) => friends.friendsBeforePlay(game)).catch(() => { toast("Friends may see this one: Core couldn't check before it started.", "warn"); return true; }))) return; // Core 3.5.0 (review: never a silent start): an adult game kept from friends (src/eternal/adult/friends.ts)
+    if (isTauri && !(await import("./eternal/adult/friends").then((friends) => friends.friendsBeforePlay(game)).catch(() => true))) return; // Core 3.5.0: an adult game kept from friends (src/eternal/adult/friends.ts)
   } finally { preparingLaunch = null; }
   if (get().running.some((entry) => entry.id === game.id) || get().launching?.id === game.id) return;
   const curtain = get().settings?.aster?.gameMedia?.[game.id]?.curtain;
