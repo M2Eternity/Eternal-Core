@@ -57,7 +57,7 @@ import { SteamFamily, SteamFriends } from "../components/SteamFamily";
 import { gamePassPartner } from "../gamePassPartners";
 import { askCancel, askStoreAccount, pauseSteamTransfer, resumeSteamTransfer, checkAccess, isPassTitle, closeGameDetails, closeRunning, gameById, installEdition, isCatalog, isStoreItem, launchFromDetails, openGameMenu, removeCustomGameFromAster, sourceLabel, startInstall, steamAchievementSession, toast, uninstall, useStore } from "../store";
 import { watchTrailer } from "../trailer";
-import { claimTrailerAudio } from "../gameThemePreviewAudio";
+import { followTrailerSound, otherSoundNow } from "../eternal/game/trailerSoundFollow"; import { pipActiveNow } from "../eternal/media/pip"; // Core 3.5.0 (tour 8)
 import { gameTrailers, preferredTrailer, trailerIdentity } from "../trailerPreference";
 import { featureLabel } from "../featureLabel";
 import { fetchGameInfo, markAchievementsAsked, readAchievementList, readSavedAchievements, rememberAchievements, useCachedGameInfo, type AchievementRead } from "../gameInfo";
@@ -187,10 +187,9 @@ function TrailerPlayer({ video, paused, onEnd }: { video: Video; paused: boolean
     useStore.setState({ watching: true });
     // Its sound only when no music is playing (Andrea: with music on, trailers stay silent); it goes silent
     // if music starts meanwhile. Until that is known it plays muted.
+    // Core 3.5.0 (tour 8): and its sound comes in once that other sound stops (eternal/game/trailerSoundFollow.ts).
     const player = el.current;
-    player.muted = true;
-    const focus = claimTrailerAudio(() => { player.muted = true; focus.release(); });
-    void focus.ready.then((ready) => { if (ready && focus.isCurrent()) player.muted = false; }, () => {});
+    const stopSound = followTrailerSound(player, { others: () => otherSoundNow(player, pipActiveNow, true), fadeMs: 0, where: "trailer opened to watch" });
     const stream = new AbortController();
     watchTrailer(el.current, video.url, Math.round(innerHeight * devicePixelRatio), stream.signal).catch((e) => {
       if (stream.signal.aborted) return;
@@ -200,7 +199,7 @@ function TrailerPlayer({ video, paused, onEnd }: { video: Video; paused: boolean
     });
     return () => {
       stream.abort();
-      focus.release();
+      stopSound();
       useStore.setState({ watching: false });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

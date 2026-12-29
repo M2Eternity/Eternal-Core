@@ -21,3 +21,5 @@
 .core-skip-was { background: #E0314A; }
 .core-skip-land { width: .875rem; height: .875rem; margin-left: -.4375rem; border-radius: 50%; background: #fff; }
 @media (prefers-reduced-motion: reduce) { .core-skip, .core-skip-pic img { animation: none; } .core-skip-cell { transition: none; } }
+/* Core 3.5.0 (tour 27): a nearby picture shown at once while the cell's own is on its way: dimmed, and its own fades in over it. */
+.core-skip-pic.is-near img { opacity: .45; animation: none; transition: opacity var(--core-dur-2, 200ms) var(--core-ease-out, ease-out); }

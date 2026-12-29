@@ -128,9 +128,12 @@ function SoundtrackPlayer({ blocked, idle, online, fadeIn, callHold }: { blocked
       if (!player.paused) player.pause();
       return;
     }
-    const alreadyQuiet = beforeCall.current === false;
+    // Core 3.5.0 (code check N1016, his yes 27 Dec "Add all four"): when a call ends the music comes back by itself whenever
+    // nothing else holds it now. Before, music that was already quiet when the call began (a game was running) stayed
+    // silent for good after the call, even once that game had closed. Whatever still holds it (`play` false) keeps it quiet.
+    const afterCall = beforeCall.current !== undefined;
     beforeCall.current = undefined;
-    if (alreadyQuiet && play) return;
+    if (afterCall) api.log("info", `[core:music] interface music: the call ended; ${play ? "the music comes back" : `still held (${holds})`}`);
     if (!source) { player.pause(); return; }
     let active = true;
     let frame = 0;

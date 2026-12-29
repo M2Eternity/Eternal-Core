@@ -95,7 +95,9 @@ const CORNER_WORDS: Record<string, string> = { "top-left": "Top left", "top-righ
 /** 2.5.0: `total` is the countdown's length (5 s after a press of Next, 10 s at an episode's end); `pressed` a press began it. */
 type NextCard = { show: boolean; title: string; code: string; left: number; starting: boolean; failed?: boolean; total?: number; pressed?: boolean };
 type Command = { cmd: string; by?: number; level?: number; on?: boolean; accent?: string; button?: string; corner?: string; source?: PipSource;
-  ms?: number; enabled?: string[]; pad?: BigPadLabels } & Partial<NextCard>;
+  ms?: number; enabled?: string[]; pad?: BigPadLabels;
+  /** 3.5.0 (tour 20): "clock" (Core's YouTube page's time) and "seek-preview" (where the big view's line is moving to). */
+  position?: number; duration?: number; playing?: boolean; at?: number | null } & Partial<NextCard>;
 
 const nameOf = (lang: string) => { try { return playbackLanguageName(lang); } catch { return lang; } };
 const sameLanguage = (a: string, b: string) => a.toLowerCase() === b.toLowerCase() || nameOf(a).toLowerCase() === nameOf(b).toLowerCase();
@@ -126,6 +128,7 @@ function RowControl({ id, label, focus, lit, big, small, children }: {
 export function PipWindow() {
   const [source, setSource] = useState<PipSource | null>(null);
   const [status, setStatus] = useState({ position: 0, duration: 0, playing: true, volume: 100 });
+  const [seekAt, setSeekAt] = useState<number | null>(null); // 3.5.0 (drawing 62)
   const [crop, setCrop] = useState<Crop>(NO_CROP);
   const [big, setBig] = useState(false);
   const [accent, setAccent] = useState("#E0314A");
@@ -410,7 +413,8 @@ export function PipWindow() {
         volume: Math.round(player.volume * 100), ...extra };
     }
     const api = mpv.current;
-    if (!api) return { ...now, position: lastPosition.current, ended: ended.current, ...extra };
+    // 3.5.0 (tour 20): Core's YouTube page has no video here; its clock comes from Core ("clock").
+    if (!api) return { ...now, position: current?.kind === "youtube" ? now.position : lastPosition.current, ended: ended.current, ...extra };
     const text = async (name: string) => { try { return await api.getProperty<string | null>(name, "string"); } catch { return null; } };
     const [position, duration, pause, eof, volume] = await Promise.all([text("time-pos"), text("duration"), text("pause"), text("eof-reached"), text("volume")]);
     if (position != null && Number.isFinite(Number(position)) && (Number(position) > 0 || lastReal.current || !(current?.at))) {
@@ -462,6 +466,14 @@ export function PipWindow() {
           if (player) player.currentTime = Math.max(0, Math.min(player.duration || 0, player.currentTime + by));
           else if (api) await api.command("seek", [by, "relative"]).catch(() => {});
           setStatus((now) => ({ ...now, position: Math.max(0, Math.min(now.duration || Infinity, now.position + by)) }));
+        } else if (payload.cmd === "clock" && typeof payload.position === "number") {
+          // 3.5.0 (tour 20): Core's YouTube page in this window: where its video is, read by Core.
+          const position = payload.position;
+          setStatus((now) => ({ ...now, position, duration: typeof payload.duration === "number" ? payload.duration : now.duration,
+            playing: typeof payload.playing === "boolean" ? payload.playing : now.playing }));
+        } else if (payload.cmd === "seek-preview") {
+          // 3.5.0 (drawing 62): the big view's line while LB or RB moves it (null: it follows the video again).
+          setSeekAt(typeof payload.at === "number" && Number.isFinite(payload.at) ? payload.at : null);
         } else if (payload.cmd === "volume" && typeof payload.level === "number") {
           // 2.0.0: the Sound mixer's Player row; 2.1.0: up and down in the big view.
           const level = Math.max(0, Math.min(100, Math.round(payload.level)));
@@ -592,9 +604,12 @@ export function PipWindow() {
     {big && <div className={`core-pip-big${idle ? " is-idle" : ""}`} role="group" aria-label={t("Video controls")}>
       <div className="core-pip-big-hint">{bigHintLine(padLabels, (phrase, vars) => t(phrase, vars))}</div>
       <div className="core-pip-big-shade" aria-hidden="true" />
-      <div className="core-pip-big-seek">
-        <span>{clock(status.position)}</span>
-        <div className="core-pip-big-bar" style={fillStyle(share)}><b /><i /></div>
+      <div className={`core-pip-big-seek${seekAt !== null ? " is-seeking" : ""}`}>
+        <span>{clock(seekAt ?? status.position)}</span>
+        <div className="core-pip-big-bar" style={fillStyle(seekAt !== null && status.duration > 0 ? Math.min(1, seekAt / status.duration) : share)}><b /><i />
+          {/* 3.5.0 (drawing 62, T34Seek): the dot and the time over it while LB or RB moves the line. */}
+          <span className="core-pip-seek-head" aria-hidden="true"><span className="core-pip-seek-dot" /><span className="core-pip-seek-time">{clock(seekAt ?? status.position)}</span></span>
+        </div>
         <span className="is-muted">{clock(status.duration)}</span>
       </div>
       {volumeShown && <div className="core-pip-big-level" role="status">

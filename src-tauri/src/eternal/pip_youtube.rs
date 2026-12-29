@@ -88,6 +88,25 @@ pub(crate) fn act(app: &AppHandle, action: &str, by: Option<f64>, level: Option<
     view.eval(&script).map_err(|error| error.to_string())
 }
 
+/// Core 3.5.0 (his 3.4.0 tour 20: "its line stays at the start for YouTube"): where the page's video is, read from the page
+/// itself. Only the video's time, length and whether it plays are read; nothing else of the page.
+const TIME_SCRIPT: &str = "(()=>{const v=document.querySelector('video');return v?[v.currentTime||0,isFinite(v.duration)?v.duration:0,!v.paused]:null})()";
+
+/// Pure: the page's answer as seconds in, length and playing (None: no video yet, or not an answer).
+pub(crate) fn parse_time(answer: &str) -> Option<(f64, f64, bool)> {
+    serde_json::from_str::<Option<(f64, f64, bool)>>(answer).ok().flatten()
+        .filter(|(at, length, _)| at.is_finite() && length.is_finite() && *at >= 0.0 && *length >= 0.0)
+}
+
+/// The video's time in the page (seconds in, length, playing), within a second and a half.
+pub(crate) async fn time(app: &AppHandle) -> Option<(f64, f64, bool)> {
+    let view = app.get_webview(CHILD)?;
+    let (send, mut answer) = tokio::sync::mpsc::channel::<String>(1);
+    view.eval_with_callback(TIME_SCRIPT, move |text| { let _ = send.try_send(text); }).ok()?;
+    let text = tokio::time::timeout(std::time::Duration::from_millis(1500), answer.recv()).await.ok()??;
+    parse_time(&text)
+}
+
 /// The big view draws its row under the page: the page leaves `bottom` CSS pixels free at the window's foot (None: it
 /// fills the window again).
 pub(crate) fn fit(app: &AppHandle, bottom: Option<f64>) -> Result<(), String> {
@@ -122,5 +141,14 @@ mod tests {
         assert!(action_script("volume", None, Some(250.0)).unwrap().contains("v.volume=1.00"));
         assert!(action_script("navigate", None, None).is_none());
         assert!(seek_script(120).contains("v.currentTime=120"));
+    }
+
+    #[test]
+    fn the_page_time_reads_only_numbers() {
+        assert_eq!(parse_time("[12.5,600,true]"), Some((12.5, 600.0, true)));
+        assert_eq!(parse_time("null"), None);
+        assert_eq!(parse_time("[-1,600,true]"), None);
+        assert_eq!(parse_time("\"x\""), None);
+        assert!(TIME_SCRIPT.contains("currentTime") && !TIME_SCRIPT.contains("cookie"));
     }
 }

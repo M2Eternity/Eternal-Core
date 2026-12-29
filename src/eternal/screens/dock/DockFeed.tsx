@@ -15,6 +15,7 @@ import { coreLog } from "../../downloads/log";
 import { core } from "../../coreApi";
 import { usePipState } from "../../media/pip";
 import { usePlayerState } from "../../music/playerEngine";
+import { songStaysOnMonitor } from "../../music/skipQueue"; // Core 3.5.0 (media slice, tour 19)
 import { useSongLyrics } from "../../music/lyricsSource";
 import { lineAt } from "../../music/lyricsTiming";
 import { useFps } from "../../perf/state";
@@ -111,6 +112,7 @@ function DockLive() {
   const trouble = useSecond((state) => state.trouble);
   const [tick, setTick] = useState(0);
   const sent = useRef<Feed | null>(null);
+  const songPlayedAt = useRef(0); // Core 3.5.0 (media slice, tour 19)
   const lastSent = useRef(0);
   const slept = useRef(false);
   // Core 3.4.0 (second screen 3): a film full screen on the TV (mpv's see-through, aster-mpv-active) counts as a film, so
@@ -165,7 +167,10 @@ function DockLive() {
     const film = pip.active ? pip : null;
     const filmOn = !!film || mpvFull;
     const quiet = rawIdleFor();
-    const page = pickPage({ pin, game: !!game, film: filmOn, song: !!song && song.state === "playing", quietMs: song?.state === "playing" ? 0 : quiet, hands });
+    // Core 3.5.0 (media slice, tour 19): the song stays on the monitor while the next one loads, and a moment after.
+    if (song?.state === "playing") songPlayedAt.current = Date.now();
+    const songOn = !!song && songStaysOnMonitor(song.state, songPlayedAt.current, Date.now());
+    const page = pickPage({ pin, game: !!game, film: filmOn, song: songOn, quietMs: songOn ? 0 : quiet, hands });
     const now = new Date();
     const art = (list: string[] | undefined) => list?.find(Boolean) ?? null;
     const feed: Feed = {

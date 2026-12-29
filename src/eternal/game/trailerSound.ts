@@ -43,3 +43,29 @@ export function markSilent(url: string): boolean {
   try { globalThis.localStorage?.setItem(KEY, JSON.stringify(list.slice(-KEEP))); } catch { /* full: forgotten next time */ }
   return true;
 }
+
+// ---- Core 3.5.0 (his 3.4.0 tour 8: "trailer doesn't play sound") ----
+// Two causes besides the missing sound track (src/trailer.ts): the game's own theme music, playing on the page as the trailer
+// view came up, counted as "other sound", and one look at the start decided for good. Now Core's own music (the game's
+// theme, the interface soundtrack) never counts: the trailer's claim fades them out anyway. And the trailer keeps looking:
+// when the other sound stops, its own sound comes in; when other sound starts, it goes quiet again.
+
+/** Pure: whether a media element on the page is sound the trailer must not play over. Core's own music (a game's theme,
+ *  the interface soundtrack) steps aside for the trailer by itself, so it never counts; nor does anything muted, silent or
+ *  paused, nor the trailer itself. */
+export function countsAsOtherSound(media: { self: boolean; paused: boolean; muted: boolean; volume: number; theme: boolean; soundtrack: boolean }): boolean {
+  return !media.self && !media.paused && !media.muted && media.volume > 0 && !media.theme && !media.soundtrack;
+}
+
+/** Pure: the next step for the trailer's sound, looked at twice a second. "claim": ask for the sound now; "silence": other
+ *  sound started, go quiet (and look again later); "wait": not now; "keep": nothing to change. */
+export type TrailerSoundStep = "claim" | "silence" | "wait" | "keep";
+export function trailerSoundStep(state: { sounding: boolean; claiming: boolean; others: boolean; now: number; retryAt: number }): TrailerSoundStep {
+  if (state.others) return state.sounding || state.claiming ? "silence" : "wait";
+  if (state.sounding || state.claiming) return "keep";
+  return state.now < state.retryAt ? "wait" : "claim";
+}
+
+/** After a claim that was refused (music plays somewhere Core can't see on the page) or taken back, how long before asking
+ *  again. */
+export const TRAILER_SOUND_RETRY_MS = 3000;

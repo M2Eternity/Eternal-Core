@@ -20,6 +20,11 @@
 // of what's left. While it's open L1/R1 switch its tabs (previous and next stay on the buttons), focus starts on the next
 // song, and B or R2 again closes it. Core remembers the tab you left on. Movement is transform and opacity only, none with
 // Reduce Motion. While it's closed its songs can't take focus (disabled), so Down from the buttons stops there.
+//
+// 3.5.0 (his 3.4.0 tour 20, "no way to scrub further"; drawing 62, T34Seek): the time line is a stop of its own, Up from the
+// buttons. Left or right moves it 10 seconds a tap, held 30 seconds a step then 60; the dot and the time over it move while
+// the song or episode keeps playing, and it jumps once when he lets go (media/seekLine.ts). A episode (a podcast, or a
+// YouTube Music episode) has 10 back and 30 on in place of Previous and Next.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useHints, type Hint } from "../../components/Hints";
 import { Img } from "../../components/Img";
@@ -42,6 +47,10 @@ import { TimedLyrics } from "./TimedLyrics";
 import { usePlainScroll } from "./plainScroll"; // 3.2.0 (M3)
 import { closeLyricsView, useLyricsView } from "./lyricsView";
 import "./core-music31.css";
+import { LINE } from "./focus/rows";
+import { useSeekLine } from "../media/useSeekLine"; // 3.5.0 (tour 20, drawing 62 T34Seek)
+import { seekClock } from "../media/seekLine";
+import "./seek.css";
 
 const RepeatIcon = ({ one }: { one: boolean }) => <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
   <path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" />{one && <path d="M11 10h1.5v5" />}</svg>;
@@ -98,6 +107,12 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
   const position = current?.position ?? 0;
   const duration = current?.duration ?? 0;
   const pct = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
+  // 3.5.0 (tour 20): the time line, a stop of its own.
+  const onLine = focused === "fp:line";
+  const line = useSeekLine(position, duration, (to) => player.seek(to));
+  const shownAt = line.preview ?? position;
+  const shownPct = duration > 0 ? Math.min(100, (shownAt / duration) * 100) : pct;
+  useEffect(() => { if (!onLine) line.stop(); }, [onLine]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Carrying an Up next song (hold A): where it is now and where it started.
   // 3.4.0 (code check N0467/N1218): the carried song's key goes with it; when the queue changes meanwhile (the track moved
@@ -118,6 +133,10 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
   const shown = useMemo(() => carry && queue[carry.from]?.key === carry.key ? moved(queue, carry.from, carry.at) : queue, [queue, carry]);
   const onQueue = panel && focused.startsWith("fp:q:");
   const queueIndex = onQueue ? Number(focused.split(":")[2]) : -1;
+  useInput((action, repeat, phase) => {
+    if (action === "a") { if (!repeat && phase !== "release") player.toggle(); return "silent"; }
+    return line.handle(action, repeat, phase);
+  }, Layer.view + 3, active && onLine && !carry && !lyricsView && duration > 0, line.repeats);
   useInput((action) => {
     if (!carry) return false;
     if (action === "up" || action === "down") {
@@ -164,6 +183,7 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
         if (next === "upnext" && queue.length) focus("fp:q:0");
         return;
       }
+      if (episode) { player.seek(Math.max(0, position + (side < 0 ? -10 : 30))); return; } // 3.5.0 (tour 20)
       if (side < 0) player.previous(); else player.next();
     },
     // R2 opens and closes the side menu (board Tour25MusicPlayer); L2 has nothing here.
@@ -220,6 +240,7 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
     ? [["a", aHint], ["x", onQueue ? "Move or remove" : "Options"], [["lb", "rb"], hasLyrics ? "Up next, Lyrics" : "Previous, next"], ["b", "Close"]]
     : [["a", aHint], [["lb", "rb"], "Previous, next"], ["rt", "Up next and Lyrics"], ["x", "Options"], ["b", "Back"]];
   useHints(hints, Layer.view + 2, active && !!current && !lyricsView);
+  useHints([["dpadx", "10 seconds"], ["a", playing ? "Pause" : "Play"], ["dpaddown", "Buttons"]], Layer.view + 3, active && !!current && !lyricsView && onLine);
   useHints([["a", current?.state === "playing" ? "Pause" : "Play"], ["b", "Back to player"]], Layer.view + 5, active && lyricsView && !!current);
 
   if (!current) return <div className="cm-fp is-empty">
@@ -228,10 +249,10 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
 
   const buttons: { id: string; label: string; icon: ReactNode; main?: boolean; on?: boolean; hidden?: boolean; run: () => void }[] = [
     { id: "shuffle", label: shuffle ? t("Shuffle on") : t("Shuffle off"), icon: <ShuffleIcon size={26} />, on: shuffle, hidden: !view.canShuffle, run: () => player.setShuffle() },
-    { id: "prev", label: episode ? t("Back 10 seconds") : t("Previous"), icon: episode ? <span className="cm-jump">−10</span> : <PrevIcon size={28} />, run: () => player.previous() },
+    { id: "prev", label: episode ? t("Back 10 seconds") : t("Previous"), icon: episode ? <span className="cm-jump">−10</span> : <PrevIcon size={28} />, run: () => episode ? player.seek(Math.max(0, position - 10)) : player.previous() },
     // 2.4.0: YouTube Music paused here for another device: Play takes it back ("Resume here").
     { id: "play", label: current.elsewhere ? t("Resume here") : current.state === "playing" ? t("Pause") : t("Play"), icon: current.state === "playing" && !current.elsewhere ? <PauseIcon size={34} /> : <PlayIcon size={34} />, main: true, run: () => player.toggle() },
-    { id: "next", label: episode ? t("Ahead 30 seconds") : t("Next"), icon: episode ? <span className="cm-jump">+30</span> : <NextIcon size={28} />, run: () => player.next() },
+    { id: "next", label: episode ? t("Ahead 30 seconds") : t("Next"), icon: episode ? <span className="cm-jump">+30</span> : <NextIcon size={28} />, run: () => episode ? player.seek(position + 30) : player.next() },
     { id: "repeat", label: repeat === "one" ? t("Repeat one") : repeat === "all" ? t("Repeat all") : t("Repeat off"), icon: <RepeatIcon one={repeat === "one"} />, on: repeat !== "off", hidden: !view.canRepeat, run: () => player.setRepeat() },
   ];
   // The second line (board Tour25MusicPlayer): the Up next button (white while the side menu is open), Like, Options.
@@ -272,8 +293,10 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
         <h1 className="cm-ell">{current.title}</h1>
         <p className="cm-ell">{[current.artist, current.album].filter(Boolean).join(" · ")}{current.isUpload ? ` · ${t("Your upload")}` : ""}</p>
         {current.notice && <p className="cm-fp-notice" role="status">{current.notice}</p>}
-        <div className="cm-fp-progress" aria-hidden="true"><i style={fillStyle(pct / 100)} /></div>
-        <div className="cm-fp-times"><span>{musicTimeLabel(position)}</span><span>{current.state === "loading" && !current.notice ? t("Getting it ready…") : ""}</span><span>{duration ? musicTimeLabel(duration) : ""}</span></div>
+        <Row id="line" layout={LINE} className="cm-fp-seekrow">
+          <SeekStop id="fp:line" fraction={shownPct / 100} at={shownAt} moving={line.preview !== null} usable={duration > 0} />
+        </Row>
+        <div className="cm-fp-times"><span>{musicTimeLabel(shownAt)}</span><span>{current.state === "loading" && !current.notice ? t("Getting it ready…") : ""}</span><span>{duration ? musicTimeLabel(duration) : ""}</span></div>
         <Row id={rows[0].id} className="cm-fp-buttons">
           {visible.map((button) => <FpButton key={button.id} id={`fp:b:${button.id}`} label={button.label} main={button.main} on={button.on} onPress={button.run}>{button.icon}</FpButton>)}
         </Row>
@@ -311,6 +334,18 @@ export function FullPlayer({ active, openSheet, back }: { active: boolean; openS
         {lyrics.source && <small>{lyrics.source}</small>}
       </div>}
     </aside>
+  </div>;
+}
+
+/** 3.5.0 (drawing 62, T34Seek): the time line as a stop: thicker when it has the focus, a dot where it is and the time over
+ *  the dot while it moves. Not a stop while the length isn't known. */
+function SeekStop({ id, fraction, at, moving, usable }: { id: string; fraction: number; at: number; moving: boolean; usable: boolean }) {
+  const props = useFocusProps(id, `cm-fp-seek${moving ? " is-moving" : ""}`);
+  const style = fillStyle(fraction);
+  if (!usable) return <div className="cm-fp-seek" style={style}><div className="cm-fp-progress" aria-hidden="true"><i /></div></div>;
+  return <div {...props} style={style} role="slider" aria-label={t("Time line")} aria-valuemin={0} aria-valuenow={Math.round(at)} aria-valuetext={seekClock(at)}>
+    <div className="cm-fp-progress" aria-hidden="true"><i /></div>
+    <span className="cm-fp-seek-head" aria-hidden="true"><span className="cm-fp-seek-dot" /><span className="cm-fp-seek-time">{seekClock(at)}</span></span>
   </div>;
 }
 

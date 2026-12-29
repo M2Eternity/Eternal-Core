@@ -58,6 +58,7 @@ import { PipSeriesCopy, PIP_START_GRACE_MS, type PipEpisodeSource } from "./pipS
 import type { PipCorner, PipSize, PipState } from "./pip";
 import type { PipEpisode } from "../music/pipFollow"; // 3.3.0 (M3)
 import { togglePodcast, usePodcastPlayer } from "../music/podcastPlayer"; // 3.3.0 (M3): an RSS episode pauses too
+import { createSeeker } from "./seekLine"; // 3.5.0 (tour 20)
 import { BIG_IDLE_MS, BIG_ROW, bigMayFade, bigRowEnabled, pressActsWhileFaded, settleBigFocus, stepBigFocus, XBOX_BIG_LABELS, type BigButton, type BigPadLabels, type BigRowState } from "./pipBigRow";
 import { CONFIRM_MS } from "../controls/map";
 import { COUNTDOWN_SECONDS, PRESS_COUNTDOWN_SECONDS, nextUpPlan } from "../streams/nextUpRules"; // 2.4.0; 2.5.0 the pressed countdown
@@ -1265,6 +1266,13 @@ function command(cmd: string, level?: number, id?: string) {
     case "seek-to": {
       if (!active || typeof level !== "number" || !Number.isFinite(level)) return;
       const by = Math.round(level - active.report.position);
+      // 3.5.0 (tour 20): Core's YouTube page in the window takes it itself (its page can't hear the window's own).
+      if (active.source.kind === "youtube") {
+        if (by) youtubeDo("seek", { by });
+        active.report = { ...active.report, position: Math.max(0, level) };
+        publish();
+        return;
+      }
       if (by) void emitToPip("core-pip-command", { cmd: "seek", by }).catch(() => {});
       return;
     }
@@ -1373,6 +1381,26 @@ function ring(on: boolean) {
   void emitToPip("core-pip-command", { cmd: "ring", on, ms: CONFIRM_MS }).catch(() => {});
 }
 
+/** 3.5.0 (his 3.4.0 tour 20; drawing 62, T34Seek): the big view's time line. While LB or RB is held the dot and the time
+ *  over it move on the window's line and the video keeps playing; it jumps once when the button is let go. */
+const pipSeeker = createSeeker({
+  position: () => active?.report.position ?? 0,
+  duration: () => active?.report.duration ?? 0,
+  seek: (to) => command("seek-to", to),
+  show: (at) => void emitToPip("core-pip-command", { cmd: "seek-preview", at }).catch(() => {}),
+});
+
+/** LB/RB (or LT/RT) in the big view while Core is in front (PipBigInput.tsx): each press, its repeats while held, and
+ *  its letting go. */
+export function pipBigSeek(direction: 1 | -1, repeat: boolean, release: boolean) {
+  if (!active || !big) return;
+  if (release) { pipSeeker.release(); return; }
+  if (bigFaded) { if (!repeat) wakeBig(); return; }
+  wakeBig();
+  if (!repeat) flash(direction < 0 ? "back" : "forward");
+  pipSeeker.press(direction, repeat);
+}
+
 /** 2.1.0: one button in the big view (PipBigInput.tsx hears it when Core is in front, Rust's pip.rs over a game).
  *  2.3.0 (T22PiP): left and right move the focus along the row and A presses it; LB/RB (and LT/RT) skip 10 s; up and down
  *  set the volume; B shrinks it to its corner and holding B for a second, with a ring, closes it. After 10 s the
@@ -1389,8 +1417,9 @@ export function pipBigButton(button: string) {
       if (next !== bigFocus) { bigFocus = next; sendFocus(); }
       return;
     }
-    case "lb": case "lt": flash("back"); return command("back-10");
-    case "rb": case "rt": flash("forward"); return command("forward-10");
+    // 3.5.0 (tour 20, drawing 62): LB/RB (and LT/RT) move the big view's time line: 10 s a tap, held 30 then 60, one jump.
+    case "lb": case "lt": flash("back"); return pipSeeker.press(-1, false);
+    case "rb": case "rt": flash("forward"); return pipSeeker.press(1, false);
     case "up": flash("volume"); return volume((active.report.volume ?? 100) + 10);
     case "down": flash("volume"); return volume((active.report.volume ?? 100) - 10);
     case "x": return pressBig("corner"); // meaning: options (the full-screen video exception keeps 2.1.0's corner)
@@ -1405,6 +1434,31 @@ export function pipBigButton(button: string) {
   }
 }
 
+/** 3.5.0 (his 3.4.0 tour 20: "Today it stays at the start for YouTube"): while Core's YouTube page plays in the window,
+ *  its video's time is read from the page once a second (twice in the big view), for the Player, the music bar and the big
+ *  view's line. */
+function youtubeClock() {
+  let reading = false;
+  let at = 0;
+  window.setInterval(() => {
+    if (reading || active?.source.kind !== "youtube") return;
+    const now = performance.now();
+    if (now - at < (big ? 450 : 950)) return;
+    at = now;
+    reading = true;
+    const was = active;
+    void core<[number, number, boolean] | null>("pip_youtube_time").then((answer) => {
+      if (!answer || active !== was || !active) return;
+      const [position, duration, playing] = answer;
+      active.report = { ...active.report, position, duration: duration || active.report.duration, playing };
+      void emitToPip("core-pip-command", { cmd: "clock", position, duration: duration || active.report.duration, playing }).catch(() => {});
+      pipSeeker.heard(position);
+      bigReport();
+      publish();
+    }, () => {}).finally(() => { reading = false; });
+  }, 250);
+}
+
 /** Main window only. */
 export function watchPip() {
   setPipChordHandler(() => void togglePip());
@@ -1414,6 +1468,7 @@ export function watchPip() {
   });
   if (!isTauri) return;
   watchDock();
+  youtubeClock(); // 3.5.0 (tour 20)
   watchOverVideo(); // 3.0.0 (Q1)
   // A game that starts while the video plays (behind Warp) gets its sound lowered too.
   useStore.subscribe((state, previous) => { if (active && state.running !== previous.running) duck(); });
@@ -1471,7 +1526,11 @@ export function watchPip() {
       if (!active) return;
       // 3.4.0 (N0445): a report still on its way from the episode before (its address differs) doesn't count for this one.
       if (payload.url && "url" in active.source && payload.url !== active.source.url) return;
-      active.report = { ...payload, volume: payload.volume ?? active.report.volume };
+      // 3.5.0 (tour 20): Core's YouTube page has no video in the window; its clock comes from the page (youtubeClock).
+      active.report = active.source.kind === "youtube"
+        ? { ...payload, position: active.report.position, duration: active.report.duration, playing: active.report.playing, volume: payload.volume ?? active.report.volume }
+        : { ...payload, volume: payload.volume ?? active.report.volume };
+      pipSeeker.heard(active.report.position);
       bigReport(); // 2.3.0: the row follows the tracks and the next episode
       // 2.2.0: a next episode picture in picture started itself shows its first picture.
       if (pictureWait && payload.url === pictureWait.url && payload.duration > 0 && payload.position > .3) pictureWait.done(true);
