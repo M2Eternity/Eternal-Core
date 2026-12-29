@@ -12,7 +12,7 @@
 //!
 //! Steam's tag ids are looked up by name in Steam's own tag list (tagdata/populartags) at run time, never written here.
 //! The log says counts only, never a game's name. The page sends back the final list (marks applied), which Rust uses to
-//! keep names out of its own log lines (`shown_name`).
+//! keep ids and names out of its own log lines (`hide_adult`).
 //!
 //! Keep from friends (one switch, on at first): Steam makes the game private (IAccountPrivateAppsService through Core's own
 //! Steam web pass, eternal/steam_remote.rs); Discord's desktop app is closed while the game runs and opened again hidden
@@ -230,11 +230,6 @@ pub fn adult_ids_set(ids: Vec<String>, names: Option<Vec<String>>) {
     };
     if changed { log(&format!("{count} adult games in the library")); }
 }
-
-pub(crate) fn is_adult(id: &str) -> bool { ADULT_IDS.lock().is_ok_and(|set| set.contains(id)) }
-
-/// A game's name for a log line: the neutral word for an adult game.
-pub(crate) fn shown_name<'a>(id: &str, name: &'a str) -> &'a str { if is_adult(id) { NEUTRAL } else { name } }
 
 fn word_char(ch: Option<char>) -> bool { ch.is_some_and(|ch| ch.is_alphanumeric() || ch == '_') }
 
@@ -586,8 +581,6 @@ mod tests {
     #[test]
     fn neutral_names_for_adult_games_in_rust_logs() {
         adult_ids_set(vec!["steam:77".into()], Some(vec!["Glasswing Nights".into(), "Ion".into()]));
-        assert_eq!(shown_name("steam:77", "Real Name"), NEUTRAL);
-        assert_eq!(shown_name("steam:78", "Other"), "Other");
         let line = hide_adult("launch steam:77: Glasswing Nights started; steam:770 too; Ion stays".into());
         assert_eq!(line, "launch an adult game: an adult game started; steam:770 too; Ion stays");
         assert!(matches!(hide_adult("nothing here".into()), std::borrow::Cow::Borrowed(_)));

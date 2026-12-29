@@ -390,7 +390,8 @@ mod tests {
         use crate::model::Launch;
         let hashed = format!("{ASSETS}steam/apps/7/abc/library_capsule.jpg?t=9");
         let mut facts = Facts { names: HashMap::from([(19, "Action".to_string())]), ..Default::default() };
-        facts.apps.insert(7, AppFacts { at: now(), genres: vec![19], art: Art { cover: vec![hashed.clone()], ..Default::default() }, ..Default::default() });
+        facts.apps.insert(7, AppFacts { at: now(), genres: vec![19], art: Art { cover: vec![hashed.clone()], ..Default::default() },
+            adult: crate::eternal::adult::SteamSigns { read: true, ..Default::default() } });
 
         let mut xbox = Game::new("xbox", "Studio.Game", "Game", Launch::Uri { uri: String::new() });
         xbox.steam_app_id = Some(7);

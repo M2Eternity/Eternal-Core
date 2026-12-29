@@ -613,6 +613,78 @@ N1141 | src/views/StreamingTab.tsx | fixed (stremio slice's file; small) | 52253
 N1142 | src/views/StreamingTab.tsx | fixed (stremio slice's file; one line) | 52253cf2
 N1143 | src/views/StreamingTab.tsx | fixed (stremio slice's file; small) | 52253cf2
 
+## Adult games
+
+### Adult games in 3.5.0 (slice adult, branch build/3.5-adult)
+
+Tour item 2, drawing 61 (T34Adult). Vonn's words, 28 Dec: "Lock it in" (Show / Cover / Hide, on Show at first); "yes lock in,
+they should be auto recognized to the best of cores abilities and discord, steam, Xbox all shouldn't report the game to friends
+by default"; "That works" (Steam private, Discord app closed while he plays, Xbox offline, unsure counts as adult).
+
+#### What counts as adult
+- One check, `isAdult(game)` in `src/eternal/adult/adult.ts` (rules in `adultRules.ts` `adultWhy`), with a Rust side in
+  `src-tauri/src/eternal/adult.rs`. Order: his own mark from the game's Options (yes or no) wins; then sure sources; then
+  unsure ones, which count as adult and wait under Settings > Library > Which games.
+- Steam (`steam_verdict`): content descriptor 3 is sure; 4 with the Hentai or NSFW tag is sure; 4 with Sexual Content among the
+  five top tags is unsure. Tag ids are looked up by name in Steam's own tag list at run time (`adult_tags`), never written in
+  the code. A game from another store reads its matched Steam app only when the titles are the same.
+- RomM (`romm_adult`): IGDB theme "Erotic", or ESRB AO in its age ratings. LaunchBox (`launchbox_adult`): ESRB "AO - Adults
+  Only" (the ESRB field is now read from the LaunchBox archive; its index format moved to ASTERLB6, so it's rebuilt once).
+- Never from violence or maturity alone: descriptors 1, 2 and 5, ESRB M and PEGI 18 never count. A game with no signal at all
+  (an unmatched GOG, Epic or custom game) is not counted as unsure; he can mark it himself.
+- The log has counts only. Every aster.log line passes `hide_adult` (log.rs), which swaps an adult game's id or name for
+  "an adult game".
+
+#### The three rules (Show, Cover and Hide alike)
+Never reported as being played, never in Continue playing, never recommended. Quick Resume still works (its card is covered in
+Cover and Hide); Store search still finds adult games. Cover shows a plain covered tile (eye-off mark, "A covered game") in
+place of the art and name, and asks once per visit before opening the page; Hide takes the game out of library views.
+
+Places wired (file, function):
+- Library: `src/views/Library.tsx` (`visible` by `shownInLibrary`, RomM tiles); `src/components/Cover.tsx` (covered art, name,
+  tag); Home's shelf `src/eternal/home/shelfLabel.tsx` `useQuickResumeFirst` (with `src/views/Home.tsx` pins).
+- Continue playing and recommendations: `src/App.tsx` showcase pool; `src/tonight.ts` `tonightPicks`; `src/eternal/jarvis/`
+  `picks.ts`, `surprise.ts`, `Play.tsx`, `JarvisTab.tsx`, `todayCards.tsx`, `home.ts`; `src/eternal/search/jarvis.ts`;
+  `src/eternal/search/CoreSearch.tsx` (first pages, recent, Jarvis tries); `src/eternal/resume/wakeLanding.ts`;
+  `src/eternal/emulation/consolePage.tsx` `continueTile`; `src/eternal/motion/canon.tsx`; `src/eternal/achievements/data.ts`
+  summary; `src/eternal/controlCenter/slot.tsx` `useSlotGames` (recently played out; suspended adult games covered).
+- Monitor dock: `src/eternal/screens/dock/DockHands.tsx` (`startList`), `DockFeed.tsx` (game page and feed).
+- Reported as played: `src/eternal/system/homeAssistant.ts` (publishes "Nothing"; game events go out without the game, lights
+  still react); `src/eternal/datedLog/watch.ts` (no session, no start); `src/eternal/anywhere/anywhere.ts` ("The game").
+- Notices name it "An adult game": `src/eternal/game/closing.ts`, `src/eternal/saves/api.ts`, `src/eternal/saves/screens.ts`,
+  `src/eternal/vision/vision.tsx`.
+- Store rows: `src/store.ts` home shelves and Steam page through `withoutAdultRows` (Rust tags such rows "adult" in
+  `steam_store.rs` `game_of`); search is left alone.
+
+#### Keep from friends (one switch, on at first)
+- Steam: every adult Steam game is made private through Core's own Steam web pass (`steam_remote.rs` `account_service`,
+  IAccountPrivateAppsService). Core first reads his private list; a game already private is his and is never touched or
+  undone. Core keeps the list of games it made private (`adultSteamPrivateByCore`); switching off undoes only those. Private
+  games stop dropping trading cards.
+- Discord desktop app: before the game, if Discord is in a call (it holds the microphone), Core asks first ("You're in a
+  Discord call": Not now / Start anyway, which leaves Discord and the call alone). Otherwise Core closes Discord, waits until
+  it's gone, starts the game, and once the game has closed (suspended still counts as running) opens Discord again minimized.
+  Discord inside Core keeps working. Nothing of Discord's status, settings or files is touched. Per-game Option "Leave Discord
+  open".
+- Xbox: for an Xbox game, Core reads his presence; if he already appears offline it leaves it. Otherwise it sets Cloaked
+  before launch and Active after. A note in %LOCALAPPDATA%\Core\adult-restore.json makes the next start put Discord and Xbox
+  back after a crash.
+- Any failed step: one notice "Friends may see this one" with Not now / Start anyway. A game never starts silently unshielded.
+
+#### Settings and Options (drawing 61)
+Settings > Library, after Skip launchers: the three choices (Show, Cover, Hide) as one row with a sliding pill; Which games
+("6, 2 by you"), opening a page with "Waiting for your yes or no", "Found by Core" and "Marked by you"; the Keep from friends
+switch ("On Steam, Discord and Xbox"); then the rules card "Always, for every adult game". Game Options: "Adult game" (Yes or No, with why) and, for an adult game with the switch on, "Leave Discord open".
+
+#### What only his PC can prove
+- Steam's field names in the store item (`content_descriptorids`, `tagids`, weighted `tags`) and the tag list address; Steam's
+  hosts couldn't be reached from where this was built. If the descriptors come back empty, only his own marks count.
+- ToggleAppPrivacy and GetPrivateAppList through the web pass, and his profile hiding the game.
+- Discord closing cleanly, coming back minimized to the tray, and call detection by the microphone (a muted call that holds no
+  capture session may not read as a call).
+- Xbox Live accepting the Cloaked and Active presence, and friends seeing him offline.
+- Real counts in the log on his library and RomM's ratings.
+
 ## What only his PC and TV can prove
 
 Nothing below was run here: CI builds and tests on Windows, with no TV, no controllers and no second screen.
@@ -643,3 +715,5 @@ Nothing below was run here: CI builds and tests on Windows, with no TV, no contr
   .ciso and .gcz games getting their packs, a changed RomM address starting a fresh save record (emu).
 - The low notes' freezes and controllers: package activation, display moves, the library watcher, the View chord, the one
   input loop, the Xbox 360 pad (lows).
+- Adult games: Steam's store fields and its private list, Discord closing and coming back hidden, call detection, Xbox
+  appearing offline and coming back (adult).
