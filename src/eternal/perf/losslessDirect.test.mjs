@@ -44,3 +44,28 @@ test("the tile uses the direct way first and the shortcut press waits for it", (
   assert.match(source("./Figures.tsx"), /gpuText\(frame\.gpu, frame\.gpuTemp\)/);
   assert.match(source("../../../src-tauri/src/eternal/perf_overlay.rs"), /gpu_temp: Option<f64>/);
 });
+
+test("item 31: driver rows never say up to date unless AMD's page does", async () => {
+  const { newestWords } = await import("../devices/amdRules.ts");
+  assert.equal(newestWords({ source: "amd", version: "25.12.1", upToDate: true, note: null }, false).value, "Up to date");
+  assert.equal(newestWords({ source: "amd", version: "25.12.1", upToDate: false, note: null }, false).value, "25.12.1 is out");
+  const wu = newestWords({ source: "windows-update", version: "AMD driver", upToDate: true, note: "x" }, false);
+  assert.notEqual(wu.value, "Up to date");
+  assert.match(wu.detail, /Windows Update/);
+  assert.notEqual(newestWords({ source: "none", version: null, upToDate: false, note: "x" }, false).value, "Up to date");
+  assert.match(source("../devices/amd.ts"), /id: "core-amd-software"/);
+});
+
+test("item 36: only the main window asks for the download line", async () => {
+  const queue = source("../downloads/queue.ts");
+  assert.match(queue, /if \(!mainWindow\) return;/);
+  assert.match(queue, /if \(isTauri && mainWindow\)/);
+  assert.match(source("../../../src-tauri/src/eternal/dock.rs"), /overlay=core-dock/);
+});
+
+test("OptiScaler's own folder in Core's engine, only where the release knows it", () => {
+  const opti = source("../../../src-tauri/src/eternal/optiscaler.rs");
+  assert.match(opti, /const OWN: &str = "core-optiscaler";/);
+  assert.match(opti, /has\("Libraries", "OptiDllPath"\)/);
+  assert.match(opti, /remove_empty_own\(&folder\)/);
+});

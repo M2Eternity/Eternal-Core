@@ -7,37 +7,14 @@
   animation: core-a13-roll var(--core-dur-3) var(--core-ease-out) both; }
 @keyframes core-a13-roll { from { transform: translateY(-.45em); opacity: 0; } to { transform: none; opacity: 1; } }
 
-/* A game updates: the arrow lands with a small overshoot, dips on the press, and leaves once the game is up to date. */
+/* A game updates: the arrow lands with a small overshoot (drawing 52); it goes when the game is up to date. */
 .core-update-mark { position: absolute; top: 6%; right: 6%; width: 1.6em; height: 1.6em; border-radius: 50%; display: grid;
   place-items: center; background: #E0314A; color: #fff; box-shadow: 0 2px 10px rgb(0 0 0 / .45); pointer-events: none;
   animation: core-a13-land var(--core-dur-3) var(--core-ease-pop) both; z-index: 2; }
 .core-update-mark svg { width: 62%; height: 62%; }
-.core-update-mark.is-pressed { animation: core-a13-dip var(--core-dur-2) var(--core-ease-std) both; }
-.core-update-mark.is-leaving { animation: core-a13-leave var(--core-dur-2) var(--core-ease-in) both; }
 @keyframes core-a13-land { from { transform: translateY(-40%) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes core-a13-dip { 50% { transform: scale(.82); } to { transform: none; } }
-@keyframes core-a13-leave { to { transform: scale(.6); opacity: 0; } }
-
-/* Frame generation: the chosen pill springs over, the number follows. */
-.core-fg-pills { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px;
-  border-radius: 14px; background: rgb(255 255 255 / .06); }
-.core-fg-pill { position: relative; z-index: 1; border-radius: 10px; padding: .45em .6em; text-align: center; color: rgb(255 255 255 / .72);
-  transition: color var(--core-dur-2) var(--core-ease-std); font-weight: 600; }
-.core-fg-pill.is-chosen { color: #000; }
-.core-fg-pill.is-focused { outline: 3px solid var(--core-focus, #E0314A); outline-offset: 1px; }
-.core-fg-slider { position: absolute; z-index: 0; top: 4px; bottom: 4px; left: 4px; border-radius: 10px; background: #f4f4f1;
-  transition: transform var(--core-dur-3) var(--core-ease-spring); }
-.core-fg-number { display: inline-block; animation: core-a13-roll var(--core-dur-3) var(--core-ease-out) both; }
-
-/* The notice when the card runs out of memory, and Aster Vision's notices: in from the right as everywhere else. */
-.core-a13-in-right { animation: core-a13-right var(--core-dur-3) var(--core-ease-out) both; }
-@keyframes core-a13-right { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .core-free-number, .core-update-mark, .core-fg-number, .core-a13-in-right { animation-name: core-a13-fade; }
-  .core-update-mark.is-pressed { animation: none; }
-  .core-update-mark.is-leaving { animation-name: core-a13-fade-out; }
-  .core-fg-slider { transition: opacity var(--core-dur-2) linear; }
+  .core-free-number, .core-update-mark { animation-name: core-a13-fade; }
 }
 @keyframes core-a13-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes core-a13-fade-out { to { opacity: 0; } }

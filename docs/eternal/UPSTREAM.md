@@ -1871,3 +1871,12 @@ the main window's (`steam_chat_web.rs`).
   `src/translations.test.mjs` names the words Core wrote into Aster's five catalogs (`CORE_IN_ASTER_CATALOGS`).
 - `src/components/QuickMenu.tsx`, `GameQuickMenu.tsx`, `Keyboard.tsx`, `ControlCenterWidgets.tsx`, `views/Settings.tsx`: both
   sides edit the same rows.
+
+### 3.5.0 aster slice (drawings 49 to 52): small hooks in Aster files
+
+- `src/views/Settings.tsx`: Gaming Mode's Signing in group (three switches, off; words in `eternal/system/signIn.ts`; Core's
+  `eternal.windowsSignIn` set only after the question); Aster's Free up space rows only in Aster mode (Core's page is in Health).
+- `src/components/ActionConfirmation.tsx`: `cancelFirst` (Not now stands first on Core's risky questions).
+- `src/components/Cover.tsx`: Core's red update arrow in place of Aster's mark when Core's marks are on.
+- `src/views/Details.tsx`: Update goes beside Play, after it, in Core; Aster mode keeps it first.
+- `src-tauri/src/eternal/aster_guards.rs`: `vision_held` (the first minute of Aster Vision's frame rate comparison).

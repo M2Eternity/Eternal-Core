@@ -25,10 +25,11 @@ test("Not now comes first on both risky questions", () => {
   assert.match(page, /initialId="not-now"/);
   assert.ok(page.indexOf('id: "not-now"') < page.indexOf('id: "empty"'));
   const settings = source("../../views/Settings.tsx");
-  assert.match(settings, /cancelLabel=\{t\("Not now"\)\} cancelFirst initialAction="cancel"/);
-  assert.match(settings, /t\("Sign in to Windows by itself"\)/);
-  assert.match(settings, /t\("Needs the first switch"\)/);
-  assert.match(settings, /t\("Turns on with the first switch"\)/);
+  assert.match(settings, /cancelLabel=\{signInWords\.notNow\(\)\} cancelFirst initialAction="cancel"/);
+  const words = source("./signIn.ts");
+  assert.match(words, /t\("Sign in to Windows by itself"\)/);
+  assert.match(words, /t\("Needs the first switch"\)/);
+  assert.match(words, /t\("Turns on with the first switch"\)/);
   // The switch comes in off: Rust refuses sign-in until Core's own switch is on, and it is set only after his answer.
   assert.match(source("../settings.ts"), /windowsSignIn: false,/);
   assert.match(source("../../../src-tauri/src/console_logon.rs"), /windows_sign_in\(&app\)/);

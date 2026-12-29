@@ -135,6 +135,7 @@ import { storeHidden, WHOLE_STORES } from "../eternal/storeSwitchRules"; // Core
 import { CoreScreens } from "../eternal/screens/CoreScreens"; // Core
 import { useCoreScreens } from "../eternal/screens/state"; // Core
 import { ASTER_OPTISCALER_ROWS, ASTER_VISION_ROWS } from "../eternal/asterGuards"; // Core 3.5.0
+import { signInWords } from "../eternal/system/signIn"; // Core 3.5.0 (drawing 51): Signing in
 import "../components/raised-key.css";
 import "./aster-settings.css";
 
@@ -1201,20 +1202,20 @@ export function Settings({ active }: { active: boolean }) {
       // answer to the question (Not now first); Rust refuses it while settings `eternal.windowsSignIn` is off. The lock turns on
       // with the first switch; skipping the password after sleep needs it.
       ...(autoSignIn?.available ? [
-        { kind: "group", label: t("Signing in") } as Row,
-        { kind: "toggle", id: "gaming-auto-sign-in", label: t("Sign in to Windows by itself"), value: coreSignIn && autoSignIn.enabled,
-          detail: coreSignIn && autoSignIn.enabled ? t("On: Windows opens {account} without the password", { account: autoSignIn.account })
-            : autoSignIn.otherUser ? t("Off. Windows signs in to {account} by itself today", { account: autoSignIn.otherUser }) : t("Off: Windows asks for your password, as today"),
+        { kind: "group", label: signInWords.group() } as Row,
+        { kind: "toggle", id: "gaming-auto-sign-in", label: signInWords.signIn(), value: coreSignIn && autoSignIn.enabled,
+          detail: coreSignIn && autoSignIn.enabled ? signInWords.signInOn(autoSignIn.account)
+            : autoSignIn.otherUser ? signInWords.signInOther(autoSignIn.otherUser) : signInWords.signInOff(),
           set: (enabled) => {
             if (enabled) { setFlow("autoSignIn"); return; }
             void changeSignIn("windows_autologon_set", false).then(() => patchAster({ eternal: { ...useStore.getState().settings?.aster?.eternal, windowsSignIn: false } }));
           } } satisfies Row,
         { kind: "toggle", id: "gaming-wake-password", label: t("Skip the password after sleep"), value: coreSignIn && autoSignIn.enabled && !autoSignIn.wakePassword,
-          detail: !(coreSignIn && autoSignIn.enabled) ? t("Needs the first switch") : autoSignIn.wakeChoice ? undefined : t("Windows decides this on this PC"),
+          detail: !(coreSignIn && autoSignIn.enabled) ? signInWords.wakeNeeds() : autoSignIn.wakeChoice ? undefined : signInWords.wakeWindows(),
           set: (skip) => { if (coreSignIn && autoSignIn.enabled && autoSignIn.wakeChoice) void changeSignIn("windows_wake_password_set", !skip); } } satisfies Row,
       ] : []),
-      ...(autoSignIn?.available || prefs?.gamingLockOnExit ? [{ kind: "toggle", id: "gaming-lock-on-exit", label: t("Lock Windows when you leave for the desktop"),
-        detail: t("Turns on with the first switch"), value: !!prefs?.gamingLockOnExit,
+      ...(autoSignIn?.available || prefs?.gamingLockOnExit ? [{ kind: "toggle", id: "gaming-lock-on-exit", label: signInWords.lock(),
+        detail: signInWords.lockWith(), value: !!prefs?.gamingLockOnExit,
         set: (gamingLockOnExit: boolean) => set({ gamingLockOnExit }) } satisfies Row] : []),
       { kind: "toggle", id: "gaming-stream-services", label: t("Start installed Sunshine and streaming services"), value: prefs?.gamingStreamServices !== false,
         set: gamingStreamServices => set({ gamingStreamServices }) },
@@ -1759,15 +1760,13 @@ export function Settings({ active }: { active: boolean }) {
           onClose={() => { if (flow === "emulationOffer") useStore.setState({ consoleOffer: undefined }); closeFlow(); }} />}</AnimatePresence>
       {/* Core 3.5.0 (drawing 51): it says plainly what he gives up; Not now is the first choice. */}
       <AnimatePresence>{keepPopup && flow === "autoSignIn" && autoSignIn && <ActionConfirmation key="autoSignIn"
-        title={t("Sign in without the password?")}
+        title={signInWords.askTitle()}
         description={[
-          t("Anyone who turns on this PC gets into your account."),
-          t("A program running as administrator could read the password."),
-          t("Windows itself asks for it once. Core never sees it."),
+          ...signInWords.askLines(),
           autoSignIn.otherUser && t("It replaces the automatic sign-in set for {account}.", { account: autoSignIn.otherUser }),
           autoSignIn.helloOnly && t("Windows will also accept the password again, besides Windows Hello, for every Microsoft account on this PC."),
         ].filter(Boolean).join(" ")}
-        confirmLabel={t("Turn it on")} cancelLabel={t("Not now")} cancelFirst initialAction="cancel" priority={Layer.modal + 1} showCancel close={closeFlow}
+        confirmLabel={signInWords.turnOn()} cancelLabel={signInWords.notNow()} cancelFirst initialAction="cancel" priority={Layer.modal + 1} showCancel close={closeFlow}
         confirm={() => {
           closeFlow();
           void patchAster({ eternal: { ...useStore.getState().settings?.aster?.eternal, windowsSignIn: true } })

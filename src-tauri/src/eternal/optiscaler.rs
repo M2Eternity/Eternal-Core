@@ -26,6 +26,11 @@ const MANIFEST: &str = "CoreOptiScaler.json";
 const PROXY: &str = "dxgi.dll";
 const BACKUP: &str = ".core-backup";
 const INI: &str = "OptiScaler.ini";
+/// Core 3.5.0 (Aster 1.3's layout, gate file category 2): OptiScaler's own folder beside the game's program. Only the DLL the
+/// game loads and the settings files stay beside the program; the rest goes in here, found through `[Libraries]
+/// OptiDllPath`, and only with a release whose own ini has that key (older ones keep the flat layout).
+const OWN: &str = "core-optiscaler";
+const BESIDE: [&str; 2] = ["optiscaler.ini", "fakenvapi.ini"];
 /// One change to a game's ini at a time (the settings page and the one-time correction).
 static WRITING: Mutex<()> = Mutex::new(());
 
@@ -349,8 +354,9 @@ fn unpack(archive: &Path, out: &Path) -> Result<(), String> {
 }
 
 /// The release's files that go beside the game: its DLLs (OptiScaler.dll as dxgi.dll), its ini, and the
-/// folders of runtimes it ships; never its scripts, readmes or licences.
-fn release_files(release: &Path) -> Vec<(PathBuf, PathBuf)> {
+/// folders of runtimes it ships; never its scripts, readmes or licences. Core 3.5.0: with `own`, all but the DLL the game
+/// loads and the settings files go in OptiScaler's own folder (`target`).
+fn release_files(release: &Path, own: bool) -> Vec<(PathBuf, PathBuf)> {
     let mut files = Vec::new();
     walk(release, 4, 5000, |path, is_dir| {
         if is_dir { return true; }
@@ -359,11 +365,32 @@ fn release_files(release: &Path) -> Vec<(PathBuf, PathBuf)> {
         if lower.starts_with("licenses/") || lower.starts_with("licences/") { return true; }
         let keep = [".dll", ".ini", ".json", ".dat", ".bin"].iter().any(|ext| lower.ends_with(ext));
         if !keep || lower == MANIFEST.to_lowercase() { return true; }
-        let target = if lower == "optiscaler.dll" { PathBuf::from(PROXY) } else { relative.to_path_buf() };
-        files.push((path.to_path_buf(), target));
+        files.push((path.to_path_buf(), target(relative, &lower, own)));
         true
     });
     files
+}
+
+/// Pure: where one of the release's files goes, relative to the game's program.
+fn target(relative: &Path, lower: &str, own: bool) -> PathBuf {
+    if lower == "optiscaler.dll" { return PathBuf::from(PROXY); }
+    if !own || BESIDE.contains(&lower) { return relative.to_path_buf(); }
+    Path::new(OWN).join(relative)
+}
+
+/// Core 3.5.0: the release's ini knows where to find its libraries, so its own folder can be used.
+fn knows_own_folder(release: &Path) -> bool {
+    fs::read_to_string(release.join(INI)).is_ok_and(|text| ini::Reference::read(&text).has("Libraries", "OptiDllPath"))
+}
+
+/// Folders OptiScaler's own folder left empty, deepest first; one with anything else in it stays.
+fn remove_empty_own(folder: &Path) {
+    let own = folder.join(OWN);
+    let mut dirs = Vec::new();
+    walk(&own, 6, 5000, |path, is_dir| { if is_dir { dirs.push(path.to_path_buf()); } true });
+    dirs.sort_by_key(|dir| std::cmp::Reverse(dir.components().count()));
+    for dir in dirs { let _ = fs::remove_dir(dir); }
+    let _ = fs::remove_dir(&own);
 }
 
 pub async fn install(app: &tauri::AppHandle, game: &str) -> Result<State, String> {
@@ -372,6 +399,7 @@ pub async fn install(app: &tauri::AppHandle, game: &str) -> Result<State, String
     let folder = game_exe(&root).and_then(|exe| exe.parent().map(Path::to_path_buf)).ok_or("Core can't find this game's program")?;
     if read_manifest(&folder).is_some() { return Ok(state(app, game)); }
     let (release, version) = release().await?;
+    let own = knows_own_folder(&release);
     let mut manifest = Manifest { version, files: Vec::new(), backups: Vec::new(), proven: false };
     // Core 3.4.0 (code check note N0153): the record is written before each step, with the step's file already listed,
     // so an install cut off half way (Core closed, the power went) can still be undone from it.
@@ -380,7 +408,7 @@ pub async fn install(app: &tauri::AppHandle, game: &str) -> Result<State, String
         super::safe_files::write_replace(&folder.join(MANIFEST), text.as_bytes()).map_err(|error| error.to_string())
     };
     let result = (|| -> Result<(), String> {
-        for (source, relative) in release_files(&release) {
+        for (source, relative) in release_files(&release, own) {
             let target = folder.join(&relative);
             let name = relative.to_string_lossy().replace('\\', "/");
             if target.exists() {
@@ -399,14 +427,16 @@ pub async fn install(app: &tauri::AppHandle, game: &str) -> Result<State, String
             if let Some(parent) = target.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
             fs::copy(&source, &target).map_err(|error| { let _ = fs::remove_file(&target); format!("Couldn't copy {name} ({error})") })?;
         }
+        // Core 3.5.0: OptiScaler finds the rest of itself in its own folder (the player's own ini gets only this key).
+        if own { write_ini(&folder, &ini::set(&read_ini(&folder)?, "Libraries", "OptiDllPath", OWN))?; }
         save(&manifest)
     })();
     if let Err(error) = result {
         // The record goes only once everything is back as it was; otherwise it stays, so turning it off can finish.
-        if undo(&folder, &manifest).is_ok() { let _ = fs::remove_file(folder.join(MANIFEST)); }
+        if undo(&folder, &manifest).is_ok() { let _ = fs::remove_file(folder.join(MANIFEST)); remove_empty_own(&folder); }
         return Err(error);
     }
-    crate::log::info(&format!("[core] optiscaler: added to {} ({} files)", folder.display(), manifest.files.len()));
+    crate::log::info(&format!("[core] optiscaler: added to {} ({} files{})", folder.display(), manifest.files.len(), if own { ", its own folder" } else { "" }));
     Ok(state(app, game))
 }
 
@@ -447,6 +477,7 @@ pub fn remove(app: &tauri::AppHandle, game: &str) -> Result<State, String> {
     undo(&folder, &manifest)?;
     // The ini Core added goes with it; one the player had before stays (it isn't in the list).
     fs::remove_file(folder.join(MANIFEST)).map_err(|error| error.to_string())?;
+    remove_empty_own(&folder); // Core 3.5.0: its own folder goes once it's empty
     crate::log::info(&format!("[core] optiscaler: taken out of {}", folder.display()));
     Ok(state(app, game))
 }
@@ -711,9 +742,14 @@ mod tests {
             fs::create_dir_all(release.join(name).parent().unwrap()).unwrap();
             fs::write(release.join(name), "x").unwrap();
         }
-        let mut found: Vec<String> = release_files(&release).into_iter().map(|(_, target)| target.to_string_lossy().replace('\\', "/")).collect();
+        let mut found: Vec<String> = release_files(&release, false).into_iter().map(|(_, target)| target.to_string_lossy().replace('\\', "/")).collect();
         found.sort();
+        // Core 3.5.0: in its own folder, only the DLL the game loads and the settings stay beside the program.
+        let mut own: Vec<String> = release_files(&release, true).into_iter().map(|(_, target)| target.to_string_lossy().replace('\\', "/")).collect();
+        own.sort();
         fs::remove_dir_all(&release).unwrap();
+        assert_eq!(own, ["OptiScaler.ini", "core-optiscaler/OptiScaler/D3D12_OptiScaler/D3D12Core.dll", "core-optiscaler/OptiScaler/libxell.dll",
+            "core-optiscaler/amd_fidelityfx_dx12.dll", "core-optiscaler/amd_fidelityfx_framegeneration_dx12.dll", "core-optiscaler/libxess_fg.dll", "dxgi.dll"]);
         assert_eq!(found, ["OptiScaler.ini", "OptiScaler/D3D12_OptiScaler/D3D12Core.dll", "OptiScaler/libxell.dll", "amd_fidelityfx_dx12.dll",
             "amd_fidelityfx_framegeneration_dx12.dll", "dxgi.dll", "libxess_fg.dll"]);
     }

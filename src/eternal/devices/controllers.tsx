@@ -158,6 +158,7 @@ export function useCoreDevices(active: boolean, category: string): { context?: R
   useSteamDesktop((s) => s.status); // Core 3.1.0 (A6)
   useSteamQuiet((s) => s.status); // Core 3.2.0 (P3, P4)
   useAmdDriver((s) => s.driver);
+  useAmdDriver((s) => s.newest); useAmdDriver((s) => s.checking); // Core 3.5.0 (item 31): the newest driver row follows
   useCoreDrivers((s) => s.own); useCoreDrivers((s) => s.removing); // Core 3.3.0: Controller drivers
   useStore((s) => s.settings?.aster?.eternal);
   useXboxAgain((s) => s.busy); // Core 3.3.0: Settings › Accounts

@@ -204,6 +204,7 @@ pub mod new_games; // Core 3.4.0 (drawings 1 to 9): Coming up, preloads, series,
 pub mod game_keyboard; // Core 3.4.0 (M34Keys): Core's keyboard over a game, hold Home + Y (never with anti-cheat)
 pub mod four_k; // Core 3.4.0 (M34FourK, M34FourKGames): 4K 120, the game's own settings file for the most played games
 pub mod anticheat; // Core 3.5.0: the shared anti-cheat check (clear / no / unsure, with the reason) every feature asks
+pub mod recycled; // Core 3.5.0 (drawing 51): what Core put in the Recycle Bin, named when emptying it
 pub mod shop_window; // Core 3.4.0 (M34Browser): shops and key sites inside Core
 pub mod sharper; // Core 3.4.0 (M34Sharper): Anime4K for Stremio, the YouTube HDR and Sharper trial
 pub mod launcher_tv; // Core 3.4.0 (tour 10): a launcher that opens on the monitor goes to the TV, under the launch screen
@@ -729,6 +730,13 @@ async fn amd_driver_info() -> Option<amd_driver::Driver> {
 
 #[tauri::command]
 async fn amd_software_open() -> Result<(), String> { amd_driver::open_software() }
+
+/// Core 3.5.0 (his 3.4.0 tour, item 31): the newest driver for the graphics card, AMD's page first, Windows Update after.
+#[tauri::command]
+async fn amd_driver_newest() -> Option<amd_driver::Newest> {
+    let driver = tauri::async_runtime::spawn_blocking(amd_driver::installed).await.ok().flatten()?;
+    Some(amd_driver::newest(&driver).await)
+}
 
 /// The program whose window is in front when Core's animations should rest (a tracked game), or None.
 #[tauri::command]
@@ -1551,6 +1559,7 @@ pub fn init() -> TauriPlugin<Wry> {
             new_games::core_coming_details, new_games::core_series_search, new_games::core_store_games, new_games::core_release_states, new_games::core_vr_state, new_games::core_workshop_items, new_games::core_port_shortcuts, new_games::core_port_open, new_games::core_port_link, new_games::core_vr_start, new_games::core_workshop_open,
             four_k::four_k_check, four_k::four_k_fill, four_k::four_k_restore,
             anticheat::anticheat_check,
+            recycled::recycled_list, recycled::recycled_clear, amd_driver_newest,
             sharper::sharper_shaders, sharper::yt_picture_set,
             dated_log_add, dated_log_starts,
             ytm_page::ytm_history_days])
