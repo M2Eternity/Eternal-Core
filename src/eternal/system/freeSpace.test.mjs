@@ -42,6 +42,8 @@ test("Free up space lives in Health and Core notes what it puts in the bin", () 
 });
 
 test("the update mark and Update beside Play", () => {
-  assert.match(source("../../components/Cover.tsx"), /core-update-mark/);
+  assert.match(source("../../components/Cover.tsx"), /className="core-cover-update"/);
+  // The cover's arrow has a class of its own: .core-update-mark is the keyhole on Core's own update screen (shell/eye.tsx).
+  assert.doesNotMatch(source("../aster13/aster13.css"), /\.core-update-mark/);
   assert.match(source("../../views/Details.tsx"), /actions\.splice\(play \+ 1, 0, updateAction\)/);
 });
