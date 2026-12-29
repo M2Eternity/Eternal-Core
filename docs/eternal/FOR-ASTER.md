@@ -1086,3 +1086,13 @@ Found by Core's build check after merging Aster 1.3.0 (313c8fd). The code under 
   found, and it isn't known yet whether Core's own changes play a part (Core asks the anti-cheat check before 1.3's
   `fixed_picture::look`, which then isn't called in the test). Core now prints the thread's windows there instead of failing.
   src-tauri/src/gaming_mode.rs.
+
+## 113. Background music silent for good after a call, and a muted-only background trailer (Core 3.5.0, media slice)
+- **Interface music after a call:** `SoundtrackPlayer` keeps only whether the player was paused when the call began. If a game
+  was running then (music already quiet), the game closes during the call, and the call ends, the `alreadyQuiet && play`
+  early return skips the restart, its retries and the keep-alive, so Home stays silent until another hold comes and goes.
+  Fix: drop the early return; `play` already says whether music is wanted. src/components/InterfaceMusic.tsx.
+- **Trailer sound:** `streamTrailer` feeds the picture only, so unmuting the background trailer (Core does it after a few idle
+  seconds on a game page) plays nothing. Core now feeds the DASH sound track too, both tracks in "segments" mode with each pass
+  of the loop placed at the same offset and cut to the same append window, so they stay together however long it loops.
+  src/trailer.ts.

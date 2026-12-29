@@ -102,6 +102,9 @@ if (typeof window !== "undefined") {
   });
 }
 
+/** Core 3.5.0: whether picture in picture plays now, read outside React (the trailer's sound, trailerSoundFollow.ts). */
+export const pipActiveNow = () => last.active;
+
 export function usePipState(): PipState {
   const [state, setState] = useState<PipState>(last);
   useEffect(() => {

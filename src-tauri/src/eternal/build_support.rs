@@ -141,6 +141,7 @@ tauri_build::try_build(
                 "sharper_shaders", "yt_picture_set",
                 "parsec_state", "parsec_set_hosting", "parsec_open", "parsec_accept", "dated_log_add", "dated_log_starts",
                 "ytm_history_days",
+                "pip_youtube_time", "stremio_skip_want",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

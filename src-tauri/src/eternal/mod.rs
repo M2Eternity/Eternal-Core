@@ -1342,6 +1342,10 @@ async fn pip_youtube_do(app: AppHandle, action: String, by: Option<f64>, level: 
     pip::serial(move || pip_youtube::act(&app, &action, by, level)).await?
 }
 
+/// Core 3.5.0 (tour 20): the YouTube page's video in picture in picture: seconds in, length, playing (None: no page yet).
+#[tauri::command]
+async fn pip_youtube_time(app: AppHandle) -> Option<(f64, f64, bool)> { pip_youtube::time(&app).await }
+
 /// 3.4.0 (tour 6): in the big view the page leaves the foot of the window to its controls (`share` of its height).
 #[tauri::command]
 async fn pip_youtube_fit(app: AppHandle, share: Option<f64>) -> Result<(), String> {
@@ -1553,7 +1557,8 @@ pub fn init() -> TauriPlugin<Wry> {
             anticheat::anticheat_check,
             sharper::sharper_shaders, sharper::yt_picture_set,
             dated_log_add, dated_log_starts,
-            ytm_page::ytm_history_days])
+            ytm_page::ytm_history_days,
+            pip_youtube_time, skip_preview::stremio_skip_want])
         .setup(|app, _api| {
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
             boot_report::start(app); // Core 3.3.0: two looks per start (2 and 10 minutes in) for the tour report

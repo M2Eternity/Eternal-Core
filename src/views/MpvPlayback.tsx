@@ -9,7 +9,7 @@ import { cinemaMpvTarget } from "../cinemaState";
 import { createResumeWriter } from "../stremio";
 import { command, destroy, getText, init, listenEvents, observeProperties, setProperty, type MpvObservableProperty } from "../cinemaMpv";
 import { clearServerBusy, markServerBusy } from "../eternal/streams/busyServers";
-import { newSkipPictures, SkipStrip, type SkipState } from "../eternal/streams/skipStrip"; // Core 3.4.0 (drawing 24)
+import { newSkipPictures, SkipStrip, useRoughPictures, type SkipState } from "../eternal/streams/skipStrip"; // Core 3.4.0 (drawing 24); 3.5.0 rough set
 import { SKIP_STEP } from "../eternal/streams/skipRules";
 import { eternalSettings } from "../eternal/settings";
 import { coreMarksOn } from "../eternal/shell/marks";
@@ -728,6 +728,9 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
     seek(direction === "left" ? -seekSeconds : seekSeconds);
   }, playerPriority, active && started && !hidden && !options && !failure && duration > 0 && !skip, "seek");
   const skipOn = () => coreMarksOn() && eternalSettings().skipPreviews !== false;
+  // Core 3.5.0 (tour 27): a rough set of preview pictures, made quietly after the start (eternal/streams/skipStrip.tsx).
+  useRoughPictures({ link: data.url, duration, on: started && !failure && !skip, allowed: skipOn(), store: skipPictures.current,
+    width4k: () => getText("video-out-params/w").then((width) => Number(width) >= 3000) });
   const endSkip = (at: number) => {
     setSkip(null);
     tapFrom.current = null;

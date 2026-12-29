@@ -29,6 +29,8 @@ import { reportProblem } from "../notices/problem";
 import { PIP_COMMAND_EVENT, PIP_STATE_EVENT, sendPipCommand, sendPipVolume, usePipState, type PipState } from "../media/pip";
 import { pipCommandFor, pipFollowed } from "./pipFollow";
 import { skipMerges, type SentSkip } from "./skipMerge";
+import { api } from "../../api";
+import { historyAfter, holdsScreen, listFrom, pressSkip, sentSkip as afterSend, settleSkip, SKIP_SETTLE_MS, videoOfEntry, type SkipList } from "./skipQueue"; // 3.5.0 (tour 19)
 
 // ---- YouTube Music: the Rust player's events ----
 
@@ -77,7 +79,7 @@ function listen() {
   if (listening || !isTauri) return;
   listening = true;
   void import("@tauri-apps/api/event").then(({ listen: on }) => on<YtmEvent>("core:music", ({ payload }) => {
-    applyYtmEvent(payload);
+    fromPlayer(payload); // 3.5.0 (tour 19): a skip on its way keeps its song on screen
   }));
   // One read when the first screen asks (after a reload the player may already hold a song), then events only.
   void Promise.all([youtubeMusicPlayer().catch(() => null), youtubeMusicQueue().catch(() => null)]).then(([now, queue]) => {
@@ -178,13 +180,16 @@ export function usePlayerState(active = true): PlayerView {
       state: podcast.playing ? "playing" : "paused", isUpload: false };
   }
   if (followedPip) return followedPip; // 3.3.0 (M3)
+  // 3.5.0 (tour 20): a YouTube Music episode is an episode on every screen: 10 back and 30 on in place of Previous and Next.
+  const ytmEpisode = source === "youtubeMusic" && !!ytm.now?.videoId && ytm.now.videoId === episodeVideo;
+  if (ytmEpisode && current) current = { ...current, kind: "episode" };
   return {
     current, queue,
     shuffle: source === "youtubeMusic" ? !!ytm.now?.shuffle : source === "local" ? music.shuffle : false,
     repeat: source === "youtubeMusic" ? ytm.now?.repeat ?? "off" : source === "local" ? music.repeat : "off",
     volume: source === "youtubeMusic" ? Math.round((ytm.now?.volume ?? 1) * 100) : source === "local" ? Math.round(music.volume) : Math.round(podcast.volume * 100),
-    episode: source === "podcast",
-    canShuffle: source !== "podcast", canRepeat: source !== "podcast",
+    episode: source === "podcast" || ytmEpisode,
+    canShuffle: source !== "podcast" && !ytmEpisode, canRepeat: source !== "podcast" && !ytmEpisode,
   };
 }
 
@@ -216,7 +221,7 @@ async function ytmChange(change: Parameters<typeof youtubeMusicPlayer>[0]) {
   const before = { now: useYtmPlayer.getState().now, queue: useYtmPlayer.getState().queue };
   try {
     const now = await youtubeMusicPlayer(change);
-    if (now) applyYtmEvent({ now: now as unknown as YtmNow });
+    if (now) fromPlayer({ now: now as unknown as YtmNow });
   } catch (error) {
     void resync(before);
     reportProblem({ area: "music", what: t("YouTube Music didn't take that"), why: t("Its player page didn't answer in time"),
@@ -257,6 +262,8 @@ const asYtm = (item: MusicItem): YouTubeMusicItem => ({ id: item.id, title: item
 
 /** 3.4.0 (code check N1226): every play press counts; a slow album or playlist read stops if a newer press came. */
 let playRequest = 0;
+/** 3.5.0 (tour 20): the YouTube Music episode Core started, by its video id (null: a song). */
+let episodeVideo: string | null = null;
 
 export const playerActions: PlayerActions = {
   async playQueue(items, index = 0) {
@@ -293,6 +300,9 @@ export const playerActions: PlayerActions = {
     // On screen at once.
     const prev = useYtmPlayer.getState().now;
     const at = songs.indexOf(chosen);
+    // 3.5.0 (tour 19): the list's songs before this one are what Previous goes back through.
+    startList(at > 0 ? songs.slice(0, at).map(toEntry) : [], toEntry(chosen));
+    episodeVideo = chosen.kind === "episode" ? videoIdOf(chosen) ?? null : null; // 3.5.0 (tour 20)
     applyYtmEvent({ now: { title: chosen.title, artist: chosen.artist ?? null, cover: chosen.art ?? null, elapsed: 0, duration: chosen.duration ?? 0, volume: prev?.volume ?? 1,
       playing: true, loading: true, shuffle: prev?.shuffle ?? false, repeat: prev?.repeat ?? "off", videoId: videoIdOf(chosen), upload: chosen.isUpload },
       queue: { current: toEntry(chosen), next: (at >= 0 ? songs.slice(at + 1) : []).map(toEntry) } });
@@ -354,6 +364,7 @@ export const playerActions: PlayerActions = {
       if (position !== undefined) selectQueuedTrack(position);
       return;
     }
+    dropSkip(); // 3.5.0 (tour 19): a song picked in Up next ends a skip in progress
     const state = useYtmPlayer.getState();
     const entry = state.queue?.next?.[index];
     if (!entry) return;
@@ -424,6 +435,13 @@ function control(action: "play" | "pause" | "toggle" | "next" | "previous") {
   }
   if (source !== "youtubeMusic") return;
   const state = useYtmPlayer.getState();
+  // 3.5.0 (tour 20): on a YouTube Music episode, Next and Previous are 30 seconds on and 10 back.
+  if ((action === "next" || action === "previous") && state.now?.videoId && state.now.videoId === episodeVideo) {
+    playerActions.seek(Math.max(0, (state.now.elapsed ?? 0) + (action === "next" ? 30 : -10)));
+    return;
+  }
+  // 3.5.0 (tour 19): on YouTube Music's own player, Next and Previous move through Core's own list at once.
+  if ((action === "next" || action === "previous") && listSkips(state) && pressInList(action === "next" ? 1 : -1, state)) return;
   // 3.3.0 (N5): a Next or Previous while the last one is on its way merges into it (skipMerge.ts). Previous more than
   // 3 s in only starts the song again, so it is never on its way.
   if (action === "next" || (action === "previous" && (state.now?.elapsed ?? 0) <= 3)) {
@@ -438,6 +456,133 @@ function control(action: "play" | "pause" | "toggle" | "next" | "previous") {
     applyYtmEvent({ now: { ...state.now, playing, ...(playing ? { elsewhere: false, notice: null } : {}) } });
   }
   void ytmChange({ action });
+}
+
+// ---- 3.5.0 (his 3.4.0 tour 19): Core's own list for Next and Previous (skipQueue.ts) ----
+
+/** The songs before the one playing (Previous goes back through them), the song the player last said it plays, the
+ *  presses in progress, and the song asked for that hasn't arrived yet. */
+let history: YtmEntry[] = [];
+let confirmed: YtmEntry | null = null;
+let skipping: SkipList | null = null;
+let asked: { video: string | null; at: number } | null = null;
+let settleTimer = 0;
+let presses = 0;
+/** A song was asked for and hasn't arrived: the player's own Next would merge into that press, so a jump goes instead. */
+let inFlight = false;
+
+const skipLog = (line: string) => { if (isTauri) void api.log("info", `[core:music] skip: ${line}`); };
+
+/** Next and Previous go through Core's list on YouTube Music's own player, with Up next known and repeat-one off (the
+ *  backup player picks at random with shuffle, and repeat-one starts the same song again: those keep the old way). */
+function listSkips(state: YtmState): boolean {
+  return !!state.now && state.now.engine === "page" && state.now.repeat !== "one" && !!state.queue?.current;
+}
+
+/** The song playing as an entry (from Up next's current one when it is the same song). */
+function entryOfNow(now: YtmNow, current: YtmEntry | null | undefined): YtmEntry {
+  const video = now.videoId ?? null;
+  if (current && videoOfEntry(current) === video) return current;
+  return { id: now.id ?? `${video ?? now.title}#0`, uri: `/watch?v=${video ?? ""}`, title: now.title, artist: now.artist ?? null, art: now.cover ?? null,
+    upload: !!now.upload, seconds: now.duration || undefined, album: now.album ?? null, albumId: now.albumId ?? null, artistId: now.artistId ?? null };
+}
+
+function startList(before: YtmEntry[], chosen: YtmEntry) {
+  dropSkip();
+  history = before.slice(-100);
+  confirmed = chosen;
+}
+
+function dropSkip() {
+  window.clearTimeout(settleTimer);
+  skipping = null;
+  asked = null;
+  presses = 0;
+  inFlight = false;
+}
+
+/** What the player says, as it arrives (its events, and the answers to Core's own calls). While a skip is on its way the
+ *  song on screen stays the one asked for, and only the volume, shuffle and repeat are taken; once the song asked for
+ *  plays (or after SKIP_KEEP_SHOWN_MS) the player's word is shown again. */
+function fromPlayer(event: YtmEvent) {
+  const now = event.now;
+  const video = now?.videoId ?? null;
+  if (now && holdsScreen(asked, Date.now(), { video, loading: !!now.loading })) {
+    const shown = useYtmPlayer.getState().now;
+    if (shown) applyYtmEvent({ now: { ...shown, volume: now.volume, shuffle: now.shuffle, repeat: now.repeat } });
+    return;
+  }
+  if (asked) {
+    const arrived = !!video && video === asked.video;
+    skipLog(arrived ? `the song asked for plays, ${Date.now() - asked.at} ms after the last press` : "the song asked for didn't come; showing what plays");
+    if (!arrived) history = historyAfter(history, confirmed, video);
+    asked = null;
+    skipping = null;
+    inFlight = false;
+  } else if (now && video && confirmed && videoOfEntry(confirmed) !== video) {
+    history = historyAfter(history, confirmed, video); // the player moved on by itself, or another screen moved it
+  }
+  if (now && video) confirmed = entryOfNow(now, event.queue?.current ?? useYtmPlayer.getState().queue?.current);
+  applyYtmEvent(event);
+}
+
+/** One Next or Previous through Core's list. False: the old way takes it (the end of the list, where YouTube Music's
+ *  radio or the songs before Core's list come from the page itself). */
+function pressInList(direction: 1 | -1, state: YtmState): boolean {
+  const now = state.now!;
+  // Previous more than 3 s into the song playing starts it again (as YouTube Music does), when nothing is on its way.
+  if (direction < 0 && !skipping && !asked && (now.elapsed ?? 0) > 3) return false;
+  const list = skipping ?? listFrom(history, entryOfNow(now, state.queue?.current), state.queue?.next ?? []);
+  const moved = pressSkip(list, direction);
+  if (!moved) {
+    if (!skipping && !asked) return false;
+    return true; // the end of the list while a skip is on its way: nothing more to move to yet
+  }
+  skipping = moved;
+  presses += 1;
+  const entry = moved.list[moved.shown];
+  asked = { video: videoOfEntry(entry), at: Date.now() };
+  applyYtmEvent({ now: { ...now, id: entry.id, title: entry.title, artist: entry.artist ?? null, album: entry.album ?? null, cover: entry.art ?? null,
+    albumId: entry.albumId ?? null, artistId: entry.artistId ?? null, elapsed: 0, duration: entry.seconds ?? 0, loading: true, playing: true,
+    videoId: videoOfEntry(entry), upload: !!entry.upload, notice: null },
+    queue: { current: entry, next: moved.list.slice(moved.shown + 1) } });
+  window.clearTimeout(settleTimer);
+  settleTimer = window.setTimeout(settle, SKIP_SETTLE_MS);
+  return true;
+}
+
+/** The presses stopped: the song shown plays, once. */
+function settle() {
+  const list = skipping;
+  if (!list) return;
+  const send = settleSkip(list, inFlight);
+  const count = presses;
+  presses = 0;
+  if (send.kind === "none") {
+    // Back on the song playing: nothing to ask for; the next answer from the player is shown as it is.
+    const playing = list.list[list.playing];
+    if (!inFlight) { asked = null; skipping = null; }
+    else asked = { video: videoOfEntry(playing), at: asked?.at ?? Date.now() };
+    skipLog(`${count} press${count === 1 ? "" : "es"}, back on the song playing; nothing sent`);
+    return;
+  }
+  const entry = list.list[list.shown];
+  history = list.list.slice(0, list.shown).slice(-100);
+  confirmed = entry;
+  skipping = afterSend(list);
+  inFlight = true;
+  asked = { video: videoOfEntry(entry), at: Date.now() };
+  skipLog(`${count} press${count === 1 ? "" : "es"}; playing the song shown (${send.kind}${entry.upload ? ", an upload" : ""})`);
+  const failed = (error: unknown) => {
+    dropSkip();
+    void resync();
+    reportProblem({ area: "music", what: t("YouTube Music didn't take that"), why: t("Its player page didn't answer in time"), error });
+  };
+  if (send.kind === "next") { void youtubeMusicPlayer({ action: "next" }).catch(failed); return; }
+  if (send.kind === "jump") { void youtubeMusicQueue({ action: "jump", id: entry.id, uri: entry.uri } as never).catch(failed); return; }
+  const items = list.list.map((item) => ({ id: videoOfEntry(item) ?? item.id, title: item.title, subtitle: item.artist ?? null, art: item.art ?? null,
+    kind: "track" as const, path: item.uri, upload: !!item.upload, seconds: item.seconds }));
+  void youtubeMusicOpen(entry.uri, items as YouTubeMusicItem[], undefined, 0).catch(failed);
 }
 
 function queueItem(item: MusicItem, where: "next" | "add") {
