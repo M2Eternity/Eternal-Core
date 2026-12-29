@@ -3117,7 +3117,7 @@ fn save_emulated_game_settings_now(
     let path = validate_rom(&rom_path, &profile)?;
     // Both held to the end: of two saves that overlap, the list shows the one that was written last.
     let mut cache = state.cache.lock().unwrap();
-    let mut other_game = false;
+    let other_game: bool;
     let updated = {
         let mut user = state.user.lock().unwrap();
         let index = user.custom.iter().position(|game| game.id == source_id && game.rom_path.is_some()).ok_or("Game not found")?;

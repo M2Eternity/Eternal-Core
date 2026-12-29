@@ -483,7 +483,7 @@ fn add_retroarch_cores(target: &Path, package: &Package, stage: &Path, selected:
         let destination = target.join("cores").join(member.file_name().ok_or(INVALID)?);
         // The staging directory is on the same volume. Linking publishes a complete file
         // without replacing a DLL created by someone else during extraction.
-        if fs::hard_link(stage.join(member), &destination).is_err() {
+        if fs::hard_link(stage.join(&member), &destination).is_err() {
             // Core 3.5.0 (N0752): exFAT and FAT32 have no links: a copy under a temp name, then renamed, still never over a
             // DLL someone else made meanwhile.
             if destination.exists() { return Err(FAILED.into()); }
