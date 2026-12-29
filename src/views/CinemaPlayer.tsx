@@ -48,6 +48,9 @@ type PlayerProps = {
   onStarted?: () => void;
   /** Core 3.4.0 (Simkl): paused or playing again, after the first picture. */
   onPaused?: (paused: boolean) => void;
+  /** Core 3.5.0 (note 24): the item's own length as soon as it is known, before a picture shows; true, it's an add-on's
+   *  error clip and the caller already moved on to the next way. */
+  onLength?: (duration: number) => boolean | void;
 };
 
 export const playerPriority = Layer.page + 1;
@@ -273,7 +276,7 @@ const mediaProblems = {
 } as const;
 type MediaProblem = keyof typeof mediaProblems;
 
-function NativePlayback({ data, active, onClose, onProgress, nextEpisode, seekSeconds, shoulderSeekSeconds, onRetry, upNext, onFailed, onStarted }: PlayerProps) {
+function NativePlayback({ data, active, onClose, onProgress, nextEpisode, seekSeconds, shoulderSeekSeconds, onRetry, upNext, onFailed, onStarted, onLength }: PlayerProps) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(true);
@@ -942,6 +945,8 @@ function NativePlayback({ data, active, onClose, onProgress, nextEpisode, seekSe
   };
   const updateDuration = () => {
     if (conversionAt != null) return;
+    const own = directDuration(video.current?.duration);
+    if (own) onLength?.(own); // Core 3.5.0 (note 24): the item's own length, never the title's hint
     const total = probedDuration.current ?? directDuration(video.current?.duration, data.durationHint);
     if (!total) return;
     playingDuration.current = total;

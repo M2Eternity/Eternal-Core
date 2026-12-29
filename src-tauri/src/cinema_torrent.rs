@@ -1179,6 +1179,8 @@ pub async fn cinema_torrent_jobs(app: AppHandle, downloads: State<'_, CinemaDown
 #[tauri::command]
 pub async fn cinema_torrent_action(downloads: State<'_, CinemaDownloads>, id: String, action: String) -> Result<(), String> {
     if action == "delete" { return downloads.delete_download(id).await; }
+    // Core 3.5.0 (N0683): a cancelled download's record and its running task's stop, so its half film goes to the Recycle Bin.
+    let mut cancelled: Option<(JobRecord, Option<watch::Sender<bool>>)> = None;
     {
         let mut queue = downloads.queue();
         if queue.deleting.contains(&id) { return Err("Cinema download queue is busy".into()); }
@@ -1226,8 +1228,19 @@ pub async fn cinema_torrent_action(downloads: State<'_, CinemaDownloads>, id: St
             }
         }
         if operation == "remove" { let _ = fs::remove_file(downloads.0.data_dir.join(format!("{id}.torrent"))); }
+        if action == "cancel" {
+            cancelled = Some((previous[index].clone(), queue.active.iter().flatten().find(|(active_id, _)| active_id == &id).map(|(_, stop)| stop.clone())));
+        }
     }
     downloads.wake();
+    if let Some((record, stop)) = cancelled {
+        tauri::async_runtime::spawn(async move {
+            if let Some(stop) = stop { let _ = tokio::time::timeout(Duration::from_secs(20), stop.closed()).await; }
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                if let Ok(output) = safe_output(&record) { crate::eternal::direct_download::recycle_cancelled(&output, &record.summary.id); }
+            }).await;
+        });
+    }
     Ok(())
 }
 

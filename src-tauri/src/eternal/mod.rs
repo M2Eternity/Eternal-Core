@@ -570,9 +570,12 @@ fn direct_download_add(request: direct_download::Request) -> Result<direct_downl
 #[tauri::command]
 fn direct_download_jobs() -> Vec<direct_download::Job> { direct_download::jobs() }
 
+/// Core 3.5.0 (N0683): async, since cancel and delete now move the download's folder to the Recycle Bin (and wait for the
+/// stopped download to let go of its file), which must never block the main thread.
 #[tauri::command]
-fn direct_download_action(id: String, action: String) -> Result<(), String> {
-    direct_download::act(&id, &action)
+async fn direct_download_action(id: String, action: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || direct_download::act(&id, &action)).await
+        .map_err(|_| "The download couldn't be changed".to_owned())?
 }
 
 /// Video memory in use and on the card, for the Performance widget.
