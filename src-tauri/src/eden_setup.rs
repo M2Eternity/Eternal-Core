@@ -161,7 +161,12 @@ fn configure_motion(text: &mut String, player: usize, guid: &str, port: usize) -
     for (side, stock_key) in [("left", "code:55"), ("right", "code:56")] {
         let key = format!("player_{player}_motion{side}");
         let previous = value(text, "Controls", &key);
-        let managed = value(text, "Aster", &key).is_some_and(|owned| Some(owned) == previous);
+        // Core 3.5.0 (code check N0721): Eden drops the [Aster] section when it saves, so a binding that is exactly the text
+        // Aster writes for the Sony pad it names counts as Aster's too, and follows the slot to the next pad.
+        let ours = |value: &str| sdl_device(value).is_some_and(|(guid, port)| sony_motion(guid)
+            && value == format!("\"engine:sdl,guid:{guid},port:{port},pad:0,motion:0\""));
+        let managed = value(text, "Aster", &key).is_some_and(|owned| Some(owned) == previous)
+            || previous.is_some_and(ours);
         let default = value(text, "Controls", &format!("{key}\\default"));
         // Eden saves an empty binding as [empty] and drops Aster's own section when it saves its settings.
         if !managed && previous.is_some_and(|value| !stock_motion(value, stock_key) && !empty_binding(value))
@@ -241,7 +246,8 @@ fn pads_for(original: &str, connected: &[[u8; 16]], sdl3: bool) -> Option<String
         let default_keyboard = binding.contains("engine:keyboard") &&
             (value(text, "Controls", &format!("{button_key}\\default")) != Some("false")
                 || binding.trim_matches('"') == "engine:keyboard,code:67,toggle:0");
-        if owned_by_aster || binding.trim_matches('"').is_empty() || default_keyboard {
+        // Core 3.5.0 (code check N0723): Eden saves a cleared button as [empty], which is no manual mapping either.
+        if owned_by_aster || empty_binding(binding) || default_keyboard {
             automatic.push((player, owned_by_aster, connected_key));
         } else if value(text, "Controls", &connected_key) != Some("false") {
             if let Some((guid, port)) = sdl {
@@ -347,6 +353,14 @@ mod tests {
         let switched = pads(&motion, &[BITDO]).unwrap();
         assert_eq!(value(&switched, "Controls", "player_0_motionleft"), Some("\"\""));
         assert_eq!(value(&switched, "Controls", "player_0_motionright"), value(original, "Controls", "player_0_motionright"));
+    }
+
+    #[test]
+    fn core_lows_motion_follows_the_slot_after_eden_drops_asters_section() {
+        let motion = pads("", &[SONY]).unwrap();
+        let saved = motion.split("\n[Aster]").next().unwrap().to_owned();
+        let switched = pads(&saved, &[BITDO]).unwrap();
+        assert_eq!(value(&switched, "Controls", "player_0_motionleft"), Some("\"\""));
     }
 
     #[test]

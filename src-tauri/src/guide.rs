@@ -2212,8 +2212,13 @@ mod native {
                     match event {
                         HomeEvent::Tap { held_ms } => home_open = Some((false, held_ms)),
                         HomeEvent::Windows { held_ms } => home_open = Some((true, held_ms)),
-                        HomeEvent::StripShow | HomeEvent::StripHide if !gameplay => {
-                            let _ = app.emit_to("main", "core-home", serde_json::json!({ "phase": "strip", "show": event == HomeEvent::StripShow, "pad": home_pad }));
+                        // Core 3.5.0 (code check N0580): a strip shown in Core is always told to hide, even if a game took the
+                        // front while Home was still held.
+                        HomeEvent::StripShow if !gameplay => {
+                            let _ = app.emit_to("main", "core-home", serde_json::json!({ "phase": "strip", "show": true, "pad": home_pad }));
+                        }
+                        HomeEvent::StripHide => {
+                            let _ = app.emit_to("main", "core-home", serde_json::json!({ "phase": "strip", "show": false, "pad": home_pad }));
                         }
                         HomeEvent::Chord => {}
                         _ => {}
@@ -3412,7 +3417,10 @@ mod native {
                     let app = window.app_handle().clone();
                     std::thread::spawn(move || {
                         let deadline = Instant::now() + Duration::from_secs(600);
-                        while crate::launch_curtain::covering_main() && Instant::now() < deadline {
+                        // Core 3.5.0 (code check N0584): it also waits for an open panel to close, since nothing else retries
+                        // this clean-up once the curtain has gone.
+                        while (crate::launch_curtain::covering_main() || PRESENTATION.lock().unwrap_or_else(|e| e.into_inner()).is_some())
+                            && Instant::now() < deadline {
                             std::thread::sleep(Duration::from_millis(100));
                         }
                         WAITING_FOR_CURTAIN.store(false, Ordering::Release);

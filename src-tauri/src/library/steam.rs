@@ -720,7 +720,10 @@ async fn silent_updates(claims: Vec<UpToDateClaim>) -> Vec<SteamAvailableUpdate>
                 installed_build: Some(claim.installed_build),
             })
         }
-    }).buffer_unordered(4).filter_map(std::future::ready).collect().await
+    }).buffer_unordered(4).filter_map(std::future::ready)
+        // Core 3.5.0 (code check N0804): a slow build service holds the list at most 20 s (it used to wait 15 s per game, four
+        // at a time); what came back by then is shown, and the rest is asked again next time.
+        .take_until(tokio::time::sleep(std::time::Duration::from_secs(20))).collect().await
 }
 
 /// A title the silent check found outdated, for an update request made while Steam's record still
