@@ -146,9 +146,16 @@ fn vision_map(aster: Option<&serde_json::Value>) -> Option<&serde_json::Map<Stri
     aster.and_then(|aster| aster.get("eternal")).and_then(|eternal| eternal.get("asterVision")).and_then(serde_json::Value::as_object)
 }
 
-/// Pure: his switch for this game, off unless it says true.
+/// Pure: his switch for this game, off unless it says true. Core 3.5.0 (drawing 50): also off while the game is held for the
+/// first minute of its frame rate comparison (settings `eternal.asterVisionHeld`, src/eternal/vision/vision.tsx).
 pub fn aster_vision_chosen(aster: Option<&serde_json::Value>, id: &str) -> bool {
-    vision_map(aster).and_then(|games| games.get(id)).and_then(serde_json::Value::as_bool).unwrap_or(false)
+    vision_map(aster).and_then(|games| games.get(id)).and_then(serde_json::Value::as_bool).unwrap_or(false) && !vision_held(aster, id)
+}
+
+/// Pure: the game is in its minute without Aster Vision (the comparison's first half).
+pub fn vision_held(aster: Option<&serde_json::Value>, id: &str) -> bool {
+    aster.and_then(|aster| aster.pointer("/eternal/asterVisionHeld")).and_then(serde_json::Value::as_array)
+        .is_some_and(|list| list.iter().any(|held| held.as_str() == Some(id)))
 }
 
 /// Pure: whether any game has it switched on (Aster Vision's thread runs only then).
@@ -230,6 +237,15 @@ mod aster_13_tests {
         assert!(!super::windows_sign_in_chosen(None));
         assert!(!super::windows_sign_in_chosen(Some(&json!({ "eternal": { "windowsSignIn": "true" } }))));
         assert!(super::windows_sign_in_chosen(Some(&json!({ "eternal": { "windowsSignIn": true } }))));
+    }
+
+    #[test]
+    fn a_held_game_has_no_aster_vision_until_its_first_minute_is_measured() {
+        let on = json!({ "eternal": { "asterVision": { "steam:1": true }, "asterVisionHeld": ["steam:1"] } });
+        assert!(!super::aster_vision_chosen(Some(&on), "steam:1"));
+        let free = json!({ "eternal": { "asterVision": { "steam:1": true }, "asterVisionHeld": ["steam:2"] } });
+        assert!(super::aster_vision_chosen(Some(&free), "steam:1"));
+        assert!(!super::vision_held(None, "steam:1"));
     }
 }
 

@@ -254,6 +254,8 @@ export function watchPerfOverlay() {
   void import("./gameKeyboard").then(({ watchGameKeyboard }) => watchGameKeyboard());
   // Core 3.4.0 (board M34Frames): the frame limit for each game, through Radeon Chill, put back when the game closes.
   void import("./frameLimit").then(({ watchFrameLimit }) => watchFrameLimit());
+  // Core 3.5.0 (drawing 50): Aster Vision's one-minute frame rate comparison, the first time it is on for a game.
+  void import("../vision/vision").then(({ watchVisionCheck }) => watchVisionCheck());
   void import("./menus").then(({ runWaitingOptiRemovals }) => {
     useStore.subscribe(runWaitingOptiRemovals);
     runWaitingOptiRemovals();
