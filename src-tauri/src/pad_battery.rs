@@ -372,8 +372,9 @@ mod probe {
             return;
         }
         match state {
-            Some(true) => log::info!("[core:pads] pad {id}: set aside Windows' 10%, showing the pad's own number"),
-            Some(false) => log::info!("[core:pads] pad {id}: set aside Windows' 10%, waiting for the pad's own number"),
+            // Core 3.5.0 review: through Core's own log (the `log` crate's info level never reaches aster.log).
+            Some(true) => crate::log::info(&format!("[core:pads] pad {id}: set aside Windows' 10%, showing the pad's own number")),
+            Some(false) => crate::log::info(&format!("[core:pads] pad {id}: set aside Windows' 10%, waiting for the pad's own number")),
             None => {}
         }
     }
