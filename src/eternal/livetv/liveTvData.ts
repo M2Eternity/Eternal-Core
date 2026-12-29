@@ -152,16 +152,20 @@ function dropNow(keep: (channel: LiveChannel) => boolean) {
 /** Hides one channel (by key, with its name for Settings › Hidden channels). Favourite channels lose the star too. */
 export async function hideLiveChannel(channel: Pick<LiveChannel, "key" | "name">) {
   const prefs = eternalSettings();
+  const wasFavourite = prefs.liveTvFavourites.includes(channel.key);
   await setEternal({ liveTvHidden: hideKey(prefs.liveTvHidden, channel.key, channel.name),
     liveTvFavourites: prefs.liveTvFavourites.filter((key) => key !== channel.key) });
   api.log("info", "[core:livetv] hid a channel");
   dropNow((entry) => entry.key !== channel.key);
-  offerUndo(t("{name} is hidden", { name: channel.name }), () => void bringBackChannel(channel.key));
+  // 3.5.0 review: X while the notice is up undoes the whole slip, the star included.
+  offerUndo(t("{name} is hidden", { name: channel.name }), () => void bringBackChannel(channel.key, wasFavourite));
 }
 
-/** Brings a hidden channel back. */
-export async function bringBackChannel(key: string) {
-  await setEternal({ liveTvHidden: showChannel(eternalSettings().liveTvHidden, key) });
+/** Brings a hidden channel back (`favourite`: with the star it had when X hid it). */
+export async function bringBackChannel(key: string, favourite = false) {
+  const prefs = eternalSettings();
+  await setEternal({ liveTvHidden: showChannel(prefs.liveTvHidden, key),
+    ...(favourite && !prefs.liveTvFavourites.includes(key) ? { liveTvFavourites: [...prefs.liveTvFavourites, key] } : {}) });
   api.log("info", "[core:livetv] brought a channel back");
   void loadLiveTv(true);
 }

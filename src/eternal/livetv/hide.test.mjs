@@ -112,3 +112,10 @@ test("tour 26: X in the guide and on a game, and one place in Settings, as drawi
   assert.match(read("../../views/StreamingTab.tsx"), /\.filter\(\(id\) => id !== "livetv" \|\| liveTvTab\)/, "the Live TV tab can leave Stremio");
   assert.match(read("./liveTvData.ts"), /const status = shown\(read\);/, "hidden channels leave the list everywhere");
 });
+
+test("3.5.0 review: undoing a hidden channel gives back the star it had", () => {
+  const data = read("./liveTvData.ts");
+  assert.match(data, /const wasFavourite = prefs\.liveTvFavourites\.includes\(channel\.key\);/);
+  assert.match(data, /bringBackChannel\(channel\.key, wasFavourite\)/);
+  assert.match(data, /favourite && !prefs\.liveTvFavourites\.includes\(key\) \? \{ liveTvFavourites: \[\.\.\.prefs\.liveTvFavourites, key\] \}/);
+});
