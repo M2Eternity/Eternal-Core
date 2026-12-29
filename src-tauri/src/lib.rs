@@ -386,7 +386,7 @@ pub fn leave() {
     #[cfg(windows)]
     {
         audio_devices::leave(folders.data());
-        device_sounds::restore(&folders.data().join(device_sounds::SAVED));
+        device_sounds::restore(&folders.data().join(device_sounds::SAVED), None); // Core: uninstalling, any record
         game_power::leave(folders.data());
         display_modes::leave(folders.data());
     }

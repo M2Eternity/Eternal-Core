@@ -189,10 +189,31 @@ test("Club Past picks: one cover height per row, the ring on the picture", () =>
 });
 
 test("the frame's stylesheet is kept last and mounted once from index.ts", () => {
-  assert.match(ts, /import frameCss from "\.\/frame\.css\?inline"/);
+  // Core 3.5.0: a bundled file of the app's own, linked; never a <style> filled at run time (the CSP refuses it).
+  assert.match(ts, /import frameHref from "\.\/frame\.css\?url"/);
+  assert.match(ts, /createElement\("link"\)/);
+  assert.match(ts, /\.rel = "stylesheet"/);
+  assert.ok(!/createElement\("style"\)|textContent|\?inline/.test(ts), "no inline style for the frame");
   assert.match(ts, /MutationObserver/);
   assert.match(ts, /appendChild\(own\)/);
   assert.match(ts, /core-in-setup/);
   assert.match(index, /import \{ mountFrame \} from "\.\/look\/frame";\nmountFrame\(\);/);
   assert.ok(!/import "\.\/look\/frame\.css"/.test(index), "not a plain import (it would land before lazily loaded pages)");
+});
+
+test("no page builds a <style> at run time: Tauri's nonce in style-src refuses it (Core 3.5.0, tour item 1)", async () => {
+  const { readdirSync, statSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const root = new URL("../../", import.meta.url).pathname;
+  const found = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { if (name !== "node_modules") walk(path); continue; }
+      if (!/\.(ts|tsx)$/.test(name)) continue;
+      if (/createElement\(\s*["']style["']\s*\)/.test(readFileSync(path, "utf8"))) found.push(path.slice(root.length));
+    }
+  };
+  walk(root);
+  assert.deepEqual(found, []);
 });

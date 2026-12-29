@@ -448,14 +448,7 @@ impl Target {
     }
 }
 
-/// Core 3.4.0 (N0936): a game's xbased settings; only a missing file reads as empty, never one that can't be read.
-fn read_settings(path: &Path) -> Result<String, String> {
-    match fs::read_to_string(path) {
-        Ok(text) => Ok(text),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-        Err(_) => Err(WRITE.to_owned()),
-    }
-}
+// Core 3.4.0 (N0936)'s own read_settings is Aster 1.3's above: only a missing file reads as empty.
 
 // ---------------------------------------------------------------- chosen for the screen
 
