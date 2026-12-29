@@ -2,7 +2,7 @@
 
 Core (GPL-3.0-or-later) is a fork of Aster (see UPSTREAM.md). Beyond Aster, it adapts these, with their notices kept here.
 
-## Scarlett (Quick Resume, Core 2.1.0; Steam downloads, Core 2.3.0)
+## Scarlett (Quick Resume, Core 2.1.0; Steam downloads, Core 2.3.0; Xbox messages, Core 3.5.0)
 
 Core's Quick Resume (src-tauri/src/eternal/resume.rs) follows the approach of Scarlett's Quick Resume
 (https://github.com/Eltarras/scarlett, C#): suspending a game's processes with `NtSuspendProcess`, pushing their memory
@@ -24,6 +24,13 @@ Core 2.4.0 adds, from the same files: Scarlett's passes in Scarlett's order (the
 page's `webapi_token`, the store's `pointssummary/ajaxgetasyncconfig`, the chat page last), the account the Steam app on
 this PC is signed in to (`loginusers.vdf`, as `SteamCommunity.LocalUserId`), and the Downloads check's read of this PC
 in Steam's list (after `SteamRemoteProbe.cs`) in src-tauri/src/eternal/steam_check.rs.
+
+Core 3.5.0's Xbox messages (src-tauri/src/eternal/xbox_messages.rs, src/eternal/friends/XboxChat.tsx and xboxMessages.ts)
+were learned from Scarlett's Xbox friends: messages read from Xbox's messaging service (`xblmessaging.xboxlive.com`, the
+inbox and one conversation), sent through the message outbox (`msg.xboxlive.com`, contract 3), with the Xbox sign-in the
+app already holds. Core's code is its own Rust and TypeScript; it adds the switch that starts off, the look after each send
+before it says Sent, and leaves out the live chat connection, party chat and invites. Like Scarlett, Core says plainly
+that this way in is not approved by Microsoft and may stop working.
 
 ```
 MIT License

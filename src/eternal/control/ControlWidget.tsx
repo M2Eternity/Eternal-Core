@@ -228,7 +228,7 @@ export function ControlWidgetPreview({ active, priority, leave }: {
   return <div className={`core-ctl-widget is-31${inside ? " is-inside" : ""}${action ? " is-action" : ""}`}>
     <div className="core-ctl-wstage">
       <span className="core-ctl-floor" aria-hidden="true" />
-      {pad && <ControllerDrawing key={pad.key} pad={def} view={view} variant={variant} lit={action ? new Set(shown ? [shown] : []) : lit} focused={action ? shown : null} width={300} height={212} />}
+      {pad && <ControllerDrawing key={pad.key} pad={def} view={view} variant={variant} lit={action ? undefined : lit} focused={action ? shown : null} width={300} height={212} />}
     </div>
     {action ? <div className="core-ctl-widget-info31">
       {shown && !list ? <div className="core-ctl-widget-callout">

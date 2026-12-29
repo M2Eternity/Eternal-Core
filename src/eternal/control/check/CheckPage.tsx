@@ -15,7 +15,7 @@ import { useWiimote, type WiimoteRemote } from "../../devices/wiimote";
 import { useControl, type LivePad } from "../api";
 import type { LivePadM3 } from "../gyro/api";
 import { nameOf, padFor, SDL_INDEX } from "../controls";
-import { ControllerDrawing } from "../Drawing";
+import { ControllerDrawing, photoArtOf } from "../Drawing";
 import { useLivePads } from "../live";
 import { padNotes } from "../padNotes";
 import { PhotoArt } from "../photos/PhotoArt";
@@ -51,6 +51,7 @@ export function CheckPage({ padKey, onLeave, active = true }: { padKey?: string 
   const pad = wii ? undefined : pads.find((item) => item.key === padKey) ?? pads.find((item) => item.player === 1) ?? pads[0];
   const kind = wii ? "wiimote" : pad?.kind ?? "generic";
   const def = padFor(kind as LivePad["kind"]);
+  const traced = photoArtOf(def, wii ? "lego" : null);
   const batteries = useBatteries();
   const connections = useConnections(active);
   const state = useControl((s) => s.state);
@@ -225,10 +226,10 @@ export function CheckPage({ padKey, onLeave, active = true }: { padKey?: string 
         <div className="core-check-stage">
           {ask && <div className="core-check-callout"><b>{t(ask.title)}</b><span>{t(ask.hint)}</span></div>}
           {pictures ? <>
-            <PhotoArt kind={kind} pictures={pictures} view="front" ok={okControls} now={nowLight} width={620} height={420} names={def.names} />
-            {hasBack && <PhotoArt className="is-back" kind={kind} pictures={pictures} view={pictures.top && !pictures.back ? "top" : "back"} ok={okControls} now={nowLight} width={360} height={220} names={[]} />}
-            {pictures.top && pictures.back && <PhotoArt className="is-back" kind={kind} pictures={pictures} view="top" ok={okControls} now={nowLight} width={360} height={180} names={[]} />}
-          </> : <ControllerDrawing pad={def} lit={okControls} focused={nowLight} width={620} height={420} variant={wii ? "lego" : null} />}
+            <PhotoArt kind={kind} pictures={pictures} view="front" ok={okControls} now={nowLight} width={620} height={420} names={def.names} art={traced} />
+            {hasBack && <PhotoArt className="is-back" kind={kind} pictures={pictures} view={pictures.top && !pictures.back ? "top" : "back"} ok={okControls} now={nowLight} width={360} height={220} names={[]} art={traced} />}
+            {pictures.top && pictures.back && <PhotoArt className="is-back" kind={kind} pictures={pictures} view="top" ok={okControls} now={nowLight} width={360} height={180} names={[]} art={traced} />}
+          </> : <ControllerDrawing pad={def} ok={okControls} focused={nowLight} width={620} height={420} variant={wii ? "lego" : null} />}
           <p className="core-check-key">{t("Green is checked, red is what you're on, and the rest is still to press.")}</p>
         </div>
         <ol className="core-check-rows">

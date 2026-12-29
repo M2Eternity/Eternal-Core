@@ -3,6 +3,7 @@
 import { errorText, t } from "../i18n";
 import { toast, useStore } from "../store";
 import { xboxAgainRows } from "./accounts/xboxAgain"; // Core 3.3.0
+import { xboxMessageRows } from "./friends/xboxRows"; // Core 3.5.0
 import { directRows } from "./devices/directStores"; // Core 3.3.0
 import { storeHidden } from "./storeSwitchRules"; // Core 3.3.0
 import { eternalSettings, setEternal, type EternalSettings } from "./settings";
@@ -309,6 +310,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     value: eternalSettings().pauseUnderPanel === true, set: (pauseUnderPanel) => void setEternal({ pauseUnderPanel }) }] satisfies CoreRow[] as unknown as R[])]; // 3.3.0
   if (category === "audio") insert("system-microphone-volume", micRows(setFlow)); // 2.5.0: the controller's mic; 3.2.0: Microphones
   if (category === "accounts" && coreMarksOn()) insert("acc-xbox", xboxAgainRows() as unknown as CoreRow[]); // 3.3.0: every game bought
+  if (category === "accounts" && coreMarksOn()) insert(out.some((row) => row.id === "core-xbox-again") ? "core-xbox-again" : "acc-xbox", xboxMessageRows() as unknown as CoreRow[]); // 3.5.0 (tour 14, T34Xbox): Xbox messages, off at first
   if (category === "accounts") {
     const itad = useCoreSecrets.getState().set.includes("itad-key");
     const ggdeals = useCoreSecrets.getState().set.includes("ggdeals-key"); // Core 1.3.0: key-site prices

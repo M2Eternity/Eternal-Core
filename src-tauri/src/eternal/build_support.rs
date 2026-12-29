@@ -129,7 +129,7 @@ tauri_build::try_build(
                 "install_places", "install_place_ready", "steam_licence_before", "steam_licence_agree",
                 "store_saves", "store_saves_bring_back",
                 "emu_core_copies", "emu_move_copy", "emu_xbox_to_xbased", "emu_xbox_state", "emu_xbox_back", "emu_cemu_choices", "emu_cemu_choose", "emu_patches_now",
-                "xbox_friends_read", "xbox_game_bar_open",
+                "xbox_friends_read", "xbox_game_bar_open", "xbox_messages_inbox", "xbox_messages_thread", "xbox_messages_send",
                 "core_second_screen", "core_tv_state", "core_tv_do", "core_monitor_state", "core_monitor_do", "core_two_screens", "core_two_screens_swap", "core_dock_show", "core_dock_gate", "core_dock_measure", "core_second_open_state", "core_second_arm", "core_second_move", "core_controller_move",
                 "emu_console_folder", "emu_dead_emulators",
                 "livetv_keep", "livetv_hz", "livetv_hz_restore", "scores_games",
