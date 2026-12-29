@@ -10,6 +10,7 @@ import { Glyph } from "../../components/Glyph";
 import { useHints, type Hint } from "../../components/Hints";
 import { Img } from "../../components/Img";
 import { InlineKeyboard } from "../../components/InlineKeyboard";
+import { useKeyboardHints } from "../../components/Keyboard";
 import { t } from "../../i18n";
 import { coreActionHeld, Layer, useInput } from "../../input";
 import { startTrack } from "../../music";
@@ -30,6 +31,8 @@ import { SEC } from "../look/motion";
 import { isTool } from "../utilities";
 import { libraryChips, playedAgo, suggestedSearches, type EmptyGame } from "./emptyRules"; // 3.2.0 (S1)
 import { CoverTile, PosterTile, PriceCard, SquareTile, StoreRow } from "./shapes"; // 3.4.0 (tour 18, M34Search)
+import { DetailPanel, MusicFirst, panelFor, useFirstPage, type FirstSection } from "./firstPage"; // 3.5.0 (tour note 6, T34Search)
+import { jarvisTries, nothingLine, stepTab } from "./tabRules";
 
 type Zone = "keys" | "bar" | "chips" | "results";
 const HOLD_MS = 600; // Core 2.3.0: the controls map's one hold length (map.ts HOLD_MS)
@@ -153,6 +156,8 @@ export function CoreSearch() {
   // something, not a black void.
   const chips = useMemo(() => empty ? libraryChips(games as EmptyGame[], (game) => isTool(game as Game),
     { library: t("Your library"), installed: t("Installed"), emulation: t("Emulation"), apps: t("Apps") }) : [], [empty, games]);
+  // 3.5.0 (drawing 54 T34Search): every tab but All opens on its own things before a letter is typed.
+  const first = useFirstPage(group, open && empty && group !== "all", games);
   const suggestions = useMemo(() => empty ? suggestedSearches(games as EmptyGame[], (text) => localGames(text).games.length > 0,
     [t("something short"), t("under 10 hours")]) : [], [empty, games]);
 
@@ -220,16 +225,16 @@ export function CoreSearch() {
     setFocusKey(best.key);
   };
   const stepGroup = (by: -1 | 1) => {
-    const at = groups.findIndex((entry) => entry.id === group) + by;
-    if (at < 0 || at >= groups.length) return "edge" as const;
-    setGroup(groups[at].id);
-    setChipAt(at);
+    const next = stepTab(groups.map((entry) => entry.id), group, by);
+    if (!next) return "edge" as const;
+    setGroup(next);
+    setChipAt(groups.findIndex((entry) => entry.id === next));
     setFocusKey(null);
   };
   const findItem = (key: string | null): Found | undefined => {
     if (!key) return undefined;
     if (key === "top" && top) return top;
-    return [...Object.values(lists).flat(), ...played].find((item) => item.key === key);
+    return [...Object.values(lists).flat(), ...played, ...first.flatMap((section) => section.items)].find((item) => item.key === key);
   };
 
   // Core 2.0.0: Jarvis's hold-Y panel (../controls/VoicePanel.tsx) hands its words over when A asks to search for them.
@@ -267,8 +272,9 @@ export function CoreSearch() {
       return "silent";
     }
     if (action === "b" || action === "search") return close();
-    if (action === "lb") return stepGroup(-1);
-    if (action === "rb") return stepGroup(1);
+    // 3.5.0 (drawing 54): L2 and R2 change tabs (L1 and R1 still do, as before).
+    if (action === "lb" || action === "lt") return stepGroup(-1);
+    if (action === "rb" || action === "rt") return stepGroup(1);
     if (action === "y") { holdFrom.current = performance.now(); startedForHold.current = false; return "silent"; }
     if (zone === "bar") {
       if (action === "left") return barAt === 1 ? setBarAt(0) : "edge";
@@ -295,21 +301,32 @@ export function CoreSearch() {
     const item = findItem(focusKey);
     if (action === "a") {
       if (focusKey?.startsWith("recent-search:")) { setQuery(focusKey.slice(14)); setZone("results"); setFocusKey(null); return; }
-      if (focusKey?.startsWith("suggest:")) { setQuery(focusKey.slice(8)); setGroup("all"); setZone("results"); setFocusKey(null); return; } // 3.2.0 (S1)
+      if (focusKey?.startsWith("suggest:")) { setQuery(focusKey.slice(8)); setGroup(group === "jarvis" ? "jarvis" : "all"); setZone("results"); setFocusKey(null); return; } // 3.2.0 (S1)
       if (focusKey?.startsWith("lib:")) { const chip = chips.find((entry) => `lib:${entry.id}` === focusKey); if (chip) { close(); useStore.setState({ view: chip.view as never, detailsId: null }); } return; }
       if (focusKey === "jarvis") return answer?.game ? openGameDetails(answer.game) : "edge";
       if (focusKey === "top" && top) return pickTop(top);
+      // 3.5.0: a game on a tab's first page plays on A when it's installed (its panel says Play), like the top result.
+      if (item && focusKey?.startsWith("fp:") && item.group === "games") return pickTop(item);
+      if (!item && focusKey?.startsWith("fm:")) { focusedNode()?.click(); return; } // Music's first page plays or opens by itself
       return item ? pick(item) : "silent";
     }
     // Core 2.3.0 (the 22 Dec control rules): X is a game's Options (was Start).
     if (action === "x") return item && "game" in item && isGame(item.game) ? openGameMenu(item.game) : "edge";
     return "silent";
   }, Layer.overlay, open && !picked && (zone !== "keys" || voice.listening));
+  // 3.5.0 (drawing 54, "L2 and R2 still change tabs while you type"): the keyboard takes every other button while it's up.
+  useInput((action, _repeat, phase) => {
+    if (phase === "release" || (action !== "lt" && action !== "rt")) return false;
+    return stepGroup(action === "lt" ? -1 : 1);
+  }, Layer.overlay + 2, open && !picked && zone === "keys" && !voice.listening);
+  // The keys' own L2 (Uppercase) and R2 (Symbols) give way here: Caps Lock (L3) and the keys' own Shift and symbols stay.
+  const keyHints = useKeyboardHints(false, false).filter((hint) => hint[0] !== "lt" && hint[0] !== "rt");
+  useHints([...keyHints, [["lt", "rt"], "Tabs"], ["b", "Done"]], Layer.overlay + 2, open && !picked && zone === "keys" && !voice.listening);
   const onSourceFile = zone === "results" && !!focusKey?.startsWith("source:");
   const hints: Hint[] = voice.listening ? [["a", "Search"], ["b", "Cancel"]]
     : [["a", zone === "bar" && barAt === 1 ? "Talk" : onSourceFile ? "Download" : "Open"],
       ...(zone === "results" && (() => { const item = findItem(focusKey); return !!item && "game" in item && isGame(item.game); })() ? [["x", "Game options"] as Hint] : []),
-      [["lb", "rb"], "Groups"], ["y", "Hold to talk"], ["b", "Close"]];
+      [["lt", "rt"], "Tabs"], ["y", "Hold to talk"], ["b", "Close"]];
   useHints(hints, Layer.overlay, open && !picked && (zone !== "keys" || voice.listening));
 
   const focused = (key: string) => zone === "results" && focusKey === key;
@@ -371,6 +388,40 @@ export function CoreSearch() {
     </section>}
   </>;
 
+  // 3.5.0 (drawing 54 T34Search): beside a tab's results, a panel says more about the one you're on (not while typing,
+  // when the keys sit on the left).
+  const panel = zone === "results" ? panelFor(findItem(focusKey), !!focusKey?.startsWith("fp:")) : null;
+  const withPanel = (content: ReactNode) => <div className={`core-sx-split${panel ? " has-panel" : ""}`}>
+    <div className="core-sx-main">{content}</div>{panel && <DetailPanel data={panel} />}</div>;
+  const shapeOf = (section: FirstSection, item: Found) => {
+    const props = { key: item.key, focused: focused(item.key), onPick: () => item.key.startsWith("fp:") && item.group === "games" ? pickTop(item) : pick(item) };
+    if (section.shape === "covers" && "game" in item) return <CoverTile {...props} found={item as Extract<Found, { game: Game }>} />;
+    if (section.shape === "posters" && item.group === "watch") return <PosterTile {...props} found={item} />;
+    if (section.shape === "prices" && "game" in item) return <PriceCard {...props} found={item as Extract<Found, { game: Game }>} />;
+    if (section.shape === "tiles" && "game" in item) return <Tile {...props} found={item as Extract<Found, { game: Game }>} />;
+    return <Row {...props} found={item} />;
+  };
+  const gridOf = (shape: FirstSection["shape"]) => shape === "covers" || shape === "posters" ? "core-sx-grid is-covers" : shape === "prices" ? "core-sx-grid is-prices"
+    : shape === "tiles" ? "core-gt-grid" : "core-sr-grid";
+  /** A tab before typing (drawing 54): its own sections, the panel beside them; Music and Jarvis have their own. */
+  const firstView = (id: GroupId) => {
+    if (id === "music") return <MusicFirst focusKey={focusKey} focused={focused} panel={zone === "results"} close={close} />;
+    if (id === "jarvis") {
+      const tries = jarvisTries(recentlyPlayed(games)[0]?.name, [t("something short"), t("under 10 hours"), t("under 5 hours")]);
+      return <section className="core-s-block"><span className="core-s-block-title">{t("Questions to try")}<JarvisCore size="1.75rem" expression="rest" /></span>
+        <div className="core-s-chiprow">{tries.map((text) => <button key={text} type="button" data-sk={`suggest:${text}`}
+          className={`core-s-suggest${focused(`suggest:${text}`) ? " is-focused" : ""}`} onClick={() => setQuery(text)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>{text}</button>)}</div></section>;
+    }
+    if (!first.length) return <p className="core-s-empty">{t(id === "store" ? "Your Steam wishlist shows here. Type to search the stores."
+      : id === "watch" ? "What you watch in Streaming shows here. Type to find a film or show." : id === "sources" ? "Type to look through the places you added."
+      : "Type to search.")}</p>;
+    return withPanel(first.map((section) => <section key={section.id} className="core-sx-first">
+      <h3 className="core-sx-head">{section.title}</h3>
+      <div className={gridOf(section.shape)}>{section.items.map((item) => shapeOf(section, item))}</div>
+    </section>));
+  };
+
   const groupView = (id: GroupId) => {
     if (id === "jarvis") return answer ? <div className="core-s-row1"><button type="button" data-sk="jarvis" className={`core-s-jarvis is-wide${focused("jarvis") ? " is-focused" : ""}`}>
       <JarvisCore size="4rem" expression="rest" /><span className="core-s-jarvis-text"><span className="core-cap">Jarvis</span><span className="core-s-jarvis-line">{answer.text}</span></span>
@@ -380,7 +431,7 @@ export function CoreSearch() {
     // 3.4.0 (tour 18, board M34Search): each tab in the shape of what it finds.
     if (id === "games") {
       const elsewhere = lists.store.filter((item) => item.group === "store" && !item.owned).slice(0, 3);
-      return <>
+      return withPanel(<>
         <h3 className="core-sx-head">{t(list.length === 1 ? "1 game" : "{n} games", { n: list.length })}</h3>
         <div className="core-sx-grid is-covers">{list.slice(0, 40).map((item) =>
           <CoverTile key={item.key} found={asGame(item)} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
@@ -388,23 +439,23 @@ export function CoreSearch() {
           <h3 className="core-sx-head">{t("Not in your library")}</h3>
           <div className="core-sx-rows">{elsewhere.map((item) => <StoreRow key={item.key} found={asGame(item)} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
         </>}
-      </>;
+      </>);
     }
-    if (id === "watch") return <>
+    if (id === "watch") return withPanel(<>
       <h3 className="core-sx-head">{t("Films and shows")}</h3>
       <div className="core-sx-grid is-covers">{list.slice(0, 40).map((item) => item.group === "watch" &&
         <PosterTile key={item.key} found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
-    </>;
-    if (id === "music") return <>
+    </>);
+    if (id === "music") return withPanel(<>
       <h3 className="core-sx-head">{t("Songs and albums")}</h3>
       <div className="core-sx-grid is-squares">{list.slice(0, 40).map((item) => item.group === "music" &&
         <SquareTile key={item.key} found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
-    </>;
-    if (id === "store") return <>
+    </>);
+    if (id === "store") return withPanel(<>
       <h3 className="core-sx-head">{t("To buy")}</h3>
       <div className="core-sx-grid is-prices">{list.slice(0, 30).map((item) =>
         <PriceCard key={item.key} found={asGame(item)} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>
-    </>;
+    </>);
     if (id === "apps") return <div className="core-gt-grid">{list.slice(0, 40).map((item) =>
       <Tile key={item.key} found={asGame(item)} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>;
     return <div className="core-sr-grid">{list.slice(0, 60).map((item) => <Row key={item.key} found={item} focused={focused(item.key)} onPick={() => pick(item)} />)}</div>;
@@ -440,7 +491,8 @@ export function CoreSearch() {
     </>;
   };
 
-  const nothing = !empty && !busy && counts.all === 0;
+  const nothing = !empty && !busy && (group === "all" ? counts.all === 0 : (counts[group] ?? 0) === 0);
+  const nothingSaid = nothingLine(group, query);
   // 3.4.0 (code check N1446): a request that ended with no words says why for a moment, instead of closing silently.
   const [unheard, setUnheard] = useState<string | null>(null);
   useEffect(() => {
@@ -453,7 +505,7 @@ export function CoreSearch() {
     return () => window.clearTimeout(timer);
   }, [voice.listening, voice.error, voice.reason, voice.detail]);
   const said = voice.error || unheard;
-  return <AnimatePresence>{open && <motion.div key="core-search" className={`core-search${zone === "keys" && !voice.listening ? " is-typing" : ""}${empty ? " is-empty" : ""}`} role="dialog" aria-modal="true" aria-label={t("Search")}
+  return <AnimatePresence>{open && <motion.div key="core-search" className={`core-search${zone === "keys" && !voice.listening ? " is-typing" : ""}${empty && group === "all" ? " is-empty" : ""}${empty && group !== "all" ? " is-first" : ""}`} role="dialog" aria-modal="true" aria-label={t("Search")}
     initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: SEC.base }}>
     <div className="core-s-bar">
       <AsterSearchField className={`core-s-field${zone === "bar" && barAt === 0 ? " is-focused" : ""}`} ref={input} value={voice.listening ? voice.words : query} maxLength={60}
@@ -465,8 +517,10 @@ export function CoreSearch() {
       </button>
     </div>
     <nav className="core-s-chips" aria-label={t("Groups")}>
+      <span className="core-s-chip-pad" aria-hidden="true"><Glyph b="lt" /></span>
       {groups.map((entry, n) => <span key={entry.id} className={`core-pill core-s-chip${group === entry.id ? " is-active" : ""}${zone === "chips" && chipAt === n ? " is-focused" : ""}`}>
         {t(entry.label)}{!empty && <span className="core-cnt">{counts[entry.id] ?? 0}</span>}</span>)}
+      <span className="core-s-chip-pad" aria-hidden="true"><Glyph b="rt" /></span>
     </nav>
     <div className={`core-s-results${zone === "results" ? " is-active" : ""}`} ref={results}>
       {/* 3.1.0 (S1, board Tour30Search): while typing, the results stay live on the right, beside the keys. */}
@@ -474,7 +528,7 @@ export function CoreSearch() {
         <span className="core-s-live-title">{t("Results for “{query}”", { query: query.trim() })}</span>
         <span className="core-s-live-note">{busy ? t("Live as you type · still asking") : t("Live as you type · {n} found", { n: counts.all })}</span>
       </header>}
-      {empty ? emptyView() : nothing ? <p className="core-s-empty">{t("Nothing matches «{query}».", { query })}</p>
+      {empty ? (group === "all" ? emptyView() : firstView(group)) : nothing ? <p className="core-s-empty">{t(nothingSaid.text, { query: nothingSaid.query })}</p>
         : group === "all" ? allView() : groupView(group)}
       {!empty && busy && <p className="core-s-busy">{t("Still asking the stores and catalogs…")}</p>}
     </div>
