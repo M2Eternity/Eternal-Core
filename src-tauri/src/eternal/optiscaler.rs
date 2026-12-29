@@ -685,7 +685,7 @@ mod tests {
         fs::write(dir.join(format!("nvngx.dll{BACKUP}")), b"game nvngx").unwrap();
         fs::write(dir.join("OptiScaler.dll"), b"opti").unwrap();
         let manifest = Manifest { version: "v".into(), files: vec!["dxgi.dll".into(), "nvngx.dll".into(), "OptiScaler.dll".into()],
-            backups: vec!["dxgi.dll".into(), "nvngx.dll".into()] };
+            backups: vec!["dxgi.dll".into(), "nvngx.dll".into()], proven: false };
         undo(&dir, &manifest).unwrap();
         assert_eq!(fs::read(dir.join("dxgi.dll")).unwrap(), b"game");
         assert_eq!(fs::read(dir.join("nvngx.dll")).unwrap(), b"game nvngx");
