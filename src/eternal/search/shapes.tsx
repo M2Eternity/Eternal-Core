@@ -10,6 +10,13 @@ import type { Game } from "../../types";
 import { playedAgo } from "./emptyRules";
 import { searchBadge, searchLine } from "./shapeRules";
 import type { Found } from "./sources";
+import { CoveredArt } from "../adult/Covered"; // Core 3.5.0 (drawing 61): a covered adult game keeps its place without its picture
+import { COVERED_TITLE } from "../adult/adultRules";
+
+/** Core 3.5.0: the covered stand-in Search draws in Cover and Hide (adult.ts coveredGame): no art, the covered title. */
+export function isVeiled(game: { name: string; art: Game["art"] }): boolean {
+  return game.name === COVERED_TITLE && !game.art.cover.length && !game.art.hero.length && !game.art.icon.length;
+}
 
 type GameFound = Extract<Found, { game: Game }>;
 type Pick = { focused: boolean; onPick: () => void; small?: boolean };
@@ -28,7 +35,7 @@ export function CoverTile({ found, focused, onPick, small }: Pick & { found: Gam
   const covers = game.art.cover.length ? game.art.cover : game.art.hero;
   return <button type="button" data-sk={found.key} className={`core-sx-cover${small ? " is-small" : ""}${focused ? " is-focused" : ""}`} onClick={onPick}>
     <span className="core-sx-cover-art">
-      <Img srcs={covers} lazy className="core-sx-img" fallback={<span className="core-gt-initials">{initials(game.name)}</span>} />
+      {isVeiled(game) ? <CoveredArt small /> : <Img srcs={covers} lazy className="core-sx-img" fallback={<span className="core-gt-initials">{initials(game.name)}</span>} />}
       {badge && <span className="core-sx-badge">{badge}</span>}
       <span className="core-sx-cover-name">{game.name}</span>
     </span>
