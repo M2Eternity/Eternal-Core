@@ -47,6 +47,9 @@ type Props = {
   onFailed?: (reason: string) => void | boolean; // Core 3.4.0: true, the caller takes over
   onStarted?: () => void;
   onPaused?: (paused: boolean) => void; // Core 3.4.0 (Simkl)
+  /** Core 3.5.0 (note 24): the item's length the moment mpv knows it, before a picture shows; true, it's an add-on's error clip
+   *  and the caller already moved on to the next way. */
+  onLength?: (duration: number) => boolean | void;
 };
 
 const OBSERVED = [
@@ -130,7 +133,7 @@ async function logMpvState(reason: string, engine: CinemaEngineSettings) {
   return state;
 }
 
-export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, seekSeconds, shoulderSeekSeconds, onUnavailable, upNext, onFailed, onStarted, onPaused }: Props) {
+export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, seekSeconds, shoulderSeekSeconds, onUnavailable, upNext, onFailed, onStarted, onPaused, onLength }: Props) {
   const engine = useCinemaEngine();
   const saved = useStore((state) => state.settings?.aster?.cinemaCaptions);
   const captions = cinemaCaptions(saved);
@@ -176,6 +179,8 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
   unavailable.current = onUnavailable;
   const failedRef = useRef(onFailed);
   failedRef.current = onFailed;
+  const lengthRef = useRef(onLength); // Core 3.5.0 (note 24)
+  lengthRef.current = onLength;
   useEffect(() => { if (started) { onStarted?.(); clearServerBusy(data.url); } }, [started]); // eslint-disable-line react-hooks/exhaustive-deps -- Core 2.0.0; 3.4.0: a good answer clears a busy server
   useEffect(() => { if (started) onPaused?.(paused); }, [started, paused]); // eslint-disable-line react-hooks/exhaustive-deps -- Core 3.4.0: Simkl's pause
   const startedRef = useRef(false);
@@ -346,7 +351,7 @@ export function MpvPlayback({ data, active, onClose, onProgress, nextEpisode, se
           }
           progress.current.time = value;
           progress.current.presentedTime = startedRef.current && Number.isFinite(value) && value >= 0;
-        } else if (name === "duration" && typeof value === "number" && value > 0) { setDuration(value); progress.current.duration = value; }
+        } else if (name === "duration" && typeof value === "number" && value > 0) { setDuration(value); progress.current.duration = value; lengthRef.current?.(value); }
         else if (name === "chapter-list") setChapters(value); // Core 2.4.0
         else if (name === "seeking") {
           seeking = !!value;

@@ -13,6 +13,7 @@ import { episodeCode, nextCandidates, START_GRACE_MS } from "../streams/nextUp";
 import { failedItem, titleRuntime } from "../streams/wayRules"; // 3.3.0
 import { streamInfo } from "../streams/streamInfo";
 import { markWayFailed } from "../streams/failedWays";
+import { markShowSourceFailed, markShowSourceWorked, showJudge } from "../streams/showSources"; // 3.5.0 (note 24)
 import type { PipSeries } from "../streams/pipNext";
 import { episodeAfter, episodesFrom, reachable } from "./pipEpisodes";
 
@@ -72,6 +73,8 @@ export class PipSeriesCopy {
     if (!video || !(duration > 0) || !(position > 0)) return;
     // Into the credits counts as watched, as Streaming's own player does.
     try { this.series.record?.(video, duration - position <= 120 ? duration : position, duration); } catch { /* Streaming has gone */ }
+    // 3.5.0 (note 24): the source that played it for real goes first for this show's next episodes.
+    if (position > 120) markShowSourceWorked(this.series.meta.id, this.series.lastPick, this.series.locale);
   }
 
   /** The next episode's sources, looked up once (ahead, as the Next card comes up). */
@@ -103,7 +106,7 @@ export class PipSeriesCopy {
     this.prepare();
     const { streams, subtitles } = await this.found!.result;
     const own = (stream: Stream) => !!safeMediaUrl(stream.url) && this.series.playable(stream);
-    return nextCandidates(streams, this.series.lastPick, own, this.series.rank, this.series.locale)
+    return nextCandidates(streams, this.series.lastPick, own, this.series.rank, this.series.locale, showJudge(this.series.meta.id, this.series.locale))
       .map((stream) => ({ url: safeMediaUrl(stream.url)!, stream, video: next,
         subtitles: [...(Array.isArray(stream.subtitles) ? stream.subtitles : []), ...subtitles] }));
   }
@@ -120,6 +123,7 @@ export class PipSeriesCopy {
   errorClip(source: PipEpisodeSource, duration: number): boolean {
     if (!failedItem({ duration, position: 0, ended: false, runtime: titleRuntime(source.video, this.series.meta.runtime) })) return false;
     markWayFailed(streamInfo(source.stream, this.series.locale).identity);
+    markShowSourceFailed(this.series.meta.id, source.stream, this.series.locale); // 3.5.0 (note 24)
     return true;
   }
 

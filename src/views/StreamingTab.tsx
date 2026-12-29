@@ -54,9 +54,10 @@ import { Layer, navigationScrollBehavior, useInput } from "../input";
 import { language, t } from "../i18n";
 import { cinemaText as c } from "../locales/cinema";
 import { toast, useStore } from "../store";
-import { EpisodesLeft, HeroLeftOver, HeroLeftUnder, NewMark } from "../eternal/streams/EpisodesLeft";
+import { EpisodesLeft, NewMark } from "../eternal/streams/EpisodesLeft";
+import { cardLine, ContinueCard } from "../eternal/streams/ContinueCard"; // Core 3.5.0 (drawing 56)
 import { TopMarkPill, useTopMarks } from "../eternal/streams/top10";
-import { markPosterOpen, usePosterOpen } from "../eternal/streams/posterOpen";
+import { markPosterOpen, neighbours, usePosterOpen, warmWide } from "../eternal/streams/posterOpen";
 import "../eternal/streams/poster-open.css";
 import type { TopMark } from "../eternal/streams/top10Rules";
 import { followShows, freshShow, useShowEpisodes } from "../eternal/streams/showEpisodes";
@@ -469,7 +470,7 @@ function TitleName({ meta, logoAbsent }: { meta: Meta; logoAbsent: boolean }) {
   </h1>;
 }
 
-function TitleMetadata({ meta, logoAbsent, home = false, people, over, children }: { meta: Meta; logoAbsent: boolean; home?: boolean; people?: ReactNode; over?: ReactNode; children?: ReactNode }) {
+function TitleMetadata({ meta, logoAbsent, home = false, people, children }: { meta: Meta; logoAbsent: boolean; home?: boolean; people?: ReactNode; children?: ReactNode }) {
   const series = meta.type === "series";
   const credits = (values: Meta["cast"], limit: number) => Array.isArray(values)
     ? values.map((person) => typeof person === "string" ? person : person?.name).filter(Boolean).slice(0, limit).join(", ")
@@ -480,13 +481,14 @@ function TitleMetadata({ meta, logoAbsent, home = false, people, over, children 
   // Core 1.4.0: one clean line (at most two genres); on a title's page Directed by joins it, and Home shows no credits.
   const core = useCoreMarks();
   const genres = Array.isArray(meta.genres) ? meta.genres : [];
-  const facts = [meta.releaseInfo || meta.year, series ? undefined : runtimeText(meta.runtime),
+  // Core 3.5.0 (drawing 56, note 21): Home's hero has one plain line, "2026 · Drama · 8.4" (a film keeps its length).
+  const facts = core && home ? [meta.releaseInfo || meta.year, series ? undefined : runtimeText(meta.runtime), genres[0], meta.imdbRating].filter(Boolean)
+    : [meta.releaseInfo || meta.year, series ? undefined : runtimeText(meta.runtime),
     meta.imdbRating ? <span className="cinema-imdb-rating"><img src={imdbLogo} alt="IMDb" /> {meta.imdbRating}</span> : undefined,
     ...(core ? genres.length ? [genres.slice(0, 2).join(", ")] : [] : genres),
     ...(core && !home && director ? [<span className="core-watch-director">{c("Directed by")} <b>{director}</b></span>] : [])].filter(Boolean);
   return <article className={`cinema-title-info ${home ? "cinema-title-home" : "cinema-title-detail"}`} aria-label={meta.name}>
     <div className="cinema-title-copy">
-      {over /* Core 3.4.0 (drawing 29): the line above a Continue watching title */}
       <TitleName meta={meta} logoAbsent={logoAbsent} />
       {/* On Home every line keeps its place, even empty, so a title with fewer details never moves the rows. */}
       {(home || facts.length > 0) && <ul className="cinema-title-facts">{facts.map((fact, index) => <li key={index}>{fact}</li>)}</ul>}
@@ -521,35 +523,52 @@ type CardProps = {
  *  the one it reaches, never every tile of every row (that cost a long task on each press while scrolling). */
 const CinemaCard = memo(function CinemaCard({ item, id, focused, saved, progress, libraryProfile, onOpen, onFocusId, onPreview, mark, opens, onWide }: CardProps) {
   const core = useCoreMarks(); // Core 1.4.0: no check badges; Continue Watching says where you stopped
-  const wide = usePosterOpen(item.meta, focused, core && !!opens && !progress, backdropPixels / 2);
+  // Core 3.5.0 (drawing 56, note 23): `open` grows the window and makes room; `url` stays while it closes the same way back.
+  const { url: wide, open: opened } = usePosterOpen(item.meta, focused, core && !!opens && !progress, backdropPixels / 2);
   useEffect(() => {
-    if (!wide) return;
+    if (!opened) return;
     markPosterOpen(id, true); onWide?.(id, true);
     return () => { markPosterOpen(id, false); onWide?.(id, false); };
-  }, [wide, id, onWide]);
-  return <button type="button" className={actionClass(focused, "cinema-card") + (wide ? " is-open" : "")} data-cinema-focus={id} onFocus={() => onFocusId(id)}
+  }, [opened, id, onWide]);
+  // Core 3.5.0 (drawing 56, notes 21 and 22): Continue watching is the wide picture with one line under it.
+  const cw = core && !!progress;
+  return <button type="button" className={actionClass(focused, "cinema-card") + (opened ? " is-open" : wide ? " is-closing" : "") + (cw ? " core-scw-card" : "")} data-cinema-focus={id} onFocus={() => onFocusId(id)}
     // A mouse that really moved: a row sliding under a pointer left where it was also sends this event, with no movement,
     // and the title shown above would then stop following the pad.
     onPointerMove={onPreview ? (event) => { if (event.pointerType === "mouse" && (event.movementX || event.movementY)) onPreview(item); } : undefined}
     aria-label={item.meta.type === "series" && progress && progress.videoTitle !== item.meta.name ? `${item.meta.name} · ${progress.videoTitle}` : item.meta.name}
     onClick={() => onOpen(item, progress ? { id: progress.videoId, title: progress.videoTitle } : undefined)}>
-    <Poster item={item.meta} libraryImage={libraryProfile ? <CinemaLibraryPoster item={item} profile={libraryProfile} /> : undefined}>
+    {cw && progress ? <ContinueCard meta={item.meta} position={progress.position} duration={progress.duration}>
+      <span className="cover-gloss" aria-hidden="true" /><span className="cover-shine" aria-hidden="true" />
+    </ContinueCard> : <Poster item={item.meta} libraryImage={libraryProfile ? <CinemaLibraryPoster item={item} profile={libraryProfile} /> : undefined}>
       {saved && !core && <span className="cinema-saved" aria-hidden="true">✓</span>}
       {progress && <progress aria-label={c("Continue watching")} value={progress.position} max={progress.duration} />}
       {progress ? <EpisodesLeft meta={item.meta} /> : mark !== undefined ? <TopMarkPill mark={mark} /> : <NewMark meta={item.meta} />}{/* Core 3.4.0: drawings 27, 29, tour 29 */}
       <span className="cover-gloss" aria-hidden="true" /><span className="cover-shine" aria-hidden="true" />
-    </Poster>
-    {core && progress && <WatchCaption title={item.meta.name} line={whereYouStopped(progress)} />}
-    {wide && <span className="core-open" aria-hidden="true">{/* Core 3.4.0 (drawing 26): a window slides open over the wide picture */}
+    </Poster>}
+    {cw && progress && <span className="core-scw-line">{cardLine({ ...progress, type: item.meta.type }, timeLeft(progress.position, progress.duration))}</span>}
+    {wide && <span className="core-open" data-open={opened || undefined} aria-hidden="true">{/* Core 3.5.0 (drawing 56): the poster becomes the wide picture */}
       <span className="core-open-pic">
         <img src={wide} alt="" draggable={false} decoding="async" />
         <span className="core-open-shade" />
-        {safeMediaUrl(item.meta.logo) ? <img className="core-open-logo" src={safeMediaUrl(item.meta.logo)!} alt="" draggable={false} decoding="async" />
-          : <strong className="core-open-name">{item.meta.name}</strong>}
       </span>
+      <span className="core-open-ring" />
+      {safeMediaUrl(item.meta.logo) ? <img className="core-open-logo" src={safeMediaUrl(item.meta.logo)!} alt="" draggable={false} decoding="async" />
+        : <strong className="core-open-name">{item.meta.name}</strong>}
     </span>}
   </button>;
 });
+
+/** Core 3.5.0 (drawing 56, note 23: "Neighbouring pictures load ahead"): the wide pictures of the posters beside the
+ *  focused one are fetched and decoded while he looks, so the one he stops on opens without waiting. */
+function useWarmNeighbours(enabled: boolean, focusedId: string, group: string, items: CinemaItem[]) {
+  const core = useCoreMarks();
+  useEffect(() => {
+    if (!enabled || !core || !focusedId) return;
+    const at = items.findIndex((item) => focusedId === `${group}|${cinemaId(item)}`);
+    for (const item of neighbours(items, at)) warmWide(item.meta, backdropPixels / 2);
+  }, [enabled, core, focusedId, group, items]);
+}
 
 /** One row of Home (or of search results). Memoised: a row the selection neither enters nor leaves isn't rendered again. */
 const CinemaShelf = memo(function CinemaShelf({ title, subtitle, group, items, history = false, active, focusedId, rememberedId, savedIds, onOpen, onFocusId, onPreview, onMore, progressive }: {
@@ -572,6 +591,7 @@ const CinemaShelf = memo(function CinemaShelf({ title, subtitle, group, items, h
     if (visibleCount + 24 >= items.length) onMore?.(group);
   }, [active, visibleCount, items.length, onMore, group]);
   const hasMore = visibleCount < items.length || !!onMore;
+  useWarmNeighbours(active && !history, focusedId, group, items); // Core 3.5.0 (note 23)
   useEffect(() => {
     if (!active || !focusedId || !hasMore) return;
     if (items.slice(Math.max(0, visibleCount - 6), visibleCount).some((item) => focusedId === `${group}|${cinemaId(item)}`)) requestMore();
@@ -593,13 +613,18 @@ const TopTenShelf = memo(function TopTenShelf({ type, title, group, items, activ
   onOpen: OpenCard; onFocusId: (id: string) => void; onPreview?: (item: CinemaItem) => void;
 }) {
   const marks = useTopMarks(type, items.map(cinemaId));
+  useWarmNeighbours(active, focusedId, group, items); // Core 3.5.0 (note 23)
   const [openId, setOpenId] = useState("");
   const onWide = useCallback((id: string, open: boolean) => setOpenId((now) => open ? id : now === id ? "" : now), []);
   return <section className="cinema-shelf core-top10" data-cinema-home-rail={group}>
     <h2>{title}</h2>
     <ShelfRail homeLayout className="cinema-rail" focusKey={focusedId}>{items.map((item, rank) => {
       const id = `${group}|${cinemaId(item)}`;
-      return <span key={id} className={"core-top10-cell" + (openId === id ? " is-open" : "")} style={{ "--i": rank } as CSSProperties}>
+      // Core 3.5.0 (his 3.4.0 tour, note 35: "Top 10 rows stop scrolling"): the row's track moves to the focused child of
+      // its track, and here that's the cell around the poster, not the poster: the cell carries the focus mark, so the row
+      // follows all the way to number 10 (it stopped at about 6, where the posters left the screen).
+      const here = active && id === focusedId;
+      return <span key={id} className={"core-top10-cell" + (openId === id ? " is-open" : "") + (here ? " is-focused" : "")} style={{ "--i": rank } as CSSProperties}>
         <span className="core-top10-num" aria-hidden="true">{rank + 1}</span>
         <CinemaCard item={item} id={id} focused={active && id === focusedId} saved={savedIds.has(cinemaId(item))}
           onOpen={onOpen} onFocusId={onFocusId} onPreview={onPreview} mark={marks[rank]} opens onWide={onWide} />
@@ -1615,8 +1640,6 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const homeItem = section === "home" && !route
     ? hoveredHomeItem ?? homeFocus ?? viewing[0] ?? shelvesContent[0]?.items[0] : undefined;
   const homeMeta = homeItem?.meta;
-  // Core 3.4.0 (drawing 29): a Continue watching title gets its place above the hero's title and what's left below it.
-  const heroEntry = core && homeItem && (viewing as readonly unknown[]).includes(homeItem) ? homeItem as CinemaHistory : undefined;
   const homeOrigin = homeItem?.addon ?? defaultMetaOrigin;
   const homeMetaKey = homeMeta && JSON.stringify([homeOrigin, homeMeta.type, homeMeta.id]);
   const selectedHero = homeMetaKey && hero?.key === homeMetaKey ? hero : undefined;
@@ -2471,6 +2494,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
           if (scrobbler.current?.id !== playing.id) { scrobbler.current?.stop(); scrobbler.current = simklScrobbler(playing.id, current?.meta.type ?? "movie"); }
         }}
         onPaused={(paused) => scrobbler.current?.playing(!paused)} onFailed={(reason) => { nextUp.failed(playing.url); carryOn(reason); }} upNext={nextUp.upNext}
+        onLength={(duration) => nextUp.length(playing.url, duration)}
         nextEpisode={nextUp.canPlayNext ? () => nextUp.playNext() : current && nextEpisode ? () => {
           const progress = lastProgress.current;
           if (progress) record(playing, progress.position, progress.duration, true);
@@ -2493,17 +2517,16 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
             {homeTitle && <motion.div key={homeMetaKey} className="cinema-hero-title" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
               exit={{ opacity: 0, transition: { duration: .1, ease: "easeIn" } }}
               transition={{ duration: heroFade(), ease: "easeOut" }} data-hero-id={homeTitle.id}>
-              <TitleMetadata meta={homeTitle} home logoAbsent={homeDetails?.logoAbsent ?? false}
-                over={heroEntry ? <HeroLeftOver entry={heroEntry} /> : undefined}>
-                {heroEntry ? <HeroLeftUnder entry={heroEntry} /> : null}
-              </TitleMetadata>
+              {/* Core 3.5.0 (drawing 56, note 21): the logo, one line of facts and the description; where he is shows once, under its card. */}
+              <TitleMetadata meta={homeTitle} home logoAbsent={homeDetails?.logoAbsent ?? false} />
             </motion.div>}
           </AnimatePresence>
         </div>}
         {!route && section === "livetv" ? <CoreLiveTv active={active && !modal} tabActive={active} /> : /* Core: Live TV */
         <SetupScroll className="cinema-scroll" key={!route && section === "downloads" ? section : scene} viewportRef={viewport} frameClassName="is-panel-list cinema-scroll-frame" label={title}>
           {!route && section === "home" && <>
-            {viewing.length > 0 && rail(c("Continue watching"), "history", viewing, core ? t(viewing.length === 1 ? "{n} title" : "{n} titles", { n: viewing.length }) : undefined, true)}
+            {/* Core 3.5.0 (note 25): no count of titles beside Continue watching. */}
+            {viewing.length > 0 && rail(c("Continue watching"), "history", viewing, undefined, true)}
             {homeRows.map(({ group, label, items, nextOffset, top }) => top
               ? <TopTenShelf key={group} type={top} title={label} group={group} items={items} active={active} focusedId={homeRailId(focused) === group ? focused : ""}
                 savedIds={savedIds} onOpen={openCard} onFocusId={focusCard} onPreview={active && scene === "home" ? setHoveredHomeItem : undefined} />

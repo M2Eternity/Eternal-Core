@@ -1,5 +1,6 @@
 // Core 3.4.0 (drawing 29, board M34Left; his 3.3.0 tour, point 29: "New episodes not indicated"): how many episodes are
-// left after the one he's on, and how many came out since he last watched. Pure, no imports, so node's test runner reads it
+// left after the one he's on, and how many came out since he last watched. Core 3.5.0 (drawing 56): a card shows only
+// "New episode", "2 left" or "1 left" (cardMark); the hero's lines about where he is are gone (it's under the card once). Pure, no imports, so node's test runner reads it
 // (episodesLeftRules.test.mjs). Only episodes already out count; specials (season 0) and episodes without a date don't.
 // It says nothing rather than guess: a film, or a show whose list doesn't hold the episode he's on, gets no count.
 
@@ -28,11 +29,24 @@ export function episodeCounts(videos: readonly EpisodeLite[] | undefined, curren
   return { left: after.length, fresh };
 }
 
-/** The corner's words, as drawn: "5 left", "Last one", "9 left, 2 new". */
-export function leftWords(counts: EpisodeCounts | null): { text: string; last: boolean } | null {
+/** Core 3.5.0 (his 3.4.0 tour, note 22: "Only indicator should be shown is new episode or countdown starting at less than 3
+ *  remaining"; drawing 56 T34Stremio, which replaces drawing 29): all a card can say about episodes. One came out since he
+ *  last watched: "New episode". Only two or one left: "2 left", "1 left". Everything else, nothing at all (no "94 left"
+ *  and no mark on the newest episode either). One mark a card at most, the news first. */
+export type CardMark = "new" | "2 left" | "1 left";
+export function cardMark(counts: EpisodeCounts | null): CardMark | null {
   if (!counts) return null;
-  if (counts.left === 0) return { text: "Last one", last: true };
-  return { text: counts.fresh > 0 ? `${counts.left} left, ${counts.fresh} new` : `${counts.left} left`, last: false };
+  if (counts.fresh > 0) return "new";
+  if (counts.left === 2) return "2 left";
+  if (counts.left === 1) return "1 left";
+  return null;
+}
+
+/** "S2 E3, 23 min left", "48 min left", "1 h 4 min left": the one line under a Continue watching card (drawing 56). */
+export function cardLine(entry: { videoId?: string; position: number; duration: number; type: string }, left: string | undefined): string {
+  const match = entry.type === "series" && entry.videoId ? /:(\d+):(\d+)$/.exec(entry.videoId) : null;
+  const code = match ? `S${Number(match[1])} E${Number(match[2])}` : undefined;
+  return [code, left].filter(Boolean).join(", ");
 }
 
 /** Tour 29: shows with new episodes since he last watched move to the front of Continue watching; the rest keep their order. */
@@ -44,31 +58,4 @@ export function freshFirst<T>(list: readonly T[], isFresh: (item: T) => boolean)
 export const RECHECK_MS = 24 * 60 * 60 * 1000;
 export function due(checkedAt: number | undefined, now: number): boolean {
   return !checkedAt || now - checkedAt >= RECHECK_MS || checkedAt > now + 60_000;
-}
-
-/** One line of words to translate, with its values. */
-export type HeroLine = { text: string; vars?: Record<string, number> };
-
-/** Drawing 29 (board M34Left), the hero over Continue watching: above the title "Season 2, episode 3 · 23 min left" (a film:
- *  "48 min left"), below it "5 more episodes are out after this one." It says nothing rather than guess: no length, no line
- *  above; no count, no line below. */
-export function heroLines(entry: { videoId: string; position: number; duration: number; type: string }, counts: EpisodeCounts | null): { over: HeroLine | null; under: HeroLine | null } {
-  let over: HeroLine | null = null;
-  if (entry.duration > 0 && Number.isFinite(entry.position) && entry.position < entry.duration) {
-    const min = Math.max(1, Math.round((entry.duration - entry.position) / 60));
-    const parts = entry.videoId.split(":");
-    const season = Number(parts[parts.length - 2]);
-    const episode = Number(parts[parts.length - 1]);
-    over = entry.type === "series" && parts.length >= 3 && Number.isInteger(season) && Number.isInteger(episode) && season > 0 && episode > 0
-      ? { text: "Season {season}, episode {episode} · {min} min left", vars: { season, episode, min } }
-      : { text: "{min} min left", vars: { min } };
-  }
-  let under: HeroLine | null = null;
-  if (entry.type === "series" && counts) {
-    if (counts.left === 0) under = { text: "You're on the newest episode." };
-    else if (counts.fresh > 0) under = { text: counts.left === 1 ? "1 more episode is out after this one. It's new since you last watched."
-      : "{left} more episodes are out after this one, {fresh} new since you last watched.", vars: { left: counts.left, fresh: counts.fresh } };
-    else under = { text: counts.left === 1 ? "1 more episode is out after this one." : "{left} more episodes are out after this one.", vars: { left: counts.left } };
-  }
-  return { over, under };
 }
