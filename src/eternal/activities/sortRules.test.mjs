@@ -63,3 +63,14 @@ test("battery, controller and save notices are no longer kept; a save that diffe
   assert.equal(keptInActivities(notice({ brand: "setupChecklist" })), true);
   assert.equal(keptInActivities(notice({ kind: "achievement" })), true);
 });
+
+// Joined 3.5.0: the emu slice's save notices that need him (no save state, two emulators running, "<game>'s save didn't go
+// up") are problems (notices/problem.ts, brand "problem"), so the pages slice's "save notices show and go" leaves them in.
+test("the emu slice's save problems stay in Activities, under Needs you", async () => {
+  const { keptInActivities } = await import("./sortRules.ts");
+  for (const text of ["Zelda closed, but no save state turned up", "Zelda closed without a save state", "Zelda's save didn't go up"]) {
+    const notice = { id: "p", text, category: "system", tone: "warn", at: 1, media: { brand: "problem", gameId: "rom:1", detail: "x" } };
+    assert.equal(keptInActivities(notice), true, text);
+    assert.equal(needsYou(notice), true, text);
+  }
+});

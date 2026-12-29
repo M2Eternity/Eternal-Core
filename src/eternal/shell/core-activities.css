@@ -414,7 +414,8 @@
   --core-drop-left: max(1rem, calc(100vw - var(--core-drop-right, 4.5rem) - 32vw));
   width: min(32vw, calc(100vw - var(--core-drop-right, 4.5rem) - 1rem));
 }
-:root[data-core-drop-up]:not(.core-aster-mode) .topbar .status :is(.core-chip, .topbar-clock) { position: relative; z-index: 61; }
+/* Joined 3.5.0: the live slice's score chip (livetv/ScoreChip.tsx) sits on top too, like the music mark. */
+:root[data-core-drop-up]:not(.core-aster-mode) .topbar .status :is(.core-chip, .core-score-chip, .topbar-clock) { position: relative; z-index: 61; }
 :root[data-core-drop-up]:not(.core-aster-mode) .core-activity-drop .core-drophead-clock { visibility: hidden; }
 .core-activity-drop.is-opening .core-drop-plate { animation: core-drop-plate-in var(--core-drop-open) var(--core-drop-ease-open) backwards; }
 .core-activity-drop.is-opening :is(.core-drophead.is-lines, .core-drop-progress, .core-drop-quiet, .core-activity-more) {

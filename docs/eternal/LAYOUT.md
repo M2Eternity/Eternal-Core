@@ -1764,3 +1764,33 @@ What 3.4.0 should do, in this order, with a build and the render script to compa
 - `eternal/dated_log.rs` + `datedLog/`, `eternal/dock_pad.rs` + `screens/dock/DockHands.tsx`, `eternal/launcher_tv.rs` (not for emulated
   games), `eternal/parsec.rs` + `parsec/playTogether.ts`, `activities/` (`dropTop.ts`, `groups.tsx`, `sortRules.ts`), `club/pastYears.ts`,
   `voteRank.ts`, `game/trailerSound.ts`, `party/xboxParty.ts`, `search/shapes.tsx`.
+
+## Core 3.5.0, slice by slice (build/3.5-join; full notes: core-3.5.0-notes.md)
+
+Aster 1.3.0 merged first (UPSTREAM.md "3.5.0: Aster 1.3.0 merged"), then nine slices on top, joined on build/3.5-join.
+
+- Anti-cheat check (merge): `src-tauri/src/eternal/anticheat.rs` (clear, no or unsure per game, command `anticheat_check`) and
+  `src/eternal/anticheat/anticheat.ts` (`antiCheatCheck`, `useAntiCheat`); Aster 1.3's switches in `eternal/aster_guards.rs` and
+  `src/eternal/asterGuards.ts`.
+- Pages: `activities/dropRows.ts` (six rows, then it scrolls), `search/firstPage.tsx` + `search/tabRules.ts` (each tab's first page
+  and the detail panel), `club/wideArt.ts` (Past picks' wide art), `look/shelfFit.ts` (Store shelves sized with their headings).
+- Media: `music/skipQueue.ts` (Core's own song list while skipping; `songStaysOnMonitor` for the dock), `media/seekLine.ts` +
+  `media/useSeekLine.ts` + `music/seek.css` (the seek line, drawing 62), `game/trailerLoop.ts` + `game/trailerSoundFollow.ts`
+  (trailer sound), commands `pip_youtube_time`, `stremio_skip_want` (`eternal/skip_preview.rs`).
+- Stremio: `streams/ContinueCard.tsx` + `continue-card.css` (wide Continue watching card), `streams/showSourceRules.ts` +
+  `streams/showSources.ts` (best match remembers what failed and what played per show).
+- Live: `livetv/gameNotice.ts` + `gameNoticeRules.ts` (a game of his teams is a notice; A watches), `livetv/classify.ts` (the pure
+  sports classifier), `livetv/hideRules.ts` + `livetv/HidePages.tsx` (hidden channels, sports and leagues).
+- Shops: `eternal/shop_site.js` (the ring, B and the bumpers in a shop), `eternal/shop_cookies.js` (runs autoconsent), shop add-ons in
+  `src-tauri/resources/ShopAddons` (uBlock Origin Lite, fetched by `scripts/eternal/fetch_ublock_lite.py` in the Windows build) and
+  `src-tauri/vendor/autoconsent`; per-site choices in `%LOCALAPPDATA%\Core\shop-sites.json`.
+- Pads: `eternal/xbox_messages.rs` (commands `xbox_messages_inbox`, `_thread`, `_send`), `friends/XboxChat.tsx`, `friends/xboxMessages.ts`,
+  `friends/xboxRows.ts`; `control/pads/outlines.ts` (the highlight's exact outlines, board T34Highlight).
+- Emu: `eternal/disc_ids.rs` (.ciso and .gcz disc IDs), `game/closeSaveWords.ts` (save before closing speaks only when it failed),
+  `emulation/missingRules.ts` (Health's "Set up but not found").
+- Aster: `eternal/recycled.rs` (what Core put in the Recycle Bin), `system/FreeSpacePage.tsx` + `freeSpaceModel.ts`, `system/signIn.ts`,
+  `vision/rows.tsx` + `vision/vision.tsx` + `visionRules.ts` (Aster Vision per game), `perf/losslessDirect.ts` + `losslessDirectRules.ts`,
+  `saves/newestSave.ts`, `devices/amdRules.ts` with `eternal/amd_driver.rs` (graphics card driver check), `aster13/aster13.css`.
+- Lows: no new files (126 low notes fixed in place).
+- Join: one watch-the-game path (the live slice's `liveNoticeAction` / `runLiveNotice` in `activities/model.tsx`, `ActivitiesPage.tsx`,
+  `shell/CoreActivities.tsx`; the pages slice's opener registry `activities/noticeOpen.ts` folded into it); `activities/watchNotice.test.mjs`.

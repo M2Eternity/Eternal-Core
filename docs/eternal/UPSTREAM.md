@@ -1872,24 +1872,42 @@ the main window's (`steam_chat_web.rs`).
 - `src/components/QuickMenu.tsx`, `GameQuickMenu.tsx`, `Keyboard.tsx`, `ControlCenterWidgets.tsx`, `views/Settings.tsx`: both
   sides edit the same rows.
 
-### 3.5.0 shops slice (build/3.5-shops)
-- `src-tauri/src/login_window.rs` `dismiss`: one line first, `crate::eternal::shop_window::back(hwnd)`, so B and Esc in a shop
-  opened inside Core go back a page (or close Core's prompt or X's sheet) before the window closes. Every other sign-in window
-  is unchanged (back() answers false for any window but the shop's).
-- New resources: `src-tauri/resources/ShopAddons` (uBlock Origin Lite, unpacked by the Windows build, plus its pin and licence),
-  `src-tauri/vendor/autoconsent` (DuckDuckGo's autoconsent, unmodified); a build-check step `Fetch uBlock Origin Lite for the
-  shop window`.
+### 3.5.0 join: Aster files each slice changed (build/3.5-join)
 
-### 3.5.0 emu slice (build/3.5-emu): Aster files touched
-- `src/views/Library.tsx`: Start on a console's tab opens the console's own panel (`coreConsoleStart`, consolePage.tsx) in
-  place of Sort and filter, and the hint reads Options there (Aster mode and the mixed tabs keep Sort and filter).
-- `src-tauri/src/rom_signatures.rs`: `dolphin_disc_header` reads .ciso and .gcz through `eternal/disc_ids.rs` (FOR-ASTER 113).
+Every slice of Core 3.5.0 started from the merge above (build/3.5-merge 6cfde817). The files below are Aster's; keep each
+change when Aster reworks the file (FOR-ASTER 113 to 116 say what and why where the fault is Aster's own).
 
-### 3.5.0 aster slice (drawings 49 to 52): small hooks in Aster files
+Touched by more than one slice (the join kept every change): `src/views/StreamingTab.tsx` (stremio, live, lows),
+`src/views/MpvPlayback.tsx` (media, stremio), `src/views/Details.tsx` (media, aster), `src/views/Settings.tsx` (aster, lows),
+`src/components/QuickMenu.tsx` (live, lows), `src/components/InterfaceMusic.tsx` (media, lows), `src/notifications.ts` (pages,
+lows), `src-tauri/src/launcher.rs` (pages, lows).
 
-- `src/views/Settings.tsx`: Gaming Mode's Signing in group (three switches, off; words in `eternal/system/signIn.ts`; Core's
-  `eternal.windowsSignIn` set only after the question); Aster's Free up space rows only in Aster mode (Core's page is in Health).
-- `src/components/ActionConfirmation.tsx`: `cancelFirst` (Not now stands first on Core's risky questions).
-- `src/components/Cover.tsx`: Core's red update arrow in place of Aster's mark when Core's marks are on.
-- `src/views/Details.tsx`: Update goes beside Play, after it, in Core; Aster mode keeps it first.
-- `src-tauri/src/eternal/aster_guards.rs`: `vision_held` (the first minute of Aster Vision's frame rate comparison).
+- pages (dock, Search, Activities, Library's tab name; FOR-ASTER 113): `src/i18n.ts` (`catalog` starts as `CATALOGS.en`),
+  `src/notifications.ts`, `src-tauri/src/launcher.rs`.
+- media (trailer sound, skipping songs, seeking, preview pictures, music after a call; FOR-ASTER 114): `src/trailer.ts`
+  (`streamTrailer` feeds the DASH sound track), `src/components/InterfaceMusic.tsx` (no `alreadyQuiet && play` early return),
+  `src/views/Details.tsx` (`TrailerPlayer` sound follows other sound), `src/views/MpvPlayback.tsx` (one `useRoughPictures` call).
+- stremio (cards, best match, length check, cancel to the Recycle Bin): `src/views/CinemaPlayer.tsx`, `src/views/MpvPlayback.tsx`
+  (`onLength`), `src/views/StreamingTab.tsx`, `src-tauri/src/cinema_torrent.rs` (cancel waits, then `recycle_cancelled`).
+- live (Live TV options, game notices): `src/components/QuickMenu.tsx` (TipCard's two lines gone), `src/views/StreamingTab.tsx`
+  (the Live TV tab can leave Stremio's tabs).
+- shops (shop pages, ads and cookie prompts, controller in shops): `src-tauri/src/login_window.rs` `dismiss`: one line first,
+  `crate::eternal::shop_window::back(hwnd)`, so B and Esc in a shop opened inside Core go back a page (or close Core's prompt or
+  X's sheet) before the window closes; every other sign-in window is unchanged (back() answers false for any window but the
+  shop's). `src-tauri/tauri.conf.json` and `.gitignore`: new resources `src-tauri/resources/ShopAddons` (uBlock Origin Lite,
+  unpacked by the Windows build, plus its pin and licence) and `src-tauri/vendor/autoconsent` (DuckDuckGo's autoconsent,
+  unmodified); a build-check step `Fetch uBlock Origin Lite for the shop window`.
+- pads (controller battery, highlight, Xbox messages): `src-tauri/src/pad_battery.rs` (the pad's own number beats Windows' 10%).
+- emu (Emulation page, saves, disc IDs; FOR-ASTER 115): `src/views/Library.tsx`: Start on a console's tab opens the console's
+  own panel (`coreConsoleStart`, consolePage.tsx) in place of Sort and filter, and the hint reads Options there (Aster mode and
+  the mixed tabs keep Sort and filter). `src-tauri/src/rom_signatures.rs`: `dolphin_disc_header` reads .ciso and .gcz through
+  `eternal/disc_ids.rs`.
+- aster (drawings 49 to 52): `src/views/Settings.tsx`: Gaming Mode's Signing in group (three switches, off; words in
+  `eternal/system/signIn.ts`; Core's `eternal.windowsSignIn` set only after the question); Aster's Free up space rows only in
+  Aster mode (Core's page is in Health). `src/components/ActionConfirmation.tsx`: `cancelFirst` (Not now stands first on Core's
+  risky questions). `src/components/Cover.tsx`: Core's red update arrow in place of Aster's mark when Core's marks are on.
+  `src/views/Details.tsx`: Update goes beside Play, after it, in Core; Aster mode keeps it first.
+  `src-tauri/src/eternal/aster_guards.rs`: `vision_held` (the first minute of Aster Vision's frame rate comparison).
+- lows (126 low notes of the 27 Dec code check, one line each in core-3.5.0-notes.md; FOR-ASTER 116): `src-tauri/src/achievement_links.rs`, `src-tauri/src/amazon_download.rs`, `src-tauri/src/amazon_games.rs`, `src-tauri/src/app_hints.rs`, `src-tauri/src/apps.rs`, `src-tauri/src/art_shrink.rs`, `src-tauri/src/audio_devices.rs`, `src-tauri/src/aurelia_library.rs`, `src-tauri/src/bios_folder.rs`, `src-tauri/src/cover_cache.rs`, `src-tauri/src/dolphin_pads.rs`, `src-tauri/src/dualsense_xbox.rs`, `src-tauri/src/eden_setup.rs`, `src-tauri/src/emulation_review_artwork.rs`, `src-tauri/src/emulator_maintenance.rs`, `src-tauri/src/emulator_portable.rs`, `src-tauri/src/emulators.rs`, `src-tauri/src/gaming_mode.rs`, `src-tauri/src/gog_move.rs`, `src-tauri/src/guide.rs`, `src-tauri/src/launch_curtain.rs`, `src-tauri/src/launcher.rs`, `src-tauri/src/launcher_signals.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/library/steam.rs`, `src-tauri/src/library/watch.rs`, `src-tauri/src/linked_folders.rs`, `src-tauri/src/local_metadata.rs`, `src-tauri/src/native_cursor.rs`, `src-tauri/src/notice_overlay.rs`, `src-tauri/src/replaced_media.rs`, `src-tauri/src/rom_discovery.rs`, `src-tauri/src/rpcs3_patches.rs`, `src-tauri/src/steam_account_web.rs`, `src-tauri/src/store.rs`, `src-tauri/src/store_game_move.rs`, `src-tauri/src/store_game_operations.rs`, `src-tauri/src/ubisoft_installs.rs`, `src-tauri/src/window_maximizer.rs`, `src-tauri/src/xbased_game_improvements.rs`, `src-tauri/src/xbox360_pad.rs`, `src-tauri/src/youtube_music.rs`, `src/App.tsx`, `src/aster.ts`, `src/asterApi.ts`, `src/components/AchievementList.tsx`, `src/components/ArtPicker.tsx`, `src/components/AsterCredits.tsx`, `src/components/Background.tsx`, `src/components/ControlCenterCarousel.tsx`, `src/components/ControlCenterMusic.tsx`, `src/components/ControlCenterMusicLibrary.tsx`, `src/components/GameFolderImport.tsx`, `src/components/GameQuickMenu.tsx`, `src/components/GameTheme.tsx`, `src/components/InterfaceMusic.tsx`, `src/components/NewsReader.tsx`, `src/components/NoticeOverlay.tsx`, `src/components/QuickMenu.tsx`, `src/components/SetupEmulation.tsx`, `src/components/SteamFriendsWidget.tsx`, `src/components/SystemMonitor.tsx`, `src/components/WeatherWidget.tsx`, `src/components/WindowDashboard.tsx`, `src/discord.ts`, `src/input.ts`, `src/lyrics.ts`, `src/notifications.ts`, `src/store.ts`, `src/storeUpdates.ts`, `src/views/MediaTab.tsx`, `src/views/Settings.tsx`, `src/views/Setup.tsx`, `src/views/StreamingTab.tsx`.
+- join: none of Aster's files beyond the above. The watch-the-game notice runs through the live slice's hooks in Core's own
+  Activities files; the score chip joins the music mark above the Activities drop in `src/eternal/shell/core-activities.css`.

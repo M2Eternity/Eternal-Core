@@ -22,3 +22,8 @@ test("a watch notice waits in Needs you and A runs the live slice's watch once",
     assert.doesNotMatch(source, /noticeOpener/, `${file}: no second opener path`);
   }
 });
+
+test("the score chip, like the music mark, sits above the Activities drop", () => {
+  const css = read("../shell/core-activities.css");
+  assert.match(css, /\[data-core-drop-up\][^{]*\.topbar \.status :is\([^)]*\.core-chip[^)]*\.core-score-chip[^)]*\)\s*\{ position: relative; z-index: 61; \}/);
+});
