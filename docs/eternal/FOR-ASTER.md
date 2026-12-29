@@ -1086,3 +1086,8 @@ Found by Core's build check after merging Aster 1.3.0 (313c8fd). The code under 
   found, and it isn't known yet whether Core's own changes play a part (Core asks the anti-cheat check before 1.3's
   `fixed_picture::look`, which then isn't called in the test). Core now prints the thread's windows there instead of failing.
   src-tauri/src/gaming_mode.rs.
+
+## 113. English shows a translator's note until the language is set (Aster 1.3, Core 3.5.0)
+Found from his 3.4.0 tour (the Library's tab read "Installed (collection)"). Aster 1.3 maps that key to "Installed" in its
+English catalog, but `catalog` starts as an empty object, so anything drawn before `setLanguage` runs (or in a window that never
+calls it) shows the key with its note. Fix: start `catalog` as `CATALOGS.en`. src/i18n.ts.
