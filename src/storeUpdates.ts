@@ -212,7 +212,10 @@ export function useStoreUpdateScan(active = true) {
     };
     const off = api.on("install-progress", payload => {
       const progress = payload as InstallProgress;
-      if (progress.state === "done") completed.add(progress.id);
+      if (progress.state !== "done") return;
+      completed.add(progress.id);
+      // Core 3.5.0 (code check N1091): a Battle.net or EA update that finished leaves the list now, not at the next scan.
+      setLauncherUpdates(items => items.filter(item => item.id !== progress.id));
     });
     void scan();
     const timer = window.setInterval(scan, 180_000);

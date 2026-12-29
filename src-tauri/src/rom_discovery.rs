@@ -826,8 +826,16 @@ pub(crate) fn inspect_file(raw: &str, chosen: Option<&str>) -> Result<RomFileIns
         console_by_alias(folder.file_name()?.to_str()?).map(|console| (console, folder)));
     let ps3 = (ext == "bin").then(|| selected_ps3(&path)).flatten();
     let extracted_ps3 = ps3.is_some();
-    let vita = (ext == "vpk" || ext == "bin").then(|| crate::vita3k_launch::title(&path)).flatten();
-    let game = if let Some(title) = vita {
+    // Core 3.5.0 (code check N0863): a PS4 game's eboot.bin picked by itself is found as the folder scan finds it, before the
+    // Vita checks (both hold eboot.bin and sce_sys).
+    let ps4 = path.file_name().is_some_and(|name| name.eq_ignore_ascii_case("eboot.bin"))
+        .then(|| ps4_folder(parent, parent)).flatten()
+        .filter(|(eboot, _, _)| crate::emulators::emulation_path_key(&display_path(eboot)) == crate::emulators::emulation_path_key(&display_path(&path)));
+    let vita = if ps4.is_some() { None } else { (ext == "vpk" || ext == "bin").then(|| crate::vita3k_launch::title(&path)).flatten() };
+    let game = if let Some((eboot, name, sfo)) = ps4 {
+        let found = RomCandidate::new(display_path(&eboot), name, console_by_id("ps4"), Evidence::Signature, Vec::new());
+        match sfo { Some(sfo) => found.with_sfo(&sfo), None => found }
+    } else if let Some(title) = vita {
         vita_candidate(&path, title)
     } else if ext == "vpk" {
         return Err("The selected file is not a supported ROM".into());
@@ -856,9 +864,10 @@ pub(crate) fn inspect_file(raw: &str, chosen: Option<&str>) -> Result<RomFileIns
     let platform = selected.filter(|console| !missing_parts && legacy_file_format(console.id, &ext) &&
             if console.id == "ps3" { valid_ps3 }
             else if console.id == "vita" { game.platform == Some("vita") && game.evidence == Evidence::Signature }
+            else if console.id == "ps4" && ext == "bin" { game.platform == Some("ps4") && game.evidence == Evidence::Signature }
             else { supports(console, &ext) || (ARCHIVE_CARTRIDGES.contains(&console.id) && gba_archive) })
         .and_then(|console| profile_preset(console).map(|preset| {
-            let fallback = if matches!(console.id, "ps3" | "vita") && ext == "bin" { parent.parent().unwrap_or(parent) } else { parent };
+            let fallback = if matches!(console.id, "ps3" | "vita" | "ps4") && ext == "bin" { parent.parent().unwrap_or(parent) } else { parent };
             let folder = named.filter(|(named, _)| named.id == console.id).map_or(fallback, |(_, folder)| folder);
             guided_platform(console.id, preset, folder, vec![game.path.clone()], vec![ext])
         }));

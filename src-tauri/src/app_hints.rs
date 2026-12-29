@@ -95,7 +95,8 @@ fn hints(app: &AppHandle, state: &State) -> Hints {
 }
 
 /// What the hints window draws now; its page asks when it has loaded.
-#[tauri::command]
+/// Core 3.5.0 (code check N0642): off the main thread, since it waits on two locks the controller thread also takes.
+#[tauri::command(async)]
 pub fn app_hints_state(app: AppHandle, webview: Webview) -> Result<Hints, &'static str> {
     if webview.label() != LABEL { return Err("Unavailable"); }
     let state = STATE.lock().unwrap_or_else(|error| error.into_inner());

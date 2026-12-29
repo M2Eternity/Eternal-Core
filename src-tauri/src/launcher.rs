@@ -1709,6 +1709,13 @@ fn close_session(app: &AppHandle, id: &str, tracked_only: bool) -> Result<(), St
     };
     #[cfg(windows)]
     if running.detected && exact.as_ref().is_some_and(Vec::is_empty) {
+        // Core 3.5.0 (code check N0598): no process left at all is a game that already quit (still listed in its relaunch
+        // grace), not one Aster can't tell apart: it's marked closed instead of sending him to its own menu.
+        if known_pids(id).is_some_and(|pids| pids.is_empty()) {
+            crate::log::info(&format!("close {id}: the game had already quit"));
+            mark_closed(id.to_owned());
+            return Ok(());
+        }
         return Err("Aster could not identify the running game. Close it from its own menu and try again.".into());
     }
     let known = if target.is_some_and(|t| t.window) { None } else { known_pids(id) };
@@ -3075,6 +3082,12 @@ pub fn spawn_tracker(app: AppHandle) {
                         }
                     }
                 }
+            }
+            // Core 3.5.0 (code check N0597): a close mark that came in after this pass's process snapshot found the game still
+            // running is kept for the next pass, which sees the game gone; it used to be thrown away unused.
+            {
+                let keep: Vec<String> = closed.into_iter().filter(|id| alive.contains(id) && sessions.contains_key(id)).collect();
+                if !keep.is_empty() { CLOSED.lock().unwrap_or_else(|e| e.into_inner()).extend(keep); }
             }
             #[cfg(windows)]
             {
@@ -5316,7 +5329,8 @@ pub(crate) fn follow_client_window(app: &AppHandle, names: &'static [&'static st
             }
             std::thread::sleep(Duration::from_millis(150));
         }
-        crate::window_swipe::cancel(&app);
+        // Core 3.5.0 (code check N0602): only while this is still the newest request; a newer one has its own transition.
+        if app_return::current_ticket(ticket) { crate::window_swipe::cancel(&app); }
         crate::log::info("store client window: none came to the front");
     });
 }
@@ -5771,6 +5785,10 @@ fn open_uri_for_request(uri: &str, owner: isize, wait_for_dispatch: bool, ticket
             // Explorer is stopped, and a UWP app is started by the part of Windows that lives in Explorer:
             // the activation was refused and the error went back at once. Explorer's desktop is opened under
             // Aster for it and the game is asked for again until Windows is ready to start it.
+            Err(error) if error == PACKAGE_NO_ANSWER => {
+                crate::log::warn("Packaged app activation: Windows didn't answer in 30 s; no second dispatch");
+                return Err(error);
+            }
             Err(error) if shell_without_explorer() => {
                 crate::log::warn(&format!("Packaged app activation without Explorer: {error} Opening Explorer's desktop for it"));
                 if let Err(desktop) = crate::gaming_mode::open_package_desktop(ticket) {
@@ -5787,7 +5805,7 @@ fn open_uri_for_request(uri: &str, owner: isize, wait_for_dispatch: bool, ticket
                             crate::log::info("Packaged app activation: started once Explorer's desktop was open");
                             return Ok(started_package(pid, declined, owner, ticket));
                         }
-                        Err(again) if std::time::Instant::now() >= until => {
+                        Err(again) if again == PACKAGE_NO_ANSWER || std::time::Instant::now() >= until => {
                             crate::log::warn(&format!("Packaged app activation with Explorer open: {again}"));
                             return Err(again);
                         }
@@ -6182,14 +6200,25 @@ fn activate_package_checked(aumid: &str, owner: isize, ticket: Option<PackageReq
         if let Ok((pid, _)) = result { lease.activated(pid); }
         let _ = sender.send(result);
     });
-    wait_for_package(&reply, || superseded(ticket))?
+    // Core 3.5.0 (code check N0601): a request with no ticket can't be superseded, so it gets an overall limit; that error
+    // never leads to the shell fallback (the first activation could still finish and open the app twice).
+    let deadline = ticket.is_none().then(|| Instant::now() + Duration::from_secs(30));
+    wait_for_package_until(&reply, || superseded(ticket), deadline)?
 }
 
-#[cfg(windows)]
+/// Core 3.5.0 (N0601): Windows never answered a package activation that had no ticket.
+const PACKAGE_NO_ANSWER: &str = "Windows didn't answer the app's activation";
+
+#[cfg(all(test, windows))]
 fn wait_for_package<T>(reply: &std::sync::mpsc::Receiver<T>, superseded: impl Fn() -> bool) -> Result<T, String> {
+    wait_for_package_until(reply, superseded, None)
+}
+
+fn wait_for_package_until<T>(reply: &std::sync::mpsc::Receiver<T>, superseded: impl Fn() -> bool, deadline: Option<Instant>) -> Result<T, String> {
     use std::sync::mpsc::RecvTimeoutError;
     loop {
         if superseded() { return Err("Package activation superseded".into()); }
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) { return Err(PACKAGE_NO_ANSWER.into()); }
         match reply.recv_timeout(Duration::from_millis(150)) {
             Ok(value) if !superseded() => return Ok(value),
             Ok(_) => return Err("Package activation superseded".into()),

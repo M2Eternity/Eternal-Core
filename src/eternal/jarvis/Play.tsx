@@ -202,7 +202,7 @@ export function JarvisPlay({ active, shown = active }: { active: boolean; shown?
   const trending = useMemo(() => new Set(trends.keys()), [trends]);
   const dealt = useMemo(() => deal(pool, seen, now, turn, trending), [pool, seen, now, turn, trending]);
   // 2.5.0: the row the widget shares (its opening line and "Play <game>"), only Aster's own picks.
-  useEffect(() => { if (shown && filter === "all") publishPicks(dealt.map((pick) => pick.game.id)); }, [shown, filter, dealt]);
+  useEffect(() => { if (shown && filter === "all") publishPicks(dealt); }, [shown, filter, dealt]);
   const picks = useMemo(() => filter === "short" ? shortPicks(games, ROW) : filter === "finish" ? finishPicks(games, ROW) : dealt, [filter, games, dealt]);
   // Core: Surprise me ends the row while there is an installed game to draw.
   const canSurprise = useMemo(() => surprisePool(games).length > 0, [games]);

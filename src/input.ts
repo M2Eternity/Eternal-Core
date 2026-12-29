@@ -1226,6 +1226,8 @@ function activeActions(analog: boolean, position?: { x: number; y: number }): { 
         if (!mapped) continue;
         // Core 2.3.0: part of a View chord (a button already held before View went down stays the screen's)
         if (joined && !(held.has(mapped) && !pair?.with?.has(mapped))) { joined.add(mapped); continue; }
+        // Core 3.5.0 (code check N0619): Start touched during View + A ends the chording, but A still belongs to the chord.
+        if (!joined && pair?.with?.has(mapped)) continue;
         if (kept?.has(mapped)) continue; // still held from a chord
         out.add(mapped);
       }
@@ -1374,7 +1376,11 @@ function pausePad() {
   }
 }
 export const mainInputReady = () => mainInputPolled;
+/** Core 3.5.0 (code check N0621): raised when a panel is bound or let go, which starts a loop of its own; a pass that began
+ *  before then doesn't schedule another, so a switch inside a button handler never leaves two loops running. */
+let inputLoop = 0;
 function poll(t: number) {
+  const loop = inputLoop;
   try {
     const listening = pollFrame(t);
     inputListening = listening;
@@ -1387,7 +1393,7 @@ function poll(t: number) {
       void import("./api").then(({ api }) => api.log("error", `input handler failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`), () => {});
     }
   }
-  finally { scheduleInputFrame(); }
+  finally { if (loop === inputLoop) scheduleInputFrame(); }
 }
 
 /** A line in aster.log about held buttons, at most one every 2 s. */
@@ -1883,15 +1889,19 @@ export function bindPanelInput(panel: Window, ticket: number) {
   // The popup can acquire focus even before the first main-frame sample.
   pausePad();
   bindInputWindow(panel, listeners.signal);
+  inputLoop++;
   scheduleInputFrame();
   return () => {
-    if (inputWindow !== panel) return;
-    if (!panel.closed) panel.cancelAnimationFrame(inputFrame);
+    // Core 3.5.0 (code check N0620): this binding's listeners go whatever came after it; only the binding still current
+    // (same window, same ticket) hands input back to the main window.
     listeners.abort();
+    if (inputWindow !== panel || inputPanelTicket !== ticket) return;
+    if (!panel.closed) panel.cancelAnimationFrame(inputFrame);
     guideScope++;
     inputWindow = window;
     inputPanelTicket = undefined;
     restartPointerTimer = mainPointerTimer;
+    inputLoop++;
     scheduleInputFrame();
   };
 }

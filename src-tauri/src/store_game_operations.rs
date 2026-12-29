@@ -1610,7 +1610,10 @@ pub(crate) fn cancel(app: &AppHandle, id: &str) -> bool {
         crate::eternal::download_queue::cancel_over_pause(id); // Core 3.3.0: before the token, see `start`
         token.store(true, Ordering::Release);
         crate::eternal::download_queue::poke();
-        return true;
+        // Core 3.5.0 (code check N0910): a download that paused on an error just before the token was set no longer reads
+        // it; then the paused download is discarded below, as a cancel of a paused one is.
+        let still_running = JOBS.lock().unwrap().get(id).is_some_and(|now| Arc::ptr_eq(now, &token));
+        if still_running { return true; }
     }
     if !read_pending(app.state::<AppState>().dir()).contains_key(id) { return false; }
     let Ok(job) = GameOperation::claim(id) else { return false };

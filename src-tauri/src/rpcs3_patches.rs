@@ -282,7 +282,12 @@ fn key(serial: &str, name: &str) -> String {
 }
 
 fn safe_text(path: &Path, max: usize) -> Result<Option<String>, &'static str> {
-    if !path.ancestors().all(crate::emulators::rom_discovery::plain_path) { return Err(GAME_PATCH_ERROR); }
+    // Core 3.5.0 (code check N0868): a file (or folder) that isn't there yet is fine, so a first visit before RPCS3 made its
+    // patch config lists and saves; what is there must still be a plain folder or file.
+    if !path.ancestors().all(|part| match fs::symlink_metadata(part) {
+        Ok(_) => crate::emulators::rom_discovery::plain_path(part),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }) { return Err(GAME_PATCH_ERROR); }
     let file = match fs::File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),

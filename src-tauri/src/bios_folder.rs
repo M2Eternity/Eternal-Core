@@ -492,6 +492,12 @@ fn eden(executable: &Path, files: &[PathBuf], folders: &[PathBuf]) -> Option<Emu
     Some(report)
 }
 
+/// `.aster-firmware-<16 hex>.stage`: a staging folder Aster made.
+fn leftover_firmware_stage(name: &str) -> bool {
+    name.strip_prefix(".aster-firmware-").and_then(|name| name.strip_suffix(".stage"))
+        .is_some_and(|id| id.len() == 16 && id.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
 /// Prepare the replacement beside Eden's active firmware and retain the prior directory.
 fn install_switch_firmware(registered: &Path, ncas: &[PathBuf], label: &str) -> io::Result<()> {
     let parent = registered.parent().ok_or_else(|| io::Error::other("invalid Eden firmware directory"))?;
@@ -501,6 +507,17 @@ fn install_switch_firmware(registered: &Path, ncas: &[PathBuf], label: &str) -> 
     let token = u64::from_le_bytes(nonce);
     let staging = parent.join(format!(".aster-firmware-{token:016x}.stage"));
     let previous = parent.join(format!(".aster-firmware-{token:016x}.previous"));
+    // Core 3.5.0 (code check N0676): a copy cut short by a crash or a power cut is cleared before the next one starts (only
+    // Aster's own staging folders; the sweep lock keeps two installs apart).
+    if let Ok(entries) = fs::read_dir(parent) {
+        for entry in entries.flatten() {
+            if leftover_firmware_stage(&entry.file_name().to_string_lossy())
+                && fs::symlink_metadata(entry.path()).is_ok_and(|metadata| metadata.is_dir() && !crate::replaced_media::reparse_point(&metadata))
+            {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+    }
     fs::create_dir(&staging)?;
     let result = (|| {
         for nca in ncas {
@@ -1059,6 +1076,14 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn core_lows_only_asters_own_staging_folders_are_cleared() {
+        assert!(leftover_firmware_stage(".aster-firmware-0123456789abcdef.stage"));
+        assert!(!leftover_firmware_stage(".aster-firmware-0123456789abcdef.previous"));
+        assert!(!leftover_firmware_stage(".aster-firmware-123.stage"));
+        assert!(!leftover_firmware_stage("registered"));
+    }
 
     #[test]
     fn only_a_local_sky_game_without_its_own_data_needs_the_engine_table() {

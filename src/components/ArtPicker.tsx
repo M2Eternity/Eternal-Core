@@ -216,7 +216,8 @@ backdrop?: { current?: string;
     ?? state.catalog.find((entry) => entry.id === game.id) ?? state.storeGames[game.id]) ?? game;
   const covered = useStore((s) => s.overlay !== null || s.launching !== null);
   const management = !draft && !backdrop && (managing || (!guide.complete && guide.index >= 2));
-  const activeTab = management ? "saved" : artTab;
+  // Core 3.5.0 (code check N0974): the tab shown is the kind resolved, so an app (no cover tab) opens with Square cover lit.
+  const activeTab = management ? "saved" : meta.tab;
   const tabPanel = useScreenEntry<HTMLDivElement>(activeTab);
   const tabs = [...kinds.map(({ tab, label }) => ({ id: tab, label })), ...(draft || backdrop ? [] : [SAVED_TAB])];
   const grid = useRef<HTMLDivElement>(null);
@@ -409,7 +410,7 @@ backdrop?: { current?: string;
     if (to === activeTab) return "edge" as const;
     if (to === "saved") return openSaved();
     setManaging(false);
-    if (to !== artTab) {
+    if (to !== meta.tab) {
       setArtTab(to);
       setIndex(0);
     }

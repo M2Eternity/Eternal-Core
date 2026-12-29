@@ -1110,3 +1110,120 @@ calls it) shows the key with its note. Fix: start `catalog` as `CATALOGS.en`. sr
   zlib-compressed unless the top bit of its offset is set. Both are read for the first 32 bytes only (eternal/disc_ids.rs),
   then checked with the same `disc_magic`.
 - **Where:** src-tauri/src/rom_signatures.rs (`dolphin_disc_header`), src-tauri/src/eternal/disc_ids.rs.
+
+## 113. Low notes from Core's 27 Dec code check (Aster 1.3, Core 3.5.0)
+Core's low-severity notes checked against the merged Aster 1.3 code; these are the faults that were in Aster's own files and
+are fixed in Core 3.5.0 (branch build/3.5-lows). Six notes were already fixed by Aster 1.3 (N0900, N0749, N0647, N0635,
+N0757, N1011). Each fix is marked in the code with its note number. Rust can't be run on Core's side outside the build check.
+- **N0901** src-tauri/src/store.rs: save_cache after close takes CACHE_WRITE with try_lock; busy marks it changed; flush repeats while closing.
+- **N0750** src-tauri/src/emulator_portable.rs: build_contents writes .aster-audio-xaudio for a new RetroArch.
+- **N0752** src-tauri/src/emulator_portable.rs: a refused Zone.Identifier mark is logged and the install goes on; RetroArch cores copy to a temp name and rename where hard links aren't supported.
+- **N0644** src-tauri/src/apps.rs: unquoted values end at a space, a self-closing slash is dropped; ASCII lowercase keeps offsets; Rust test core_lows_unquoted_icon_links_and_game_folders.
+- **N0645** src-tauri/src/apps.rs: site icon written through store::write_whole.
+- **N0648** src-tauri/src/apps.rs: best_logo skips contrast-* pictures.
+- **N0649** src-tauri/src/apps.rs: game folders compared at a folder boundary, empty entries ignored; same Rust test.
+- **N0646** src-tauri/src/art_shrink.rs: shrink temp name carries the process id and a serial; Aster 1.3 already joins requests for one address.
+- **N0676** src-tauri/src/bios_folder.rs: leftover .aster-firmware-<hex>.stage folders are removed before a new install; Rust test core_lows_only_asters_own_staging_folders_are_cleared.
+- **N0908** src-tauri/src/store_game_move.rs: old folder set aside under its removal name before deletion in all three moves, so a leftover never blocks moving back; the existing sweep clears owned leftovers.
+- **N0909** src-tauri/src/store_game_move.rs: remember_root before the registry write; when the old row can't be restored the copied folder is kept.
+- **N0860** src-tauri/src/replaced_media.rs: after two minutes the cleanup keeps waiting every 5 s until downloads finish instead of dropping the list.
+- **N0607** src-tauri/src/lib.rs: add_custom_game makes the id under the user lock with a collision loop and checks the path again there.
+- **N0608** src-tauri/src/lib.rs: add_custom_game, add_app, add_app_file use save_user_checked and undo the add on failure; Xbox sign-out stays cleared in memory and returns an error saying it couldn't be saved.
+- **N0632** src-tauri/src/achievement_links.rs: a hand-removed folder sets rpcs3AutoLinkOff in user.json; auto_link_rpcs3 skips while set; choosing a folder clears it.
+- **N0941** src-tauri/src/xbased_game_improvements.rs: toggle drops a mod=* line; the patches it kept on are written by name.
+- **N0868** src-tauri/src/rpcs3_patches.rs: safe_text accepts a missing file or folder like the write helper; a missing patch_config.yml reads as none.
+- **N0713** src-tauri/src/dolphin_pads.rs: with no controller found, a keyboard port is left as it is; Rust test core_lows_a_keyboard_port_stays_when_no_controller_is_found). Saving keyboard bindings before a real pad takes the port is left out: that changes how ports are given out, needs his call.
+- **N0805** src-tauri/src/linked_folders.rs: apply_choices returns an error when a ticked game is still inside an excluded folder, instead of a silent success.
+- **N0758** src-tauri/src/emulators.rs: pointing a game at another game's file clears its cached artwork and schedules new pictures, as a corrected match does.
+- **N0760** src-tauri/src/emulators.rs: mame_provider_chosen: only a joystickprovider line with a value other than auto counts; Rust test core_lows_mame_default_provider_is_no_choice.
+- **N0929** src-tauri/src/ubisoft_installs.rs: a static mutex holds the whole of ask, so two record requests never share the request/reply files at once.
+- **N0787** src-tauri/src/gog_move.rs: on timeout point_keys writes a cancel file naming the request; the elevated rewrite_keys checks it after check_move and before the first write.
+- **N0693** src-tauri/src/cover_cache.rs: a batch search cut short by Cancel returns before record, so the game is not marked missing.
+- **N0910** src-tauri/src/store_game_operations.rs: cancel checks the same token is still registered after setting it; if the download paused meanwhile, it goes on to discard the paused download.
+- **N0726** src-tauri/src/emulation_review_artwork.rs: when the first 128 KB give no size, the file is read again up to MAX_IMAGE before the cover is dropped.
+- **N0727** src-tauri/src/emulation_review_artwork.rs: callers pass the file's own region; prepared_record now prefers boxart::preferred_region, the one region the scan uses.
+- **N0863** src-tauri/src/rom_discovery.rs: inspect_file checks ps4_folder for a picked eboot.bin before the Vita checks, and accepts that PS4 candidate in the platform filter.
+- **N1006** src/components/GameFolderImport.tsx: the onboarding drafts are not kept while loadError is set, so returning loads the folders again.
+- **N1007** src/components/GameFolderImport.tsx: each successful unlink is taken out of removed.
+- **N1044** src/components/SetupEmulation.tsx: a corrected match's loading record is kept in a ref; Continue awaits it and saves the loaded pictures; a failed load says so once, then the next Continue saves without them.
+- **N1045** src/components/SetupEmulation.tsx: the texture lookup after the picture step races a 6 s timeout that moves on as with no packs.
+- **N0627** src/store.ts: the installs and store games the last run left are read once at load; followInstalls uses those, so an install started before the first scan ends can't erase them.
+- **N0628** src/store.ts: emulationRefreshCovers: a request the running refresh doesn't cover (spoken, pruning or more consoles) runs after it instead of being swallowed.
+- **N0629** src/store.ts: a music folder that couldn't be read leaves the one-time artist search for the next start instead of marking it done.
+- **N0642** src-tauri/src/app_hints.rs: app_hints_state is #[tauri::command(async)], so its lock waits are off the main thread.
+- **N0601** src-tauri/src/launcher.rs: an activation with no ticket waits at most 30 s; that error goes straight back, never to the shell fallback or the retry loop.
+- **N0588** src-tauri/src/launch_curtain.rs: move_game_to_display lets go of OUTPUT_GAME before position_window, which already moves with SWP_ASYNCWINDOWPOS.
+- **N0804** src-tauri/src/library/steam.rs: silent_updates stops collecting after 20 s overall and returns what it has.
+- **N0806** src-tauri/src/library/watch.rs: with no sources, wait blocks on the auto-reset wake event for the timeout instead of sleeping, so turning a store on takes effect at once.
+- **N0619** src/input.ts: a button in the View chord stays out of the screen's buttons while Start ends the chording.
+- **N0620** src/input.ts: a panel binding's cleanup always aborts its own listeners, and hands input back only when its window and ticket are still current.
+- **N0621** src/input.ts: a loop generation raised on bind and release; a poll that started before then doesn't reschedule.
+- **N0718** src-tauri/src/dualsense_xbox.rs: the Xbox 360 pad returns before noting a report when its input is unchanged, as the Xbox One pad does.
+- **N0721** src-tauri/src/eden_setup.rs: a motion binding that is exactly the text Aster writes for the Sony pad it names counts as Aster's even without the [Aster] section; Rust test core_lows_motion_follows_the_slot_after_eden_drops_asters_section.
+- **N0723** src-tauri/src/eden_setup.rs: pads_for uses empty_binding, so a button A saved as [empty] is not taken as a manual mapping.
+- **N0830** src-tauri/src/native_cursor.rs: watch_mouse runs on every surface but the panel, so MOUSE_IN_USE runs out during a game; its result still only counts on the main page.
+- **N0580** src-tauri/src/guide.rs: StripHide is always sent to the page; only StripShow is held back during gameplay.
+- **N0584** src-tauri/src/guide.rs: the delayed always-on-top clean-up also waits for open panels to close before its one attempt.
+- **N0781** src-tauri/src/gaming_mode.rs: a failed write to the taskbar helper reaps it, starts a new helper and tells it every taskbar handed over so far, then this one.
+- **N0587** src-tauri/src/launch_curtain.rs: resume_game_window keeps waiting through a null foreground window instead of reporting failure at once.
+- **N0591** src-tauri/src/launch_curtain.rs: the overall handoff limit is paused while the previous pass saw a transfer, a licence agreement or a Steam question waiting.
+- **N0602** src-tauri/src/launcher.rs: the store-window watcher cancels the swipe only while its ticket is still current.
+- **N0597** src-tauri/src/launcher.rs: close marks for a game this pass still saw running are put back for the next pass instead of being dropped.
+- **N0598** src-tauri/src/launcher.rs: close_session: a game whose processes are all gone (still in its relaunch grace) is marked closed instead of 'could not identify the running game'.
+- **N0637** src-tauri/src/amazon_games.rs: read_collection: a token Amazon refuses before its stored expiry gets one refresh, then the login, instead of a sign-in prompt with no page.
+- **N0638** src-tauri/src/amazon_games.rs: read_collection: only a missing or refused sign-in opens the login or says Sign in; an outage or a failed save passes through as itself.
+- **N0639** src-tauri/src/amazon_games.rs: install: the 300 ms progress loop checks Cancel, drops the download and removes its .aster-part files, so Cancel works on a silent connection.
+- **N0640** src-tauri/src/amazon_games.rs: disconnect: deregisters with a refreshed token and logs a refused status (status only, never the token).
+- **N0657** src-tauri/src/audio_devices.rs: exclusive_state returns an error when Windows audio can't be read; audio_control_apply saves his choice and reports it instead of 'success'.
+- **N0666** src-tauri/src/aurelia_library.rs: verify_with_steam: Cancel stops following Steam's check and shows canceled; the flag is cleared when the thread ends.
+- **N0667** src-tauri/src/aurelia_library.rs: change_language and steam_verify_game say 'Steam is busy with this game' when another job holds it, as install_dlc does.
+- **N0668** src-tauri/src/aurelia_library.rs: leave_waiting: a game's shared waiting entry goes only when no update, language or DLC still waits; settle_language's SteamHasIt clears it too.
+- **N0669** src-tauri/src/aurelia_library.rs: steam_must_stay also keeps Steam for LAUNCH_SETTLE after a launch went out, as busy_reason does.
+- **N0670** src-tauri/src/aurelia_library.rs: run_pass: SteamConfigMismatch is 'nothing to do' only for an update; a language or DLC change reads as declined.
+- **N0743** src-tauri/src/emulator_maintenance.rs: package_versions: winget's approximate '> 1.21.0' takes the version after the sign; Rust test added to the existing one.
+- **N0796** src-tauri/src/launcher_signals.rs: check_hang: a freeze due while Aster can't come forward stays unraised, so Close game is offered once it can; the warning is logged only when raised.
+- **N0810** src-tauri/src/local_metadata.rs: clean_title: only clear technical tags (win64, x64, dx12, setup...) go from the start; 'Final', 'Epic', 'Test', 'Game' stay; tests added.
+- **N0845** src-tauri/src/notice_overlay.rs: present: a notice the overlay can't create, place or show goes to the main window's waiting notices (not the volume popups).
+- **N0889** src-tauri/src/steam_account_web.rs: read: a background read queued behind the hidden-window turn stops if the Steam sign-in changed while it waited.
+- **N0939** src-tauri/src/window_maximizer.rs: settle: a refit skipped for a moment is tried again; one skipped because the window wasn't in front waits for it to come back to the front.
+- **N0955** src-tauri/src/youtube_music.rs: tick: a failed or stalled song skips without repeat-one choosing it again; with nothing after it, playback stops with a notice instead of retrying forever.
+- **N0613** src/App.tsx: Orbit hidden by an update offer or licence sheet closes for real (effect on orbitAvailable).
+- **N0965** src/aster.ts: saveStartupMode: a startup entry that can't be removed puts the shell mode back before the error.
+- **N0969** src/asterApi.ts: mediaSession: a YouTube Music control he pressed that fails rejects (callers toast it); only the background look reads a failure as no player.
+- **N0973** src/components/AchievementList.tsx: AchievementList: an earned secret achievement shows its name and description.
+- **N0974** src/components/ArtPicker.tsx: ArtPicker: the lit tab is the kind resolved, so an app opens with Square cover lit and RB goes to Background.
+- **N0977** src/components/ControlCenterCarousel.tsx: carousel: picture decode has a 15 s timeout; a page that left the list keeps the clock; choosing the shown page doesn't cancel the waiting turn.
+- **N0979** src/components/Background.tsx: Background: a trailer stopped by idling restarts when the screensaver opens on the same game.
+- **N0980** src/components/Background.tsx: Background: the idle stop also stops a YouTube trailer.
+- **N0982** src/components/AsterCredits.tsx: AsterCredits: Up/Down keeps the remembered column through a shorter row.
+- **N0986** src/components/ControlCenterMusicLibrary.tsx: music library: only a cover read that worked is remembered; the refresh clears covers.
+- **N0988** src/components/ControlCenterMusicLibrary.tsx: music library: Down reaches a list that failed, so Try again works.
+- **N0987** src/components/ControlCenterMusic.tsx: music widget: an open queue closes when a podcast takes over.
+- **N1012** src/components/GameQuickMenu.tsx: Steam launch way: a failed save toasts.
+- **N1013** src/components/GameTheme.tsx: GameTheme: a start autoplay refused, retried on his next press, fades in instead of playing at volume 0.
+- **N1019** src/components/InterfaceMusic.tsx: InterfaceMusic: after a stream error the chosen online track is asked for again later (5 tries, 30 s apart and growing).
+- **N1030** src/components/NewsReader.tsx: NewsReader: a file that won't play falls back to the publisher's player (toast when there is none); a failed lookup leaves the loader.
+- **N1031** src/components/NewsReader.tsx: NewsReader: Play in Options starts a video that hasn't started, as A does.
+- **N1033** src/components/NoticeOverlay.tsx: NoticeOverlay: the Home glow plays once per Home press.
+- **N1037** src/components/QuickMenu.tsx: QuickMenu: reordering finds the held widget again in the new pages (restoreWidget) after a swap.
+- **N1057** src/components/SteamFriendsWidget.tsx: Steam friends: one shared check every 20 s clears a call that ended outside Core.
+- **N1058** src/components/SystemMonitor.tsx: System monitor: a process that had already ended leaves the list.
+- **N1059** src/components/SystemMonitor.tsx: System monitor: 'System monitor unavailable' also shows when sampling fails after data was shown.
+- **N1060** src/components/WeatherWidget.tsx: Weather: 'mp/h' counts as miles per hour.
+- **N1064** src/components/WindowDashboard.tsx: Window dashboard: A during the panel's close opens the highlighted linked window.
+- **N1065** src/components/WindowDashboard.tsx: Window dashboard: a poll's error goes once a later poll works; errors from his actions stay.
+- **N1066** src/components/WindowDashboard.tsx: Window dashboard: a failed icon read is forgotten so it is asked again.
+- **N1074** src/discord.ts: discord.ts: a banner both sources reported is kept for the burst count (marked matched), not removed.
+- **N1075** src/discord.ts: discord.ts: a client message the settings turn down drops the WebView copy that follows it.
+- **N1076** src/discord.ts: discord.ts: signed in but the tab couldn't be shown again: 'Could not save changes', and it returns true.
+- **N1084** src/lyrics.ts: lyrics: a failure placeholder gives way to lyrics found since.
+- **N1089** src/notifications.ts: notifications: the duplicate guard compares with the last notice shown, kept in history or not.
+- **N1091** src/storeUpdates.ts: storeUpdates: a finished Battle.net or EA update leaves the list at once.
+- **N1119** src/views/MediaTab.tsx: MediaTab: Show more's page count is saved with each page and put back on Back; a new page starts at 0.
+- **N1127** src/views/Settings.tsx: Settings: clicking a category during a search leaves the search.
+- **N1130** src/views/Settings.tsx: Settings: opening graphics from the emulator list clears the card flag, so Back goes to the list.
+- **N1133** src/views/Setup.tsx: Setup: a quick second A waits until the accent stage has appeared.
+- **N1140** src/views/StreamingTab.tsx: StreamingTab: the folder picker opened from a tile goes back to that tile's sheet; title Options never open by themselves later.
+- **N1141** src/views/StreamingTab.tsx: StreamingTab: leaving a title or opening another drops a waiting Play and an armed autoplay.
+- **N1142** src/views/StreamingTab.tsx: StreamingTab: leaving Streaming while a torrent loads also stops the next-episode chain.
+- **N1143** src/views/StreamingTab.tsx: StreamingTab: Retry from the player keeps the sources page and the add-on subtitles.

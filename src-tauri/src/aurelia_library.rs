@@ -219,7 +219,10 @@ pub(crate) fn steam_must_stay(app: &AppHandle) -> Option<&'static str> {
     {
         let gate = lock(&GATE);
         if gate.hold.is_some() { return Some("Steam is busy with a game's files. Try again when it's done"); }
-        if gate.launching > 0 { return Some("A game is starting. Steam restarts only with nothing in the way"); }
+        // Core 3.5.0 (code check N0669): the game may take minutes to show as running after its launch went out.
+        if gate.launching > 0 || gate.last_launch.is_some_and(|at| at.elapsed() < LAUNCH_SETTLE) {
+            return Some("A game is starting. Steam restarts only with nothing in the way");
+        }
     }
     app.try_state::<AppState>()?;
     note_games(app);
@@ -457,9 +460,17 @@ pub(crate) fn found_updates() -> Option<Vec<(u32, String)>> {
 
 fn forget_update(appid: u32) {
     if let Some(found) = lock(&FOUND).as_mut() { found.titles.remove(&appid); }
-    lock(&WAITING).remove(&appid);
     lock(&WAITING_FROM).remove(&appid);
+    leave_waiting(appid);
     lock(&ANNOUNCED).remove(&appid);
+}
+
+/// Core 3.5.0 (code check N0668): one game's waiting entry is shared by its update, language and DLC; it goes only
+/// when none of them still waits, so finishing one kind doesn't strand the other.
+fn leave_waiting(appid: u32) {
+    let others = lock(&LANGUAGE_WAITING).contains_key(&appid) || lock(&DLC_WAITING).contains_key(&appid)
+        || lock(&WAITING_FROM).contains_key(&appid);
+    if !others { lock(&WAITING).remove(&appid); }
 }
 
 /// Steam is never closed for an update it has already put in itself.
@@ -651,7 +662,9 @@ async fn run_pass(app: AppHandle, id: String, appid: u32, work: Work) -> Pass {
                     Some(ErrorKind::SteamRunning) if wrote || stage_on_disk(appid) => Pass::Staged,
                     Some(ErrorKind::SteamRunning) => Pass::SteamClosed,
                     Some(ErrorKind::SteamDownloading) => Pass::SteamHasIt,
-                    Some(ErrorKind::SteamConfigMismatch) => Pass::Nothing,
+                    // Core 3.5.0 (code check N0670): "nothing to do" only for an update; a language or DLC change failed.
+                    Some(ErrorKind::SteamConfigMismatch) if matches!(work, Work::Update) => Pass::Nothing,
+                    Some(ErrorKind::SteamConfigMismatch) => Pass::Declined("config"),
                     Some(ErrorKind::DiskFull) => Pass::Failed(Failure::fixed(Code::SteamDiskFull, NO_ROOM)),
                     kind if !wrote => {
                         crate::log::info(&format!("steam update steam:{appid}: Aurelia declined kind={kind:?}"));
@@ -863,7 +876,11 @@ pub(crate) fn change_language(app: &AppHandle, id: &str, language: &str) -> Resu
     if install::updating(id) { return Err(Failure::fixed(Code::SteamBusy, "Steam is busy with this game. Try again when it has finished")); }
     let language = language.trim().to_ascii_lowercase();
     if language.is_empty() || language.len() > 32 || !language.bytes().all(|b| b.is_ascii_lowercase()) { return Err(unavailable()); }
-    if enqueue(appid, Job::Language { appid, language }) { publish(app, id, "pending", 0, 0); }
+    // Core 3.5.0 (code check N0667): as `install_dlc`, a game with another job says so.
+    if !enqueue(appid, Job::Language { appid, language }) {
+        return Err(Failure::fixed(Code::SteamBusy, "Steam is busy with this game. Try again when it has finished"));
+    }
+    publish(app, id, "pending", 0, 0);
     Ok(())
 }
 
@@ -882,7 +899,7 @@ fn settle_language(app: &AppHandle, id: &str, appid: u32, language: String, pass
     match pass {
         Pass::Applied | Pass::Nothing => {
             lock(&LANGUAGE_WAITING).remove(&appid);
-            lock(&WAITING).remove(&appid);
+            leave_waiting(appid);
             crate::log::info(&format!("[steam.language] steam:{appid} now in {language}"));
             publish(app, id, "done", 0, 0);
         }
@@ -895,24 +912,25 @@ fn settle_language(app: &AppHandle, id: &str, appid: u32, language: String, pass
         }
         Pass::SteamHasIt => {
             lock(&LANGUAGE_WAITING).remove(&appid);
+            leave_waiting(appid);
             publish_failure(app, id, Failure::fixed(Code::SteamBusy, "Steam is busy with this game. Try again when it has finished"));
         }
         Pass::Declined(why) => {
             lock(&LANGUAGE_WAITING).remove(&appid);
-            lock(&WAITING).remove(&appid);
+            leave_waiting(appid);
             failure::warn(Code::SteamDirectLanguageFailed, &format!("steam language steam:{appid}: declined ({why})"));
             publish_failure(app, id, Failure::fixed(Code::SteamDirectLanguageFailed, LANGUAGE_FAILED));
         }
         Pass::Failed(failure) => {
             lock(&LANGUAGE_WAITING).remove(&appid);
-            lock(&WAITING).remove(&appid);
+            leave_waiting(appid);
             let failure = if failure.is(Code::SteamDiskFull) { failure }
                 else { Failure::fixed(Code::SteamDirectLanguageFailed, LANGUAGE_FAILED) };
             publish_failure(app, id, failure);
         }
         Pass::Stopped => { // Core 3.3.0
             lock(&LANGUAGE_WAITING).remove(&appid);
-            lock(&WAITING).remove(&appid);
+            leave_waiting(appid);
             publish(app, id, "canceled", 0, 0);
         }
     }
@@ -1089,15 +1107,19 @@ pub(crate) async fn steam_verify_game(app: AppHandle, state: tauri::State<'_, Ap
     // checks the files itself, asked in the background like Aster's updates: same pill, same toast.
     if !crate::aurelia_steam::linked_now() {
         let player = crate::steam_access::verified_player(&state)?;
-        if !lock(&TAKEN).insert(appid) { return Ok(()); }
+        if !lock(&TAKEN).insert(appid) { return Err("Steam is busy with this game. Try again when it has finished".into()); }
+        lock(&STOPPED).remove(&appid);
         publish(&app, &game.id, "pending", 0, 0);
         let _ = std::thread::Builder::new().name("steam-verify".into()).spawn(move || {
             verify_with_steam(&app, appid, player);
+            lock(&STOPPED).remove(&appid);
             lock(&TAKEN).remove(&appid);
         });
         return Ok(());
     }
-    if enqueue(appid, Job::Verify(appid)) { publish(&app, &game.id, "pending", 0, 0); }
+    // Core 3.5.0 (code check N0667): a game with another job says so instead of accepting and dropping the check.
+    if !enqueue(appid, Job::Verify(appid)) { return Err("Steam is busy with this game. Try again when it has finished".into()); }
+    publish(&app, &game.id, "pending", 0, 0);
     Ok(())
 }
 
@@ -1147,6 +1169,11 @@ fn verify_with_steam(app: &AppHandle, appid: u32, player: Option<u32>) {
     let mut sys = sysinfo::System::new();
     loop {
         std::thread::sleep(Duration::from_millis(700));
+        // Core 3.5.0 (code check N0666): Cancel stops following the check (Steam's own check isn't asked to stop).
+        if lock(&STOPPED).contains(&appid) {
+            crate::log::info(&format!("[steam.verify] steam:{appid} canceled; no longer following Steam's check"));
+            return publish(app, &id, "canceled", 0, 0);
+        }
         let record = crate::library::steam::read_title_manifest(appid, &path);
         let live = tauri::async_runtime::block_on(crate::steam_update_client::live_transfer(appid));
         let phase = record.and_then(|m| m.transfer_phase());

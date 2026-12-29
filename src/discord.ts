@@ -73,7 +73,8 @@ export async function openDiscordWeb() {
   if (discordBridged) {
     try {
       const accounts = await discordInvoke<AccountsStatus | null>("discord_open_login");
-      if (accounts?.discordLinked) { await finishDiscordSignIn(accounts); return true; }
+      // Core 3.5.0 (code check N1076): signed in; only showing the tab again failed to save, and it says so.
+      if (accounts?.discordLinked) { await finishDiscordSignIn(accounts).catch(() => toast(t("Could not save changes"), "warn")); return true; }
       return false;
     } catch {
       toast(t("Could not open Discord"), "warn");
@@ -892,7 +893,9 @@ type DiscordNoticeEvent = {
   id?: unknown; channel?: unknown; dm?: unknown; mentioned?: unknown;
   title?: unknown; body?: unknown; avatar?: unknown;
 };
-const recentDiscordNotices: Array<{ source: DiscordNoticeSource; body: string; title: string; at: number }> = [];
+// Core 3.5.0 (code checks N1074, N1075): `matched` marks a banner the other source reported too (kept for the burst count);
+// `suppressed` marks a client message the settings turned down, so the WebView's copy of it is dropped too.
+const recentDiscordNotices: Array<{ source: DiscordNoticeSource; body: string; title: string; at: number; matched?: boolean; suppressed?: boolean }> = [];
 
 // Incoming excerpts are transient and scoped to the currently confirmed account.
 const dmPreviews = new Map<string, DiscordMessage>();
@@ -943,7 +946,11 @@ function showDiscordMessage(payload: DiscordNoticeEvent | null, source: DiscordN
       || typeof payload.channel !== "string" || !snowflake.test(payload.channel)
       || typeof payload.dm !== "boolean" || typeof payload.mentioned !== "boolean") return;
     if (payload.dm ? !settings.dms : settings.servers === "none"
-      || settings.servers === "mentions" && !payload.mentioned) return;
+      || settings.servers === "mentions" && !payload.mentioned) {
+      recentDiscordNotices.push({ source, body: body.replace(/\s+/g, " "), title, at: Date.now(), suppressed: true });
+      if (recentDiscordNotices.length > 12) recentDiscordNotices.shift();
+      return;
+    }
   } else if (!settings.dms || settings.servers === "none") {
     // WebView2's platform fallback supplies no conversation type.
     return;
@@ -960,14 +967,14 @@ function showDiscordMessage(payload: DiscordNoticeEvent | null, source: DiscordN
   // WebView notifications have no message ID. Neither a shared display
   // name nor a short reply ("OK") alone identifies the same message.
   const otherSourceIndex = recentDiscordNotices.findIndex(item =>
-    item.source !== source && now - item.at < 3000 && item.body === normalized && item.title === title);
+    item.source !== source && !item.matched && now - item.at < 3000 && item.body === normalized && item.title === title);
   if (otherSourceIndex >= 0) {
-    recentDiscordNotices.splice(otherSourceIndex, 1);
+    recentDiscordNotices[otherSourceIndex].matched = true;
     return;
   }
   // A lively chat must not bury the screen or the history: at most three banners from one
   // conversation and six in all within eight seconds.
-  const burst = recentDiscordNotices.filter(item => now - item.at < 8000);
+  const burst = recentDiscordNotices.filter(item => !item.suppressed && now - item.at < 8000);
   if (burst.length >= 6 || burst.filter(item => item.title === title).length >= 3) return;
   recentDiscordNotices.push({ source, body: normalized, title, at: now });
   if (recentDiscordNotices.length > 12) recentDiscordNotices.shift();

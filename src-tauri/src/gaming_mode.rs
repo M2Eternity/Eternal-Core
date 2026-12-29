@@ -1000,8 +1000,11 @@ mod session {
     // Hand each visible tray to the existing crash-recovery helper *before* hiding
     // it. Closing the pipe restores only these windows, including on parent exit.
     static TRAY_GUARD: Mutex<Option<std::process::Child>> = Mutex::new(None);
+    /// Core 3.5.0 (code check N0781): what the helper was told, so a new one can be told again if the first one dies.
+    static TRAY_HANDED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
     pub(super) fn uncover_taskbars() {
+        TRAY_HANDED.lock().unwrap_or_else(|e| e.into_inner()).clear();
         if let Some(mut guard) = TRAY_GUARD.lock().unwrap_or_else(|e| e.into_inner()).take() {
             drop(guard.stdin.take());
             std::thread::spawn(move || { let _ = guard.wait(); });
@@ -1033,9 +1036,23 @@ mod session {
                     let Ok(child) = taskbar_guard() else { return };
                     *slot = Some(child);
                 }
-                let Some(pipe) = slot.as_mut().and_then(|guard| guard.stdin.as_mut()) else { return };
                 let Some(birth) = live_process_creation(pid) else { return };
-                if writeln!(pipe, "{} {pid} {birth}", tray as isize).is_err() { return; }
+                let line = format!("{} {pid} {birth}", tray as isize);
+                let written = slot.as_mut().and_then(|guard| guard.stdin.as_mut()).is_some_and(|pipe| writeln!(pipe, "{line}").is_ok());
+                if !written {
+                    // N0781: the helper died (crashed or was ended): a new one takes over, told every taskbar handed so far.
+                    if let Some(mut dead) = slot.take() {
+                        let _ = dead.kill();
+                        std::thread::spawn(move || { let _ = dead.wait(); });
+                    }
+                    let Ok(mut child) = taskbar_guard() else { return };
+                    let handed = TRAY_HANDED.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                    let Some(pipe) = child.stdin.as_mut() else { return };
+                    if handed.iter().chain(std::iter::once(&line)).any(|earlier| writeln!(pipe, "{earlier}").is_err()) { return; }
+                    crate::log::warn("shell: the taskbar helper had stopped; a new one took over");
+                    *slot = Some(child);
+                }
+                TRAY_HANDED.lock().unwrap_or_else(|e| e.into_inner()).push(line);
                 if !crate::shell_mode::game_desktop(true) || owner(tray) != pid || unsafe { GetShellWindow() } != shell { return; }
                 if unsafe { ShowWindowAsync(tray, SW_HIDE) } != 0 {
                     crate::log::info("shell: temporary package taskbar hidden");

@@ -214,6 +214,8 @@ impl Controller for Pad {
         match self {
             Self::One(pad) => pad.update(input),
             Self::Classic(pad) => {
+                // Core 3.5.0 (code check N0718): like the Xbox One pad, nothing is noted for a tick that sends nothing.
+                if !pad.would_change(input.buttons as u16, input.sticks, input.triggers) { return Ok(false); }
                 crate::guide::note_virtual_pad_report();
                 // The low sixteen bits are XInput's own, the same on both pads.
                 let changed = pad.submit(input.buttons as u16, input.sticks, input.triggers)?;

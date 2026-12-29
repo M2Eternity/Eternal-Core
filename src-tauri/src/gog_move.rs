@@ -171,6 +171,12 @@ fn belongs(id: &str, key: &str, depends_on: &str, game_id: &str) -> bool {
     own || depends_on.split([',', ' ', ';']).any(|part| part.trim() == id)
 }
 
+/// Aster stopped waiting for this request: its `cancel` file names the request. Only ever a reason to write nothing.
+fn given_up(nonce: &str) -> bool {
+    task_folder(exchange_dir()).and_then(|dir| std::fs::read_to_string(dir.join("cancel")).ok())
+        .is_some_and(|text| text.trim() == nonce)
+}
+
 /// Rewrite the keys of `request.id` and its add-ons from `from` to `to`. Done elevated.
 /// All of them or none: a value that can't be written puts back the ones already written.
 fn rewrite_keys(request: &Request) -> Result<usize, Refusal> {
@@ -205,6 +211,9 @@ fn rewrite_keys(request: &Request) -> Result<usize, Refusal> {
         }
     }
     check_move(request, &registered, &changes)?;
+    // Core 3.5.0 (code check N0787): the check can take long on a sleeping drive; a request Aster already gave up on (and
+    // reported as failed) changes nothing now.
+    if given_up(&request.nonce) { return Err(Refusal::Changed); }
     for (done, ((key, name), change)) in planned.iter().zip(&changes).enumerate() {
         if key.set_value(name, &change.after).is_err() {
             for ((key, name), change) in planned.iter().zip(&changes).take(done) { let _ = key.set_value(name, &change.before); }
@@ -393,6 +402,7 @@ pub(crate) fn point_keys(id: &str, from: &Path, to: &Path) -> Result<(), ()> {
     std::fs::create_dir_all(&dir).map_err(|_| ())?;
     let reply = dir.join("reply");
     let _ = std::fs::remove_file(&reply);
+    let _ = std::fs::remove_file(dir.join("cancel"));
     let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
     hasher.write_u32(std::process::id());
     let nonce = format!("{:016x}", hasher.finish());
@@ -411,6 +421,8 @@ pub(crate) fn point_keys(id: &str, from: &Path, to: &Path) -> Result<(), ()> {
         std::thread::sleep(Duration::from_millis(50));
     }
     let _ = std::fs::remove_file(dir.join("request"));
+    // N0787: a task still checking (a slow drive) sees this before it writes and leaves the keys as they are.
+    let _ = std::fs::write(dir.join("cancel"), &nonce);
     crate::log::warn("gog move: the elevated task didn't answer");
     Err(())
 }

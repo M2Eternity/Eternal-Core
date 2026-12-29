@@ -317,6 +317,9 @@ pub struct UserData {
     pub linked_game_folders: Vec<crate::linked_folders::FolderLink>,
     pub success_story_profiles: HashMap<String, std::path::PathBuf>,
     pub rpcs3_trophy_folder: String,
+    /// Core 3.5.0 (code check N0632): the player removed the RPCS3 trophy folder, so it isn't linked again by itself.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rpcs3_auto_link_off: bool,
     pub retro_games: HashMap<String, u32>,
     pub accounts: Accounts,
     /// The Apps tab: apps the player added, and known ones that joined by themselves.
@@ -493,14 +496,30 @@ impl AppState {
     /// Several saves close together become one: the file grows with the library (15 MB for a thousand games), and
     /// every page read in the background used to write it whole while everything else waited for the cache.
     pub fn save_cache(&self, cache: &Cache) {
-        if CACHE_WRITER.load(Ordering::Acquire) { CACHE_CHANGED.store(true, Ordering::Release); }
-        else { write_json(&self.dir.join(CACHE_FILE), cache); }
+        if CACHE_WRITER.load(Ordering::Acquire) { CACHE_CHANGED.store(true, Ordering::Release); return; }
+        // Core 3.5.0 (code check N0901): while Aster closes, a save goes straight to the disk, but never at the same time
+        // as the writer's last flush, which uses the same temp file. Busy: the flush writes it again when it's done.
+        let _one = match CACHE_WRITE.try_lock() {
+            Ok(one) => one,
+            Err(std::sync::TryLockError::Poisoned(one)) => one.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => { CACHE_CHANGED.store(true, Ordering::Release); return; }
+        };
+        CACHE_CHANGED.store(false, Ordering::Release);
+        write_json(&self.dir.join(CACHE_FILE), cache);
     }
 
     /// Writes what is still waiting. The cache is held only while it is read, not while the disk writes.
     fn flush_cache(&self, patience: Duration) {
         let _one = CACHE_WRITE.lock().unwrap_or_else(|error| error.into_inner());
-        if !CACHE_CHANGED.load(Ordering::Acquire) { return; }
+        // Core 3.5.0 (N0901): a save that came in while Aster was closing and this was writing is written too.
+        for _ in 0..3 {
+            if !CACHE_CHANGED.load(Ordering::Acquire) { return; }
+            if !self.flush_cache_once(patience) { return; }
+            if CACHE_WRITER.load(Ordering::Acquire) { return; }
+        }
+    }
+
+    fn flush_cache_once(&self, patience: Duration) -> bool {
         let asked = Instant::now();
         let bytes = loop {
             match self.cache.try_lock() {
@@ -513,10 +532,10 @@ impl AppState {
                     break serde_json::to_vec(&**cache.get_ref());
                 }
                 Err(std::sync::TryLockError::WouldBlock) if asked.elapsed() < patience => std::thread::sleep(Duration::from_millis(5)),
-                Err(std::sync::TryLockError::WouldBlock) => return,
+                Err(std::sync::TryLockError::WouldBlock) => return false,
             }
         };
-        if let Ok(bytes) = bytes { write_bytes(&self.dir.join(CACHE_FILE), &bytes); }
+        match bytes { Ok(bytes) => write_bytes(&self.dir.join(CACHE_FILE), &bytes), Err(_) => false }
     }
 }
 

@@ -311,7 +311,11 @@ mod native {
     /// Blocks until a source fires or `timeout` passes; the indices of every source that fired.
     fn wait(sources: &[Source], timeout: Option<Duration>) -> Vec<usize> {
         if sources.is_empty() {
-            std::thread::sleep(timeout.unwrap_or(IDLE_LOOK));
+            // Core 3.5.0 (code check N0806): with nothing watched, a store turned on still wakes the loop at once.
+            let event = wake_event();
+            let pause = timeout.unwrap_or(IDLE_LOOK);
+            if event.is_null() { std::thread::sleep(pause); }
+            else { unsafe { WaitForSingleObject(event, pause.as_millis().min(u128::from(INFINITE - 1)) as u32) }; }
             return Vec::new();
         }
         let mut handles: Vec<HANDLE> = sources.iter().map(|source| source.handle).collect();

@@ -363,6 +363,8 @@ export function SetupEmulation({ onBack, onNext, settingsEntry, searchFolder, on
   const [loadingAssociation, setLoadingAssociation] = useState<string>();
   const associationAfterConsole = useRef(false);
   const automaticMetadata = useRef(new Map<string, EmulationRom["metadata"]>());
+  // Core 3.5.0 (code check N1044): a corrected match's full record, still loading; Continue waits for it.
+  const pendingMetadata = useRef(new Map<string, Promise<{ databaseId: number; full: Awaited<ReturnType<typeof emulationAssociationMetadata>> } | null>>());
   const [graphicsFocus, setGraphicsFocus] = useState("preset:" + preferences.graphics);
   const [audioOpen, setAudioOpen] = useState(false);
   // The Enhancements step: the HD texture packs there are for the games just imported.
@@ -685,10 +687,26 @@ export function SetupEmulation({ onBack, onNext, settingsEntry, searchFolder, on
     saveErrorShown.current = false;
     setSaveError("");
     setSaving(true);
+    // N1044: a match corrected just now is saved with its pictures, not the empty ones the picker had.
+    let list = games;
+    if (pendingMetadata.current.size) {
+      const loaded = await Promise.all([...pendingMetadata.current].map(async ([key, load]) => [key, await load] as const));
+      const failed = loaded.filter(([, result]) => result === null).map(([key]) => key);
+      for (const key of failed) pendingMetadata.current.delete(key);
+      if (failed.length) {
+        savingNow.current = false; setSaving(false);
+        saveErrorShown.current = true; setSaveError(t("Could not load the content"));
+        return;
+      }
+      list = list.map((game) => {
+        const hit = loaded.find(([key]) => key === pathKey(game.path))?.[1];
+        return hit && game.metadata?.databaseId === hit.databaseId ? { ...game, metadata: hit.full } : game;
+      });
+    }
     const previous = useStore.getState().settings?.aster?.emulation;
     const verifiedTitles = { ...previous?.verifiedTitles };
     const reviewCatalog = { ...previous?.reviewCatalog };
-    for (const game of games) {
+    for (const game of list) {
       const key = pathKey(game.path);
       // An association restored to automatic, where nothing automatic is known: what an earlier
       // session saved for it is gone too, or the import would bring the removed match back.
@@ -726,7 +744,12 @@ export function SetupEmulation({ onBack, onNext, settingsEntry, searchFolder, on
   // never holds the player here.
   const finishGraphics = () => finish(async () => {
     if (settingsEntry) { exit(onNext); return; }
-    const packs = await emulationTextureLibrary().catch(() => [] as LibraryTexturePack[]);
+    // Core 3.5.0 (code check N1045): a lookup that never answers doesn't hold the page (B included); after a few seconds
+    // setup moves on as it does when there's nothing to offer.
+    const packs = await Promise.race([
+      emulationTextureLibrary().catch(() => [] as LibraryTexturePack[]),
+      new Promise<LibraryTexturePack[]>((resolve) => window.setTimeout(() => resolve([]), 6000)),
+    ]);
     if (leaving.current) return;
     const available = packs.filter((pack) => pack.state === "available");
     if (!available.length) { exit(onNext); return; }
@@ -954,13 +977,19 @@ export function SetupEmulation({ onBack, onNext, settingsEntry, searchFolder, on
     // The picker only knows the title and a cover. Everything else the catalog has for this game (year,
     // developer, publisher, the four pictures) is loaded now, as for a game matched on its own.
     setLoadingAssociation(key);
-    void emulationAssociationMetadata(platform, databaseId, properties.region).then((full) => {
+    const loading = emulationAssociationMetadata(platform, databaseId, properties.region).then((full) => {
       // Only while this is still the association chosen for the game: another pick, or the automatic one, wins.
       const current = (game: EmulationRom) => pathKey(game.path) === key && game.platform === platform && game.metadata?.databaseId === databaseId;
       const merged = (game: EmulationRom) => ({ ...game, metadata: full });
       setGames(items => items.map(game => current(game) ? merged(game) : game));
       setProperties(item => item && current(item) ? merged(item) : item);
-    }).catch(() => undefined).finally(() => setLoadingAssociation(value => value === key ? undefined : value));
+      return { databaseId, full };
+    }).catch(() => null);
+    pendingMetadata.current.set(key, loading);
+    void loading.then((result) => {
+      setLoadingAssociation(value => value === key ? undefined : value);
+      if (result && pendingMetadata.current.get(key) === loading) pendingMetadata.current.delete(key);
+    });
   };
   const introChoices = [
     { id: "folder", icon: "folder", label: "I already have an emulation folder set up", detail: "If you set it up with EmuDeck or your own emulators, select it here.", run: openFolder },

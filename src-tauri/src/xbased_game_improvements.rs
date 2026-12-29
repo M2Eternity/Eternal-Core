@@ -443,6 +443,9 @@ impl Target {
         let mut wanted: Vec<&str> = known.iter().filter(|other| other.id != item.id && is_on(&current, &other.id))
             .map(|other| other.id.as_str()).collect();
         if enabled { wanted.push(&item.id); }
+        // Core 3.5.0 (code check N0941): `mod=*` turns every patch on, so it goes too; the ones it kept on are in `wanted` by name.
+        let text: String = text.lines().filter(|line| !line.trim().split_once('=').is_some_and(|(key, value)|
+            key.trim().eq_ignore_ascii_case("mod") && value.trim() == "*")).map(|line| format!("{line}\n")).collect();
         write_settings(&path, &with_mods(&text, &known, &wanted))?;
         fs::write(note_path(&self.root, &title), "chosen\n").map_err(|_| WRITE.to_owned())
     }

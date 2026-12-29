@@ -343,6 +343,8 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
   const [backupFocused, setBackupFocused] = useState(false);
   /** Appearance comes in two moments: the theme, then the accent colour. */
   const [appearanceStage, setAppearanceStage] = useState<"theme" | "accent">("theme");
+  // Core 3.5.0 (code check N1133): the stage that has finished appearing; a quick second A waits for the accent stage.
+  const [appearanceReady, setAppearanceReady] = useState<"theme" | "accent">("theme");
   // Once the row starts moving the selected swatch itself remains the pupil.
   const [carouselPupil, setCarouselPupil] = useState(false);
   const hasDualSense = useControllerBatteries().some(pad => pad.profile.model === "dualsense");
@@ -370,6 +372,7 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
       setAppearanceAccent(settings?.aster?.accent ?? DEFAULT_ACCENT);
       const back = dir.current.back;
       setAppearanceStage(back ? "accent" : "theme");
+      setAppearanceReady(back ? "accent" : "theme");
       setCarouselPupil(false);
       setIndex(back ? 0 : theme === "light" ? 1 : 0);
     } else if (id === "coverShape") {
@@ -635,7 +638,8 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
     return () => clearTimeout(timer);
   }, [id]);
   const busy = settledStep.current !== id || leaving || launching || appearanceBusy || coverSaving || padSaving || startupBusy || startupProcesses
-    || id === "language" && languageChosen || id === "start" && startupReady !== startupStage;
+    || id === "language" && languageChosen || id === "start" && startupReady !== startupStage
+    || id === "appearance" && appearanceReady !== appearanceStage;
   useLayoutEffect(() => {
     if ((id !== "start" && id !== "setupPad" && id !== "coverShape" && id !== "emulationCoverShape") || paused || busy || pointerDelayOpen) return;
     const target = scrollStep.current?.querySelector<HTMLButtonElement>("button.is-focused");
@@ -729,7 +733,8 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
     // line below, Continue last. The theme words flank the eye; the colours turn through it.
     content = <AnimatePresence mode="wait" initial={false}>
       {appearanceStage === "theme" ? <motion.section key="theme" className="setup-stage is-theme"
-        variants={stageMotion} initial="enter" animate="show" exit="exit">
+        variants={stageMotion} initial="enter" animate="show" exit="exit"
+        onAnimationComplete={(phase) => { if (phase === "show") setAppearanceReady("theme"); }}>
         <h1 className="setup-stage-title">{t("Theme")}</h1>
         <div className="setup-stage-center setup-theme-choices" role="group" aria-label={t("Theme")}>
           {appearanceThemes.map(([theme, label], n) => {
@@ -743,7 +748,8 @@ function SetupScreen({ step, paused }: { step: number; paused: boolean }) {
         <div className="setup-guide-say" aria-hidden="true" />
         <div className="setup-stage-actions">{action("next", t("Continue"))}</div>
       </motion.section> : <motion.section key="accent" className="setup-stage is-accent"
-        variants={stageMotion} initial="enter" animate="show" exit="exit">
+        variants={stageMotion} initial="enter" animate="show" exit="exit"
+        onAnimationComplete={(phase) => { if (phase === "show") setAppearanceReady("accent"); }}>
         <h1 className="setup-stage-title">{t("Accent color")}</h1>
         <div className="setup-stage-center">
           <div className="setup-guide-slot is-stage" aria-hidden="true" />

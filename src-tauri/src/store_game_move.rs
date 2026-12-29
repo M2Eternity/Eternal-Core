@@ -468,18 +468,35 @@ pub(crate) async fn move_install(app: &AppHandle, g: &Game, destination: &str) -
     let mut moved = row.clone();
     moved[if g.source == "amazon" { "path" } else { "install_path" }] = Value::String(target.to_string_lossy().into_owned());
     if let Some(fields) = moved.as_object_mut() { fields.remove("managed_generation"); }
-    let registered = write_registry(app, store, &g.source_id, Some(moved)).and_then(|_| remember_root(app, &root));
+    // Core 3.5.0 (code check N0909): the extra search folder first (harmless on its own), then the registry; and if the old row
+    // can't be put back, the files stay where the registry now points instead of leaving it on a folder that's gone.
+    let registered = remember_root(app, &root).and_then(|_| write_registry(app, store, &g.source_id, Some(moved)));
     if let Err(error) = registered {
         // Back to where it was, so the registry and the files still agree.
-        let _ = write_registry(app, store, &g.source_id, Some(row));
+        if write_registry(app, store, &g.source_id, Some(row)).is_err() {
+            // Copied: both copies stay, whichever one the records name. Renamed on the same drive: back only if the records
+            // still name the old folder.
+            let key = if g.source == "amazon" { "path" } else { "install_path" };
+            let names_target = row_for(app, g).and_then(|now| now.get(key).and_then(Value::as_str).map(|path| Path::new(path) == target)).unwrap_or(false);
+            if !same_volume || names_target {
+                crate::log::warn(&format!("{}: the move couldn't be undone in the store's records; the new folder is kept", g.id));
+                made.keep();
+                return Err(error);
+            }
+        }
         if same_volume { let _ = fs::rename(&target, &source); } else { let _ = fs::remove_dir_all(&target); }
         return Err(error);
     }
     made.keep();
     if !same_volume && started_meanwhile(app, &g.id, &source) {
         crate::log::warn(&format!("{}: the game started from its old folder during the move; that folder is left as it is", g.id));
-    } else if !same_volume && fs::remove_dir_all(&source).is_err() {
-        crate::log::warn(&format!("{}: the moved game's old folder couldn't be removed completely", g.id));
+    } else if !same_volume {
+        // Core 3.5.0 (code check N0908): the old folder is set aside under its removal name first, so a file still in use can't
+        // leave a copy under the game's own name that blocks moving it back; the start-up sweep finishes what's left.
+        let doomed = set_aside(&source, &g.id).unwrap_or_else(|| source.clone());
+        if fs::remove_dir_all(&doomed).is_err() {
+            crate::log::warn(&format!("{}: the moved game's old folder couldn't be removed completely", g.id));
+        }
     }
     if store != Store::Amazon { managed_updates::remove_retired(g, &old_base.join(&g.source), &target); }
     // Ubisoft Connect's record follows the game to its new folder.
@@ -668,8 +685,12 @@ pub(crate) async fn move_epic_launcher(app: &AppHandle, g: &Game, destination: &
         publish(MoveStep::Copied(total));
         if !same_volume && started_meanwhile(&events, &id, &source) {
             crate::log::warn(&format!("{id}: the game started from its old folder during the move; that folder is left as it is"));
-        } else if !same_volume && fs::remove_dir_all(&source).is_err() {
-            crate::log::warn(&format!("{id}: the moved game's old folder couldn't be removed completely"));
+        } else if !same_volume {
+            // Core 3.5.0 (N0908): set aside first, so a leftover never blocks moving the game back.
+            let doomed = set_aside(&source, &id).unwrap_or_else(|| source.clone());
+            if fs::remove_dir_all(&doomed).is_err() {
+                crate::log::warn(&format!("{id}: the moved game's old folder couldn't be removed completely"));
+            }
         }
         drop(closed);
         drop(reopened);
@@ -855,8 +876,12 @@ pub(crate) async fn move_gog_galaxy(app: &AppHandle, g: &Game, destination: &str
         publish(MoveStep::Copied(total));
         if !same_volume && started_meanwhile(&events, &id, &source) {
             crate::log::warn(&format!("{id}: the game started from its old folder during the move; that folder is left as it is"));
-        } else if !same_volume && fs::remove_dir_all(&source).is_err() {
-            crate::log::warn(&format!("{id}: the moved game's old folder couldn't be removed completely"));
+        } else if !same_volume {
+            // Core 3.5.0 (N0908): set aside first, so a leftover never blocks moving the game back.
+            let doomed = set_aside(&source, &id).unwrap_or_else(|| source.clone());
+            if fs::remove_dir_all(&doomed).is_err() {
+                crate::log::warn(&format!("{id}: the moved game's old folder couldn't be removed completely"));
+            }
         }
         drop(closed);
         drop(reopened);

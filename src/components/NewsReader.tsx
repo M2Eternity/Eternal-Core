@@ -176,7 +176,9 @@ function NewsPlayer({ post, active, onStart, onState }: {
   const [loaded, setLoaded] = useState(false);
   // A player whose page lists its video file (IGN) plays as a plain <video>: undefined while asking, null if not.
   const [file, setFile] = useState<string | null | undefined>(post.videoUrl ?? undefined);
-  const source = post.videoUrl ?? file ?? undefined;
+  // Core 3.5.0 (code check N1030): a file that won't play falls back to the publisher's own player.
+  const [broken, setBroken] = useState(false);
+  const source = broken ? undefined : post.videoUrl ?? file ?? undefined;
   const report = useRef(onState);
   report.current = onState;
   // A file player that goes away (B, another article) no longer holds Aster's music down.
@@ -187,7 +189,7 @@ function NewsPlayer({ post, active, onStart, onState }: {
   useEffect(() => {
     if (!active || post.videoUrl || file !== undefined) return;
     let current = true;
-    void resolveNewsVideoFile(post).then((found) => { if (current) setFile(found ?? null); });
+    void resolveNewsVideoFile(post).then((found) => { if (current) setFile(found ?? null); }, () => { if (current) setFile(null); });
     return () => { current = false; };
   }, [active, file, post]);
   useEffect(() => {
@@ -228,7 +230,12 @@ function NewsPlayer({ post, active, onStart, onState }: {
     {/* No browser controls: X plays and pauses, B closes; a click toggles too. */}
     <video ref={video} src={source} poster={post.poster} playsInline preload="metadata"
       onClick={(event) => { const element = event.currentTarget; if (element.paused) void element.play().catch(() => {}); else element.pause(); }}
-      onPlay={() => onState(true)} onPause={() => onState(false)} onEnded={() => onState(false)} />
+      onPlay={() => onState(true)} onPause={() => onState(false)} onEnded={() => onState(false)}
+      onError={() => {
+        onState(false);
+        setBroken(true);
+        if (!post.embedUrl) toast(t("This video couldn't be played"), "warn");
+      }} />
   </div>;
   if (active && post.embedUrl) return <div className="news-player-slot">
     {!loaded && <AsterLoader variant="block" />}
@@ -723,6 +730,6 @@ export function NewsReader({ article, priority, onBack }: { article: Headline; p
   return <><span hidden ref={placeReader} />{shell && createPortal(reader, shell)}
     {coreMarksOn() && <NewsOptions open={sheet && present} title={article.title} priority={priority + 6} media={focused >= 0 && !!media[focused]}
       fullScreen={fullscreenIndex >= 0} step={fontStep} steps={FONT_STEPS} onClose={() => setSheet(false)}
-      onPlay={() => controlVideo(focused, "toggle")} onFullScreen={() => showFullscreen(fullscreenIndex)} onOriginal={() => openUrl(article.url)}
+      onPlay={() => selectedPlayer && !playerRunning ? startPlayer(focused) : controlVideo(focused, "toggle") /* Core 3.5.0 (code check N1031) */} onFullScreen={() => showFullscreen(fullscreenIndex)} onOriginal={() => openUrl(article.url)}
       onText={(by) => setFontStep((value) => Math.max(0, Math.min(FONT_STEPS, value + by)))} />}</>;
 }

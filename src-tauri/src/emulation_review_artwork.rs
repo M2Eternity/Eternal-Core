@@ -503,7 +503,8 @@ pub(crate) async fn prepared_record(
     use tauri::Manager;
     let isolated = crate::isolated_data_dir().is_some();
     let dir = crate::paths::get().cache().join("emulation");
-    if let Some(region) = region.filter(|region| region.len() <= 64) { metadata.prefer_region(region); }
+    // Core 3.5.0 (code check N0727): the one box art region every scan uses (Settings › Emulation), not the file's own.
+    metadata.prefer_region(&crate::eternal::boxart::preferred_region(region.filter(|region| region.len() <= 64)));
     let artwork_dir = dir.join("artwork");
     let http = reqwest::Client::builder()
         .user_agent(concat!("Aster/", env!("CARGO_PKG_VERSION"), " (emulation artwork)"))
@@ -577,7 +578,14 @@ pub(crate) fn prepared_art(covers: &[String], squares: &[String], backgrounds: &
 fn prepared_image_info(path: &str) -> Option<ImageInfo> {
     let mut header = Vec::new();
     std::fs::File::open(path).ok()?.take(128 * 1024).read_to_end(&mut header).ok()?;
-    image_info(&header)
+    // Core 3.5.0 (code check N0726): a JPEG with a big colour profile or EXIF block has its size marker further in; the
+    // picture was already checked whole when it was saved, so it's read again up to the size limit instead of dropped.
+    image_info(&header).or_else(|| {
+        if header.len() < 128 * 1024 { return None; }
+        let mut whole = Vec::new();
+        std::fs::File::open(path).ok()?.take(MAX_IMAGE as u64).read_to_end(&mut whole).ok()?;
+        image_info(&whole)
+    })
 }
 
 fn launchbox_filename(source: &str) -> bool {

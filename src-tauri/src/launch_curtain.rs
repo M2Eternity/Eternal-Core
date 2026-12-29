@@ -2167,8 +2167,8 @@ impl OutputGame {
 }
 
 pub(crate) fn move_game_to_display(output: &str) {
-    let mut game = OUTPUT_GAME.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(game) = game.as_mut() else { return };
+    let mut guard = OUTPUT_GAME.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(game) = guard.as_mut() else { return };
     if unsafe { IsWindow(game.window as HWND) } == 0 {
         let Some(next) = game.replacement() else {
             crate::log::info("Display: no verified game window to move");
@@ -2181,7 +2181,11 @@ pub(crate) fn move_game_to_display(output: &str) {
     }
     let hwnd = game.window as HWND;
     let full = covers_its_monitor(hwnd);
-    if game.current() { crate::display_modes::position_window(hwnd, output, full); }
+    let current = game.current();
+    // Core 3.5.0 (code check N0588): the lock is let go before the move, so a game that doesn't answer can't hold up the
+    // cleanup after it closes, which waits on the same lock.
+    drop(guard);
+    if current { crate::display_modes::position_window(hwnd, output, full); }
     else { crate::log::info("Display: game window unavailable"); }
 }
 
@@ -3381,7 +3385,8 @@ pub(super) fn resume_game_window(id: &str, main: HWND, pids: &[u32]) -> Option<b
             }
             return Some(true);
         }
-        if front != main && front != game || Instant::now() >= deadline { return Some(front == game); }
+        // Core 3.5.0 (code check N0587): no foreground window for a moment is Windows switching, not another window taking over.
+        if (!front.is_null() && front != main && front != game) || Instant::now() >= deadline { return Some(front == game); }
         std::thread::sleep(Duration::from_millis(12));
     }
 }
@@ -4058,6 +4063,9 @@ pub fn watch(app: AppHandle, game: Game, pid: Option<u32>, limit: Duration, hold
         let mut license_task = None;
         // Item 78: Aster's licence reader owns the answer until it replies.
         let mut license_pending = false;
+        // Core 3.5.0 (code check N0591): the previous pass saw the launch waiting on the player or a download (an agreement,
+        // a Steam question, a transfer); the overall handoff limit waits too.
+        let mut client_waits = false;
         let mut license_resumed = false;
         let mut license_restarts = 0u8;
         let mut license_focus = crate::steam_update_client::SteamFocus::default();
@@ -4522,7 +4530,7 @@ pub fn watch(app: AppHandle, game: Game, pid: Option<u32>, limit: Duration, hold
                     }
                 }
             }
-            if handoff_expired(&mut handoff_since, now, configuration.is_some() || renewing) {
+            if handoff_expired(&mut handoff_since, now, configuration.is_some() || renewing || client_waits) {
                 diagnostic.record(LaunchEvent::HandoffTimeout, now);
                 break;
             }
@@ -5236,6 +5244,7 @@ pub fn watch(app: AppHandle, game: Game, pid: Option<u32>, limit: Duration, hold
                     .is_none_or(|expected| matches_emulator_exit_surface(expected, *surface))));
             // A license can arrive while the panel is open, before the reader has a ticket.
             let license_in_panel = license_waits_for_panel(guide_open, show_cover, license_resumed, steam_question);
+            client_waits = transferring || license_keeps_cover(license_in_panel, license_pending) || prompt.holds();
             let client_busy = configuration.is_some() || transferring || steam_input
                 || license_keeps_cover(license_in_panel, license_pending) || prompt.holds()
                 || crate::eternal::warp_launchers::busy(); // Core 2.1.0: a launcher under Warp is a launcher page

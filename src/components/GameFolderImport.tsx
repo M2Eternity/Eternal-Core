@@ -235,7 +235,8 @@ export function GameFolderImport({ onClose, onContinue, onImported }: {
   useScrollFocus(viewport, focus, { enabled: present && !overlay });
   // Once applied, the links are the truth: coming back reads them again.
   const finished = useRef(false);
-  useEffect(() => { if (onboarding && drafts && !finished.current) saved = { drafts, removed }; }, [onboarding, drafts, removed]);
+  // Core 3.5.0 (code check N1006): a list that failed to load isn't kept as "no folders", so coming back loads it again.
+  useEffect(() => { if (onboarding && drafts && !finished.current && !loadError) saved = { drafts, removed }; }, [onboarding, drafts, removed, loadError]);
 
   const update = (key: string, change: (draft: Draft) => Draft) =>
     setDrafts((items) => items?.map((draft) => draft.key === key ? change(draft) : draft));
@@ -380,7 +381,12 @@ export function GameFolderImport({ onClose, onContinue, onImported }: {
     setApplyError("");
     try {
       let linked: LinkedGameFolder[] | undefined;
-      for (const id of removed) linked = await unlinkGameFolder(id);
+      // Core 3.5.0 (code check N1007): an unlink that went through is taken off the list, so a later failure and a second
+      // Continue don't ask for it again.
+      for (const id of removed) {
+        linked = await unlinkGameFolder(id);
+        setRemoved((ids) => ids.filter((item) => item !== id));
+      }
       const chosen = new Set<string>();
       const corrections: [string, GameAssociation | null][] = [];
       const artwork = new Map<string, string[]>();

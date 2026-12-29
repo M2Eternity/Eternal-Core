@@ -1525,6 +1525,9 @@ pub(crate) async fn refresh_cover_batch(app: AppHandle, variant: String, request
                     }
                 }
             };
+            // Core 3.5.0 (code check N0693): a search cut short by Cancel found nothing because it stopped, not because there
+            // is nothing; the game isn't recorded as missing (which held emulated games back for seven days).
+            if lease.cancelled() && matches!(found, Ok(None)) { return None; }
             let mut found = found;
             if variant != Variant::Curtain && !is_emulated(&game) && !matches!(found, Ok(Some(_))) {
                 if found.is_err() && reason.is_none() { reason=Some("Could not retrieve the artwork".to_owned()); }

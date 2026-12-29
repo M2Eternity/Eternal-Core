@@ -1595,6 +1595,13 @@ export function App() {
   useEffect(() => {
     if (!navigationAvailable && navigationOnScreen.current) void waitForNavigation();
   }, [navigationAvailable, waitForNavigation]);
+  // Core 3.5.0 (code check N0613): Orbit hidden by an update offer or a licence sheet closes for real, so it doesn't open
+  // again by itself when that sheet goes.
+  useEffect(() => {
+    if (orbitAvailable) return;
+    if (navigationOnScreen.current) void waitForNavigation();
+    else setNavigationOpen(false);
+  }, [orbitAvailable, waitForNavigation]);
   useEffect(() => {
     if (!navigationOpen) return;
     const selector = ".aster-inline-keyboard, .aster-text-prompt";

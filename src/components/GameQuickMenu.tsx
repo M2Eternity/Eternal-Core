@@ -1076,7 +1076,8 @@ function GameMenuPages({ game, onClose }: { game: Game; onClose: () => void }) {
       {wayOpen && steamWays && <SteamWayChooser name={current.name} ways={steamWays.options} always={steamWays.always}
         close={() => setWayOpen(false)} choose={(way) => {
           setWayOpen(false);
-          void patchAster({ steamLaunchWays: { ...prefs?.steamLaunchWays, [current.id]: { options: steamWays.options, ...(way ? { always: way } : {}) } } }).catch(() => {});
+          void patchAster({ steamLaunchWays: { ...prefs?.steamLaunchWays, [current.id]: { options: steamWays.options, ...(way ? { always: way } : {}) } } })
+            .catch((error) => toast(errorText(error), "warn")); // Core 3.5.0 (code check N1012)
         }} />}
       <AnimatePresence onExitComplete={() => { if (removed.current) onClose(); }}>
         {removalOpen && <AppRemovalConfirmation name={current.name}

@@ -1502,7 +1502,7 @@ export function Settings({ active }: { active: boolean }) {
           <SetupScroll frameClassName="is-panel-list" className="aster-settings-categories raised-key-scope" label={t("Settings")} viewportRef={categoryList}>
             {coreCategoryOrder(shownCategories).map(({ heading, category: [id, label, icon] }) => <Fragment key={id}><CoreCategoryHeading label={heading} /><button type="button" data-guide-target={"settings-" + id} className={`settings-cat raised-key${id === category ? " is-current" : ""}${id === category && zone === "categories" ? " is-focused" : ""}`}
               aria-current={id === category ? "true" : undefined} aria-controls="aster-settings-options"
-              onFocus={() => chooseCategory(id)} onClick={() => chooseCategory(id)}>
+              onFocus={() => chooseCategory(id)} onClick={() => { setSearchQuery(null); chooseCategory(id); /* Core 3.5.0 (code check N1127) */ }}>
               <span className="settings-cat-icon raised-key-icon" aria-hidden="true">{hasSettingsShortcut("category-" + id) ? <SettingsShortcutIcon id={"category-" + id} /> : <SettingsCategoryIcon name={icon} />}</span>
               <span data-guide-label="">{t(label)}<CoreCategoryLine id={id} /></span>
               {id === "system" && update && <span className="settings-badge" role="img" aria-label={t("Update to Aster {version}", { version: update })} />}
@@ -1747,7 +1747,7 @@ export function Settings({ active }: { active: boolean }) {
       </section>}
       <DisplayModeConfirmation controls={display} />
       {flow === "add" && <AddGame onClose={closeFlow} />}
-      <AnimatePresence>{flow === "emulators" && <EmulatorProfiles key="emulators" entry={emulatorEntry} onClose={closeFlow} onGraphics={openEmulationGraphics} />}</AnimatePresence>
+      <AnimatePresence>{flow === "emulators" && <EmulatorProfiles key="emulators" entry={emulatorEntry} onClose={closeFlow} onGraphics={(profileId) => { setGraphicsFromCard(false); openEmulationGraphics(profileId); } /* Core 3.5.0 (code check N1130) */} />}</AnimatePresence>
       <AnimatePresence>{keepPopup && flow === "texturesDownload" && <EmulationTexturesDownload key="textures-download" origin={batchScope?.origin} onClose={closeFlow} />}</AnimatePresence>
       <AnimatePresence>{keepPopup && flow === "optiscaler" && <OptiScalerManager key="optiscaler" onClose={closeFlow} />}</AnimatePresence>
       <AnimatePresence>{keepPopup && flow === "emulationTextures" && <EmulationTextureManager key="textures" onClose={closeFlow} />}</AnimatePresence>

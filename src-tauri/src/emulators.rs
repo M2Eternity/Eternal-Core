@@ -3095,13 +3095,17 @@ fn validate_rom_with_title(raw: &str, profile: &Profile) -> Result<(PathBuf, Opt
 pub async fn save_emulated_game_settings(
     app: AppHandle, id: String, title: String, rom_path: String, profile_id: String,
 ) -> Result<Vec<Game>, String> {
-    tauri::async_runtime::spawn_blocking(move || save_emulated_game_settings_now(app.state::<AppState>(), id, title, rom_path, profile_id))
-        .await.map_err(|error| error.to_string())?
+    let (handle, game_id) = (app.clone(), id.clone());
+    let (games, other_game) = tauri::async_runtime::spawn_blocking(move || save_emulated_game_settings_now(app.state::<AppState>(), id, title, rom_path, profile_id))
+        .await.map_err(|error| error.to_string())??;
+    // Core 3.5.0 (code check N0758): another game's file gets its own pictures, as a corrected match does.
+    if other_game { crate::cover_cache::schedule_import_art(handle, vec![game_id]); }
+    Ok(games)
 }
 
 fn save_emulated_game_settings_now(
     state: tauri::State<'_, AppState>, id: String, title: String, rom_path: String, profile_id: String,
-) -> Result<Vec<Game>, String> {
+) -> Result<(Vec<Game>, bool), String> {
     let source_id = id.strip_prefix("custom:").ok_or("Game not found")?;
     let title = title.trim();
     if title.is_empty() || title.chars().count() > 180 || title.chars().any(char::is_control) {
@@ -3113,6 +3117,7 @@ fn save_emulated_game_settings_now(
     let path = validate_rom(&rom_path, &profile)?;
     // Both held to the end: of two saves that overlap, the list shows the one that was written last.
     let mut cache = state.cache.lock().unwrap();
+    let other_game: bool;
     let updated = {
         let mut user = state.user.lock().unwrap();
         let index = user.custom.iter().position(|game| game.id == source_id && game.rom_path.is_some()).ok_or("Game not found")?;
@@ -3147,14 +3152,27 @@ fn save_emulated_game_settings_now(
             }
             return Err(error);
         }
+        other_game = changed_rom && !same_discs;
         crate::library::custom_game(&user.custom[index])
     };
+    // N0758: the previous game's cover, background and logo don't stay on the new file.
+    if other_game { clear_rom_cache(&mut cache, &id); }
     cache.library.retain(|game| game.id != updated.id);
     cache.library.push(updated);
     cache.library.sort_by_key(|game| crate::library::sort_key(&game.name));
     state.save_cache(&cache);
     drop(cache);
-    Ok(crate::snapshot(&state))
+    Ok((crate::snapshot(&state), other_game))
+}
+
+/// Core 3.5.0 (code check N0760): a `mame.ini` line that really picks a joystick provider. A full `mame -createconfig` file
+/// lists `joystickprovider auto`, which is MAME's default and no choice of the player's.
+fn mame_provider_chosen(line: &str) -> bool {
+    let line = line.split('#').next().unwrap_or_default().trim();
+    let mut parts = line.splitn(2, char::is_whitespace);
+    if parts.next() != Some("joystickprovider") { return false; }
+    let value = parts.next().unwrap_or_default().trim().trim_matches('"').trim();
+    !value.is_empty() && !value.eq_ignore_ascii_case("auto")
 }
 
 pub(crate) type VideoCleanup = Box<dyn FnOnce() + Send>;
@@ -3545,7 +3563,7 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
             // XInput plus DirectInput, which get nothing from a Bluetooth DualSense in SDL's full reports. This
             // build carries SDL's joystick provider; a provider chosen in mame.ini or the options stays as chosen.
             let chosen_ini = root.as_deref().and_then(|root| fs::read_to_string(root.join("mame.ini")).ok())
-                .is_some_and(|ini| ini.lines().any(|line| line.trim_start().starts_with("joystickprovider")));
+                .is_some_and(|ini| ini.lines().any(mame_provider_chosen));
             if root.is_some() && !chosen_ini && !args.iter().any(|arg| arg == "-joystickprovider" || arg == "-joystick_provider") {
                 let end = args.iter().position(|arg| arg == "--").unwrap_or(args.len());
                 args.splice(end..end, ["-joystickprovider".to_owned(), "sdljoy".to_owned()]);
@@ -3762,6 +3780,16 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn core_lows_mame_default_provider_is_no_choice() {
+        assert!(!mame_provider_chosen("joystickprovider          auto"));
+        assert!(!mame_provider_chosen("joystickprovider"));
+        assert!(!mame_provider_chosen("# joystickprovider sdljoy"));
+        assert!(!mame_provider_chosen("joystickprovidername x"));
+        assert!(mame_provider_chosen("joystickprovider  dinput # mine"));
+        assert!(mame_provider_chosen("  joystickprovider \"xinput\""));
+    }
 
     #[test]
     fn reimport_updates_archive_stems_but_keeps_distinct_titles_and_ids() {

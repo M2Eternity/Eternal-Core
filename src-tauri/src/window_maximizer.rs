@@ -40,6 +40,8 @@ struct Kept {
     birth: u64,
     due: Option<Instant>,
     fixes: Vec<Instant>,
+    /// Core 3.5.0 (code check N0939): a refit skipped because the window wasn't in front waits for it to come back.
+    missed: bool,
 }
 
 static KEPT: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
@@ -244,7 +246,7 @@ fn shown(hwnd: HWND) {
     EXPECTED.lock().unwrap_or_else(|e| e.into_inner()).retain(|&(other, _, _)| other != pid);
     let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     if !kept.iter().any(|item| item.hwnd == hwnd as isize) {
-        kept.push(Kept { hwnd: hwnd as isize, pid, birth, due: None, fixes: Vec::new() });
+        kept.push(Kept { hwnd: hwnd as isize, pid, birth, due: None, fixes: Vec::new(), missed: false });
     }
 }
 
@@ -323,7 +325,7 @@ pub(crate) fn keep(hwnd: HWND, pid: u32) {
     {
         let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
         kept.retain(|item| item.hwnd != hwnd as isize && alive(item));
-        kept.push(Kept { hwnd: hwnd as isize, pid, birth, due: None, fixes: Vec::new() });
+        kept.push(Kept { hwnd: hwnd as isize, pid, birth, due: None, fixes: Vec::new(), missed: false });
     }
     start_watching();
 }
@@ -345,7 +347,16 @@ unsafe extern "system" fn moved(_hook: HWINEVENTHOOK, event: u32, hwnd: HWND, ob
     }
     // The first fit happens as the window appears; only later moves wait for SETTLE.
     if event == EVENT_OBJECT_SHOW { shown(hwnd); return; }
-    if matches!(event, EVENT_OBJECT_UNCLOAKED | EVENT_SYSTEM_FOREGROUND) { return; }
+    if event == EVENT_SYSTEM_FOREGROUND {
+        if let Ok(mut kept) = KEPT.try_lock() {
+            if let Some(item) = kept.iter_mut().find(|item| item.hwnd == hwnd as isize && item.missed) {
+                item.missed = false;
+                item.due = Some(Instant::now() + SETTLE);
+            }
+        }
+        return;
+    }
+    if event == EVENT_OBJECT_UNCLOAKED { return; }
     let Ok(mut kept) = KEPT.try_lock() else { return };
     if event == EVENT_OBJECT_DESTROY {
         kept.retain(|item| item.hwnd != hwnd as isize);
@@ -372,9 +383,21 @@ fn settle() {
     };
     for (handle, pid) in due {
         let hwnd = handle as HWND;
-        if busy(hwnd) || crate::launcher::foreground_is_tracked_game(hwnd) || crate::guide::presented()
-            || !crate::app_controller::input_desktop_matches() || !crate::app_controller::permits_game_input(hwnd) { continue; }
-        if !fit(hwnd) { continue; }
+        // Core 3.5.0 (code check N0939): a refit skipped for a moment (a drag paused, Control Center open, another desktop)
+        // is tried again; one skipped because the window isn't in front waits for it to come back.
+        let later = |again: bool| {
+            let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(item) = kept.iter_mut().find(|item| item.hwnd == handle && item.pid == pid && item.due.is_none()) {
+                if again { item.due = Some(Instant::now() + SETTLE); } else { item.missed = true; }
+            }
+        };
+        if crate::launcher::foreground_is_tracked_game(hwnd) { continue; }
+        if busy(hwnd) || crate::guide::presented() || !crate::app_controller::input_desktop_matches()
+            || !crate::app_controller::permits_game_input(hwnd) { later(true); continue; }
+        if !fit(hwnd) {
+            if unsafe { GetForegroundWindow() } != hwnd { later(false); }
+            continue;
+        }
         let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
         let Some(item) = kept.iter_mut().find(|item| item.hwnd == handle && item.pid == pid) else { continue };
         item.fixes.retain(|at| now.saturating_duration_since(*at) < PATIENCE);

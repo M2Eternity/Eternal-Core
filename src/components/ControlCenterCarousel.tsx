@@ -43,6 +43,8 @@ function decodeOne(src: string) {
       image.decode().then(() => resolve(image), () => resolve(image));
     };
     image.src = src;
+    // Core 3.5.0 (code check N0977): a picture that never settles doesn't stop the carousel turning.
+    window.setTimeout(() => reject(new Error("timeout")), 15_000);
   });
 }
 
@@ -127,6 +129,8 @@ export function useCarousel<T>({ items, keyOf, prepare, paused, reduced, initial
   const go = (target: number) => {
     const item = items[target];
     if (item === undefined) return;
+    // Core 3.5.0 (code check N0977): choosing the page already shown leaves a waiting turn alone (it would never restart).
+    if (target === index && shown !== undefined) return;
     ticket.current++;
     setShownKey(keyOf(item));
     onShow?.(item);
@@ -151,7 +155,8 @@ export function useCarousel<T>({ items, keyOf, prepare, paused, reduced, initial
         if (own !== ticket.current) return;
         const fresh = latest.current;
         const item = fresh.items.find(candidate => fresh.keyOf(candidate) === key);
-        if (item === undefined) return;
+        // Core 3.5.0 (code check N0977): the next page left the list while its picture loaded: the clock carries on.
+        if (item === undefined) { timer = window.setTimeout(tick, CAROUSEL_INTERVAL); return; }
         setShownKey(key);
         fresh.onShow?.(item);
       });

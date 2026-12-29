@@ -55,7 +55,27 @@ function publish(next: Call) {
   call = next;
   observers.forEach(notify => notify());
 }
+// Core 3.5.0 (code check N1057): a call that ended outside Core (Steam restarting) while that friend's chat isn't open is
+// noticed by one shared check while any surface shows the call, instead of "Leave voice chat" staying for ever.
+let callWatchers = 0;
+let callWatch = 0;
+function watchCall() {
+  if (callWatchers++ > 0) return;
+  callWatch = window.setInterval(() => {
+    const key = call.active;
+    if (!key || call.pending) return;
+    const before = call;
+    void invoke<History>("steam_chat_history", { key }).then((history) => {
+      if (call === before && !history.voiceActive) publish({});
+    }, () => {});
+  }, 20_000);
+}
+function unwatchCall() {
+  if (--callWatchers > 0) return;
+  window.clearInterval(callWatch);
+}
 export function useCall() { // Core 3.3.0: exported
+  useEffect(() => { watchCall(); return unwatchCall; }, []);
   return useSyncExternalStore(subscribe, () => call);
 }
 export const steamCall = () => call; // Core 3.3.0

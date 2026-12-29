@@ -83,13 +83,17 @@ function SoundtrackPlayer({ blocked, idle, online, fadeIn, callHold }: { blocked
     setDesktopSource(current.desktopHandoff && player && !player.paused && !player.ended ? player.getAttribute("src") : null);
   }), []);
 
+  // Core 3.5.0 (code check N1019): a stream error (the network dropped, an address expired) plays the built-in track for now,
+  // and his chosen one is asked for again later, a few times, instead of never.
+  const [streamRetry, setStreamRetry] = useState(0);
+  useEffect(() => setStreamRetry(0), [currentTrack]);
   useEffect(() => {
     if (!currentTrack || !enabled) return;
     let live = true;
     const storeUrl = (url: string | null) => { if (live) setResolved({ path: currentTrack, url }); };
     void resolveGameAudioSrc(currentTrack, undefined, !online).then(storeUrl, () => storeUrl(null));
     return () => { live = false; };
-  }, [currentTrack, enabled, online]);
+  }, [currentTrack, enabled, online, streamRetry]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -263,7 +267,10 @@ function SoundtrackPlayer({ blocked, idle, online, fadeIn, callHold }: { blocked
     onPause={() => setDesktopSource(null)}
     onError={() => {
       setDesktopSource(null);
-      if (currentTrack && source && source !== ambientUrl) setResolved({ path: currentTrack, url: null });
+      if (currentTrack && source && source !== ambientUrl) {
+        setResolved({ path: currentTrack, url: null });
+        if (online && streamRetry < 5) window.setTimeout(() => setStreamRetry((n) => n + 1), 30_000 * (streamRetry + 1));
+      }
     }}
     onLoadedMetadata={({ currentTarget }) => {
       if (startAt > 0 && startAt < currentTarget.duration) currentTarget.currentTime = startAt;
