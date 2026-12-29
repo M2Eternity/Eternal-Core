@@ -42,6 +42,7 @@ import { api } from "../../api";
 import { t } from "../../i18n";
 import { Layer, useInput, useRightStickFlick } from "../../input";
 import { ScoreGames } from "../livetv/ScoreGames"; // Core 3.4.0 (M34Score): his games on top, A watches
+import { shownScores, useScores } from "../livetv/scores"; // 3.5.0: Tonight's games count against the six rows
 import { useNotifications } from "../../notifications";
 import { sound } from "../../sound";
 import { gameById } from "../../store";
@@ -54,7 +55,7 @@ import { activitySheetRows, useNoticeLeave, useSwipe } from "../activities/contr
 import { runShell } from "../controls/shortcuts";
 import { clockBar } from "./clockProgressRules";
 import { coreNoticeAction } from "../storefront/afterBuy";
-import { EntryContent, importantNotice, markNoticesSeen, noticesSeenUntil, rowLabel, updateNotice, useActivityModel,
+import { EntryContent, importantNotice, markNoticesSeen, noticesSeenUntil, rowLabel, useActivityModel,
   type Entry } from "../activities/model";
 import { useActivitiesPage } from "../activities/open";
 import { DropClockHead } from "../activities/ClockHeader";
@@ -67,15 +68,20 @@ import { traceMove } from "../look/motionTrace";
 import { useStore } from "../../store";
 import { usePlayerState } from "../music/playerEngine";
 import { foldCount } from "../activities/sortRules";
+import { dropRows } from "../activities/dropRows";
+import { noticeOpener } from "../activities/noticeOpen";
 import { FoldContent, foldTitle, groupHeading, groupRows, MusicContent } from "../activities/groups";
 import { handUpToAbove, useDropTop } from "../activities/dropTop";
 
 const priority = Layer.modal + 3;
-const ease = [0.2, 0.8, 0.2, 1] as const;
+/** 3.5.0 (his 3.4.0 tour 7, T34Activities "It drops and fades as one"): the page dims over the box's own 0.3 s drop, on its
+ *  curve (core-activities.css --core-drop-open, --core-drop-ease-open), and the header fades in with it, never in one frame. */
+const DROP_SEC = 0.3;
+const DROP_EASE = [0.22, 0.8, 0.24, 1] as const;
 /** How long the footer says what Update all or Clear all did ("All cleared", "Updating all"). */
 const DONE_WORDS_MS = 1400;
 /** 2.2.0 (T21Activities): five rows show; the rest is "3 more", and hold R3 opens all of it. */
-const VISIBLE_ROWS = 8; // 3.4.0 (M34Activities): the taller box holds eight rows under its headings
+const VISIBLE_ROWS = 6; // 3.5.0 (his 3.4.0 tour 7, board T34Activities): six rows that always fit, then the list scrolls
 /** 2.5.0: how far into the roll-up the box has rolled back up to the clock, and the bar's clock shows again. 3.2.0
  *  (Tour31Activities): the surface slides up under the plate in 220 ms, then the plate fades from 180 ms to 250 ms.
  *  3.3.0 (his 3.2.0 tour A1, "still bugged"): no timer brings the clock back any more. The bar's clock is un-hidden the
@@ -154,6 +160,8 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
     .map((banner): Entry => ({ kind: "notice", id: `notice:${banner.id}`, notice: banner, count: 1, ids: [banner.id], at: banner.at }));
   // 3.4.0 (tour 20, board M34Activities): Needs you, Now, then by day with alike notices folded.
   const player = usePlayerState(active);
+  useScores((state) => state.history);
+  const scoreRows = shownScores().length;
   const song = player.current;
   const [openFolds, setOpenFolds] = useState<readonly string[]>([]);
   const now = Date.now();
@@ -210,6 +218,13 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [closing]);
   useEffect(() => () => document.documentElement.removeAttribute("data-core-clock-open"), []);
+  // 3.5.0 (tour 7, T34Activities "Nothing in the top bar moves or hides"): while the box is drawn, the bar's clock, music and
+  // download line sit on top of it where they always are (core-activities.css), so nothing blinks, hides or moves.
+  useEffect(() => {
+    if (!drawn) return;
+    document.documentElement.setAttribute("data-core-drop-up", "");
+    return () => document.documentElement.removeAttribute("data-core-drop-up");
+  }, [drawn]);
 
   const open = () => {
     placeUnderClock();
@@ -351,33 +366,45 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
     }
     return "silent";
   }, priority, shown);
-  useRightStickFlick((side) => clearNotice(selected, side), priority, shown && !confirmation && !sheet && selected?.kind === "notice");
+  // 3.5.0 (T34Activities "One swipe clears the whole group"): a flick on a folded group clears every notice in it; the rows
+  // under it close the gap.
+  const [foldLeaving, setFoldLeaving] = useState<{ id: string; side: -1 | 1 } | null>(null);
+  const clearFold = (id: string, side: -1 | 1) => {
+    const fold = entries.find((row) => row.id === id)?.fold;
+    if (!fold || foldLeaving) { sound.edge(); return; }
+    const ids = new Set(fold.items.map((item) => item.id));
+    const go = () => { setFoldLeaving(null); setOpenFolds((list) => list.filter((item) => item !== id)); model.clearAll((entry) => ids.has(entry.id)); };
+    if (reduced) { go(); return; }
+    setFoldLeaving({ id, side });
+    window.setTimeout(go, 200);
+  };
+  useRightStickFlick((side) => selectedRow?.fold ? clearFold(selectedRow.id, side) : clearNotice(selected, side), priority,
+    shown && !confirmation && !sheet && (selected?.kind === "notice" || !!selectedRow?.fold));
   // One hint per button, from the controls map (map.ts).
   const hints: Hint[] = [];
   if (selectedRow?.fold) hints.push(["a", openFolds.includes(selectedRow.id) ? "Fold" : "Open"]);
   else if (selectedRow?.music) hints.push(["a", "Open"]);
   else if (selectedActivity?.resume) hints.push(["a", selectedActivity.id.startsWith("core-playing:") ? "Discs" : "Resume"]); // 3.1.0: the game you're playing (M31Disc)
   else if (selected?.kind === "update" && selected.game.actionable) hints.push(["a", "Update"]);
+  else if (selected?.kind === "notice" && noticeOpener(selected.notice)) hints.push(["a", noticeOpener(selected.notice)!.label]); // 3.5.0 (tour 32)
   else if (selected?.kind === "notice" && coreNoticeAction(selected.notice)) hints.push(["a", coreNoticeAction(selected.notice)!]);
   else if (selectedActivity || (selected?.kind === "update" && gameById(selected.game.id))
     || (selected?.kind === "notice" && model.opensNotice(selected.notice))) hints.push(["a", "Open"]);
   if (sheetRows.length) hints.push(hint("options", done === "x" ? "All cleared" : undefined));
-  if (selected?.kind === "notice" && !updateNotice(selected.notice)) hints.push(hint("clear"));
+  if (selected?.kind === "notice" || selectedRow?.fold) hints.push(hint("clear")); // 3.5.0: every notice and group clears
   if (model.actionable.length || done === "y") hints.push(["menu", done === "y" ? "Updating all" : "Update all"]);
   hints.push(hint("back", "Close"));
   useHints(hints, priority, shown && !confirmation && !sheet);
 
-  // 2.3.0: with Activities open, the download bar under the time moves inside the drop's top edge (T22Activities).
-  const bar = clockBar(model.rows);
+  // 2.3.0: with Activities open, the download bar under the time moved inside the drop's top edge (T22Activities). 3.5.0 (tour 7,
+  // T34Activities "Nothing in the top bar moves or hides"): it stays under the clock where it always is; the drop's top edge
+  // is a plain line.
+  const bar = null as ReturnType<typeof clockBar>;
 
   // 2.2.0: the five rows showing follow the focus, as a list scrolls; no scroll bar.
-  let start = windowStart.current;
-  if (selectedIndex >= 0 && selectedIndex < start) start = selectedIndex;
-  if (selectedIndex >= start + VISIBLE_ROWS) start = selectedIndex - VISIBLE_ROWS + 1;
-  start = Math.max(0, Math.min(start, entries.length - VISIBLE_ROWS));
+  // 3.5.0 (T34Activities): Tonight's games above the list count against the six, so the box never outgrows the screen.
+  const { start, showing, more } = dropRows(entries, selectedIndex, windowStart.current, VISIBLE_ROWS - Math.min(3, scoreRows));
   windowStart.current = start;
-  const showing = entries.slice(start, start + VISIBLE_ROWS);
-  const more = entries.length - start - showing.length;
 
   // A finger's sideways swipe on a notice (touch screen, or two fingers on a trackpad) clears it, like the flick.
   const swipe = useSwipe((entry, side) => { setFocused(entry.id); clearNotice(entry, side); });
@@ -386,7 +413,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   const host = document.querySelector(".app");
   return <>
     <AnimatePresence>{shown && <motion.div className="section-navigation-scrim activity-scrim core-drop-scrim" aria-hidden="true"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: SEC.base, ease }} />}</AnimatePresence>
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? SEC.fast : DROP_SEC, ease: DROP_EASE }} />}</AnimatePresence>
     {drawn && <section id={id} ref={panel} className={`core-drop core-activity-drop${closing ? " is-closing" : entering ? " is-opening" : ""}`}
       role="dialog" aria-label={label} aria-hidden={closing || undefined}
       onAnimationEnd={(event) => {
@@ -418,7 +445,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
             if (!entry) {
               const opened = !!row.fold && openFolds.includes(row.id);
               return [...heading, <div key={row.id} className="activity-row-frame">
-                <button type="button" data-id={row.id} className={`activity-row aster-row core-activity-row${row.fold ? " is-fold" : " is-music"}${opened ? " is-open" : ""}${focusedHere ? " is-focused" : ""}`}
+                <button type="button" data-id={row.id} className={`activity-row aster-row core-activity-row${row.fold ? " is-fold" : " is-music"}${opened ? " is-open" : ""}${focusedHere ? " is-focused" : ""}${foldLeaving?.id === row.id ? (foldLeaving.side < 0 ? " is-leaving-left" : " is-leaving-right") : ""}`}
                   aria-label={row.fold ? foldTitle(row.fold) : song ? `${song.title}, ${song.artist ?? ""}` : t("Music")} aria-expanded={row.fold ? opened : undefined}
                   onFocus={() => setFocused(row.id)} onClick={() => row.fold ? toggleFold(row.id) : (close(), useStore.setState({ view: "music", detailsId: null }))}>
                   {row.fold ? <FoldContent fold={row.fold} /> : song ? <MusicContent title={song.title} artist={song.artist ?? ""} art={song.art ?? null}
@@ -443,8 +470,8 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
       </div>
       </div></div></div>
     </section>}
-    <OptionsSheet open={shown && sheet} title="Options" subject={selected ? rowLabel(selected) : undefined} rows={sheetRows}
-      priority={priority + 1} onClose={() => setSheet(false)} />
+    <OptionsSheet open={shown && sheet} title="Options" subject={selected ? rowLabel(selected) : selectedRow?.fold ? foldTitle(selectedRow.fold) : undefined} rows={sheetRows}
+      priority={priority + 1} onClose={() => setSheet(false)} fit />{/* 3.5.0 (T34Activities): only as tall as its choices */}
     {host && flights.length > 0 && createPortal(flights.map((flight) => <FlyingActivity key={flight.key} flight={flight}
       onLand={() => setFlights((current) => current.filter((item) => item.key !== flight.key))} />), host)}
     <AnimatePresence>{opened && pending?.action?.kind === "cancel" && <ActionConfirmation key={pending.id} showCancel cancelLabel={t("No")}

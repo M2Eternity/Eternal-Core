@@ -102,8 +102,10 @@ const flat = (sections: SheetSection[]) => sections.flatMap((section) => section
  * The sheet. Mount it while open (`open`), or always with `open` false so it can slide out. `priority` defaults to the
  * modal layer, so it sits over the page that opened it.
  */
-export function OptionsSheet({ open, title, context, sections, onClose, note, priority = Layer.modal, initialId, host, onClosed, lead }: {
+export function OptionsSheet({ open, title, context, sections, onClose, note, priority = Layer.modal, initialId, host, onClosed, lead, fit }: {
   open: boolean;
+  /** 3.5.0 (board T34Activities, "X opens a menu only as tall as its choices"): the sheet ends under its last row. */
+  fit?: boolean;
   title?: string;
   context?: string;
   /** 2.5.0: what the sheet is about, drawn between its heading and its rows (an episode's picture, title and summary). */
@@ -125,7 +127,7 @@ export function OptionsSheet({ open, title, context, sections, onClose, note, pr
   return createPortal(<AnimatePresence onExitComplete={onClosed}>{open && <motion.div key="sheet" ref={layer} className={`core-sheet-layer${host ? " is-hosted" : ""}`}
     initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? SEC.fast : SEC.base, ease }}>
     <div className="core-sheet-scrim" onClick={onClose} aria-hidden="true" />
-    <motion.section className="core-sheet" role="dialog" aria-label={title ?? t("Options")} {...sheetSlide(reduced)}>
+    <motion.section className={`core-sheet${fit ? " is-fit" : ""}`} role="dialog" aria-label={title ?? t("Options")} {...sheetSlide(reduced)}>
       <SheetBody title={title} context={context} sections={sections} onClose={onClose} note={note} priority={priority} initialId={initialId} lead={lead} />
     </motion.section>
   </motion.div>}</AnimatePresence>, (host ?? document).body);

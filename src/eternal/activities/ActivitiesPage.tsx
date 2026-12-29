@@ -28,7 +28,7 @@ import { hint } from "../controls/map";
 import { OptionsSheet } from "../controls/OptionsSheet";
 import { activitySheetRows, useNoticeLeave, useSwipe } from "./controls";
 import { coreNoticeAction } from "../storefront/afterBuy";
-import { EntryContent, filterOf, markNoticesSeen, noticesSeenUntil, rowLabel, steamRowAction, updateNotice, useActivityModel, type Entry, type Filter } from "./model";
+import { EntryContent, filterOf, markNoticesSeen, noticesSeenUntil, rowLabel, steamRowAction, useActivityModel, type Entry, type Filter } from "./model";
 import { closeActivitiesPage } from "./open";
 import { steamClearHint } from "../devices/steamPhase";
 import { ClockHeader } from "./ClockHeader";
@@ -175,7 +175,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
     || (selected?.kind === "notice" && model.opensNotice(selected.notice))) hints.push(["a", "Open"]);
   if (movable) hints.push(hint("move", "Reorder")); // 3.3.0
   if (sheetRows.length) hints.push(hint("options"));
-  if (selected?.kind === "notice" && !updateNotice(selected.notice)) hints.push(hint("clear"));
+  if (selected?.kind === "notice") hints.push(hint("clear")); // 3.5.0 (T34Activities): every notice clears
   hints.push(hint("more")); // 2.5.0: Update all and Save a tour report
   hints.push(["lb", "Filter"], hint("back"));
   useHints(moving ? hints.slice(0, 2) : hints, PRIORITY, active && !model.confirmation && !sheet && !more);

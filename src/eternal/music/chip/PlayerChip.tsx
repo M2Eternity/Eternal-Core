@@ -35,7 +35,6 @@ import { useStore } from "../../../store";
 import { usePipState } from "../../media/pip";
 import { useCoreHold } from "../../shell/hold";
 import { useCoreMarks, useReducedMotionSetting } from "../../shell/marks";
-import { useDropState } from "../../shell/NoticeDrop";
 import { useTrailerView } from "../../game/trailerViewState";
 import { usePlayer } from "../player";
 import { usePlayerPulse } from "../playerEngine";
@@ -63,7 +62,9 @@ function useCover(watch: boolean): ChipCover {
   const youtube = useStore((state) => state.youtubeSiteOpen && !state.youtubeSiteBackground);
   const stage = useMusic((state) => state.fullscreen);
   const pip = usePipState();
-  const drop = useDropState((state) => state.activitiesOpen);
+  // Core 3.5.0 (his 3.4.0 tour 7, board T34Activities, "The clock, date and music stay exactly where they are, before,
+  // during and after"): the chip no longer hides under Activities; the box is wide enough to hold it and it sits on top.
+  const drop = false;
   const trailer = useTrailerView((state) => state.on);
   const away = usePlayerChipAway((state) => state.holders.length > 0);
   const [dom, setDom] = useState(readDom);

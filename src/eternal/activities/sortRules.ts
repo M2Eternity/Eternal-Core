@@ -13,10 +13,22 @@ export type NoticeItem = { notice: SortNotice; count: number; ids: string[]; at:
 export type Fold<I extends NoticeItem = NoticeItem> = { key: string; kind: "achievements" | "installed" | "friends"; at: number; items: I[]; subject: string | null };
 export type DayRow<I extends NoticeItem = NoticeItem> = { type: "notice"; item: I } | { type: "fold"; fold: Fold<I> };
 
+/** Core 3.5.0 (his 3.4.0 tour 7, the suggestion he agreed on 28 Dec, board T34Activities "Still shown, no longer kept:
+ *  battery, controller and save notices"): what Activities keeps after its banner. A battery notice, a controller coming on
+ *  and what happened to a save show and go; a save that differs still waits in Needs you, since it asks him something. */
+export function keptInActivities(notice: SortNotice & { media?: SortNotice["media"] & { controller?: unknown } }): boolean {
+  const media = notice.media ?? {};
+  if (media.brand === "battery" || media.kind === "controller" || media.controller) return false;
+  if (media.brand === "saves") return needsYou(notice);
+  return true;
+}
+
 /** A notice that waits for his answer: Needs you. */
 export function needsYou(notice: SortNotice): boolean {
   const media = notice.media ?? {};
   if (media.kind === "invite") return true;
+  // 3.5.0 (tour 32, T34Activities): a game on TV waits in Needs you; A plays the channel (activities/noticeOpen.ts).
+  if (media.open === "core-watch") return true;
   if (media.brand === "problem") return true;
   // A save conflict (components/SaveConflict.tsx) asks which save to keep; it's a warning under the saves brand.
   if (media.brand === "saves" && notice.tone === "warn" && /differ|conflict|which save/i.test(notice.text)) return true;
