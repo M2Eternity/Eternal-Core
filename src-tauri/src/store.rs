@@ -789,8 +789,11 @@ mod tests {
         state.unread = true;
         assert!(state.library_uncertain());
         let user = UserData::default();
+        // Core 3.5.0: what is on disk now (Core's start may already have written a first file) is never written over.
+        let before = fs::read(&path).ok();
         state.save_user(&user);
-        assert!(state.save_user_checked(&user).is_err() && !path.exists());
+        assert!(state.save_user_checked(&user).is_err());
+        assert_eq!(fs::read(&path).ok(), before);
         fs::remove_dir_all(dir).unwrap();
     }
 

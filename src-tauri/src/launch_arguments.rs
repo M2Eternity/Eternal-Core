@@ -225,9 +225,10 @@ mod tests {
             game.installed = true;
             game
         };
-        assert_eq!(launcher_skip(&steam(1091500)), Some(("red", "--launcher-skip")));
-        assert_eq!(launcher_skip(&steam(292030)), Some(("red", "--launcher-skip")));
-        assert_eq!(launcher_skip(&steam(1086940)), Some(("larian", "--skip-launcher")));
+        // Core 3.5.0: Steam copies are Core's own launch_skip table (eternal/launch_skip.rs); here only GOG and Epic.
+        assert_eq!(launcher_skip(&steam(1091500)), None);
+        assert_eq!(launcher_skip(&steam(292030)), None);
+        assert_eq!(launcher_skip(&steam(1086940)), None);
         assert_eq!(launcher_skip(&steam(620)), None);
         let galaxy = Game { installed: true, ..Game::new("gog", "1", "Game", Launch::Exe {
             path: r"C:\Galaxy\GalaxyClient.exe".into(), args: vec![], cwd: None }) };

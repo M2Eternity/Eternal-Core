@@ -1072,3 +1072,17 @@ Numbered from 57 in this slice; renumber when slices join. Each one was found by
 - **Trailers:** a trailer known to be silent was still picked for background play. src/trailerPreference.ts (Core's rule file
   src/eternal/game/trailerSound.ts).
 - **Section icons:** the icon box counted only `path` elements, so circle-only icons sized wrong. src/components/SectionNavigation.tsx.
+
+## 112. Three Aster 1.3 Windows tests that fail on a clean runner (Aster 1.3, Core 3.5.0)
+Found by Core's build check after merging Aster 1.3.0 (313c8fd). The code under test is unchanged from Aster's in the first two.
+- **in_game `the_own_screen_of_a_game_is_remembered_until_it_goes_wrong`:** checks that the written book has no `own` key with
+  `contains("own")`, but the book always has `"known"`, which holds those letters, so it can never pass. Fix: look for `"\"own\""`.
+  src-tauri/src/in_game.rs.
+- **launch_curtain bench `private_desktop_keeps_controls_reachable_behind_live_host`:** 1.3's `make_room` makes the host taller
+  for a picture enlarged more than twice (180 to 450 here), so the host is 800x638, while the test still expects the screen's
+  800x600. Fix: expect `reach(75, 525, 180)` for the bottom. src-tauri/src/launch_curtain/presentation/bench.rs.
+- **gaming_mode `borderless_fills_the_monitor_and_restores_only_the_owned_fixture`:** every frame check passes, but the last line,
+  `SetThreadDesktop(before)`, is refused, which Windows does while the thread still holds a window or a hook. The cause isn't
+  found, and it isn't known yet whether Core's own changes play a part (Core asks the anti-cheat check before 1.3's
+  `fixed_picture::look`, which then isn't called in the test). Core now prints the thread's windows there instead of failing.
+  src-tauri/src/gaming_mode.rs.
