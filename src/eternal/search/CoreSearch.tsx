@@ -23,6 +23,7 @@ import { recentlyPlayed, recentSearches, rememberSearch, useHltbForLengthSearch 
 import { useReducedMotionSetting } from "../shell/marks";
 import { jarvisAnswer, type JarvisAnswer } from "./jarvis";
 import { takeSearchFirst } from "../controls/state"; // 2.3.0 (controls)
+import { useMeanings } from "../controls/useMeanings"; // 3.5.0 (L2/R2 change tabs)
 import { searchPlaceholder } from "./placeholder"; // 2.4.0
 import { GROUPS, localGames, music, settings, storeGames, watch, type Found, type GroupId } from "./sources";
 import { cancelListening, startListening, stopListening, useVoice } from "./voice";
@@ -272,9 +273,8 @@ export function CoreSearch() {
       return "silent";
     }
     if (action === "b" || action === "search") return close();
-    // 3.5.0 (drawing 54): L2 and R2 change tabs (L1 and R1 still do, as before).
-    if (action === "lb" || action === "lt") return stepGroup(-1);
-    if (action === "rb" || action === "rt") return stepGroup(1);
+    if (action === "lb") return stepGroup(-1);
+    if (action === "rb") return stepGroup(1);
     if (action === "y") { holdFrom.current = performance.now(); startedForHold.current = false; return "silent"; }
     if (zone === "bar") {
       if (action === "left") return barAt === 1 ? setBarAt(0) : "edge";
@@ -314,13 +314,12 @@ export function CoreSearch() {
     if (action === "x") return item && "game" in item && isGame(item.game) ? openGameMenu(item.game) : "edge";
     return "silent";
   }, Layer.overlay, open && !picked && (zone !== "keys" || voice.listening));
-  // 3.5.0 (drawing 54, "L2 and R2 still change tabs while you type"): the keyboard takes every other button while it's up.
-  useInput((action, _repeat, phase) => {
-    if (phase === "release" || (action !== "lt" && action !== "rt")) return false;
-    return stepGroup(action === "lt" ? -1 : 1);
-  }, Layer.overlay + 2, open && !picked && zone === "keys" && !voice.listening);
+  // 3.5.0 (drawing 54, "L2 and R2 still change tabs while you type"): the map's second row of tabs (L2/R2), above the keys
+  // (Layer.overlay + 1), which take every other button while they're up. L1 and R1 still change tabs as before.
+  useMeanings("screen", { subTabs: (direction) => stepGroup(direction < 0 ? -1 : 1) }, Layer.overlay + 2, open && !picked && !voice.listening);
   // The keys' own L2 (Uppercase) and R2 (Symbols) give way here: Caps Lock (L3) and the keys' own Shift and symbols stay.
-  const keyHints = useKeyboardHints(false, false).filter((hint) => hint[0] !== "lt" && hint[0] !== "rt");
+  const triggers = new Set(["lt", "rt"]);
+  const keyHints = useKeyboardHints(false, false).filter((hint) => typeof hint[0] !== "string" || !triggers.has(hint[0]));
   useHints([...keyHints, [["lt", "rt"], "Tabs"], ["b", "Done"]], Layer.overlay + 2, open && !picked && zone === "keys" && !voice.listening);
   const onSourceFile = zone === "results" && !!focusKey?.startsWith("source:");
   const hints: Hint[] = voice.listening ? [["a", "Search"], ["b", "Cancel"]]

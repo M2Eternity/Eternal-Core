@@ -77,9 +77,8 @@ test("Jarvis's questions are ones it answers, and Settings opens on rows that ex
 
 test("Search wires the first pages, the panel and L2/R2 while typing", () => {
   const search = read("./CoreSearch.tsx");
-  assert.match(search, /action === "lb" \|\| action === "lt"/);
-  assert.match(search, /action === "rb" \|\| action === "rt"/);
-  assert.match(search, /Layer\.overlay \+ 2, open && !picked && zone === "keys"/, "L2/R2 reach Search above the keys (Layer.overlay + 1)");
+  assert.match(search, /useMeanings\("screen", \{ subTabs: \(direction\) => stepGroup\(direction < 0 \? -1 : 1\) \}, Layer\.overlay \+ 2, open && !picked && !voice\.listening\)/,
+    "L2/R2 reach Search above the keys (Layer.overlay + 1), through the controls map");
   assert.match(search, /group === "all" \? emptyView\(\) : firstView\(group\)/);
   assert.match(search, /panelFor\(findItem\(focusKey\)/);
   assert.match(search, /nothingLine\(group, query\)/);
