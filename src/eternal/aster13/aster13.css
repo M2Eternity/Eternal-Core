@@ -8,13 +8,13 @@
 @keyframes core-a13-roll { from { transform: translateY(-.45em); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* A game updates: the arrow lands with a small overshoot (drawing 52); it goes when the game is up to date. */
-.core-update-mark { position: absolute; top: 6%; right: 6%; width: 1.6em; height: 1.6em; border-radius: 50%; display: grid;
+.core-cover-update { position: absolute; top: 6%; right: 6%; width: 1.6em; height: 1.6em; border-radius: 50%; display: grid;
   place-items: center; background: #E0314A; color: #fff; box-shadow: 0 2px 10px rgb(0 0 0 / .45); pointer-events: none;
   animation: core-a13-land var(--core-dur-3) var(--core-ease-pop) both; z-index: 2; }
-.core-update-mark svg { width: 62%; height: 62%; }
+.core-cover-update svg { width: 62%; height: 62%; }
 @keyframes core-a13-land { from { transform: translateY(-40%) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .core-free-number, .core-update-mark { animation-name: core-a13-fade; }
+  .core-free-number, .core-cover-update { animation-name: core-a13-fade; }
 }
 @keyframes core-a13-fade { from { opacity: 0; } to { opacity: 1; } }

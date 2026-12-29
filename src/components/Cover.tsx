@@ -253,7 +253,7 @@ export const Cover = memo(function Cover({
         )}
         {update && (coreMarks
           // Core 3.5.0 (drawings 51, 52): a red arrow on the cover that lands once; it leaves when the update is in.
-          ? <span className="core-update-mark" role="img" aria-label={t("Update available")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg></span>
+          ? <span className="core-cover-update" role="img" aria-label={t("Update available")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg></span>
           : <span className="cover-update" role="img" aria-label={t("Update available")}><AsterIcon name="libraryRefresh" /></span>)}
         {showFavorite && (
           <span className="cover-fav" aria-label={t("Favorited")}>
