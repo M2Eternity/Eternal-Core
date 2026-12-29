@@ -27,6 +27,7 @@ import { updateArtSources } from "./updateArt"; // 3.0.0 (review L6)
 import { dayKey, dayLabel, rowWhen, type ClockFormat } from "./timeRules";
 import { runCoreNotice } from "../storefront/afterBuy";
 import { runProblemAction } from "../notices/problem"; // Core 3.0.0: A on a problem notice runs its fix
+import { liveNoticeAction, runLiveNotice } from "../livetv/gameNotice"; // Core 3.5.0 (tour 32): A on a game notice plays its channel
 import { openHealthPage } from "../system/health";
 import { asNumber, asNumberRecord, readChoice, writeChoice } from "../system/pageChoices"; // Core 2.4.0
 import { ServiceMark } from "../friends/icon"; // Core 3.3.0 (T25FriendsChat): the small mark says where a message came from
@@ -286,7 +287,7 @@ export function useActivityModel(_active: boolean, close: () => void) {
   const run = (action: NonNullable<ActivityRow["action"]>["run"]) => {
     void Promise.resolve().then(action).catch((error) => toast(errorText(error), "warn"));
   };
-  const opensNotice = (notice: Notice) => opensFriends(notice) || notice.media?.open === "aster-update" || notice.media?.open === "core-health" || !!(notice.media?.gameId && gameById(notice.media.gameId));
+  const opensNotice = (notice: Notice) => !!liveNoticeAction(notice) || opensFriends(notice) || notice.media?.open === "aster-update" || notice.media?.open === "core-health" || !!(notice.media?.gameId && gameById(notice.media.gameId));
   const activate = (entry: Entry) => {
     if (entry.kind === "update") {
       const game = gameById(entry.game.id);
@@ -299,6 +300,7 @@ export function useActivityModel(_active: boolean, close: () => void) {
       // 3.4.0 (M34Activities): a Needs you notice is answered by this press, so it leaves the list.
       if (needsYou(entry.notice)) window.setTimeout(() => entry.ids.forEach(removeNotification), 0);
       if (runCoreNotice(entry.notice) || runProblemAction(entry.notice)) return "silent" as const;
+      if (runLiveNotice(entry.notice, close)) return; // 3.5.0 (tour 32)
       if (entry.notice.media?.open === "aster-update") { close(); openAsterUpdates(); return; }
       if (entry.notice.media?.open === "core-health") { close(); openHealthPage(); return; }
       if (opensFriends(entry.notice)) { close(); openFriendsFor(entry.notice); return; } // 3.3.0

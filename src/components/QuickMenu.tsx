@@ -57,7 +57,6 @@ import { useCoreMarks } from "../eternal/shell/marks"; // Core 2.4.0: no hint li
 import { useCoreCloseGame } from "../eternal/controlCenter/closeGame"; // Core 2.1.0: Close game suspends when it can
 import { closeHints, useHoldToCloseFully } from "../eternal/resume/closeFully"; // Core 2.3.0: hold A on Close game closes fully
 import { CoreReplyCard } from "../eternal/party/ReplyViews"; // Core 3.2.0 (M32Reply): opens on a spoken reply, Send in focus
-import { TipCard } from "../eternal/livetv/TipCard"; // Core 3.4.0 (M34Tip): the quick start for his team's game
 
 /** Core 3.2.0 (tour P6, the Control Center opened at 42-78 fps): how long the opening move runs (the rise, 360 ms) before
  *  the panel's device readings may land (each one redraws the whole panel). */
@@ -1030,7 +1029,6 @@ function ActiveControlCenter({ hostDocument }: { hostDocument: Document }) {
           device={device} quickPage={null} extended />
       </ExtendedWidget>}
       <CoreReplyCard priority={CENTER_PRIORITY + 6} leave={leave} />{/* Core 3.2.0: Home, then A sends a spoken reply */}
-      <TipCard priority={CENTER_PRIORITY + 7} leave={leave} />{/* Core 3.4.0 (M34Tip): Home, then A starts his team's game */}
     </motion.div>
     {guiding && <FirstVisitGuide hostDocument={hostDocument} priority={CENTER_PRIORITY + 1}
       steps={steps} index={step}

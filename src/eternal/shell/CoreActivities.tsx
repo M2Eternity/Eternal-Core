@@ -54,6 +54,7 @@ import { activitySheetRows, useNoticeLeave, useSwipe } from "../activities/contr
 import { runShell } from "../controls/shortcuts";
 import { clockBar } from "./clockProgressRules";
 import { coreNoticeAction } from "../storefront/afterBuy";
+import { liveNoticeAction } from "../livetv/gameNotice"; // Core 3.5.0 (tour 32): "Watch" on a game notice
 import { EntryContent, importantNotice, markNoticesSeen, noticesSeenUntil, rowLabel, updateNotice, useActivityModel,
   type Entry } from "../activities/model";
 import { useActivitiesPage } from "../activities/open";
@@ -359,6 +360,7 @@ export function CoreActivities({ active: fallbackActive }: { active: boolean }) 
   else if (selectedActivity?.resume) hints.push(["a", selectedActivity.id.startsWith("core-playing:") ? "Discs" : "Resume"]); // 3.1.0: the game you're playing (M31Disc)
   else if (selected?.kind === "update" && selected.game.actionable) hints.push(["a", "Update"]);
   else if (selected?.kind === "notice" && coreNoticeAction(selected.notice)) hints.push(["a", coreNoticeAction(selected.notice)!]);
+  else if (selected?.kind === "notice" && liveNoticeAction(selected.notice)) hints.push(["a", liveNoticeAction(selected.notice)!]); // 3.5.0
   else if (selectedActivity || (selected?.kind === "update" && gameById(selected.game.id))
     || (selected?.kind === "notice" && model.opensNotice(selected.notice))) hints.push(["a", "Open"]);
   if (sheetRows.length) hints.push(hint("options", done === "x" ? "All cleared" : undefined));

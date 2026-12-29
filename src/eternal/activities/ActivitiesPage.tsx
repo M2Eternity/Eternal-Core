@@ -28,6 +28,7 @@ import { hint } from "../controls/map";
 import { OptionsSheet } from "../controls/OptionsSheet";
 import { activitySheetRows, useNoticeLeave, useSwipe } from "./controls";
 import { coreNoticeAction } from "../storefront/afterBuy";
+import { liveNoticeAction } from "../livetv/gameNotice"; // Core 3.5.0 (tour 32): "Watch" on a game notice
 import { EntryContent, filterOf, markNoticesSeen, noticesSeenUntil, rowLabel, steamRowAction, updateNotice, useActivityModel, type Entry, type Filter } from "./model";
 import { closeActivitiesPage } from "./open";
 import { steamClearHint } from "../devices/steamPhase";
@@ -171,6 +172,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
   else if (steamPress === "clear") hints.push(["a", steamClearHint(selected?.kind === "activity" ? selected.row.gameId ?? "" : "")]); // 2.4.0; 2.5.0: or finish installing
   else if (steamPress === "check") hints.push(["a", "Check why"]); // 2.4.0
   else if (selected?.kind === "notice" && coreNoticeAction(selected.notice)) hints.push(["a", coreNoticeAction(selected.notice)!]);
+  else if (selected?.kind === "notice" && liveNoticeAction(selected.notice)) hints.push(["a", liveNoticeAction(selected.notice)!]); // 3.5.0
   else if (selected?.kind === "activity" || (selected?.kind === "update" && gameById(selected.game.id))
     || (selected?.kind === "notice" && model.opensNotice(selected.notice))) hints.push(["a", "Open"]);
   if (movable) hints.push(hint("move", "Reorder")); // 3.3.0

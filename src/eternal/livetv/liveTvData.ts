@@ -7,6 +7,9 @@ import { errorText } from "../../i18n";
 import { api } from "../../api";
 import { core } from "../coreApi";
 import { eternalSettings, setEternal } from "../settings";
+import { notify } from "../../notifications";
+import { t } from "../../i18n";
+import { groupKey, hideChannel as hideKey, showChannel, UNDO_MS, withoutHidden } from "./hideRules";
 
 export type LiveChannel = { key: string; number: number; name: string; logo?: string | null; group?: string | null; url: string;
   /** Core 2.0.0: the playlist's tvg-id (guide and Sports matching) and which provider (1 to 6) the channel comes from. */
@@ -43,6 +46,12 @@ export function keepArgs() {
   return { off: prefs.liveTvGroupsOff, keep: prefs.liveTvFavourites };
 }
 
+/** The status as Live TV shows it: the channels he hid taken out (the backend's list is left as it is). */
+function shown(status: Status): Status {
+  const hidden = eternalSettings().liveTvHidden;
+  return Object.keys(hidden).length ? { ...status, channels: withoutHidden(status.channels, hidden) } : status;
+}
+
 /** What a failed load leaves on screen (N0433): the last good status with the error on it, else an error screen (never
  *  "Add your channel list", which would be wrong when one is set up). Pure, for the tests. */
 export function failedStatus(previous: Status | null, error: string): Status {
@@ -55,7 +64,9 @@ export function loadLiveTv(refresh = false): Promise<void> {
   if (!isTauri) return Promise.resolve();
   if (loading) { if (refresh) again = true; return loading; }
   useLiveTv.setState({ loading: true });
-  loading = core("livetv_keep", keepArgs()).catch(() => undefined).then(() => core<Status>("livetv_load", { refresh })).then((status) => {
+  loading = core("livetv_keep", keepArgs()).catch(() => undefined).then(() => core<Status>("livetv_load", { refresh })).then((read) => {
+    // Core 3.5.0 (tour 26): the channels he hid leave the list everywhere (guide, Sports, game notices).
+    const status = shown(read);
     const previous = useLiveTv.getState().status;
     const guideChanged = previous?.guideUpdated !== status.guideUpdated || previous?.guideRevision !== status.guideRevision;
     useLiveTv.setState((state) => ({ status, programmes: guideChanged ? {} : state.programmes, revision: state.revision + (guideChanged ? 1 : 0) }));
@@ -111,4 +122,61 @@ export function guideOrder(channels: LiveChannel[], favourites: readonly string[
   if (!favourites.length) return channels;
   const set = new Set(favourites);
   return [...channels.filter((channel) => set.has(channel.key)), ...channels.filter((channel) => !set.has(channel.key))];
+}
+
+// ——— Core 3.5.0 (tour 26, drawing 60): hiding a channel or a group from X, with a slip easy to undo ———
+
+/** The last hide while its notice is up: X brings it back (the guide and Sports read it). */
+export const useLiveUndo = create<{ until: number; undo: (() => void) | null }>(() => ({ until: 0, undo: null }));
+
+/** Runs the undo if its notice is still up; true when it did. */
+export function undoLast(now = Date.now()): boolean {
+  const { until, undo } = useLiveUndo.getState();
+  if (!undo || now > until) return false;
+  useLiveUndo.setState({ until: 0, undo: null });
+  undo();
+  return true;
+}
+
+/** Offers X to bring back what was just hidden, with a notice that says so. */
+export function offerUndo(text: string, undo: () => void) {
+  useLiveUndo.setState({ until: Date.now() + UNDO_MS, undo });
+  notify(text, "info", "system", false, { detail: t("X brings it back"), duration: UNDO_MS });
+}
+
+/** Leaves the list as it is now, without these channels, until the next read (that applies the same filter). */
+function dropNow(keep: (channel: LiveChannel) => boolean) {
+  useLiveTv.setState((state) => state.status ? { status: { ...state.status, channels: state.status.channels.filter(keep) } } : {});
+}
+
+/** Hides one channel (by key, with its name for Settings › Hidden channels). Favourite channels lose the star too. */
+export async function hideLiveChannel(channel: Pick<LiveChannel, "key" | "name">) {
+  const prefs = eternalSettings();
+  await setEternal({ liveTvHidden: hideKey(prefs.liveTvHidden, channel.key, channel.name),
+    liveTvFavourites: prefs.liveTvFavourites.filter((key) => key !== channel.key) });
+  api.log("info", "[core:livetv] hid a channel");
+  dropNow((entry) => entry.key !== channel.key);
+  offerUndo(t("{name} is hidden", { name: channel.name }), () => void bringBackChannel(channel.key));
+}
+
+/** Brings a hidden channel back. */
+export async function bringBackChannel(key: string) {
+  await setEternal({ liveTvHidden: showChannel(eternalSettings().liveTvHidden, key) });
+  api.log("info", "[core:livetv] brought a channel back");
+  void loadLiveTv(true);
+}
+
+/** Turns a channel's whole group off (Channels you keep, the same switch). Favourites in it stay. */
+export async function hideLiveGroup(channel: Pick<LiveChannel, "provider" | "group">) {
+  const key = groupKey(channel);
+  const off = eternalSettings().liveTvGroupsOff;
+  await setEternal({ liveTvGroupsOff: [...new Set([...off, key])] });
+  api.log("info", "[core:livetv] turned a group off");
+  const favourites = new Set(eternalSettings().liveTvFavourites);
+  dropNow((entry) => favourites.has(entry.key) || groupKey(entry) !== key);
+  void loadLiveTv(true);
+  const name = channel.group?.trim() || t("No group");
+  offerUndo(t("{name} is hidden", { name }), () => {
+    void setEternal({ liveTvGroupsOff: eternalSettings().liveTvGroupsOff.filter((entry) => entry !== key) }).then(() => loadLiveTv(true));
+  });
 }

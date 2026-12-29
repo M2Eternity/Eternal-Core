@@ -14,7 +14,7 @@ export type NoticeGroup = { notice: Notice; count: number; ids: string[] };
  * "setupChecklist" for Health and "restore" for backups and a rolled-back update (src/eternal/system); 3.3.0 adds "saves"
  * for what happened to a game's saves (cloud, the home server, a copy brought back), so it can be found later.
  */
-export const CORE_KEPT_BRANDS = ["amd", "steamClient", "setupChecklist", "restore", "problem", "saves"]; // 3.0.0: "problem", notices/problem.ts
+export const CORE_KEPT_BRANDS = ["amd", "steamClient", "setupChecklist", "restore", "problem", "saves", "liveGame"]; // 3.0.0: "problem", notices/problem.ts; 3.5.0: "liveGame", livetv/gameNotice.ts
 export function coreKeptNotice(notice: Pick<Notice, "media">): boolean {
   return !!notice.media?.brand && CORE_KEPT_BRANDS.includes(notice.media.brand);
 }

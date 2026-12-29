@@ -18,6 +18,8 @@ export function needsYou(notice: SortNotice): boolean {
   const media = notice.media ?? {};
   if (media.kind === "invite") return true;
   if (media.brand === "problem") return true;
+  // Core 3.5.0 (tour 32, drawing 55): a game of his teams on TV waits for his Watch (A), or until the game is over.
+  if (media.brand === "liveGame") return true;
   // A save conflict (components/SaveConflict.tsx) asks which save to keep; it's a warning under the saves brand.
   if (media.brand === "saves" && notice.tone === "warn" && /differ|conflict|which save/i.test(notice.text)) return true;
   return false;

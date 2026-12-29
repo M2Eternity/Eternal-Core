@@ -364,6 +364,13 @@ export interface EternalSettings {
   scoreDelayByChannel?: Record<string, number>;
   /** Core 3.4.0 (drawing 24, board M34Skip): Settings › Stremio › While you skip, Preview pictures (streams/skipStrip.tsx). */
   skipPreviews?: boolean;
+  /** Core 3.5.0 (tour 26, drawing 60): Settings › Stremio › Live TV. The Live TV tab in Stremio; Sports (scores, games and
+   *  their notices); the sports ("sport:basketball") and leagues ("league:nba") he hid; the channels he hid (key → its name,
+   *  never its address). */
+  liveTvTab?: boolean;
+  liveTvSports?: boolean;
+  liveTvSportsOff?: string[];
+  liveTvHidden?: Record<string, string>;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -541,6 +548,10 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   scoreDelay: 60,
   scoreDelayByChannel: {},
   skipPreviews: true,
+  liveTvTab: true,
+  liveTvSports: true,
+  liveTvSportsOff: [],
+  liveTvHidden: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {

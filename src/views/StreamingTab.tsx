@@ -15,6 +15,7 @@ import { useBestMatchAutoplay } from "../eternal/streams/autoplay"; // Core 2.2.
 import { usePipLandsHome } from "../eternal/streams/pipHome"; // Core 2.2.0: View + Menu in Streaming lands on Home
 import { CoreLiveTv } from "../eternal/livetv/LiveTv";
 import { useLiveRequest } from "../eternal/livetv/liveRequest"; // Core 3.4.0: a game opened from the score or a notice
+import { useEternal } from "../eternal/settings"; // Core 3.5.0 (tour 26): the Live TV tab can be turned off
 import { useCoreMarks } from "../eternal/shell/marks"; // Core 1.4.0: the Streaming tab's new look (src/eternal/watch)
 import { DISCOVER_FILTERS, GENRE_TINT, WATCH_GENRES, bytesText, clockTime, discoverHeading, onWatchlist, readRecentSearches, rememberRecentSearch, storageLine, timeLeft, useDiscoverPreset, useOpenTitleRequests, whereYouStopped, type DiscoverFilter, type LibraryFilter } from "../eternal/watch/watch";
 import { CoreWayRow, WatchCaption, WatchFilterStrip, WatchHeading, WatchMore, WatchOptions, WatchPill, WatchRemoveConfirm } from "../eternal/watch/WatchParts";
@@ -748,7 +749,10 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   // Library, and the recent searches.
   const core = useCoreMarks();
   // Core 3.4.0 (drawing 38, tour 30): Discover and Search are one page; Streaming loses its Search tab and Y searches there.
-  const shownSections: readonly Section[] = core ? sections.filter((id) => id !== "search") : sections;
+  // Core 3.5.0 (tour 26, drawing 60): Settings › Stremio › Live TV › Live TV tab off takes Live TV out of the tabs.
+  const liveTvTab = useEternal("liveTvTab");
+  const shownSections: readonly Section[] = (core ? sections.filter((id) => id !== "search") : sections).filter((id) => id !== "livetv" || liveTvTab);
+  useEffect(() => { if (!liveTvTab && section === "livetv") setSection("home"); }, [liveTvTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const searchSection: Section = core ? "discover" : "search";
   useEffect(() => { if (core && section === "search") setSection("discover"); }, [core, section]);
   const [discoverFilter, setDiscoverFilter] = useState<DiscoverFilter>("all");

@@ -17,7 +17,7 @@ import { Layer, useInput } from "../../input";
 import { useStore } from "../../store";
 import { CinemaPlayer, playerPriority } from "../../views/CinemaPlayer";
 import { useEternal } from "../settings";
-import { OptionsSheet, SHEET_ICONS } from "../ui/OptionsSheet";
+import { OptionsSheet, SHEET_ICONS, sheetIcon, type SheetSection } from "../ui/OptionsSheet";
 import { guideOrder, loadLiveTv, onNow, toggleFavourite, useLiveTv, wantProgrammes, type LiveChannel, type Programme } from "./liveTvData";
 import { SportsView } from "./SportsView";
 import { providerName } from "./providers";
@@ -29,6 +29,10 @@ import { heading, loadSports, sportsItems, useSports, type SportsItem } from "./
 import { rankContext } from "./watchMemory";
 import { delayLabel, nextDelay } from "./steadyRules";
 import { eternalSettings, setEternal } from "../settings";
+import { openAsterSettings } from "../../settingsRoute";
+import { GroupsPage } from "./GroupsPage";
+import { hideLiveChannel, hideLiveGroup, undoLast } from "./liveTvData";
+import { groupKey } from "./hideRules";
 import "./livetv.css";
 import { noteLiveTv } from "../datedLog/watch"; // Core 3.4.0: the dated log
 
@@ -68,9 +72,13 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
   // Core 3.4.0 (M34Find, M34Steady): what plays, how Core found it and keeps it on (liveSession.ts).
   const session = useLiveSession(() => undefined);
   const playing = session.playing;
-  // Live TV opens on Sports each time (this view mounts with the section).
-  const [tab, setTab] = useState<"sports" | "guide">("sports");
+  // Live TV opens on Sports each time (this view mounts with the section). Core 3.5.0 (tour 26): with Sports off in Settings
+  // there's no Sports tab, and the guide opens first.
+  const sportsOn = useEternal("liveTvSports");
+  const [tab, setTab] = useState<"sports" | "guide">(sportsOn ? "sports" : "guide");
+  useEffect(() => { if (!sportsOn) setTab("guide"); }, [sportsOn]);
   const [sheet, setSheet] = useState(false); // Core 2.3.0: the guide's Options (X)
+  const [groupsOpen, setGroupsOpen] = useState(false); // Core 3.5.0 (drawing 60): Channels you keep, from X
   // Core 3.4.0 (M34Live): X while trying or watching a game, or on "None of them work": every channel with the game.
   const [gameSheet, setGameSheet] = useState(false);
   const watching = !!playing || session.phase === "finding";
@@ -92,7 +100,7 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
     if (!active || !request || useLiveRequest.getState().handled === request || !status?.channels.length) return;
     useLiveRequest.setState({ handled: request });
     const teams = useLiveRequest.getState().teams;
-    setTab("sports");
+    setTab(eternalSettings().liveTvSports ? "sports" : "guide");
     if (!teams.length) return;
     void loadSports(status.channels, status.guideUpdated ?? 0).then(() => {
       const found = useSports.getState().found;
@@ -171,10 +179,11 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
       case "left": return move(-1);
       case "right": return move(1);
       case "a": if (channel) watch(channel); return;
-      case "x": return channel ? setSheet(true) : "edge"; // meaning: options
+      // Core 3.5.0 (drawing 60): while a "hidden" notice is up, X brings it back; otherwise X is the channel's options.
+      case "x": if (undoLast()) return; return channel ? setSheet(true) : "edge"; // meaning: options
       default: return false;
     }
-  }, Layer.view + 2, active && !watching && tab === "guide" && !sheet);
+  }, Layer.view + 2, active && !watching && tab === "guide" && !sheet && !groupsOpen);
   // Sports | Guide: L2/R2, a second row of tabs.
   useInput((action) => {
     if (action === "lt" || action === "rt") {
@@ -184,10 +193,16 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
       return;
     }
     return false;
-  }, Layer.view + 3, active && !watching && channels.length > 0 && !sheet);
+  }, Layer.view + 3, active && !watching && channels.length > 0 && !sheet && !groupsOpen && sportsOn);
   const favourite = !!channel && favourites.includes(channel.key);
-  useHints(channels.length ? [["a", "Watch"], ["dpadx", t("Earlier / later")], ["x", "Options"], [["lt", "rt"], t("Sports / Guide")]] : [],
-    Layer.view + 2, active && !watching && channels.length > 0 && tab === "guide" && !sheet);
+  /** Core 3.5.0: before a channel (or its group) leaves the guide, the focus steps to the nearest one that stays. */
+  const stepOff = (leaves: (entry: LiveChannel) => boolean) => {
+    const after = channels.slice(row + 1).find((entry) => !leaves(entry));
+    const before = [...channels.slice(0, row)].reverse().find((entry) => !leaves(entry));
+    setSelected((after ?? before)?.key);
+  };
+  useHints(channels.length ? [["a", "Watch"], ["dpadx", t("Earlier / later")], ["x", "Options"], ...(sportsOn ? [[["lt", "rt"], t("Sports / Guide")] as Hint] : [])] : [],
+    Layer.view + 2, active && !watching && channels.length > 0 && tab === "guide" && !sheet && !groupsOpen);
 
   if (!status) return <div className="core-livetv" />;
   if (!status.configured) return <div className="core-livetv core-livetv-empty">
@@ -199,7 +214,7 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
 
   const percent = (seconds: number) => (seconds - windowStart) / SPAN * 100;
   const programme = focused ?? preview.now;
-  const tabs = <FilterRibbon items={[{ id: "sports" as const, label: t("Sports") }, { id: "guide" as const, label: t("Guide") }]} value={tab}
+  const tabs = !sportsOn ? null : <FilterRibbon items={[{ id: "sports" as const, label: t("Sports") }, { id: "guide" as const, label: t("Guide") }]} value={tab}
     label={t("Live TV")} onSelect={setTab} buttons={["lt", "rt"]} showAll />;
   const missing = (status.providerErrors ?? []).filter((entry) => !entry.stale).map((entry) => providerName(entry.provider));
   // Core 3.4.0 (N0147): a provider that didn't answer keeps its channels from before.
@@ -210,11 +225,10 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
   // 2.0.0 (Vonn's tour photo: the guide drawn over the playing stream): while a channel plays, the guide and Sports step
   // out of sight (kept, so B comes back to the same place); A on the banner brings the guide back on demand.
   return <div className="core-livetv" data-tabbed="" data-watching={watching || undefined}>
-    <OptionsSheet open={sheet && !!channel && active} context={channel?.name} onClose={() => setSheet(false)} sections={[{ rows: channel ? [
-      { id: "watch", label: t("Watch"), icon: SHEET_ICONS.play, run: () => watch(channel) },
-      { id: "favourite", label: t("Favourite"), sub: t("Favourites come first in the guide"), icon: SHEET_ICONS.star, value: favourite ? t("On") : t("Off"),
-        run: () => { void toggleFavourite(channel.key); return "stay" as const; } },
-    ] : [] }]} />
+    {/* Core 3.5.0 (tour 26, drawing 60 T34LiveOptions): X on a channel hides it, its group, or chooses what he keeps. */}
+    <OptionsSheet open={sheet && !!channel && active} title={channel?.name} context={channel?.group?.trim() ? t("In your group {group}", { group: channel.group.trim() }) : undefined}
+      onClose={() => setSheet(false)} sections={channel ? guideSheet(channel, favourite, status, () => setSheet(false), () => { setSheet(false); setGroupsOpen(true); }, stepOff) : []} />
+    {groupsOpen && <GroupsPage onClose={() => setGroupsOpen(false)} />}
     {tabs}
     {missing.length > 0 && <div className="core-livetv-missing">{missing.length === 1
       ? t("{name}'s list didn't answer; its channels are missing for now.", { name: missing[0] })
@@ -295,6 +309,31 @@ export function CoreLiveTv({ active, tabActive }: { active: boolean; tabActive: 
       onWatch={(item, pick) => watchGame(item, pick)} extraRows={playing ? watchRows(playing.key, () => setGameSheet(false)) : undefined} /> : null}
   </div>;
 }
+
+/** Core 3.5.0 (drawing 60): the guide's X sheet. Hide this channel, hide its group (with its count), Favorites; then Live TV:
+ *  Channels you keep (kept of all) and Live TV settings. A still watches, so Watch isn't a row. */
+function guideSheet(channel: LiveChannel, favourite: boolean, status: NonNullable<ReturnType<typeof useLiveTv.getState>["status"]>,
+  close: () => void, openGroups: () => void, stepOff: (leaves: (entry: LiveChannel) => boolean) => void): SheetSection[] {
+  const group = channel.group?.trim();
+  const count = group ? status.groups?.find((entry) => entry.key === groupKey(channel))?.count : undefined;
+  const total = status.total ?? status.channels.length;
+  return [{ rows: [
+    { id: "hide", label: t("Hide this channel"), icon: HIDE_ICON, run: () => { close(); stepOff((entry) => entry.key === channel.key); void hideLiveChannel(channel); } },
+    ...(group ? [{ id: "hide-group", label: t("Hide the group {group}", { group }), sub: count ? t("{n} channels", { n: count.toLocaleString() }) : undefined,
+      icon: SHEET_ICONS.list, run: () => { close(); stepOff((entry) => groupKey(entry) === groupKey(channel)); void hideLiveGroup(channel); } }] : []),
+    { id: "favourite", label: favourite ? t("Remove from Favorites") : t("Add to Favorites"), icon: HEART_ICON,
+      run: () => { void toggleFavourite(channel.key); return "stay" as const; } },
+  ] }, { title: t("Live TV"), rows: [
+    { id: "keep", label: t("Channels you keep"), sub: t("{kept} of {total}", { kept: status.channels.length.toLocaleString(), total: total.toLocaleString() }),
+      icon: GLOBE_ICON, chevron: true, run: openGroups },
+    { id: "settings", label: t("Live TV settings"), sub: t("Sports, tabs and the guide"), icon: SHEET_ICONS.sliders, chevron: true,
+      run: () => { close(); openAsterSettings("cinema", "core-livetv-tab"); } },
+  ] }];
+}
+
+const HIDE_ICON = sheetIcon(<><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z" /><path d="M4 4l16 16" /></>);
+const HEART_ICON = sheetIcon("M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.3 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z");
+const GLOBE_ICON = sheetIcon(<><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5v17M6 6c3.5 3 3.5 9 0 12M18 6c-3.5 3-3.5 9 0 12" /></>);
 
 /** Core 2.0.0: a channel's provider, shown only when more than one provider is set up. */
 function provider(channel: LiveChannel): string | null {
