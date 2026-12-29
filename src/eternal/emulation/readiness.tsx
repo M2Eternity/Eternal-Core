@@ -48,6 +48,7 @@ export async function refreshReadiness() {
   void import("./coreSetup").then(({ replaceDeadEmulators }) => replaceDeadEmulators()); // Core 3.4.0
   try { useReadiness.setState({ list: await core<ConsoleReady[]>("emulation_readiness", { consoles: consoles() }) }); }
   catch (error) { quiet("emulation", "the consoles' readiness wasn't read")(error); }
+  void import("./coreSetup").then(({ offerMoveOnce }) => offerMoveOnce()); // Core 3.5.0 (tour 28): once, by itself
 }
 
 const presetName = (preset: string) => emulatorPresets.find((entry) => entry.id === preset)?.name ?? preset;

@@ -24,6 +24,11 @@
 // - One owner for the scroll: while the head has the focus the grid doesn't scroll its first tile into view (Library passes
 //   `follow`), the head pins the scroll at the top with Core's own glide (hooks.ts scrollGridTo), also after the head grows,
 //   and Down hands the focus to the grid, whose own rule lands on its first row.
+// Core 3.5.0 (his 3.4.0 tour item 10, board T34Emulation as redrawn 28 Dec ~6:05 PM; replaces M34Emulation): "the header
+// doesn't seem useful it's just repeating the tab". The page starts with its games, right under the tabs: no name, no
+// console drawing and no count, on every console's page and on All, Favorites and Installed. The amber "needs setup"
+// line takes a row above the games only while something is missing ("BIOS missing. A fixes it"). Start opens the
+// console's panel (Order, Only on this PC, Console options), since the big name was the only way to those.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { create } from "zustand";
 import { isTauri } from "../../api";
@@ -53,8 +58,7 @@ import { stateLabel } from "./readinessRules";
 import { useConsoleTileMarks } from "./consoleTileMarks"; // Core 3.4.0 (M34Emulation)
 import { fixConsole, refreshReadiness, useReadiness } from "./readiness";
 import { coreTargetFor, setupLine } from "./coreSetupRules"; // Core 3.2.0 (tour E3)
-import { ConsoleOptions } from "./consoleOptions";
-import { hasSystemMark, SystemBanner } from "./systemMarks"; // Core 3.3.0
+import { ConsoleOptions, ConsoleStartPanel } from "./consoleOptions";
 import "./console-page.css";
 
 type PageState = {
@@ -67,8 +71,18 @@ type PageState = {
   /** The console page on screen and its rows, for Library's Up. */
   shown: { console: string; rows: HeadRow[] } | null;
   options: string | null;
+  /** Core 3.5.0 (T34Emulation): the console whose Start panel is open (Order, Only on this PC, Console options). */
+  panel: string | null;
 };
-export const useConsolePage = create<PageState>(() => ({ pick: {}, head: null, collections: null, collectionsAt: 0, shown: null, options: null }));
+export const useConsolePage = create<PageState>(() => ({ pick: {}, head: null, collections: null, collectionsAt: 0, shown: null, options: null, panel: null }));
+
+/** Library's Start on a console's tab (Core 3.5.0, T34Emulation): the console's panel opens in place of Sort and filter.
+ *  False when Library keeps Start (Aster mode, the mixed tabs, a custom view). */
+export function coreConsoleStart(console: string | undefined): boolean {
+  if (!console || !coreMarksOn()) return false;
+  useConsolePage.setState({ panel: console, head: null });
+  return true;
+}
 
 const log = (line: string) => quiet("emulation", line);
 
@@ -173,9 +187,8 @@ function refreshPage() {
   void loadCollections();
 }
 
-/** Core 3.4.0 (board M34Emulation): the green mark's tick, drawn in a 36 px circle. */
-const TICK = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
-const ALERT = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5h.01" /></svg>;
+/** Core 3.5.0 (board T34Emulation): the amber line's warning mark (24 px). The 3.4.0 green tick is gone with the name. */
+const WARN = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4l9 16H3z" /><path d="M12 10v4M12 17v.01" /></svg>;
 const CLOUD = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18Z" /></svg>;
 
 /** The colour behind the console's name, drawn under the tab bar. Fades as the games scroll up. */
@@ -221,7 +234,7 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
   const box = useRef<HTMLDivElement>(null);
   /** Core 3.2.0 (tour E1): the grid's scroll, found as the page's own parent. */
   const scrollOf = () => box.current?.parentElement ?? null;
-  const { pick, head, collections, options } = useConsolePage();
+  const { pick, head, collections, options, panel } = useConsolePage();
   const onlyHere = useEternal("consoleOnlyHere").includes(console ?? "");
   const readiness = useReadiness((state) => state.list?.find((entry) => entry.console === console));
   useRommLibrary((state) => state.games.length);
@@ -261,10 +274,8 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
   // 3.4.0 (tour 24): the name, one mark and the games. Counts, Continue playing, On this PC, RomM's collections and the
   // order moved to X (consoleOptions.tsx). 3.4.0 ("Lighter and quicker", fixes slice): a page with nothing else up there
   // still has its name to stand on, where A and X open Console options.
-  const rows = useMemo(() => {
-    const list = headRows(0, 0, blank, fixable, 0);
-    return list.length || !console ? list : ["name" as HeadRow];
-  }, [blank, fixable, console]);
+  // 3.5.0 (T34Emulation): no name row any more; a page with nothing missing has no top part at all.
+  const rows = useMemo(() => headRows(0, 0, blank, fixable, 0), [blank, fixable]);
 
   // The page on screen, for Library's Up; a new console opens on its set-up mark when it isn't ready, else on the grid.
   useEffect(() => {
@@ -310,9 +321,8 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
     };
   }, [on, key]);
 
-  const focus = active && on && !options ? head : null;
-  // 3.4.0: the name ("name") takes the focus only when Up brings it there, never on opening the page.
-  const row = focus && rows.length ? (rows.includes(focus.row) ? focus.row : rows[0] === "name" ? undefined : rows[0]) : undefined;
+  const focus = active && on && !options && !panel ? head : null;
+  const row = focus && rows.length ? (rows.includes(focus.row) ? focus.row : rows[0]) : undefined;
   // Back at the top when the top part takes the focus. Core 3.3.0 (E3): with Core's own glide, the one the grid uses, so
   // the two never fight (a browser smooth scroll read as "someone else moved it" and dropped the grid's target).
   useEffect(() => {
@@ -344,7 +354,7 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
       if (readiness && !busy) fixConsole(readiness);
       return;
     }
-    if (blank || row === "name") useConsolePage.setState({ options: console });
+    if (blank) useConsolePage.setState({ options: console });
   };
   useInput((action) => {
     if (action === "up") return move(-1);
@@ -352,37 +362,38 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
     if (action === "left" || action === "right") return side();
     return false;
   }, Layer.view + 1, !!row);
-  useMeanings("screen", { select: () => { select(); return "silent"; }, options: () => { if (console) useConsolePage.setState({ options: console }); return "silent"; } },
+  useMeanings("screen", { select: () => { select(); return "silent"; }, options: () => { if (console) useConsolePage.setState({ options: console }); return "silent"; },
+    more: () => { if (console) useConsolePage.setState({ panel: console }); return "silent"; } },
     Layer.view + 1, !!row);
-  const hints: Hint[] = [["a", row === "setup" ? "Fix it" : row === "empty" || row === "name" ? "Console options" : "Select"],
-    ...(console ? [["x", "Console options"] as Hint] : []), [["lb", "rb"], console ? "Consoles" : "Tabs"]];
+  const hints: Hint[] = [["a", row === "setup" ? "Fix it" : row === "empty" ? "Console options" : "Select"],
+    ...(console ? [["x", "Console options"] as Hint, ["menu", "Options"] as Hint] : []), [["lb", "rb"], console ? "Consoles" : "Tabs"]];
   useHints(hints, Layer.view + 1, !!row);
 
   if (!on || !key) return null;
   const name = console ? consoleTitle(console, readiness?.name, emulationConsoleName(console)) : FRAMED_TABS[collection!.id]; // Core 3.2.0 (tour E2): the catalog's name
-  const ready = readiness?.state === "ready";
   const focused = (which: HeadRow) => row === which;
   const motion = reduced ? "fade" : entry.kind;
   void count; void sort; // 3.4.0: the count and the order are read in Console options now (X)
 
-  return <div ref={box} className={`core-console-head is-cleared${console ? "" : " is-collection"}`}>{console && hasSystemMark(console) && <SystemBanner key={console} console={console} fade={motion === "fade"} />}<div className="core-console-inner" data-motion={motion} key={`${key}:${entry.key}`}>
-    <div className="core-console-line">
-      <h2 className={`core-console-name${focused("name") ? " is-focused" : ""}`} title={console ? t(emulationConsoleName(console)) : undefined}>{console ? t(name === console ? consoleShortName(console, name) : name) : t(name)}</h2>
-      {/* Core 3.4.0 (board M34Emulation): one mark. Green when everything is ready; when something isn't, it says what, and A fixes it. */}
-      {console && readiness && (ready
-        ? <span className="core-console-mark is-ready" role="img" aria-label={t("Ready to play")}>{TICK}</span>
-        : <button type="button" className={`core-console-mark is-missing${focused("setup") ? " is-focused" : ""}${busy ? " is-busy" : ""}`}
-            title={t(setupLine(readiness.state, readiness.emulator, !!coreTargetFor(console, readiness.emulator)) || readiness.line)}
-            onClick={() => { useConsolePage.setState({ head: { row: "setup", col: 0 } }); if (!busy) fixConsole(readiness); }}>
-            {ALERT}<span>{t(busy ? "Setting up…" : stateLabel(readiness.state))}</span>
-          </button>)}
-    </div>
+  // 3.5.0 (T34Emulation): no name, no console drawing (systemMarks.tsx banner) and no count. Only the amber line while something
+  // is missing, and the calm card when there's nothing to show.
+  return <div ref={box} className={`core-console-head is-cleared is-games-first${console ? "" : " is-collection"}${rows.length ? "" : " is-empty-head"}`}><div className="core-console-inner" data-motion={motion} key={`${key}:${entry.key}`}>
+    {fixable && readiness && <div className="core-console-line">
+      {/* The amber line (board T34Emulation): what's missing, and A fixes it. Its own row, only while something is missing. */}
+      <button type="button" className={`core-console-mark is-missing is-line${focused("setup") ? " is-focused" : ""}${busy ? " is-busy" : ""}`}
+        title={t(setupLine(readiness.state, readiness.emulator, !!coreTargetFor(console!, readiness.emulator)) || readiness.line)}
+        onClick={() => { useConsolePage.setState({ head: { row: "setup", col: 0 } }); if (!busy) fixConsole(readiness); }}>
+        {WARN}<span>{busy ? t("Setting up…") : t("{what}. A fixes it", { what: t(stateLabel(readiness.state)) })}</span>
+      </button>
+    </div>}
     {blank && <div className={`core-console-empty${focused("empty") ? " is-focused" : ""}`} style={{ "--core-land": `${staggerMs(1)}ms` } as CSSProperties}>
       <span className="core-console-empty-icon">{CLOUD}</span>
       <strong>{t(onlyEmpty ? "None of its games are on this PC" : console === "ps4" ? "No PS4 games here yet" : "No games for it yet")}</strong>
       <span>{t(onlyEmpty ? "Only on this PC is on for this console. Turn it off in Console options to see them all." : console === "ps4" ? "Put each game's folder (CUSA and its number) in shadPS4's game folder. Core finds them by itself." : "Its games show here once they're on this PC or your RomM.")}</span>
     </div>}
     </div>
+    {console && panel === console && <ConsoleStartPanel console={console} title={t(name === console ? consoleShortName(console, name) : name)}
+      onOptions={() => useConsolePage.setState({ panel: null, options: console })} onClose={() => useConsolePage.setState({ panel: null })} />}
     {console && options === console && <ConsoleOptions console={console} games={all} chips={collectionChips(all, server, collections ?? [])}
       chosen={pick[console] ?? null} onPick={(id) => useConsolePage.setState((state) => ({ pick: { ...state.pick, [console]: id } }))}
       onClose={() => useConsolePage.setState({ options: null })} />}

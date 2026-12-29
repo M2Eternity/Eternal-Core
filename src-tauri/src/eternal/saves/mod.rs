@@ -312,6 +312,10 @@ fn run_locked(app: &AppHandle, id: &str, phase: Phase, pick: Option<Pick>, late:
         // Core 3.4.0 (code check note): said, not skipped quietly; syncing stays stopped until the point is made again.
         return answer(id, "failed", "", "the restore point before the first sync is missing; turn save syncing off and on to make it again");
     }
+    // Core 3.5.0 (N0192 + N1322): a new RomM server starts fresh; the old game and device ids go to a backup first.
+    if !memory::follow_server(&prefs.address) {
+        return answer(id, "failed", "", "the RomM server changed and the old record couldn't be backed up, so nothing was synced");
+    }
     let target = match target(app, id, &prefs.address) {
         Ok(target) => target,
         Err((title, why)) => {

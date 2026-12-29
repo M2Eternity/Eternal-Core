@@ -880,6 +880,12 @@ fn dolphin_disc_header(path: &Path, extension: &str) -> Option<(String, u8)> {
             if !matches!(&rom.read::<4>(0)?, b"RVZ\x01" | b"WIA\x01") { return None; }
             0x58
         }
+        // Core 3.5.0 (tour 29): CISO and GCZ, read by Core's own reader (eternal/disc_ids.rs).
+        "ciso" | "gcz" => {
+            let header = crate::eternal::disc_ids::dolphin_disc_head(path, extension)?;
+            disc_magic(&header)?;
+            return Some((code_text(&header[..6])?, header[7]));
+        }
         _ => 0,
     };
     let header = rom.read::<32>(offset)?;

@@ -22,7 +22,6 @@ import { core } from "../coreApi";
 import { eternalSettings, setEternal, useEternal } from "../settings";
 import { isTool } from "../utilities";
 import { setParked } from "./parked";
-import { size } from "../../util";
 import { isEmulatedGame } from "../../views/libraryView"; // Core 3.3.0: an emulated game writes its save as it closes
 import { beginQuietClose, closedLogLine, endQuietClose, LEAVE_MS } from "./quietClose";
 
@@ -257,9 +256,9 @@ async function closeSuspended(id: string) {
     const failed = !forced && (refused || isSuspended(id) || state.running.some((game) => game.id === id) && !state.closing.includes(id));
     if (failed) endQuietClose(id);
     else {
+      // Core 3.5.0 (his 3.4.0 tour, item 4): the "closed" notice is gone; the log line keeps what was freed. "Suspended"
+      // still speaks, since that one tells him where the game went.
       api.log("info", closedLogLine(name, bytes));
-      notify(bytes > 0 ? t("{game} closed · {size} freed", { game: name, size: size(bytes) }) : t("{game} closed", { game: name }),
-        "good", "system", false, { gameId: id });
       // The Warp check reads the mark while the store's closing list holds the game: it goes once that is over.
       setTimeout(() => endQuietClose(id), 25_000);
     }

@@ -376,6 +376,8 @@ export interface EternalSettings {
   liveTvSports?: boolean;
   liveTvSportsOff?: string[];
   liveTvHidden?: Record<string, string>;
+  /** Core 3.5.0 (his 3.4.0 tour item 28): Core offered to move consoles still on old emulator copies, once, by itself. */
+  coreMoveOffered?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -559,6 +561,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvSports: true,
   liveTvSportsOff: [],
   liveTvHidden: {},
+  coreMoveOffered: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

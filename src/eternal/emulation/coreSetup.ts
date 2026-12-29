@@ -22,7 +22,7 @@ import { toast, useStore } from "../../store";
 import { core, rommSignedIn, useCoreSecrets } from "../coreApi";
 import { coreLog } from "../downloads/log";
 import { reportProblem } from "../notices/problem";
-import { eternalSettings } from "../settings";
+import { eternalSettings, setEternal } from "../settings";
 import { CHECKED, RETROARCH_CORES, consolesOf, coreTargetFor, distinctPrograms, emulatorLabel, groupName, missingCores, moveName, moveRows as rowsOf, samePath,
   SAVES_BESIDE_GAMES, type MoveRow } from "./coreSetupRules";
 import { refreshReadiness, useReadiness, type ConsoleReady } from "./readiness";
@@ -237,6 +237,32 @@ export function moveRows(): MoveRow[] {
   const executables = Object.fromEntries(copies.map((copy) => [copy.preset, copy.executable]));
   const known = useReadiness.getState().list?.map((entry) => entry.console) ?? null;
   return rowsOf(profiles(), executables, known);
+}
+
+/** Core 3.5.0 (his 3.4.0 tour item 28, "still says emulator not added after adding them all in forge"): the move to Core's
+ *  copies only ran once he met Forge's message. Core now offers it by itself, once: when readiness is read and a console
+ *  still plays from an old copy Core can move, one notice says so and A opens Move from EmuDeck. Never again after that
+ *  (the setting remembers it was offered); the move itself still waits for his press. */
+let offering = false;
+export async function offerMoveOnce(): Promise<void> {
+  if (!isTauri || offering || eternalSettings().coreMoveOffered) return;
+  offering = true;
+  try {
+    await refreshCoreCopies();
+    const rows = moveRows().filter((row) => row.checked);
+    if (!rows.length) return;
+    const consoles = [...new Set(rows.flatMap((row) => row.consoles))];
+    await setEternal({ coreMoveOffered: true });
+    coreLog("info", `[core:setup] offered the move once: ${consoles.length} console(s) still on old emulator copies (${consoles.join(", ")})`);
+    reportProblem({ area: "emulation",
+      what: t(consoles.length === 1 ? "{consoles} still plays from your old emulator" : "{consoles} still play from your old emulators", { consoles: groupName(consoles) }),
+      why: t("Core's own copies bring codes, packs and its fixes, and the saves come along."),
+      action: { label: t("Move them"), run: openCoreMove } });
+  } catch (error) {
+    coreLog("warn", "[core:setup] the move offer wasn't made", error);
+  } finally {
+    offering = false;
+  }
 }
 
 export function openCoreMove() {

@@ -208,6 +208,7 @@ pub mod anticheat; // Core 3.5.0: the shared anti-cheat check (clear / no / unsu
 pub mod shop_window; // Core 3.4.0 (M34Browser): shops and key sites inside Core
 pub mod sharper; // Core 3.4.0 (M34Sharper): Anime4K for Stremio, the YouTube HDR and Sharper trial
 pub mod launcher_tv; // Core 3.4.0 (tour 10): a launcher that opens on the monitor goes to the TV, under the launch screen
+pub mod disc_ids; // Core 3.5.0 (tour 29): GameCube and Wii disc IDs from .ciso and .gcz files
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";

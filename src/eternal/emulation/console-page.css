@@ -265,3 +265,18 @@
   border-radius: .625rem; background: rgb(0 0 0 / .62); color: #4fd58b; pointer-events: none; }
 .core-tile-here svg { width: 1.375rem; height: 1.375rem; }
 :root.core-aster-mode .core-tile-continue, :root.core-aster-mode .core-tile-here { display: none; }
+
+/* ——— Core 3.5.0 (his 3.4.0 tour item 10, board T34Emulation, redrawn 28 Dec): the games start right under the tabs. No
+   name, no console drawing, no count. The amber line has its own row (44 px pill, 24 px above the games, at 1080p) only
+   while something is missing; with nothing missing the top part has no height at all, so the first row sits where the
+   drawing puts it (about 28 px under the tab bar). ——— */
+.core-console-head.is-games-first { top: 1.35rem; padding-bottom: 1rem; }
+.core-console-head.is-games-first.is-empty-head { padding-bottom: 0; }
+.core-console-head.is-games-first .core-console-empty { margin-top: 0; }
+.core-console-head.is-games-first .core-console-line + .core-console-empty { margin-top: 1.5rem; }
+/* The line's pill reads as a sentence: "BIOS missing. A fixes it" (21 px, amber, the warning mark at 24 px). */
+.core-console-mark.is-missing.is-line { animation: core-console-line-in var(--core-dur-3, 320ms) var(--core-ease-out) backwards; }
+.core-console-mark.is-missing.is-line > svg { width: 1.5rem; height: 1.5rem; }
+@keyframes core-console-line-in { from { opacity: 0; transform: translateY(-.5rem); } }
+.core-console-inner[data-motion="fade"] .core-console-mark.is-line { animation: core-console-fade var(--core-dur-2) ease backwards; }
+@media (prefers-reduced-motion: reduce) { .core-console-mark.is-missing.is-line { animation: none !important; } }

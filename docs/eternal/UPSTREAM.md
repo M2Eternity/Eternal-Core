@@ -1879,3 +1879,8 @@ the main window's (`steam_chat_web.rs`).
 - New resources: `src-tauri/resources/ShopAddons` (uBlock Origin Lite, unpacked by the Windows build, plus its pin and licence),
   `src-tauri/vendor/autoconsent` (DuckDuckGo's autoconsent, unmodified); a build-check step `Fetch uBlock Origin Lite for the
   shop window`.
+
+### 3.5.0 emu slice (build/3.5-emu): Aster files touched
+- `src/views/Library.tsx`: Start on a console's tab opens the console's own panel (`coreConsoleStart`, consolePage.tsx) in
+  place of Sort and filter, and the hint reads Options there (Aster mode and the mixed tabs keep Sort and filter).
+- `src-tauri/src/rom_signatures.rs`: `dolphin_disc_header` reads .ciso and .gcz through `eternal/disc_ids.rs` (FOR-ASTER 113).

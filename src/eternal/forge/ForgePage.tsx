@@ -56,6 +56,7 @@ import { useCoreTabBar } from "../shell/libraryBar";
 import { useCoreMarks } from "../shell/marks";
 import { clashPair, sortClashes } from "./clashRules";
 import { enhancementsLine, enhancementsState, enhancementsWhy, offersMove, type EnhancementsAnswer } from "./enhancementsRules";
+import { moveName } from "../emulation/coreSetupRules"; // Core 3.5.0 (tour 29): the console's name in the "nothing" line
 import { moveProfileToCore, useCoreMove } from "../emulation/coreSetup"; // Core 3.3.0 (3.2.0 tour F1)
 import { emulationTexturePack, gameHasTexturePack, gameImprovements, saveGameImprovement, type GameImprovements, type TexturePack } from "../../emulator";
 import { core } from "../coreApi";
@@ -328,7 +329,7 @@ export function ForgePage({ game, active }: { game: Game; active: boolean }) {
   }, [emuMoving, emuStep]);
   const emuLine = emuMoving ? t("Moving it to Core's copy. Activities shows how it's going.") : emuState === "checking" ? t("Checking what this game's emulator offers…")
     : emuState === "error" ? t("Couldn't check: {why}", { why: emuKnown?.error ?? "" })
-    : emuKnown ? t(enhancementsWhy(emuKnown)) : "";
+    : emuKnown ? t(enhancementsWhy(emuKnown, game.emulationPlatform, game.emulationPlatform ? moveName(game.emulationPlatform) : undefined)) : ""; // 3.5.0 (tour 29)
   const moveEmulator = () => {
     if (!emuProfile) return;
     void moveProfileToCore(emuProfile).then((why) => toast(why ?? t("Moving every console to Core's copies. Activities shows how it's going."), why ? "warn" : "info"));

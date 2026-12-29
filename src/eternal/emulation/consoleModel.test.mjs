@@ -168,20 +168,29 @@ test("3.4.0 (tour 24, M34Emulation): last played first, then this PC's games, th
   assert.equal(sheetCount(1, 0), "1 game");
 });
 
-test("3.4.0 (tour 24): the page's top is the name and one mark; the rest is on X", () => {
+test("3.5.0 (tour 10, T34Emulation): the games start under the tabs; the amber line only while something is missing; Start opens the panel", () => {
   const page = read("./consolePage.tsx");
   const body = page.split("export function CoreConsolePage")[1];
-  for (const gone of ["core-console-sub", "core-console-beside", "core-console-here", "core-console-chips", "core-console-caption"]) {
+  for (const gone of ["core-console-sub", "core-console-beside", "core-console-here", "core-console-chips", "core-console-caption",
+    "core-console-name", "core-console-mark is-ready", "SystemBanner", "sheetCount"]) {
     assert.doesNotMatch(body, new RegExp(gone), `${gone} left the top`);
   }
-  assert.match(body, /core-console-mark is-ready/);
-  assert.match(body, /core-console-mark is-missing/);
+  assert.match(body, /\{fixable && readiness && <div className="core-console-line">/, "the line has its own row, only while something is missing");
+  assert.match(body, /t\("\{what\}\. A fixes it", \{ what: t\(stateLabel\(readiness\.state\)\) \}\)/);
   assert.match(body, /headRows\(0, 0, blank, fixable, 0\)/);
+  assert.doesNotMatch(body, /"name" as HeadRow/, "no name row to stand on");
+  assert.match(body, /more: \(\) => \{ if \(console\) useConsolePage\.setState\(\{ panel: console \}\)/);
+  assert.match(page, /export function coreConsoleStart\(console: string \| undefined\): boolean/);
+  assert.match(read("../../views/Library.tsx"), /if \(emulation && !custom && coreConsoleStart\(filter\.console\)\) return;/);
   const options = read("./consoleOptions.tsx");
-  for (const id of ["status", "order", "only-here", "saves", "picture", "romm"]) assert.match(options, new RegExp(`id: "${id}"`));
+  for (const id of ["status", "order", "only-here", "saves", "picture", "romm", "console-options"]) assert.match(options, new RegExp(`id: "${id}"`));
   assert.ok(options.indexOf('id: "status"') < options.indexOf('id: "emulator"'), "the drawing's rows come first");
+  const panel = options.split("export function ConsoleStartPanel")[1];
+  assert.ok(panel.indexOf('id: "order"') < panel.indexOf('id: "only-here"') && panel.indexOf('id: "only-here"') < panel.indexOf('id: "console-options"'), "the drawing's order");
+  assert.match(panel, /t\("Emulator, picture, saves and your server"\)/);
+  assert.doesNotMatch(options, /sheetCount\(|chip\.count/, "no count in the panel or Console options");
   const css = read("./console-page.css");
-  assert.match(css, /core-console-mark-in 340ms cubic-bezier\(\.3, 1\.45, \.5, 1\) 520ms/);
+  assert.match(css, /\.core-console-head\.is-games-first\.is-empty-head \{ padding-bottom: 0; \}/);
   assert.match(css, /--core-side: 6\.875rem/);
   assert.match(read("../shell/libraryBar.tsx"), /CONSOLE_PAGE_SLIDE: GridSlideStep = \{ shiftRem: 6\.875, durationMs: 400, perTileMs: 45 \}/);
 });
