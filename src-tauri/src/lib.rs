@@ -2441,17 +2441,34 @@ async fn add_custom_game(app: AppHandle, path: String, name: Option<String>, tar
         .await
         .map_err(|e| e.to_string())?
     };
-    let custom = CustomGame { id: format!("{:x}", now()), name, path: path.clone(), args: Vec::new(), rom_path: None, emulator_profile: None, target };
-    let game = library::custom_game(&custom);
+    // Core 3.5.0 (code check N0607, N0608): the id is made under the lock and is always free (two adds in one second used to
+    // share one), the path is checked again there, and a save that fails undoes the add and says so.
+    let time = now();
+    let game = {
+        let mut user = state.user.lock().unwrap();
+        if user.custom.iter().any(|c| c.path.eq_ignore_ascii_case(&path)) {
+            return Err("That one is already in your library".into());
+        }
+        let mut serial = 0u32;
+        let id = loop {
+            let candidate = if serial == 0 { format!("{time:x}") } else { format!("{time:x}-{serial:x}") };
+            serial += 1;
+            if !user.meta.contains_key(&format!("custom:{candidate}")) && !user.custom.iter().any(|game| game.id == candidate) { break candidate; }
+        };
+        let custom = CustomGame { id, name, path: path.clone(), args: Vec::new(), rom_path: None, emulator_profile: None, target };
+        let game = library::custom_game(&custom);
+        log::info(&format!("custom game added: {} ({})", custom.name, custom.path));
+        user.meta.entry(game.id.clone()).or_default().added_at = Some(time);
+        user.custom.push(custom);
+        if let Err(error) = state.save_user_checked(&user) {
+            user.custom.pop();
+            user.meta.remove(&game.id);
+            return Err(error);
+        }
+        game
+    };
     if let Some(dir) = game.install_dir.clone() {
         allow_assets(&app, &[dir.into()]);
-    }
-    log::info(&format!("custom game added: {} ({})", custom.name, custom.path));
-    {
-        let mut user = state.user.lock().unwrap();
-        user.meta.entry(game.id.clone()).or_default().added_at = Some(now());
-        user.custom.push(custom);
-        state.save_user(&user);
     }
     {
         let mut cache = state.cache.lock().unwrap();
@@ -3238,13 +3255,20 @@ async fn add_app(app: AppHandle, target: String) -> Result<Vec<Game>, String> {
     log::info(&format!("app added: {} ({})", entry.name, entry.kind));
     {
         let mut user = state.user.lock().unwrap();
+        let (dismissed, apps_before, meta_before) = (user.dismissed_apps.clone(), user.apps.len(), user.meta.get(&game.id).cloned());
         user.dismissed_apps.retain(|t| *t != entry.target);
         if apps::is_youtube(&entry) { user.dismissed_apps.retain(|target| target != apps::YOUTUBE); }
         user.meta.entry(game.id.clone()).or_default().added_at = Some(now());
         if !user.apps.iter().any(|a| a.target == entry.target) {
             user.apps.push(entry);
         }
-        state.save_user(&user);
+        // Core 3.5.0 (code check N0608): a failed save undoes the add and says so.
+        if let Err(error) = state.save_user_checked(&user) {
+            user.dismissed_apps = dismissed;
+            user.apps.truncate(apps_before);
+            match meta_before { Some(meta) => { user.meta.insert(game.id.clone(), meta); } None => { user.meta.remove(&game.id); } }
+            return Err(error);
+        }
     }
     {
         let mut cache = state.cache.lock().unwrap();
@@ -3292,9 +3316,15 @@ async fn add_app_file(app: AppHandle, path: String) -> Result<Vec<Game>, String>
     log::info(&format!("app added from a file: {}", entry.name));
     {
         let mut user = state.user.lock().unwrap();
+        let meta_before = user.meta.get(&game.id).cloned();
         user.meta.entry(game.id.clone()).or_default().added_at = Some(now());
         user.apps.push(entry);
-        state.save_user(&user);
+        // Core 3.5.0 (code check N0608): a failed save undoes the add and says so.
+        if let Err(error) = state.save_user_checked(&user) {
+            user.apps.pop();
+            match meta_before { Some(meta) => { user.meta.insert(game.id.clone(), meta); } None => { user.meta.remove(&game.id); } }
+            return Err(error);
+        }
     }
     {
         let mut cache = state.cache.lock().unwrap();
@@ -3503,6 +3533,7 @@ async fn xbox_sign_in(app: AppHandle, state: State<'_, AppState>) -> Result<Acco
 
 #[tauri::command]
 async fn disconnect_account(app: AppHandle, state: State<'_, AppState>, service: String) -> Result<AccountsStatus, String> {
+    let mut xbox_unsaved = false;
     match service.as_str() {
         "steam" => accounts::steam_sign_out(&app).await?,
         "xbox" => {
@@ -3512,7 +3543,12 @@ async fn disconnect_account(app: AppHandle, state: State<'_, AppState>, service:
                 user.accounts.xbox_client = 0;
                 user.accounts.xbox_gamertag.clear();
                 user.accounts.xbox_session = Default::default();
-                state.save_user(&user);
+                // Core 3.5.0 (code check N0608): signed out here either way; a save that fails is said, since a restart
+                // would bring the sign-in back.
+                if let Err(error) = state.save_user_checked(&user) {
+                    log::warn(&format!("[core:accounts] the Xbox sign-out couldn't be saved: {error}"));
+                    xbox_unsaved = true;
+                }
             }
             crate::eternal::web_profiles::clear_after_sign_out(&app, "Microsoft (Xbox)", crate::eternal::web_profiles::XBOX, &[]).await;
             let mut cache = state.cache.lock().unwrap();
@@ -3522,6 +3558,7 @@ async fn disconnect_account(app: AppHandle, state: State<'_, AppState>, service:
         }
         _ => {}
     }
+    if xbox_unsaved { return Err("Signed out of Xbox, but that couldn't be saved. It may sign in again after a restart.".into()); }
     Ok(accounts_snapshot(&state))
 }
 

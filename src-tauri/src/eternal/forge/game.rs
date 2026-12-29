@@ -314,7 +314,8 @@ pub fn profile(game: &GameRef, action: &str, name: &str, new_name: &str) -> Resu
                 record.active = clean.clone();
             }
             "rename" => {
-                if name == VANILLA { return Err("Vanilla keeps its name".into()); }
+                // Core 3.5.0 (N1306): Modded is made again whenever it's missing, so it keeps its name too.
+                if name == VANILLA || name == MODDED { return Err("Modded and Vanilla keep their names".into()); }
                 if clean.is_empty() || record.profiles.iter().any(|profile| profile.name.eq_ignore_ascii_case(&clean)) { return Err("Pick a name no other profile has".into()); }
                 let Some(profile) = record.profiles.iter_mut().find(|profile| profile.name == name) else { return Err("That profile isn't here".into()) };
                 profile.name = clean.clone();

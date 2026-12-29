@@ -46,9 +46,13 @@ pub fn set_rpcs3_trophy_folder(state: State<'_, AppState>, folder: String) -> Re
         folder
     };
     let mut user = state.user.lock().unwrap();
+    // Core 3.5.0 (code check N0632): a folder removed by hand stays removed; choosing one again turns linking back on.
+    let off = value.is_empty();
     let original = std::mem::replace(&mut user.rpcs3_trophy_folder, value);
+    let original_off = std::mem::replace(&mut user.rpcs3_auto_link_off, off);
     if let Err(error) = state.save_user_checked(&user) {
         user.rpcs3_trophy_folder = original;
+        user.rpcs3_auto_link_off = original_off;
         return Err(error);
     }
     Ok(())
@@ -64,7 +68,7 @@ pub(crate) fn auto_link_rpcs3(app: tauri::AppHandle) {
     static RUNNING: AtomicBool = AtomicBool::new(false);
     // Never a reason for Aster not to start: without its data yet, it simply waits for the next chance.
     let Some(state) = app.try_state::<AppState>() else { return };
-    if !state.user.lock().unwrap().rpcs3_trophy_folder.is_empty() { return; }
+    { let user = state.user.lock().unwrap(); if !user.rpcs3_trophy_folder.is_empty() || user.rpcs3_auto_link_off { return; } }
     if RUNNING.swap(true, Ordering::AcqRel) { return; }
     tauri::async_runtime::spawn(async move {
         let found = crate::emulators::emulator_discover(app.clone(), None).await;
@@ -76,7 +80,7 @@ pub(crate) fn auto_link_rpcs3(app: tauri::AppHandle) {
         if crate::rpcs3_trophies::profile(Path::new(&folder)).is_none() { return; }
         let Some(state) = app.try_state::<AppState>() else { return };
         let mut user = state.user.lock().unwrap();
-        if !user.rpcs3_trophy_folder.is_empty() { return; }
+        if !user.rpcs3_trophy_folder.is_empty() || user.rpcs3_auto_link_off { return; }
         user.rpcs3_trophy_folder = folder.clone();
         match state.save_user_checked(&user) {
             Ok(()) => crate::log::info(&format!("RPCS3 trophies linked by themselves ({} folder(s) found)", folders.len())),

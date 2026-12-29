@@ -151,8 +151,11 @@ fn pads(text: &str, devices: &[String], automatic_ports: [bool; 4]) -> (Option<S
     for port in 0..names.len() {
         if !managed[port] { continue; }
         assigned[port] = if devices.is_empty() {
-            current[port].as_ref().filter(|value| value.starts_with("SDL/")).cloned()
-                .or_else(|| (port < 2).then(|| fallback_device(port + 1)))
+            // Core 3.5.0 (code check N0713): with no controller found, a keyboard on the port stays the keyboard (and its
+            // bindings), as the Wii side already does.
+            if current[port].as_deref().is_some_and(|value| value.contains("Keyboard")) { None }
+            else { current[port].as_ref().filter(|value| value.starts_with("SDL/")).cloned()
+                .or_else(|| (port < 2).then(|| fallback_device(port + 1))) }
         } else {
             let device = available.next();
             if device.is_some() { enabled.push(port); }
@@ -421,6 +424,13 @@ mod tests {
         let second = wii_remote_settings("[Wiimote2]\nSource = 0\n", "Wiimote2", Some("SDL/0/Xbox One Controller")).unwrap();
         assert!(second.contains("Source = 1"));
         assert!(wii_remote_settings(&second, "Wiimote2", None).unwrap().contains("Source = 0"));
+    }
+    #[test]
+    fn core_lows_a_keyboard_port_stays_when_no_controller_is_found() {
+        let mine = "[GCPad1]\nDevice = DInput/0/Keyboard Mouse\nButtons/A = `X`\n";
+        let (updated, _) = pads(mine, &[], [true; 4]);
+        let text = updated.unwrap_or_else(|| mine.to_owned());
+        assert!(text.contains("[GCPad1]\nDevice = DInput/0/Keyboard Mouse\nButtons/A = `X`\n"), "{text}");
     }
     #[test]
     fn assigns_named_devices_in_connection_order_and_promotes_surviving_pad() {

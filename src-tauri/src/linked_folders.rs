@@ -305,6 +305,11 @@ fn apply_choices(folder: &mut FolderLink, include: &[String], exclude: &[String]
     for path in include {
         let path = exclusion_path(&folder.path, path, ExclusionKind::File, false)?;
         folder.exclusions.retain(|item| !same(item, &path));
+        // Core 3.5.0 (code check N0805): a ticked game inside a folder that's left out would never be added; it says so
+        // instead of reporting success (bringing the whole folder back could bring other games with it).
+        if folder.exclusions.iter().any(|item| item.kind == ExclusionKind::Directory && item.matches(&path)) {
+            return Err("A game you picked is in a folder you left out. Bring that folder back first.".into());
+        }
     }
     for path in exclude {
         let path = exclusion_path(&folder.path, path, ExclusionKind::File, true)?;

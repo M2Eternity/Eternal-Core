@@ -645,6 +645,11 @@ function rememberedStoreGames(): Game[] {
   }
 }
 
+// Core 3.5.0 (code check N0627): what the last run left, read once at load. An install started (or artwork changed) before
+// the first scan ends rewrites the saved list, which used to erase a game that finished while Core was closed.
+const startupInstalls = rememberedInstalls();
+const startupStoreGames = rememberedStoreGames();
+
 let followed = false;
 /**
  * Catches up once on what Windows did on its own: installs still going, from before a restart or
@@ -654,8 +659,8 @@ let followed = false;
 async function followInstalls() {
   if (followed) return;
   followed = true;
-  const before = rememberedInstalls();
-  const fromStores = rememberedStoreGames();
+  const before = startupInstalls;
+  const fromStores = startupStoreGames;
   keepStoreGames(fromStores);
   const products = await api.installsUnderWay().catch(() => [] as string[]);
   const { games, catalog } = get();
@@ -1031,9 +1036,23 @@ let emulationRefresh: Promise<void> | undefined;
 
 type EmulationRefreshOptions = { platforms?: string[]; prune?: boolean; quiet?: boolean };
 
+let emulationRefreshOptions: EmulationRefreshOptions = {};
+
+/** Core 3.5.0 (code check N0628): whether the refresh under way already does all of `wanted` (its consoles, its messages). */
+export function emulationRefreshCovers(running: EmulationRefreshOptions, wanted: EmulationRefreshOptions): boolean {
+  return (!running.quiet || !!wanted.quiet)
+    && (!wanted.prune || !!running.prune)
+    && (!running.platforms || (!!wanted.platforms && wanted.platforms.every((platform) => running.platforms!.includes(platform))));
+}
+
 export function refreshEmulatedLibrary(options: EmulationRefreshOptions = {}): Promise<void> {
   if (get().settings?.aster?.emulation?.libraryRemoved) return Promise.resolve();
-  if (emulationRefresh) return emulationRefresh;
+  if (emulationRefresh) {
+    if (emulationRefreshCovers(emulationRefreshOptions, options)) return emulationRefresh;
+    // A wider or spoken request (the player's own) runs once the quiet start-up one is done, instead of being swallowed.
+    return emulationRefresh.catch(() => undefined).then(() => refreshEmulatedLibrary(options));
+  }
+  emulationRefreshOptions = options;
   emulationRefresh = runEmulationRefresh(options).finally(() => { emulationRefresh = undefined; });
   return emulationRefresh;
 }
@@ -2494,7 +2513,15 @@ if (isTauri) {
     firstSearch = "asked";
     void (async () => {
       const { musicLibrary } = await import("./asterApi");
-      for (const path of paths) await musicLibrary(path, true, undefined, true, false, true).catch(() => []);
+      // Core 3.5.0 (code check N0629): a folder that couldn't be read (a drive asleep or gone) isn't a complete library; the
+      // one search is then tried again at the next start instead of being marked done.
+      let unread = false;
+      for (const path of paths) await musicLibrary(path, true, undefined, true, false, true).catch(() => { unread = true; return []; });
+      if (unread) {
+        if (firstSearch === "asked") firstSearch = "no";
+        api.log("warn", "music: a music folder couldn't be read; the search for missing artist pictures waits for the next start");
+        return;
+      }
       // Nothing was missing: no search ran, and there is none to wait for.
       window.setTimeout(() => { if (firstSearch === "asked") { firstSearch = "no"; searched(); } }, 5000);
     })();

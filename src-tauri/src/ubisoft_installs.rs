@@ -267,6 +267,9 @@ fn ask(request: Request) -> Outcome {
     // Core: only the task he allowed in the setup. This runs as a download ends, so Windows never asks here; without the
     // task the game is installed without Connect's record, as on an account that isn't an administrator.
     if !crate::gog_move::task_ready() { return Outcome::NoRights; }
+    // Core 3.5.0 (code check N0929): one request at a time, since all of them share one request file and one reply file.
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|error| error.into_inner());
     let Some(dir) = exchange_dir() else { return Outcome::Failed };
     if std::fs::create_dir_all(&dir).is_err() { return Outcome::Failed; }
     let reply = dir.join("reply");

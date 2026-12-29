@@ -165,6 +165,8 @@ export async function savesBeforeResume(id: string): Promise<boolean> {
 /** The switch: the restore point first, then the switch turns on. Off needs nothing. */
 export async function setSaveSync(on: boolean) {
   if (!on) { await setEternal({ saveSync: false }); log("syncing turned off"); return; }
+  // Core 3.5.0 (code check N1340): a slow save job runs once; a second A on "Working…" waits for it.
+  if (useSaves.getState().busy) return;
   useSaves.setState({ busy: "turning-on" });
   try {
     const status = await core<SaveStatus>("saves_turn_on");
@@ -252,6 +254,8 @@ export async function unpair() {
 // ---- Item 11: emulator versions ----
 
 export async function goBack(id: string, name: string) {
+  // Core 3.5.0 (code check N1340): a slow save job runs once; a second A on "Working…" waits for it.
+  if (useSaves.getState().busy) return;
   useSaves.setState({ busy: `emu:${id}` });
   try {
     useSaves.setState({ versions: await core<EmuRow[]>("emu_go_back", { id }) });
@@ -272,6 +276,8 @@ export async function allowUpdate(id: string, name: string) {
 // ---- Item 18: the PS2 folder card ----
 
 export async function ps2FolderCard(on: boolean) {
+  // Core 3.5.0 (code check N1340): a slow save job runs once; a second A on "Working…" waits for it.
+  if (useSaves.getState().busy) return;
   useSaves.setState({ busy: "ps2" });
   try {
     const ps2 = await core<Ps2Card>(on ? "ps2_card_switch" : "ps2_card_back");

@@ -344,7 +344,10 @@ impl Extraction<'_> {
             // Preserve the usual Windows trust prompt when the archive was acquired by Aster.
             let mut zone = path.into_os_string();
             zone.push(":Zone.Identifier");
-            fs::write(zone, "[ZoneTransfer]\r\nZoneId=3\r\n").map_err(|_| FAILED)?;
+            // Core 3.5.0 (code check N0752): exFAT and FAT32 keep no such mark; the install goes on without it.
+            if fs::write(zone, "[ZoneTransfer]\r\nZoneId=3\r\n").is_err() {
+                crate::log::warn("[core:emulators] the download mark couldn't be written (the drive keeps none); installing without it");
+            }
         }
         Ok(())
     }
@@ -480,7 +483,16 @@ fn add_retroarch_cores(target: &Path, package: &Package, stage: &Path, selected:
         let destination = target.join("cores").join(member.file_name().ok_or(INVALID)?);
         // The staging directory is on the same volume. Linking publishes a complete file
         // without replacing a DLL created by someone else during extraction.
-        fs::hard_link(stage.join(member), destination).map_err(|_| FAILED)?;
+        if fs::hard_link(stage.join(member), &destination).is_err() {
+            // Core 3.5.0 (N0752): exFAT and FAT32 have no links: a copy under a temp name, then renamed, still never over a
+            // DLL someone else made meanwhile.
+            if destination.exists() { return Err(FAILED.into()); }
+            let mut temp = destination.clone().into_os_string();
+            temp.push(".aster-new");
+            let temp = PathBuf::from(temp);
+            let copied = fs::copy(stage.join(member), &temp).is_ok() && !destination.exists() && fs::rename(&temp, &destination).is_ok();
+            if !copied { let _ = fs::remove_file(&temp); return Err(FAILED.into()); }
+        }
     }
     Ok(())
 }
@@ -836,6 +848,9 @@ fn build_contents(stage: &Path, package: &Package, archive: File, cores: Option<
         config.write_all(content.as_bytes()).map_err(|_| FAILED)?;
         config.sync_all().map_err(|_| FAILED)?;
     }
+    // Core 3.5.0 (code check N0750): a new RetroArch already starts on XAudio, so the one-time move off WASAPI is marked done
+    // here; WASAPI chosen before the next start then stays chosen.
+    if package.id == "retroarch" { fs::write(contents.join(".aster-audio-xaudio"), "").map_err(|_| FAILED)?; }
     if package.id == "xbased" {
         crate::emulators::xbased_setup::initialize_portable(&contents).map_err(|_| FAILED)?;
     } else if package.id == "pcsx2" {

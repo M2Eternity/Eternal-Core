@@ -611,7 +611,8 @@ export function ForgePage({ game, active }: { game: Game; active: boolean }) {
     })),
     { id: "add", label: t("New profile"), sectionTitle: t("Change"), run: () => setPopup({ prompt: "add" }) },
     { id: "copy", label: t("Copy {name}", { name: view.active }), run: () => setPopup({ prompt: "copy" }) },
-    ...(view.active !== "Vanilla" ? [{ id: "rename", label: t("Rename {name}", { name: view.active }), run: () => setPopup({ prompt: "rename" }) }] : []),
+    // Core 3.5.0 (code check N1306): Modded keeps its name like Vanilla; a renamed Modded came back empty beside it.
+    ...(view.active !== "Vanilla" && view.active !== "Modded" ? [{ id: "rename", label: t("Rename {name}", { name: view.active }), run: () => setPopup({ prompt: "rename" }) }] : []),
     ...(view.active !== "Vanilla" && view.active !== "Modded" ? [{ id: "remove-profile", label: t("Remove {name}", { name: view.active }),
       detail: t("Its mods stay installed"), run: () => { setPopup(null); if (ref) void act(forge.profile(ref, "remove", view.active)); } }] : []),
     ...(view.lastGood ? [{ id: "lkg", label: t("Go back to the last mods that worked"), sectionTitle: t("Last known good"),
