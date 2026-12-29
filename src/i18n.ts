@@ -46,7 +46,7 @@ export const LANGUAGES: { id: string; label: string }[] = [
 const AVAILABLE = new Set(LANGUAGES.map(({ id }) => id));
 
 let lang = "en";
-let catalog: Catalog = {};
+let catalog: Catalog = CATALOGS.en; // Core 3.5.0 (tour note 9): English keys that carry a translator's note read right before setLanguage runs
 let plurals = new Intl.PluralRules("en-US");
 
 /** The interface language for a system language tag, regional variants included. */
