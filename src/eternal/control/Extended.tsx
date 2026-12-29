@@ -268,7 +268,7 @@ export function ControlExtended({ back, priority, leave }: {
     <div className="core-ctlx-body">
       <div className="core-ctlx-left">
         <div className="core-ctlx-art">
-          <ControllerDrawing pad={def} variant={variant} width={410} height={270} lit={new Set([...lit, current])} focused={current} labels={labels} />
+          <ControllerDrawing pad={def} variant={variant} width={410} height={270} lit={lit} focused={current} labels={labels} />
         </div>
         <div className={`core-ctlx-bar${focus.zone === "bar" ? " is-focused" : ""}`}>
           <span className="core-ctlx-key">{nameOf(def, current)}</span>

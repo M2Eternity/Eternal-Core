@@ -182,6 +182,7 @@ pub mod emu_save_folders; // Core 3.3.0: where an emulator's own settings say it
 pub mod xemu_files; // Core 3.3.0: the files xemu can't start without: readiness, and the move from EmuDeck
 pub mod emu_move; // Core 3.2.0 (tour E3/E5, board Tour31Cores): Core sets up every emulator itself, EmuDeck's saves copied first
 pub mod xbox_friends; // Core 3.3.0: the Xbox page of Friends (read only) and its Game Bar row
+pub mod xbox_messages; // Core 3.5.0 (tour 14, T34Xbox): Xbox messages behind a switch that starts off, sent only on his press
 pub mod main_watch; // Core 3.3.0 (tour N1): where the main thread is stuck, a heartbeat, and holds over 1.5 s
 pub mod home_guard; // Core 3.3.0 (tour N3): a Steam Controller trackpad never walks the Home + stick dial; Home held keeps touch and gyro from the game
 pub mod two_screens; // Core 3.3.0 (S1-S3, R3): the second screen: which one is the TV, the lower screen, the watch
@@ -253,6 +254,18 @@ async fn xbox_friends_read(app: AppHandle) -> xbox_friends::XboxFriends { xbox_f
 /// Core 3.3.0: Game Bar over what's in front, the way Win + G does. Only from his press on the Xbox page's last row.
 #[tauri::command]
 async fn xbox_game_bar_open() -> Result<(), String> { xbox_friends::open_game_bar().await }
+
+/// Core 3.5.0 (tour 14): who wrote lately (friends only). The page asks only while "Xbox messages in Core" is on.
+#[tauri::command]
+async fn xbox_messages_inbox(app: AppHandle) -> xbox_messages::Inbox { xbox_messages::inbox(&app).await }
+
+/// Core 3.5.0 (tour 14): one friend's conversation, by the page key.
+#[tauri::command]
+async fn xbox_messages_thread(app: AppHandle, key: String) -> xbox_messages::Thread { xbox_messages::thread(&app, &key).await }
+
+/// Core 3.5.0 (tour 14): one message, only ever from his press; Sent only once it shows on Xbox.
+#[tauri::command]
+async fn xbox_messages_send(app: AppHandle, key: String, text: String) -> xbox_messages::Sent { xbox_messages::send(&app, &key, &text).await }
 
 /// The player's Steam wishlist as store entries, in their order.
 #[tauri::command]
@@ -1549,7 +1562,7 @@ pub fn init() -> TauriPlugin<Wry> {
             store_saves::store_saves, store_saves::store_saves_bring_back,
             emu_move::emu_core_copies, emu_move::emu_move_copy, emu_move::emu_xbox_to_xbased,
             emu_move::emu_xbox_state, emu_move::emu_xbox_back, emu_cemu_choices, emu_cemu_choose, emu_patches_now,
-            xbox_friends_read, xbox_game_bar_open,
+            xbox_friends_read, xbox_game_bar_open, xbox_messages_inbox, xbox_messages_thread, xbox_messages_send,
             two_screens::core_second_screen, screen_controls::core_tv_state, screen_controls::core_tv_do, screen_controls::core_monitor_state, screen_controls::core_monitor_do, two_screen_games::core_two_screens, two_screen_games::core_two_screens_swap, dock::core_dock_show, dock::core_dock_gate, dock::core_dock_measure, second_open::core_second_open_state, second_open::core_second_arm, second_open::core_second_move, control::screens::core_controller_move,
             console_folder::emu_console_folder, console_folder::emu_dead_emulators,
             livetv_keep, livetv_hz, livetv_hz_restore, scores_games,

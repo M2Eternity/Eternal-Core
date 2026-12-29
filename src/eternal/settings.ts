@@ -319,6 +319,11 @@ export interface EternalSettings {
   /** Core 3.3.0 (board T25FriendsChat): Friends › Steam › Notifications › A friend starts a game. Off at first; the other
    *  four switches are Aster's own (steamFriendNotify). */
   steamFriendStarts?: boolean;
+  /** Core 3.5.0 (tour 14, board T34Xbox): Settings › Accounts › Xbox messages in Core. Off until he turns it on: the way in
+   *  isn't official (xbox_messages.rs). */
+  xboxMessages?: boolean;
+  /** Core 3.5.0 (board T34Xbox): an offline Xbox friend's row says the last game they played. On at first. */
+  xboxLastPlayed?: boolean;
   /** Core 3.3.0 (S1, Tour32TwoScreens): DS, 3DS and Wii U games on the TV and the monitor under it. Read by Rust (two_screen_games.rs). */
   twoScreens?: boolean;
   twoScreensDs?: boolean;
@@ -519,6 +524,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   streamServiceFirst: "",
   installSteamLibrary: "",
   steamFriendStarts: false,
+  xboxMessages: false,
+  xboxLastPlayed: true,
   twoScreens: true,
   twoScreensDs: true,
   twoScreens3ds: true,
