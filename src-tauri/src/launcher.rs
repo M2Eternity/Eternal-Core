@@ -6208,7 +6208,7 @@ fn activate_package_checked(aumid: &str, owner: isize, ticket: Option<PackageReq
 /// Core 3.5.0 (N0601): Windows never answered a package activation that had no ticket.
 const PACKAGE_NO_ANSWER: &str = "Windows didn't answer the app's activation";
 
-#[cfg(windows)]
+#[cfg(all(test, windows))]
 fn wait_for_package<T>(reply: &std::sync::mpsc::Receiver<T>, superseded: impl Fn() -> bool) -> Result<T, String> {
     wait_for_package_until(reply, superseded, None)
 }
