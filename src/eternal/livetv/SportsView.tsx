@@ -16,6 +16,10 @@ import type { LiveChannel } from "./liveTvData";
 import { heading, isLive, loadSports, sportsItems, sportsRows, useSports, type SportsItem, type SportsRow } from "./sports";
 import { rankContext } from "./watchMemory";
 import { GameChannelsSheet } from "./GameChannelsSheet";
+import { OptionsSheet, SHEET_ICONS, sheetIcon } from "../ui/OptionsSheet";
+import { gameHidden, setOff, sportKey, sportOf } from "./hideRules";
+import { offerUndo, undoLast } from "./liveTvData";
+import { SPORTS } from "./sportsData";
 
 type Props = {
   active: boolean;
@@ -58,8 +62,12 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
   const [query, setQuery] = useState("");
   const [typing, setTyping] = useState(false);
   const [pinFor, setPinFor] = useState<SportsItem | null>(null);
-  // Core 3.4.0 (M34Live): X on a game: every channel with it, best first, with how Core found each one (and the pins).
+  // Core 3.4.0 (M34Live): every channel with a game, best first, with how Core found each one (and the pins). Core 3.5.0
+  // (tour 26, drawing 60): X on a game opens a short sheet first: Channels with this game, Hide the sport, Hide Sports.
   const [channelsFor, setChannelsFor] = useState<SportsItem | null>(null);
+  const [optionsFor, setOptionsFor] = useState<SportsItem | null>(null);
+  const sportsOff = useEternal("liveTvSportsOff");
+  const myTeams = useEternal("scoreTeams");
   const learned = useEternal("liveTvLearned");
   const picked = useEternal("liveTvPicked");
   const wrong = useEternal("liveTvWrong");
@@ -73,7 +81,12 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
     return () => window.clearInterval(timer);
   }, [active, guide, channels, guideUpdated]);
 
-  const items = useMemo(() => found ? sportsItems(channels, found, now, rankContext) : [], [found, channels, now, learned, picked, wrong]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Core 3.5.0 (tour 26): a sport or league he hid leaves Sports; games of his own teams stay.
+  const items = useMemo(() => {
+    if (!found) return [];
+    const mine = [...myTeams, ...pinnedTeams];
+    return sportsItems(channels, found, now, rankContext).filter((entry) => !gameHidden(entry.info, sportsOff, mine));
+  }, [found, channels, now, learned, picked, wrong, sportsOff, myTeams, pinnedTeams]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(() => sportsRows(items, now, { teams: pinnedTeams, leagues: pinnedLeagues }, query),
     [items, now, pinnedTeams, pinnedLeagues, query]);
 
@@ -133,12 +146,13 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
       case "a": if (item) onWatchGame(item); return item ? undefined : "edge";
       // Core 2.3.0 (the 22 Dec control rules): Y searches (was X). Core 3.4.0 (M34Live): X opens every channel with the game,
       // with the pins under them.
-      case "x": if (item) { setChannelsFor(item); return; } return "edge"; // meaning: options
+      // Core 3.5.0 (drawing 60): while a "hidden" notice is up, X brings it back.
+      case "x": if (undoLast()) return; if (item) { setOptionsFor(item); return; } return "edge"; // meaning: options
       case "y": if (found && items.length) { setTyping(true); return; } return false; // meaning: search
       case "b": if (query) { setQuery(""); return; } return false;
       default: return false;
     }
-  }, Layer.view + 2, active && !typing && !pinFor && !channelsFor);
+  }, Layer.view + 2, active && !typing && !pinFor && !channelsFor && !optionsFor);
   const hints: Hint[] = [
     ...(item ? [["a", "Watch"] as Hint] : []),
     [["lb", "rb"], "Tabs"],
@@ -146,7 +160,7 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
     ...(found && items.length ? [["y", t("Search")] as Hint] : []),
     ...(query ? [["b", t("Clear search")] as Hint] : []),
   ];
-  useHints(hints, Layer.view + 2, active && !typing && !pinFor && !channelsFor);
+  useHints(hints, Layer.view + 2, active && !typing && !pinFor && !channelsFor && !optionsFor);
 
   const pinRows = pinFor ? [
     ...pinFor.info.teams.slice(0, 2).map((team) => ({ id: "team:" + team.id,
@@ -160,6 +174,29 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
   const sheet = <GameChannelsSheet item={channelsFor} active={active} onClose={() => setChannelsFor(null)}
     onWatch={(entry, pick) => { setChannelsFor(null); onWatchGame(entry, pick); }}
     onPin={pinnable(channelsFor ?? undefined) ? () => { const entry = channelsFor; setChannelsFor(null); setPinFor(entry); } : undefined} />;
+  const optionsSport = optionsFor ? SPORTS.find((sport) => sport.id === sportOf(optionsFor.info)) : undefined;
+  const hideSport = (entry: SportsItem) => {
+    const id = sportOf(entry.info);
+    const sport = SPORTS.find((candidate) => candidate.id === id);
+    if (!id || !sport) return;
+    const key = sportKey(id);
+    void setEternal({ liveTvSportsOff: setOff(eternalSettings().liveTvSportsOff, key, true) });
+    offerUndo(t("{sport} is hidden", { sport: t(sport.name) }), () => void setEternal({ liveTvSportsOff: setOff(eternalSettings().liveTvSportsOff, key, false) }));
+  };
+  const optionsSheet = <OptionsSheet open={!!optionsFor && active} title={optionsFor ? heading(optionsFor) : undefined}
+    context={optionsFor ? t(optionsSport?.name ?? optionsFor.info.league?.name ?? "Sports") : undefined} onClose={() => setOptionsFor(null)}
+    sections={optionsFor ? [{ rows: [
+      { id: "channels", label: t("Channels with this game"), icon: SHEET_ICONS.play, chevron: true,
+        run: () => { const entry = optionsFor; setOptionsFor(null); setChannelsFor(entry); } },
+      ...(optionsSport ? [{ id: "hide-sport", label: t("Hide {sport}", { sport: t(optionsSport.name).toLowerCase() }), sub: t("It leaves Sports and its notices"),
+        icon: HIDE_ICON, run: () => { const entry = optionsFor; setOptionsFor(null); hideSport(entry); } }] : []),
+      { id: "hide-sports", label: t("Hide Sports"), sub: t("The guide opens first instead"), icon: SHEET_ICONS.close,
+        run: () => {
+          setOptionsFor(null);
+          void setEternal({ liveTvSports: false });
+          offerUndo(t("Sports is hidden"), () => void setEternal({ liveTvSports: true }));
+        } },
+    ] }] : []} />;
   const popup = <AnimatePresence>
     {pinFor && <SettingsPopup key="pin" label={t("Pin")} heading={heading(pinFor)} intro={t("Pinned teams and leagues come first in Sports.")}
       rows={pinRows} onClose={() => setPinFor(null)} />}
@@ -224,8 +261,11 @@ export function SportsView({ active, channels, guide, guideLoading, guideUpdated
       onCancel={() => setTyping(false)} />}
     {popup}
     {sheet}
+    {optionsSheet}
   </div>;
 }
+
+const HIDE_ICON = sheetIcon(<><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z" /><path d="M4 4l16 16" /></>);
 
 function PinMark() {
   return <svg className="core-sports-pin" viewBox="0 0 24 24" aria-label={t("Pinned")}>

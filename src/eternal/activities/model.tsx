@@ -27,13 +27,13 @@ import { updateArtSources } from "./updateArt"; // 3.0.0 (review L6)
 import { dayKey, dayLabel, rowWhen, type ClockFormat } from "./timeRules";
 import { runCoreNotice } from "../storefront/afterBuy";
 import { runProblemAction } from "../notices/problem"; // Core 3.0.0: A on a problem notice runs its fix
+import { liveNoticeAction, runLiveNotice } from "../livetv/gameNotice"; // Core 3.5.0 (tour 32): A on a game notice plays its channel
 import { openHealthPage } from "../system/health";
 import { asNumber, asNumberRecord, readChoice, writeChoice } from "../system/pageChoices"; // Core 2.4.0
 import { ServiceMark } from "../friends/icon"; // Core 3.3.0 (T25FriendsChat): the small mark says where a message came from
 import { noticeService, openFriendsFor, opensFriends } from "../friends/noticeOpen"; // Core 3.3.0
 import { usePlayingDiscs } from "../emulation/discs"; // Core 3.1.0 (board M31Disc)
 import { needsYou } from "./sortRules"; // Core 3.4.0 (tour 20, board M34Activities)
-import { noticeOpener, runNoticeOpener } from "./noticeOpen"; // Core 3.5.0 (tour 32)
 
 export const NOTICE_LIMIT = 40;
 /** Notices that stand for an update (Core's own, the Steam client, the Radeon driver): holding X keeps them. */
@@ -222,7 +222,7 @@ export function NoticeRow({ notice, count, fresh, twoLine, focused, now }: { not
       <ActivityTitle title={title} still={!focused} />
       <span className="activity-row-detail">{detail}{count > 1 ? ` · ${t("{n} times", { n: count })}` : ""}</span>
     </span>
-    {noticeOpener(notice) ? <span className="core-activity-when is-action">{t(noticeOpener(notice)!.label)}</span>
+    {liveNoticeAction(notice) ? <span className="core-activity-when is-action">{t(liveNoticeAction(notice)!)}</span>
       : notice.media?.kind === "invite" && !now ? <span className="core-activity-when is-action">{t("Answer")}</span>
       : now ? noticeService(notice) ? <ServiceMark service={noticeService(notice)!} /> : <span className="core-activity-when">{t("Now")}</span> : <RowWhen at={notice.at} focused={focused} />}
   </>;
@@ -290,7 +290,7 @@ export function useActivityModel(_active: boolean, close: () => void) {
   const run = (action: NonNullable<ActivityRow["action"]>["run"]) => {
     void Promise.resolve().then(action).catch((error) => toast(errorText(error), "warn"));
   };
-  const opensNotice = (notice: Notice) => !!noticeOpener(notice) || opensFriends(notice) || notice.media?.open === "aster-update" || notice.media?.open === "core-health" || !!(notice.media?.gameId && gameById(notice.media.gameId));
+  const opensNotice = (notice: Notice) => !!liveNoticeAction(notice) || opensFriends(notice) || notice.media?.open === "aster-update" || notice.media?.open === "core-health" || !!(notice.media?.gameId && gameById(notice.media.gameId));
   const activate = (entry: Entry) => {
     if (entry.kind === "update") {
       const game = gameById(entry.game.id);
@@ -302,9 +302,8 @@ export function useActivityModel(_active: boolean, close: () => void) {
     if (entry.kind === "notice") {
       // 3.4.0 (M34Activities): a Needs you notice is answered by this press, so it leaves the list.
       if (needsYou(entry.notice)) window.setTimeout(() => entry.ids.forEach(removeNotification), 0);
-      // 3.5.0 (tour 32): a notice that carries what A opens (a game on TV plays its channel).
-      if (noticeOpener(entry.notice)) { close(); runNoticeOpener(entry.notice); return; }
       if (runCoreNotice(entry.notice) || runProblemAction(entry.notice)) return "silent" as const;
+      if (runLiveNotice(entry.notice, close)) return; // 3.5.0 (tour 32)
       if (entry.notice.media?.open === "aster-update") { close(); openAsterUpdates(); return; }
       if (entry.notice.media?.open === "core-health") { close(); openHealthPage(); return; }
       if (opensFriends(entry.notice)) { close(); openFriendsFor(entry.notice); return; } // 3.3.0

@@ -31,14 +31,3 @@ html.core-aster-mode .core-score-chip { display: none; }
 .core-score-game .core-score-line { font-size: 1.5rem; }
 .core-score-game small { font-size: 1rem; color: rgb(244 244 241 / .58); }
 
-/* The quick start in the Control Center (TipCard.tsx): Home, then A. */
-.core-tip-card { display: grid; gap: .875rem; padding: 1.25rem 1.375rem; border-radius: 1.25rem; background: #0e0f11;
-  box-shadow: inset 0 0 0 1px rgb(244 244 241 / .1); color: #f4f4f1; animation: core-tip-in var(--core-dur-3) var(--core-ease-spring) both; }
-@keyframes core-tip-in { from { opacity: 0; transform: translate3d(0, calc(-1.25rem * var(--core-travel)), 0) scale(.98); } }
-.core-tip-card > small { font-size: 1rem; color: rgb(244 244 241 / .58); }
-.core-tip-card h3 { margin: 0; font-size: 1.75rem; font-weight: 700; }
-.core-tip-card > p { margin: 0; font-size: 1.125rem; color: rgb(244 244 241 / .72); }
-.core-tip-choice { display: grid; gap: .2rem; text-align: left; padding: .8rem 1rem; border: 0; border-radius: .9rem; font: inherit; color: inherit; background: transparent;
-  box-shadow: inset 0 0 0 1px rgb(244 244 241 / .12); }
-.core-tip-choice.is-focused { box-shadow: 0 0 0 3px var(--accent, #E0314A); }
-.core-tip-choice b { font-size: 1.25rem; } .core-tip-choice small { font-size: .9375rem; color: rgb(244 244 241 / .58); }

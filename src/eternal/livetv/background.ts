@@ -12,7 +12,8 @@ export function watchLiveTvReady() {
   if (started || !isTauri) return;
   started = true;
   const look = async () => {
-    if (!useStore.getState().settings || !eternalSettings().liveTvKeepReady) return;
+    // Core 3.5.0 (tour 26): with the Live TV tab off nothing of Live TV runs behind the scenes.
+    if (!useStore.getState().settings || !eternalSettings().liveTvKeepReady || !eternalSettings().liveTvTab) return;
     if (!useCoreSecrets.getState().loaded) await refreshCoreSecrets();
     if (!useCoreSecrets.getState().set.some((name) => name.startsWith("livetv-playlist"))) return;
     await loadLiveTv();
