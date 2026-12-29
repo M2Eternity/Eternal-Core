@@ -142,6 +142,8 @@ pub(crate) fn cancel(hwnd: windows_sys::Win32::Foundation::HWND) {
 #[cfg(windows)]
 fn dismiss(hwnd: windows_sys::Win32::Foundation::HWND, source: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    // Core 3.5.0 (3.4.0 tour, item 18): in a shop opened inside Core, B (and Esc) go back a page first.
+    if crate::eternal::shop_window::back(hwnd as usize) { return; }
     if let Ok(registered) = LOGIN_WINDOWS.lock() {
         if registered_own(&registered, hwnd as usize, window_pid(hwnd), std::process::id()) {
             if unsafe { PostMessageW(hwnd, WM_CLOSE, 0, 0) } != 0 {

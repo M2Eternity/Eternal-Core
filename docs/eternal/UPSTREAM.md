@@ -1871,3 +1871,11 @@ the main window's (`steam_chat_web.rs`).
   `src/translations.test.mjs` names the words Core wrote into Aster's five catalogs (`CORE_IN_ASTER_CATALOGS`).
 - `src/components/QuickMenu.tsx`, `GameQuickMenu.tsx`, `Keyboard.tsx`, `ControlCenterWidgets.tsx`, `views/Settings.tsx`: both
   sides edit the same rows.
+
+### 3.5.0 shops slice (build/3.5-shops)
+- `src-tauri/src/login_window.rs` `dismiss`: one line first, `crate::eternal::shop_window::back(hwnd)`, so B and Esc in a shop
+  opened inside Core go back a page (or close Core's prompt or X's sheet) before the window closes. Every other sign-in window
+  is unchanged (back() answers false for any window but the shop's).
+- New resources: `src-tauri/resources/ShopAddons` (uBlock Origin Lite, unpacked by the Windows build, plus its pin and licence),
+  `src-tauri/vendor/autoconsent` (DuckDuckGo's autoconsent, unmodified); a build-check step `Fetch uBlock Origin Lite for the
+  shop window`.

@@ -90,3 +90,13 @@ and Borderless Gaming) are in the repo's [CREDITS.md](../../CREDITS.md), which C
 |---|---|---|
 | Aster Vision by LoZazaMastro, https://github.com/LoZazaMastro/Aster (`src-tauri/in-game/`, `in_game*.rs`), changed for Core | Drawing over a game in exclusive fullscreen: off for every game, a switch per game, only where the anti-cheat check is clear | GPL-3.0-or-later with section 7 terms (`src-tauri/in-game/NOTICE.md`, shipped as Aster-Vision-NOTICE.md) |
 | Aster 1.3's OptiScaler removal after a crash, ported into `src-tauri/src/eternal/optiscaler.rs` | Takes OptiScaler out of a game that crashed at once with it | GPL-3.0 (the repo's LICENSE) |
+
+## Shop window add-ons (Core 3.5.0, 3.4.0 tour item 17)
+
+Licences checked before bundling: both allow shipping inside Core (GPL-3.0). uBlock Origin Lite is GPL-3.0 like Core itself; autoconsent
+is MPL-2.0, which may be combined with GPL code and is shipped unmodified with its licence.
+
+| Component | What it does in Core | License, and where it's stated |
+|---|---|---|
+| uBlock Origin Lite by Raymond Hill (gorhill) and contributors, https://github.com/uBlockOrigin/uBOL-home (source: https://github.com/gorhill/uBlock, `platform/mv3`) | Blocks ads in Core's shop window, loaded as a browser add-on in the shops' own WebView2 profile; off for a site he allows in the window's X sheet. Taken from its own release by the Windows build (`scripts/eternal/fetch_ublock_lite.py`, pin in `src-tauri/resources/ShopAddons/ublock-lite.json`) | GPL-3.0 (`src-tauri/resources/ShopAddons/uBlock-Origin-Lite-LICENSE.txt`, shipped in `ShopAddons`) |
+| autoconsent by DuckDuckGo, https://github.com/duckduckgo/autoconsent, npm `@duckduckgo/autoconsent` 19.6.0, `dist/autoconsent.standalone.js` unmodified (`src-tauri/vendor/autoconsent/`) | Answers cookie prompts in Core's shop window with the most private choice and hides one that can't be refused; never accepts. Off for a site he allows | MPL-2.0 (`src-tauri/vendor/autoconsent/LICENSE`, shipped as `licenses/autoconsent/LICENSE`) |
