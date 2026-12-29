@@ -65,6 +65,10 @@ pub fn added(mut entries: Vec<Entry>, new: Vec<Entry>) -> Vec<Entry> {
     entries
 }
 
+/// Core 3.5.0 review (adult games, his rules of 28 Dec): an adult game's name is never written to this file or named when
+/// emptying the bin; the same words stand in for it as in the log (eternal/adult.rs `hide_adult`).
+fn kept_name(name: String) -> String { super::adult::hide_adult(std::borrow::Cow::Owned(name)).into_owned() }
+
 /// Called after Windows took these into the bin (sizes read before they moved).
 pub fn note(moved: &[(PathBuf, u64)]) {
     if moved.is_empty() { return; }
@@ -72,7 +76,7 @@ pub fn note(moved: &[(PathBuf, u64)]) {
     let _guard = LOCK.lock().unwrap_or_else(|error| error.into_inner());
     let at = now();
     let new: Vec<Entry> = moved.iter().map(|(file, bytes)| Entry {
-        name: file.file_name().map_or_else(|| file.to_string_lossy().into_owned(), |name| name.to_string_lossy().into_owned()),
+        name: kept_name(file.file_name().map_or_else(|| file.to_string_lossy().into_owned(), |name| name.to_string_lossy().into_owned())),
         kind: kind_of(file).to_owned(), bytes: *bytes, at,
     }).collect();
     crate::log::info(&format!("[core:recycled] {} item(s) noted as put in the Recycle Bin by Core", new.len()));
@@ -115,5 +119,13 @@ mod tests {
         assert_eq!(after.len(), MOST);
         assert_eq!(after.last().map(|entry| entry.bytes), Some(9999));
         assert_eq!(after.first().map(|entry| entry.bytes), Some(1));
+    }
+
+    #[test]
+    fn a_name_passes_through_the_adult_check_before_it_is_kept() {
+        // Not an adult game: kept as it is (adult.rs's own tests cover the hiding itself; its list is shared state).
+        assert_eq!(kept_name("Qvx Plain Racer 7 (USA).chd".into()), "Qvx Plain Racer 7 (USA).chd");
+        let source = include_str!("recycled.rs").replace("\r\n", "\n");
+        assert!(source.contains("name: kept_name("), "every noted name goes through kept_name");
     }
 }
