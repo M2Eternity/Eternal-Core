@@ -8,11 +8,13 @@ import { AccountCard, type AccountAction } from "./AccountCard";
 import { HintBar, useHints } from "./Hints";
 import "./action-confirmation.css";
 
-export function ActionConfirmation({ title, description, confirmLabel, cancelLabel, icon = "check", close, confirm, priority, showCancel = false, danger = false, initialAction }: {
+export function ActionConfirmation({ title, description, confirmLabel, cancelLabel, icon = "check", close, confirm, priority, showCancel = false, danger = false, initialAction, cancelFirst = false }: {
   title: string; description: string; confirmLabel: string; icon?: "check" | "trash";
   close: () => void; confirm: () => void; priority: number; showCancel?: boolean; cancelLabel?: string; danger?: boolean;
   /** Where the focus starts when both actions are shown. Cancel unless the question is a harmless offer. */
   initialAction?: "confirm" | "cancel";
+  /** Core 3.5.0 (drawing 51): the cancel ("Not now") stands first, as on Core's risky questions. */
+  cancelFirst?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const settled = useRef(false);
@@ -25,7 +27,7 @@ export function ActionConfirmation({ title, description, confirmLabel, cancelLab
     action();
   };
   const actions: AccountAction[] = [{ id: "confirm", icon, label: confirmLabel, run: () => finish(confirm), danger }];
-  if (showCancel) actions.push({ id: "cancel", icon: danger ? "back" : "cancel", label: cancelLabel ?? t("Cancel"), run: () => finish(close) });
+  if (showCancel) actions[cancelFirst ? "unshift" : "push"]({ id: "cancel", icon: danger ? "back" : "cancel", label: cancelLabel ?? t("Cancel"), run: () => finish(close) });
   useInput((action, repeat) => {
     if (!present || settled.current) return "silent";
     if (!repeat && action === "b") finish(close);

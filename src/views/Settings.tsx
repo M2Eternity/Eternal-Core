@@ -1197,15 +1197,24 @@ export function Settings({ active }: { active: boolean }) {
           setFlow("startupMode");
         } })),
       // Turned off, its row stays while it is selected: without it the focus falls on the first row, which changes mode.
-      // Core 3.5.0: Aster 1.3's sign-in and lock rows only once he turns them on (settings `eternal.windowsSignIn`, drawing 52).
-      ...(coreSignIn && autoSignIn?.available && (startup === "gaming" || autoSignIn.enabled || rowId === "gaming-auto-sign-in") ? [
-        { kind: "toggle", id: "gaming-auto-sign-in", label: t("Sign in to Windows automatically"), value: autoSignIn.enabled,
-          detail: autoSignIn.otherUser ? t("Set for {account}", { account: autoSignIn.otherUser }) : undefined,
-          set: (enabled) => { if (enabled) setFlow("autoSignIn"); else void changeSignIn("windows_autologon_set", false); } } satisfies Row,
-        ...(autoSignIn.enabled && autoSignIn.wakeChoice ? [{ kind: "toggle", id: "gaming-wake-password", label: t("Skip the password after sleep"), value: !autoSignIn.wakePassword,
-          set: (skip) => { void changeSignIn("windows_wake_password_set", !skip); } } satisfies Row] : []),
+      // Core 3.5.0 (drawing 51, A13System): "Signing in", all off at first. Aster 1.3's sign-in (console_logon.rs) only after his
+      // answer to the question (Not now first); Rust refuses it while settings `eternal.windowsSignIn` is off. The lock turns on
+      // with the first switch; skipping the password after sleep needs it.
+      ...(autoSignIn?.available ? [
+        { kind: "group", label: t("Signing in") } as Row,
+        { kind: "toggle", id: "gaming-auto-sign-in", label: t("Sign in to Windows by itself"), value: coreSignIn && autoSignIn.enabled,
+          detail: coreSignIn && autoSignIn.enabled ? t("On: Windows opens {account} without the password", { account: autoSignIn.account })
+            : autoSignIn.otherUser ? t("Off. Windows signs in to {account} by itself today", { account: autoSignIn.otherUser }) : t("Off: Windows asks for your password, as today"),
+          set: (enabled) => {
+            if (enabled) { setFlow("autoSignIn"); return; }
+            void changeSignIn("windows_autologon_set", false).then(() => patchAster({ eternal: { ...useStore.getState().settings?.aster?.eternal, windowsSignIn: false } }));
+          } } satisfies Row,
+        { kind: "toggle", id: "gaming-wake-password", label: t("Skip the password after sleep"), value: coreSignIn && autoSignIn.enabled && !autoSignIn.wakePassword,
+          detail: !(coreSignIn && autoSignIn.enabled) ? t("Needs the first switch") : autoSignIn.wakeChoice ? undefined : t("Windows decides this on this PC"),
+          set: (skip) => { if (coreSignIn && autoSignIn.enabled && autoSignIn.wakeChoice) void changeSignIn("windows_wake_password_set", !skip); } } satisfies Row,
       ] : []),
-      ...(coreSignIn || prefs?.gamingLockOnExit ? [{ kind: "toggle", id: "gaming-lock-on-exit", label: t("Lock Windows when leaving Gaming Mode"), value: !!prefs?.gamingLockOnExit,
+      ...(autoSignIn?.available || prefs?.gamingLockOnExit ? [{ kind: "toggle", id: "gaming-lock-on-exit", label: t("Lock Windows when you leave for the desktop"),
+        detail: t("Turns on with the first switch"), value: !!prefs?.gamingLockOnExit,
         set: (gamingLockOnExit: boolean) => set({ gamingLockOnExit }) } satisfies Row] : []),
       { kind: "toggle", id: "gaming-stream-services", label: t("Start installed Sunshine and streaming services"), value: prefs?.gamingStreamServices !== false,
         set: gamingStreamServices => set({ gamingStreamServices }) },
@@ -1277,7 +1286,9 @@ export function Settings({ active }: { active: boolean }) {
             } };
         }),
       ] : []),
-      ...(freeable.length ? [
+      // Core 3.5.0 (drawing 51): Free up space is one page in Settings › System › Health (eternal/system/FreeSpacePage.tsx);
+      // Aster's rows here come back only in Aster mode.
+      ...(freeable.length && prefs?.eternal?.asterMode ? [
         { kind: "group" as const, label: t("Free up space") },
         ...freeable.map((item): ActionRow => ({ kind: "button", id: `free-${item.id}`, label: t(FREEABLE[item.id]),
           value: freeing === item.id ? t("Working…") : byteSize(item.bytes),
@@ -1746,16 +1757,26 @@ export function Settings({ active }: { active: boolean }) {
           searchFolder={flow === "emulationFolderSearch" ? emulationSearchFolder : undefined}
           onBack={flow === "emulationFolderSearch" ? () => setFlow("emulationFolders") : undefined}
           onClose={() => { if (flow === "emulationOffer") useStore.setState({ consoleOffer: undefined }); closeFlow(); }} />}</AnimatePresence>
+      {/* Core 3.5.0 (drawing 51): it says plainly what he gives up; Not now is the first choice. */}
       <AnimatePresence>{keepPopup && flow === "autoSignIn" && autoSignIn && <ActionConfirmation key="autoSignIn"
-        title={t("Sign in to Windows automatically?")}
+        title={t("Sign in without the password?")}
         description={[
-          t("When the PC starts, Windows opens {account} without asking for the password. Anyone who turns on the PC enters this account, and a program running as administrator can recover the password.", { account: autoSignIn.account }),
+          t("Anyone who turns on this PC gets into your account."),
+          t("A program running as administrator could read the password."),
+          t("Windows itself asks for it once. Core never sees it."),
           autoSignIn.otherUser && t("It replaces the automatic sign-in set for {account}.", { account: autoSignIn.otherUser }),
           autoSignIn.helloOnly && t("Windows will also accept the password again, besides Windows Hello, for every Microsoft account on this PC."),
-          t("Windows now asks for your permission, then once for the password. Aster will lock Windows whenever you leave Gaming Mode."),
         ].filter(Boolean).join(" ")}
-        confirmLabel={t("Continue")} priority={Layer.modal + 1} showCancel close={closeFlow}
-        confirm={() => { closeFlow(); void changeSignIn("windows_autologon_set", true); }} />}</AnimatePresence>
+        confirmLabel={t("Turn it on")} cancelLabel={t("Not now")} cancelFirst initialAction="cancel" priority={Layer.modal + 1} showCancel close={closeFlow}
+        confirm={() => {
+          closeFlow();
+          void patchAster({ eternal: { ...useStore.getState().settings?.aster?.eternal, windowsSignIn: true } })
+            .then(() => changeSignIn("windows_autologon_set", true))
+            // Windows said no or he declined its prompt: Core's switch goes back off with it.
+            .then(() => invoke<WindowsSignIn>("windows_autologon_status")).then((now) => {
+              if (!now.enabled) void patchAster({ eternal: { ...useStore.getState().settings?.aster?.eternal, windowsSignIn: false } });
+            }, () => {});
+        }} />}</AnimatePresence>
       <AnimatePresence>{keepPopup && flow === "freeSpace" && freeChoice && <ActionConfirmation key="freeSpace"
         title={t("Free up {size}?", { size: byteSize(freeChoice.bytes) })}
         description={[settingHelpText(`free-${freeChoice.id}`), freeChoice.id === "recycle" && t("You won’t be able to recover these files.")].filter(Boolean).join(" ")}
