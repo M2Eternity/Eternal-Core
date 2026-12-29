@@ -6,6 +6,7 @@ import { useSourceInstall } from "../eternal/home/rail";
 import { isTool } from "../eternal/utilities"; // Core: one rule for tools
 import { CoreInstallMark } from "../eternal/game/installMark"; // Core 2.0.0: the install mark and download ring
 import { useCoreMarks } from "../eternal/shell/marks";
+import "../eternal/aster13/aster13.css"; // Core 3.5.0 (drawing 52): the update mark's landing
 import { SuspendedBadge } from "../eternal/game/suspendedBadge"; // Core 2.5.0: Suspended, not Playing, in Quick Resume
 import { coreNoteArtRatio, useCoreBoxArt } from "../eternal/game/boxArt"; // Core: box art option 2; 2.4.0 the art's own shape
 import { SteamFamily } from "./SteamFamily";
@@ -247,7 +248,10 @@ export const Cover = memo(function Cover({
             {(showStore || showPass) && <span className={`cover-store${showPass ? " is-pass" : ""}`}>{showPass ? <><SourceIcon source="xbox" />Game Pass</> : <SourceIcon source={game.source} />}</span>}
           </span>
         )}
-        {update && <span className="cover-update" role="img" aria-label={t("Update available")}><AsterIcon name="libraryRefresh" /></span>}
+        {update && (coreMarks
+          // Core 3.5.0 (drawings 51, 52): a red arrow on the cover that lands once; it leaves when the update is in.
+          ? <span className="core-update-mark" role="img" aria-label={t("Update available")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg></span>
+          : <span className="cover-update" role="img" aria-label={t("Update available")}><AsterIcon name="libraryRefresh" /></span>)}
         {showFavorite && (
           <span className="cover-fav" aria-label={t("Favorited")}>
             <svg viewBox="0 0 24 24"><path d="M12 3.5l2.5 5.4 5.9.6-4.4 4 1.3 5.8L12 16.4l-5.3 2.9L8 13.5l-4.4-4 5.9-.6z" /></svg>

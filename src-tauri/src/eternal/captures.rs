@@ -227,11 +227,19 @@ pub(crate) fn copy(app: &AppHandle, path: &str) -> Result<(), String> {
 /// Bin (a network share, a memory card) is refused rather than emptied.
 pub(crate) fn recycle(app: &AppHandle, path: &str) -> Result<(), String> {
     let path = known(app, path).ok_or("That capture is gone")?;
-    bin::recycle(&path)
+    recycle_noted(&path)
 }
 
 /// 2.1.0: one of Core's own clips that came out empty, straight after it was written: to the Recycle Bin.
-pub(crate) fn recycle_own(path: &Path) -> Result<(), String> { bin::recycle(path) }
+pub(crate) fn recycle_own(path: &Path) -> Result<(), String> { recycle_noted(path) }
+
+/// Core 3.5.0 (drawing 51): every capture Core moves to the bin is noted (eternal/recycled.rs).
+fn recycle_noted(path: &Path) -> Result<(), String> {
+    let bytes = std::fs::metadata(path).map_or(0, |meta| meta.len());
+    bin::recycle(path)?;
+    super::recycled::note(&[(path.to_path_buf(), bytes)]);
+    Ok(())
+}
 
 #[cfg(windows)]
 mod clipboard {

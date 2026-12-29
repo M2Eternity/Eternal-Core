@@ -17,6 +17,7 @@ import { reportProblem } from "../notices/problem";
 import { eternalSettings, setEternal } from "../settings";
 import { askWords, type SaveAnswer, type SavePick } from "./saveWords";
 import { questionScreen } from "./savesModel"; // Core 3.1.0: which signed-off screen a question gets (M31TwoSaves, M31Travel)
+import { newestMissing, newestWords, type NewestPick } from "./newestSave"; // Core 3.5.0 (N0504)
 import { askOnScreen, endTravel, offlineNotice, sentNotice, showTravel, type Progress } from "./screens";
 
 export type SaveStatus = { backupPoint: string | null; registered: boolean;
@@ -114,7 +115,8 @@ function settle(answer: SaveAnswer, playing: boolean) {
   }
 }
 
-/** Before an emulated game starts: a newer save comes down, or he answers a question. Always lets the game start. */
+/** Before an emulated game starts: a newer save comes down, or he answers a question. False only when the newest save is on
+ *  the server, didn't come down, and he said Not now (Core 3.5.0, N0504). */
 export async function savesBeforePlay(game: Game): Promise<boolean> {
   if (!isTauri || !eternalSettings().saveSync || !game.emulationPlatform) return true;
   // Core 3.1.0 (board M31Travel): the launch screen shows the save on its way, only while one really comes down; Rust waits
@@ -132,17 +134,47 @@ export async function savesBeforePlay(game: Game): Promise<boolean> {
   catch (error) { log(`${game.name}: before play didn't run: ${errorText(error)}`); stop(); await endTravel(game.id); return true; }
   stop();
   await endTravel(game.id);
+  let choseServer = false;
   for (let round = 0; answer.state === "ask" && round < 3; round++) {
     const pick = await askFor(answer);
-    if (pick !== "check") { await choose(game.id, pick); break; }
+    if (pick !== "check") {
+      const chosen = await choose(game.id, pick);
+      // Core 3.5.0 (N0504): his pick of the server's save that didn't come down is asked about below, not played over.
+      if (pick === "server") { choseServer = true; answer = chosen ?? { ...answer, state: "failed" }; }
+      break;
+    }
     log(`${game.name}: checking RomM again before play`);
     answer = await core<SaveAnswer>("saves_before_play", { id: game.id }).catch(() => ({ ...answer, state: "failed" as const }));
   }
+  // Core 3.5.0 (N0504): the newest save is on the server and didn't come down: ask before the game starts.
+  for (let round = 0; newestMissing(answer, choseServer) && round < 3; round++) {
+    const pick = await askNewest(answer);
+    log(`${game.name}: newest save didn't come down, he chose ${pick}`);
+    if (pick === "not-now") return false;
+    if (pick === "without") { log(`${game.name}: started on this PC's save by his choice (${answer.line})`); return true; }
+    answer = await core<SaveAnswer>(choseServer ? "saves_choose" : "saves_before_play", choseServer ? { id: game.id, pick: "server" } : { id: game.id })
+      .catch(() => ({ ...answer, state: "failed" as const }));
+  }
+  if (newestMissing(answer, choseServer)) return false; // three tries: never on the older save without his word
   if (answer.state === "failed" || answer.state === "late") {
     offlineNotice(game);
     log(`${game.name}: started with this PC's save (${answer.line})`);
   }
   return true;
+}
+
+/** Core 3.5.0 (N0504, drawing 50): the newest-save question on the shared sheet. B is Not now. */
+function askNewest(answer: SaveAnswer): Promise<NewestPick> {
+  const words = newestWords(answer.pcAt, whenWords);
+  useSaves.getState().sheet?.onBack?.();
+  return new Promise((resolve) => {
+    const done = (pick: NewestPick) => { useSaves.setState({ sheet: null }); resolve(pick); };
+    useSaves.setState({ sheet: {
+      title: t(words.title), context: t(words.context), note: t(words.note),
+      rows: words.rows.map((row) => ({ id: row.pick, label: t(row.label), sub: t(row.sub), run: () => done(row.pick) })),
+      onBack: () => done("not-now"),
+    } });
+  });
 }
 
 /** Before a suspended game resumes: false when he chose to close it and load RomM's newer save instead. */

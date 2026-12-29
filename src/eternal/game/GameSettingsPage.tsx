@@ -28,6 +28,7 @@ import { settingNotSaved } from "../notices/problem";
 import { useMouseOpensRow } from "../mouse/opens"; // Core 3.3.0
 import { useHardcoreRows } from "../emulation/emuFixes"; // Core 3.0.0
 import { useGameFileRows } from "./fileRows";
+import { useVisionAndPowerRows } from "../vision/rows"; // Core 3.5.0 (drawing 50)
 import { FourKPage } from "../perf/FourKPage"; // Core 3.4.0 (board M34FourK) // Core 3.3.0 (T25GameSettings): Files, In your Library, How it starts
 
 const toggle = (on: boolean) => <span aria-hidden="true" className={`switch${on ? " on" : ""}`}><span /></span>;
@@ -67,6 +68,7 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   const hardcore = useHardcoreRows(live, rom && live.installed); // Core 3.0.0: hardcore achievements, one switch per game
 
   const mouseOpens = useMouseOpensRow(live, pc && live.installed); // Core 3.3.0: the controller as a mouse, per game
+  const visionPower = useVisionAndPowerRows(live, pc); // Core 3.5.0 (drawing 50): Windows power mode, Aster Vision
 
   useEffect(() => {
     let active = true;
@@ -152,6 +154,7 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
           void save();
         } },
     },
+    ...visionPower.rows,
   ];
   const launch: PanelRow[] = [
     ...(pc ? own.start : []),
@@ -183,8 +186,9 @@ export function GameSettingsPage({ game, onClose }: { game: Game; onClose: () =>
   if (popin === "fourk") return <FourKPage game={live} opti={opti.state} onClose={() => setPopin(null)} />;
   if (popin === "emulator") return <EmulatorNativeSettings game={{ id: live.id, name: live.name }} onClose={() => setPopin(null)} />;
   return <>
-    <PanelList game={live} title={t("Game settings")} rows={rows} active={!popin && !own.open} themedScroll onClose={onClose} />
+    <PanelList game={live} title={t("Game settings")} rows={rows} active={!popin && !own.open && !visionPower.asking} themedScroll onClose={onClose} />
     {own.popin}
+    {visionPower.popup}
     {popin === "opti" && <SettingsPopup label={t("Add OptiScaler to {game}?", { game: live.name })} heading={t("Add OptiScaler to {game}?", { game: live.name })}
       intro={t("Core gets OptiScaler's latest release from its official page and puts its files in {game}'s folder. Turn it off and they're taken out again, with {game}'s own files left as they were.", { game: live.name })}
       initialId="add" onClose={() => setPopin(null)} rows={[

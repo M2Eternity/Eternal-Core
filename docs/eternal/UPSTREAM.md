@@ -1884,3 +1884,12 @@ the main window's (`steam_chat_web.rs`).
 - `src/views/Library.tsx`: Start on a console's tab opens the console's own panel (`coreConsoleStart`, consolePage.tsx) in
   place of Sort and filter, and the hint reads Options there (Aster mode and the mixed tabs keep Sort and filter).
 - `src-tauri/src/rom_signatures.rs`: `dolphin_disc_header` reads .ciso and .gcz through `eternal/disc_ids.rs` (FOR-ASTER 113).
+
+### 3.5.0 aster slice (drawings 49 to 52): small hooks in Aster files
+
+- `src/views/Settings.tsx`: Gaming Mode's Signing in group (three switches, off; words in `eternal/system/signIn.ts`; Core's
+  `eternal.windowsSignIn` set only after the question); Aster's Free up space rows only in Aster mode (Core's page is in Health).
+- `src/components/ActionConfirmation.tsx`: `cancelFirst` (Not now stands first on Core's risky questions).
+- `src/components/Cover.tsx`: Core's red update arrow in place of Aster's mark when Core's marks are on.
+- `src/views/Details.tsx`: Update goes beside Play, after it, in Core; Aster mode keeps it first.
+- `src-tauri/src/eternal/aster_guards.rs`: `vision_held` (the first minute of Aster Vision's frame rate comparison).

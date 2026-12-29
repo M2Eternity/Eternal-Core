@@ -28,6 +28,10 @@ import { ICONS } from "./xpanel";
 import type { SheetRow } from "./options";
 import { overlayStep, overlayToggle, type OverlayChoice } from "../perf/overlayRules";
 import { useBlackFramesTile } from "../emulation/picture"; // Core 3.1.0 (emulation item 21)
+import { applyDirect, refreshLosslessDirect, useLosslessDirect } from "../perf/losslessDirect"; // Core 3.5.0 (drawing 49)
+import { FLOW_STEPS, FRAME_STEPS, SCALING_STEPS, directLine, directReady, nextOf, shownFps } from "../perf/losslessDirectRules";
+import { addedDelayMs } from "../perf/frameLimitRules";
+import { useFps } from "../perf/state";
 
 export type QuickTile = {
   id: string; label: string; value: string; icon: ReactNode; disabled?: boolean; note?: string;
@@ -119,6 +123,10 @@ export function useNowPlayingTiles(game: Game): QuickTile[] {
   const framesBusy = busyNow.includes("frames"), upscalingBusy = busyNow.includes("upscaling");
   useStore((store) => store.settings?.aster?.coreOptiAfterClose); // the Upscaling tile follows a waiting removal
   const live = useFrameLimitLive();
+  // Core 3.5.0 (drawing 49): Lossless Scaling's direct way (Aster 1.3) first, read for this game.
+  const direct = useLosslessDirect((store) => store.status);
+  useEffect(() => { void refreshLosslessDirect(game.id); }, [game.id]);
+  const directOn = directReady(direct);
 
   // FPS overlay. 2.3.0: one switch (overlayRules.ts): the tile reads what the overlay really shows, and its Off turns it off
   // for the game in front too. X on the tile opens its options (levels, corner, look, colour). 2.5.0 (his 2.4.0 tour: three
@@ -163,7 +171,11 @@ export function useNowPlayingTiles(game: Game): QuickTile[] {
         void save();
         return configureOpti(game, choice).catch(optiNotWritten);
       };
-      if (next === "off") { leaveLossless(); void leaveOpti(); return; }
+      if (next === "off") {
+        // Core 3.5.0 (drawing 49): the direct way stops at once and won't start with the game again.
+        if (lsOn && directOn) runBusy("frames", applyDirect(game, losslessChoice, false, true).catch(directFailed));
+        leaveLossless(); void leaveOpti(); return;
+      }
       if (next === "opti") {
         leaveLossless();
         const choice: OptiChoice = { ...OPTI_DEFAULT, ...optiChoice, framegen: state?.gpu.vendor === "intel" ? "xess" : "fsr" };
@@ -177,33 +189,74 @@ export function useNowPlayingTiles(game: Game): QuickTile[] {
         runBusy("frames", work.catch((error) => reportProblem({ area: "perf", what: t("OptiScaler's frame generation didn't turn on for {game}", { game: game.name }), error })));
         return;
       }
-      const choice: LosslessChoice = { ...LOSSLESS_DEFAULT, ...losslessChoice, framegen: next };
-      if (!lsOn) void setEternal({ losslessGames: [...losslessGames, game.id] });
-      const save = (): Promise<unknown> => saveLosslessChoice(game.id, choice).catch(saveFailed("Lossless Scaling", () => save()));
-      void save();
-      void leaveOpti(); // never both (stopOptiFrames reads the list before this change is saved)
-      void writeProfile(game, choice, true);
+      setLossless({ framegen: next });
     }
   }
+  /** Core 3.5.0 (drawing 49): one Lossless Scaling change, live. The direct way where Aster knows this version (it shows at
+   *  once); otherwise Core's profile and its shortcut, as in 3.4.0. */
+  function setLossless(patch: Partial<LosslessChoice>) {
+    const choice: LosslessChoice = { ...LOSSLESS_DEFAULT, ...losslessChoice, ...patch };
+    if (!lsOn) void setEternal({ losslessGames: [...losslessGames, game.id] });
+    const save = (): Promise<unknown> => saveLosslessChoice(game.id, choice).catch(saveFailed("Lossless Scaling", () => save()));
+    void save();
+    if (optiChoice.framegen !== "off") { // never both (stopOptiFrames reads the list before this change is saved)
+      const opti: OptiChoice = { ...optiChoice, framegen: "off" };
+      const keep = (): Promise<unknown> => saveOptiChoice(game.id, opti).catch(saveFailed("OptiScaler", () => keep()));
+      void keep();
+      void configureOpti(game, opti).catch(optiNotWritten);
+    }
+    if (directOn) runBusy("frames", applyDirect(game, choice, true, true).catch(directFailed));
+    else void writeProfile(game, choice, true);
+  }
+  function directFailed(error: unknown) {
+    reportProblem({ area: "perf", what: t("Lossless Scaling didn't change for {game}", { game: game.name }), error });
+    void refreshLosslessDirect(game.id);
+  }
 
-  // X on the tile (board M34FrameGen, "Two kinds work in this game"): each kind with what it is, and (board M34Frames) the
-  // switch that leaves room for Lossless Scaling.
-  const kindRows: SheetRow[] = steps.map((step) => ({
-    id: `fg:${step}`, chosen: now === step, stay: true,
-    title: step === "off" ? t("Off") : step === "opti" ? "OptiScaler" : `Lossless Scaling ${LS_NAMES[step]}`,
-    sub: step === "off" ? t("The game as it is") : step === "opti" ? t("Made inside the game, beside its upscaler")
-      : t("Works on the picture. For any game"),
+  // X on the tile (drawing 49, A13Frames): the kind (Off, OptiScaler, Lossless Scaling), then Lossless Scaling's frames,
+  // flow detail and upscaling, all live; the game's frame rate, what reaches the TV and the added delay; and (board
+  // M34Frames) the switch that leaves room for Lossless Scaling. Core's one options sheet draws the drawing's pills as rows.
+  const lsChosen = now !== "off" && now !== "opti";
+  const fps = useFps(lsChosen);
+  const kinds: { id: "off" | "opti" | "ls"; title: string; sub: string }[] = [
+    { id: "off", title: t("Off"), sub: t("The game as it is") },
+    ...(steps.includes("opti") ? [{ id: "opti" as const, title: "OptiScaler", sub: t("Its own page in Game settings, never with anti-cheat") }] : []),
+    ...(lossless ? [{ id: "ls" as const, title: "Lossless Scaling", sub: t("Works on the picture. For any game") }] : []),
+  ];
+  const lsSaved = losslessChoice.framegen === "off" ? "x2" : losslessChoice.framegen;
+  const kindRows: SheetRow[] = kinds.map((kind) => ({
+    id: `fg:${kind.id}`, chosen: kind.id === "ls" ? lsChosen : now === kind.id, stay: true, title: kind.title, sub: kind.sub,
     // The same change the tile makes, so the same rules hold (never both kinds).
-    press: () => applyFrames(step),
+    press: () => kind.id === "ls" ? (lsChosen ? undefined : steps.includes(lsSaved as FrameGenStep) ? applyFrames(lsSaved as FrameGenStep) : setLossless({ framegen: lsSaved }))
+      : applyFrames(kind.id),
   }));
+  const lsRows: SheetRow[] = lsChosen ? [
+    { id: "fg:frames", icon: ICONS.layers, title: t("Frames"), sub: t("×2, ×3, ×4 or Adaptive"), value: t(LS_NAMES[losslessChoice.framegen]), stay: true,
+      press: () => setLossless({ framegen: nextOf(FRAME_STEPS, losslessChoice.framegen) }) },
+    { id: "fg:flow", icon: ICONS.spark, title: t("Flow detail"), sub: t("Lower is lighter"), value: `${losslessChoice.flow}%`, stay: true,
+      press: () => setLossless({ flow: nextOf(FLOW_STEPS, FLOW_STEPS.includes(losslessChoice.flow) ? losslessChoice.flow : 75) }) },
+    { id: "fg:scaling", icon: ICONS.scale, title: t("Upscaling"), sub: t("Lossless Scaling's own, or FSR"),
+      value: losslessChoice.scaling === "off" ? t("Off") : losslessChoice.scaling === "ls1" ? "LS1" : "FSR", stay: true,
+      press: () => setLossless({ scaling: nextOf(SCALING_STEPS, losslessChoice.scaling) }) },
+  ] : [];
   frameGen.sheetRows = [
     ...kindRows,
+    ...lsRows,
     ...(lossless ? [{ id: "fg:room", icon: ICONS.cap, title: t("Leave room for Lossless Scaling"), sub: t("Core lowers the frame limit by itself"),
       value: t(prefs.frameRoom ? "On" : "Off"), stay: true,
       press: () => { const save = (): Promise<unknown> => setCoreGameSettings(game.id, { frameRoom: !prefs.frameRoom }).catch(saveFailed("Frame limit", () => save())); void save(); } }] : []),
   ];
-  frameGen.sheetMeta = steps.includes("opti") ? t("Two kinds work in this game") : t("Lossless Scaling works in this game");
-  frameGen.sheetNote = emulated ? t("Emulated games use Lossless Scaling only.") : !steps.includes("opti") ? t("OptiScaler's kind needs DirectX 12 and no anti-cheat.") : undefined;
+  const way = directLine(direct, lossless);
+  frameGen.sheetMeta = lsChosen ? `${game.name} · ${t(way.line)}` : game.name;
+  const gameFps = fps.reading?.fps ? Math.round(fps.reading.fps) : null;
+  const tvFps = shownFps(gameFps, losslessChoice);
+  const delay = addedDelayMs(gameFps);
+  frameGen.sheetNote = [
+    lsChosen && gameFps ? t("The game {game} › On the TV {tv} · Added delay about {ms} ms", { game: gameFps, tv: tvFps ?? gameFps, ms: delay ?? 0 }) : "",
+    emulated ? t("Emulated games use Lossless Scaling only.") : !steps.includes("opti") ? t("OptiScaler's kind needs DirectX 12 and no anti-cheat.") : "",
+    t("Kept for {game} only", { game: game.name }),
+  ].filter(Boolean).join(" ");
+  void directOn;
 
   // Upscaling: OptiScaler in the game's folder, and which upscaler it asks for. Off takes its files out again.
   // Core 3.4.0 (his 3.3.0 tour, item 14): going back to the game's own upscaler waits for the game to close (its file can't

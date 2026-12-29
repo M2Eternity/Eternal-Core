@@ -701,7 +701,10 @@ export function Details() {
   }
   // An update waiting: «Update» stands before «Play». The page still opens on «Play».
   if (game?.installed && update?.actionable && !install && !move && !uninstalling && !failedEmulator && !running.some((r) => r.id === game.id)) {
-    actions.unshift({ id: "update", label: t("Update"), primary: true, icon: UPDATE_ICON, run: () => startStoreUpdate(update) });
+    // Core 3.5.0 (drawing 51): beside Play, after it; Update all stays in Activities. Aster mode keeps Aster's place.
+    const play = coreMarksOn() ? actions.findIndex((action) => action.id === "play") : -1;
+    const updateAction = { id: "update", label: t("Update"), primary: play < 0, icon: UPDATE_ICON, run: () => startStoreUpdate(update) };
+    if (play >= 0) actions.splice(play + 1, 0, updateAction); else actions.unshift(updateAction);
   }
   const homeAction = Math.max(0, actions.findIndex((action) => action.id === "play"));
   // The focus follows the action, not its place: when the game starts or stops, the list changes («Close

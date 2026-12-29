@@ -70,6 +70,7 @@ pub(crate) fn to_recycle_bin(files: &[PathBuf]) -> Result<(), String> {
     const DRIVE_FIXED: u32 = 3;
     let files: Vec<&PathBuf> = files.iter().filter(|path| path.exists()).collect();
     if files.is_empty() { return Ok(()); }
+    let sizes: Vec<(PathBuf, u64)> = files.iter().map(|file| ((*file).clone(), bytes_of(file))).collect();
     // Per drive: what's going there, then its bin's size where Windows says.
     let mut per_volume: Vec<(Vec<u16>, u64)> = Vec::new();
     for file in &files {
@@ -119,6 +120,8 @@ pub(crate) fn to_recycle_bin(files: &[PathBuf]) -> Result<(), String> {
     let result = unsafe { SHFileOperationW(&mut operation) };
     if result != 0 { return Err(format!("Windows couldn't move it to the Recycle Bin (code {result})")); }
     if operation.fAnyOperationsAborted != 0 { return Err("Windows stopped moving it to the Recycle Bin".into()); }
+    // Core 3.5.0 (drawing 51): noted, so emptying the bin can say what Core put there.
+    super::recycled::note(&sizes);
     Ok(())
 }
 
