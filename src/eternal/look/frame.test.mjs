@@ -204,7 +204,9 @@ test("the frame's stylesheet is kept last and mounted once from index.ts", () =>
 test("no page builds a <style> at run time: Tauri's nonce in style-src refuses it (Core 3.5.0, tour item 1)", async () => {
   const { readdirSync, statSync } = await import("node:fs");
   const { join } = await import("node:path");
-  const root = new URL("../../", import.meta.url).pathname;
+  const { fileURLToPath } = await import("node:url");
+  // A file path on every system (a URL's pathname reads /D:/... on Windows).
+  const root = fileURLToPath(new URL("../../", import.meta.url));
   const found = [];
   const walk = (dir) => {
     for (const name of readdirSync(dir)) {
