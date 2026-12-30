@@ -465,6 +465,8 @@ function control(action: "play" | "pause" | "toggle" | "next" | "previous") {
   else if (state.now) {
     const playing = action === "toggle" ? !(state.now.playing && !state.now.elsewhere) : action === "play";
     applyYtmEvent({ now: { ...state.now, playing, ...(playing ? { elsewhere: false, notice: null } : {}) } });
+    // 4.0.0 (tour 13): every stop says who asked for it; a pause on purpose starts nothing when the song ends.
+    if (!playing) { notePausedOnPurpose(); if (isTauri) void api.log("info", "[core:music] stop: paused by a press (the player's button, a shortcut or Jarvis)"); }
   }
   void ytmChange({ action });
 }

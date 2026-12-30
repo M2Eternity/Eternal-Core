@@ -1255,7 +1255,13 @@ pub(crate) fn ytm_skip_fade(app: AppHandle, to: f64, ms: u32) -> bool {
 /// Pauses the page's song (another of Core's players started, or Core is closing).
 pub(crate) fn pause(app: &AppHandle) {
     let mut state = lock();
-    if state.playing { drop(state); run(app, "control", json!({ "action": "pause" })); return; }
+    if state.playing {
+        drop(state);
+        // Core 4.0.0 (tour 13): every stop says who asked for it.
+        crate::log::info("[core:music] stop: another of Core's players started (a file or the backup player), so YouTube Music paused");
+        run(app, "control", json!({ "action": "pause" }));
+        return;
+    }
     // Core 3.4.0 (N0284): a song still starting gives way too: its start is superseded (no retry) and the page stops, so it
     // never sounds after the other player and stops it.
     let starting = STARTING.load(Ordering::Acquire) > 0 || state.press.as_ref().is_some_and(|press| press.by_start);
