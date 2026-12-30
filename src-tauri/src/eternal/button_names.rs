@@ -153,11 +153,11 @@ pub async fn core_button_names(appid: u32) -> Names {
             let Some(root) = read_small(&path).and_then(|text| parse(&text)) else { continue };
             let names = names_in(&root, actions.as_ref());
             if !names.is_empty() {
-                crate::log::info(&format!("[core:controlmap] Steam names {} buttons for game {appid}", names.len()));
+                crate::log::info(&format!("[core:controlmap] Steam names {} buttons for game steam:{appid}", names.len()));
                 return Names { names, source: "steam".into() };
             }
         }
-        crate::log::info(&format!("[core:controlmap] no button names written for game {appid}; the page leaves them out"));
+        crate::log::info(&format!("[core:controlmap] no button names written for game steam:{appid}; the page leaves them out"));
         Names::default()
     }).await.unwrap_or_default()
 }

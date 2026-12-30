@@ -70,7 +70,11 @@ pub async fn core_monitor_brightness_soft(app: AppHandle, level: u32, force: Opt
                 GATE.lock().unwrap_or_else(|error| error.into_inner()).forget();
                 Ok(SoftBrightness { written: false, answers: false, skipped: false })
             }
-            Err(error) => Err(error),
+            Err(error) => {
+                // Not written: the same value may go again at the next step instead of being skipped as already there.
+                GATE.lock().unwrap_or_else(|error| error.into_inner()).forget();
+                Err(error)
+            }
         }
     }).await.map_err(|error| error.to_string())?
 }

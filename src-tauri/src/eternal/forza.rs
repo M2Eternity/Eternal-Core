@@ -193,14 +193,22 @@ fn stop_driving(app: &AppHandle) {
 }
 
 fn listen(app: AppHandle, generation: u64, port: u16, seen: bool) {
-    let socket = match UdpSocket::bind((Ipv4Addr::LOCALHOST, port)) {
-        Ok(socket) => socket,
-        Err(error) => {
-            crate::log::warn(&format!("[core:forza] couldn't listen on 127.0.0.1:{port}: {error}"));
-            tell_main(&app, "busy");
-            return;
+    // A listener stopped a moment ago may still hold the port for up to one read timeout (250 ms): try again for a second.
+    let mut tries = 0;
+    let socket = loop {
+        match UdpSocket::bind((Ipv4Addr::LOCALHOST, port)) {
+            Ok(socket) => break socket,
+            Err(_) if tries < 8 && GENERATION.load(Ordering::SeqCst) == generation => { tries += 1; std::thread::sleep(Duration::from_millis(125)); }
+            Err(error) => {
+                crate::log::warn(&format!("[core:forza] couldn't listen on 127.0.0.1:{port}: {error}"));
+                // Not listening: the next listen call starts again instead of answering "already listening".
+                if GENERATION.load(Ordering::SeqCst) == generation { let _ = PORT.compare_exchange(port, 0, Ordering::SeqCst, Ordering::SeqCst); }
+                tell_main(&app, "busy");
+                return;
+            }
         }
     };
+    if GENERATION.load(Ordering::SeqCst) != generation { return; }
     let _ = socket.set_read_timeout(Some(Duration::from_millis(250)));
     crate::log::info(&format!("[core:forza] listening on 127.0.0.1:{port}{}", if seen { "" } else { " (the one step shows until the numbers arrive)" }));
     let mut seen = seen;

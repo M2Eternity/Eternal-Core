@@ -694,7 +694,10 @@ pub fn place_for(key: &str, game: &str) -> Option<String> {
 
 /// Keeps the page he left (or, when it isn't one to come back to, an empty line: the file never shrinks to nothing).
 fn keep_place(key: &str, game: &str, page: Option<&Url>) {
-    let url = page.filter(|page| keeps(page)).map(|page| { let mut page = page.clone(); page.set_fragment(None); page.to_string() }).unwrap_or_default();
+    // An adult game's name never goes into a file (his 28 Dec rule, eternal/adult.rs): its shop page isn't kept.
+    let adult = super::adult::hide_adult(std::borrow::Cow::Borrowed(game)) != game;
+    let game = if adult { "" } else { game };
+    let url = page.filter(|page| !adult && keeps(page)).map(|page| { let mut page = page.clone(); page.set_fragment(None); page.to_string() }).unwrap_or_default();
     if !url.is_empty() {
         let shown = Url::parse(&url).map(|url| where_(&url)).unwrap_or_default();
         log(&format!("kept the page he left at {key} for next time ({shown})"));
