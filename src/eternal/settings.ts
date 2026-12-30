@@ -398,6 +398,12 @@ export interface EternalSettings {
   liveTvHidden?: Record<string, string>;
   /** Core 3.5.0 (his 3.4.0 tour item 28): Core offered to move consoles still on old emulator copies, once, by itself. */
   coreMoveOffered?: boolean;
+  /** Core 4.0.0 (play, M40Gauges): the port Core listens on for Forza's Data Out (any but 5200 to 5300); 0 turns the gauges off. */
+  forzaPort?: number;
+  /** Core 4.0.0 (play): the port the first numbers ever arrived on, so the "Turn on Data Out" step shows only until then. */
+  forzaSeenPort?: number;
+  /** Core 4.0.0 (play, M40Missable): missable achievements already warned about ("<game id>:<name>"), newest last. */
+  missableSeen?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -591,6 +597,9 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvSportsOff: [],
   liveTvHidden: {},
   coreMoveOffered: false,
+  forzaPort: 5685,
+  forzaSeenPort: 0,
+  missableSeen: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

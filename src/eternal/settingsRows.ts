@@ -43,6 +43,7 @@ import { readinessRows } from "./emulation/readiness"; // Core 3.1.0: Consoles, 
 import { lightsRows } from "./lights/lightsRows"; // Core 3.2.0 (board M32Lights)
 import { adultSettingsRows } from "./adult/settingsRows"; // Core 3.5.0 (drawing 61)
 import { SIMKL_FLOW, useSimkl } from "./streams/simkl"; // Core 3.4.0
+import { forzaRows } from "./achievements/forzaRows"; // Core 4.0.0 (play, M40Gauges)
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -307,6 +308,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
   if (category === "video" && coreMarksOn()) insert("hdr", hdrRows()); // 2.1.0: Keep HDR on; 3.3.0: right under HDR
   if (category === "video") out = [...out, ...([{ kind: "button", id: "core-four-k", label: t("4K 120"), detail: t("The games you play most: what Core fills in, and what stays yours"), run: () => setFlow(FOUR_K_FLOW) }] satisfies CoreRow[] as unknown as R[])]; // Core 3.4.0 (board M34FourKGames)
   if (category === "video") out = [...out, ...(ytPictureRows() satisfies CoreRow[] as unknown as R[])]; // Core 3.4.0 (M34Sharper): YouTube HDR and Sharper, a trial
+  if (category === "video") out = [...out, ...(forzaRows() satisfies CoreRow[] as unknown as R[])]; // Core 4.0.0 (play, M40Gauges): the Forza gauges' port
   if (category === "center" && coreMarksOn()) out = [...out, ...([{ kind: "group", label: t("Games") }, { kind: "toggle", id: "core-pause-under-panel",
     label: t("Pause the game under the Control Center"), detail: t("The game stops while the Control Center is open, and goes on when it closes. Never with an anti-cheat."),
     value: eternalSettings().pauseUnderPanel === true, set: (pauseUnderPanel) => void setEternal({ pauseUnderPanel }) }] satisfies CoreRow[] as unknown as R[])]; // 3.3.0
