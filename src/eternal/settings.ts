@@ -408,6 +408,12 @@ export interface EternalSettings {
   dockFirstPage?: "last" | "achievements" | "guide";
   /** Core 4.0.0 (M40Strip): the monitor's page he used last in each game (game id: page id). */
   dockLastPage?: Record<string, string>;
+  /** Core 4.0.0 (play, M40Gauges): the port Core listens on for Forza's Data Out (any but 5200 to 5300); 0 turns the gauges off. */
+  forzaPort?: number;
+  /** Core 4.0.0 (play): the port the first numbers ever arrived on, so the "Turn on Data Out" step shows only until then. */
+  forzaSeenPort?: number;
+  /** Core 4.0.0 (play, M40Missable): missable achievements already warned about ("<game id>:<name>"), newest last. */
+  missableSeen?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -606,6 +612,9 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   dockChat: "direct",
   dockFirstPage: "last",
   dockLastPage: {},
+  forzaPort: 5685,
+  forzaSeenPort: 0,
+  missableSeen: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

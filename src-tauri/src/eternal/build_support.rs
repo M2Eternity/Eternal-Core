@@ -144,6 +144,7 @@ tauri_build::try_build(
                 "ytm_history_days",
                 "pip_youtube_time", "stremio_skip_want",
                 "adult_found", "adult_ids_set", "adult_steam_private", "adult_friends_before", "adult_friends_after",
+                "core_forza_listen", "core_forza_stop", "core_forza_state", "core_forza_gate", "core_missable_progression", "core_button_names",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

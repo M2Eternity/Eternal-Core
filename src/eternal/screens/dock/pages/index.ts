@@ -5,10 +5,16 @@ import type { DockPageDef } from "./contract.ts";
 import { nowPage } from "./Now.tsx";
 import { friendsPage } from "./Friends.tsx";
 import { noticesPage } from "./Notices.tsx";
+import { achievementsPage } from "./Achievements"; // play (M40Missable)
+import { controllerPage } from "./Controller"; // play (M40Map, left side)
+import { gaugesPage } from "./Gauges"; // play (M40Gauges)
 
 // DockPageDef<never>: every page's own data type fits it without a cast (a page reads its own channel's data).
 export const DOCK_PAGES: DockPageDef<never>[] = [
   nowPage,
   friendsPage,
   noticesPage,
+  achievementsPage,
+  controllerPage,
+  gaugesPage,
 ];

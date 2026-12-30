@@ -2,7 +2,9 @@
 // function `(isShown) => stop`; DockFeed.tsx starts them all while the dock is shown and stops them when it isn't. One import
 // and one entry per feeder, one line each; the dock, guide, play and room slices each add their own and the join unions them.
 import { startDockNews } from "./news.ts";
+import { startPlayFeeder } from "../../achievements/dockFeeder"; // play: achievements, controller map, Forza's gauges
 
 export const DOCK_FEEDERS: ((isShown: () => boolean) => () => void)[] = [
   startDockNews,
+  startPlayFeeder,
 ];
