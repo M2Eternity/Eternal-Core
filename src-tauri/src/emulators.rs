@@ -15,6 +15,9 @@ pub(crate) mod cemu_ready;
 // Core: where a RomM download goes so this refresh finds it (src/eternal/romm_target.rs).
 #[path = "eternal/romm_target.rs"]
 pub(crate) mod core_romm;
+// Core 4.0.0: an emulated game whose file is gone while Core runs leaves the library (src/eternal/rom_gone.rs).
+#[path = "eternal/rom_gone.rs"]
+pub(crate) mod core_rom_gone;
 #[path = "eternal/saves_target.rs"]
 pub(crate) mod core_saves; // Core 3.1.0: which ROM and emulator a game plays with, for save syncing
 #[path = "eternal/xbox_move.rs"]
@@ -1261,6 +1264,14 @@ impl Profile {
         let extension = extension.trim_start_matches('.');
         self.extensions.iter().any(|supported| supported.trim().trim_start_matches('.').eq_ignore_ascii_case(extension))
             || self.managed_formats().any(|format| format.eq_ignore_ascii_case(extension))
+            || (extension.eq_ignore_ascii_case("god") && self.opens_packages())
+    }
+
+    /// Core 4.0.0 (his 29 Dec "Xbox 360 games … wont install from romm"): Xenia opens an Xbox 360 package (a file with no
+    /// extension, or one renamed .god) whatever formats its profile was saved with, so the refresh, RomM and the import agree.
+    fn opens_packages(&self) -> bool {
+        self.kind == "files" && (self.preset.starts_with("xenia") || (self.preset.is_empty() && Path::new(&self.executable).file_name()
+            .is_some_and(|name| name.to_string_lossy().to_ascii_lowercase().starts_with("xenia"))))
     }
 
     fn validate(&self, require_executable: bool) -> Result<HashSet<String>, String> {
@@ -3113,7 +3124,8 @@ pub async fn emulated_game_settings(app: AppHandle, id: String) -> Result<Emulat
 
 fn disc_formats(profile: &Profile) -> HashSet<String> {
     profile.extensions.iter().map(|format| format.trim().trim_start_matches('.').to_ascii_lowercase())
-        .chain(profile.managed_formats().map(str::to_owned)).collect()
+        .chain(profile.managed_formats().map(str::to_owned))
+        .chain(profile.opens_packages().then(|| "god".to_owned())).collect() // Core 4.0.0: Xenia's packages
 }
 
 fn validate_rom(raw: &str, profile: &Profile) -> Result<PathBuf, String> {
@@ -4224,6 +4236,32 @@ mod tests {
             assert!(!bindings[0].profile.validate(false).unwrap().contains(later[0]), "{preset}");
             assert_eq!(preferred_refresh_binding(&bindings, &format!(r"{key}\game.{}", later[0]), platform), None, "{preset}");
         }
+    }
+
+    #[test]
+    fn xenia_takes_xbox_360_packages_whatever_formats_it_saved() {
+        // Core 4.0.0 (his 29 Dec note): a Xenia profile set up by hand with .iso and .xex, and a package with no extension
+        // (an arcade game or Games on Demand, as RomM and the console keep it). The refresh and RomM ask the same question.
+        for preset in ["xenia", "xenia-canary"] {
+            let profile: Profile = serde_json::from_value(serde_json::json!({
+                "id": "x360", "name": "Xenia", "executable": "", "kind": "files", "preset": preset,
+                "arguments": ["{rom}"], "extensions": ["iso", "xex"], "autoSystemFiles": false
+            })).unwrap();
+            assert!(profile.validate(false).unwrap().contains("god"), "{preset}");
+            let key = r"f:\roms\xbox360".to_owned();
+            let bindings = [RefreshBinding { folder: key.clone(), key: key.clone(), platform: Some("xbox360".into()), profile }];
+            assert_eq!(listed_format(&format!(r"{key}\4D5307E6\000D0000\ABCDEF0123")), "god");
+            assert_eq!(preferred_refresh_binding(&bindings, &format!(r"{key}\4D5307E6\000D0000\ABCDEF0123"), "xbox360"), Some(0), "{preset}");
+            // An .iso keeps working as before.
+            assert_eq!(preferred_refresh_binding(&bindings, &format!(r"{key}\Halo 3.iso"), "xbox360"), Some(0), "{preset}");
+            assert_eq!(preferred_refresh_binding(&bindings, &format!(r"{key}\Halo 3.zip"), "xbox360"), None, "{preset}");
+        }
+        // Another emulator gains nothing from it.
+        let other: Profile = serde_json::from_value(serde_json::json!({
+            "id": "p", "name": "PCSX2", "executable": "", "kind": "files", "preset": "pcsx2",
+            "arguments": ["{rom}"], "extensions": ["iso"], "autoSystemFiles": false
+        })).unwrap();
+        assert!(!other.reads_format("god") && !other.validate(false).unwrap().contains("god"));
     }
 
     #[test]

@@ -936,7 +936,7 @@ export function Settings({ active }: { active: boolean }) {
       ...(prefs?.emulation && !prefs.emulation.libraryRemoved ? [
         { kind: "group", label: t("Automatic ROM folder updates at startup") } as Row,
         // Andrea, 10 Dec (E26): the emulation library's updating in one section of its own, «Refresh library» first.
-        ...(isTauri ? [{ kind: "button", id: "emulation-library-refresh", label: t("Refresh library"), run: () => void refreshEmulatedLibrary() } as Row] : []),
+        ...(isTauri ? [{ kind: "button", id: "emulation-library-refresh", label: t("Refresh library"), run: () => void refreshEmulatedLibrary({ prune: true }) /* Core 4.0.0: games whose file is gone leave, as at start-up */ } as Row] : []),
         // Andrea, 10 Dec (E80): here the consoles' names only, as text, in order of name.
         ...emulationPlatforms.slice().sort((a, b) => t(emulationConsoleName(a)).localeCompare(t(emulationConsoleName(b)), locale()))
           .map((platform): Row => ({ kind: "toggle", id: "emu-auto-" + platform,

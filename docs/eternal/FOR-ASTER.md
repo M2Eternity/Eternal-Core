@@ -1244,3 +1244,13 @@ N0757, N1011). Each fix is marked in the code with its note number. Rust can't b
 - **lib.rs `load_steam_details`.** The freshness test now asks for `antiCheat`, which no page saved before 1.3.5 has: the
   first look at each game after updating fetches its Steam page again, one burst for a whole library.
 
+
+## 118. A ROM deleted while Aster runs still says Play until the next start (Aster 1.3.6, Core 4.0.0)
+- **Settings.tsx "Refresh library" (`refreshEmulatedLibrary()`)** asks `refresh_emulation_library` without `prune`, so only
+  the start-up refresh (`startupEmulationUpdate`, `prune: true`) takes out games whose file is gone. A game whose ROM is
+  deleted or moved while Aster runs stays installed and says Play until the next start, even after the player's own refresh.
+  Core passes `prune: true` there; the prune keeps its own safety (`RomCheck::gone`: only a file gone under a ROM folder that
+  is there, games parked with their hours by `moves::park`).
+- **emulators.rs `Profile::reads_format` / `disc_formats`.** A Xenia profile set up by hand reads only the formats saved with
+  it, so a package renamed `.god` (1.3.5's own case) isn't listed by the refresh unless `god` was saved too. Core lets a
+  Xenia profile always read `god` (`opens_packages`).
