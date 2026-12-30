@@ -45,6 +45,7 @@ import { lightsRows } from "./lights/lightsRows"; // Core 3.2.0 (board M32Lights
 import { adultSettingsRows } from "./adult/settingsRows"; // Core 3.5.0 (drawing 61)
 import { SIMKL_FLOW, useSimkl } from "./streams/simkl"; // Core 3.4.0
 import { forzaRows } from "./achievements/forzaRows"; // Core 4.0.0 (play, M40Gauges)
+import { musicRows } from "./music/settingsRows"; // Core 4.0.0 (tour 13, 14)
 
 type CoreRow =
   | { kind: "toggle"; id: string; label: string; detail?: string; value: boolean; set: (value: boolean) => void }
@@ -333,6 +334,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
       detail: clubName ? undefined : t("As the club's leaderboard shows it, to mark your rank and crowns. No sign-in."),
       value: clubName || undefined, run: () => setFlow("core:club-name") }] satisfies CoreRow[] as unknown as R[])];
   }
+  if (category === "music") out = [...out, ...(musicRows() satisfies CoreRow[] as unknown as R[])]; // Core 4.0.0 (tour 13, 14): carry on after a film or a game; fades
   return out;
 }
 

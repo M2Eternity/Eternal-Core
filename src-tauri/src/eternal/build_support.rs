@@ -147,6 +147,7 @@ tauri_build::try_build(
                 "core_forza_listen", "core_forza_stop", "core_forza_state", "core_forza_gate", "core_missable_progression", "core_button_names",
                 "ra_guide_page", "guide_manual", "guide_manual_page",
                 "core_monitor_brightness_soft", "core_monitor_try_hz", "core_sleep_watch", "core_night_youtube",
+                "ytm_goto", "ytm_skip_fade", "pip_game_share", "ytm_save_playlist",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
