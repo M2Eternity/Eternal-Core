@@ -48,6 +48,7 @@ test("Now's stops: the music card, then Down to the open windows or the games to
   assert.deepEqual(nowStops("game", [{ id: "film" }, { id: "game:1" }], []), [["music"], ["window:film", "window:game:1"]]);
   assert.deepEqual(nowStops("home", [], [{ id: "a" }]), [["music"], ["start:a"]]);
   assert.deepEqual(nowStops("game", [], []), [["music"]]);
+  assert.deepEqual(nowStops("music", [], []), [["music"]], "a song alone: Left and Right skip there too");
   assert.deepEqual(nowStops("stremio", [], []), [["film"]]);
   assert.deepEqual(nowStops("idle", [], []), []);
 });

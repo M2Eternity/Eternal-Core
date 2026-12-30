@@ -165,6 +165,9 @@ export function dockStops(page: DockPage | "launch", extra: Pick<DockExtra, "win
   if (page === "game") return [cards, extra.windows.map((window) => `window:${window.id}`)].filter((row) => row.length > 0);
   if (page === "home") return [cards, (extra.start ?? []).map((game) => `start:${game.id}`)].filter((row) => row.length > 0);
   if (page === "stremio") return [["film"]];
+  // 4.0.0 review: a song alone (its words line by line) is all music card: Left and Right skip and A pauses there too, since
+  // L1 and R1 no longer skip songs on the monitor.
+  if (page === "music") return [["music"]];
   return [];
 }
 
@@ -386,11 +389,14 @@ export function noticeAct(notice: { category: string; media?: { kind?: string; g
 }
 
 /** Pure (M40Page): the stops on Now in his hands. Beside a game: the music card, then (Down) the open windows. With no game:
- *  the music card, then the three games to start. A film: its pause and time line. */
+ *  the music card, then the three games to start. A film: its pause and time line. A song alone: the music card. */
 export function nowStops(page: DockPage | "launch" | "", windows: readonly { id: string }[], start: readonly { id: string }[]): string[][] {
   if (page === "game") return [["music"], windows.map((window) => `window:${window.id}`)].filter((row) => row.length > 0);
   if (page === "home") return [["music"], start.map((game) => `start:${game.id}`)].filter((row) => row.length > 0);
   if (page === "stremio") return [["film"]];
+  // 4.0.0 review: a song alone (its words line by line) is all music card: Left and Right skip and A pauses there too, since
+  // L1 and R1 no longer skip songs on the monitor.
+  if (page === "music") return [["music"]];
   return [];
 }
 

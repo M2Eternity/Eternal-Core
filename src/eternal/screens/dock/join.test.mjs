@@ -77,3 +77,13 @@ test("no code still asks for the walkthrough chapters that are gone", () => {
   assert.doesNotMatch(read("../../../../src-tauri/src/eternal/mod.rs"), /guide_chapters/);
   assert.doesNotMatch(read("../../../../src-tauri/src/eternal/guides.rs"), /fn clock_seconds/);
 });
+
+test("4.0.0 review: Home twice during a film wakes the monitor, and a guide jump brings the guide up", () => {
+  const dock = read("./Dock.tsx");
+  // M40Light: "Home twice wakes it". The room slice's feeder answers "room:wake"; the host is the one that knows a controller came.
+  assert.match(dock, /if \(on && room\?\.dark\) ask\("room:wake"\);/);
+  assert.match(read("../roomFeeder.ts"), /payload\?\.action === "room:wake"/);
+  // "Jump to this part?" (strip or card) and Achievements' "Open the guide at this part" show the Guide page they moved.
+  assert.equal(dock.match(/if \(marks\.includes\("guide"\)\) go\("guide"\);/g)?.length, 2);
+  assert.match(read("./pages/Achievements.tsx"), /ask\("guide:open", \{ gameId: data\.gameId, part: opened\.name \}\);\n\s+\/\/[^\n]*\n\s+if \(marks\.includes\("guide"\)\) \{ setOpen\(null\); go\("guide"\); \}/);
+});

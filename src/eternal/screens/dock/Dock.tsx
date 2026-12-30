@@ -118,6 +118,9 @@ export function Dock() {
     setSheet(null);
     // A full card's timer stops: it waits for A or B.
     if (on) setStrip(stripHold);
+    // 4.0.0 review (M40Light "Home twice wakes it"): a controller arriving while a film keeps the monitor dark wakes it for
+    // this film (the room slice's feeder answers "room:wake"); nothing else sent it, so the monitor stayed black.
+    if (on && room?.dark) ask("room:wake");
   };
 
   // ---- First page in a game ----
@@ -190,7 +193,7 @@ export function Dock() {
     if (showing?.as === "card") {
       if (press === "a") {
         setStrip((state) => stripDone(state, Date.now()));
-        if (showing.kind === "jump" && showing.action) ask(showing.action);
+        if (showing.kind === "jump" && showing.action) { ask(showing.action); if (marks.includes("guide")) go("guide"); }
         else if ((showing.kind === "achievement" || showing.kind === "missable") && marks.includes("achievements")) go("achievements");
         else if (showing.kind === "message") go("friends");
         return;
@@ -200,8 +203,10 @@ export function Dock() {
     if (press === "lb" || press === "rb") { leaveTo(stepMark(marks, current, press === "lb" ? -1 : 1)); return; }
     if (press === "x") { setSheet(0); return; }
     if (press === "a" && showing?.kind === "jump" && showing.action) {
-      // "Jump to this part?": A takes it, with a controller here (the guide slice's action).
+      // "Jump to this part?": A takes it, with a controller here (the guide slice's action), and the guide comes up
+      // (4.0.0 review: the guide moved to that part on a page he couldn't see).
       ask(showing.action);
+      if (marks.includes("guide")) go("guide");
       setStrip((state) => stripDone(state, Date.now()));
       return;
     }
