@@ -398,6 +398,8 @@ export interface EternalSettings {
   liveTvHidden?: Record<string, string>;
   /** Core 3.5.0 (his 3.4.0 tour item 28): Core offered to move consoles still on old emulator copies, once, by itself. */
   coreMoveOffered?: boolean;
+  /** Core 4.0.0 (tour 5): saved emulators whose program is gone that he told Health to forget ("Forget it"), by profile id. */
+  healthForgotten?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -591,6 +593,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvSportsOff: [],
   liveTvHidden: {},
   coreMoveOffered: false,
+  healthForgotten: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

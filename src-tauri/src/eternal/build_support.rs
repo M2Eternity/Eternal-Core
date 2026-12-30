@@ -144,6 +144,7 @@ tauri_build::try_build(
                 "ytm_history_days",
                 "pip_youtube_time", "stremio_skip_want",
                 "adult_found", "adult_ids_set", "adult_steam_private", "adult_friends_before", "adult_friends_after",
+                "amd_watch_start", "amd_watch_state", "core_hang_note",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
