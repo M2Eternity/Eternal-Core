@@ -215,6 +215,7 @@ pub mod forza; // Core 4.0.0 (play, M40Gauges): Forza Horizon 6's Data Out, gaug
 pub mod missable; // Core 4.0.0 (play, M40Missable): RetroAchievements' missable marks and median unlock times
 pub mod button_names; // Core 4.0.0 (play, M40Map): the game's names for its buttons, from Steam's layouts
 pub mod ra_guides; // Core 4.0.0 (guide slice, M40Guide): RetroAchievements' guides, read and kept in Core's folder
+pub mod monitor_room; // Core 4.0.0 (room slice, drawings 79, 80, 82): brightness steps, 60/120 Hz, sleep after downloads, YouTube night mode
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1606,7 +1607,8 @@ pub fn init() -> TauriPlugin<Wry> {
             pip_youtube_time, skip_preview::stremio_skip_want,
             adult::adult_found, adult::adult_ids_set, adult::adult_steam_private, adult::adult_friends_before, adult::adult_friends_after,
             forza::core_forza_listen, forza::core_forza_stop, forza::core_forza_state, forza::core_forza_gate, missable::core_missable_progression, button_names::core_button_names,
-            ra_guide_page, guide_manual, guide_manual_page])
+            ra_guide_page, guide_manual, guide_manual_page,
+            monitor_room::core_monitor_brightness_soft, monitor_room::core_monitor_try_hz, monitor_room::core_sleep_watch, monitor_room::core_night_youtube])
         .setup(|app, _api| {
             adult::at_start(app); // Core 3.5.0: Discord and Xbox put back if a crash left them put away for an adult game
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)

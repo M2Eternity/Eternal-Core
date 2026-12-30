@@ -4,9 +4,11 @@
 import { startDockNews } from "./news.ts";
 import { startPlayFeeder } from "../../achievements/dockFeeder"; // play: achievements, controller map, Forza's gauges
 import { startGuideFeeder } from "../../guides/dockFeeder"; // guide: guides, manuals, "Jump to this part?"
+import { startRoomFeeder } from "../roomFeeder"; // room: follow, setup, and the monitor's dark and dim state
 
 export const DOCK_FEEDERS: ((isShown: () => boolean) => () => void)[] = [
   startDockNews,
   startPlayFeeder,
   startGuideFeeder,
+  startRoomFeeder,
 ];

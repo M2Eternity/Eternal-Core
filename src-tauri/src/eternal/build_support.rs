@@ -146,6 +146,7 @@ tauri_build::try_build(
                 "adult_found", "adult_ids_set", "adult_steam_private", "adult_friends_before", "adult_friends_after",
                 "core_forza_listen", "core_forza_stop", "core_forza_state", "core_forza_gate", "core_missable_progression", "core_button_names",
                 "ra_guide_page", "guide_manual", "guide_manual_page",
+                "core_monitor_brightness_soft", "core_monitor_try_hz", "core_sleep_watch", "core_night_youtube",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

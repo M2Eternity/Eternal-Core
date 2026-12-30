@@ -418,6 +418,17 @@ export interface EternalSettings {
   guidePlace?: Record<string, { page: string; part: number; offset: number; at: number }>;
   /** Core 4.0.0 (M40Guide): what he read last per game on the monitor's Guide page, which it opens on. */
   guideLastKind?: Record<string, "ra" | "manual">;
+  /** Core 4.0.0 (room slice, board M40Setup; dockScale above is the one size, set from setup/setupRules.ts DOCK_SCALES):
+   *  where the monitor stands, its refresh after the set-up (60 or 120, never above), the
+   *  monitors already set up (by id), dark during films (M40Light), and dimming together with the TV in the evening. */
+  monitorSide?: "below" | "left" | "right";
+  monitorHz?: number;
+  monitorSetupDone?: string[];
+  monitorFilmDark?: boolean;
+  monitorEvening?: boolean;
+  /** Core 4.0.0 (room slice, board M40Night): night mode (films, live TV, YouTube) and when it turns itself off (Unix ms). */
+  nightMode?: boolean;
+  nightModeOffAt?: number;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -621,6 +632,13 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   missableSeen: [],
   guidePlace: {},
   guideLastKind: {},
+  monitorSide: "below",
+  monitorHz: 0,
+  monitorSetupDone: [],
+  monitorFilmDark: true,
+  monitorEvening: true,
+  nightMode: false,
+  nightModeOffAt: 0,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

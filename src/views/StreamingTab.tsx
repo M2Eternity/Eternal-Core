@@ -76,6 +76,7 @@ import "./cinema.css";
 import "./streaming-tab.css";
 import { CinemaLoading, CinemaPlayer, type CinemaArtwork, type CinemaPlaying } from "./CinemaPlayer";
 import { CinemaBackdropTrailer, CinemaCollection, CinemaPeople, CinemaReviews, creditPeople, trailerId, useNamedPeople, usePersonTitles, useTitleExtras, type CreditedPerson, type CinemaSagaPart } from "./CinemaExtras";
+import { useFollowFocus } from "../eternal/screens/room/follow"; // Core 4.0.0 (room slice, M40Follow)
 
 const defaultAddons = [CINEMETA];
 const cinemetaManifestId = "com.linvo.cinemeta";
@@ -1657,6 +1658,7 @@ function StreamingProfile({ active, profile, setHomeWaiting }: { active: boolean
   const selectedHero = homeMetaKey && hero?.key === homeMetaKey ? hero : undefined;
   const homeDetails = homeMeta && (selectedHero?.details ?? cachedTitleMetadata(homeOrigin, homeMeta));
   const homeTitle = homeDetails?.meta ?? homeMeta;
+  useFollowFocus(active && homeFocus && homeTitle ? { kind: "film", meta: homeFocus === homeItem ? homeTitle : homeFocus.meta, stopped: highlighted as { position: number; duration: number; updated: number } | undefined } : null); // Core 4.0.0 (room)
   const homeBackground = stremioArtwork(homeTitle?.background ?? homeMeta?.background, "background", backdropPixels);
   const homeBackdrop = selectedHero || (homeBackground && decodedArtwork.has(homeBackground)) ? homeBackground : null;
   // Catalogue logos are available immediately. Keep the existing delay for an uncached backdrop.

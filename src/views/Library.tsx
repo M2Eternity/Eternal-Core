@@ -45,6 +45,7 @@ import "./library-rows.css";
 import { useGameSeries } from "../gameSeries";
 import { useSuspendedIds } from "../eternal/home/suspended"; // Core 2.5.0
 import { gameNameOrder } from "../gameOrder";
+import { useFollowFocus } from "../eternal/screens/room/follow"; // Core 4.0.0 (room slice, M40Follow)
 
 /** A store whose games the library only shows in full after signing in. */
 type Account = "steam" | "xbox";
@@ -268,6 +269,7 @@ export function Library({ active, custom, emulation = false }: { active: boolean
   useEffect(() => { if (active) prefetchGogCovers(filter.games); }, [active, filter.games]);
   const anchoredIndex = selection.id ? tiles.findIndex((x) => x.kind === "game" && x.game.id === selection.id) : -1;
   const i = anchoredIndex >= 0 ? anchoredIndex : Math.min(selection.index, Math.max(0, tiles.length - 1));
+  useFollowFocus(active && tiles[i]?.kind === "game" ? { kind: "game", game: (tiles[i] as { game: Game }).game } : null); // Core 4.0.0 (room): the monitor follows
   const setIndex = (index: number) => {
     const next = tiles[index] as Tile | undefined;
     if (emulation && !custom) coreGridMoved(); // Core 3.3.0
