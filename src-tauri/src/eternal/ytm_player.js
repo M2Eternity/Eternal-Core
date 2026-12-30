@@ -131,7 +131,52 @@
     if (radio && radio.size) for (const entry of entries) if (entry && radio.has(entry.id.split("#")[0])) entry.radio = true;
     const at = selectedIndex(items, playingId);
     const next = entries.slice(at + 1).filter(Boolean);
-    return { current: at >= 0 ? entries[at] : null, next: next.slice(0, limit), total: next.length };
+    // Core 4.0.0 (tour 12): whether this queue follows the song playing (its selected item is that song or its other
+    // version). Where it doesn't, its Up next isn't what plays next, and Core keeps its own list on screen.
+    return { current: at >= 0 ? entries[at] : null, next: next.slice(0, limit), total: next.length, follows: follows(items, playingId, at) };
+  }
+  /** Whether the queue's item `at` (its selected one) is the song playing or its other version. Nothing playing: yes. */
+  function follows(items, playingId, at = selectedIndex(items, playingId)) {
+    if (!playingId) return true;
+    const renderer = rendererOf(items[at]);
+    return !!renderer && (renderer.videoId === playingId || twins(items, renderer.videoId, playingId));
+  }
+  /** Core 4.0.0 (his 3.5.0 tour 12, "skipping songs is buggy, like it refreshes the whole player"; his log: 31 of about
+   *  40 Next presses went to a new radio or a leftover list, another song than the one on screen, and the player swapped
+   *  itself again 1.4 to 2.5 s later). Core's list is the only one: Core names the song by its id and the page only
+   *  chooses how to get there. "here": it already plays. "queue": it is in YouTube Music's own queue and that queue
+   *  follows the song playing, so the queue's own pick plays it (about a quarter of a second on his PC). "list": anywhere
+   *  else, YouTube Music's own navigation to that id with Core's list around it. Never the app's radio and never the
+   *  player's own next, which pick a song by themselves. Pure. */
+  function gotoPlan({ items, playingId, target }) {
+    if (!ID.test(target ?? "")) return { kind: "none" };
+    const list = Array.isArray(items) ? items : [];
+    if (target === playingId || twins(list, target, playingId)) return { kind: "here" };
+    if (playingId && follows(list, playingId)) {
+      const selected = selectedIndex(list, playingId);
+      // The nearest copy after the song playing (a list can hold a song twice), else any copy.
+      const after = list.findIndex((item, index) => index > selected && idsOf(item).includes(target));
+      const at = after >= 0 ? after : list.findIndex((item) => idsOf(item).includes(target));
+      if (at >= 0) return { kind: "queue", at };
+    }
+    return { kind: "list" };
+  }
+  /** Core 4.0.0 (tour 13, "randomly stops playing when in background"; his log: quiet at 2:54, 3:12 and 5:55 PM, each
+   *  time after a song outside YouTube Music's list): what plays when a song has ended and nothing new started. The
+   *  queue's next item when the queue follows that song ("queue"), else the first of Core's songs still to come
+   *  ("list"), else nothing (Core's list is done; the radio that follows a list takes it from there). Repeat-one, a song
+   *  Core paused or stopped: nothing. Pure. */
+  function endedPlan({ items, playingId, repeat, held, stopped, tail }) {
+    if (held || stopped || repeat === "one" || !ID.test(playingId ?? "")) return { kind: "none" };
+    const list = Array.isArray(items) ? items : [];
+    const selected = selectedIndex(list, playingId);
+    if (selected >= 0 && follows(list, playingId, selected)) {
+      const next = list.findIndex((item, index) => index > selected && !!rendererOf(item));
+      if (next >= 0) return { kind: "queue", at: next, target: rendererOf(list[next]).videoId };
+      if (repeat === "all" && list.length > 1 && rendererOf(list[0])) return { kind: "queue", at: 0, target: rendererOf(list[0]).videoId };
+    }
+    const first = (Array.isArray(tail) ? tail : []).find((id) => ID.test(id ?? ""));
+    return first ? { kind: "list", target: first } : { kind: "none" };
   }
   /** Where Core's entry id ("abc#1": the second copy of abc in the queue) is, or -1. */
   function locate(items, id) {
@@ -336,7 +381,7 @@
     return Math.round(level * share * 1000) / 1000;
   }
 
-  const map = { gainedVolume, rendererOf, selectedIndex, entryOf, entriesOf, queueOf, locate, repeatOf, stateOf, nowOf, queueSteps, stepPlan, queueFollows, stepMerge, addAction, gapOf,
+  const map = { gotoPlan, endedPlan, follows, gainedVolume, rendererOf, selectedIndex, entryOf, entriesOf, queueOf, locate, repeatOf, stateOf, nowOf, queueSteps, stepPlan, queueFollows, stepMerge, addAction, gapOf,
     idsOf, twins, startOf, reloadDue, coverOf, mediaArtOf, radioDue, radioIds, twinEntryOf, ELSEWHERE_LINE, AD_LINE };
   root.__coreYtmMap = map;
 
@@ -567,14 +612,16 @@
     let last = -1;
     for (let waited = 0; waited < 5000; waited += 150) {
       const all = items();
-      if (all.length === last && selectedIndex(all, playingId()) >= 0) break;
+      if (all.length === last && follows(all, playingId())) break;
       last = all.length;
       await sleep(150);
       if (token !== S.token) return;
     }
     const all = items();
     const selected = selectedIndex(all, playingId());
-    if (selected < 0) { say("Up next: the song isn't in YouTube Music's queue; the app's own list stays"); return; }
+    // 4.0.0 (tour 12): a queue whose selected item is another song isn't this song's queue: Core's list isn't poured into
+    // it (it stays the page's to play next, ytm_player.js `endedPlan`, and Core's screens keep their own list).
+    if (selected < 0 || !follows(all, playingId(), selected)) { say("Up next: the song isn't in YouTube Music's queue; the app's own list stays and Core's list plays after it"); return; }
     for (let index = all.length - 1; index > selected; index--) dispatch({ type: "REMOVE_ITEM", payload: index });
     await topUp(token, 100);
     await radioCheck(token);
@@ -795,6 +842,84 @@
       navigation(`picking ${target} in Up next didn't start it (player state ${code()}, playing ${playingId() ?? "none"})`);
     }, 1500);
   }
+  /** Core 4.0.0 (tour 14): set by the skip fade (below). */
+  function skipFadeIn() { /* replaced by the skip fade */ }
+  /** Core 4.0.0 (tour 12): plays the song Core names (`id`), Core's own `list` around it (`index` is its place there:
+   *  the songs before it are what Previous goes back through, the songs after it Up next). The queue's own pick where
+   *  YouTube Music's queue follows the song playing and holds it; else YouTube Music's own navigation to that id (as
+   *  any start, with its 4 s fallback to the song's own address). Never the app's radio or the player's own next. Each
+   *  ending is written down: what was asked and what plays. */
+  function goto({ id, list, index, what, fadeIn }) {
+    const player = movie();
+    const all = items();
+    const from = playingId();
+    const plan = gotoPlan({ items: all, playingId: from, target: id });
+    const label = ["next", "previous", "up next", "song ended"].includes(what) ? what : "next";
+    const mine = ++S.stepToken;
+    S.step = { what: label, way: `goto-${plan.kind}`, from, to: ID.test(id ?? "") ? id : null, at: now(), result: null };
+    S.held = false; S.stopped = false; S.pressAt = now();
+    skipFadeIn(id, fadeIn);
+    const arrived = () => { const playing = playingId(); return !!playing && (playing === id || twins(items(), id, playing)); };
+    const done = (result, line) => { if (S.step && mine === S.stepToken) { S.step.result = result; say(`${label}: ${line}`); keep(); } };
+    const byList = (why) => {
+      const songs = (Array.isArray(list) ? list : []).filter((item) => ID.test(item?.id ?? "")).map(slim);
+      let at = Math.max(0, Math.min(Number(index) || 0, songs.length - 1));
+      if (songs[at]?.id !== id) { const found = songs.findIndex((song) => song.id === id); if (found >= 0) at = found; else { songs.splice(at, 0, { id }); } }
+      // Songs of Core's list the page holds back (beyond what Core's screens were sent) still follow.
+      const listed = new Set(songs.map((song) => song.id));
+      for (const extra of S.tail) if (!listed.has(extra)) songs.push({ id: extra });
+      S.step.way = "goto-list";
+      remember(`${label}: ${why}; asking YouTube Music for ${id} by its id`);
+      playList({ list: songs, index: at, token: S.token });
+      setTimeout(() => {
+        if (mine !== S.stepToken) return;
+        if (arrived()) done("moved", `asked ${id}, playing ${playingId()} (YouTube Music's own navigation), ${now() - S.step.at} ms`);
+        else done("stuck", `asked ${id}, still ${playingId() ?? "nothing"} after 6 s (player state ${code()})`);
+      }, 6000);
+    };
+    if (plan.kind === "none") { done("stuck", "no song was named"); publish(true); return false; }
+    if (plan.kind === "here") {
+      if (!playingNow()) player?.playVideo?.();
+      done("moved", `asked ${id}, which already plays`);
+      publish(true);
+      return true;
+    }
+    if (plan.kind === "queue") {
+      dispatch({ type: "SET_INDEX", payload: plan.at });
+      setTimeout(() => {
+        if (mine !== S.stepToken) return;
+        if (arrived()) { done("moved", `asked ${id}, playing ${playingId()} (YouTube Music's own queue), ${now() - S.step.at} ms`); return; }
+        restoreIndex(from);
+        byList(`picking ${id} in YouTube Music's queue didn't start it (playing ${playingId() ?? "nothing"})`);
+      }, 1500);
+      schedule();
+      return true;
+    }
+    byList(from ? `${id} isn't in a YouTube Music queue that follows ${from}` : `nothing plays yet`);
+    return true;
+  }
+  /** Core 4.0.0 (tour 13): a song ended and, 1.5 s on, nothing new plays: the page starts the next song itself (the
+   *  queue's next item, else the first of Core's songs still to come). Every such start is written down. */
+  let endedTimer = 0;
+  function onEnded() {
+    const ended = playingId();
+    if (endedTimer) root.clearTimeout?.(endedTimer);
+    endedTimer = setTimeout(() => {
+      endedTimer = 0;
+      if (playingId() !== ended || code() !== 0) return;
+      const plan = endedPlan({ items: items(), playingId: ended, repeat: repeatNow(), held: S.held, stopped: S.stopped, tail: S.tail });
+      if (plan.kind === "none") { say(`song ended: ${ended ?? "?"} ended and nothing comes after it in Core's list`); publish(true); return; }
+      say(`song ended: nothing started after ${ended}; playing ${plan.target} (${plan.kind === "queue" ? "next in YouTube Music's queue" : "next in Core's list"})`);
+      post({ kind: "ended", from: ended, to: plan.target, way: plan.kind });
+      if (plan.kind === "queue") {
+        dispatch({ type: "SET_INDEX", payload: plan.at });
+        setTimeout(() => { if (playingId() === ended) { movie()?.playVideo?.(); } }, 1500);
+        schedule();
+        return;
+      }
+      playList({ list: S.tail.map((id) => ({ id })), index: 0, token: S.token });
+    }, 1500);
+  }
   function shuffleTo(on) {
     if (on && !S.shuffle) {
       barPress("shuffle");
@@ -945,6 +1070,7 @@
   function onState(state) {
     // Stopped by Core: anything the app starts by itself stays silent.
     if (S.stopped && state === 1) { movie()?.pauseVideo?.(); return; }
+    if (state === 0) onEnded(); // 4.0.0 (tour 13): the player's own word that the song ended
     checkStarted(state);
     if (state === 1 && S.elsewhere) { S.elsewhere = false; post({ kind: "elsewhere", on: false }); }
     schedule();
@@ -991,7 +1117,7 @@
       elementHooked = element;
       element.addEventListener("timeupdate", onTime);
       element.addEventListener("volumechange", () => { if (!S.gaining && S.gainBase != null) holdGain(); }); // 3.3.0 (P5)
-      element.addEventListener("ended", () => { S.ended = { id: playingId(), at: now() }; });
+      element.addEventListener("ended", () => { S.ended = { id: playingId(), at: now() }; onEnded(); }); // 4.0.0 (tour 13)
       element.addEventListener("pause", () => setTimeout(() => {
         if (S.held || code() !== 2) return;
         elsewhereCheck();
@@ -1054,6 +1180,7 @@
       if (name === "playList") return playList(value);
       if (name === "control") return control(value);
       if (name === "queue") { void queue(value); return true; }
+      if (name === "goto") return goto(value); // 4.0.0 (tour 12)
       if (name === "publish") { publish(true); return true; }
       // The self-check: one message up, to see whether the page's messages reach Core.
       if (name === "ping") return post({ kind: "pong", n: Number(value.n) || 0 });

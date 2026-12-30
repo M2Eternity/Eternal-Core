@@ -31,6 +31,7 @@ import { pipCommandFor, pipFollowed } from "./pipFollow";
 import { skipMerges, type SentSkip } from "./skipMerge";
 import { api } from "../../api";
 import { historyAfter, holdsScreen, listFrom, pressSkip, sentSkip as afterSend, settleSkip, SKIP_SETTLE_MS, videoOfEntry, type SkipList } from "./skipQueue"; // 3.5.0 (tour 19)
+import { gotoArgs, queueToShow, songEnded, startsNext, ENDED_GRACE_MS, type GotoWhat } from "./oneList"; // 4.0.0 (tour 12, 13)
 
 // ---- YouTube Music: the Rust player's events ----
 
@@ -55,9 +56,12 @@ export type YtmNow = { id?: string; videoId?: string | null; title: string; arti
   albumId?: string | null; artistId?: string | null;
   /** 3.1.0 (U1): where the picture came from (page, kept, mediaSession, thumbnail, core, none). */
   artFrom?: string };
-export type YtmEvent = { now: YtmNow | null; queue?: { current: YtmEntry | null; next: YtmEntry[] } | null; rev?: number };
+/** 4.0.0 (tour 12): `follows` is false when YouTube Music's queue doesn't follow the song playing (its Up next isn't
+ *  what plays next); Core then keeps its own list on screen (oneList.ts). */
+export type YtmQueue = { current: YtmEntry | null; next: YtmEntry[]; follows?: boolean };
+export type YtmEvent = { now: YtmNow | null; queue?: YtmQueue | null; rev?: number };
 
-type YtmState = { now: YtmNow | null; queue: { current: YtmEntry | null; next: YtmEntry[] } | null; at: number; heard: boolean };
+type YtmState = { now: YtmNow | null; queue: YtmQueue | null; at: number; heard: boolean };
 export const useYtmPlayer = create<YtmState>(() => ({ now: null, queue: null, at: 0, heard: false }));
 
 /** Applies one event (also used by tests). The queue only comes when it changed. */
@@ -368,8 +372,15 @@ export const playerActions: PlayerActions = {
     const state = useYtmPlayer.getState();
     const entry = state.queue?.next?.[index];
     if (!entry) return;
-    if (state.now) applyYtmEvent({ now: { ...state.now, title: entry.title, artist: entry.artist ?? null, cover: entry.art ?? null, elapsed: 0, duration: entry.seconds ?? 0, loading: true, playing: true },
+    if (state.now) applyYtmEvent({ now: { ...state.now, title: entry.title, artist: entry.artist ?? null, cover: entry.art ?? null, elapsed: 0, duration: entry.seconds ?? 0, loading: true, playing: true,
+      videoId: videoOfEntry(entry), upload: !!entry.upload, notice: null },
       queue: { current: entry, next: state.queue!.next.slice(index + 1) } });
+    // 4.0.0 (tour 12): on YouTube Music's own player the song picked is asked for by its id, like Next.
+    if (state.now && listSkips(state)) {
+      const list = listFrom(history, entryOfNow(state.now, state.queue?.current), state.queue?.next ?? []);
+      sendList({ ...list, shown: list.shown + 1 + index }, "up next", 1);
+      return;
+    }
     void ytmQueue({ action: "jump", id: entry.id, uri: entry.uri });
   },
   setShuffle(on) {
@@ -476,7 +487,9 @@ const skipLog = (line: string) => { if (isTauri) void api.log("info", `[core:mus
 /** Next and Previous go through Core's list on YouTube Music's own player, with Up next known and repeat-one off (the
  *  backup player picks at random with shuffle, and repeat-one starts the same song again: those keep the old way). */
 function listSkips(state: YtmState): boolean {
-  return !!state.now && state.now.engine === "page" && state.now.repeat !== "one" && !!state.queue?.current;
+  // 4.0.0 (tour 12): also when YouTube Music's queue doesn't hold the song playing (no current entry): that was the case
+  // that went to a radio or a leftover list. Core's list knows the song playing and what comes after it.
+  return !!state.now && state.now.engine === "page" && state.now.repeat !== "one";
 }
 
 /** The song playing as an entry (from Up next's current one when it is the same song). */
@@ -522,8 +535,56 @@ function fromPlayer(event: YtmEvent) {
   } else if (now && video && confirmed && videoOfEntry(confirmed) !== video) {
     history = historyAfter(history, confirmed, video); // the player moved on by itself, or another screen moved it
   }
-  if (now && video) confirmed = entryOfNow(now, event.queue?.current ?? useYtmPlayer.getState().queue?.current);
-  applyYtmEvent(event);
+  // 4.0.0 (tour 12): where YouTube Music's queue doesn't follow the song playing, Core's own list stays on screen.
+  const queue = queueToShow(useYtmPlayer.getState().queue, event.queue, video) as YtmQueue | null | undefined;
+  const shown = queue === event.queue ? event : { ...event, queue };
+  if (now && video) confirmed = entryOfNow(now, queue?.current ?? useYtmPlayer.getState().queue?.current);
+  applyYtmEvent(shown);
+  watchEnded(now);
+}
+
+// ---- 4.0.0 (his 3.5.0 tour 13): a song that ended with nothing after it ----
+// His log: quiet at 2:54, 3:12 and 5:55 PM, each time after a song outside YouTube Music's own list, so nothing told the
+// next one to start. The page starts it 1.5 s after the end (ytm_player.js `onEnded`); this is Core's own look, a few
+// seconds later, for a page whose timers were held back.
+let endedVideo: string | null = null;
+let endedAt = 0;
+let endedTimer = 0;
+let advancedFor: string | null = null;
+/** When Core last paused the music on purpose (a press, a film, a game, the sleep timer). */
+let pausedAt = 0;
+/** The sleep timer's "End of song" waits for this song's end: nothing starts after it. */
+let stopAtEnd = false;
+export function setStopAtEndOfSong(on: boolean) { stopAtEnd = on; }
+/** Core paused it on purpose (anything that stops the music says so, musicHold.ts); the song's end then starts nothing. */
+export function notePausedOnPurpose() { pausedAt = Date.now(); }
+
+function watchEnded(now: YtmNow | null) {
+  const video = now?.videoId ?? null;
+  if (!songEnded(now) || !video) { if (endedVideo && video !== endedVideo) { endedVideo = null; window.clearTimeout(endedTimer); } return; }
+  if (endedVideo === video) return;
+  endedVideo = video;
+  endedAt = Date.now();
+  window.clearTimeout(endedTimer);
+  endedTimer = window.setTimeout(checkEnded, ENDED_GRACE_MS + 100);
+}
+
+function checkEnded() {
+  const state = useYtmPlayer.getState();
+  const now = state.now;
+  const video = now?.videoId ?? null;
+  if (!now || video !== endedVideo || !songEnded(now)) return;
+  const next = state.queue?.next ?? [];
+  const pausedOnPurpose = stopAtEnd || Date.now() - pausedAt < 15_000;
+  if (!startsNext({ ended: true, endedAt, at: Date.now(), hasNext: next.length > 0, pausedOnPurpose, alreadyFor: advancedFor, video })) {
+    if (!next.length) skipLog(`${video} ended with nothing after it in Core's list`);
+    else if (pausedOnPurpose) skipLog(`${video} ended; nothing starts after it (${stopAtEnd ? "the sleep timer's End of song" : "Core paused the music on purpose"})`);
+    return;
+  }
+  advancedFor = video;
+  const list = listFrom(history, entryOfNow(now, state.queue?.current), next);
+  skipLog(`${video} ended and nothing started after it; Core plays the next song itself (${videoOfEntry(list.list[list.shown + 1]) ?? "?"})`);
+  sendList({ ...list, shown: list.shown + 1 }, "song ended", 0);
 }
 
 /** One Next or Previous through Core's list. False: the old way takes it (the end of the list, where YouTube Music's
@@ -566,24 +627,41 @@ function settle() {
     skipLog(`${count} press${count === 1 ? "" : "es"}, back on the song playing; nothing sent`);
     return;
   }
+  sendList(list, list.shown > list.playing ? "next" : "previous", count);
+}
+
+/** 4.0.0 (tour 12): Core's list with `list.shown` as the song to play: it is asked for by its id (`ytm_goto`), whether or
+ *  not YouTube Music's own queue holds it, so what plays is always the song on screen. */
+function sendList(list: SkipList, what: GotoWhat, count: number) {
   const entry = list.list[list.shown];
+  if (!entry) return;
   history = list.list.slice(0, list.shown).slice(-100);
   confirmed = entry;
   skipping = afterSend(list);
   inFlight = true;
   asked = { video: videoOfEntry(entry), at: Date.now() };
-  skipLog(`${count} press${count === 1 ? "" : "es"}; playing the song shown (${send.kind}${entry.upload ? ", an upload" : ""})`);
+  const presses = count > 0 ? `${count} press${count === 1 ? "" : "es"}; ` : "";
+  skipLog(`${presses}${what}: asking for the song shown, ${videoOfEntry(entry) ?? "?"}${entry.upload ? " (an upload)" : ""}, by its id`);
   const failed = (error: unknown) => {
     dropSkip();
     void resync();
     reportProblem({ area: "music", what: t("YouTube Music didn't take that"), why: t("Its player page didn't answer in time"), error });
   };
-  if (send.kind === "next") { void youtubeMusicPlayer({ action: "next" }).catch(failed); return; }
-  if (send.kind === "jump") { void youtubeMusicQueue({ action: "jump", id: entry.id, uri: entry.uri } as never).catch(failed); return; }
-  const items = list.list.map((item) => ({ id: videoOfEntry(item) ?? item.id, title: item.title, subtitle: item.artist ?? null, art: item.art ?? null,
-    kind: "track" as const, path: item.uri, upload: !!item.upload, seconds: item.seconds }));
-  void youtubeMusicOpen(entry.uri, items as YouTubeMusicItem[], undefined, 0).catch(failed);
+  const args = gotoArgs(list.list, list.shown, what);
+  if (!args) { failed(new Error("no song id")); return; }
+  const fadeIn = skipFadeIn(what);
+  void core<unknown>("ytm_goto", { ...args, fadeIn }).catch((error) => {
+    // The backup player (no account) is in use: the list starts there instead, from the song shown.
+    if (!String(error ?? "").includes("youtube-music-backup")) { failed(error); return; }
+    const items = list.list.map((item) => ({ id: videoOfEntry(item) ?? item.id, title: item.title, subtitle: item.artist ?? null, art: item.art ?? null,
+      kind: "track" as const, path: item.uri, upload: !!item.upload, seconds: item.seconds }));
+    void youtubeMusicOpen(entry.uri, items as YouTubeMusicItem[], undefined, 0).catch(failed);
+  });
 }
+
+/** 4.0.0 (tour 14): the skip fade's sound coming back up on the new song (ms), or none. Set by the fades (skipFade.ts). */
+let skipFadeIn: (what: GotoWhat) => number | undefined = () => undefined;
+export function bindSkipFadeIn(run: (what: GotoWhat) => number | undefined) { skipFadeIn = run; }
 
 function queueItem(item: MusicItem, where: "next" | "add") {
   const source = activeSource();

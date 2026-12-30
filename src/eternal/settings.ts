@@ -398,6 +398,16 @@ export interface EternalSettings {
   liveTvHidden?: Record<string, string>;
   /** Core 3.5.0 (his 3.4.0 tour item 28): Core offered to move consoles still on old emulator copies, once, by itself. */
   coreMoveOffered?: boolean;
+  /** Core 4.0.0 (tour 13): after a film or a game, the song that stopped for it carries on where it was (music/musicHold.ts). */
+  musicResume?: boolean;
+  /** Core 4.0.0 (tour 14, drawing 72): a skip fades the sound over a third of a second; the name changes at once. */
+  musicFades?: boolean;
+  /** Core 4.0.0 (tour 19, drawing 72): picture in picture's corner and size kept per game (by game id), and the one used
+   *  last (`last`), which a new game starts with (media/pipGames.ts). */
+  pipPlaces?: Record<string, { corner: "top-left" | "top-right" | "bottom-left" | "bottom-right"; size: "small" | "medium" | "large" }> | null;
+  /** Core 4.0.0 (tour 19): which is louder while picture in picture plays over a game, per game: 0 the film, 100 the
+   *  game, 50 both as they are (media/pipGames.ts). */
+  pipBalance?: Record<string, number> | null;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -591,6 +601,10 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvSportsOff: [],
   liveTvHidden: {},
   coreMoveOffered: false,
+  musicResume: true,
+  musicFades: true,
+  pipPlaces: null,
+  pipBalance: null,
 };
 
 export function eternalSettings(): Required<EternalSettings> {
