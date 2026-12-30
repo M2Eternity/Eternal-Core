@@ -50,7 +50,7 @@ tauri_build::try_build(
                 "warp_settings", "launchers_mark", "launchers_after_game",
                 "lgtv_discover", "lgtv_pair", "lgtv_status", "lgtv_forget", "lgtv_wake", "lgtv_sleep", "lgtv_switch", "lgtv_turn_on",
                 "fps_status", "fps_setup", "fps_reading", "perf_overlay_set", "opti_state", "opti_install", "opti_remove", "opti_configure",
-                "lossless_profile_save", "steam_input_open", "guide_videos", "guide_chapters", "guide_list", "guide_read",
+                "lossless_profile_save", "steam_input_open", "guide_videos", "guide_list", "guide_read",
                 "steam_dlc_list", "steam_dlc_switch", "steam_download_cancel", "steam_controller_layout", "launch_skip_known", "rom_to_recycle_bin", "steam_uninstall_window",
                 "boxart_clean", "boxart_region_set", "emulator_save_state",
                 "steam_owns", "steam_follow_downloads",
@@ -144,6 +144,7 @@ tauri_build::try_build(
                 "ytm_history_days",
                 "pip_youtube_time", "stremio_skip_want",
                 "adult_found", "adult_ids_set", "adult_steam_private", "adult_friends_before", "adult_friends_after",
+                "ra_guide_page", "guide_manual", "guide_manual_page",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

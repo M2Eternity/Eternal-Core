@@ -211,6 +211,7 @@ pub mod sharper; // Core 3.4.0 (M34Sharper): Anime4K for Stremio, the YouTube HD
 pub mod launcher_tv; // Core 3.4.0 (tour 10): a launcher that opens on the monitor goes to the TV, under the launch screen
 pub mod disc_ids; // Core 3.5.0 (tour 29): GameCube and Wii disc IDs from .ciso and .gcz files
 pub mod adult; // Core 3.5.0 (tour 2, drawing 61): adult games found, kept from friends (Steam, Discord, Xbox)
+pub mod ra_guides; // Core 4.0.0 (guide slice, M40Guide): RetroAchievements' guides, read and kept in Core's folder
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -922,17 +923,31 @@ async fn steam_input_open(appid: u32) -> Result<(), String> {
     crate::launcher::open_external(&format!("steam://controllerconfig/{appid}"))
 }
 
+/// Core 4.0.0: the names of walkthrough videos Core already knows (YouTube's oEmbed; no page is read any more).
 #[tauri::command]
-async fn guide_videos(query: String) -> Result<Vec<guides::Video>, String> { guides::videos(&query).await }
-
-#[tauri::command]
-async fn guide_chapters(video: String) -> Result<Vec<guides::Chapter>, String> { guides::chapters(&video).await }
+async fn guide_videos(ids: Vec<String>) -> Result<Vec<guides::Video>, String> { guides::videos(&ids).await }
 
 #[tauri::command]
 async fn guide_list(appid: u32) -> Result<Vec<guides::Guide>, String> { guides::list(appid).await }
 
 #[tauri::command]
 async fn guide_read(id: String) -> Result<guides::GuideText, String> { guides::read(&id).await }
+
+/// Core 4.0.0 (M40Guide): one RetroAchievements guide page (Markdown), from Core's copy or GitHub.
+#[tauri::command]
+async fn ra_guide_page(name: String, refresh: Option<bool>) -> Result<ra_guides::RaPage, String> { ra_guides::page(&name, refresh.unwrap_or(false)).await }
+
+/// Core 4.0.0 (M40Map): the game's own manual on his RomM server, if it has one (read only).
+#[tauri::command]
+async fn guide_manual(app: AppHandle, game_id: String, address: String) -> Result<Option<guides::Manual>, String> {
+    guides::manual(&app, &game_id, &address).await
+}
+
+/// Core 4.0.0 (M40Map): one page of that manual as a picture in Core's folder.
+#[tauri::command]
+async fn guide_manual_page(app: AppHandle, rom: u64, page: u32, width: u32) -> Result<String, String> {
+    guides::manual_page(&app, rom, page, width).await
+}
 // Core 1.4.0, the game page (src/eternal/game).
 
 /// A game's DLC: every one Steam's store lists, with what the player owns and has on from Steam itself.
@@ -1485,7 +1500,7 @@ pub fn init() -> TauriPlugin<Wry> {
             warp_settings, launchers_mark, launchers_after_game,
             lgtv_discover, lgtv_pair, lgtv_status, lgtv_forget, lgtv_wake, lgtv_sleep, lgtv_switch, lgtv_turn_on,
             fps_status, fps_setup, fps_reading, perf_overlay_set, opti_state, opti_install, opti_remove, opti_configure,
-            lossless_profile_save, steam_input_open, guide_videos, guide_chapters, guide_list, guide_read,
+            lossless_profile_save, steam_input_open, guide_videos, guide_list, guide_read,
             steam_dlc_list, steam_dlc_switch, steam_download_cancel, steam_controller_layout, launch_skip_known, rom_to_recycle_bin, steam_uninstall_window,
             boxart_clean, boxart_region_set, emulator_save_state,
             steam_owns, steam_follow_downloads,
@@ -1586,7 +1601,8 @@ pub fn init() -> TauriPlugin<Wry> {
             dated_log_add, dated_log_starts,
             ytm_page::ytm_history_days,
             pip_youtube_time, skip_preview::stremio_skip_want,
-            adult::adult_found, adult::adult_ids_set, adult::adult_steam_private, adult::adult_friends_before, adult::adult_friends_after])
+            adult::adult_found, adult::adult_ids_set, adult::adult_steam_private, adult::adult_friends_before, adult::adult_friends_after,
+            ra_guide_page, guide_manual, guide_manual_page])
         .setup(|app, _api| {
             adult::at_start(app); // Core 3.5.0: Discord and Xbox put back if a crash left them put away for an adult game
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)

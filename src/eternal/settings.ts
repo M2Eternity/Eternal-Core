@@ -398,6 +398,10 @@ export interface EternalSettings {
   liveTvHidden?: Record<string, string>;
   /** Core 3.5.0 (his 3.4.0 tour item 28): Core offered to move consoles still on old emulator copies, once, by itself. */
   coreMoveOffered?: boolean;
+  /** Core 4.0.0 (M40Guide): where he was in each game's guide on the monitor (game id → guide page, part, offset). */
+  guidePlace?: Record<string, { page: string; part: number; offset: number; at: number }>;
+  /** Core 4.0.0 (M40Guide): what he read last per game on the monitor's Guide page, which it opens on. */
+  guideLastKind?: Record<string, "ra" | "manual">;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -591,6 +595,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvSportsOff: [],
   liveTvHidden: {},
   coreMoveOffered: false,
+  guidePlace: {},
+  guideLastKind: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {

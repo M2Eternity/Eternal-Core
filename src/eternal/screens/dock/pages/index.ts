@@ -1,0 +1,10 @@
+// Core 4.0.0: the monitor's pages (the contract in contract.ts). One import and one entry per page, one line each; the dock,
+// guide, play and room slices each add their own lines and the join unions them. Order of the marks comes from each page's
+// `order` (now 0, friends 10, notices 20, achievements 30, guide 40, controller 50, gauges 60; follow and setup 100 and up).
+import type { DockPageDef } from "./contract.ts";
+import { guidePage } from "./Guide.tsx"; // guide (M40Guide, M40Map's manual)
+
+// DockPageDef<never>: every page's own data type fits it without a cast (a page reads its own channel's data).
+export const DOCK_PAGES: DockPageDef<never>[] = [
+  guidePage,
+];
