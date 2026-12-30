@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AchievementRow, AchievementsData } from "../../../achievements/missable.ts";
 import type { DockPageDef, DockPageProps, DockPress } from "./contract.ts";
+import { useDockHost } from "./host.ts";
 import "./Achievements.css";
 
 /** The rows on screen at once (three to six things on a page). */
@@ -51,6 +52,7 @@ function Opened({ row, gameId, focus }: { row: AchievementRow; gameId: string; f
 }
 
 function AchievementsPage({ data, hands, besideGame, onPress, ask }: DockPageProps<AchievementsData>) {
+  const { go, marks } = useDockHost();
   const rows = (data?.sections ?? []).flatMap((section) => section.rows.map((row) => ({ row, section })));
   const [at, setAt] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
@@ -62,7 +64,12 @@ function AchievementsPage({ data, hands, besideGame, onPress, ask }: DockPagePro
   press.current = (key) => {
     if (!data || !rows.length) return false;
     if (opened) {
-      if (key === "a") { ask("guide:open", { gameId: data.gameId, part: opened.name }); return true; }
+      if (key === "a") {
+        ask("guide:open", { gameId: data.gameId, part: opened.name });
+        // 4.0.0 review: the guide moved to that part, so it comes up too (it stayed on a page he couldn't see).
+        if (marks.includes("guide")) { setOpen(null); go("guide"); }
+        return true;
+      }
       if (key === "left" || key === "b") { setOpen(null); return true; }
       return key === "up" || key === "down" || key === "right";
     }
