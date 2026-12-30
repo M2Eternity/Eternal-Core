@@ -281,7 +281,14 @@ export function startGuideFeeder(isShown: () => boolean): () => void {
     if (game && isAdult(game)) { if (current.loaded?.gameId === game.id) useGuideDock.setState(initial()); return; }
     // With no game the last guide stays open for reading (M40Motion's "Reading a guide" plays then).
     if (!game || current.loaded?.gameId === game.id || current.loading === game.id) return;
-    void loadGame(game);
+    // 4.0.0 review: a load that throws (a guide page Core can't parse) was never caught: "loading" stayed set and the last
+    // game's guide stayed on the monitor for this one. Now this game shows that it has nothing, and isn't asked again.
+    void loadGame(game).catch((error) => {
+      log("guide for a game: not loaded:", String(error).slice(0, 160));
+      if (useGuideDock.getState().loading !== game.id) return;
+      useGuideDock.setState({ ...initial(), view: firstView(undefined, false, false), moved: useGuideDock.getState().moved + 1,
+        loaded: { gameId: game.id, name: game.name, pcGame: isPcGame(game), guide: null, manual: null, video: null } });
+    });
   };
   follow();
   offs.push(useStore.subscribe((state, before) => { if (state.running !== before.running || state.games !== before.games) follow(); }));
