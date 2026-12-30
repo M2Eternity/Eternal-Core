@@ -1613,7 +1613,8 @@ pub fn init() -> TauriPlugin<Wry> {
             ra_guide_page, guide_manual, guide_manual_page,
             monitor_room::core_monitor_brightness_soft, monitor_room::core_monitor_try_hz, monitor_room::core_sleep_watch, monitor_room::core_night_youtube,
             ytm_player::ytm_goto, ytm_player::ytm_skip_fade, pip::pip_game_share, ytm_page::ytm_save_playlist,
-            youtube_lists::youtube_lists, youtube_lists::youtube_search, youtube_lists::youtube_list_act, youtube_page::youtube_resume_next, youtube_page::youtube_skip_refresh])
+            youtube_lists::youtube_lists, youtube_lists::youtube_search, youtube_lists::youtube_list_act, youtube_page::youtube_resume_next, youtube_page::youtube_skip_refresh,
+            tour_report::core_activities_picture])
         .setup(|app, _api| {
             adult::at_start(app); // Core 3.5.0: Discord and Xbox put back if a crash left them put away for an adult game
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)

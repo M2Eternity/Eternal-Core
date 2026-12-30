@@ -3,6 +3,7 @@ import { shownInLibrary, useAdultLibraryKey } from "../eternal/adult/adult"; // 
 import { useShallow } from "zustand/react/shallow";
 import { coreEmptyLine, coreLibraryCollections, useCoreStoreFilter } from "../eternal/library";
 import { orderLibraryTabs, useLibraryTabPrefs } from "../eternal/libraryTabs";
+import { neighbourTabGames } from "../eternal/libraryAhead"; // Core 4.0.0 (tour 28)
 import { useCoreVr } from "../eternal/vr";
 import { coreEmulationCollections, useCoreTabDraft, useCoreTabMover } from "../eternal/emulation/tabs";
 import { consoleShortName } from "../eternal/emulation/consoleShort"; // Core 2.4.0
@@ -360,6 +361,18 @@ export function Library({ active, custom, emulation = false }: { active: boolean
     }, { timeout: 120 });
     return () => cancelIdleCallback(task);
   }, [active, cols, start, end, tiles, dir, square, tileEdge]);
+  // Core 4.0.0 (tour 28): the next and previous tabs' first screen of covers, decoded ahead once this tab has settled
+  // (eternal/libraryAhead.ts), so L1/R1 lands on covers that are ready.
+  const screenful = Math.max(cols * 3, end - start);
+  useEffect(() => {
+    if (!active || !tileEdge || !cols || filters.length < 2) return;
+    const timer = window.setTimeout(() => {
+      const ahead = neighbourTabGames(filters, f, screenful);
+      prepareThumbnails(ahead.map((entry) => ({ path: coverPath(entry, square) ?? "", edge: tileEdge })), emulation ? "emulation-next" : "library-next");
+      preloadImages(ahead.map((entry) => coverPreloadSrc(entry, square, tileEdge)), Priority.preload, "library-next");
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [active, f, filters, tileEdge, cols, square, screenful, emulation]);
   // The scaled copies of every cover at this size, made in the background (this collection's first):
   // a row scrolled to for the first time is then a file read, not a picture to decode and scale.
   useEffect(() => {

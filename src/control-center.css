@@ -377,3 +377,10 @@ html.aster-control-center-window, html.aster-control-center-window body,
   outline-offset: 0;
   box-shadow: var(--ui-elev-2), var(--ui-focus-halo);
 }
+
+/* Core 4.0.0 (his 3.5.0 tour 26, short stops when the Control Center opens over Core's own pages): the panel lays itself out
+   on its own. Its widgets mount and measure themselves (SetupScroll, the pager) during the open; with layout containment
+   that work stops at the panel's edge instead of laying out the page under it again (a Library or Music page behind it is
+   large, which is why the same open over a game, in its own small window, took a tenth of the time). The panel covers the
+   whole window, so nothing inside it is placed differently. */
+.cc-fullscreen.is-open { contain: layout style; }
