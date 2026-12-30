@@ -22,6 +22,7 @@ import { loadPictures, picturesFor } from "../control/photos/photos";
 import { core } from "../coreApi";
 import { coreLog } from "../downloads/log";
 import { DOCK_ACTION_EVENT, DOCK_STRIP_EVENT } from "../screens/dock/pages/contract.ts";
+import { useDockReady } from "../screens/dock/dockPage";
 import { eternalSettings, setEternal } from "../settings";
 import { mapLines, type ControllerData } from "./controllerMap.ts";
 import { refreshAchievements, sourceOf, useAchievementLists } from "./data";
@@ -139,6 +140,9 @@ export function startPlayFeeder(isShown: () => boolean): () => void {
   let forzaPort = 0;
   let drivingSince = 0;
   let checked = false;
+  /** Core 4.0.0 (join): the 60 s check this feeder started is running. The check hides the dock for its first half, and the
+   *  gauges must stream through it (forza.rs measured_with_gauges), so a hidden dock doesn't stop Forza meanwhile. */
+  let checking = false;
   const stopForza = () => {
     if (!forzaPort) return;
     forzaPort = 0;
@@ -158,15 +162,17 @@ export function startPlayFeeder(isShown: () => boolean): () => void {
     // The dock's own 60 s check, once, with the gauges on (only when the dock may stay beside games, or was never measured).
     if (!checked && drivingSince && Date.now() - drivingSince >= CHECK_AFTER_MS) {
       checked = true;
+      checking = true;
       void (async () => {
         const state = await core<ForzaState>("core_forza_state");
         if (state.gate) return;
         const dock = await core<DockGate>("core_dock_gate");
         if (dock.cost != null && !dock.passed) return; // the dock itself stays off beside games: the gauges can't make it cheaper
         coreLog("info", "[core:forza] running the 60 s frame-cost check with the gauges on");
-        const gate = await core<DockGate>("core_dock_measure");
+        // Core 4.0.0 (join): `gauges: true`, the result answers for the gauges only; the dock's own gate stays as it was (dock.rs).
+        const gate = await core<DockGate>("core_dock_measure", { gauges: true });
         await core<ForzaState>("core_forza_gate", { passed: gate.passed, cost: gate.cost, at: gate.at });
-      })().catch((error) => coreLog("warn", "[core:forza] the check with the gauges on didn't run:", error));
+      })().catch((error) => coreLog("warn", "[core:forza] the check with the gauges on didn't run:", error)).finally(() => { checking = false; });
     }
   };
 
@@ -188,7 +194,7 @@ export function startPlayFeeder(isShown: () => boolean): () => void {
   }).catch(() => {});
 
   const tick = () => {
-    if (!isShown()) { stopForza(); return; }
+    if (!isShown()) { if (!checking) stopForza(); else feedForza(runningGame()); return; }
     const running = runningGame();
     feedAchievements(running);
     feedController(running);
@@ -196,9 +202,12 @@ export function startPlayFeeder(isShown: () => boolean): () => void {
   };
   tick();
   const timer = window.setInterval(tick, TICK_MS);
+  // Core 4.0.0 (join): the monitor's window says it listens (core-dock-ready): every page's data goes again at once.
+  const stopReady = useDockReady.subscribe(() => { sent.clear(); tick(); });
   return () => {
     live = false;
     window.clearInterval(timer);
+    stopReady();
     unlisten.forEach((stop) => stop());
     stopForza();
   };

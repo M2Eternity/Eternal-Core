@@ -21,6 +21,7 @@ import { eternalSettings, setEternal } from "../settings";
 import { DOCK_ACTION_EVENT, DOCK_STRIP_EVENT, type DockStripItem } from "../screens/dock/pages/contract";
 import { GUIDE_ACTIONS, GUIDE_CHANNEL, rightOf, spreadOf, turnSpread, type GuideFeed, type GuideOpenPayload, type GuidePlacePayload } from "./dockTypes";
 export { feedOf };
+import { useDockReady } from "../screens/dock/dockPage";
 import { feedOf, firstView, LINK_ONLY, pacedSender, partNamed } from "./guideFeed";
 import { knownVideoIds, setGuideVideos, walkthroughs, type GuideVideo } from "./guides";
 import { pageTitle, parseGuide, type GuidePart } from "./markdown";
@@ -285,6 +286,8 @@ export function startGuideFeeder(isShown: () => boolean): () => void {
   follow();
   offs.push(useStore.subscribe((state, before) => { if (state.running !== before.running || state.games !== before.games) follow(); }));
   offs.push(useGuideDock.subscribe(() => send()));
+  // Core 4.0.0 (join): the monitor's window says it listens (core-dock-ready): the page fills at once.
+  offs.push(useDockReady.subscribe(() => { sender.reset(); send(); }));
   void import("@tauri-apps/api/event").then(async ({ listen }) => {
     const unlisten = await listen<{ action?: string; payload?: unknown }>(DOCK_ACTION_EVENT, ({ payload }) => {
       const action = payload?.action ?? "";

@@ -7,6 +7,7 @@ import { DOCK_ACTION_EVENT } from "./dock/pages/contract";
 import { pacedChannel } from "./room/paced.ts";
 import { ROOM_CHANNEL } from "./room/roomRules.ts";
 import { useRoom } from "./room/state.ts";
+import { useDockReady } from "./dock/dockPage";
 
 export const FOLLOW_CHANNEL = "core-dock-follow";
 export const SETUP_CHANNEL = "core-dock-setup";
@@ -28,6 +29,8 @@ export function startRoomFeeder(isShown: () => boolean, emit: Emit = tauriEmit):
   };
   push();
   const unsubscribe = useRoom.subscribe(push);
+  // Core 4.0.0 (join): the monitor's window says it listens (core-dock-ready): what it shows now goes again at once.
+  const stopReady = useDockReady.subscribe(() => { channels.follow.reset(); channels.setup.reset(); channels.room.reset(); push(); });
   const timer = setInterval(push, 1000); // the monitor shown again later: it gets the latest at once
   let stopListening = () => {};
   let live = true;
@@ -42,6 +45,7 @@ export function startRoomFeeder(isShown: () => boolean, emit: Emit = tauriEmit):
   return () => {
     live = false;
     unsubscribe();
+    stopReady();
     clearInterval(timer);
     stopListening();
     Object.values(channels).forEach((channel) => channel.stop());

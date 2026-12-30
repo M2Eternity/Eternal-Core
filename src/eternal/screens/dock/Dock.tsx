@@ -132,11 +132,28 @@ export function Dock() {
   useEffect(() => {
     const first = firstFor.current;
     if (!first.game || first.moved || kept || Date.now() > first.until) return;
+    if (gaugesOn) return; // Core 4.0.0 (join): Forza's gauges came up by themselves (below); the first page doesn't take them away
     const achievements = pageOf("achievements");
     const target = firstPage({ setting: feed?.firstPage ?? "last", last: feed?.lastPage, marks,
       missable: !!achievements && dataHasMissable(data[achievements.channel]) });
     if (target !== "now") { first.moved = true; setPage(target); }
   }, [marks, data, feed?.firstPage, feed?.lastPage, kept, now]);
+  // Core 4.0.0 (join, M40Gauges: "It comes up when you start driving and goes when you stop"): play's gauges page comes up by
+  // itself when its data arrives (driving, or the one Data Out step), unless he keeps a page; when it goes, the page he was on
+  // comes back. Only this page moves to the front by itself.
+  const gaugesOn = hasData("gauges");
+  const beforeGauges = useRef<string | null>(null);
+  useEffect(() => {
+    if (gaugesOn) {
+      if (kept || !marks.includes("gauges")) return;
+      beforeGauges.current = page === "gauges" ? beforeGauges.current : page;
+      setPage("gauges");
+    } else if (beforeGauges.current != null) {
+      const back = beforeGauges.current;
+      beforeGauges.current = null;
+      setPage((now) => now === "gauges" ? back : now);
+    }
+  }, [gaugesOn]); // eslint-disable-line react-hooks/exhaustive-deps
   // A kept page shows when the window comes back.
   useEffect(() => { if (kept && marks.includes(kept)) setPage(kept); }, [kept]); // eslint-disable-line react-hooks/exhaustive-deps
 

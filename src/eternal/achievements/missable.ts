@@ -47,6 +47,9 @@ export type AchievementsData = {
   /** "12 of 30". */
   count: string | null;
   sections: AchievementSection[];
+  /** Core 4.0.0 (join): the game still has achievements he can miss, the sign the dock's first-page rule reads
+   *  (screens/dock/rules.ts dataHasMissable: achievements first in that game). */
+  hasMissable: boolean;
 };
 
 /** Fewer players than this behind a median, and the time stays hidden. */
@@ -119,6 +122,7 @@ export function achievementsData(gameId: string, items: readonly MissableInput[]
   const total = items.length;
   const count = total ? `${items.filter((item) => item.unlocked).length} of ${total}` : null;
   const sections: AchievementSection[] = [];
+  let hasMissable = false;
   if (steam) {
     const most = mostHave(items).slice(0, ROWS_PER_PART);
     if (most.length) sections.push({ tone: "plain", title: "Most players have these", rows: most.map((item) => row(gameId, item, `${Math.round(item.rarity ?? 0)}% have it`, null)) });
@@ -130,11 +134,12 @@ export function achievementsData(gameId: string, items: readonly MissableInput[]
       if (at) atShown = true;
       return row(gameId, item, seconds != null ? aboutText(seconds) : null, at);
     });
+    hasMissable = miss.length > 0;
     if (miss.length) sections.push({ tone: "missable", title: "You can still miss these", rows: miss });
     const rest = anyTime(items).slice(0, Math.max(1, ROWS_PER_PART - miss.length));
     if (rest.length) sections.push({ tone: "plain", title: "Any time", rows: rest.map((item) => row(gameId, item, null, null)) });
   }
-  return { gameId, count, sections };
+  return { gameId, count, sections, hasMissable };
 }
 
 /** The warnings due now: once for each, about half an hour before its time. `seen` holds the keys already warned. */

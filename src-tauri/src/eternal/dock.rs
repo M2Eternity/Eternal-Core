@@ -266,7 +266,9 @@ pub fn auto_after(auto: &Auto, session: &str, measured: bool) -> (Auto, bool) {
 /// The 60 second check, beside the game in front. Blocking: run it off the main thread.
 /// Core 4.0.0 (tour 23): `started` says whether the check got going; one that never started (no monitor, no game drawing yet, a
 /// controller there) doesn't count as a try.
-fn measure(app: &AppHandle, started: &mut bool) -> Result<Gate, String> {
+/// Core 4.0.0 (join): `for_gauges`, the check play's feeder runs with Forza's gauges on (forza.rs keeps that result for the
+/// gauges); it answers for the gauges only, so the dock's own gate stays as it was.
+fn measure(app: &AppHandle, started: &mut bool, for_gauges: bool) -> Result<Gate, String> {
     if super::two_screens::layout(app).lower.is_none() { return Err("The monitor isn't on".into()); }
     // 3.5.0 (tour 3): the check hides the dock for 30 seconds, so it waits while a controller works it.
     if super::control::screens::any_on_monitor() { return Err("A controller is on the monitor. Bring it back with Home, then run the check".into()); }
@@ -313,6 +315,12 @@ fn measure(app: &AppHandle, started: &mut bool) -> Result<Gate, String> {
         passed: passes(measured), cost: measured, frame_ms_off: off, frame_ms_on: on, fps_off: mean(&off_fps, 20), fps_on: mean(&on_fps, 20),
         game: Some(game.clone()), at: SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs()), retry: None,
     };
+    if for_gauges {
+        crate::log::info(&format!("[core:dock] frame-cost check beside {game} with the gauges on: {}; the dock's own result is unchanged",
+            measured.map_or("not measured".to_string(), |value| format!("cost {value:.2}%"))));
+        if !gate_passed() && !super::control::screens::any_on_monitor() { hide(app); }
+        return Ok(gate);
+    }
     match measured {
         Some(value) => crate::log::info(&format!("[core:dock] frame-cost check beside {game}: {:.2} ms without, {:.2} ms with, cost {value:.2}% ({})",
             off.unwrap_or_default(), on.unwrap_or_default(), if gate.passed { "under 1%: the dock stays on beside games" } else { "1% or more: the dock stays off beside games" })),
@@ -349,7 +357,8 @@ pub async fn core_dock_gate() -> Gate { gate() }
 /// Runs the 60 second frame-cost check beside the game in front. Core 4.0.0 (tour 23): `autoSession`, the game session the
 /// check runs by itself in (the main window's DockHands.tsx); without it, it's his own from the Screens card.
 #[tauri::command]
-pub async fn core_dock_measure(app: AppHandle, auto_session: Option<String>) -> Result<Gate, String> {
+pub async fn core_dock_measure(app: AppHandle, auto_session: Option<String>, gauges: Option<bool>) -> Result<Gate, String> {
+    let for_gauges = gauges.unwrap_or(false) && auto_session.is_none();
     if let Some(session) = auto_session.as_deref() {
         match auto_turn(&AUTO.lock().unwrap_or_else(|e| e.into_inner()), session) {
             AutoTurn::Run => {}
@@ -357,7 +366,7 @@ pub async fn core_dock_measure(app: AppHandle, auto_session: Option<String>) -> 
             AutoTurn::Stopped => return Err("Not now: the check stopped trying by itself; run it from the Screens card".into()),
         }
     }
-    let (started, result) = tauri::async_runtime::spawn_blocking(move || { let mut started = false; let result = measure(&app, &mut started); (started, result) })
+    let (started, result) = tauri::async_runtime::spawn_blocking(move || { let mut started = false; let result = measure(&app, &mut started, for_gauges); (started, result) })
         .await.map_err(|error| error.to_string())?;
     if let Err(error) = &result { *LAST_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = Some(error.clone()); }
     let Some(session) = auto_session else { return result };

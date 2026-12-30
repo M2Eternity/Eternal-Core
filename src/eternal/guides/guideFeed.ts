@@ -136,5 +136,7 @@ export function pacedSender<T>(emit: (value: T) => void, ms: number, clock: () =
   return {
     send(value: T) { pending = value; if (handle !== null) return; run(); },
     stop() { if (handle !== null) cancel(handle); handle = null; pending = null; },
+    /** Core 4.0.0 (join): the monitor's window said it listens ("core-dock-ready"): the next value goes even if unchanged. */
+    reset() { lastText = ""; lastAt = -Infinity; },
   };
 }

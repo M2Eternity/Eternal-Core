@@ -19,9 +19,22 @@ function cssFiles(folder) {
   });
 }
 
+/** Core 4.0.0 (join): a page's own name for one board pixel (Guide's --gp, play's --pp, room's --fp and --sp): a custom
+ *  property set to var(--px …), var(--u …) or 100vh / 1080 (times --dock-scale or not). Read from the page's own file. */
+export function boardUnits(css) {
+  const names = new Set(["px", "u"]);
+  for (const match of css.matchAll(/--([\w-]+)\s*:\s*([^;}]+)/g)) {
+    const def = match[2].trim();
+    if (/^var\(--(?:px|u)\b/.test(def) || /^calc\(\s*100vh\s*\/\s*1080(?:\s*\*\s*var\(--dock-scale(?:,\s*1)?\))?\s*\)$/.test(def)) names.add(match[1]);
+  }
+  return names;
+}
+
 /** The size at 1080p in px, "relative" for a size that follows its parent, or null when it can't be read. */
-export function pxAt1080(value) {
+export function pxAt1080(value, units = new Set(["px", "u"])) {
   const text = value.trim().replace(/\s*!important$/, "");
+  const unit = /^calc\(\s*(-?\d*\.?\d+)\s*\*\s*var\(--([\w-]+)\)\s*\)$/.exec(text) ?? /^calc\(\s*var\(--([\w-]+)\)\s*\*\s*(-?\d*\.?\d+)\s*\)$/.exec(text)?.slice(0, 3).reverse();
+  if (unit && units.has(unit[2])) return Number(unit[1]);
   if (/^(inherit|initial|unset)$/.test(text)) return "relative";
   let match = /^(-?\d*\.?\d+)px$/.exec(text);
   if (match) return Number(match[1]);
@@ -44,6 +57,10 @@ test("the size reader reads the dock's units", () => {
   assert.equal(pxAt1080("inherit"), "relative");
   assert.equal(pxAt1080("0.8em"), null, "smaller than its parent: can't be checked");
   assert.equal(pxAt1080("clamp(1rem, 2vw, 3rem)"), null);
+  const units = boardUnits(".g { --gp: var(--px, calc(var(--gu) * var(--dock-scale, 1))); --fp: calc(100vh / 1080 * var(--dock-scale, 1)); --x: 3px; }");
+  assert.equal(pxAt1080("calc(52 * var(--gp))", units), 52);
+  assert.equal(pxAt1080("calc(42 * var(--fp))", units), 42);
+  assert.equal(pxAt1080("calc(42 * var(--x))", units), null, "a name that isn't one board pixel can't be read");
 });
 
 test("nothing on the monitor is under 40 px at 1080p", () => {
@@ -52,8 +69,9 @@ test("nothing on the monitor is under 40 px at 1080p", () => {
   const small = [];
   for (const file of files) {
     const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+    const units = boardUnits(text);
     for (const match of text.matchAll(/font-size\s*:\s*([^;}]+)/g)) {
-      const px = pxAt1080(match[1]);
+      const px = pxAt1080(match[1], units);
       if (px === "relative") continue;
       if (px == null || px < SMALLEST) small.push(`${relative(here, file)}: font-size ${match[1].trim()}${px == null ? " (write it as calc(<px> * var(--px)))" : ` = ${px} px`}`);
     }

@@ -1257,3 +1257,12 @@ N0757, N1011). Each fix is marked in the code with its note number. Rust can't b
   thread; with several of them going, the whole window stops answering for 4 to 7 s. The stacks of his three holds were
   all this wait (GetMessageA under CallWindowProcW). Make such windows once and keep them, or make them from an async
   command so the wait doesn't hold the page.
+
+## 119. Every Stremio row draws again when the Control Center opens (Aster 1.3.6, Core 4.0.0, stremio)
+
+- **src/views/StreamingTab.tsx, the page's `active` handed to every row.** `CinemaShelf` and `TopTenShelf` take the page's
+  `active`, and each card gets an `onPreview` that flips between a function and `undefined` with it. Opening the Control
+  Center (or anything that makes the page inactive) hands every row and every card new props, so the whole page draws again
+  in the panel's first frames (his log: the Control Center over Stremio at 41 fps, lowest 5 to 8, against 61 elsewhere).
+  Core gives each row only whether it holds the focus and the page takes input (`rowFocus(active, focused, row)`, "" for
+  every other row) and one stable preview callback, so a move draws only the row it leaves and the row it reaches.

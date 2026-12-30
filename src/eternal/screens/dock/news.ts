@@ -8,7 +8,8 @@ import { isAdult } from "../../adult/adult";
 import { DOCK_STRIP_EVENT } from "./pages/contract.ts";
 import { newsItem } from "./strip.ts";
 
-/** Started by DockFeed.tsx while the dock shows (feeders.ts). */
+/** Started by DockFeed.tsx while the dock shows (feeders.ts). Core 4.0.0 (join): news keeps no state to send again on
+ *  core-dock-ready: a strip item is a moment, and sending it twice would show it twice; the next notice goes as usual. */
 export function startDockNews(isShown: () => boolean): () => void {
   const seen = new Set(useNotifications.getState().history.map((notice) => notice.id));
   const stop = useNotifications.subscribe((state) => {
