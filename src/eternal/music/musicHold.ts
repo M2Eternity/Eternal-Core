@@ -20,10 +20,10 @@ let gameWatch: (() => void) | null = null;
 
 const switchOn = () => eternalSettings().musicResume !== false;
 
-/** What plays now, and its song. */
+/** What plays now, and its song. A song still loading counts (it was asked to play; before 4.0.0 a film always paused it). */
 function playingNow(): { source: HoldSource; song: string | null } | null {
   const ytm = useYtmPlayer.getState().now;
-  if (ytm?.playing && !ytm.loading && !ytm.elsewhere) return { source: "youtubeMusic", song: ytm.videoId ?? null };
+  if (ytm?.playing && !ytm.elsewhere) return { source: "youtubeMusic", song: ytm.videoId ?? null };
   const music = useMusic.getState();
   if (music.playing) return { source: "local", song: music.queue[music.index]?.path ?? null };
   const podcast = usePodcastPlayer.getState();
@@ -50,7 +50,9 @@ export function holdMusic(why: HoldWhy, id: string | null = null) {
 }
 
 /** A launch's fade paused the song itself for game `id` (motion/launchMusic.ts): it comes back when that game ends. */
-export function noteMusicHeld(why: HoldWhy, id: string | null, source: HoldSource) {
+export function noteMusicHeld(why: HoldWhy, id: string | null, source: HoldSource, resume?: (fadeMs?: number) => Promise<void>) {
+  // A file paused by the launch's own fade comes back through that fade's resume (music.ts keeps its place and level).
+  if (source === "local" && resume && !holds.length) resumeLocal = resume;
   const song = source === "youtubeMusic" ? useYtmPlayer.getState().now?.videoId ?? null
     : source === "local" ? (() => { const music = useMusic.getState(); return music.queue[music.index]?.path ?? null; })()
     : usePodcastPlayer.getState().episode?.id ?? null;
