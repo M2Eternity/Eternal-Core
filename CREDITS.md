@@ -141,6 +141,7 @@ Not distributed with Aster. Each keeps its own license.
 - Artist portraits and backgrounds from [Deezer](https://www.deezer.com/), [TheAudioDB](https://www.theaudiodb.com/), [Wikimedia Commons](https://commons.wikimedia.org/) and [Wikipedia](https://www.wikipedia.org/), found through [MusicBrainz](https://musicbrainz.org/) and [Wikidata](https://www.wikidata.org/); biographies link to Wikipedia or Wikidata.
 - Game guides on the second screen from the [RetroAchievements guides wiki](https://github.com/RetroAchievements/guides/wiki) by its many authors (GPL-3.0): read when needed, kept in Core's own folder, each page shown with its author and a link to it; pictures load from where they are hosted.
 - The [RPCS3](https://github.com/RPCS3/rpcs3) and [RetroAchievements](https://github.com/RetroAchievements/RAWeb) marks identify their integrations and keep their own licenses.
+- Sponsor times on Core's YouTube page from [SponsorBlock](https://sponsor.ajay.app/) (CC BY-NC-SA 4.0), asked by a 4-character prefix of the video's hashed id so the video watched isn't sent, kept in memory only.
 
 ## Trademarks
 

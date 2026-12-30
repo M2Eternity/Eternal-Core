@@ -216,6 +216,9 @@ pub mod missable; // Core 4.0.0 (play, M40Missable): RetroAchievements' missable
 pub mod button_names; // Core 4.0.0 (play, M40Map): the game's names for its buttons, from Steam's layouts
 pub mod ra_guides; // Core 4.0.0 (guide slice, M40Guide): RetroAchievements' guides, read and kept in Core's folder
 pub mod monitor_room; // Core 4.0.0 (room slice, drawings 79, 80, 82): brightness steps, 60/120 Hz, sleep after downloads, YouTube night mode
+pub mod sponsorblock; // Core 4.0.0 (M35Skip): sponsor reads skipped on Core's YouTube page (hash-prefix lookup)
+pub mod youtube_lists; // Core 4.0.0 (M35YouTube): the YouTube page's lists, read from YouTube's own pages in Core's profile
+pub mod youtube_page; // Core 4.0.0 (M35YouTube, M35Skip): Core's scripts in its YouTube page, one line each
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1609,7 +1612,8 @@ pub fn init() -> TauriPlugin<Wry> {
             forza::core_forza_listen, forza::core_forza_stop, forza::core_forza_state, forza::core_forza_gate, missable::core_missable_progression, button_names::core_button_names,
             ra_guide_page, guide_manual, guide_manual_page,
             monitor_room::core_monitor_brightness_soft, monitor_room::core_monitor_try_hz, monitor_room::core_sleep_watch, monitor_room::core_night_youtube,
-            ytm_player::ytm_goto, ytm_player::ytm_skip_fade, pip::pip_game_share, ytm_page::ytm_save_playlist])
+            ytm_player::ytm_goto, ytm_player::ytm_skip_fade, pip::pip_game_share, ytm_page::ytm_save_playlist,
+            youtube_lists::youtube_lists, youtube_lists::youtube_search, youtube_lists::youtube_list_act, youtube_page::youtube_resume_next, youtube_page::youtube_skip_refresh])
         .setup(|app, _api| {
             adult::at_start(app); // Core 3.5.0: Discord and Xbox put back if a crash left them put away for an adult game
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)

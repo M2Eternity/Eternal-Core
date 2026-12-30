@@ -443,6 +443,14 @@ export interface EternalSettings {
   stremioTimeFilter?: "any" | "30" | "60" | "film";
   /** Core 4.0.0 (drawing 71): X on the new rows: titles he said "Not this one" to, and finished titles "More like" mustn't start from (Stremio ids "movie:tt…"). */
   stremioNotThis?: { titles: string[]; bases: string[] };
+  /** Core 4.0.0 (drawing 45 M35Skip): YouTube page, X › Skip sponsors (on at first), Also skip intros, outros and reminders. */
+  youtubeSkip?: boolean;
+  youtubeAlsoSkip?: boolean;
+  /** Core 4.0.0 (drawing 44, version 1): Apps leaves Orbit; this switch puts it back (Settings › General). */
+  appsInOrbit?: boolean;
+  /** Core 4.0.0 (drawing 43): the YouTube page's last tab, and videos he said aren't of interest (id → when, kept 30 days at most). */
+  youtubeTab?: "home" | "subscriptions" | "later" | "all";
+  youtubeHidden?: Record<string, number>;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -659,6 +667,11 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   pipBalance: null,
   stremioTimeFilter: "any",
   stremioNotThis: { titles: [], bases: [] },
+  youtubeSkip: true,
+  youtubeAlsoSkip: false,
+  appsInOrbit: false,
+  youtubeTab: "home",
+  youtubeHidden: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {

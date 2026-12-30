@@ -148,6 +148,7 @@ tauri_build::try_build(
                 "ra_guide_page", "guide_manual", "guide_manual_page",
                 "core_monitor_brightness_soft", "core_monitor_try_hz", "core_sleep_watch", "core_night_youtube",
                 "ytm_goto", "ytm_skip_fade", "pip_game_share", "ytm_save_playlist",
+                "youtube_lists", "youtube_search", "youtube_list_act", "youtube_resume_next", "youtube_skip_refresh",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

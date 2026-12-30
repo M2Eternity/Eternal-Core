@@ -377,6 +377,11 @@ function runCommand(command: Command, words: string) {
       return;
     }
     case "refused": return; // askJarvis says the guard line
+    case "page": { // Core 4.0.0 (drawing 44): Apps left Orbit; Jarvis still opens it
+      close();
+      useStore.setState({ view: command.page, detailsId: null, overlay: null });
+      return;
+    }
   }
 }
 // ——— end of commands
