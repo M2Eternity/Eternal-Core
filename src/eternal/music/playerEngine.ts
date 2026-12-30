@@ -32,6 +32,9 @@ import { skipMerges, type SentSkip } from "./skipMerge";
 import { api } from "../../api";
 import { historyAfter, holdsScreen, listFrom, pressSkip, sentSkip as afterSend, settleSkip, SKIP_SETTLE_MS, videoOfEntry, type SkipList } from "./skipQueue"; // 3.5.0 (tour 19)
 import { gotoArgs, queueToShow, songEnded, startsNext, ENDED_GRACE_MS, type GotoWhat } from "./oneList"; // 4.0.0 (tour 12, 13)
+import { skipFadePlan } from "./skipFade"; // 4.0.0 (tour 14)
+import { playlistName, playlistSongs, savedLine } from "./upNextPlaylist"; // 4.0.0 (tour 14)
+import { eternalSettings } from "../settings";
 
 // ---- YouTube Music: the Rust player's events ----
 
@@ -603,6 +606,8 @@ function pressInList(direction: 1 | -1, state: YtmState): boolean {
     if (!skipping && !asked) return false;
     return true; // the end of the list while a skip is on its way: nothing more to move to yet
   }
+  // 4.0.0 (tour 14): the first press lowers the song while the presses settle; the name below changes at once.
+  if (!skipping) fadeOut(direction > 0 ? "next" : "previous");
   skipping = moved;
   presses += 1;
   const entry = moved.list[moved.shown];
@@ -628,6 +633,7 @@ function settle() {
     const playing = list.list[list.playing];
     if (!inFlight) { asked = null; skipping = null; }
     else asked = { video: videoOfEntry(playing), at: asked?.at ?? Date.now() };
+    fadeBack();
     skipLog(`${count} press${count === 1 ? "" : "es"}, back on the song playing; nothing sent`);
     return;
   }
@@ -647,6 +653,7 @@ function sendList(list: SkipList, what: GotoWhat, count: number) {
   const presses = count > 0 ? `${count} press${count === 1 ? "" : "es"}; ` : "";
   skipLog(`${presses}${what}: asking for the song shown, ${videoOfEntry(entry) ?? "?"}${entry.upload ? " (an upload)" : ""}, by its id`);
   const failed = (error: unknown) => {
+    fadeBack();
     dropSkip();
     void resync();
     reportProblem({ area: "music", what: t("YouTube Music didn't take that"), why: t("Its player page didn't answer in time"), error });
@@ -663,9 +670,47 @@ function sendList(list: SkipList, what: GotoWhat, count: number) {
   });
 }
 
-/** 4.0.0 (tour 14): the skip fade's sound coming back up on the new song (ms), or none. Set by the fades (skipFade.ts). */
-let skipFadeIn: (what: GotoWhat) => number | undefined = () => undefined;
-export function bindSkipFadeIn(run: (what: GotoWhat) => number | undefined) { skipFadeIn = run; }
+/** 4.0.0 (tour 14): the skip fade (skipFade.ts). The page lowers the song on the first press, brings the song asked for
+ *  up once it plays (`fadeIn`, sent with the skip), and puts the level back in full by itself on a pause, a stop or 4 s
+ *  without the song. Only YouTube Music's page player fades; the backup player and files skip as before. */
+let fadedDown = false;
+const fadesOn = () => eternalSettings().musicFades !== false;
+function fadeOut(what: GotoWhat) {
+  const plan = skipFadePlan(fadesOn(), what);
+  if (!plan || !isTauri) return;
+  fadedDown = true;
+  void core<boolean>("ytm_skip_fade", { to: 0, ms: plan.outMs }).catch(() => { fadedDown = false; });
+}
+function fadeBack() {
+  if (!fadedDown) return;
+  fadedDown = false;
+  void core<boolean>("ytm_skip_fade", { to: 1, ms: 0 }).catch(() => undefined);
+}
+function skipFadeIn(what: GotoWhat): number | undefined {
+  const plan = skipFadePlan(fadesOn(), what);
+  const was = fadedDown;
+  fadedDown = false;
+  return plan && was ? plan.inMs : undefined;
+}
+
+/** 4.0.0 (tour 14, "Keep a good queue"): saves Up next, as it shows now, as a new private playlist in his YouTube Music
+ *  named for the day. Only from the full player's X sheet (Up next, X, then A), on his press. */
+export async function saveUpNext(at = new Date()): Promise<boolean> {
+  const next = useYtmPlayer.getState().queue?.next ?? [];
+  const songs = playlistSongs(next);
+  if (!songs.videoIds.length) { toast(t("Up next is empty"), "info"); return false; }
+  const name = playlistName(at);
+  if (isTauri) void api.log("info", `[core:music] Up next: saving ${songs.videoIds.length} songs as a playlist (${songs.uploads.length} uploads among them), on his press`);
+  try {
+    const answer = await core<{ saved?: boolean; count?: number; leftOut?: number; why?: string } | null>("ytm_save_playlist", { title: name, ...songs });
+    const line = savedLine(answer, name);
+    toast(t(line.text), line.ok ? "good" : "warn");
+    return line.ok;
+  } catch (error) {
+    reportProblem({ area: "music", what: t("YouTube Music didn't save the playlist"), why: t("Its page didn't answer in time"), error });
+    return false;
+  }
+}
 
 function queueItem(item: MusicItem, where: "next" | "add") {
   const source = activeSource();
@@ -673,7 +718,13 @@ function queueItem(item: MusicItem, where: "next" | "add") {
     toast(t(item.source === "file" ? "Files can't join this Up next yet" : "Only songs can join Up next"), "info");
     return;
   }
-  if (source !== "youtubeMusic" || !useYtmPlayer.getState().now) { void playerActions.playQueue([item], 0); return; }
+  // 4.0.0 (code check N0485): a file or a podcast playing isn't interrupted. A YouTube Music queue that is there (even
+  // paused behind a file or podcast) takes the song; only with nothing loaded at all does the song start at once.
+  if (!useYtmPlayer.getState().now) {
+    if (source === "local" || source === "podcast") { toast(t("Songs join YouTube Music's Up next, and a file or podcast is playing now"), "info"); return; }
+    void playerActions.playQueue([item], 0);
+    return;
+  }
   const entry = toEntry(item);
   void ytmQueue({ action: where, id: entry.id, uri: entry.uri, entry });
   toast(t(where === "next" ? "Plays next" : "Added to Up next"), "info");

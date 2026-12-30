@@ -564,14 +564,16 @@ const BIG_KEEP_MS = 600;
 export async function openInPip(source: PipSource, from: string, detail?: string,
   extra?: { episode?: PipEpisode; closed?: (report: Report, resume: () => void) => void }): Promise<boolean> {
   if (!isTauri || busy) return false;
-  if (active) await closePip();
+  // 4.0.0 (code checks N0449, N1364): a video replacing another keeps the music paused: the first one's resume passes on
+  // to the new one instead of starting the music under it.
+  const carried = active ? await closePip({ handOver: true }) : undefined;
   busy = true;
   try {
     active = { source, origin: { kind: "own" }, report: { position: source.at, duration: 0, playing: true }, series: false, detail,
       episode: extra?.episode, closed: extra?.closed };
     awaitReveal(); // 3.3.0 (W1)
     resetNext();
-    active.resumeMusic = await pauseMusic();
+    active.resumeMusic = carried ?? await pauseMusic();
     stages = {};
     big = false;
     watchPlace();
@@ -736,8 +738,8 @@ export async function backToFullScreen() {
 }
 
 /** Hold B on the Player card (or in the big view): the video stops where it got to and the music carries on. */
-export async function closePip() {
-  if (!active || busy) return;
+export async function closePip(options?: { handOver?: boolean }): Promise<(() => void) | undefined> {
+  if (!active || busy) return undefined;
   busy = true;
   const was = active;
   try {
@@ -757,7 +759,9 @@ export async function closePip() {
     if (holds && was.origin.kind === "html" && was.origin.element.isConnected) was.origin.element.currentTime = report.position;
     else if (holds && was.origin.kind === "mpv") await import("../../cinemaMpv").then((mpv) => mpv.command("seek", [report.position, "absolute"])).catch(() => {});
     const resume = () => was.resumeMusic?.();
+    if (options?.handOver) { was.closed?.(report, () => undefined); return was.resumeMusic; }
     if (was.closed) was.closed(report, resume); else resume();
+    return undefined;
   } finally { busy = false; publish(); }
 }
 
@@ -1493,7 +1497,7 @@ export function pipBigButton(button: string) {
     case "down": flash("volume"); return volume((active.report.volume ?? 100) - 10);
     case "x": return pressBig("corner"); // meaning: options (the full-screen video exception keeps 2.1.0's corner)
     case "b-down": return ring(true); // meaning: closeThis (the ring fills while B is held)
-    case "b-cancel": return ring(false);
+    case "b-cancel": bWoke = false; return ring(false); // 4.0.0 (code check N0452): the next tap of B counts
     case "b":
       ring(false);
       if (bWoke) { bWoke = false; return; }

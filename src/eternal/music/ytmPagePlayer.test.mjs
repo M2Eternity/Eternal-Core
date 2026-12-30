@@ -603,3 +603,50 @@ test("a song that ends outside YouTube Music's queue starts the next song in Cor
   const ended = p.posted.find((message) => message.kind === "ended");
   assert.deepEqual([ended.from, ended.to, ended.way], [D, C, "list"]);
 });
+
+// ---- Core 4.0.0 (his 3.5.0 tour 14): the skip fade ----
+
+test("the skip fade's steps land on the level asked for at exactly its time, a third of a second here", () => {
+  const map = pure();
+  const down = map.fadeSteps(1, 0, 333);
+  assert.equal(down.at(-1).at, 333);
+  assert.equal(down.at(-1).gain, 0);
+  assert.ok(down.every((step, at) => at === 0 || step.gain <= down[at - 1].gain));
+  assert.ok(down.every((step, at) => at === 0 || step.at > down[at - 1].at));
+  const up = map.fadeSteps(0.4, 1, 333);
+  assert.equal(up.at(-1).gain, 1);
+  assert.equal(JSON.stringify(map.fadeSteps(1, 0, 0)), JSON.stringify([{ at: 0, gain: 0 }]));
+});
+
+test("a skip lowers the song, and the song asked for comes up over a third of a second once it plays", async () => {
+  const p = page({ playing: A, silent: true });
+  const video = { volume: 0.5, addEventListener() {} };
+  p.player.querySelector = () => video;
+  p.queue.push(renderer(A, { selected: true }), renderer(B), renderer(C));
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  assert.equal(p.driver.run("control", { action: "skipFade", value: 0, ms: 333 }), true);
+  await wait(420);
+  assert.equal(video.volume, 0);
+  const began = Date.now();
+  p.driver.run("goto", { id: B, list: [{ id: A }, { id: B }, { id: C }], index: 1, what: "next", fadeIn: 333 });
+  assert.equal(p.player.video, B);
+  await wait(120);
+  assert.ok(video.volume > 0 && video.volume < 0.5, `part way up at ${Date.now() - began} ms: ${video.volume}`);
+  await wait(320);
+  assert.equal(video.volume, 0.5);
+});
+
+test("a pause during a skip fade puts the level back in full; the launch fade is never taken over", async () => {
+  const p = page({ playing: A, silent: true });
+  const video = { volume: 0.5, addEventListener() {} };
+  p.player.querySelector = () => video;
+  p.driver.run("control", { action: "skipFade", value: 0, ms: 0 });
+  await settle();
+  assert.equal(video.volume, 0);
+  p.driver.run("control", { action: "pause" });
+  assert.equal(video.volume, 0.5);
+  // The launch music's fade holds the level: a skip plays at once with no fade of its own.
+  p.driver.run("control", { action: "gain", value: 0.5 });
+  assert.equal(p.driver.run("control", { action: "skipFade", value: 0, ms: 333 }), false);
+  assert.equal(video.volume, 0.25);
+});

@@ -558,7 +558,9 @@ export function PipWindow() {
           const ms = Math.max(0, Math.min(4000, payload.ms ?? 0));
           setDark({ on: true, ms });
           const steps = ms ? 12 : 0;
-          const from = player ? player.volume : Number(await api?.getProperty<string | null>("volume", "string").catch(() => null)) || 100;
+          // 4.0.0 (code check N0451): a real 0 stays 0; 100 only when the read failed.
+          const got = player ? player.volume : Number(await api?.getProperty<string | null>("volume", "string").catch(() => null) ?? Number.NaN);
+          const from = Number.isFinite(got) ? got : 100;
           for (let step = 1; step <= steps; step++) {
             await sleep(ms / steps);
             const level = from * (1 - step / steps);

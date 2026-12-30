@@ -381,7 +381,19 @@
     return Math.round(level * share * 1000) / 1000;
   }
 
-  const map = { gotoPlan, endedPlan, follows, gainedVolume, rendererOf, selectedIndex, entryOf, entriesOf, queueOf, locate, repeatOf, stateOf, nowOf, queueSteps, stepPlan, queueFollows, stepMerge, addAction, gapOf,
+  /** Core 4.0.0 (tour 14): the gain levels of a skip fade, one every `stepMs`, from `from` to `to` over `ms`. The last
+   *  step lands on `to` exactly at `ms`; a fade of 0 ms is one step straight to `to`. */
+  function fadeSteps(from, to, ms, stepMs = 30) {
+    const a = Math.min(1, Math.max(0, Number.isFinite(Number(from)) ? Number(from) : 1));
+    const b = Math.min(1, Math.max(0, Number.isFinite(Number(to)) ? Number(to) : 1));
+    const span = Math.max(0, Math.min(2000, Number(ms) || 0));
+    const count = Math.max(1, Math.ceil(span / Math.max(10, stepMs)));
+    const out = [];
+    for (let i = 1; i <= count; i++) out.push({ at: Math.round((span * i) / count), gain: Math.round((a + ((b - a) * i) / count) * 1000) / 1000 });
+    return out;
+  }
+
+  const map = { fadeSteps, gotoPlan, endedPlan, follows, gainedVolume, rendererOf, selectedIndex, entryOf, entriesOf, queueOf, locate, repeatOf, stateOf, nowOf, queueSteps, stepPlan, queueFollows, stepMerge, addAction, gapOf,
     idsOf, twins, startOf, reloadDue, coverOf, mediaArtOf, radioDue, radioIds, twinEntryOf, ELSEWHERE_LINE, AD_LINE };
   root.__coreYtmMap = map;
 
@@ -466,7 +478,7 @@
     tail: Array.isArray(kept.tail) ? kept.tail.filter((id) => ID.test(id)) : [], before: Array.isArray(kept.before) ? kept.before.filter((id) => ID.test(id)) : [],
     shuffle: !!kept.shuffle, arranged: !!kept.arranged, stopped: !!kept.stopped,
     from: ID.test(kept.from ?? "") ? kept.from : null, songAt: 0, started: kept.started ?? null, failed: null,
-    pressAt: Number(kept.pressAt) || 0, silent: null, sig: "", qsig: "", ad: false, elsewhere: false, last: null, ended: null, tickAt: 0, filling: false,
+    pressAt: Number(kept.pressAt) || 0, silent: null, sig: "", qsig: "", ad: false, elsewhere: false, last: null, ended: null, tickAt: 0, filling: false, skipToken: 0, skipOwned: false,
     // 3.1.0 (U4): the songs Core added as radio after a list, and the song whose radio was added last.
     radio: new Set(Array.isArray(kept.radio) ? kept.radio.filter((id) => ID.test(id)) : []), seeded: ID.test(kept.seeded ?? "") ? kept.seeded : null, radioing: false, radioLast: null,
     // 3.2.0 (M1): the last Next or Previous (which way it went, from and to, and how it ended), for Core's reads.
@@ -842,8 +854,58 @@
       navigation(`picking ${target} in Up next didn't start it (player state ${code()}, playing ${playingId() ?? "none"})`);
     }, 1500);
   }
-  /** Core 4.0.0 (tour 14): set by the skip fade (below). */
-  function skipFadeIn() { /* replaced by the skip fade */ }
+  /** Core 4.0.0 (tour 14): the skip fade. A press lowers the song over Core's fade time (`skipFade`, 0 to 1) and the song
+   *  it asked for comes up over the same time once it plays (`skipFadeIn`). It rides the same gain as the launch fade but
+   *  never takes it over: while that fade holds the level, a skip plays at once with no fade of its own. Any pause, stop
+   *  or 4 s without the asked song puts the level back in full. */
+  function rampTo(to, ms, then) {
+    const mine = ++S.skipToken;
+    const steps = fadeSteps(S.gain ?? 1, to, ms);
+    const begun = now();
+    const tick = () => {
+      if (mine !== S.skipToken) return;
+      const gone = now() - begun;
+      let level = steps[steps.length - 1].gain;
+      for (const step of steps) if (step.at >= gone) { level = step.gain; break; }
+      gainTo(level);
+      if (gone >= steps[steps.length - 1].at) { then?.(); return; }
+      setTimeout(tick, 30);
+    };
+    tick();
+  }
+  function skipFade(value, ms) {
+    if (S.gainBase != null && !S.skipOwned) return false;
+    const to = Math.min(1, Math.max(0, Number(value)));
+    if (!Number.isFinite(to)) return false;
+    S.skipOwned = to < 1;
+    rampTo(to, ms, () => { if (to >= 1) S.skipOwned = false; });
+    return true;
+  }
+  function skipFadeEnd(why) {
+    if (!S.skipOwned) return;
+    S.skipToken++;
+    S.skipOwned = false;
+    gainTo(1);
+    if (why) say(`skip fade: level back in full (${why})`);
+  }
+  function skipFadeIn(id, ms) {
+    if (!S.skipOwned) return;
+    const span = Math.max(0, Math.min(2000, Number(ms) || 0));
+    if (!span || !ID.test(id ?? "")) { skipFadeEnd(); return; }
+    const mine = ++S.skipToken;
+    const begun = now();
+    const wait = () => {
+      if (mine !== S.skipToken) return;
+      const playing = playingId();
+      if (playing && (playing === id || twins(items(), id, playing)) && code() === 1) {
+        rampTo(1, span, () => { S.skipOwned = false; });
+        return;
+      }
+      if (now() - begun > 4000) { skipFadeEnd(`${id} didn't play within 4 s`); return; }
+      setTimeout(wait, 40);
+    };
+    wait();
+  }
   /** Core 4.0.0 (tour 12): plays the song Core names (`id`), Core's own `list` around it (`index` is its place there:
    *  the songs before it are what Previous goes back through, the songs after it Up next). The queue's own pick where
    *  YouTube Music's queue follows the song playing and holds it; else YouTube Music's own navigation to that id (as
@@ -991,13 +1053,15 @@
     holdGain();
     return true;
   }
-  function control({ action, value, sentAt }) {
+  function control({ action, value, sentAt, ms }) {
     const player = movie();
     switch (action) {
       // 3.3.0 (P5): many times a second during a fade, so it publishes nothing and keeps nothing.
       case "gain": return gainTo(value);
+      // Core 4.0.0 (tour 14): the skip fade's lowering on a press; `value` is the level, `ms` the time it takes.
+      case "skipFade": return skipFade(value, ms);
       case "play": S.held = false; S.stopped = false; takeBack(); player?.playVideo?.(); break;
-      case "pause": S.held = true; player?.pauseVideo?.(); break;
+      case "pause": S.held = true; skipFadeEnd("paused"); player?.pauseVideo?.(); break;
       case "toggle": return control({ action: playingNow() && !S.elsewhere ? "pause" : "play" });
       case "next": case "previous": {
         // 3.3.0 (N5): a press while one is on its way merges into it; a press that arrives late is dropped.
@@ -1019,7 +1083,7 @@
       case "shuffle": shuffleTo(!!value); break;
       case "repeat": repeatTo(value); break;
       case "silent": silence(!!value); break;
-      case "stop": S.held = true; S.stopped = true; S.want = null; S.wantItem = null; S.tail = []; player?.pauseVideo?.(); break;
+      case "stop": skipFadeEnd("stopped"); S.held = true; S.stopped = true; S.want = null; S.wantItem = null; S.tail = []; player?.pauseVideo?.(); break;
       default: return false;
     }
     keep();
