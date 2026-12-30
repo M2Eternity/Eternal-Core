@@ -39,13 +39,16 @@ export type Command =
   /** 3.3.0 (R3, Tour32Screens): the TV and the monitor without a remote ("turn the TV on", "TV volume 20", "monitor off"). */
   | { kind: "screens"; target: "tv" | "monitor"; action: "on" | "off" | "screenOff" | "mute" | "unmute" | "volume"; level?: number }
   /** Locks, doors, the garage, the alarm: never by voice; the guard line says the phone handles those. */
-  | { kind: "refused" };
+  | { kind: "refused" }
+  /** Core 4.0.0 (drawing 44): "open apps": Apps left Orbit, Jarvis still opens it. */
+  | { kind: "page"; page: "apps" };
 
 /** What the log says for each kind (the kind, never the words): "[core:voice] command: open game (matched on the PC)". */
 export const COMMAND_LABELS: Record<Command["kind"], string> = {
   openGame: "open game", resumeGame: "resume game", closeGame: "close game (asks first)", music: "music", volume: "volume",
   mic: "mic", screenshot: "screenshot", search: "search", settings: "settings page", refused: "refused (security)",
   chooseGame: "three close matches", screens: "tv or monitor",
+  page: "open a page",
 };
 
 // ——— Words into a plain form ———
@@ -323,6 +326,7 @@ export function matchCommand(words: string, library: Library): Command | null {
     const target = open[1];
     const page = settingsPage(target);
     if (page) return page;
+    if (/^(?:the |my )?(?:apps|applications|app page|apps page)$/.test(target)) return { kind: "page", page: "apps" }; // Core 4.0.0 (drawing 44)
     if (/^(?:the )?(?:music|song|songs)$/.test(target)) return { kind: "music", action: "play" };
     // 3.2.0: sure of the name, it opens; not sure, the close matches to pick from (never just the nearest).
     const { sure, options } = closeMatches(target, library.games);

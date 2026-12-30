@@ -211,6 +211,9 @@ pub mod sharper; // Core 3.4.0 (M34Sharper): Anime4K for Stremio, the YouTube HD
 pub mod launcher_tv; // Core 3.4.0 (tour 10): a launcher that opens on the monitor goes to the TV, under the launch screen
 pub mod disc_ids; // Core 3.5.0 (tour 29): GameCube and Wii disc IDs from .ciso and .gcz files
 pub mod adult; // Core 3.5.0 (tour 2, drawing 61): adult games found, kept from friends (Steam, Discord, Xbox)
+pub mod sponsorblock; // Core 4.0.0 (M35Skip): sponsor reads skipped on Core's YouTube page (hash-prefix lookup)
+pub mod youtube_lists; // Core 4.0.0 (M35YouTube): the YouTube page's lists, read from YouTube's own pages in Core's profile
+pub mod youtube_page; // Core 4.0.0 (M35YouTube, M35Skip): Core's scripts in its YouTube page, one line each
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1586,7 +1589,8 @@ pub fn init() -> TauriPlugin<Wry> {
             dated_log_add, dated_log_starts,
             ytm_page::ytm_history_days,
             pip_youtube_time, skip_preview::stremio_skip_want,
-            adult::adult_found, adult::adult_ids_set, adult::adult_steam_private, adult::adult_friends_before, adult::adult_friends_after])
+            adult::adult_found, adult::adult_ids_set, adult::adult_steam_private, adult::adult_friends_before, adult::adult_friends_after,
+            youtube_lists::youtube_lists, youtube_lists::youtube_search, youtube_lists::youtube_list_act, youtube_page::youtube_resume_next, youtube_page::youtube_skip_refresh])
         .setup(|app, _api| {
             adult::at_start(app); // Core 3.5.0: Discord and Xbox put back if a crash left them put away for an adult game
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)

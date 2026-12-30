@@ -398,6 +398,14 @@ export interface EternalSettings {
   liveTvHidden?: Record<string, string>;
   /** Core 3.5.0 (his 3.4.0 tour item 28): Core offered to move consoles still on old emulator copies, once, by itself. */
   coreMoveOffered?: boolean;
+  /** Core 4.0.0 (drawing 45 M35Skip): YouTube page, X › Skip sponsors (on at first), Also skip intros, outros and reminders. */
+  youtubeSkip?: boolean;
+  youtubeAlsoSkip?: boolean;
+  /** Core 4.0.0 (drawing 44, version 1): Apps leaves Orbit; this switch puts it back (Settings › General). */
+  appsInOrbit?: boolean;
+  /** Core 4.0.0 (drawing 43): the YouTube page's last tab, and videos he said aren't of interest (id → when, kept 30 days at most). */
+  youtubeTab?: "home" | "subscriptions" | "later" | "all";
+  youtubeHidden?: Record<string, number>;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -591,6 +599,11 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvSportsOff: [],
   liveTvHidden: {},
   coreMoveOffered: false,
+  youtubeSkip: true,
+  youtubeAlsoSkip: false,
+  appsInOrbit: false,
+  youtubeTab: "home",
+  youtubeHidden: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {
