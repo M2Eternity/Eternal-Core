@@ -64,6 +64,7 @@ import { cancelPreloads, loadImage, logoSrc, Priority } from "./artLoader";
 import { publishRuntimeMode, refreshRuntimeMode, useRuntimeMode } from "./runtimeMode";
 import { dateText } from "./clock";
 import { updateRuntimeIcon } from "./runtimeIcon";
+import { fadeAccent } from "./accentFade";
 import { useFocusedTileAccent, useInterfaceAccent } from "./artworkAccent";
 import { setPadLight } from "./padLight";
 import { beginGuideExit, invoke, presentGuide, restoreGuide, stremioStatus } from "./asterApi";
@@ -1450,7 +1451,7 @@ export function App() {
   const padHaptics = useStore((s) => s.settings?.aster?.padHaptics !== false);
   useEffect(() => { setPadHaptics(padHaptics); }, [padHaptics]);
   useEffect(() => {
-    document.documentElement.style.setProperty("--accent", accent);
+    fadeAccent(accent, coverAccent);
     updateRuntimeIcon(accent);
     // Andrea, 14 Dec: the DualSense light bar takes the accent colour, the automatic one too, as it changes.
     setPadLight(accent);
@@ -1500,7 +1501,8 @@ export function App() {
   const settled = useSettledView(view, viewActive); // Core 3.3.0 (tour Motion): settle.ts
   const on = (id: string) => tabOn(id, view, settled.shown, settled.tabsActive);
   const coreOverCovered = !!overlay || musicFullscreen || !!menuGame || youtubeInFront; // Core 2.2.0: Forge and Core Control work over a game page too
-  useFocusedTileAccent(view, viewActive && ["apps", "music", "spotify", "youtubeMusic", "streaming"].includes(view));
+  const coverAccent = viewActive && ["apps", "music", "spotify", "youtubeMusic", "streaming"].includes(view);
+  useFocusedTileAccent(view, coverAccent);
   const navigationAvailable = loaded && !setup && !launching && !license.request && !updateShown && !welcomeVisible &&
     !introPlaying && !cinemaPlayerOpen && !newsReaderOpen && !incomingCall && !emulationLoading && !textEntry;
   const shellShortcuts = navigationAvailable && viewActive;

@@ -709,7 +709,10 @@ export async function removeAppFromAster(app: Game): Promise<boolean> {
 }
 
 export async function removeCustomGameFromAster(id: string) {
+  await flushSettings().catch(() => {});
   publishLibraryRemoval(await api.removeCustomGame(id), [id]);
+  // The ROM is now among those left out: a later save from this page must not drop it.
+  void readMovedGames();
 }
 
 function publishLibraryRemoval(games: Game[], ids: string[]) {
@@ -1353,7 +1356,7 @@ export async function readMovedGames() {
   const work = settingsSave.catch(() => {}).then(async () => {
     const aster = (await api.getSettings()).aster;
     set(({ settings }) => settings ? { settings: { ...settings, aster: { ...settings.aster,
-      emulation: aster?.emulation, gameMedia: aster?.gameMedia } } } : {});
+      emulation: aster?.emulation, emulatorProfiles: aster?.emulatorProfiles, gameMedia: aster?.gameMedia } } } : {});
   });
   settingsSave = work.catch(() => {});
   await work.catch(() => {});

@@ -8,7 +8,7 @@ Aster is a modified fork of [Mantel](https://github.com/jarto666/mantel) by [jar
 
 Aster's handling of game windows in Gaming Mode (focus, fullscreen, overlays) follows the behaviour of [Gamescope](https://github.com/ValveSoftware/gamescope) by Valve (BSD-2-Clause), reimplemented for Windows. No Gamescope code is included.
 
-[ILDaviz](https://github.com/ILDaviz) contributes code to Aster through [pull requests](https://github.com/LoZazaMastro/Aster/pulls?q=is%3Apr+author%3AILDaviz): installing into the default games folder before it exists, the Control Center over a game at every screen scale, signing in to Windows automatically for Gaming Mode, and the first version of the Lossless Scaling integration.
+[ILDaviz](https://github.com/ILDaviz) contributes code to Aster through [pull requests](https://github.com/LoZazaMastro/Aster/pulls?q=is%3Apr+author%3AILDaviz): [installing into the default games folder before it exists](https://github.com/LoZazaMastro/Aster/pull/64), [the Control Center over a game at every screen scale](https://github.com/LoZazaMastro/Aster/pull/59), [signing in to Windows automatically for Gaming Mode](https://github.com/LoZazaMastro/Aster/pull/60), and [the first version of the Lossless Scaling integration](https://github.com/LoZazaMastro/Aster/pull/45).
 
 **Aster Vision** is the in-game drawing engine of Aster, by LoZazaMastro. Whoever reuses it keeps its name and its credit: the terms are in [NOTICE.md](src-tauri/in-game/NOTICE.md).
 

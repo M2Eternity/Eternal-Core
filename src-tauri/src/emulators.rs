@@ -39,6 +39,8 @@ pub(crate) mod azahar_video;
 mod xemu_video; // Core 3.3.0: for an original Xbox still on xemu (Aster removed it; eternal/aster_guards.rs)
 #[path = "xbased_setup.rs"]
 pub(crate) mod xbased_setup;
+#[path = "saturn_chd.rs"]
+pub(crate) mod saturn_chd;
 #[path = "emulation_textures.rs"]
 pub(crate) mod emulation_textures;
 #[path = "emulator_audio.rs"]
@@ -1218,7 +1220,20 @@ fn plain_child(entry: &fs::DirEntry) -> bool {
 }
 
 fn extension(path: &Path) -> String {
-    path.extension().unwrap_or_default().to_string_lossy().to_ascii_lowercase()
+    let named = path.extension().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
+    if !matches!(named.as_str(), "" | "god") { return named; }
+    // An Xbox 360 game copied from the console is named by its hash alone, and some players rename it .god: the header says
+    // whether it is a game, never the name.
+    if crate::xenia_achievements::package_game(path).is_some() { "god".into() } else { String::new() }
+}
+
+/// The format of a file a scan has already accepted, from its path alone: only an Xbox 360 package has none.
+fn listed_format(path: &str) -> String {
+    Path::new(path).extension().map_or_else(|| "god".into(), |ext| ext.to_string_lossy().to_ascii_lowercase())
+}
+
+fn package_name(path: &Path) -> Option<String> {
+    crate::xenia_achievements::package_game(path).filter(|name| !name.is_empty())
 }
 
 impl Profile {
@@ -1231,6 +1246,15 @@ impl Profile {
             .filter(move |console| managed && console.id != "switch" && (console.default_emulator == self.preset
                 || console.alternatives.contains(&self.preset.as_str()) || console.legacy_preset == Some(self.preset.as_str())))
             .flat_map(|console| console.unique_extensions.iter().chain(console.shared_extensions).copied())
+            // Zipped cartridges are RetroArch's. Of the others, MAME opens its archives, Snes9x and Mesen a zip.
+            .filter(move |format| !matches!(*format, "zip" | "7z") || self.preset == "mame"
+                || (matches!(self.preset.as_str(), "snes9x" | "mesen") && *format == "zip"))
+            // A lone .iso or .bin needs its .cue. A .chd is taken here and moved to RetroArch (saturn_chd.rs).
+            .filter(move |format| self.preset != "mednafen" || matches!(*format, "cue" | "chd" | "ccd" | "m3u"))
+            // Azahar installs these with a question of its own instead of starting them.
+            .filter(move |format| self.preset != "azahar" || !matches!(*format, "cia" | "zcia" | "app"))
+            // The catalog gives .cci to the 3DS: an Xbox disc is told apart by its first bytes.
+            .chain((managed && self.preset == "xbased").then_some("cci"))
     }
 
     fn reads_format(&self, extension: &str) -> bool {
@@ -1435,7 +1459,9 @@ fn descriptor_refs_checked(path: &Path, root: &Path, strict_local: bool) -> Opti
 }
 
 fn selected_rom_parts_available(path: &Path, root: &Path) -> bool {
-    if !disc_descriptor(&extension(path)) { return true; }
+    let format = extension(path);
+    if format == "god" { return crate::xenia_achievements::package_complete(path); }
+    if !disc_descriptor(&format) { return true; }
     descriptor_refs_checked(path, root, true).is_some_and(|refs| refs.iter().all(|reference| {
         let reference = Path::new(reference);
         !matches!(extension(reference).as_str(), "cue" | "gdi" | "ccd")
@@ -1448,7 +1474,9 @@ fn consolidate_discs(roms: &mut Vec<Rom>, root: &Path) -> HashSet<String> {
     let mut incomplete = HashSet::new();
     for rom in roms.iter() {
         let path = Path::new(&rom.path);
-        if !disc_descriptor(&extension(path)) { continue; }
+        let format = extension(path);
+        if format == "god" && !crate::xenia_achievements::package_complete(path) { incomplete.insert(rom.path.clone()); }
+        if !disc_descriptor(&format) { continue; }
         let grouped = descriptor_refs(path, root).and_then(|refs| {
             let tracks = refs.iter().map(Path::new).filter(|path| matches!(extension(path).as_str(), "cue" | "gdi" | "ccd"))
                 .map(|path| descriptor_refs(path, root)).collect::<Option<Vec<_>>>()?;
@@ -1543,7 +1571,7 @@ fn scan(root: &str, profile: &Profile, require_executable: bool) -> Result<Scan,
                 if let Some(((name, _), resolved)) = rom_discovery::xbox360_download(&path).zip(contained(&path, &root)) {
                     roms.push(Rom { path: crate::library::real_path(&resolved.to_string_lossy()), name });
                 }
-            } else if profile.kind == "rpcs3" && extension(&path) == "iso" {
+            } else if profile.kind == "rpcs3" && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("iso")) {
                 if let Some(rom) = contained(&path, &root).and_then(|path| rom_discovery::ps3_iso(&path)) {
                     roms.push(rom);
                 }
@@ -2001,7 +2029,12 @@ async fn import_roms(app: &AppHandle, root: String, profile: Profile, paths: Vec
     if paths.is_empty() || paths.len() > MAX_FILES { return Err("Choose games to import".into()); }
     if direct && paths.len() != 1 { return Err("Choose a local ROM file".into()); }
     let profile_id = profile.id.clone();
-    let profile_preset = profile.preset.clone();
+    // The setup sends most profiles without their preset (nativeProfile in emulator.ts): the saved one knows it.
+    let profile_preset = if profile.preset.is_empty() {
+        let state = app.state::<AppState>();
+        let saved = saved_profiles(&state.user.lock().unwrap().settings);
+        saved.into_iter().find(|saved| saved.id == profile.id).map(|saved| saved.preset).unwrap_or_default()
+    } else { profile.preset.clone() };
     let new_only = refresh.is_some();
     let importer = profile.clone();
     let (proposed, mut incomplete) = tauri::async_runtime::spawn_blocking(move || {
@@ -2119,7 +2152,9 @@ async fn import_roms(app: &AppHandle, root: String, profile: Profile, paths: Vec
         let mut original_meta = Vec::new();
         let known_roms = user.custom.iter().enumerate().filter_map(|(index, entry)| {
             let rom = entry.rom_path.as_deref()?;
-            (entry.emulator_profile.as_deref() == Some(profile_id.as_str()) || entry.id == import_key(rom, &profile_id))
+            // A Saturn .chd imported through Mednafen has moved to RetroArch since: it is still this game.
+            (entry.emulator_profile.as_deref() == Some(profile_id.as_str()) || entry.id == import_key(rom, &profile_id)
+                || profile_preset == "mednafen" && entry.emulator_profile.as_deref() == Some(saturn_chd::PROFILE))
                 .then_some((emulation_path_key(rom), index))
         }).collect::<HashMap<_, _>>();
         for mut custom in proposed {
@@ -2308,6 +2343,7 @@ async fn import_roms(app: &AppHandle, root: String, profile: Profile, paths: Vec
             _ => {}
         }
     }
+    if profile_preset == "mednafen" { saturn_chd::settle(app.clone()); }
     Ok((count, incomplete))
 }
 
@@ -2358,9 +2394,22 @@ fn selected_rom(root: &str, file: &str, profile: &Profile) -> Result<Vec<Rom>, S
     Ok(vec![rom])
 }
 
+/// A RetroArch profile keeps the formats it was saved with. Those its console has gained since are added when it is read, or
+/// the games would neither be found by a refresh nor start.
+fn stored_profile(value: &serde_json::Value) -> Option<Profile> {
+    let mut profile: Profile = serde_json::from_value(value.clone()).ok()?;
+    if profile.preset == "retroarch" && profile.auto_system_files {
+        for format in value.get("platform").and_then(serde_json::Value::as_str)
+            .map_or(&[][..], crate::emulator_portable::retroarch_extensions) {
+            if !profile.reads_format(format) { profile.extensions.push((*format).to_owned()); }
+        }
+    }
+    Some(profile)
+}
+
 fn saved_profiles(settings: &crate::store::Settings) -> Vec<Profile> {
     settings.aster.as_ref().and_then(|aster| aster.get("emulatorProfiles")).and_then(serde_json::Value::as_array)
-        .into_iter().flatten().filter_map(|value| serde_json::from_value(value.clone()).ok()).collect()
+        .into_iter().flatten().filter_map(stored_profile).collect()
 }
 
 pub(crate) fn has_bundled_melonds(settings: &crate::store::Settings, executable: &Path) -> bool {
@@ -2438,8 +2487,10 @@ pub(crate) async fn emulators_needed_for_review(app: &AppHandle, games: &[rom_di
             .and_then(serde_json::Value::as_bool) == Some(false);
         if disabled && reviewed_roots.iter().any(|root| path.starts_with(root)) { continue; }
         if preferred_refresh_binding(&bindings, &path, platform).is_some() { continue; }
-        let extension = Path::new(game.path()).extension().and_then(|ext| ext.to_str()).unwrap_or_default();
-        consoles.entry(platform).or_default().insert(extension.to_ascii_lowercase());
+        // Setup keeps the emulator this folder already has: RetroArch downloaded beside it would not be used.
+        if bindings.iter().any(|entry| entry.platform.as_deref() == Some(platform) && entry.profile.preset != "retroarch"
+            && path.strip_prefix(&entry.key).is_some_and(|rest| rest.starts_with('\\'))) { continue; }
+        consoles.entry(platform).or_default().insert(listed_format(game.path()));
     }
     if consoles.is_empty() { return Ok(Vec::new()); }
     let discovered = emulator_discover(app.clone(), None).await?;
@@ -2447,14 +2498,18 @@ pub(crate) async fn emulators_needed_for_review(app: &AppHandle, games: &[rom_di
     for (id, extensions) in consoles {
         let Some(console) = crate::emulation_catalog::CONSOLES.iter().find(|console| console.id == id) else { continue };
         let native_n64 = id == "n64" && discovered.emulators.iter().any(|item| Some(item.preset) == console.legacy_preset);
+        let formats = crate::emulator_portable::retroarch_extensions(id);
         let preset = review_download_preset(console, &extensions, native_n64);
+        // An emulator Aster cannot install leaves the console to RetroArch.
+        let preset = if crate::emulator_portable::package(preset).is_none() && !formats.is_empty() { "retroarch" } else { preset };
         let ready = discovered.emulators.iter().any(|item| {
             if item.preset == "retroarch" {
-                let formats = crate::emulator_portable::retroarch_extensions(id);
                 return item.cores.contains_key(id) && extensions.iter().all(|ext| formats.contains(&ext.as_str()));
             }
-            if id == "gba" && (extensions.contains("zip") || extensions.contains("7z")) { return false; }
-            if id == "snes" && extensions.contains("zip") { return item.preset == "snes9x"; }
+            if formats.contains(&"zip") && (extensions.contains("zip") || extensions.contains("7z")) {
+                return !extensions.contains("7z") && (item.preset == "snes9x" && id == "snes"
+                    || item.preset == "mesen" && matches!(id, "nes" | "fds" | "snes"));
+            }
             item.preset == preset || rom_discovery::profile_preset(console) == Some(item.preset) ||
                 id == "snes" && matches!(item.preset, "snes9x" | "mesen")
         });
@@ -2526,6 +2581,8 @@ fn profile_rom_title(profile: &Profile, formats: &HashSet<String>, path: &Path) 
         let archive = if format == "zip" { crate::rom_signatures::zip_cartridge(path) } else { crate::rom_signatures::sevenz_cartridge(path) };
         return archive.filter(|archive| archive.platform == "nds").map(|archive| archive.name);
     }
+    // Aster 1.3.5: an Xbox 360 package renamed .god (Core's own branch in scan takes those with no name at all).
+    if format == "god" && formats.contains("god") { return package_name(path).or_else(|| Some(file_title(path))); }
     formats.contains(&format).then(|| file_title(path))
 }
 
@@ -2577,7 +2634,7 @@ fn refresh_bindings_from(profiles: Option<&serde_json::Value>) -> Vec<RefreshBin
     profiles.and_then(serde_json::Value::as_array)
         .into_iter().flatten().filter_map(|value| {
             let folder = value.get("folder").and_then(serde_json::Value::as_str)?.trim();
-            let profile: Profile = serde_json::from_value(value.clone()).ok()?;
+            let profile = stored_profile(value)?;
             if !Path::new(folder).is_absolute() || profile.id.is_empty() || !Path::new(&profile.executable).is_file() { return None; }
             let path = Path::new(folder);
             if (cfg!(windows) && folder.starts_with(r"\\")) || path.ancestors()
@@ -2592,7 +2649,7 @@ fn preferred_refresh_binding(bindings: &[RefreshBinding], path: &str, platform: 
     let console = crate::emulation_catalog::CONSOLES.iter().find(|console| console.id == platform)?;
     let mut ranked = bindings.iter().enumerate().filter(|(_, entry)| {
         let preset = entry.profile.preset.as_str();
-        let extension = Path::new(path).extension().and_then(|ext| ext.to_str()).unwrap_or_default();
+        let extension = listed_format(path);
         let gba_archive = platform == "gba" && (extension.eq_ignore_ascii_case("zip") || extension.eq_ignore_ascii_case("7z"));
         // Core 3.4.0: a zipped cartridge of the other consoles whose emulator opens it as it is.
         let cartridge_archive = !gba_archive && (extension.eq_ignore_ascii_case("zip") || extension.eq_ignore_ascii_case("7z"))
@@ -2600,9 +2657,9 @@ fn preferred_refresh_binding(bindings: &[RefreshBinding], path: &str, platform: 
         let format = if gba_archive { gba_archive_profile(&entry.profile) }
         else if cartridge_archive {
             (preset == "retroarch" && has_retroarch_core(&entry.profile, platform)) || (preset == "melonds" && platform == "nds")
-                || entry.profile.reads_format(extension)
+                || entry.profile.reads_format(&extension)
         } else {
-            entry.profile.kind == "rpcs3" || entry.profile.reads_format(extension)
+            entry.profile.kind == "rpcs3" || entry.profile.reads_format(&extension)
         };
         format && (preset != "retroarch" || has_retroarch_core(&entry.profile, platform))
             && path.strip_prefix(&entry.key).is_some_and(|suffix| suffix.starts_with('\\')) && match entry.platform.as_deref() {
@@ -2610,7 +2667,9 @@ fn preferred_refresh_binding(bindings: &[RefreshBinding], path: &str, platform: 
             None => console.default_emulator == preset || console.legacy_preset == Some(preset) || console.alternatives.contains(&preset)
                 || (preset == "retroarch" && crate::emulator_portable::retroarch_core_name(platform).is_some()),
         }
-    }).map(|(index, entry)| ((entry.key.len(), entry.platform.is_some()), index)).collect::<Vec<_>>();
+    }).map(|(index, entry)| ((entry.key.len(), entry.platform.is_some(),
+        // An archive stays with the emulator that opened it before RetroArch's profile gained the format.
+        entry.profile.preset != "retroarch" && matches!(listed_format(path).as_str(), "zip" | "7z")), index)).collect::<Vec<_>>();
     ranked.sort_unstable_by_key(|&(priority, _)| std::cmp::Reverse(priority));
     let &(priority, index) = ranked.first()?;
     if ranked.get(1).is_some_and(|&(next, _)| next == priority) { return None; }
@@ -3189,6 +3248,7 @@ pub(crate) struct EmulatorLaunch {
 
 pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<EmulatorLaunch>, String> {
     if !game.source_id.starts_with("emu-") || game.source != "custom" { return Ok(None); }
+    saturn_chd::before_launch(app, &game.source_id)?;
     let native_launch = native_settings::lock_launch()?;
     let state = app.state::<AppState>();
     let _diagnostics = crate::log::emulator_config_scope(&game.id, "prepare");
@@ -3279,6 +3339,11 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
     } else {
         let validated = validate_rom(&rom, &profile)?;
         let started = crate::eternal::forge::rom_for_launch(&game.id, &rom); // Core: Forge's patched copy or Riivolution launch file
+        // Aster 1.3.5: PCSX2 does not read a .cue: it would take it for an audio disc. The game is the first track it names.
+        // Core 4.0.0: Forge's patched copy still comes first; the track only stands in for the player's own .cue.
+        let track = (started == rom && profile.preset == "pcsx2" && extension(&validated) == "cue")
+            .then(|| descriptor_refs(&validated, validated.parent()?)).flatten().and_then(|tracks| tracks.into_iter().next());
+        let started = track.unwrap_or(started);
         let args = profile.launch_arguments(Path::new(&started));
         (validated, args, started)
     };
@@ -3770,7 +3835,7 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
     // Core 3.1.0 (items 10 and 14): the start disc for Change disc, and the start time for the tour report.
     crate::eternal::disc_change::reset(&game.id, &path);
     crate::eternal::start_times::begin(&game.name, &profile.preset, updated.emulation_platform.as_deref(), Path::new(&executable_for_times));
-    updated.size_bytes = fs::metadata(path).ok().map(|meta| meta.len());
+    updated.size_bytes = fs::metadata(&path).ok().map(|meta| crate::xenia_achievements::game_size(&path, meta.len())); // Aster 1.3.5: a package's real size
     Ok(Some(EmulatorLaunch { game: updated, video_cleanup, _video_launch: video_launch, _native_launch: native_launch,
         #[cfg(windows)]
         check_startup_dialog: matches!(profile.preset.as_str(), "azahar" | "dolphin" | "pcsx2" | "duckstation" | "ppsspp" | "rpcs3"),
@@ -3789,6 +3854,15 @@ mod tests {
         assert!(!mame_provider_chosen("joystickprovidername x"));
         assert!(mame_provider_chosen("joystickprovider  dinput # mine"));
         assert!(mame_provider_chosen("  joystickprovider \"xinput\""));
+    }
+
+    #[test]
+    fn a_saved_retroarch_profile_gains_the_formats_of_its_console() {
+        let stored = |automatic: bool| stored_profile(&serde_json::json!({
+            "id": "x", "name": "RetroArch", "executable": "", "kind": "files", "preset": "retroarch", "platform": "mega-drive",
+            "arguments": ["-L", "core.dll", "{rom}"], "extensions": ["md"], "autoSystemFiles": automatic })).unwrap();
+        assert!(["md", "bin", "zip", "7z"].iter().all(|format| stored(true).reads_format(format)));
+        assert!(!stored(false).reads_format("zip"), "a profile the player wrote is left as it is");
     }
 
     #[test]
@@ -4131,7 +4205,7 @@ mod tests {
             ("flycast", "dreamcast", "dreamcast", "chd", ["gdi", "cdi"]),
             ("pcsx2", "ps2", "ps2", "iso", ["chd", "cso"]),
             ("dolphin", "wii", "wii", "rvz", ["wbfs", "wad"]),
-            ("azahar", "3ds", "n3ds", "3ds", ["cia", "cci"]),
+            ("azahar", "3ds", "n3ds", "3ds", ["cxi", "cci"]),
         ] {
             let profile: Profile = serde_json::from_value(serde_json::json!({
                 "id": platform, "name": preset, "executable": "", "kind": "files",
