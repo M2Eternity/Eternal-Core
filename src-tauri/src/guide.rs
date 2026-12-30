@@ -2212,7 +2212,7 @@ mod native {
                     .filter(|(id, pad)| !own_pads.contains(id) && crate::eternal::control::screens::on_monitor(**id)
                         && pad_connected.is_none_or(|connected| connected(pad.handle)))
                     .map(|(&id, pad)| (id, (0..SDL_GAMEPAD_BUTTON_COUNT).fold(0u32, |all, button| all | u32::from(pressed(pad.handle, button)) << button),
-                        (axis(pad.handle, 0), axis(pad.handle, 1)))));
+                        std::array::from_fn::<i16, 6, _>(|index| axis(pad.handle, index as c_int))))); // Core 4.0.0: all six axes (triggers, right stick)
                 navigation_pads.clear();
                 let activity = if gameplay || call_options { None } else { active_press(pad_state.active_id, pads.iter_mut().filter_map(|(&id, pad)| {
                     if own_pads.contains(&id) { return None; } // Core 2.5.0: Core Control's own virtual pads aren't Core's input

@@ -398,6 +398,16 @@ export interface EternalSettings {
   liveTvHidden?: Record<string, string>;
   /** Core 3.5.0 (his 3.4.0 tour item 28): Core offered to move consoles still on old emulator copies, once, by itself. */
   coreMoveOffered?: boolean;
+  /** Core 4.0.0 (M40Page, M40Setup): the size of everything on the monitor (1 = the drawings' sizes); room's setup writes it. */
+  dockScale?: number;
+  /** Core 4.0.0 (M40Strip, X on the monitor): news in the strip, as a full card when nothing is open, or off. */
+  dockNews?: "strip" | "card" | "off";
+  /** Core 4.0.0 (M40Strip): chat in the strip: messages to him (direct and mentions), all chat, or none. */
+  dockChat?: "direct" | "all" | "off";
+  /** Core 4.0.0 (M40Strip): the page a game opens on: the last used in that game, achievements or guides. */
+  dockFirstPage?: "last" | "achievements" | "guide";
+  /** Core 4.0.0 (M40Strip): the monitor's page he used last in each game (game id: page id). */
+  dockLastPage?: Record<string, string>;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -591,6 +601,11 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvSportsOff: [],
   liveTvHidden: {},
   coreMoveOffered: false,
+  dockScale: 1,
+  dockNews: "strip",
+  dockChat: "direct",
+  dockFirstPage: "last",
+  dockLastPage: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {

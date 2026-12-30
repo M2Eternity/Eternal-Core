@@ -30,6 +30,7 @@ import { hdrRows } from "./game/hdr"; // Core 2.1.0: Keep HDR on
 import { quickResumeRows } from "./resume/settingsRows"; // Core 2.1.0: Quick Resume
 import { micRows } from "./system/micRows"; // Core 2.5.0: the controller's mic
 import { withScreenRows } from "./screens/state"; // Core 3.3.0 (T25Screen)
+import { dockSettingsRows } from "./screens/dock/dockRows"; // Core 4.0.0 (M40Strip): the monitor's three settings
 import { runThroughRows } from "./controls/runThroughRow"; // Core 3.0.0: M5
 import { forgeLegacyRows } from "./forge/legacyImport"; // Core 3.0.0 (R3): bring Forge Legacy's mods over again
 import { emuFixRows } from "./emulation/emuFixes"; // Core 3.0.0: the small emulation fixes
@@ -266,6 +267,7 @@ export function coreSettingsRows<R extends AnyRow>(category: string, rows: R[], 
     value: libraryTabsLabel(eternalSettings() as never) || undefined, run: () => setFlow("core:library-tabs") }] satisfies CoreRow[] as unknown as R[])];
 
   if (category === "video" && coreMarksOn()) out = withScreenRows(out); // 3.3.0 (T25Screen): the screen first, one place to choose it
+  if (category === "video" && coreMarksOn()) out = [...out, ...(dockSettingsRows() as unknown as R[])]; // 4.0.0 (M40Strip): News, Chat, First page
   out = withMotionRows(category, out, setFlow); // 1.4.0: screensaver, Warp, Canon Events, LG TV, sleep, launchers (motion/settingsRows.ts)
   if (category === "emulation") out = [...out, ...(gameEmulationRows(setFlow) as unknown as R[])]; // 1.4.0: box art, save before closing
   // 2.0.0: Customization gathers its rows from Game themes, General (Warp), Gaming Mode (launchers) and Emulation (box art).
