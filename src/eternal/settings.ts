@@ -398,6 +398,9 @@ export interface EternalSettings {
   liveTvHidden?: Record<string, string>;
   /** Core 3.5.0 (his 3.4.0 tour item 28): Core offered to move consoles still on old emulator copies, once, by itself. */
   coreMoveOffered?: boolean;
+  /** Core 4.0.0 (his 3.5.0 tour 8, "Messages not integrated"): he chose about Xbox messages (turned them on or off, or "Not
+   *  now" on the Xbox page's first row), so the page stops offering "Turn on messages". */
+  xboxMessagesAsked?: boolean;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -591,6 +594,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvSportsOff: [],
   liveTvHidden: {},
   coreMoveOffered: false,
+  xboxMessagesAsked: false,
 };
 
 export function eternalSettings(): Required<EternalSettings> {
