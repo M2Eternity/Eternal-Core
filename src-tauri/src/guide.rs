@@ -1545,7 +1545,9 @@ mod native {
                     super::SDL_PAD_CONNECTED.store(!pads.is_empty(), Ordering::Release);
                     // A pad is there and nothing here reads it: from the next start on this PC keeps the slow list.
                     if without && !unread_told {
-                        if !pads.is_empty() || !super::raw_pad_present() { unread_pad = None; }
+                        // Core 4.0.0: a virtual pad (Core Control's, Steam's) reads nothing of its own: only a real one counts
+                        // as read, or a pad only DirectInput sees would stay unseen whenever a virtual one is there (FOR-ASTER 117).
+                        if pads.values().any(|pad| !pad.identity.is_virtual()) || !super::raw_pad_present() { unread_pad = None; }
                         else if unread_pad.get_or_insert_with(Instant::now).elapsed() >= Duration::from_secs(10) {
                             unread_told = true;
                             let _ = std::fs::write(&note, SLOW_PADS_KEEP);

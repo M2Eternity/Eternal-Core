@@ -98,6 +98,7 @@ check for `eternal` in the repo's branch protection (a repo setting, Vonn's call
 | 3.3.0 | 1.2.0 (Aster's `main` at b7cf8d4, 1.1 and 1.2 in one commit) |
 | 3.4.0 | 1.2.0 |
 | 3.5.0 | 1.3.0 (313c8fd, tag and `main`) |
+| 4.0.0 (Mark IV) | 1.3.6 (fbfcaa2, tag; holds 1.3.5. Not Aster's `main`: 5d1e047 after it adds only 45 MB of unused voice recordings) |
 
 A patch version is based on the same Aster as its minor version.
 
@@ -1921,3 +1922,65 @@ lows), `src-tauri/src/launcher.rs` (pages, lows).
   `game_of` tags adult Store rows; `src-tauri/src/emulation_metadata.rs`: LaunchBox's ESRB field (index `ASTERLB6`);
   `src-tauri/src/metadata_sources.rs`: the page's `esrb`; `src-tauri/src/log.rs`: `write` passes every line through
   `eternal::adult::hide_adult`.
+
+## 4.0.0: Aster 1.3.6 merged
+
+Aster 1.3.5 (a25a29a) and 1.3.6 (fbfcaa2) are sorted in [aster-sorting/1.3.5.md](aster-sorting/1.3.5.md) and
+[aster-sorting/1.3.6.md](aster-sorting/1.3.6.md), signed off by Vonn on 29 Dec 2026 6:57 PM ET, and merged with
+`git merge --no-ff fbfcaa2` (the tag 1.3.6, never Aster's `main`) on top of Core 3.5.0 (eac45cf4): 21 files, 49 places in
+conflict (the sorting file counted 47). Lines this merge needed are marked `Core 4.0.0` (or `Aster 1.3.5` where Aster's code was moved beside Core's).
+Category 3 is on [LATER-FROM-ASTER.md](LATER-FROM-ASTER.md). Everything above still holds unless its entry says otherwise.
+
+### What 1.3.5 and 1.3.6 brought that Core switches off or guards
+
+`src-tauri/src/eternal/aster_guards.rs`:
+
+| Switch | What it keeps off | Asked by |
+|---|---|---|
+| `ASTER_ANTICHEAT_LOOK` (false) | Aster's look for an anti-cheat at every launch (`in_game::look_at`: the game's folder, then Steam's store page online, even with Aster Vision off). Core's shared check (eternal/anticheat.rs) decides. | `launcher.rs` (the call), `in_game.rs` `look_at` (first line) |
+| `aster_vision_now` (3.5.0) | Aster's new rule that a game is left out only by its own anti-cheat look: `in_game::left_out` is Core's rule (his switch per game, the shared check), plus any game Aster's `refused` already found guarded. `leads` (the launch screen by the game's picture) keeps Core's condition. | `in_game.rs` (`left_out`, `leads`, `look_for_game`) |
+| `SATURN_RETROARCH_BY_ITSELF` (false) | Aster's download of RetroArch and its Saturn core for Saturn games in .chd, at start and before a launch. The games move only once RetroArch with the core is installed; a launch says what is missing. | `saturn_chd.rs` (`prepare`, `before_launch`) |
+| `WEB_BIOS_DOWNLOAD` (false, 3.5.0) | Aster's new web BIOS rows (retrobios-downloads.json: Saturn) stay unread. | `bios_folder.rs` |
+| `OPTISCALER_START_OVER` (false) | Aster 1.3.6's one-time change of every OptiScaler choice made by hand into an automatic one (and its removal from those games). | `optiscaler.rs` `start` |
+| `may_bring_back` | Aster's return of a game that minimized itself, for a game Core has suspended (eternal/resume.rs `parked_pid`) or one whose window is on another screen than Core's (the monitor). | `guide.rs` `watch_game_return`, `launch_curtain.rs` `Minimized::look` |
+
+Aster's OptiScaler anti-cheat block came along (category 2) with Core's shared check in place of Aster's question to
+Steam's store page (`optiscaler.rs` `guard`); Core's own block in `choose` stays first. Aster Vision and Windows' automatic
+sign-in stay off as in 3.5.0; the adult-games rules (src/eternal/adult/, `log.rs` `hide_adult`) were not touched.
+
+### Must be right (and how it was kept)
+
+- `display_modes.rs`: Aster's HDR note on disk (`game-hdr-before.txt`, `give_hdr_back`, `start`) beside Core 3.4.0's wait
+  for a screen that is off: `restore_game_hdr` gives HDR back from the note and, when the game's screen isn't there, puts
+  the change back in the slot and retries for 3 minutes (`retry_game_hdr`); the note stays for the next start. Windows'
+  main display: Core's streaming wait and "kept to try again" with Aster's "the person chose another meanwhile".
+- `guide.rs`: Aster's pads thread ("Aster pads", `read_pads`; SDL started on it, slow DirectInput left out next start)
+  with Core's hints (Wii off in SDL, Steam Controller on, GameInput on), Core Control's motion reader on the same thread,
+  and Core's pad connect lines and XInput slot rule. A virtual pad no longer counts as reading a DirectInput pad (FOR-ASTER 117).
+- `src/control-center.css`: Core's rules on the page's marks (`surfaceMarks.ts`) instead of `:has()`; Aster's five style
+  files came fixed. `src/surfaceMarks.test.mjs` passes.
+- `store.rs`: Aster's repair from `user.previous.json` when user.json is damaged or missing, after Core's own copies
+  (settings_recovery.rs `on_start`); Core's read of `user.json.prev` when the file is locked; `keep_previous` never copies
+  a file that looks reset over a good copy (FOR-ASTER 117).
+
+### New hotspots
+
+- `src-tauri/src/in_game.rs` `left_out` (Core's rule) and `look_at` (switched off).
+- `src-tauri/src/optiscaler.rs` `guard` (Core's anti-cheat check) and `start` (`OPTISCALER_START_OVER`).
+- `src-tauri/src/saturn_chd.rs` `prepare`, `before_launch` (`SATURN_RETROARCH_BY_ITSELF`).
+- `src-tauri/src/launch_curtain.rs`: Aster's keeper and gate (`launch_curtain/keeper.rs`, `gate.rs`) own the launch
+  window; Core's `lift_pip` after `Layer::show` and after `keep_above` (which still answers whether it raised), Core's
+  covered launchers in `over_the_launch`, Core's first painted frame before the reveal unless Aster's limits say leave.
+- `src-tauri/src/emulators.rs`: Forge's patched copy first, then Aster's first .cue track for PCSX2; Core's Xbox 360 branch
+  in `scan` beside Aster's `.god`; `ARCHIVE_CARTRIDGES` (rom_discovery.rs) and `ARCHIVE_MEMBERS` (rom_signatures.rs) gain
+  SNES and Mega Drive.
+- `src-tauri/src/device_sounds.rs`: Aster's "chosen by the person meanwhile" in `start` and `restore`, with Core's record
+  owner token.
+- `src-tauri/src/guide.rs` `watch_game_return`, `launch_curtain.rs` `Minimized::look`: `may_bring_back`.
+
+### Second screen (3.5.0 tour, item 1)
+
+`src-tauri/capabilities/core-dock.json` gains `core:event:allow-emit-to`: the dock's presses reach the main window again.
+`src/eternal/system/windowPermissions.mjs` and its test read every window built on Core's page (Rust), its component
+(main.tsx, overlays.tsx) and the code it uses, and fail when a capability file doesn't allow a Tauri call that code makes.
+

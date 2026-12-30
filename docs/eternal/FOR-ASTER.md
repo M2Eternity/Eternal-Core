@@ -1227,3 +1227,20 @@ N0757, N1011). Each fix is marked in the code with its note number. Rust can't b
 - **N1141** src/views/StreamingTab.tsx: StreamingTab: leaving a title or opening another drops a waiting Play and an armed autoplay.
 - **N1142** src/views/StreamingTab.tsx: StreamingTab: leaving Streaming while a torrent loads also stops the next-episode chain.
 - **N1143** src/views/StreamingTab.tsx: StreamingTab: Retry from the player keeps the sources page and the add-on subtitles.
+
+## 117. Found while merging Aster 1.3.5 and 1.3.6 (Aster 1.3.6, Core 4.0.0)
+
+- **guide.rs, the pad that only DirectInput reads (issue 68).** With DirectInput left out, `!pads.is_empty()` counts any
+  pad as read, a virtual one too (Steam Input's, a ViGEm pad). While one is connected, a real pad that only DirectInput
+  sees is never noticed, and DirectInput stays off at every start of that version. Core counts only pads that are not
+  virtual: `pads.values().any(|pad| !pad.identity.is_virtual())`.
+- **store.rs `keep_previous`.** A minute after start it copies user.json over `user.previous.json` whatever it holds. After
+  a start that came up on blank settings (a valid but emptied file), the last good copy is replaced by the blank one, and
+  the repair the copy exists for has nothing left to go back to. Core skips the copy when the file looks reset next to the
+  copy (`settings_recovery::file_worse_than`, the rule it uses for its own `user.json.prev`).
+- **display_modes.rs `restore_game_hdr`.** When the game's screen is off or away as the game ends (a TV turned off first),
+  the note waits for the next start or the next game: nothing tries again while Aster runs, and HDR stays as the game left
+  it for the rest of the evening. Core tries again every 5 s for 3 minutes (`retry_game_hdr`), then leaves it to the note.
+- **lib.rs `load_steam_details`.** The freshness test now asks for `antiCheat`, which no page saved before 1.3.5 has: the
+  first look at each game after updating fetches its Steam page again, one burst for a whole library.
+
