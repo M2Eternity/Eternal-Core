@@ -153,6 +153,7 @@ pub(crate) async fn open_youtube_site(caller: Webview, video_id: Option<String>)
         .devtools(false)
         .initialization_script_for_all_frames(include_str!("youtube_site_navigation.js"))
         .initialization_script(crate::eternal::sharper::yt_script(app)) // Core 3.4.0 (M34Sharper): HDR and Sharper, a trial
+        .initialization_script(crate::eternal::monitor_room::yt_night_script(app)) // Core 4.0.0 (room, drawing 82): night mode
         .on_navigation({ let app = app.clone(); move |url| crate::eternal::youtube_tv::navigation(&app, url, site_page(url)) }) // Core: phone sign-in
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_page_load(|view, page| {

@@ -16,7 +16,8 @@ import { CORE_AUDIO_PINS, CoreAudioMenu, coreAudioPins, openCoreAudioMenu } from
 import { CORE_BLUETOOTH_PIN, useBluetooth } from "./bluetooth";
 import { connectedNames, openBluetoothPanel, useBluetoothDevices } from "./bluetoothPanel";
 import { shortDeviceName } from "./audioNames";
-import { CORE_EXTRA_PINS, coreQuickControls, outputControl, padBatteries, useQuickExtras, useWatchExtras } from "./quickExtras";
+import { CORE_EXTRA_PINS, NightPicture, coreQuickControls, outputControl, padBatteries, useQuickExtras, useWatchExtras } from "./quickExtras";
+import { useSleepAfter } from "../screens/room/actions"; // Core 4.0.0 (room slice)
 import { ValueTile, XPanel, useFocusGrid, type PanelHint } from "./xpanel";
 
 const MAX_PINS = 6;
@@ -38,6 +39,7 @@ function QuickExtended({ back, device, priority }: { back: () => void; device: Q
   const display = useDisplayControls(true);
   const radio = useBluetooth((state) => state.radio);
   const paired = useBluetoothDevices(true);
+  useSleepAfter(); // Core 4.0.0: the Sleep tile follows the watch
   const settings = useStore((state) => state.settings);
   const stored = settings?.aster?.quickPins;
   const pins = coreAudioPins(stored ?? [], true);
@@ -85,6 +87,7 @@ function QuickExtended({ back, device, priority }: { back: () => void; device: Q
       { ...extra(CORE_EXTRA_PINS.pads), value: padBatteries() || t("None on") },
       { id: CORE_BLUETOOTH_PIN, label: t("Bluetooth"), icon: "networkLink", disabled: radio?.present === false,
         value: !radio ? "–" : !radio.on ? t("Off") : connected.length ? t("{n} connected", { n: connected.length }) : t("On"), press: openBluetoothPanel },
+      extra(CORE_EXTRA_PINS.night), extra(CORE_EXTRA_PINS.sleepAfter), // Core 4.0.0 (room slice, board M40Night)
     ] },
   ];
   const all = groups.flatMap((group) => group.tiles);
@@ -128,6 +131,7 @@ function QuickExtended({ back, device, priority }: { back: () => void; device: Q
           </div>
         </section>)}
       </div>
+      {focus === CORE_EXTRA_PINS.night && <NightPicture on={settings?.aster?.eternal?.nightMode === true} />}{/* Core 4.0.0: What it does */}
       {connected.length > 0 && <p className="core-xp-note core-qx-note">{t("Bluetooth: {names}", { names: connectedNames(paired) })}</p>}
     </XPanel>
     <DisplayModeConfirmation controls={display} priority={priority + 2} />

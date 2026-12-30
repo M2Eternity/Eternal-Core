@@ -398,6 +398,18 @@ export interface EternalSettings {
   liveTvHidden?: Record<string, string>;
   /** Core 3.5.0 (his 3.4.0 tour item 28): Core offered to move consoles still on old emulator copies, once, by itself. */
   coreMoveOffered?: boolean;
+  /** Core 4.0.0 (room slice, board M40Setup): the words' size on the monitor (the dock applies it as --dock-scale; one of
+   *  setup/setupRules.ts DOCK_SCALES), where the monitor stands, its refresh after the set-up (60 or 120, never above), the
+   *  monitors already set up (by id), dark during films (M40Light), and dimming together with the TV in the evening. */
+  dockScale?: number;
+  monitorSide?: "below" | "left" | "right";
+  monitorHz?: number;
+  monitorSetupDone?: string[];
+  monitorFilmDark?: boolean;
+  monitorEvening?: boolean;
+  /** Core 4.0.0 (room slice, board M40Night): night mode (films, live TV, YouTube) and when it turns itself off (Unix ms). */
+  nightMode?: boolean;
+  nightModeOffAt?: number;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -591,6 +603,14 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvSportsOff: [],
   liveTvHidden: {},
   coreMoveOffered: false,
+  dockScale: 1,
+  monitorSide: "below",
+  monitorHz: 0,
+  monitorSetupDone: [],
+  monitorFilmDark: true,
+  monitorEvening: true,
+  nightMode: false,
+  nightModeOffAt: 0,
 };
 
 export function eternalSettings(): Required<EternalSettings> {

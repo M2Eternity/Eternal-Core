@@ -39,6 +39,7 @@ import { MoveFromEmuDeck } from "./emulation/MoveFromEmuDeck"; // Core 3.2.0 (to
 import { DockFeed } from "./screens/dock/DockFeed"; // Core 3.3.0 (S3, Tour32Dock)
 
 type Host = ComponentType<{ selected: boolean; keepAlive?: boolean; children: (selected: boolean, setWaiting: (waiting: boolean) => void) => ReactNode }>;
+import { RoomLayer } from "./screens/room/RoomLayer"; // Core 4.0.0 (room slice)
 
 const ClubTab = lazy(() => import("./club/ClubTab").then((module) => ({ default: memo(module.ClubTab) }) /* 3.3.0 (tour Motion): memo, kept alive */));
 const MediaPage = lazy(() => import("./media/MediaPage").then((module) => ({ default: module.MediaPage })));
@@ -100,5 +101,6 @@ export function CoreViews({ view, active, covered = !active, Host }: { view: str
     <DirectLayer />{/* 3.3.0: direct downloads: Steam's QR sign-in, the word before Ubisoft's, the one game to try (devices/) */}
     <MoveFromEmuDeck />{/* 3.2.0: Move from EmuDeck to Core, each console on Core's own checked copy (emulation/, board Tour31Cores) */}
     <DockFeed />{/* 3.3.0: the dock on the monitor under the TV, only while the monitor is there (screens/dock/, board Tour32Dock) */}
+    <RoomLayer />{/* 4.0.0 (room slice): follow, set-up, dark for films, evening brightness, night mode, sleep after downloads */}
   </>;
 }
