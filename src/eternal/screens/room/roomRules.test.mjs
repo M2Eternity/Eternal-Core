@@ -1,7 +1,8 @@
 // Core 4.0.0 (room slice, boards M40Light and M40Night). Run with: node --test src/eternal/screens/room/roomRules.test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { STALL_MS, eveningPercent, mayWrite, nightOffAt, nightOver, overlayFor, ownSettingHolds, progressKey, roomState, sleepStep, sleepTitle,
+import { readFileSync } from "node:fs";
+import { CLOSE_PRESS_MS, SLEEP_GRACE_MS, STALL_MS, eveningPercent, mayWrite, nightOffAt, nightOver, overlayFor, ownSettingHolds, pressCancelsSleep, progressKey, roomState, sleepStep, sleepTitle,
   stepToward, targetPercent, timeLeftText, toMonitorValue } from "./roomRules.ts";
 
 const base = { filmOnTv: true, paused: false, filmDark: true, keptPage: false, woke: false, overlay: 0 };
@@ -77,8 +78,38 @@ test("sleep after downloads waits for all, gives up after 30 minutes without pro
   assert.ok(!sleepStep(armed, [{ id: "t", title: "Theme", kind: "theme", state: "running" }, row("a", 10)], 1000, false).sleep, "a theme job isn't waited for, but the download is");
 });
 
+test("the B that closes the Control Center right after X on Sleep doesn't cancel it; a later button does", () => {
+  const armedAt = 100_000;
+  assert.equal(pressCancelsSleep(armedAt, armedAt + 300, null), false, "B straight after X");
+  assert.equal(pressCancelsSleep(armedAt, armedAt + SLEEP_GRACE_MS, null), false, "still within the grace");
+  assert.equal(pressCancelsSleep(armedAt, armedAt + 2500, armedAt + 2900), false, "a slower B that closed the Control Center");
+  assert.equal(pressCancelsSleep(armedAt, armedAt + 4000, armedAt + 2900), true, "a button after the Control Center closed");
+  assert.equal(pressCancelsSleep(armedAt, armedAt + 2500, null), true, "a button after the grace, no Control Center");
+  assert.equal(pressCancelsSleep(armedAt, armedAt + 2500, armedAt - 50), true, "a close from before it was set doesn't count");
+  assert.equal(pressCancelsSleep(armedAt, armedAt + 1600, armedAt + 1600 + CLOSE_PRESS_MS + 1), true, "too long before the close to be the closing press");
+  assert.equal(pressCancelsSleep(armedAt, armedAt + 2500, armedAt - 50, true, armedAt + 2700), false, "the Control Center is still fading out: wait");
+  assert.equal(pressCancelsSleep(armedAt, armedAt + 2500, armedAt - 50, true, armedAt + 2500 + CLOSE_PRESS_MS + 1), true, "it stayed up: that press was a real one");
+});
+
 test("the sleep card's words", () => {
   assert.equal(sleepTitle(2), "Sleeping after 2 downloads");
   assert.equal(timeLeftText(row("a", 0, { speed: 100 / 840 })), "14 min");
   assert.equal(timeLeftText(row("a", 0, { state: "queued" })), "Waiting");
+});
+
+const source = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+
+test("board M40Night: X on Sleep sets sleep when downloads finish; A keeps sleeping now", () => {
+  const extras = source("../../controlCenter/quickExtras.tsx");
+  const tile = extras.slice(extras.indexOf("{ id: CORE_EXTRA_PINS.sleepAfter"), extras.indexOf("];", extras.indexOf("{ id: CORE_EXTRA_PINS.sleepAfter")));
+  assert.match(tile, /run: \(\) => void sleepNowFromTile\(\)/, "A sleeps now");
+  assert.match(tile, /x: \(\) => toggleSleepAfterDownloads\(\)/, "X sets or cancels sleep after downloads");
+  assert.match(extras, /t\("A now, X when downloads finish"\)/, "the tile's line says so");
+  assert.match(source("../../../components/QuickSettingsControls.tsx"), /coreTileX\(id, device\.quick\)\) return;/, "on the card X asks Sleep first");
+  const extended = source("../../controlCenter/quickExtended.tsx");
+  assert.match(extended, /!coreTileX\(at, quick\)\) togglePin\(at\)/, "on Start's Quick settings X asks Sleep first");
+  assert.match(extended, /\["x", sleepArmed \? "Stay awake" : "After downloads"\]/);
+  const layer = source("./RoomLayer.tsx");
+  assert.match(layer, /pressCancelsSleep\(armedAt, now - rawIdleFor\(\), centerClosedAt\.current, centerOpen\.current, now\)/, "any button cancels, minus the B that closes the Control Center");
+  assert.doesNotMatch(layer, /armedAt - 800/, "the old 0.8 s grace is gone");
 });

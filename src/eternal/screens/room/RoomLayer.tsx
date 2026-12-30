@@ -9,6 +9,7 @@ import { isTauri } from "../../../api";
 import { useActivityRows } from "../../../activityRows";
 import { getText } from "../../../cinemaMpv";
 import { rawIdleFor } from "../../../input";
+import { useControlCenterPresent } from "../../../controlCenterWindow";
 import { gamesRunning, useStore } from "../../../store";
 import { coreLog } from "../../downloads/log";
 import { core } from "../../coreApi";
@@ -20,7 +21,7 @@ import { setupDue } from "../setup/setupRules.ts";
 import { armSleepAfterDownloads, cancelSleepAfterDownloads, downloadsNow, setNightMode, useSleepAfter } from "./actions";
 import { useCinemaEngine } from "../../../cinemaEngine";
 import { watchFollowFacts } from "./follow";
-import { SLEEP_CARD_MS, eveningPercent, nightOver, overlayFor, ownSettingHolds, pendingDownloads, progressKey, roomState, sleepTitle,
+import { SLEEP_CARD_MS, eveningPercent, nightOver, overlayFor, ownSettingHolds, pendingDownloads, pressCancelsSleep, progressKey, roomState, sleepTitle,
   stepToward, targetPercent, timeLeftText, toMonitorValue } from "./roomRules.ts";
 import { useRoom } from "./state.ts";
 import { useDockKept } from "../dock/dockPage";
@@ -57,6 +58,23 @@ function useSleepWatch() {
   const latest = useRef(rows);
   latest.current = rows;
   downloadsNow.rows = rows;
+  // X on Sleep is pressed in the Control Center, and the B that closes it comes right after: that press doesn't cancel.
+  const center = useControlCenterPresent();
+  const centerClosedAt = useRef<number | null>(null);
+  const centerOpen = useRef(center);
+  centerOpen.current = center;
+  useEffect(() => { if (!center) centerClosedAt.current = Date.now(); }, [center]);
+  useEffect(() => {
+    if (!armedAt) return;
+    // Any button cancels (after a short grace, and not the press that closed the Control Center); checked often, so a later
+    // press isn't hidden behind the closing one.
+    const presses = window.setInterval(() => {
+      if (useSleepAfter.getState().armedAt !== armedAt) return;
+      const now = Date.now();
+      if (pressCancelsSleep(armedAt, now - rawIdleFor(), centerClosedAt.current, centerOpen.current, now)) void cancelSleepAfterDownloads("a button");
+    }, 250);
+    return () => window.clearInterval(presses);
+  }, [armedAt]);
   useEffect(() => {
     if (!armedAt) { if (useRoom.getState().setup?.mode === "sleep") useRoom.setState({ setup: null }); return; }
     const card = () => {
@@ -65,8 +83,7 @@ function useSleepWatch() {
         rows: pending.slice(0, 3).map((row) => ({ name: row.download?.title ?? row.title, left: timeLeftText(row) })), hint: "Any button cancels" } : null });
     };
     const tick = async () => {
-      // Any button cancels (a short grace for the press that armed it).
-      if (rawIdleFor() < Date.now() - armedAt - 800) { void cancelSleepAfterDownloads("a button"); return; }
+      if (useSleepAfter.getState().armedAt !== armedAt) return;
       card();
       const pending = pendingDownloads(latest.current).length;
       const answer = isTauri ? await core<string>("core_sleep_watch", { action: "tick", key: progressKey(latest.current), pending }).catch(() => "wait") : "wait";

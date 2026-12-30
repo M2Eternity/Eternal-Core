@@ -5,7 +5,7 @@
 import { create } from "zustand";
 import { isTauri } from "../../../api";
 import { saveCinemaEngine } from "../../../cinemaEngine";
-import { t } from "../../../i18n";
+import { errorText, t } from "../../../i18n";
 import { notify } from "../../../notifications";
 import { coreLog } from "../../downloads/log";
 import { core } from "../../coreApi";
@@ -57,4 +57,17 @@ export const downloadsNow: { rows: readonly DownloadLike[] } = { rows: [] };
 export function toggleSleepAfterDownloads() {
   if (useSleepAfter.getState().armedAt) { void cancelSleepAfterDownloads("the tile"); return; }
   void armSleepAfterDownloads(progressKey(downloadsNow.rows), pendingDownloads(downloadsNow.rows).length);
+}
+
+/** A on the Sleep tile: the PC sleeps now, as Sleep in the Control Center always did (the power button's press, power.tsx).
+ *  A watch that was set goes quietly first, so its "any button cancels" doesn't turn the TV back on. */
+export async function sleepNowFromTile() {
+  if (useSleepAfter.getState().armedAt) {
+    useSleepAfter.setState({ armedAt: null, tvWasTurnedOff: false });
+    if (isTauri) void core<string>("core_sleep_watch", { action: "cancel" }).catch(() => "");
+  }
+  coreLog("info", "[core:room] Sleep tile: sleeping now");
+  const [{ closeControlCenter }, { sleepPc }] = await Promise.all([import("../../controls/home"), import("../../controlCenter/power")]);
+  closeControlCenter(false);
+  await sleepPc().catch((error) => notify(errorText(error), "warn"));
 }

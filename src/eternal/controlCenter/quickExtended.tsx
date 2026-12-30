@@ -1,6 +1,6 @@
 // Start on Quick settings (Core 2.3.0, board T22QuickSettings): every tile as a value button, fifteen in three groups
 // (Display, Sound, System), each showing what's set; A moves it to the next value (or opens its menu: Sound, Microphone,
-// Bluetooth, Controllers), X pins it to the card or takes it off, B back. A pin marks the six on the card. Hold Start
+// Bluetooth, Controllers), X pins it to the card or takes it off (Sleep, 4.0.0: A sleeps now, X after downloads), B back. A pin marks the six on the card. Hold Start
 // is still the full page (Aster's Quick settings, Show all). Aster mode keeps Aster's page for Start too.
 import { useRef, type ReactNode } from "react";
 import { patchAster } from "../../aster";
@@ -16,7 +16,7 @@ import { CORE_AUDIO_PINS, CoreAudioMenu, coreAudioPins, openCoreAudioMenu } from
 import { CORE_BLUETOOTH_PIN, useBluetooth } from "./bluetooth";
 import { connectedNames, openBluetoothPanel, useBluetoothDevices } from "./bluetoothPanel";
 import { shortDeviceName } from "./audioNames";
-import { CORE_EXTRA_PINS, NightPicture, coreQuickControls, outputControl, padBatteries, useQuickExtras, useWatchExtras } from "./quickExtras";
+import { CORE_EXTRA_PINS, NightPicture, coreQuickControls, coreTileX, outputControl, padBatteries, useQuickExtras, useWatchExtras } from "./quickExtras";
 import { useSleepAfter } from "../screens/room/actions"; // Core 4.0.0 (room slice)
 import { ValueTile, XPanel, useFocusGrid, type PanelHint } from "./xpanel";
 
@@ -39,7 +39,7 @@ function QuickExtended({ back, device, priority }: { back: () => void; device: Q
   const display = useDisplayControls(true);
   const radio = useBluetooth((state) => state.radio);
   const paired = useBluetoothDevices(true);
-  useSleepAfter(); // Core 4.0.0: the Sleep tile follows the watch
+  const sleepArmed = useSleepAfter((state) => !!state.armedAt); // Core 4.0.0: the Sleep tile follows the watch
   const settings = useStore((state) => state.settings);
   const stored = settings?.aster?.quickPins;
   const pins = coreAudioPins(stored ?? [], true);
@@ -110,11 +110,13 @@ function QuickExtended({ back, device, priority }: { back: () => void; device: Q
     other: (action, repeat, at) => {
       if (action === "b") { if (!repeat) back(); return; }
       if (action === "home") return false;
-      // meaning: options (X pins the tile to the card or takes it off)
-      if (action === "x") { if (!repeat && at) togglePin(at); return; }
+      // meaning: options (X pins the tile to the card or takes it off; on Sleep, board M40Night: sleep when downloads finish)
+      if (action === "x") { if (!repeat && at && !coreTileX(at, quick)) togglePin(at); return; }
       return "grid";
     } });
-  const hints: PanelHint[] = [["a", "Next value"], ["x", focus && pinned.has(focus) ? "Unpin" : "Pin"], ["b", "Back"]];
+  const hints: PanelHint[] = focus === CORE_EXTRA_PINS.sleepAfter // Core 4.0.0: Sleep has its own X
+    ? [["a", "Sleep now"], ["x", sleepArmed ? "Stay awake" : "After downloads"], ["b", "Back"]]
+    : [["a", "Next value"], ["x", focus && pinned.has(focus) ? "Unpin" : "Pin"], ["b", "Back"]];
   return <div className="core-qx-host" ref={anchor}>
     <XPanel title={t("Quick settings")} meta={t("{n} of 6 pinned on the card", { n: Math.min(MAX_PINS, pins.slice(0, MAX_PINS).filter((id) => all.some((tile) => tile.id === id)).length) })}
       priority={priority} hints={hints} className="core-qx">

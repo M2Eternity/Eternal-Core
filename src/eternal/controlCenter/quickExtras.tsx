@@ -4,6 +4,8 @@
 // (A opens the Bluetooth panel, where every pad's battery is). They come into Aster's Quick settings through the doors
 // Sound, Microphone and Bluetooth already use (audioMenu.tsx: the tiles' ids, `coreQuickControls` for the Display and
 // System groups), so pins, Show all and reordering treat them like any other tile.
+// Core 4.0.0 (board M40Night): Sleep is the one tile with its own X. A sleeps now; X sets "sleep when downloads finish", or
+// cancels it (`x` on the control; the card and Start's Quick settings ask `coreTileX` before X's usual job).
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 import { create } from "zustand";
@@ -21,7 +23,7 @@ import { shortDeviceName } from "./audioNames";
 import { openBluetoothPanel, useBluetoothDevices } from "./bluetoothPanel";
 import "./quick23.css";
 import "./quick40.css"; // Core 4.0.0 (room slice): Night mode and Sleep after downloads
-import { toggleNightMode, toggleSleepAfterDownloads, useSleepAfter } from "../screens/room/actions";
+import { sleepNowFromTile, toggleNightMode, toggleSleepAfterDownloads, useSleepAfter } from "../screens/room/actions";
 import { eternalSettings } from "../settings";
 import { pendingDownloads } from "../screens/room/roomRules.ts";
 import { downloadsNow } from "../screens/room/actions";
@@ -104,7 +106,9 @@ async function nextPlan() {
   } catch (error) { notify(errorText(error), "warn"); void readAll(); }
 }
 
-type Control = { id: string; label: string; icon: string; kind: "action"; detail?: string; run: () => void };
+type Control = { id: string; label: string; icon: string; kind: "action"; detail?: string; run: () => void;
+  /** Core 4.0.0: X does this instead of moving or pinning the tile (only Sleep has one). */
+  x?: () => void };
 
 const onOff = (value: boolean | null | undefined) => value == null ? "–" : t(value ? "On" : "Off");
 const planName = (power: PowerStatus | null) => power?.plans.find((plan) => plan.id === power.activePlan)?.name ?? null;
@@ -134,8 +138,9 @@ export function coreQuickControls(group: "display" | "system", quick?: Quick | n
     { id: CORE_EXTRA_PINS.pads, label: t("Controllers"), icon: "gamepad", kind: "action", detail: padBatteries() || t("None on"), run: () => openBluetoothPanel() },
     // Core 4.0.0 (room slice, board M40Night): two small ones for late evenings.
     { id: CORE_EXTRA_PINS.night, label: t("Night mode"), icon: "audioWave", kind: "action", detail: onOff(eternalSettings().nightMode), run: () => void toggleNightMode() },
+    // A sleeps now (Sleep's meaning in the Control Center); X on Sleep: sleep when downloads finish, or cancel it.
     { id: CORE_EXTRA_PINS.sleepAfter, label: t("Sleep"), icon: "gamingMode", kind: "action",
-      detail: useSleepAfter.getState().armedAt ? t("After downloads") : t("Off"), run: () => toggleSleepAfterDownloads() },
+      detail: useSleepAfter.getState().armedAt ? t("After downloads") : t("Off"), run: () => void sleepNowFromTile(), x: () => toggleSleepAfterDownloads() },
   ];
 }
 
@@ -165,9 +170,23 @@ const LINES: Partial<Record<ExtraPin, (state: State) => string | null>> = {
   [CORE_EXTRA_PINS.vrr]: () => t("Smoother windowed games"),
   [CORE_EXTRA_PINS.network]: () => t("A reads it again"),
   [CORE_EXTRA_PINS.night]: () => eternalSettings().nightMode ? t("Off by itself in the morning") : t("Loud parts sink, voices rise"),
-  [CORE_EXTRA_PINS.sleepAfter]: () => useSleepAfter.getState().armedAt ? t("Any button cancels")
-    : pendingDownloads(downloadsNow.rows).length ? t("When the downloads finish") : t("Nothing is downloading"),
+  [CORE_EXTRA_PINS.sleepAfter]: () => sleepTileLine(!!useSleepAfter.getState().armedAt, pendingDownloads(downloadsNow.rows).length),
 };
+
+/** The Sleep tile's quiet line: what A and X do now (board M40Night: "Sleep when downloads finish: X on Sleep"). */
+export function sleepTileLine(armed: boolean, pending: number): string {
+  if (armed) return t("Any button cancels");
+  return pending ? t("A now, X when downloads finish") : t("A sleeps now");
+}
+
+/** Core 4.0.0: X on a tile that has its own X (Sleep). Runs it and says so; false: X does its usual job (move or pin). */
+export function coreTileX(id: string, quick?: Quick | null): boolean {
+  if (id !== CORE_EXTRA_PINS.sleepAfter) return false;
+  const x = coreQuickControls("system", quick).find((control) => control.id === id)?.x;
+  if (!x) return false;
+  x();
+  return true;
+}
 
 export function CoreExtraTile({ id, device, focused, dashboard, onFocus, activate }: {
   id: ExtraPin; device: QuickDevice; focused?: boolean; dashboard?: boolean; onFocus?: () => void; activate: () => void;

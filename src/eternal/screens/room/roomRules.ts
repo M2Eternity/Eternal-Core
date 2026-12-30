@@ -108,6 +108,20 @@ export const STALL_MS = 30 * 60_000;
 /** The monitor shows what will happen for this long, then goes dark. */
 export const SLEEP_CARD_MS = 10_000;
 const WAITED_FOR = new Set(["install", "stremio", "batch"]);
+/** Presses this soon after X on Sleep don't cancel it (the B that closes the Control Center right after). */
+export const SLEEP_GRACE_MS = 1500;
+/** The press that closed the Control Center lands at most this long before the panel is gone. */
+export const CLOSE_PRESS_MS = 1000;
+
+/** Pure: does the latest press cancel sleep after downloads? Not within the grace after it was set, and not the press that
+ *  closed the Control Center; any later button still cancels. While the Control Center is still up, a fresh press waits up
+ *  to CLOSE_PRESS_MS to see whether it was the one that closes it. */
+export function pressCancelsSleep(armedAt: number, lastPressAt: number, centerClosedAt: number | null, centerOpen = false, now = lastPressAt + CLOSE_PRESS_MS + 1): boolean {
+  if (lastPressAt <= armedAt + SLEEP_GRACE_MS) return false;
+  if (centerOpen && now - lastPressAt <= CLOSE_PRESS_MS) return false;
+  if (centerClosedAt != null && centerClosedAt >= armedAt && lastPressAt <= centerClosedAt && centerClosedAt - lastPressAt <= CLOSE_PRESS_MS) return false;
+  return true;
+}
 
 /** Pure: what still has to finish (downloads and installs; never a theme, sound or backup job). */
 export const pendingDownloads = <T extends DownloadLike>(rows: readonly T[]): T[] => rows.filter((row) => WAITED_FOR.has(row.kind));
