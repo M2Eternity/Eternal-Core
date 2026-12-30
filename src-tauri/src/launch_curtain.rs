@@ -4131,8 +4131,9 @@ pub fn watch(app: AppHandle, game: Game, pid: Option<u32>, limit: Duration, hold
         let mut emulator_handoff = guard.main_was_foreground;
         let mut layer = guard.layer.take();
         let held = guard.held.clone();
-        // Something was open for the player, or a download was under way, at the last look.
-        let mut client_waits = false;
+        // Something was open for the player, or a download was under way, at the last look. Core 4.0.0: Aster's name was
+        // client_waits, which Core 3.5.0 (N0591) already uses for the narrower handoff wait below.
+        let mut client_was_busy = false;
         let start = Instant::now();
         let mut stable: Option<(Surface, Instant)> = None;
         let diagnostic = crate::diagnostics::launch_timeline::Clock::new(serial, guard.requested_at);
@@ -4316,7 +4317,7 @@ pub fn watch(app: AppHandle, game: Game, pid: Option<u32>, limit: Duration, hold
                 let front = unsafe { GetForegroundWindow() };
                 if held.wants(front) {
                     let game = stable.map(|(surface, _)| surface);
-                    let asked = client_waits || configuration.is_some() || steam_question.is_some() || license_pending;
+                    let asked = client_was_busy || configuration.is_some() || steam_question.is_some() || license_pending;
                     held.tell(front, keeper::covered_front(&target, front, main_hwnd, game, &sight, configuration, asked), hold,
                         game.filter(|game| game.identified));
                 }
@@ -5536,7 +5537,7 @@ pub fn watch(app: AppHandle, game: Game, pid: Option<u32>, limit: Duration, hold
                 }
                 if let Some((pid, birth)) = audio_source { audio.track(pid, birth); }
             }
-            client_waits = client_busy;
+            client_was_busy = client_busy;
             if client_busy { last_client_activity = now; }
             // The hours the PC slept are not hours the game kept the player waiting.
             if now.saturating_duration_since(last_pass) > Duration::from_secs(20) {

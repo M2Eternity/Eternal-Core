@@ -351,7 +351,9 @@ pub(crate) fn leave(data: &std::path::Path) {
     let Ok(mut saved) = read_audio_control(&file) else { return };
     if saved.originals.is_empty() { return; }
     // Those that are not connected now too: no Aster will be there when they come back.
-    let state: ExclusiveOutputs = windows_audio::exclusive_state().into_iter().collect();
+    // Core 4.0.0: Core's exclusive_state answers an error when Windows can't list the outputs; then nothing is changed.
+    let Ok(listed) = windows_audio::exclusive_state() else { return };
+    let state: ExclusiveOutputs = listed.into_iter().collect();
     saved.originals.retain(|id, original| {
         let now = state.get(id).copied().unwrap_or([Some(0); 2]);
         let back = exclusive_back(now, *original);
