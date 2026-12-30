@@ -734,7 +734,8 @@ async fn self_checks(app: &AppHandle, health: Option<Value>, music: Option<Value
     let screens = { let app = app.clone(); tauri::async_runtime::spawn_blocking(move || super::two_screens::report(&app)).await.unwrap_or_default() };
     json!({ "screens": screens, "saved": saved, "version": app.package_info().version.to_string(), "health": health, "windows": windows,
         "downloads": downloads, "music": music, "voice": voice, "steamQuiet": steam_quiet, "shops": shops,
-        "documents": documents })
+        "documents": documents,
+        "forza": super::forza::report() }) // Core 4.0.0 (play, M40Gauges; wired at the join): the gauges' port and their 60 s check
 }
 
 fn write_zip(target: &Path, entries: &[(String, String)], pictures: &[(String, Vec<u8>)]) -> Result<(), String> {
