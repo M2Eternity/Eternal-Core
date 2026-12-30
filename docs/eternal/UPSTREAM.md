@@ -1984,3 +1984,36 @@ sign-in stay off as in 3.5.0; the adult-games rules (src/eternal/adult/, `log.rs
 `src/eternal/system/windowPermissions.mjs` and its test read every window built on Core's page (Rust), its component
 (main.tsx, overlays.tsx) and the code it uses, and fail when a capability file doesn't allow a Tauri call that code makes.
 
+
+### 4.0.0 join: Aster files each slice changed (build/4.0-join)
+
+Every slice of Core 4.0.0 started from the merge above (build/4.0-merge 66a8789c). The files below are Aster's; keep each
+change when Aster reworks the file (FOR-ASTER 118 and 119 say what and why where the fault is Aster's own).
+
+Touched by more than one slice (the join kept every change): `src/views/StreamingTab.tsx` (stremio, room; room's follow hook
+re-applied over stremio's hero store), `src/views/Library.tsx` (room, pages), `src-tauri/src/site_viewer.rs` (youtube, room;
+room's night script is one entry of `youtube_page::scripts`).
+
+- dock: `src-tauri/src/guide.rs`: the dock's pad hook passes all six axes (`dock_pad.rs` reads triggers and the right stick).
+- play: `src-tauri/src/achievement_links.rs`: `core_game_progression` (9 lines, beside `custom_achievements`) for RetroAchievements'
+  game progression with his existing key.
+- guide: `src-tauri/Cargo.toml`: the `windows` crate's `Data_Pdf` feature (a RomM manual's pages drawn by Windows' own PDF reader).
+- room: `src/views/Library.tsx` (`useFollowFocus` after `const i = ...`), `src/views/StreamingTab.tsx` (`useFollowFocus` on the home
+  title), `src-tauri/src/site_viewer.rs` (through `youtube_page::scripts`, see youtube).
+- music: `src/cinemaState.ts`: `stopMusicForFilm` holds the music (`holdMusic("film")`) instead of stopping it, and
+  `useCinemaFullscreen`'s cleanup releases it when the last film closes.
+- shops: none of Aster's files (`public/shop-bar.html/.css/.js` are Core's own).
+- stremio (FOR-ASTER 119): `src/views/StreamingTab.tsx` (rows without the page's `active`, `rowFocus`, one preview callback, the hero
+  store `useHomeHero` with `HomeHeroBackdrop`/`HomeHeroTitle`, the two new rows, the X sheet, the after-credits panel, finished
+  titles in `closePlayer` and `markWatched`), `src/views/CinemaExtras.tsx` (`CinemaBackdropTrailer`: paused while he moves, idle
+  teardown; `useNamedPeople`).
+- youtube: `src-tauri/src/site_viewer.rs` (init scripts from `youtube_page::scripts(app)`, attach through `youtube_page::attach`),
+  `src/components/YouTubeSite.tsx` (X opens Core's sheet; input off while the preview shows), `src/App.tsx` (two imports,
+  `youtubeSheetFrame`, the redirect lets an off-Orbit page stay open via `offOrbitPage`), `src/aster.ts` (`zoneTabs` gets
+  `appsInOrbit`).
+- pages: `src/controlCenterTrace.ts` (one import, a line in `markControlCenterRequest` and one in `traceControlCenterFrames`),
+  `src/views/Library.tsx` (one import, one effect: the neighbour tabs' covers), `src/control-center.css` (one rule appended:
+  `.cc-fullscreen.is-open { contain: layout style; }`).
+- system (FOR-ASTER 118): `src-tauri/src/lossless_scaling.rs` (the PROGRAM_OPEN refusal gone; three one-line hooks to
+  `eternal/lossless.rs` `make_room` / `give_back`), `src-tauri/external-binaries.json` (the voice model's new pin).
+- join: none of Aster's files beyond the above.
