@@ -529,6 +529,15 @@ async fn emulation_play_check(app: AppHandle, id: String) -> readiness::PlayChec
     readiness::play_check(&app, &id).await
 }
 
+/// Core 4.0.0 (his 29 Dec "Xbox 360 games are showing up as play instead of install"): the emulated games whose file is gone
+/// while their console's folder is there leave the library, hours and pictures kept (emulators.rs core_rom_gone). `id`: one
+/// game (its page opened or Play pressed); none: every emulated game. Answers the ids it took out, without "custom:".
+#[tauri::command]
+async fn emulation_file_gone(app: AppHandle, id: Option<String>) -> Vec<String> {
+    let only = id.map(|id| id.strip_prefix("custom:").unwrap_or(&id).to_owned());
+    crate::emulators::core_rom_gone::park_gone(&app, only.as_deref()).await
+}
+
 /// Core 3.1.0 (item 4): the console's BIOS files from his RomM, one press.
 #[tauri::command]
 async fn romm_fetch_bios(app: AppHandle, address: String, console: String) -> Result<romm_bios::BiosFetch, String> {
@@ -1617,7 +1626,8 @@ pub fn init() -> TauriPlugin<Wry> {
             ytm_player::ytm_goto, ytm_player::ytm_skip_fade, pip::pip_game_share, ytm_page::ytm_save_playlist,
             youtube_lists::youtube_lists, youtube_lists::youtube_search, youtube_lists::youtube_list_act, youtube_page::youtube_resume_next, youtube_page::youtube_skip_refresh,
             tour_report::core_activities_picture,
-            amd_driver::amd_watch_start, amd_driver::amd_watch_state, hang_watch::core_hang_note])
+            amd_driver::amd_watch_start, amd_driver::amd_watch_state, hang_watch::core_hang_note,
+            emulation_file_gone])
         .setup(|app, _api| {
             adult::at_start(app); // Core 3.5.0: Discord and Xbox put back if a crash left them put away for an adult game
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)

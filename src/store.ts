@@ -1516,7 +1516,11 @@ async function launchSelected(game: Game, origin?: ActivityOrigin, details = fal
   if (isTauri && isGame(game)) {
     preparingLaunch = game.id;
     let routed: Game | null;
-    try { routed = await import("./eternal/newgames/launch").then((n) => n.coreLaunchRoute(game)).catch(() => game); }
+    try {
+      routed = await import("./eternal/newgames/launch").then((n) => n.coreLaunchRoute(game)).catch(() => game);
+      // Core 4.0.0 (his 29 Dec Xbox 360 note): Play on a game whose file went while Core ran takes it out instead (romGone.ts).
+      if (routed && await import("./eternal/emulation/romGone").then((g) => g.gameFileGone(routed)).catch(() => false)) routed = null;
+    }
     finally { preparingLaunch = null; }
     if (!routed) return;
     game = routed;

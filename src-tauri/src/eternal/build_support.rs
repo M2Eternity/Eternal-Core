@@ -151,6 +151,7 @@ tauri_build::try_build(
                 "youtube_lists", "youtube_search", "youtube_list_act", "youtube_resume_next", "youtube_skip_refresh",
                 "core_activities_picture",
                 "amd_watch_start", "amd_watch_state", "core_hang_note",
+                "emulation_file_gone",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),
