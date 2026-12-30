@@ -61,6 +61,8 @@ class Fader {
         this.resumeLocal = resume;
         this.set("faded", 0);
         log("paused for the game (files)");
+        // Core 4.0.0 (tour 13, review): files carry on after the game too; music.ts's own resume comes back with its fade.
+        if (resume) noteMusicHeld("game", look()?.id ?? state.id, "local", resume);
       });
     }
     if (this.source === "podcast") this.podcastVolume = usePodcastPlayer.getState().volume || 1;

@@ -50,3 +50,13 @@ test("every stop has a reason", () => {
   assert.match(read("../motion/launchMusic.ts"), /noteMusicHeld\("game", /);
   assert.match(read("./musicHold.ts"), /eternalSettings\(\)\.musicResume !== false/);
 });
+
+test("files paused by the launch's fade carry on after the game too (3.5.0 review)", () => {
+  const launch = read("../motion/launchMusic.ts").replace(/\r\n/g, "\n");
+  // The file branch (music.ts's own fade) notes the hold with its resume, not only the YouTube Music and podcast pause.
+  assert.match(launch, /log\("paused for the game \(files\)"\);\n[^\n]*\n\s*if \(resume\) noteMusicHeld\("game", [^,]+, "local", resume\)/);
+  const hold = read("./musicHold.ts");
+  assert.match(hold, /if \(source === "local" && resume && !holds\.length\) resumeLocal = resume;/);
+  // A song still loading (asked to play) pauses for a film, as it did before 4.0.0.
+  assert.match(hold, /if \(ytm\?\.playing && !ytm\.elsewhere\) return \{ source: "youtubeMusic"/);
+});
