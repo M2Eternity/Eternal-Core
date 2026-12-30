@@ -227,6 +227,7 @@ async function ytmChange(change: Parameters<typeof youtubeMusicPlayer>[0]) {
     const now = await youtubeMusicPlayer(change);
     if (now) fromPlayer({ now: now as unknown as YtmNow });
   } catch (error) {
+    sentSkip = null; // 4.0.0 (code check N1234): a failed skip never holds the next press back
     void resync(before);
     reportProblem({ area: "music", what: t("YouTube Music didn't take that"), why: t("Its player page didn't answer in time"),
       action: { label: t("Try again"), run: () => ytmChange(change) }, error });
@@ -304,6 +305,7 @@ export const playerActions: PlayerActions = {
     // On screen at once.
     const prev = useYtmPlayer.getState().now;
     const at = songs.indexOf(chosen);
+    sentSkip = null; // 4.0.0 (code check N1234): a new list ends any skip still counted as on its way
     // 3.5.0 (tour 19): the list's songs before this one are what Previous goes back through.
     startList(at > 0 ? songs.slice(0, at).map(toEntry) : [], toEntry(chosen));
     episodeVideo = chosen.kind === "episode" ? videoIdOf(chosen) ?? null : null; // 3.5.0 (tour 20)

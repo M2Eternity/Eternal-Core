@@ -576,6 +576,9 @@ fn on_page(app: &AppHandle, message: Value) {
     match kind {
         "state" => {
             let now = message["now"].clone();
+            // Core 4.0.0 (code check N0289): a song that really didn't start keeps its card and its notice until the notice
+            // runs out, from a message as from a read (apply_read).
+            if now.is_null() && state.notice.as_ref().is_some_and(|(_, until)| *until > Instant::now()) && !state.now.is_null() { return; }
             let queue = message.get("queue").cloned();
             take_state(app, state, now, queue, BY_MESSAGE);
         }
