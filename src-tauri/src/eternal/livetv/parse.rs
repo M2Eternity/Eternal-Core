@@ -356,13 +356,13 @@ mod tests {
         // Core 4.0.0 (tour 25): four of his teams' games announced at once at 2:50 PM on a Tuesday; replays carry this mark.
         let xml = r#"<tv>
           <programme start="20241219210000 +0000" stop="20241219230000 +0000" channel="a"><title>Pistons at Knicks</title><category>Basketball</category><previously-shown start="20241218"/></programme>
-          <programme start="20241219210000 +0000" stop="20241219230000 +0000" channel="a"><title>Lions vs Bears</title><live/></programme>
-          <programme start="20241219230000 +0000" stop="20241220000000 +0000" channel="a"><title>Old</title><previously-shown></previously-shown></programme>
+          <programme start="20241219210000 +0000" stop="20241219230000 +0000" channel="b"><title>Lions vs Bears</title><live/></programme>
+          <programme start="20241219230000 +0000" stop="20241220000000 +0000" channel="c"><title>Old</title><previously-shown></previously-shown></programme>
         </tv>"#;
         let guide = xmltv(xml.as_bytes(), None, 1_734_600_000, 1_734_700_000);
-        let list = &guide.programmes["a"];
-        assert_eq!(list[0].tags, vec!["previously-shown".to_string()]);
-        assert_eq!(list[1].tags, vec!["live".to_string()]);
-        assert_eq!(list[2].tags, vec!["previously-shown".to_string()]);
+        // One channel each: a guide keeps one programme per time on a channel.
+        assert_eq!(guide.programmes["a"][0].tags, vec!["previously-shown".to_string()]);
+        assert_eq!(guide.programmes["b"][0].tags, vec!["live".to_string()]);
+        assert_eq!(guide.programmes["c"][0].tags, vec!["previously-shown".to_string()]);
     }
 }
