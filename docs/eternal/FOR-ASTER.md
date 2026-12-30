@@ -1244,3 +1244,16 @@ N0757, N1011). Each fix is marked in the code with its note number. Rust can't b
 - **lib.rs `load_steam_details`.** The freshness test now asks for `antiCheat`, which no page saved before 1.3.5 has: the
   first look at each game after updating fetches its Steam page again, one burst for a whole library.
 
+
+## 118. Found in his 3.5.0 tour (Core 4.0.0, system)
+
+- **lossless_scaling.rs, Lossless Scaling's own program open.** `lossless_scaling_scale` and `game_started` refuse while
+  the program is running (PROGRAM_OPEN), and the page's notice only says the change didn't happen. For anyone whose
+  Lossless Scaling starts with Windows, every press is refused. Core closes the program quietly first (WM_CLOSE, then
+  ends it if it doesn't go), opens it again minimised when the game ends, and where it can't close it (the program runs
+  as administrator) scales with the program's own shortcut key beside it and says why.
+- **Hidden WebView2 windows made on the main thread.** Creating a WebviewWindow from a sync command or the main thread
+  (Aster's own hidden page reads do this for every read) waits for WebView2 inside a nested message loop on the main
+  thread; with several of them going, the whole window stops answering for 4 to 7 s. The stacks of his three holds were
+  all this wait (GetMessageA under CallWindowProcW). Make such windows once and keep them, or make them from an async
+  command so the wait doesn't hold the page.

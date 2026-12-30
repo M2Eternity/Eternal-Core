@@ -454,6 +454,8 @@ export interface EternalSettings {
   /** Core 4.0.0 (his 3.5.0 tour 8, "Messages not integrated"): he chose about Xbox messages (turned them on or off, or "Not
    *  now" on the Xbox page's first row), so the page stops offering "Turn on messages". */
   xboxMessagesAsked?: boolean;
+  /** Core 4.0.0 (tour 5): saved emulators whose program is gone that he told Health to forget ("Forget it"), by profile id. */
+  healthForgotten?: string[];
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -676,6 +678,7 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   youtubeTab: "home",
   youtubeHidden: {},
   xboxMessagesAsked: false,
+  healthForgotten: [],
 };
 
 export function eternalSettings(): Required<EternalSettings> {

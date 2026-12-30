@@ -150,6 +150,7 @@ tauri_build::try_build(
                 "ytm_goto", "ytm_skip_fade", "pip_game_share", "ytm_save_playlist",
                 "youtube_lists", "youtube_search", "youtube_list_act", "youtube_resume_next", "youtube_skip_refresh",
                 "core_activities_picture",
+                "amd_watch_start", "amd_watch_state", "core_hang_note",
             ])
             .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
     ),

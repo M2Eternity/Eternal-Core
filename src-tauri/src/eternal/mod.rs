@@ -219,6 +219,8 @@ pub mod monitor_room; // Core 4.0.0 (room slice, drawings 79, 80, 82): brightnes
 pub mod sponsorblock; // Core 4.0.0 (M35Skip): sponsor reads skipped on Core's YouTube page (hash-prefix lookup)
 pub mod youtube_lists; // Core 4.0.0 (M35YouTube): the YouTube page's lists, read from YouTube's own pages in Core's profile
 pub mod youtube_page; // Core 4.0.0 (M35YouTube, M35Skip): Core's scripts in its YouTube page, one line each
+pub mod lossless_room; // Core 4.0.0 (tour 18): Lossless Scaling's own program closed quietly for the direct way, or its shortcut beside it
+pub mod hang_watch; // Core 4.0.0 (tour 27): every main-thread or page hold over 2 s, recorded for the tour report
 
 /// GitHub repository the in-app updater (aster_update.rs) reads releases from.
 pub const UPDATE_REPOSITORY: &str = "M2Eternity/Eternal-Core";
@@ -1614,7 +1616,8 @@ pub fn init() -> TauriPlugin<Wry> {
             monitor_room::core_monitor_brightness_soft, monitor_room::core_monitor_try_hz, monitor_room::core_sleep_watch, monitor_room::core_night_youtube,
             ytm_player::ytm_goto, ytm_player::ytm_skip_fade, pip::pip_game_share, ytm_page::ytm_save_playlist,
             youtube_lists::youtube_lists, youtube_lists::youtube_search, youtube_lists::youtube_list_act, youtube_page::youtube_resume_next, youtube_page::youtube_skip_refresh,
-            tour_report::core_activities_picture])
+            tour_report::core_activities_picture,
+            amd_driver::amd_watch_start, amd_driver::amd_watch_state, hang_watch::core_hang_note])
         .setup(|app, _api| {
             adult::at_start(app); // Core 3.5.0: Discord and Xbox put back if a crash left them put away for an adult game
             core_folders::start(); // Core 3.2.0: copies what Core saved in Documents into its own folder, once (never OneDrive)
@@ -1635,6 +1638,8 @@ pub fn init() -> TauriPlugin<Wry> {
             optiscaler::start(app); // Core 3.3.0: frame generation set before 3.3.0 moves to the keys OptiScaler reads now, once per game
             two_screens::start(app); // Core 3.3.0: the lower screen followed (on, off, renumbered); its pieces come back to the TV
             duck_pending::start(); // Core 3.4.0 (code check 54): levels lowered for a game that closed while lowered come back
+            hang_watch::start(app); // Core 4.0.0 (tour 27): holds over 2 s recorded, with the windows opened meanwhile
+            amd_driver::watch(app.clone(), None); // Core 4.0.0 (tour 22): a driver watch a restart interrupted carries on
             Ok(())
         })
         .build()

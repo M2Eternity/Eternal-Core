@@ -811,6 +811,7 @@ pub async fn core_tour_report(app: AppHandle, health: Option<Value>, music: Opti
         let (pads, changed_pads) = scrub_text(&super::pad_check::report_text());
         scrubbed += changed_pads;
         entries.push(("controller-checks.txt".into(), pads));
+        { let (hangs, changed) = scrub_text(&super::hang_watch::report_text()); scrubbed += changed; entries.push(("hangs.txt".into(), hangs)); } // Core 4.0.0 (tour 27)
         let files = entries.len() + 1;
         let lines: usize = entries.iter().map(|(_, text)| text.lines().count()).sum();
         let about = format!("Core {version} tour report\r\nSaved {saved} on this PC. Core sends it nowhere.\r\n\r\nFiles:\r\n{}\r\n\r\n\
