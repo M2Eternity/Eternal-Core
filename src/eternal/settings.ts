@@ -398,6 +398,10 @@ export interface EternalSettings {
   liveTvHidden?: Record<string, string>;
   /** Core 3.5.0 (his 3.4.0 tour item 28): Core offered to move consoles still on old emulator copies, once, by itself. */
   coreMoveOffered?: boolean;
+  /** Core 4.0.0 (drawing 71): Stremio's "How long have you got?" pick, remembered. */
+  stremioTimeFilter?: "any" | "30" | "60" | "film";
+  /** Core 4.0.0 (drawing 71): X on the new rows: titles he said "Not this one" to, and finished titles "More like" mustn't start from (Stremio ids "movie:tt…"). */
+  stremioNotThis?: { titles: string[]; bases: string[] };
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -591,6 +595,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   liveTvSportsOff: [],
   liveTvHidden: {},
   coreMoveOffered: false,
+  stremioTimeFilter: "any",
+  stremioNotThis: { titles: [], bases: [] },
 };
 
 export function eternalSettings(): Required<EternalSettings> {
