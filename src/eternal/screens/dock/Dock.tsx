@@ -118,6 +118,9 @@ export function Dock() {
     setSheet(null);
     // A full card's timer stops: it waits for A or B.
     if (on) setStrip(stripHold);
+    // 4.0.0 review (M40Light "Home twice wakes it"): a controller arriving while a film keeps the monitor dark wakes it for
+    // this film (the room slice's feeder answers "room:wake"); nothing else sent it, so the monitor stayed black.
+    if (on && room?.dark) ask("room:wake");
   };
 
   // ---- First page in a game ----
