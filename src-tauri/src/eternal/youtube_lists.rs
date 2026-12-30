@@ -407,7 +407,8 @@ mod tests {
 
     /// A page's data built here, in the shapes YouTube uses (nothing from anyone's account).
     fn sample() -> Value {
-        json!({ "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [{ "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
+        // Parsed from text: the json! macro runs out of recursion this deep.
+        serde_json::from_str(r#"{ "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [{ "tabRenderer": { "content": { "sectionListRenderer": { "contents": [
             { "itemSectionRenderer": { "header": { "itemSectionHeaderRenderer": { "title": { "simpleText": "Today" } } }, "contents": [
                 { "videoRenderer": { "videoId": "AAAAAAAAAAA", "title": { "runs": [{ "text": "Three days by tram" }] },
                     "ownerText": { "runs": [{ "text": "Slow Miles" }] }, "lengthText": { "simpleText": "31:05" },
@@ -421,7 +422,7 @@ mod tests {
                             "feedbackEndpoint": { "feedbackToken": "tok" } } } }] } } } },
                 { "reelItemRenderer": { "videoId": "SSSSSSSSSSS", "headline": { "simpleText": "A short" } } },
                 { "videoRenderer": { "videoId": "BBBBBBBBBBB", "title": { "simpleText": "Finished one" }, "lengthText": { "simpleText": "10:00" },
-                    "thumbnailOverlays": [{ "thumbnailOverlayResumePlaybackRenderer": { "percentDurationWatched": 100 } }] } },
+                    "thumbnailOverlays": [{ "thumbnailOverlayResumePlaybackRenderer": { "percentDurationWatched": 100 } }] } }
             ] } },
             { "itemSectionRenderer": { "header": { "itemSectionHeaderRenderer": { "title": { "simpleText": "Monday" } } }, "contents": [
                 { "lockupViewModel": { "contentId": "CCCCCCCCCCC", "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
@@ -433,9 +434,9 @@ mod tests {
                             { "metadataParts": [{ "text": { "content": "Slow Miles" } }] },
                             { "metadataParts": [{ "text": { "content": "1.2M views" } }, { "text": { "content": "3 days ago" } }] }] } } } } } },
                 { "lockupViewModel": { "contentId": "PLAYLIST123", "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST" } },
-                { "adSlotRenderer": { "videoRenderer": { "videoId": "DDDDDDDDDDD", "title": { "simpleText": "An ad" } } } },
-            ] } },
-        ] } } } }] } } })
+                { "adSlotRenderer": { "videoRenderer": { "videoId": "DDDDDDDDDDD", "title": { "simpleText": "An ad" } } } }
+            ] } }
+        ] } } } }] } } }"#).expect("sample")
     }
 
     #[test]
