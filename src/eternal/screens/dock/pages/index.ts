@@ -8,6 +8,7 @@ import { noticesPage } from "./Notices.tsx";
 import { achievementsPage } from "./Achievements"; // play (M40Missable)
 import { controllerPage } from "./Controller"; // play (M40Map, left side)
 import { gaugesPage } from "./Gauges"; // play (M40Gauges)
+import { guidePage } from "./Guide.tsx"; // guide (M40Guide, M40Map's manual)
 
 // DockPageDef<never>: every page's own data type fits it without a cast (a page reads its own channel's data).
 export const DOCK_PAGES: DockPageDef<never>[] = [
@@ -17,4 +18,5 @@ export const DOCK_PAGES: DockPageDef<never>[] = [
   achievementsPage,
   controllerPage,
   gaugesPage,
+  guidePage,
 ];

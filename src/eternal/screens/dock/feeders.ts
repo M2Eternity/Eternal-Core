@@ -3,8 +3,10 @@
 // and one entry per feeder, one line each; the dock, guide, play and room slices each add their own and the join unions them.
 import { startDockNews } from "./news.ts";
 import { startPlayFeeder } from "../../achievements/dockFeeder"; // play: achievements, controller map, Forza's gauges
+import { startGuideFeeder } from "../../guides/dockFeeder"; // guide: guides, manuals, "Jump to this part?"
 
 export const DOCK_FEEDERS: ((isShown: () => boolean) => () => void)[] = [
   startDockNews,
   startPlayFeeder,
+  startGuideFeeder,
 ];

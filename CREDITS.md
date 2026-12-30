@@ -139,6 +139,7 @@ Not distributed with Aster. Each keeps its own license.
 - Weather from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
 - DualSense support of PC games from [PCGamingWiki](https://www.pcgamingwiki.com/) (CC BY-NC-SA 3.0) and Steam, read when needed and never redistributed.
 - Artist portraits and backgrounds from [Deezer](https://www.deezer.com/), [TheAudioDB](https://www.theaudiodb.com/), [Wikimedia Commons](https://commons.wikimedia.org/) and [Wikipedia](https://www.wikipedia.org/), found through [MusicBrainz](https://musicbrainz.org/) and [Wikidata](https://www.wikidata.org/); biographies link to Wikipedia or Wikidata.
+- Game guides on the second screen from the [RetroAchievements guides wiki](https://github.com/RetroAchievements/guides/wiki) by its many authors (GPL-3.0): read when needed, kept in Core's own folder, each page shown with its author and a link to it; pictures load from where they are hosted.
 - The [RPCS3](https://github.com/RPCS3/rpcs3) and [RetroAchievements](https://github.com/RetroAchievements/RAWeb) marks identify their integrations and keep their own licenses.
 
 ## Trademarks

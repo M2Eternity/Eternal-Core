@@ -700,6 +700,39 @@ pub(crate) async fn detail(base: &str, id: u64) -> Result<Value, String> {
     }
 }
 
+// ——— Manuals (Core 4.0.0, guide slice, board M40Map) ———
+// Read only. The install above still leaves manuals on the server; the monitor's Guide page reads one from there.
+
+/// A file is a manual when RomM's category, or its first folder on older RomM, says so.
+pub(crate) fn is_manual(file: &RomFile) -> bool {
+    let named = file.category.as_deref().map(str::to_ascii_lowercase);
+    let folder = file.relative.components().next().filter(|_| file.relative.components().count() > 1)
+        .map(|part| part.as_os_str().to_string_lossy().to_ascii_lowercase());
+    matches!(named.as_deref().or(folder.as_deref()), Some("manual" | "manuals"))
+}
+
+/// The game's manual among its files on the server: a PDF only (never a game file), the biggest when there are several.
+pub(crate) fn manual_file(rom: &Value) -> Option<RomFile> {
+    files_of(rom).into_iter().filter(|file| is_manual(file) && ext(&file.relative) == "pdf")
+        .max_by_key(|file| file.size.unwrap_or(0))
+}
+
+/// RomM's own manual (fetched from ScreenScraper into its resources, `path_manual`), as a path under its resources.
+pub(crate) fn manual_resource(rom: &Value) -> Option<String> {
+    let path = rom.get("path_manual").and_then(Value::as_str)?.trim().replace('\\', "/");
+    let path = path.trim_start_matches('/');
+    let plain = !path.is_empty() && path.len() <= 400 && path.to_ascii_lowercase().ends_with(".pdf")
+        && path.split('/').all(|part| !part.is_empty() && part != "." && part != ".." && !part.contains(':'));
+    plain.then(|| path.to_string())
+}
+
+/// The address of RomM's own manual (its resources are served under /assets/romm/resources/).
+pub(crate) fn manual_resource_url(base: &str, path: &str) -> String {
+    const PART: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC.remove(b'.').remove(b'-').remove(b'_');
+    let encoded: Vec<String> = path.split('/').map(|part| percent_encoding::utf8_percent_encode(part, PART).to_string()).collect();
+    format!("{base}/assets/romm/resources/{}", encoded.join("/"))
+}
+
 /// The disc list and discs Core made for a game folder, from its marker (for the game page and Change disc).
 pub(crate) fn marker_near(rom_path: &Path) -> Option<Marker> {
     let folder = rom_path.parent()?;
@@ -766,6 +799,25 @@ mod tests {
         assert_eq!(plan.game.iter().map(|file| file.id).collect::<Vec<_>>(), [1, 4]);
         assert_eq!(plan.extras.iter().map(|file| file.id).collect::<Vec<_>>(), [2, 3, 6]);
         assert_eq!(plan.left, 1);
+    }
+
+    #[test]
+    fn the_manual_is_read_from_its_own_files_only() {
+        let rom = json!({"fs_path": "ps1/roms", "fs_name": "Game (USA)", "files": [
+            {"id": 1, "file_name": "Game (USA).cue", "full_path": "ps1/roms/Game (USA)/Game (USA).cue", "category": null},
+            {"id": 2, "file_name": "manual.pdf", "full_path": "ps1/roms/Game (USA)/manual/manual.pdf", "category": "manual"},
+            {"id": 3, "file_name": "map.pdf", "full_path": "ps1/roms/Game (USA)/manuals/map.pdf", "file_size_bytes": 99},
+            {"id": 4, "file_name": "readme.pdf", "full_path": "ps1/roms/Game (USA)/readme.pdf"},
+            {"id": 5, "file_name": "manual.txt", "full_path": "ps1/roms/Game (USA)/manual/manual.txt", "category": "manual"}]});
+        let manual = manual_file(&rom).unwrap();
+        assert_eq!(manual.id, 3); // the biggest PDF in a manual folder; never the game's cue, a loose PDF or a text file
+        assert!(manual_file(&json!({"fs_path": "x", "fs_name": "y", "files": [{"id": 1, "file_name": "Game.iso"}]})).is_none());
+        // The install still leaves manuals on the server.
+        assert_eq!(plan(files_of(&rom)).left, 3);
+        assert_eq!(manual_resource(&json!({"path_manual": "roms/12/345/manual/345.pdf"})).as_deref(), Some("roms/12/345/manual/345.pdf"));
+        assert!(manual_resource(&json!({"path_manual": "../../etc/passwd.pdf"})).is_none());
+        assert!(manual_resource(&json!({"path_manual": "roms/1/game.iso"})).is_none());
+        assert_eq!(manual_resource_url("http://romm.local", "roms/12/345/manual/345.pdf"), "http://romm.local/assets/romm/resources/roms/12/345/manual/345.pdf");
     }
 
     #[test]

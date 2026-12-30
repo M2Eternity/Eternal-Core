@@ -414,6 +414,10 @@ export interface EternalSettings {
   forzaSeenPort?: number;
   /** Core 4.0.0 (play, M40Missable): missable achievements already warned about ("<game id>:<name>"), newest last. */
   missableSeen?: string[];
+  /** Core 4.0.0 (M40Guide): where he was in each game's guide on the monitor (game id → guide page, part, offset). */
+  guidePlace?: Record<string, { page: string; part: number; offset: number; at: number }>;
+  /** Core 4.0.0 (M40Guide): what he read last per game on the monitor's Guide page, which it opens on. */
+  guideLastKind?: Record<string, "ra" | "manual">;
 }
 
 export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
@@ -615,6 +619,8 @@ export const ETERNAL_DEFAULTS: Required<EternalSettings> = {
   forzaPort: 5685,
   forzaSeenPort: 0,
   missableSeen: [],
+  guidePlace: {},
+  guideLastKind: {},
 };
 
 export function eternalSettings(): Required<EternalSettings> {
