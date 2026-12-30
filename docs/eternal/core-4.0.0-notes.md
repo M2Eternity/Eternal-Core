@@ -8,10 +8,11 @@ notes, as it wrote them; the join's changes come first and win where they differ
 ## The join
 
 Merged with `git merge --no-ff` on build/4.0-join (from build/4.0-merge 66a8789c), in this order: dock, play, guide, room,
-music, shops, stremio, youtube, pages, system. Every line each slice added is in the joined tree once (checked by script:
+music, shops, stremio, youtube, pages, system; then, once its own check was green, build/4.0-x360 (his 29 Dec 8:31 PM ET
+report: Xbox 360 games saying Play and not installing from RomM). Every line each slice added is in the joined tree once (checked by script:
 lines a slice added that the join lacks are only the ones the join deliberately changed below; nothing a slice removed came
-back). The eternal plugin gained 25 commands (487 in its list, 480 in build_support.rs, the two lists match), ten modules and
-30 setting keys, with no duplicates.
+back). The eternal plugin gained 26 commands with x360 (488 in its list, 481 in build_support.rs, the two lists match; guide's
+`guide_chapters` is gone), ten modules and 30 setting keys, with no duplicates.
 
 ### Conflicts
 - Shared registries (eternal/mod.rs module and command lists, build_support.rs, settings.ts, settingsRows.ts, voice/commands.ts,
@@ -52,8 +53,13 @@ back). The eternal plugin gained 25 commands (487 in its list, 480 in build_supp
   video is known; Jarvis "Where am I?" says "I can't place you in it, sir, but the walkthrough opens where you left it." instead
   of "has 0 parts"; the game's Options row reads "Where you stopped" instead of an invented "Part 1".
 - guides.rs: `clock_seconds` (unused, a warning) removed with its two test asserts.
-- FOR-ASTER: only the system slice added an entry, and it already had the next free number (118); 119 added at the join for
-  Aster's StreamingTab (the page's `active` makes every row draw again when the Control Center opens).
+- FOR-ASTER: the system slice's entry keeps 118; 119 added at the join for Aster's StreamingTab (the page's `active` makes every
+  row draw again when the Control Center opens); the x360 branch's 118 is now 120 (its notes below say so).
+- x360: its command `emulation_file_gone` is the last entry of the plugin's list; its node test (romGone.test.mjs) looked for it
+  right after the adult games' commands and now looks for it as the list's last entry.
+- Two warnings the joined Windows build named in Core's files: `forza::report` (play's tour report line, never called) is now in
+  the tour report (`"forza"`); four keyshops.rs functions only the shop table's own test still uses (the hidden shop check that
+  called them is gone) are `#[cfg(test)]`.
 - Tests: dock's size check (nothing under 40 px) now reads each page's own name for one board pixel (guide's --gp, play's --pp,
   room's --fp and --sp) instead of failing on them; all sizes are 42 px and up. New screens/dock/join.test.mjs holds the seams
   above (one contract, every page and feeder once, missable sign, ready resend, the gauges' check, one kept page, night mode
@@ -976,6 +982,116 @@ Slice "system", branch build/4.0-system. Items 5, 18, 22, 24, 25, 27 of his 3.5.
 - N1388 todayCards.tsx: Backups' time read as seconds, shown right.
 - N0148 lossless_profile.rs: not touched (file not in this slice's changes).
 
+## X360
+
+### X360 in 4.0.0 (branch build/4.0-x360, from build/4.0-merge 66a8789c)
+
+Vonn, 29 Dec 2026 8:31 PM ET: "Xbox 360 games are showing up as play instead of install and wont install from romm".
+Not reproduced; causes read in v3.5.0's code (tag v3.5.0 = eac45cf4) and checked again on the merge base.
+
+#### Cause 1 (confirmed in code): files gone while Core runs never leave the library
+- v3.5.0 src/store.ts:1089 `startupEmulationUpdate` is the only caller that passes `prune: true`.
+- v3.5.0 src/views/Settings.tsx:938 "Refresh library" calls `refreshEmulatedLibrary()` with no prune.
+- v3.5.0 src/eternal/romm/rommLibrary.ts:380 `scanConsoleQuietly` passes `prune: false`.
+- v3.5.0 src-tauri/src/emulators.rs:2751 `refresh_emulation_library` prunes only when `prune == Some(true)`.
+- So a file his "Send new games to server" script deleted stays an installed library game (Play) until the next start, and
+  `useRommServerTiles` (rommLibrary.ts) hides the server's tile because the library has that title installed: no Install.
+
+#### Cause 2 (confirmed in code): an Xbox 360 package with no extension can't install from RomM
+- v3.5.0 src-tauri/src/eternal/romm_target.rs:60-64: the "why not" fallback asks `reads_format("")` (no extension), so CantOpen
+  and the line "Xenia doesn't open . files".
+- The real gate is before it: v3.5.0 src-tauri/src/emulators.rs:2595 and :2605 `preferred_refresh_binding` took the extension
+  from the path and asked `reads_format("")`, which no profile answers, so `target()` never found a folder. The refresh itself
+  could not import a scanned extensionless package through this check either (it calls the same function, emulators.rs
+  2591 + the refresh's batch loop).
+- On the merge base (Aster 1.3.6) `preferred_refresh_binding` asks `listed_format()` = "god" for no extension, which only a
+  Xenia profile with `autoSystemFiles` (managed) reads; a Xenia profile set up by hand (iso, xex) still says no, and the
+  fallback message still asked "". `profile_rom_title` (the import) needed "god" in the profile's formats too.
+- Folder form (Games on Demand: package + `<name>.data\Data0000...`): romm_files.rs `main_file` (v3.5.0 :226-232) fell to the
+  biggest file, a `Data000x` part, so the probe (`probe_name`) and the launched file were a part, not the package.
+
+#### The fixes
+1. Files gone while Core runs (all consoles):
+   - Settings › Refresh library passes `prune: true` (Settings.tsx, one line; Aster hotspot).
+   - `scanConsoleQuietly` passes `prune: true` (the RomM install's scan of its console; logs "N left (file gone)").
+   - New backend `src-tauri/src/eternal/rom_gone.rs` (declared in emulators.rs as `core_rom_gone`, one #[path] line):
+     `park_gone(app, only)` uses the start-up prune's own `rom_checks` + `RomCheck::gone` (gone = NotFound while the console's
+     ROM folder is there; a folder that is missing or a drive unplugged drops nothing, its binding isn't even made) and
+     `moves::park` (hours, choices and pictures kept for KEPT_FOR; the file coming back reconciles). Nothing is deleted. It
+     gives way (parks nothing) while an import, a prune or a theme download holds the library (try_lock).
+   - New command `emulation_file_gone { id?: string }` on the eternal plugin (mod.rs + build_support.rs, appended): one game
+     (page opened, Play) or all emulated games. Answers the bare ids it parked.
+   - Front end `src/eternal/emulation/romGone.ts` (+ pure `romGoneRules.ts`):
+     - game page opens: `usePlayCheck` (readiness.tsx) asks first;
+     - Play: `launchSelected` (store.ts, Aster hotspot, inside the existing Core route block) asks first and stops if parked;
+     - Emulation tab active: `useRommServerTiles` effect (rommLibrary.ts) runs `checkAllGameFiles()` and starts the window
+       focus/visibility watch (Core getting the screen back), at most once a minute, never while a game runs or is busy.
+     - After parking: library read again, RomM tiles read again, an open page of that game moves to the server's tile
+       (`serverTileFor`, same console and title by titleKey/sameGameKey) or closes; one line:
+       "{name} isn't on this PC any more. It's on your RomM server: Install brings it back" (or "...left the library. Your
+       hours stay if it comes back" when the server doesn't have it).
+     - Log: `[core:emulation] N game(s) left the library while Core ran...` (Rust) and a front-end line with the tile count.
+2. Xbox 360 packages from RomM:
+   - emulators.rs `Profile::opens_packages()` (Xenia preset, or no preset and a xenia*.exe): `reads_format("god")` and
+     `disc_formats` (the import's list) always include "god". So `target()`, `preferred_refresh_binding` (the refresh) and
+     `profile_rom_title` (the import) agree. Other emulators gain nothing (test).
+   - romm_target.rs fallback asks `listed_format(file_name)` like the refresh (never ". files"); rommLibrary.ts `missingLine`
+     says "doesn't open this kind of file" if an extension is ever empty.
+   - romm_files.rs `main_file`: a package (no extension) beside its `<name>.data/` parts is picked before the biggest file;
+     `probe_name` follows it.
+   - romm_files.rs `xbox360_check(path)`: after download (single file in romm.rs `install`, folder in `install_game`), an
+     xbox360 file with no extension must pass `rom_discovery::xbox360_download` (CON/LIVE/PIRS, arcade/GoD/demo, not update/
+     DLC/save) and `xenia_achievements::package_complete` (all .data parts). Otherwise the install ends in an error line and
+     the file stays where it is (never deleted). An .iso (has an extension) is untouched, as today.
+   - `preferred_refresh_binding` checked: same test, fixed by the same `reads_format` change (test).
+
+#### Tests
+- Rust: emulators.rs `xenia_takes_xbox_360_packages_whatever_formats_it_saved` (package + .iso + zip refused, other emulator
+  gains nothing); romm_target.rs `an_xbox_360_package_with_no_extension_goes_to_xenias_folder` (real temp folder + fake
+  xenia_canary.exe: package Ready, .iso Ready, .zip CantOpen); romm_files.rs
+  `a_games_on_demand_folder_starts_from_its_package_not_its_biggest_part`, `an_xbox_360_download_is_checked_like_the_scan_checks_it`
+  (complete GoD ok, a missing part refused, DLC refused and kept on disk, .iso ok), `the_marker_is_found_from_a_file_a_few_folders_down`;
+  rom_gone.rs `only_a_file_gone_from_a_folder_that_is_there_counts` (deleted while running: parked; other game's page parks
+  nothing; whole folder gone: nothing dropped).
+- Node: src/eternal/emulation/romGone.test.mjs (rules; Settings/quiet-scan prune; page, Play and Emulation hooks; running game
+  untouched; page moves to the tile; command registered; Rust pieces present).
+
+#### Release notes lines
+- A game whose file is deleted or sent away while Core runs now leaves the library as soon as you open its page, press Play,
+  open Emulation or come back to Core, so its RomM tile shows Install again. Your hours and pictures stay. An unplugged drive
+  drops nothing.
+- Settings › Refresh library now also takes out games whose files are gone, like the refresh at start-up.
+- Xbox 360 games kept as packages (no file extension, or a Games on Demand folder) install from RomM again, and Core checks
+  each one is a whole game package before adding it.
+- Large RomM downloads keep going after a break as long as more keeps arriving.
+
+#### Hotspots (Aster files touched)
+- src-tauri/src/emulators.rs: one #[path] module line (`core_rom_gone`), `Profile::reads_format` (one line), new
+  `Profile::opens_packages`, `disc_formats` (one chain), one test.
+- src/views/Settings.tsx: Refresh library passes `{ prune: true }`.
+- src/store.ts: `launchSelected`, inside the existing Core route try block (one dynamic import line).
+
+#### Shared registries
+- src-tauri/src/eternal/mod.rs invoke list: `emulation_file_gone` appended; command fn added before `romm_fetch_bios`.
+- src-tauri/src/eternal/build_support.rs: `"emulation_file_gone"` appended.
+- No new setting keys, no new events. New command: `emulation_file_gone`.
+
+#### For Aster
+- docs/eternal/FOR-ASTER.md 120 (numbered 118 on its branch; renumbered at the join) (Refresh library doesn't prune; a hand-made Xenia profile doesn't read .god).
+
+#### Low notes
+- N0204 src-tauri/src/eternal/romm_files.rs: fixed (a break after more arrived resets the count; only breaks in a row stop it).
+- N0205 src-tauri/src/eternal/romm_files.rs: fixed (`marker_near` looks up to four folders up; test). Note: it has no caller today.
+
+#### What only his PC can prove
+- That his 29 Dec Xbox 360 games were cause 1 (deleted by his script) and/or cause 2 (extensionless packages): the log will
+  show `[core:emulation] ... left the library while Core ran` and `[core:romm] Xbox 360 package <id>: a complete game package`.
+- That Xenia (his copy) starts an extensionless package from RomM, and that RomM's folder layout for his GoD games matches the
+  package + `.data` form (the relative paths RomM gives).
+- That the server's tile appears on the page after a game leaves (tile names matched by title; a server name very different
+  from the library's would close the page instead).
+
+
 ## What only his PC and TV can prove
 
 Gathered from the merge's and every slice's notes; none of it can be run here (no Windows, no monitor, no TV).
@@ -1010,6 +1126,9 @@ Gathered from the merge's and every slice's notes; none of it can be run here (n
 - Pages: the Activities drop's headings with their rows and the five pictures in the tour report, Past picks, "Turn on
   messages" on the Xbox page, the Control Center's open steps line (where its stops come from), the Library's neighbour tabs
   ready, HowLongToBeat's page reader for new games.
+- X360: that his 29 Dec Xbox 360 games were deleted by his script while Core ran and/or extensionless packages (the log
+  says which), that his Xenia starts an extensionless package from RomM, that RomM's layout for his Games on Demand folders
+  matches the package plus `.data` form, and that the server's tile appears on the page after a game leaves.
 - System: Health's Set up / Forget it / Open Lossless Scaling / Sign in buttons, Lossless Scaling closed quietly and given back
   (or its shortcut beside it), AMD's installer followed (three signs from Gemini's pages, unproven), the new voice model pin,
   replayed and simultaneous sports notices, and the hang watch's record of what was opening during a hold.

@@ -50,7 +50,7 @@ test("the backend parks with the start-up prune's own rule and is on the eternal
   assert.match(rust, /moves::park\(&state, &gone\)/, "hours, choices and pictures kept");
   assert.doesNotMatch(rust.split("#[cfg(test)]")[0], /remove_file|remove_dir|trash::/, "nothing is deleted");
   assert.match(read("../../../src-tauri/src/eternal/mod.rs"), /async fn emulation_file_gone\(app: AppHandle, id: Option<String>\)/);
-  assert.match(read("../../../src-tauri/src/eternal/mod.rs"), /adult::adult_friends_after,\n\s+emulation_file_gone\]\)/);
+  assert.match(read("../../../src-tauri/src/eternal/mod.rs"), /,\n\s+emulation_file_gone\]\)/);
   assert.match(read("../../../src-tauri/src/eternal/build_support.rs"), /"emulation_file_gone",/);
   assert.match(read("../../../src-tauri/src/emulators.rs"), /#\[path = "eternal\/rom_gone\.rs"\]\npub\(crate\) mod core_rom_gone;/);
 });

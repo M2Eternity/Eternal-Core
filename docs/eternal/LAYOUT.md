@@ -1823,4 +1823,7 @@ under `src/eternal/` and `src-tauri/src/eternal/` unless they say otherwise.
   `openStepsRules.ts`, `libraryAhead.ts`.
 - System: `hang_watch.rs` + `system/hangWatch.ts` + `hangRules.ts` (holds over 2 s), `lossless_room.rs` + `lossless/reasons.ts`,
   `system/healthFixRules.ts`.
+- X360: `rom_gone.rs` (declared in Aster's `emulators.rs` as `core_rom_gone`; command `emulation_file_gone`) +
+  `emulation/romGone.ts` + `romGoneRules.ts` (games whose file is gone leave the library while Core runs; Xbox 360 packages
+  from RomM).
 - Join: `screens/dock/join.test.mjs` (the seams between the host and the other slices' pages and feeders).

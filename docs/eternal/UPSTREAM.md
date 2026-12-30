@@ -1988,7 +1988,7 @@ sign-in stay off as in 3.5.0; the adult-games rules (src/eternal/adult/, `log.rs
 ### 4.0.0 join: Aster files each slice changed (build/4.0-join)
 
 Every slice of Core 4.0.0 started from the merge above (build/4.0-merge 66a8789c). The files below are Aster's; keep each
-change when Aster reworks the file (FOR-ASTER 118 and 119 say what and why where the fault is Aster's own).
+change when Aster reworks the file (FOR-ASTER 118 to 120 say what and why where the fault is Aster's own).
 
 Touched by more than one slice (the join kept every change): `src/views/StreamingTab.tsx` (stremio, room; room's follow hook
 re-applied over stremio's hero store), `src/views/Library.tsx` (room, pages), `src-tauri/src/site_viewer.rs` (youtube, room;
@@ -2016,4 +2016,7 @@ room's night script is one entry of `youtube_page::scripts`).
   `.cc-fullscreen.is-open { contain: layout style; }`).
 - system (FOR-ASTER 118): `src-tauri/src/lossless_scaling.rs` (the PROGRAM_OPEN refusal gone; three one-line hooks to
   `eternal/lossless.rs` `make_room` / `give_back`), `src-tauri/external-binaries.json` (the voice model's new pin).
+- x360 (FOR-ASTER 120): `src-tauri/src/emulators.rs` (one `#[path]` module line, `core_rom_gone`; `Profile::reads_format` one
+  line; new `Profile::opens_packages`; `disc_formats` one chain; one test), `src/views/Settings.tsx` (Refresh library passes
+  `{ prune: true }`), `src/store.ts` (`launchSelected`, one dynamic import inside the existing Core route block).
 - join: none of Aster's files beyond the above.
