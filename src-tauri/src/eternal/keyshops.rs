@@ -125,6 +125,15 @@ pub fn search_at(shop: &str, n: usize, title: Option<&str>) -> Option<String> {
     shop_page(&url, shop).then_some(url)
 }
 
+/// Core 4.0.0 (3.5.0 tour, item 9): every search address Core knows for a game at a shop, in the order they're tried in Core's
+/// own shop window (shop_check.rs looks in that same window for the game's page). Empty without a title or a search address.
+pub fn search_addresses(shop: &str, title: Option<&str>) -> Vec<String> {
+    let Some((key, ..)) = home_of(shop) else { return Vec::new() };
+    let title = clean_title(title);
+    if title.is_empty() { return Vec::new(); }
+    searches_of(key).iter().map(|search| fill(search, &title)).filter(|url| shop_page(url, shop)).collect()
+}
+
 /// Core 3.2.0 (T1): the shop's home page (where its search was refused).
 pub fn home_page(shop: &str) -> Option<String> {
     let (_, _, domain, search) = home_of(shop)?;
@@ -237,5 +246,14 @@ mod tests {
         assert_eq!(plain_key("Green Man Gaming").as_deref(), Some("greenmangaming"));
         assert_eq!(shown_name("GreenManGaming"), Some("Green Man Gaming"));
         assert!(all_keys().contains(&"fanatical"));
+        // Core 4.0.0 (item 9): the addresses the shop window tries in turn, all on the shop's own site.
+        assert_eq!(search_addresses("GameBillet", Some("Portal 2\u{2122}")), vec!["https://www.gamebillet.com/search?q=Portal+2",
+            "https://www.gamebillet.com/search?adv=true&q=Portal+2"]);
+        assert!(search_addresses("GameBillet", None).is_empty());
+        assert!(search_addresses("Unknown Shop", Some("Portal 2")).is_empty());
+        for key in all_keys() {
+            let urls = search_addresses(key, Some("Tide Runner II"));
+            assert!(!urls.is_empty() && urls.iter().all(|url| shop_page(url, key)), "{key}: {urls:?}");
+        }
     }
 }
