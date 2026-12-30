@@ -38,9 +38,16 @@ function outSince(release: string | null | undefined, now: number): string | nul
   return days < 31 ? dayText(at) : null;
 }
 
+/** 4.0.0 review: the games HowLongToBeat was asked about in this run. A read that failed caches nothing, so asking again
+ *  on every rebuild looped (rebuild, ask, rebuild...) for as long as the site couldn't be read; it's asked once now. */
+const askedHltb = new Set<string>();
+
 function hours(game: Game): number | null {
   const times = hltbCached(game);
-  if (times === undefined) { void hltbFor(game).then(() => rebuild()); return null; }
+  if (times === undefined) {
+    if (!askedHltb.has(game.id)) { askedHltb.add(game.id); void hltbFor(game).then(() => rebuild()); }
+    return null;
+  }
   return times && times.main > 0 ? times.main : null;
 }
 
@@ -92,6 +99,11 @@ function rebuild() {
   const { focus } = useFocus.getState();
   const state = useStore.getState();
   if (!focus || !secondPresent() || gamesRunning(state).length) {
+    if (useRoom.getState().follow) useRoom.setState({ follow: null });
+    return;
+  }
+  // An adult game gets nothing on the monitor (followData leaves it out); 4.0.0 review: nor is anything looked up for it.
+  if (focus.kind !== "film" && isAdult(focus.game)) {
     if (useRoom.getState().follow) useRoom.setState({ follow: null });
     return;
   }
