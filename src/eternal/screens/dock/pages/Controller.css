@@ -12,3 +12,9 @@
 .play-map-line.is-right { right: calc(96 * var(--pu)); flex-direction: row-reverse; }
 .play-map-line span { font-size: calc(42 * var(--pp)); line-height: 1.25; font-weight: 700; color: var(--dock-ink-3, rgb(244 244 241 / .58)); }
 .play-map-line strong { font-size: calc(54 * var(--pp)); line-height: 1.25; font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
+/* Core 4.1.0 (board M41Copy): a press lights its place and its line, only while it's held. */
+.play-map-press { position: absolute; width: calc(72 * var(--pu)); height: calc(72 * var(--pu)); margin: calc(-36 * var(--pu)) 0 0 calc(-36 * var(--pu)); box-sizing: border-box; border-radius: 50%;
+  background: rgb(224 49 74 / .5); border: calc(4 * var(--pu)) solid #f4f4f1; pointer-events: none; }
+.play-map-line.is-on span { color: #f4f4f1; }
+.play-map-line.is-on strong { color: #ff8a9b; }
+.play-map-lines .is-on path { stroke: #E0314A; }

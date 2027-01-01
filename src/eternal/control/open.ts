@@ -54,7 +54,7 @@ export function openControlPage(options: ControlPageOptions = {}) {
 
 /** 4.1.0: another of Core Control's pages over this one; `here`: what this one should open on again ({ pad } it was on). */
 export function goControl(view: ControlView, to: Omit<ControlPageOptions, "view"> = {}, here: Partial<ControlPageOptions> = {}) {
-  useControlPage.setState((state) => ({ options: { game: state.options.game, from: state.options.from, ...to, view }, back: [...state.back, { ...state.options, ...here, tester: false }] }));
+  useControlPage.setState((state) => ({ options: { from: state.options.from, game: state.options.game, ...to, view }, back: [...state.back, { ...state.options, ...here, tester: false }] }));
 }
 
 /** B on a page: the page it was opened from, or out of Core Control. */

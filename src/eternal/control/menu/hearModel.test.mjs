@@ -32,7 +32,7 @@ test("when nothing arrives it says why, and offers the fix where there is one", 
   assert.equal(trouble(good), null);
   assert.equal(trouble({ ...good, pad: null }).id, "off");
   const second = trouble({ ...good, player: 2, leader: "DualSense" });
-  assert.deepEqual([second.id, second.fix, second.words], ["player", "player", "RetroArch listens to player 1, and that is DualSense."]);
+  assert.deepEqual([second.id, second.fix, second.words], ["player", "player", "RetroArch listens to player 1, and that is your DualSense."]);
   assert.equal(trouble({ ...good, drivers: false }).id, "drivers");
   assert.equal(trouble({ ...good, drivers: false, real: true }), null, "the real one needs no driver");
   assert.match(trouble({ ...good, hears: { read: true, map: {}, other: "DInput/0/Keyboard Mouse", updated: 0 } }).words, /Keyboard Mouse/);

@@ -16,7 +16,8 @@ import { isTauri } from "../../api";
 import { gamesRunning, useStore } from "../../store";
 import type { Game } from "../../types";
 import { isAdult } from "../adult/adult";
-import { controlState } from "../control/api";
+import { controlLive, controlState } from "../control/api";
+import { activeControls } from "../control/controls";
 import { placesOf, spotAt, type Picture } from "../control/photos/photoModel";
 import { loadPictures, picturesFor } from "../control/photos/photos";
 import { core } from "../coreApi";
@@ -24,7 +25,7 @@ import { coreLog } from "../downloads/log";
 import { DOCK_ACTION_EVENT, DOCK_STRIP_EVENT } from "../screens/dock/pages/contract.ts";
 import { useDockReady } from "../screens/dock/dockPage";
 import { eternalSettings, setEternal } from "../settings";
-import { mapLines, type ControllerData } from "./controllerMap.ts";
+import { mapLines, pressedNow, type ControllerData } from "./controllerMap.ts";
 import { refreshAchievements, sourceOf, useAchievementLists } from "./data";
 import { forzaPortAllowed, isForzaGauges } from "./forzaGame.ts";
 import { achievementsData, dueWarnings, joinMarks, rememberWarned, warnedKey, warningItem, type RetroMark } from "./missable.ts";
@@ -109,7 +110,7 @@ export function startPlayFeeder(isShown: () => boolean): () => void {
   let kindAt = 0;
   void loadPictures();
   const feedController = (running: { game: Game } | null) => {
-    if (!running || isAdult(running.game)) { send("core-dock-controller", null); return; }
+    if (!running || isAdult(running.game)) { map = null; follow(false); send("core-dock-controller", null); return; }
     const { game } = running;
     if (Date.now() - kindAt >= 5000) {
       kindAt = Date.now();
@@ -131,9 +132,37 @@ export function startPlayFeeder(isShown: () => boolean): () => void {
       const place = placesOf(kind, control).find(([view]) => view === "front");
       return place ? spotAt(front, place[1]) : null;
     };
-    const data: ControllerData = { gameName: game.name, picture: front ? { src: front.path, w: front.w, h: front.h } : null,
-      lines: mapLines(kind || "xbox", names.get(game.id) ?? {}, spotOf) };
-    send("core-dock-controller", data);
+    const { dockPadNames, dockPadLive } = eternalSettings();
+    const lines = dockPadNames ? mapLines(kind || "xbox", names.get(game.id) ?? {}, spotOf) : [];
+    map = { gameName: game.name, picture: front ? { src: front.path, w: front.w, h: front.h } : null, lines, namesOff: !dockPadNames };
+    spots = spotOf;
+    follow(dockPadLive);
+    send("core-dock-controller", { ...map, pressed: padTimer ? held : null });
+  };
+  // Core 4.1.0 (board M41Copy, "Your controller, live on the monitor"): only while that page is the one on the monitor (it says so)
+  // and the switch is on. Core Control's own reading is asked 20 times a second, and the monitor hears only of a change.
+  let map: ControllerData | null = null;
+  let spots: (control: string) => [number, number] | null = () => null;
+  let held: NonNullable<ControllerData["pressed"]> = [];
+  let onPage = false;
+  let padTimer = 0;
+  let asking = false;
+  const follow = (wanted: boolean) => {
+    const go = wanted && onPage && !!map && isShown();
+    if (go === !!padTimer) return;
+    if (!go) { window.clearInterval(padTimer); padTimer = 0; held = []; return; }
+    padTimer = window.setInterval(() => {
+      if (!isShown()) { follow(false); return; }
+      if (asking || !map) return;
+      asking = true;
+      void controlLive().then((pads) => {
+        const pad = [...pads].sort((a, b) => (a.player || 99) - (b.player || 99))[0];
+        const next = pad && map ? pressedNow(activeControls(pad.buttons, pad.axes, .35, .25), map.lines, spots) : [];
+        if (!padTimer || JSON.stringify(next) === JSON.stringify(held)) return;
+        held = next;
+        send("core-dock-controller", { ...map, pressed: held });
+      }).catch(() => {}).finally(() => { asking = false; });
+    }, 50);
   };
 
   // ——— Forza's gauges ———
@@ -186,7 +215,8 @@ export function startPlayFeeder(isShown: () => boolean): () => void {
         if (state === "busy") coreLog("warn", `[core:forza] port ${forzaPort} is taken by another program; pick another in Settings › Video`);
       }),
       // Actions from the monitor's pages with this slice's prefix; others belong to their own slices.
-      listen<{ action?: string }>(DOCK_ACTION_EVENT, ({ payload }) => {
+      listen<{ action?: string; payload?: { on?: boolean } }>(DOCK_ACTION_EVENT, ({ payload }) => {
+        if (payload?.action === "play:pad") { onPage = !!payload.payload?.on; tick(); } // 4.1.0: the controller's page came up or left
         if (payload?.action === "play:refresh") { listsAt = 0; void refreshAchievements(true); }
       }),
     ]);
@@ -209,6 +239,7 @@ export function startPlayFeeder(isShown: () => boolean): () => void {
     window.clearInterval(timer);
     stopReady();
     unlisten.forEach((stop) => stop());
+    follow(false);
     stopForza();
   };
 }

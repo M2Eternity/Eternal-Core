@@ -46,6 +46,8 @@ export function NewPad({ active, options }: { active: boolean; options: ControlP
   /** A button still down from the step before doesn't count in this one. */
   const settled = useRef(false);
   const all = wanted.length > 0 && wanted.every((id) => ticked.has(id));
+  /** The last button checked may be A or B itself: it finishes nothing until it's let go. */
+  const letGo = useRef(false);
 
   const leave = () => { if (pad) setUpDone(pad); closeControlPage(); };
   const go = (next: number) => { settled.current = false; setHeld(0); setStep(next === 1 && !def.sticks.length ? 2 : next); };
@@ -58,6 +60,7 @@ export function NewPad({ active, options }: { active: boolean; options: ControlP
 
   const found1 = pad ? ticksFrom({ buttons: pad.buttons, axes: pad.axes }, SDL_INDEX) : new Set<string>();
   const nothing = !!pad && pad.buttons === 0;
+  useEffect(() => { letGo.current ||= all && nothing; }, [all, nothing]);
   useEffect(() => {
     if (!here || !pad) return;
     if (!settled.current) { if (nothing) settled.current = true; return; }
@@ -71,7 +74,7 @@ export function NewPad({ active, options }: { active: boolean; options: ControlP
       for (const id of found1) { const control = id.replace(/:full$/, ""); if (wanted.includes(control)) next.add(control); }
       if (next.size !== ticked.size) setTicked(next);
     }
-  }, [pad?.buttons, pad?.axes, here]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pad?.buttons, pad?.axes, here, step]); // eslint-disable-line react-hooks/exhaustive-deps
   // Saved like a check of Core Control's, so the menu says "Fine on" its date; only once every button answered.
   useEffect(() => {
     if (!all || !pad) return;
@@ -100,12 +103,13 @@ export function NewPad({ active, options }: { active: boolean; options: ControlP
   const stick = pad ? Math.hypot(pad.axes[0] ?? 0, pad.axes[1] ?? 0) / 32767 > .2 : false;
   useInput((action, _repeat, _phase, origin) => {
     if (action === "home") return false;
+    if (step === 2 && all && !letGo.current && origin !== "interface") return "silent";
     if (action === "b") { if (origin === "interface" || !holds) leave(); return "silent"; }
     if (step === 1) {
       if ((action === "up" || action === "down") && !stick) { const next = feel + (action === "up" ? -1 : 1); if (next < 0 || next >= FEELS.length) return "edge"; setFeel(next); return; }
       if (action === "a" && settled.current) { choose(feel); return; }
     }
-    if (step === 2 && all && action === "a" && settled.current) { leave(); return; }
+    if (step === 2 && all && action === "a") { leave(); return; }
     return "silent";
   }, PRIORITY, here);
   useHints(step === 1 ? [["a", "Select"], ["b", "Skip"]] : [["b", holds ? "Hold to skip" : all ? "Done" : "Skip"]], PRIORITY, here);

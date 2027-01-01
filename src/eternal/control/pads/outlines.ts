@@ -7,7 +7,7 @@
 // picture: placing an outline on one uses only the measured spots the picture comes with.
 
 /** A traced input's outline in its drawing's own units, and the box round it. */
-export type Outline = { d: string; x0: number; y0: number; x1: number; y1: number };
+export type Outline = { d: string; x0: number; y0: number; x1: number; y1: number; /** A D-pad of four separate buttons. */ pieces?: Outline[] };
 /** Uniform scale and shift from a drawing's units to a picture's pixels. */
 export type Fit = { s: number; tx: number; ty: number; rms: number; count: number };
 
@@ -23,10 +23,14 @@ export function outlinesOf(art: Art): Record<string, Outline> {
   const groups = art.markup.split(/<g data-part="/).slice(1);
   for (const group of groups) {
     const id = group.slice(0, group.indexOf("\""));
-    const d = group.match(/class="in-shape"[^>]*?\sd="([^"]+)"/)?.[1] ?? group.match(/\sd="([^"]+)"[^>]*?class="in-shape"/)?.[1];
+    // 4.1.0: a D-pad drawn as four buttons (DualSense) has four shapes: all of them are the D-pad, each its own arm.
+    const shapes = [...group.matchAll(/<[^>]*class="in-shape"[^>]*>/g)].map(([tag]) => tag.match(/\sd="([^"]+)"/)?.[1]).filter((shape): shape is string => !!shape);
+    const d = shapes.join(" ");
     if (!id || !d || out[id]) continue;
     const box = pathBox(d);
-    if (box) out[id] = { d, ...box };
+    if (!box) continue;
+    const pieces = shapes.length === 4 && /dpad/.test(id) ? shapes.map((shape) => ({ d: shape, ...pathBox(shape)! })) : undefined;
+    out[id] = { d, ...box, ...(pieces && { pieces }) };
   }
   cache.set(art, out);
   return out;
@@ -125,6 +129,10 @@ export const ARMS: readonly Arm[] = ["up", "down", "left", "right"];
 /** One arm of a cross-shaped D-pad, as its own outline: the arm's real width is read off the cross (the points on its outer
  *  edge), and it runs from that edge to a point at the middle, as the board draws it. Null when the shape isn't a cross. */
 export function armOf(dpad: Outline, arm: Arm): Outline | null {
+  if (dpad.pieces) {
+    const far = (piece: Outline) => arm === "up" ? -piece.y0 : arm === "down" ? piece.y1 : arm === "left" ? -piece.x0 : piece.x1;
+    return dpad.pieces.reduce((best, piece) => far(piece) > far(best) ? piece : best);
+  }
   const points = pathPoints(dpad.d);
   const w = dpad.x1 - dpad.x0, h = dpad.y1 - dpad.y0;
   if (points.length < 8 || w <= 0 || h <= 0) return null;

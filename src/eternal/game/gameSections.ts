@@ -15,7 +15,7 @@ export const CORE_SECTIONS: readonly { id: CoreSectionId; rows: readonly string[
   { id: "performance", rows: ["core-row-lossless", "property-core-lossless", "property-lossless", "core-row-frame-limit", "core-row-frame-room", "core-row-four-k",
     "core-row-optiscaler", "property-optiscaler", "property-dlss", "core-row-overlay", "core-row-power-mode", "property-power", "core-row-aster-vision", "property-in-game"] },
   { id: "picture", rows: ["core-row-hdr", "property-hdr", "property-hdr-reset", "core-second-open", "core-second-tv", "core-lights-game"] },
-  { id: "controller", rows: ["core-row-controller-layout", "property-dualsense-xbox", "property-pad-type", "property-pad-control", "core-row-mouse-on-open"] },
+  { id: "controller", rows: ["core-row-controller-sees", "core-row-controller-buttons", "core-row-controller-layout", "property-dualsense-xbox", "property-pad-type", "property-pad-control", "core-row-mouse-on-open"] },
   { id: "saves", rows: ["core-saves", "core-store-saves", "property-cloud-saves", "core-row-saves-none"] },
   { id: "mods", rows: ["core-forge-profile", "core-forge-rom-choice", "enhancements", "core-dlc", "core-walkthrough", "core-row-files-move", "property-move",
     "property-compress", "core-row-files-check", "property-verify", "property-folder", "core-row-files-wiki", "property-pcgamingwiki"] },

@@ -12,6 +12,7 @@ import { Layer, useInput } from "../../../input";
 import { patchAster } from "../../../aster";
 import { toast, useStore } from "../../../store";
 import type { ConnectedController } from "../../../api";
+import { BluetoothPanelHost, openBluetoothPanel, useBluetoothPanel } from "../../controlCenter/bluetoothPanel";
 import { core } from "../../coreApi";
 import { remapKey, buttonMap, setButton } from "../../devices/remap";
 import { useWiimote } from "../../devices/wiimote";
@@ -159,12 +160,13 @@ function MenuHub({ active, options }: { active: boolean; options: ControlPageOpt
   const columns = opened ? 1 : 2;
   const inRows = zone === "rows" && rows.length > 0;
 
-  const busy = !here || !!sheet || !!unpairing || ask.shown;
+  const pairing = useBluetoothPanel((state) => state.open);
+  const busy = !here || !!sheet || !!unpairing || ask.shown || pairing;
   const close = () => { if (opened) { setOpened(false); setZone("cards"); return; } closeControlPage(); };
   useInput((action) => {
     if (action === "home" || action === "y" || action === "lb" || action === "rb") return false;
     if (action === "b") { close(); return; }
-    if (action === "x") { if (!entry) return "edge"; setSheet("options"); return; } // meaning: options
+    if (action === "x") { setSheet("options"); return; } // meaning: options
     if (action === "menu") { setSheet("options"); return; } // meaning: more
     if (!entry) return "silent";
     if (action === "up" || action === "down" || action === "left" || action === "right") {
@@ -198,7 +200,7 @@ function MenuHub({ active, options }: { active: boolean; options: ControlPageOpt
     ...(pad && isWiiKey(pad.key) ? [{ id: "drawn", label: t("Drawn as"), sub: t("A changes it"), icon: SHEET_ICONS.list, value: variant === "lego" ? t("LEGO Wii Remote") : t("Standard Wii Remote"),
       run: () => { setVariant(variant === "lego" ? "red" : "lego"); return "stay" as const; } }] : []),
     ...(undo.row ? [undo.row] : []),
-    { id: "pair", label: t("Pair a controller"), sub: t("Opens Bluetooth pairing"), icon: SHEET_ICONS.list, run: () => { void import("../../controlCenter/bluetoothPanel").then(({ openBluetoothPanel }) => openBluetoothPanel()); } },
+    { id: "pair", label: t("Pair a controller"), sub: t("Opens Bluetooth pairing"), icon: SHEET_ICONS.list, run: openBluetoothPanel },
   ];
   const lightRows: SheetRow[] = [
     ...LIGHTS.map(([id, name]): SheetRow => ({ id, label: t(name), sub: id === "accent" ? t("Follows the accent colour you chose") : undefined, chosen: light === id, run: () => { void setEternal({ lightBar: id }); return "stay"; } })),
@@ -231,6 +233,7 @@ function MenuHub({ active, options }: { active: boolean; options: ControlPageOpt
     <OptionsSheet open={!!sheet && here} title={sheet === "light" ? t("Light bar") : sheet === "feel" ? t("Feel") : t("Options")} context={entry?.name}
       sections={[{ rows: sheet === "light" ? lightRows : sheet === "feel" ? feelRows : optionRows }]} onClose={() => setSheet(null)} />
     <AskPadSheet ask={ask} active={here} />
+    {here && <BluetoothPanelHost priority={PRIORITY + 5} />}
     <AnimatePresence>{unpairing && <UnpairConfirmation key="unpair" controller={unpairing} close={() => setUnpairing(null)} done={() => { setUnpairing(null); setOpened(false); setZone("cards"); }} />}</AnimatePresence>
     {!entry ? <p className="core-cm-none">{t("Switch a controller on and press anything. It shows up here.")}</p> : <>
       <AnimatePresence initial={false}>
@@ -249,7 +252,7 @@ function MenuHub({ active, options }: { active: boolean; options: ControlPageOpt
         </motion.div>}
       </AnimatePresence>
       {!opened && <h2 className="core-cm-of">{entry.name}</h2>}
-      <div key={`${entry.id}-${opened}`} className={`core-cm-rows${opened ? " is-one" : ""}`}>
+      <div key={`${entry.id}-${opened}`} className={`core-cm-rows${opened ? " is-one" : ""}${from.current + shown < lines ? " is-more" : ""}`}>
         <div className="core-cm-lines" style={{ transform: `translateY(-${from.current * LINE}rem)` }}>
           {(opened ? [rows] : [rows.slice(0, half), rows.slice(half)]).map((column, side) => <div key={side}>{column.map((id, n) => {
             const drawn = draw[id]();

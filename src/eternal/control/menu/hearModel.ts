@@ -60,7 +60,7 @@ export type Trouble = { id: "off" | "player" | "drivers" | "file" | "shown"; tit
 export function trouble(now: { emulator: string; pad: string | null; player: number; leader: string | null; drivers: boolean; real: boolean; showAll: boolean; hears: Hears | null }): Trouble | null {
   const title = "The game hears nothing";
   if (!now.pad) return { id: "off", title: "No controller is on", words: "Switch one on and press anything.", fix: null };
-  if (now.player !== 1) return { id: "player", title, words: now.leader ? `${now.emulator} listens to player 1, and that is ${now.leader}.` : `${now.emulator} listens to another controller.`, fix: "player" };
+  if (now.player !== 1) return { id: "player", title, words: now.leader ? `${now.emulator} listens to player 1, and that is your ${now.leader}.` : `${now.emulator} listens to another controller.`, fix: "player" };
   if (!now.real && !now.drivers) return { id: "drivers", title, words: "Core Control's drivers aren't installed. Run Core setup again, and the game gets this controller.", fix: null };
   if (now.hears?.other) return { id: "file", title, words: `${now.emulator}'s own settings name another controller: ${now.hears.other}. Core leaves a layout you made there alone.`, fix: null };
   return null;

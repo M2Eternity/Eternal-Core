@@ -1,32 +1,25 @@
-// Settings › Controllers (Core 1.2.0, approved preview 19 Dec 2026): a category right after Gaming Mode,
-// built from Aster's own controller code. The controllers connected now (each opens a page with a live
-// button test), pairing, the button prompts, A/B on Nintendo pads, vibration, the DualSense light bar,
-// starting Steam for the Steam Controller, the button test, and the Wii Remote on a DolphinBar. Beside
-// the rows, the list of Vonn's controllers and how Core treats each.
-//
-// Core 1.3.0: related choices share one drop-down (the light bar's colour and brightness; the button prompts
-// and A/B on Nintendo pads), Aster's controller rows moved here from System (the controller as a mouse in
-// launchers; unpairing is on each controller's page), the Radeon driver moved to System, and each controller's
-// page can remap its buttons for moving around Core (remap.ts).
+// Settings › Controllers (Core 1.2.0, approved preview 19 Dec 2026): a category right after Gaming Mode: the controllers
+// connected now, pairing, Core Control, the button prompts, the controller as a mouse in launchers, and the Wii Remote on a
+// DolphinBar. Beside the rows, the list of Vonn's controllers and how Core treats each.
+// Core 4.1.0 (board M41Menu, "One menu for every controller"): everything about one controller (its buttons in Core's menus, light
+// bar, feel, A and B, the remote's pointer, its check, player, unpairing) is in Core Control's menu (control/menu/); each
+// controller's row here opens it. What stays here belongs to the PC, not to one controller. Where each old row went:
+// control/menu/menuRows.ts OLD_ROWS.
 //
 // Only what Core can really apply is here. Left out of the preview, because neither Windows nor
 // Aster's input lets Core set them: the microphone light, idle switch-off and player lights.
 // Core 2.0.0: the player order, vibration strength and the DualSense's trigger resistance in games come with
 // Core Control (src/eternal/control): its rows here, the rest on its page.
 import { AnimatePresence } from "motion/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { create } from "zustand";
 import { api, isTauri, type ConnectedController } from "../../api";
-import { patchAster, saveSetupPad } from "../../aster";
+import { saveSetupPad } from "../../aster";
 import { controllerBatteriesSnapshot, useControllerBatteries, type ControllerBatteryItem } from "../../controllerBatteryState";
 import { errorText, t } from "../../i18n";
-import { Layer, useInput, usePadFamily } from "../../input";
-import { browserPadProfile, padButtonLabel, type PadFamily } from "../../padProfiles";
 import { toast, useStore } from "../../store";
-import { BluetoothMark, ControllerMark, UnpairConfirmation, connectionLabel } from "../../components/DevicesPanel";
-import { useHints } from "../../components/Hints";
-import { PopupCard, SettingsPopup } from "../../components/SettingsPopup";
-import { eternalSettings, setEternal, useEternal, type EternalSettings } from "../settings";
+import { BluetoothMark, ControllerMark, connectionLabel } from "../../components/DevicesPanel";
+import { eternalSettings, setEternal, type EternalSettings } from "../settings";
 import { setSteamIgnoresWiimote, setSteamRemoteControl, refreshSteamTools, useSteamTools } from "./steam";
 import { useWiimote, type WiimoteRemote } from "./wiimote";
 import { identify } from "../pads/identify.ts"; // Core 2.4.0: the one list of which controller is which
@@ -35,19 +28,15 @@ import { useCoreMarks } from "../shell/marks";
 import { useEmulationSettings } from "../emulation/emulators";
 import { useReadiness } from "../emulation/readiness";
 import { useSources } from "../emulation/sources";
-import { Switch } from "./Overlay";
 import { amdRows, refreshAmdDriver, useAmdDriver } from "./amd";
-import { REMAPPABLE, REMAP_ACTIONS, buttonMap, changedButtons, remapKey, resetButtons, setButton } from "./remap";
 import "./devices.css";
 import { useMotionSettings } from "../motion/settingsRows";
 import { useForgeLegacySettings } from "../forge/legacyImport"; // Core 3.0.0 (R3)
 import { controlShowAll, driversReady, useControl, watchControl } from "../control/api"; // Core 2.0.0: Core Control
-import { padFor } from "../control/controls";
 import { openControlPage } from "../control/open";
 import { loadPictures, pickPictures, usePictureStore } from "../control/photos/photos"; // Core 3.0.0
 import { ShortcutsPage } from "../controls/ShortcutsPage"; // Core 2.3.0
 import { shortcutTable } from "../controls/shortcuts";
-import { CONFIRM_MS } from "../controls/map";
 import { openDownloadsCheck } from "../downloads/check"; // Core 2.4.0
 import { quiet, reportProblem } from "../notices/problem"; // Core 3.0.0 (M6): failures that mattered are logged, not swallowed
 import { refreshSteamDesktop, useSteamDesktop } from "../controls/steamDesktop"; // Core 3.1.0 (A6); 3.2.0: restarts via steamQuiet
@@ -125,7 +114,7 @@ function batteryOf(c: ConnectedController, batteries: readonly ControllerBattery
 
 // ——— State the rows read (Settings re-renders through useCoreDevices) ———
 
-export const useControllers = create<{ list: ConnectedController[] | null; open: string | null }>(() => ({ list: null, open: null }));
+export const useControllers = create<{ list: ConnectedController[] | null }>(() => ({ list: null }));
 
 /** Called once in Settings.tsx: polls what the Controllers, Gaming Mode and Video rows show while
  *  their category is open, and re-renders Settings when it changes. Returns the side list for the
@@ -195,51 +184,20 @@ export type DeviceRow =
   | { kind: "group"; label: string };
 
 const PROMPTS = [["auto", "Match each controller"], ["xbox", "Xbox"], ["playstation", "PlayStation"], ["nintendo", "Nintendo"]] as const;
-const LIGHTS = [["accent", "Core crimson"], ["cyan", "Jarvis cyan"], ["purple", "Purple"], ["white", "White"], ["off", "Off"]] as const;
-const BRIGHTNESS = [["low", "Low"], ["medium", "Medium"], ["high", "High"]] as const;
 const WIIMOTE_STATUS = {
   off: "Off", searching: "Looking for it on the DolphinBar (mode 4)", connected: "Connected through the DolphinBar", dolphin: "With Dolphin while it runs",
 } as const;
 
-/** A heading inside a drop-down: shown, never chosen. */
-const heading = (id: string, label: string) => ({ id: "heading:" + id, label: "— " + label + " —", disabled: true });
-
-/** Core 1.3.0: the light bar's colour and its brightness in one drop-down (one tick each). */
-function lightRows(prefs: Required<EternalSettings>): DeviceRow[] {
-  const colour = LIGHTS.find(([id]) => id === prefs.lightBar)?.[1] ?? "Off";
-  const level = BRIGHTNESS.find(([id]) => id === prefs.lightBrightness)?.[1] ?? "High";
-  return [{ kind: "button", id: "core-light-bar", label: t("DualSense light bar"), run: () => {},
-    description: t("The colour and how bright it is. Core crimson follows the accent colour you choose in General."),
-    choices: {
-      selected: prefs.lightBar,
-      options: [...LIGHTS.map(([id, label]) => ({ id, label: t(label) })), heading("brightness", t("Brightness")),
-        ...BRIGHTNESS.map(([id, label]) => ({ id: "brightness:" + id, label: t(label), disabled: prefs.lightBar === "off" }))],
-      selectedOptions: [prefs.lightBar, ...(prefs.lightBar === "off" ? [] : ["brightness:" + prefs.lightBrightness])],
-      display: prefs.lightBar === "off" ? t("Off") : `${t(colour)} · ${t(level)}`,
-      keepOpen: true,
-      choose: (value) => {
-        const bright = BRIGHTNESS.find(([id]) => "brightness:" + id === value);
-        if (bright) return void setEternal({ lightBrightness: bright[0] });
-        const light = LIGHTS.find(([id]) => id === value);
-        if (light) void setEternal({ lightBar: light[0] });
-      },
-    } }];
-}
-
-/** Core 1.3.0: which prompts Core shows, and A/B on Nintendo-style pads, in one drop-down. */
+/** Core 1.3.0: which prompts Core shows. Core 4.1.0: A and B on a Nintendo-style controller is that controller's own row in the menu. */
 function buttonsRow(prefs: Required<EternalSettings>): DeviceRow {
   const prompts = PROMPTS.find(([id]) => id === prefs.buttonPrompts)?.[1] ?? "Match each controller";
   return { kind: "button", id: "core-button-prompts", label: t("Button prompts"), run: () => {},
-    description: t("Shows PlayStation, Xbox or Nintendo buttons for the controller in your hand, or always one kind. On Nintendo-style pads (the 8BitDo N64 and GameCube in Switch mode), A can confirm as on a Nintendo console."),
+    description: t("Shows PlayStation, Xbox or Nintendo buttons for the controller in your hand, or always one kind."),
     choices: {
       selected: prefs.buttonPrompts,
-      options: [...PROMPTS.map(([id, label]) => ({ id, label: t(label) })), heading("nintendo", t("Nintendo-style pads")),
-        { id: "swap", label: t("Swap A and B") }],
-      selectedOptions: [prefs.buttonPrompts, ...(prefs.nintendoSwap ? ["swap"] : [])],
-      display: prefs.nintendoSwap ? `${t(prompts)} · ${t("A and B swapped")}` : t(prompts),
-      keepOpen: true,
+      options: PROMPTS.map(([id, label]) => ({ id, label: t(label) })),
+      display: t(prompts),
       choose: (value) => {
-        if (value === "swap") return void setEternal({ nintendoSwap: !prefs.nintendoSwap });
         const found = PROMPTS.find(([id]) => id === value);
         if (found) void setEternal({ buttonPrompts: found[0] });
       },
@@ -251,12 +209,6 @@ function mouseRow(): DeviceRow {
   const on = useStore.getState().settings?.aster?.setupPad !== false;
   return { kind: "toggle", id: "setup-pad", label: t("Use the controller as a mouse in launchers"), value: on,
     set: (enabled) => void saveSetupPad(enabled).catch((error) => toast(errorText(error), "warn")) };
-}
-
-function vibrationRow(): DeviceRow {
-  const on = useStore.getState().settings?.aster?.padHaptics !== false;
-  return { kind: "toggle", id: "core-vibration", label: t("Vibration when moving around"),
-    detail: t("A light tap on a DualSense as you move through Core"), value: on, set: (padHaptics) => void patchAster({ padHaptics }) };
 }
 
 /** Core 2.4.0: a Wii Remote on the DolphinBar, by slot, with its battery and Nunchuk. */
@@ -275,9 +227,6 @@ function wiimoteRows(prefs: Required<EternalSettings>): DeviceRow[] {
       detail: !prefs.wiimote ? t("Off: Core doesn't read the remote at all")
         : status === "connected" && remotes.length > 1 ? t("{n} remotes on the DolphinBar", { n: remotes.length }) : t(WIIMOTE_STATUS[status]),
       value: prefs.wiimote, set: (wiimote) => void setEternal({ wiimote }) },
-    ...(prefs.wiimote ? [{ kind: "toggle" as const, id: "core-wiimote-pointer", label: t("Point with the Wii Remote"),
-      detail: t("Aim at the screen to move a pointer and press A where it points. Needs a sensor bar or the DolphinBar's lights."),
-      value: prefs.wiimotePointer, set: (wiimotePointer: boolean) => void setEternal({ wiimotePointer }) }] : []),
     { kind: "toggle", id: "core-steam-wiimote", label: t("Keep Steam away from the Wii Remote"),
       detail: prefs.steamIgnoresWiimote && blacklisted < 2 ? t("Waiting for Steam to close to make the change")
         : t("So Dolphin gets the remote while Steam runs. Steam restarts to take the change."),
@@ -293,19 +242,23 @@ function PadMark({ controller, nunchuk }: { controller: ConnectedController; nun
   return <span className="devices-mark"><PadIcon kind={identify(controller.vendorId, controller.productId, controller.name).kind} nunchuk={nunchuk} /></span>;
 }
 
+/** Core 4.1.0: Core Control's key for a controller in Windows' list, so its row opens the menu on it. */
+const keyOf = (controller: ConnectedController) => useControl.getState().state?.pads.find((pad) => pad.vendor === controller.vendorId && pad.product === controller.productId)?.key ?? null;
+
 function controllerRows(setFlow: (flow: string) => void): DeviceRow[] {
   const prefs = eternalSettings();
   const list = useControllers.getState().list ?? [];
   const batteries = controllerBatteriesSnapshot();
   const wiimote = useWiimote.getState().status;
-  const rows: DeviceRow[] = [];
+  // Core 4.1.0 (board M41Menu, "One menu for every controller"): each row opens Core Control's menu on that controller.
+  const rows: DeviceRow[] = [{ kind: "button", id: "core-pad-menu", label: t("Your controllers"), detail: t("Buttons, motion, feel, lights and checks, each controller with its own"), run: () => openControlPage({ from: "settings" }) }];
   for (const controller of list) {
     const kind = kindOf(controller);
     const battery = batteryOf(controller, batteries, list.length);
     rows.push({ kind: "button", id: `core-pad-${controller.id}`, label: nameOf(controller),
       detail: [kind === "steam2026" && controller.connection === "wireless" ? t("On the puck") : connectionLabel(controller), battery].filter(Boolean).join(" · "),
       description: t(TREATMENT[kind]), leading: <PadMark controller={controller} />,
-      run: () => { useControllers.setState({ open: controller.id }); setFlow("core:devices:controller"); } });
+      run: () => openControlPage({ pad: keyOf(controller), from: "settings" }) });
   }
   // Core 2.4.0: one row per remote that's on (the bar's empty slots never show); with Dolphin running, one row says so.
   const remotes = useWiimote.getState().remotes;
@@ -313,10 +266,10 @@ function controllerRows(setFlow: (flow: string) => void): DeviceRow[] {
   const mark = <PadMark controller={remoteCard} />;
   for (const remote of remotes) rows.push({ kind: "button", id: `core-pad-wiimote-${remote.slot}`, label: t("Wii Remote"),
     detail: remoteDetail(remote), description: t(TREATMENT.wiimote), leading: <PadMark controller={remoteCard} nunchuk={remote.nunchuk} />,
-    run: () => { useControllers.setState({ open: "wiimote" }); setFlow("core:devices:controller"); } });
+    run: () => openControlPage({ pad: `wiimote:${remote.slot}`, from: "settings" }) });
   if (!remotes.length && wiimote === "dolphin") rows.push({ kind: "button", id: "core-pad-wiimote", label: t("Wii Remote"),
     detail: t(WIIMOTE_STATUS.dolphin), description: t(TREATMENT.wiimote), leading: mark,
-    run: () => { useControllers.setState({ open: "wiimote" }); setFlow("core:devices:controller"); } });
+    run: () => openControlPage({ from: "settings" }) });
   if (!list.length && !remotes.length && wiimote !== "dolphin") rows.push({ kind: "button", id: "core-pad-none", label: t("No controller connected"),
     detail: t("Switch a controller on, or plug it in: it appears here."), run: () => setFlow("bluetooth") });
   rows.push({ kind: "button", id: "core-pad-pair", label: t("Pair a controller"), detail: t("Opens Bluetooth pairing"),
@@ -335,8 +288,6 @@ function controllerRows(setFlow: (flow: string) => void): DeviceRow[] {
   rows.push(
     { kind: "group", label: t("Buttons and feel") },
     buttonsRow(prefs),
-    vibrationRow(),
-    ...lightRows(prefs),
     mouseRow(),
     // Core 3.0.0: the old Button test row is gone; Check a controller (Core Control rows above) takes its place.
     { kind: "group", label: t("Wii Remote") },
@@ -360,30 +311,11 @@ function coreControlRows(): DeviceRow[] {
       description: t("Remap buttons, tune sticks and triggers, set rumble and turbo, per game and per controller. Games get one Xbox pad per player while your real controllers stay hidden. Steam's Xbox controller support goes off only while a Core Control game runs, then back on by itself."),
       run: () => openControlPage() },
   ];
-  // Core 2.4.0: the Steam Controller is a player like any other pad now that Core reads it itself.
-  const pads = (state?.pads ?? []).filter((pad) => pad.kind !== "wiimote").sort((a, b) => (a.player || 99) - (b.player || 99));
-  pads.slice(0, 6).forEach((pad) => {
-    rows.push({ kind: "button", id: `core-control-player-${pad.key}`, label: pad.player ? t("P{n} · {name}", { n: pad.player, name: t(padFor(pad.kind).label) }) : t(padFor(pad.kind).label),
-      detail: pad.player ? t("Player {n} in games", { n: pad.player }) : t("Waits for a free player"), run: () => {},
-      description: t("Choose which player this controller is. The others move along."),
-      choices: {
-        selected: String(pad.player || ""),
-        options: [1, 2, 3, 4].map((n) => ({ id: String(n), label: t("Player {n}", { n }) })),
-        display: pad.player ? t("P{n}", { n: pad.player }) : t("None"),
-        choose: (value) => {
-          const order = pads.map((item) => item.key).filter((key) => key !== pad.key);
-          order.splice(Math.max(0, Number(value) - 1), 0, pad.key);
-          void setEternal({ controlPlayers: order });
-        },
-      } });
-  });
-  // Core 2.1.0 (board T20Control): profiles in the menus, the tester, and Steam's Xbox support handled for you.
+  // Core 4.1.0: players and Check are each controller's own in the menu (control/menu/).
+  // Core 2.1.0 (board T20Control): profiles in the menus, and Steam's Xbox support handled for you.
   rows.push({ kind: "toggle", id: "core-control-menus", label: t("Profiles work in Core's menus"),
     detail: prefs.controlMenus ? t("Your button changes and deadzones move you around Core too") : t("Core's menus read your controllers as they are"),
     value: prefs.controlMenus, set: (on) => { void setEternal({ controlMenus: on }); } });
-  // Core 3.0.0 (board M3Check): the tester became "Check a controller", a list that ticks itself off as you press.
-  rows.push({ kind: "button", id: "core-control-tester", label: t("Check a controller"), value: t("Start"),
-    detail: t("Every button, stick, trigger, rumble and battery, ticked off as you go"), run: () => openControlPage({ tester: true }) });
   rows.push(...pictureRows(prefs));
   rows.push({ kind: "toggle", id: "core-control-show-all", label: t("Show my controllers to every program"),
     detail: prefs.controlShowAll ? t("Nothing is hidden, so Core Control games see your controllers as they are") : t("Core hides them only while a Core Control game runs"),
@@ -451,221 +383,11 @@ export function coreDeviceRows(category: string, setFlow: (flow: string) => void
   return [];
 }
 
-// ——— Pop-ups: a controller's page and the button test ———
+// ——— Pop-ups (4.1.0: a controller's own page is Core Control's menu, control/menu/ControlMenu.tsx) ———
 
 export function CoreDeviceFlow({ flow, onClose }: { flow: string; onClose: () => void }) {
   return <>
-    <AnimatePresence>{flow === "core:devices:controller" && <ControllerPage key="controller" onClose={onClose} />}</AnimatePresence>
-    <AnimatePresence>{flow === "core:devices:test" && <ButtonTestPage key="test" onClose={onClose} />}</AnimatePresence>
     <AnimatePresence>{flow === "core:devices:shortcuts" && <ShortcutsPage key="shortcuts" onClose={onClose} />}</AnimatePresence>
     <DriverFlow flow={flow} onClose={onClose} />
   </>;
-}
-
-function ControllerPage({ onClose }: { onClose: () => void }) {
-  const open = useControllers((s) => s.open);
-  const list = useControllers((s) => s.list) ?? [];
-  const batteries = useControllerBatteries();
-  const prefs = { ...eternalSettings(), lightBar: useEternal("lightBar"), lightBrightness: useEternal("lightBrightness"),
-    steamControllerStartsSteam: useEternal("steamControllerStartsSteam"), wiimote: useEternal("wiimote"),
-    steamIgnoresWiimote: useEternal("steamIgnoresWiimote"), nintendoSwap: useEternal("nintendoSwap") };
-  const haptics = useStore((s) => s.settings?.aster?.padHaptics !== false);
-  const wiimoteStatus = useWiimote((s) => s.status);
-  useEternal("buttonMaps"); // redraws the remap rows when a button changes
-  const [unpairing, setUnpairing] = useState<ConnectedController | null>(null);
-  const controller = open === "wiimote" ? null : list.find((c) => c.id === open);
-  // Core 3.4.0 (code check N0358, N1372): a controller that switched off or was unpaired closes its page properly, so
-  // Settings isn't left holding a flow with nothing on screen.
-  const listLoaded = useControllers((s) => s.list) != null;
-  const gone = listLoaded && open !== "wiimote" && !controller;
-  useEffect(() => { if (gone) onClose(); }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
-  const kind: Kind = open === "wiimote" ? "wiimote" : controller ? kindOf(controller) : "other";
-  const name = controller ? nameOf(controller) : t("Wii Remote");
-  const intro = controller ? [connectionLabel(controller), batteryOf(controller, batteries, list.length)].filter(Boolean).join(" · ")
-    : t(WIIMOTE_STATUS[wiimoteStatus]);
-  type Row = Parameters<typeof SettingsPopup>[0]["rows"][number];
-  const fromDevice = (row: DeviceRow): Row | null => row.kind === "group" ? null
-    : row.kind === "toggle" ? { id: row.id, label: row.label, detail: row.detail, value: <Switch on={row.value} />, run: () => row.set(!row.value) }
-    : { id: row.id, label: row.label, detail: row.detail, run: row.run,
-      choice: row.choices && { value: row.choices.selected, options: row.choices.options, onSelect: row.choices.choose,
-        selectedOptions: row.choices.selectedOptions, display: row.choices.display, keepOpen: row.choices.keepOpen } };
-  // Core 1.3.0: what each button does while moving around Core, for this controller's model.
-  const family = kind === "dualsense" ? "playstation" : kind === "nintendo" || kind === "8bitdo-nintendo" ? "nintendo" : "xbox";
-  const key = controller ? remapKey(controller.vendorId, controller.productId, controller.name) : null;
-  const map = buttonMap(key);
-  const changed = changedButtons(key);
-  const remapRows: Row[] = key ? [
-    ...REMAPPABLE.map(([button, standard], index): Row => ({
-      id: `core-remap-${button}`, label: t("{button} button", { button: padButtonLabel(family, standard as Parameters<typeof padButtonLabel>[1]) }),
-      sectionTitle: index === 0 ? t("Buttons in Core") : undefined,
-      choice: { value: map[button], options: REMAP_ACTIONS.map(([action, label]) => ({ id: action, label: t(label) })),
-        onSelect: (action) => void setButton(key, button, action as Parameters<typeof setButton>[2]).then((done) => {
-          // Core 3.4.0 (code check 55): a change that would leave no Select or Back button isn't made.
-          if (done === false) toast(t("Another button needs to do Select (A) and Back (B) first."), "warn");
-        }) },
-    })),
-    ...(changed ? [{ id: "core-remap-reset", label: t("Put every button back"), detail: t("{n} changed", { n: changed }),
-      run: () => void resetButtons(key) } satisfies Row] : []),
-  ] : [];
-  const rows: Row[] = [
-    { id: "core-pad-about", label: t("How Core treats it"), detail: t(TREATMENT[kind]), readOnly: true },
-    ...(kind === "dualsense" ? [...lightRows(prefs), { ...vibrationRow(), value: haptics } as DeviceRow] : []),
-    ...(kind === "nintendo" || kind === "8bitdo-nintendo" ? [{ kind: "toggle", id: "core-nintendo-swap", label: t("Swap A and B on Nintendo-style pads"),
-      value: prefs.nintendoSwap, set: (nintendoSwap: boolean) => void setEternal({ nintendoSwap }) } satisfies DeviceRow] : []),
-    ...(kind === "wiimote" ? wiimoteRows(prefs) : []),
-  ].map((row) => "kind" in row ? fromDevice(row as DeviceRow) : row as Row).filter((row): row is Row => !!row);
-  rows.push(...remapRows);
-  // Unpairing, from System's old controller list (1.3.0): only for a controller paired over Bluetooth.
-  if (controller?.bluetoothId) rows.push({ id: "core-pad-unpair", label: t("Unpair"), detail: t("Disconnects it from this PC"),
-    run: () => setUnpairing(controller) });
-  if (!controller && open !== "wiimote") return null;
-  return <>
-    <SettingsPopup label={name} heading={name} intro={intro} rows={rows} onClose={onClose} className="core-controller-page" active={!unpairing}>
-      <ButtonTest compact family={kind === "dualsense" ? "playstation" : kind === "nintendo" || kind === "8bitdo-nintendo" ? "nintendo" : undefined} />
-    </SettingsPopup>
-    <AnimatePresence>{unpairing && <UnpairConfirmation key="unpair" controller={unpairing} close={() => setUnpairing(null)}
-      done={() => { setUnpairing(null); onClose(); }} />}</AnimatePresence>
-  </>;
-}
-
-function ButtonTestPage({ onClose }: { onClose: () => void }) {
-  const [held, setHeld] = useState(0);
-  useNativePads(); // Core 2.4.0: B and Start on a pad only Core's reader sees leave too
-  // Every press belongs to the test; only Esc on a keyboard, or holding B and Start, leaves.
-  useInput((_action, _repeat, _phase, _origin, key) => {
-    if (key === "Escape") onClose();
-    return "silent";
-  }, Layer.modal + 1);
-  useHints([[["b", "menu"], t("Hold to leave")]], Layer.modal + 1);
-  useEffect(() => {
-    let frame = 0;
-    let since = 0;
-    const tick = (now: number) => {
-      const both = nativeLeaveHeld() || [...(navigator.getGamepads?.() ?? [])].some((pad) => pad?.connected && pad.buttons[1]?.pressed && pad.buttons[9]?.pressed);
-      since = both ? since || now : 0;
-      setHeld(since ? Math.min(1, (now - since) / CONFIRM_MS) : 0); // 2.3.0: the map's hold with a ring, 1 s
-      if (since && now - since > CONFIRM_MS) { onClose(); return; }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [onClose]);
-  return <PopupCard label={t("Button test")} heading={t("Button test")} intro={t("Hold B and Start to leave")} onClose={onClose} className="core-button-test-page">
-    <ButtonTest />
-    {held > 0 && <div className="core-test-leave" style={{ "--core-leave": held } as React.CSSProperties} aria-hidden="true" />}
-  </PopupCard>;
-}
-
-// ——— The live button test ———
-// Core 2.4.0: from Core's own reader (SDL, the "aster-navigation-pads" samples) whenever it reads a pad, so the Steam
-// Controller and an Xbox pad's Share button show (the browser's Gamepad API sees neither); the browser's pads otherwise.
-
-type Snapshot = { id: string; buttons: number[]; axes: number[]; native?: boolean } | null;
-type NativeSample = { id: number; buttons: number; axes: readonly number[] };
-/** Standard index → SDL bit, as input.ts maps them; 18 is Share or Capture (MISC1), 19 the Steam Controller's "…" (bit 26). */
-const SDL_TO_STANDARD = [0, 1, 2, 3, 9, 10, -1, -1, 4, 6, 7, 8, 11, 12, 13, 14, 5, 20, 15, 26] as const;
-
-function fromNative(sample: NativeSample) {
-  const buttons = SDL_TO_STANDARD.map((bit, index) => index === 6 || index === 7 ? Math.max(0, (sample.axes[index - 2] ?? 0) / 32767)
-    : bit >= 0 && (sample.buttons & (2 ** bit)) !== 0 ? 1 : 0);
-  return { id: `sdl:${sample.id}`, buttons: buttons.map((b) => Math.round(b * 100) / 100), axes: sample.axes.slice(0, 4).map((a) => Math.round(a / (a < 0 ? 32768 : 32767) * 20) / 20), native: true };
-}
-
-/** The latest SDL samples while the button test is open (one listener, shared by the test and its leave check). */
-const nativePads: { samples: NativeSample[]; users: number; stop?: () => void } = { samples: [], users: 0 };
-function useNativePads() {
-  useEffect(() => {
-    if (!isTauri) return;
-    if (nativePads.users++ === 0) void import("@tauri-apps/api/event").then(({ listen }) => listen<NativeSample[]>("aster-navigation-pads",
-      ({ payload }) => { nativePads.samples = payload; })).then((unlisten) => { if (nativePads.users) nativePads.stop = unlisten; else unlisten(); }).catch(() => {});
-    return () => { if (--nativePads.users === 0) { nativePads.stop?.(); nativePads.stop = undefined; nativePads.samples = []; } };
-  }, []);
-}
-/** B (SDL 1) and Start (SDL 6) held on a pad Core reads itself. */
-const nativeLeaveHeld = () => nativePads.samples.some((pad) => (pad.buttons & 2) !== 0 && (pad.buttons & 64) !== 0);
-
-function usePadSnapshot(): Snapshot {
-  const [snapshot, setSnapshot] = useState<Snapshot>(null);
-  useNativePads();
-  useEffect(() => {
-    let frame = 0;
-    let last = "";
-    const tick = () => {
-      let next: Snapshot = null;
-      const native = nativePads.samples;
-      // SDL sends a sample on every change, so a sample from this session means Core reads that pad itself.
-      if (native.length) {
-        const sample = native.find((p) => p.buttons !== 0 || p.axes.some((a) => Math.abs(a) > 8000)) ?? native[0];
-        next = fromNative(sample);
-      } else {
-        const pads = [...(navigator.getGamepads?.() ?? [])].filter((pad): pad is Gamepad => !!pad?.connected);
-        // The pad in use: the one with something pressed, else the first.
-        const pad = pads.find((p) => p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > .25)) ?? pads[0];
-        next = pad ? { id: pad.id, buttons: pad.buttons.map((b) => Math.round(b.value * 100) / 100), axes: pad.axes.map((a) => Math.round(a * 20) / 20) } : null;
-      }
-      const key = JSON.stringify(next);
-      if (key !== last) { last = key; setSnapshot(next); }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, []);
-  return snapshot;
-}
-
-const FACE = [["y", 3], ["x", 2], ["b", 1], ["a", 0]] as const;
-const DPAD = [["up", 12, "↑"], ["left", 14, "←"], ["right", 15, "→"], ["down", 13, "↓"]] as const;
-
-function stickWords(x: number, y: number) {
-  if (Math.hypot(x, y) < .3) return "";
-  const parts = [y < -.3 ? t("up") : y > .3 ? t("down") : "", x < -.3 ? t("left") : x > .3 ? t("right") : ""].filter(Boolean);
-  return parts.join(t(" and "));
-}
-
-export function ButtonTest({ compact = false, family: forced }: { compact?: boolean; family?: PadFamily }) {
-  const pad = usePadSnapshot();
-  const wiimote = useWiimote((s) => s.pressed);
-  const activeFamily = usePadFamily();
-  const family = forced ?? (pad?.native ? activeFamily : pad ? browserPadProfile(pad.id).family : "xbox");
-  const on = (index: number) => (pad?.buttons[index] ?? 0) > .5;
-  const label = (button: "a" | "b" | "x" | "y" | "lb" | "rb" | "lt" | "rt" | "l3" | "r3") => padButtonLabel(family, button);
-  const words: string[] = [];
-  if (pad) {
-    for (const [button, index] of FACE) if (on(index)) words.push(label(button));
-    for (const [button, index] of [["lb", 4], ["rb", 5], ["l3", 10], ["r3", 11]] as const) if (on(index)) words.push(label(button));
-    for (const [button, index] of [["lt", 6], ["rt", 7]] as const) if ((pad.buttons[index] ?? 0) > .05) words.push(t("{button} at {n}%", { button: label(button), n: Math.round((pad.buttons[index] ?? 0) * 100) }));
-    for (const [, index, arrow] of DPAD) if (on(index)) words.push(arrow);
-    if (on(8)) words.push(t("View")); if (on(9)) words.push(t("Menu")); if (on(16)) words.push(t("Home"));
-    // Core 2.4.0: Share (Xbox) or Capture (Switch), and the Steam Controller's "…" button.
-    if (on(18)) words.push(family === "playstation" ? t("Mute") : t("Share")); if (on(19)) words.push(t("… button"));
-    const left = stickWords(pad.axes[0] ?? 0, pad.axes[1] ?? 0), right = stickWords(pad.axes[2] ?? 0, pad.axes[3] ?? 0);
-    if (left) words.push(t("left stick {direction}", { direction: left }));
-    if (right) words.push(t("right stick {direction}", { direction: right }));
-  }
-  const stick = (x: number, y: number, pressed: boolean) => <span className={`core-test-stick${pressed ? " is-on" : ""}`}>
-    <i style={{ translate: `${x * 32}% ${y * 32}%` }} /></span>;
-  const trigger = (index: number, text: string) => <span className="core-test-trigger"><i style={{ height: `${(pad?.buttons[index] ?? 0) * 100}%` }} /><b>{text}</b></span>;
-  return <div className={`core-button-test${compact ? " is-compact" : ""}`} aria-live="polite">
-    {!pad ? <p className="core-test-empty">{t("Press a button on a controller to start.")}</p> : <div className="core-test-pad" data-family={family}>
-      <div className="core-test-shoulders">
-        {trigger(6, label("lt"))}<span className={`core-test-key${on(4) ? " is-on" : ""}`}>{label("lb")}</span>
-        <span className="core-test-gap" />
-        <span className={`core-test-key${on(5) ? " is-on" : ""}`}>{label("rb")}</span>{trigger(7, label("rt"))}
-      </div>
-      <div className="core-test-body">
-        <div className="core-test-dpad">{DPAD.map(([id, index, arrow]) => <span key={id} data-dir={id} className={on(index) ? "is-on" : ""}>{arrow}</span>)}</div>
-        <div className="core-test-middle">
-          <span className={`core-test-key small${on(8) ? " is-on" : ""}`}>{t("View")}</span>
-          <span className={`core-test-key small${on(16) ? " is-on" : ""}`}>{t("Home")}</span>
-          <span className={`core-test-key small${on(9) ? " is-on" : ""}`}>{t("Menu")}</span>
-          {pad.native && <span className={`core-test-key small${on(18) ? " is-on" : ""}`}>{family === "playstation" ? t("Mute") : t("Share")}</span>}
-          {pad.native && on(19) && <span className="core-test-key small is-on">…</span>}
-        </div>
-        <div className="core-test-face">{FACE.map(([button, index]) => <span key={button} data-face={button} className={on(index) ? "is-on" : ""}>{label(button)}</span>)}</div>
-      </div>
-      <div className="core-test-sticks">{stick(pad.axes[0] ?? 0, pad.axes[1] ?? 0, on(10))}{stick(pad.axes[2] ?? 0, pad.axes[3] ?? 0, on(11))}</div>
-    </div>}
-    <p className="core-test-words">{words.join(" · ") || (pad ? t("Nothing pressed") : "")}</p>
-    {wiimote.length > 0 && <p className="core-test-words">{t("Wii Remote: {buttons}", { buttons: wiimote.join(" · ") })}</p>}
-  </div>;
 }

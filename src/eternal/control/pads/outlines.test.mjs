@@ -134,3 +134,11 @@ test("the drawings and the pictures light through the outlines, in crimson, whit
   // Extended view and the widget no longer show the focused control as pressed.
   assert.doesNotMatch(read("../Extended.tsx"), /lit=\{new Set\(\[\.\.\.lit, current\]\)\}/);
 });
+
+test("4.1.0: a D-pad of four separate buttons lights the one pressed, each in its own place", () => {
+  const dpad = outlinesOf(arts.find((art) => art.file === "dualsense.ts")).dpad;
+  assert.equal(dpad.pieces.length, 4);
+  const [up, down, left, right] = ["up", "down", "left", "right"].map((arm) => centre(armOf(dpad, arm)));
+  assert.ok(up[1] < left[1] && left[1] < down[1] && left[0] < up[0] && up[0] < right[0]);
+  assert.equal(new Set(ARMS.map((arm) => armOf(dpad, arm).d)).size, 4);
+});

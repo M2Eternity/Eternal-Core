@@ -1,0 +1,182 @@
+/* Core 4.1.0: Core Control's menu and the pages it opens (boards M41Menu, M41Sees, M41New, M41Test, M41Copy; M41Motion for how they
+   move). Sizes are the boards' own, px at 1080p ÷ 16 = rem. Only transform and opacity move; with Windows' animations off it all
+   fades. Pure black, crimson focus, green for what answered, amber for what needs a look. */
+.core-cm-root { position: absolute; inset: 0; z-index: 24; }
+.core-cm { --cm-dim: rgb(244 244 241 / .72); --cm-quiet: rgb(244 244 241 / .58); --cm-line: rgb(244 244 241 / .11); --cm-good: #4fd58b; --cm-amber: #F5B84B; }
+.core-cm button { all: unset; box-sizing: border-box; cursor: pointer; }
+.core-cm svg { flex: none; }
+.core-cm-head { position: absolute; top: 7.75rem; left: 6.5rem; right: 6.5rem; }
+.core-cm-head span { display: block; min-height: 1.5rem; font-size: 1.1875rem; line-height: 1.25; font-weight: 650; color: var(--cm-quiet); }
+.core-cm-head h1 { margin: .25rem 0 0; font-size: 3.5rem; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-cm-none { position: absolute; top: 31rem; left: 0; right: 0; margin: 0; text-align: center; font-size: 1.625rem; font-weight: 600; color: var(--cm-quiet); }
+.core-cm-lead { position: absolute; top: 15.5rem; left: 6.5rem; margin: 0; font-size: 1.625rem; line-height: 1.3; font-weight: 550; color: var(--cm-dim); }
+.core-cm-label { margin: 0; font-size: 1.5rem; line-height: 1.25; font-weight: 650; color: var(--cm-quiet); }
+.core-cm-quiet { margin: 1.5rem 0 0; font-size: 1.4375rem; line-height: 1.35; font-weight: 550; color: var(--cm-quiet); }
+
+/* ——— Your controllers ——— */
+.core-cm-cards { position: absolute; top: 15.625rem; left: 6.5rem; right: 0; height: 22rem; }
+.core-cm-track { display: flex; gap: 1.7rem; width: max-content; transition: transform var(--core-dur-3) var(--core-ease-out); }
+.core-cm .core-cm-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 15.125rem auto auto; align-content: start; column-gap: .75rem;
+  width: 26rem; height: 22rem; padding: 0 1.75rem; border-radius: 1.75rem; background: rgb(10 10 12 / .74); box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .14); }
+.core-cm-card::after, .core-cm-row::before, .core-cm-pane::after, .core-cm-preset::after, .core-cm-feel::after { content: ""; position: absolute; inset: -.25rem; border-radius: 2rem; pointer-events: none;
+  box-shadow: 0 0 0 3px var(--ui-accent, #E0314A), 0 0 24px rgb(224 49 74 / .35); opacity: 0; transition: opacity var(--core-dur-1) var(--core-ease-out); }
+:is(.core-cm-card, .core-cm-pane, .core-cm-preset, .core-cm-feel).is-focused::after, .core-cm-row.is-focused::before { opacity: 1; }
+.core-cm-art { grid-column: 1 / -1; display: grid; place-items: center; padding-top: 1rem; transition: opacity var(--core-dur-2) var(--core-ease-out); }
+.core-cm-art .core-pad-art-back, .core-cm-pane-art .core-pad-art-back { display: none; }
+.core-cm-card.is-off .core-cm-art { opacity: .5; }
+.core-cm-card strong { font-size: 1.75rem; line-height: 1.25; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-cm-card em { align-self: center; font-style: normal; font-size: 1.375rem; font-weight: 700; color: var(--cm-dim); }
+.core-cm-card em.is-first { color: #f4f4f1; }
+.core-cm-card small { margin-top: .25rem; font-size: 1.3125rem; line-height: 1.25; font-weight: 550; color: var(--cm-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-cm-card .core-cm-charge { text-align: right; font-weight: 650; color: var(--cm-dim); }
+.core-cm-charge.is-low { color: var(--cm-amber) !important; }
+.core-cm-of { position: absolute; top: 40rem; left: 6.5rem; margin: 0; font-size: 1.625rem; line-height: 1.25; font-weight: 650; color: var(--cm-quiet); }
+
+/* ——— Rows ——— */
+.core-cm-rows { position: absolute; top: 42.25rem; left: 5.5rem; right: 5.5rem; height: 23.5rem; padding: .5rem 1rem; overflow: hidden; }
+.core-cm-rows > .core-cm-lines { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }
+.core-cm-rows.is-more { -webkit-mask-image: linear-gradient(#000 calc(100% - 4rem), transparent); mask-image: linear-gradient(#000 calc(100% - 4rem), transparent); }
+.core-cm-lines { transition: transform var(--core-dur-3) var(--core-ease-out); }
+.core-cm .core-cm-row { position: relative; display: grid; grid-template-columns: 1.875rem minmax(0, 1fr) auto 1.5rem; align-items: center; column-gap: 1.375rem; width: 100%; height: 5.5rem; padding: 0 1rem;
+  box-shadow: inset 0 -1.4px 0 var(--cm-line); }
+.core-cm-row::before { inset: .1875rem 0; border-radius: 1rem; }
+.core-cm-row > svg { width: 1.875rem; height: 1.875rem; color: var(--cm-dim); }
+.core-cm-row > .core-cm-go { grid-column: 4; width: 1.5rem; height: 1.5rem; justify-self: end; }
+.core-cm-list .core-cm-row > .core-cm-go { grid-column: 3; }
+.core-cm-row > span { display: grid; gap: .125rem; min-width: 0; }
+.core-cm-row strong { font-size: 1.5625rem; line-height: 1.25; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-cm-row small { font-size: 1.1875rem; line-height: 1.25; font-weight: 550; color: var(--cm-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-cm-row em { font-style: normal; font-size: 1.34375rem; font-weight: 650; color: var(--cm-dim); white-space: nowrap; }
+.core-cm-row.is-info em { grid-column: 3 / -1; }
+
+/* A controller's own page: its picture grows, and the rows follow one after another. */
+.core-cm-big { position: absolute; top: 16rem; left: 6.5rem; width: 50rem; height: 46rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; }
+.core-cm-big > p { margin: 0; font-size: 1.5rem; font-weight: 600; color: var(--cm-dim); }
+.core-cm-tip { display: flex; align-items: center; gap: .75rem; }
+.core-cm-tip svg { width: 1.625rem; height: 1.625rem; }
+.core-cm-tip.is-warn { color: var(--cm-amber) !important; }
+.core-cm-rows.is-one { top: 17.5rem; left: 60rem; right: 5.5rem; height: 39.5rem; }
+.core-cm-rows.is-one > .core-cm-lines { grid-template-columns: 1fr; }
+.core-cm-rows.is-one .core-cm-row { animation: core-cm-rise .36s var(--core-ease-out) calc(.42s + var(--n) * .09s) backwards; }
+@keyframes core-cm-rise { from { opacity: 0; transform: translateY(3.125rem); } }
+.core-cm-foot { position: absolute; left: 6.5rem; bottom: 1rem; margin: 0; font-size: 1.1875rem; font-weight: 600; }
+.core-cm-foot.is-warn { color: var(--cm-amber); }
+
+/* ——— Left the controller, right the page (menus, a new one, the check) ——— */
+.core-cm-left { position: absolute; top: 24rem; left: 6.5rem; width: 48.75rem; height: 34rem; display: grid; place-items: center; }
+.core-cm-list { position: absolute; top: 20rem; left: 63rem; right: 5.5rem; }
+.core-cm-list .core-cm-row { grid-template-columns: 9rem minmax(0, 1fr) 1.5rem; height: 4.375rem; }
+.core-cm-key { font-size: 1.375rem; font-weight: 700; color: var(--cm-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-cm-choose .core-ctl-list { width: 36rem; }
+.core-cm-choose .core-ctl-opt { min-height: 3.25rem; font-size: 1.3125rem; }
+
+/* ——— Motion by name ——— */
+.core-cm-motion-art { position: absolute; top: 20rem; left: 6.5rem; right: 6.5rem; height: 21rem; display: grid; place-items: center; }
+.core-cm-presets { position: absolute; top: 43rem; left: 6.5rem; right: 6.5rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.25rem; }
+.core-cm .core-cm-preset { position: relative; display: flex; flex-direction: column; gap: .375rem; height: 13.5rem; padding: 1.75rem; border-radius: 1.5rem; background: rgb(244 244 241 / .05); transition: background-color var(--core-dur-2) var(--core-ease-out); }
+.core-cm-preset::after { border-radius: 1.75rem; }
+.core-cm-preset.is-on { background: rgb(244 244 241 / .11); }
+.core-cm-preset > svg { width: 2.5rem; height: 2.5rem; margin-bottom: auto; }
+.core-cm-preset > .core-cm-tick { position: absolute; top: 1.625rem; right: 1.625rem; width: 1.75rem; height: 1.75rem; color: var(--cm-good); }
+.core-cm-preset strong { font-size: 1.875rem; font-weight: 700; line-height: 1.25; }
+.core-cm-preset small { font-size: 1.3125rem; font-weight: 550; color: var(--cm-quiet); }
+.core-cm-note { position: absolute; top: 58.5rem; left: 6.5rem; margin: 0; font-size: 1.375rem; font-weight: 550; color: var(--cm-quiet); }
+
+/* ——— What the game sees, and copying: two panes ——— */
+.core-cm .core-cm-pane { position: absolute; top: 16.125rem; border-radius: 1.75rem; background: rgb(10 10 12 / .74); box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .14); }
+.core-cm-pane > small { position: absolute; top: 1.875rem; left: 2.5rem; font-size: 1.375rem; line-height: 1.25; font-weight: 600; color: var(--cm-quiet); }
+.core-cm-pane > h2 { position: absolute; top: 3.75rem; left: 2.5rem; right: 2rem; margin: 0; font-size: 2.375rem; line-height: 1.25; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.core-cm-pane-art { position: absolute; left: 2.5rem; right: 2.5rem; top: 8rem; bottom: 2rem; display: grid; place-items: center; }
+.core-cm-pane.is-hands { left: 6.5rem; width: 43.625rem; height: 29.25rem; }
+.core-cm-pane.is-game { left: 59.625rem; width: 53.875rem; height: 29.25rem; }
+.core-cm-pane.is-game .core-cm-pane-art { right: 24.5rem; }
+.core-cm-pane ul { position: absolute; top: 9.5rem; right: 1.5rem; width: 22.5rem; margin: 0; padding: 0; list-style: none; display: grid; gap: 1.5rem; }
+.core-cm-pane li { display: grid; grid-template-columns: 1.625rem minmax(0, 1fr); gap: 1.125rem; align-items: start; font-size: 1.5625rem; line-height: 1.3; font-weight: 650; animation: core-cm-follow .36s var(--core-ease-out) calc(1s + var(--n) * .14s) backwards; }
+.core-cm-pane li svg { width: 1.625rem; height: 1.625rem; margin-top: .1875rem; color: var(--cm-good); }
+.core-cm-pane li.is-warn svg { color: var(--cm-amber); }
+.core-cm-pane li.is-note { display: block; padding-left: 2.75rem; margin-top: -1rem; font-size: 1.25rem; font-weight: 550; color: var(--cm-quiet); }
+@keyframes core-cm-follow { from { opacity: 0; transform: translateY(2.125rem); } }
+.core-cm-wire { position: absolute; top: 29rem; left: 50.875rem; width: 8rem; height: 3.5rem; display: grid; place-items: center; color: var(--ui-accent, #E0314A); }
+.core-cm-wire svg { width: 3.5rem; height: 3.5rem; animation: core-cm-show .2s linear .6s backwards; }
+.core-cm-wire i { position: absolute; left: .75rem; right: .75rem; height: .1875rem; border-radius: 1rem; background: currentColor; transform-origin: 0 50%; opacity: 0; animation: core-cm-fill .55s var(--core-ease-out) .1s; }
+@keyframes core-cm-fill { from { opacity: 1; transform: scaleX(0); } 80% { opacity: 1; } to { opacity: 0; transform: none; } }
+@keyframes core-cm-show { from { opacity: 0; } }
+.core-cm-sees .core-cm-label { position: absolute; top: 48.125rem; left: 6.5rem; }
+.core-cm-bar { position: absolute; top: 50.75rem; left: 6.5rem; right: 6.5rem; height: 5.5rem; padding: .375rem; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .375rem; border-radius: 1.25rem; background: rgb(244 244 241 / .07); box-sizing: border-box; }
+.core-cm .core-cm-bar button { position: relative; display: grid; place-items: center; border-radius: .9375rem; font-size: 1.8125rem; font-weight: 650; color: var(--cm-dim); transition: background-color var(--core-dur-2) var(--core-ease-out), box-shadow var(--core-dur-1) var(--core-ease-out); }
+.core-cm-bar button.is-on { background: #f4f4f1; color: #0b0b0c; }
+.core-cm .core-cm-bar button.is-focused { box-shadow: 0 0 0 3px #000, 0 0 0 6px var(--ui-accent, #E0314A), 0 0 24px rgb(224 49 74 / .35); }
+.core-cm-under { position: absolute; top: 57.75rem; left: 6.875rem; margin: 0; font-size: 1.5625rem; font-weight: 550; color: var(--cm-dim); }
+.core-cm-shield { position: absolute; top: 48.5rem; left: 6.5rem; right: 6.5rem; display: flex; gap: 1.5rem; padding: 1.75rem 2rem; border-radius: 1.5rem; box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .14); }
+.core-cm-shield > svg { width: 2.25rem; height: 2.25rem; }
+.core-cm-shield strong { font-size: 1.75rem; } .core-cm-shield p { margin: .375rem 0; font-size: 1.5rem; font-weight: 550; color: var(--cm-dim); } .core-cm-shield small { font-size: 1.3125rem; font-weight: 600; color: var(--cm-quiet); }
+
+/* ——— A new controller ——— */
+.core-cm-steps { position: absolute; top: 15.5rem; left: 6.5rem; display: flex; gap: .75rem; }
+.core-cm-steps i { position: relative; width: 3.25rem; height: .4375rem; border-radius: 1rem; background: rgb(244 244 241 / .2); }
+.core-cm-steps i::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #f4f4f1; transform: scaleX(0); transform-origin: 0 50%; transition: transform var(--core-dur-3) var(--core-ease-out); }
+.core-cm-steps i.is-now::after { background: var(--ui-accent, #E0314A); transform: none; } .core-cm-steps i.is-done::after { transform: none; }
+.core-cm-side { position: absolute; top: 16.375rem; left: 64.375rem; width: 49rem; height: 44rem; display: grid; align-items: center; }
+.core-cm-side h2 { margin: 0; font-size: 2.875rem; line-height: 1.25; font-weight: 700; } .core-cm-side h2.is-good { color: var(--cm-good); }
+.core-cm-side h2 + p { margin: .75rem 0 2rem; font-size: 1.6875rem; font-weight: 550; color: var(--cm-dim); }
+.core-cm .core-cm-feel { position: relative; display: flex; align-items: center; gap: 2.25rem; width: 100%; height: 9rem; margin-bottom: 1.25rem; padding: 0 1.625rem; border-radius: 1.5rem; background: rgb(244 244 241 / .04); transition: background-color var(--core-dur-2) var(--core-ease-out); }
+.core-cm-feel::after { border-radius: 1.75rem; }
+.core-cm-feel.is-focused { background: rgb(244 244 241 / .09); }
+.core-cm-feel strong { display: block; font-size: 2.125rem; line-height: 1.25; } .core-cm-feel small { font-size: 1.5rem; font-weight: 550; color: var(--cm-quiet); }
+.core-cm-dial { position: relative; flex: none; display: grid; place-items: center; width: 6.25rem; height: 6.25rem; border-radius: 50%; background: linear-gradient(rgb(244 244 241 / .14), rgb(244 244 241 / .14)) 50% 50% / 1px 5rem no-repeat, linear-gradient(rgb(244 244 241 / .14), rgb(244 244 241 / .14)) 50% 50% / 5rem 1px no-repeat; box-shadow: inset 0 0 0 2px rgb(244 244 241 / .3); }
+.core-cm-dial i { width: 1.375rem; height: 1.375rem; border-radius: 50%; background: rgb(244 244 241 / .6); will-change: transform; }
+.core-cm-feel.is-focused .core-cm-dial i { background: var(--ui-accent, #E0314A); }
+.core-cm-facts { margin: 2rem 0 0; padding: 0; list-style: none; display: grid; gap: 1.25rem; }
+.core-cm-facts li { display: flex; align-items: center; gap: 1.125rem; font-size: 1.6875rem; font-weight: 650; } .core-cm-facts svg { width: 1.875rem; height: 1.875rem; color: var(--cm-dim); }
+.core-cm-facts .is-good svg { color: var(--cm-good); } .core-cm-facts .is-warn, .core-cm-facts .is-warn svg { color: var(--cm-amber); }
+.core-cm-missing { margin: 1.75rem 0 0; font-size: 1.5rem; line-height: 1.4; font-weight: 600; color: var(--cm-amber); }
+.core-cm-sweep { position: absolute; top: 24rem; left: 6.5rem; width: 48.75rem; height: 34rem; overflow: hidden; pointer-events: none; }
+.core-cm-sweep::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 12rem; background: linear-gradient(90deg, transparent, rgb(79 213 139 / .22), transparent); transform: translateX(-12rem); animation: core-cm-sweep .9s var(--core-ease-std) .1s; }
+@keyframes core-cm-sweep { to { transform: translateX(50rem); } }
+.core-cm-hold { position: absolute; left: 50%; bottom: 2.5rem; width: 16rem; height: .375rem; margin-left: -8rem; border-radius: 1rem; overflow: hidden; background: rgb(244 244 241 / .2); transition: opacity var(--core-dur-1) linear; }
+.core-cm-hold i { position: absolute; inset: 0; background: var(--ui-accent, #E0314A); transform-origin: 0 50%; }
+
+/* ——— What emulators hear ——— */
+.core-cm-consoles { position: absolute; top: 20rem; left: 5.5rem; width: 72rem; height: 44.5rem; padding: .25rem 1rem; overflow: hidden; }
+.core-cm-consoles .core-cm-row { grid-template-columns: 1.875rem minmax(0, 1fr) auto; }
+.core-cm-row.is-good > svg { color: var(--cm-good); } .core-cm-row.is-again > svg, .core-cm-row.is-again em { color: var(--cm-amber); }
+.core-cm-check .core-cm-left { top: 22rem; }
+.core-cm-gets { position: absolute; top: 20.625rem; left: 65rem; right: 6.5rem; }
+.core-cm-getshead { display: flex; justify-content: space-between; margin-bottom: 1.125rem; font-size: 1.5rem; font-weight: 650; color: var(--cm-quiet); } .core-cm-getshead b { color: #f4f4f1; } .core-cm-getshead b.is-good { color: var(--cm-good); }
+.core-cm-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; } .core-cm-tiles.is-many { grid-template-columns: repeat(4, 1fr); gap: .875rem; }
+.core-cm-tiles span { position: relative; display: flex; align-items: center; justify-content: space-between; height: 6rem; padding: 0 1.75rem; border-radius: 1.25rem; font-size: 1.625rem; font-weight: 650; color: var(--cm-dim); background: rgb(244 244 241 / .04); box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .16); }
+.core-cm-tiles.is-many span { height: 5rem; padding: 0 1.125rem; font-size: 1.4375rem; }
+.core-cm-tiles span::before, .core-cm-tiles span::after { content: ""; position: absolute; inset: 0; border-radius: inherit; opacity: 0; }
+.core-cm-tiles span::before { background: rgb(79 213 139 / .1); box-shadow: inset 0 0 0 1.5px rgb(79 213 139 / .45); transition: opacity var(--core-dur-2) var(--core-ease-out); }
+.core-cm-tiles span::after { background: rgb(224 49 74 / .24); box-shadow: inset 0 0 0 2px var(--ui-accent, #E0314A); transition: opacity 70ms linear; }
+.core-cm-tiles .is-got { color: #f4f4f1; } .core-cm-tiles .is-got::before, .core-cm-tiles .is-now::after { opacity: 1; }
+.core-cm-tiles svg { width: 1.5rem; height: 1.5rem; color: var(--cm-good); opacity: 0; transition: opacity var(--core-dur-2) var(--core-ease-out); } .core-cm-tiles .is-got svg { opacity: 1; } .core-cm-tiles .is-now svg { opacity: 0; }
+.core-cm-player { display: flex; align-items: center; gap: 1.75rem; min-height: 8.25rem; margin-top: 2.25rem; padding: 1.25rem 2rem; border-radius: 1.5rem; box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .14); box-sizing: border-box; }
+.core-cm-player > svg { width: 3rem; height: 3rem; color: var(--cm-dim); }
+.core-cm-player strong { display: flex; align-items: center; gap: .875rem; font-size: 1.75rem; } .core-cm-player strong svg { width: 2rem; height: 2rem; color: var(--cm-amber); } .core-cm-player p { margin: .375rem 0 0; font-size: 1.4375rem; line-height: 1.35; font-weight: 550; color: var(--cm-dim); }
+.core-cm-fixes { display: flex; gap: 1rem; margin-top: 1.25rem; }
+.core-cm .core-cm-fixes button { height: 3.5rem; line-height: 3.5rem; padding: 0 1.5rem; border-radius: 1rem; font-size: 1.4375rem; font-weight: 650; background: rgb(244 244 241 / .1); } .core-cm .core-cm-fixes .is-main { background: #f4f4f1; color: #0b0b0c; } .core-cm .core-cm-fixes .is-focused { box-shadow: 0 0 0 3px #000, 0 0 0 6px var(--ui-accent, #E0314A); }
+
+/* ——— Copy a layout ——— */
+.core-cm-pane.is-from { left: 6.5rem; width: 32.5rem; height: 26.25rem; top: 16.375rem !important; } .core-cm-pane.is-to { left: 47.375rem; width: 32.5rem; height: 26.25rem; top: 16.375rem !important; }
+.core-cm-pane:is(.is-from, .is-to) > small, .core-cm-pane:is(.is-from, .is-to) > h2 { left: 2.25rem; }
+.core-cm-copy .core-cm-across { position: absolute; top: 28rem; left: 41.625rem; width: 3.25rem; height: 3.25rem; color: var(--ui-accent, #E0314A); }
+.core-cm-numbers { position: absolute; top: 16.25rem; left: 83.5rem; right: 4rem; display: grid; gap: 1.25rem; animation: core-cm-follow .32s var(--core-ease-out); }
+.core-cm-number b { display: block; font-size: 5.25rem; line-height: 1.1; font-weight: 700; } .core-cm-number span { font-size: 1.5625rem; font-weight: 600; color: var(--cm-dim); }
+.core-cm-number.is-amber b { color: var(--cm-amber); } .core-cm-number.is-good b { color: var(--cm-good); }
+.core-cm .core-cm-do { position: absolute; top: 55.5rem; left: 83.5rem; display: flex; align-items: center; gap: 1.125rem; height: 5.5rem; padding: 0 2rem; border-radius: 1.375rem; background: #f4f4f1; color: #0b0b0c; font-size: 2rem; font-weight: 700; } .core-cm-do svg { width: 1.625rem; height: 1.625rem; }
+.core-cm .core-cm-do.is-focused { box-shadow: 0 0 0 4px #000, 0 0 0 7px var(--ui-accent, #E0314A), 0 0 24px rgb(224 49 74 / .35); } .core-cm .core-cm-do:disabled { opacity: .4; }
+.core-cm-needs { position: absolute; top: 45.125rem; left: 6.5rem; width: 73.375rem; display: grid; gap: 1rem; }
+.core-cm-needlist { max-height: 11rem; margin: -.5rem -1rem 0; overflow: hidden auto; scrollbar-width: none; }
+.core-cm-needlist .core-cm-row small { font-size: 1.28rem; }
+.core-cm-free { display: flex; flex-wrap: wrap; gap: .875rem; } .core-cm-free span { padding: .75rem 1.375rem; border-radius: .875rem; font-size: 1.5rem; font-weight: 650; color: var(--cm-dim); background: rgb(244 244 241 / .06); box-shadow: inset 0 0 0 1.5px rgb(244 244 241 / .16); }
+.core-cm-behind { margin: 0; font-size: 1.375rem; font-weight: 550; color: var(--cm-quiet); }
+.core-cm-travel { position: absolute; top: 30rem; left: 20rem; pointer-events: none; }
+.core-cm-travel i { position: absolute; top: calc((var(--n) - 3) * 1.25rem); left: calc((var(--n) - 3) * 1.5rem); padding: .5rem .875rem; border-radius: .75rem; font-style: normal; font-size: 1.25rem; font-weight: 700; white-space: nowrap; background: var(--ui-accent, #E0314A); opacity: 0; animation: core-cm-go 1.5s linear calc(var(--n) * .17s) both; }
+@keyframes core-cm-go { 0% { opacity: 0; transform: scale(.4); } 10% { opacity: 1; transform: none; } 17% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(.2, .8, .2, 1); } 57% { opacity: 1; transform: translate(41rem, -2rem); } 86% { opacity: 1; transform: translate(41rem, -2rem); } 100% { opacity: 0; transform: translate(41rem, -2rem) scale(.6); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .core-cm-track, .core-cm-lines, .core-cm-steps i::after { transition: none; }
+  .core-cm-rows.is-one .core-cm-row, .core-cm-pane li, .core-cm-numbers { animation: core-cm-show .2s linear; }
+  .core-cm-wire i, .core-cm-sweep::after { animation: none; }
+}

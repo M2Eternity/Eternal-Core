@@ -14,6 +14,8 @@ import { EmulatorNativeSettings } from "../../components/EmulatorNativeSettings"
 import { PanelList, PanelRowAction, type PanelRow } from "../../components/PanelList";
 import { TextPrompt } from "../../components/TextPrompt";
 import { errorText, t } from "../../i18n";
+import { openControlPage } from "../control/open"; // Core 4.1.0
+import { useCoreGamePage } from "./pages"; // used inside a press only: pages.tsx draws this page
 import { toast, useStore } from "../../store";
 import type { Game } from "../../types";
 import { isEmulatedGame } from "../../views/libraryView";
@@ -171,7 +173,16 @@ export function useGameSettingsRows(game: Game, on: boolean) {
       run: () => change({ skipLauncher: saved.skipLauncher === false ? undefined : false }),
     }] : []),
   ];
-  const controls: PanelRow[] = [...mouseOpens, ...(steamAppId > 0 && !rom ? [{
+  // Core 4.1.0 (boards M41Sees, M41Menu): what this game gets, and its layout, in Core Control.
+  const coreControl = (view?: "sees") => {
+    useCoreGamePage.setState({ page: null });
+    useStore.setState({ gameMenu: null });
+    openControlPage({ view, game: { id: live.id, name: live.name }, from: "game page" });
+  };
+  const controls: PanelRow[] = [
+    { id: "controller-sees", label: t("What the game sees"), detail: t("Your controller, and what reaches the game"), run: () => coreControl("sees") },
+    { id: "controller-buttons", label: t("Buttons and sticks"), detail: t("This game's own layout in Core Control"), run: () => coreControl() },
+    ...mouseOpens, ...(steamAppId > 0 && !rom ? [{
     id: "controller-layout", label: t("Controller layout"), detail: t("Steam's layout for this game"),
     value: <PanelRowAction label={t("Open Steam Input")} />,
     run: () => void core("steam_controller_layout", { appid: steamAppId }).catch((error) => toast(errorText(error), "warn")),
