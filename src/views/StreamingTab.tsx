@@ -81,6 +81,7 @@ import { nextCinemaFocus } from "./cinemaFocus";
 import "./cinema.css";
 import "./streaming-tab.css";
 import { CinemaLoading, CinemaPlayer, type CinemaArtwork, type CinemaPlaying } from "./CinemaPlayer";
+import { trailerFailedOnce, useTrailerVisit } from "../eternal/media/trailerVisit"; // Core 4.1.0
 import { CinemaBackdropTrailer, CinemaCollection, CinemaPeople, CinemaReviews, creditPeople, trailerId, useNamedPeople, usePersonTitles, useTitleExtras, type CreditedPerson, type CinemaSagaPart } from "./CinemaExtras";
 import { useFollowFocus } from "../eternal/screens/room/follow"; // Core 4.0.0 (room slice, M40Follow)
 
@@ -406,6 +407,7 @@ function CinemaHeroBackdrop({ source, shown, active, homePending, trailer }: {
 }) {
   const [result, setResult] = useState<{ source: string; ready: boolean }>();
   const trailerAudio = useStore((s) => s.settings?.aster?.cinemaTrailerAudio) !== false;
+  const trailerFailed = useTrailerVisit((s) => s.failed); // Core 4.1.0 (item 40): one failure, and the picture stays for the visit
   const cached = !!source && decodedArtwork.has(source);
   const settled = result?.source === source;
   const artwork = source && (cached || (settled && result.ready)) ? source : undefined;
@@ -429,7 +431,7 @@ function CinemaHeroBackdrop({ source, shown, active, homePending, trailer }: {
           <img className="cinema-hero-image" src={artwork} alt="" draggable={false} />
         </motion.div>}
       </AnimatePresence>
-      <CinemaBackdropTrailer id={artwork ? trailer : undefined} active={active && shown} audio={trailerAudio} />
+      <CinemaBackdropTrailer id={artwork && !trailerFailed ? trailer : undefined} active={active && shown} audio={trailerAudio} onFailed={trailerFailedOnce} />
     </div>
   </div>;
 }
