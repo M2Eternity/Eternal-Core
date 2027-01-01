@@ -12,6 +12,9 @@ export type VersionFile = {
   matchId?: string | null;
   regions?: string[];
   revision?: string | null;
+  /** 4.1.0 (tour item 15): an update or an add-on of a PS4 game, and the game's number on the PlayStation (ps4_names.rs). */
+  extra?: "update" | "addon" | null;
+  titleId?: string | null;
 };
 
 /** A title as both lists write it: no region or disc tags, no accents or punctuation, no "The" (leading or ", The"), no
@@ -54,14 +57,20 @@ export function revisionNumber(revision: string | null | undefined): number {
 
 /** Best first: his region, then the newest revision of it, then the server's own order. */
 export function preferred(a: VersionFile, b: VersionFile): number {
-  return regionRank(a.regions) - regionRank(b.regions) || revisionNumber(b.revision) - revisionNumber(a.revision) || a.id - b.id;
+  return Number(!!a.extra) - Number(!!b.extra) || regionRank(a.regions) - regionRank(b.regions) || revisionNumber(b.revision) - revisionNumber(a.revision) || a.id - b.id;
 }
 
 /** The files grouped per game, each group best first, in the order the games first appear. */
 export function groupVersions<T extends VersionFile>(files: readonly T[]): Map<string, T[]> {
   const groups = new Map<string, T[]>();
+  // 4.1.0 (tour item 15): an update or an add-on stands inside its game: the same PlayStation number, else the same title.
+  const numbers = new Map<string, string>(), titles = new Map<string, string>();
+  for (const file of files) if (!file.extra) {
+    if (file.titleId) numbers.set(`${file.console}|${file.titleId}`, groupKey(file));
+    titles.set(`${file.console}|${sameGameKey(file.name)}`, groupKey(file));
+  }
   for (const file of files) {
-    const key = groupKey(file);
+    const key = (file.extra && (numbers.get(`${file.console}|${file.titleId}`) ?? titles.get(`${file.console}|${sameGameKey(file.name)}`))) || groupKey(file);
     const list = groups.get(key);
     if (list) list.push(file); else groups.set(key, [file]);
   }
@@ -76,9 +85,11 @@ export function chosenVersion<T extends VersionFile>(list: readonly T[], choice:
 
 /** "USA · Rev 1", "Europe, Australia", or the file's own tags when RomM gave neither. */
 export function versionLabel(file: VersionFile): string {
+  if (file.extra) return [file.extra === "update" ? "Update" : "Add-on", file.revision ?? ""].filter(Boolean).join(" ");
   const regions = (file.regions ?? []).join(", ");
   const parts = [regions, file.revision ?? ""].filter(Boolean);
   if (parts.length) return parts.join(" · ");
+  if (file.titleId) return "Game"; // a PS4 game beside its update: its file name says nothing he reads
   const tags = [...file.fileName.matchAll(/\(([^)]+)\)/g)].map((match) => match[1]).join(" · ");
   return tags || file.fileName;
 }

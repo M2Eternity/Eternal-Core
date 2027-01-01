@@ -146,3 +146,12 @@ test("the hooks in shared files stay in place", () => {
   const rust = read("src-tauri/src/eternal/new_games.rs");
   assert.doesNotMatch(rust, /steam:\/\/open\/|steam:\/\/nav\//);
 });
+
+test("Core 4.1.0 (tour item 41): the first time is one column, and the name never lies on the logo", () => {
+  const view = read("src/eternal/newgames/FirstLaunch.tsx"), css = read("src/eternal/newgames/newgames.css"), warp = read("src/eternal/motion/warp.tsx");
+  assert.match(view, /moment\.logo\.length > 0 \? <div className="core-ng-first-logo"><Img srcs=\{moment\.logo\} trim fallback=\{name\} \/><\/div> : name/, "the name only without a logo");
+  assert.match(view, /classList\.add\("core-warp-first"\)/);
+  assert.match(css, /\.launch\.core-warp-first:not\(\.core-warp-pip\) \.launch-center \{ visibility: hidden; \}/, "one logo, not two");
+  assert.match(css, /\.core-ng-first-logo img \{[^}]*max-height: min\(/, "the logo has a height limit");
+  assert.match(warp, /first\?\.offsetHeight \? first : parent\.querySelector/, "the loading line goes under the column");
+});

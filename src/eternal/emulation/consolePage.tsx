@@ -55,7 +55,7 @@ import {
   collectionChips, consoleColors, continueTile, headRows, pageOrder, pickGames,
   type HeadRow, type PageGame, type RommCollection, type ServerRom,
 } from "./consoleModel";
-import { stateLabel } from "./readinessRules";
+import { PS4_WAITS, ps4Waits, stateLabel } from "./readinessRules";
 import { useConsoleTileMarks } from "./consoleTileMarks"; // Core 3.4.0 (M34Emulation)
 import { fixConsole, refreshReadiness, useReadiness } from "./readiness";
 import { coreTargetFor, setupLine } from "./coreSetupRules"; // Core 3.2.0 (tour E3)
@@ -384,7 +384,7 @@ export function CoreConsolePage({ console, index, active, collection, count, sor
       <button type="button" className={`core-console-mark is-missing is-line${focused("setup") ? " is-focused" : ""}${busy ? " is-busy" : ""}`}
         title={t(setupLine(readiness.state, readiness.emulator, !!coreTargetFor(console!, readiness.emulator)) || readiness.line)}
         onClick={() => { useConsolePage.setState({ head: { row: "setup", col: 0 } }); if (!busy) fixConsole(readiness); }}>
-        {WARN}<span>{busy ? t("Setting up…") : t("{what}. A fixes it", { what: t(stateLabel(readiness.state)) })}</span>
+        {WARN}<span>{busy ? t("Setting up…") : ps4Waits(readiness) ? t(PS4_WAITS) : t("{what}. A fixes it", { what: t(stateLabel(readiness.state)) })}</span>
       </button>
     </div>}
     {blank && <div className={`core-console-empty${focused("empty") ? " is-focused" : ""}`} style={{ "--core-land": `${staggerMs(1)}ms` } as CSSProperties}>

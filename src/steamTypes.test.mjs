@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { isToolType } from "./eternal/steamTypeRules.ts";
+import { gameMinutes, isToolType } from "./eternal/steamTypeRules.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -24,4 +24,9 @@ test("isTool asks Steam's type, and the command is registered on the eternal plu
   assert.match(read("./eternal/utilities.ts"), /isSteamNonGame\(game\)/);
   assert.match(read("../src-tauri/src/eternal/mod.rs"), /steam_types::steam_app_types/);
   assert.match(read("../src-tauri/src/eternal/build_support.rs"), /"steam_app_types"/);
+});
+
+test("Core 4.1.0 (tour item 29): a Steam tool's hours leave the totals", () => {
+  const games = [{ id: "a", playtimeMinutes: 60 }, { id: "lossless", playtimeMinutes: 900 }, { id: "b", playtimeMinutes: 30 }];
+  assert.equal(gameMinutes(games, (game) => game.id === "lossless"), 90);
 });

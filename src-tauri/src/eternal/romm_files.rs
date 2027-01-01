@@ -28,7 +28,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 
 /// Core's log lines for this part, "[core:romm] …". Never the server's address, username or password.
 fn log(message: &str) { crate::log::info(&format!("[core:romm] {message}")); }
@@ -262,48 +262,25 @@ pub(crate) fn xbox360_check(path: &Path) -> Result<(), String> {
 
 // ——— Hashes ———
 
-fn crc32_table() -> [u32; 256] {
-    let mut table = [0u32; 256];
-    for (index, entry) in table.iter_mut().enumerate() {
-        let mut value = index as u32;
-        for _ in 0..8 { value = if value & 1 != 0 { 0xEDB8_8320 ^ (value >> 1) } else { value >> 1 }; }
-        *entry = value;
-    }
-    table
+pub(crate) use super::romm_hash::Check;
+#[cfg(test)]
+use super::romm_hash::{crc32_table, crc32_update};
+
+/// Compares a file with RomM's SHA-1, else its CRC32, the way RomM takes them (Core 4.1.0, romm_hash.rs: the game inside a zip
+/// or a 7z). MD5 alone isn't checked (no MD5 here). `size`: what RomM says it weighs, for an archive Core can't look into.
+pub(crate) async fn check(path: &Path, hashes: &Hashes, size: Option<u64>) -> Result<Check, String> {
+    use super::romm_hash::Want;
+    let want = match (&hashes.sha1, &hashes.crc) { (Some(sha1), _) => Want::Sha1(sha1.clone()), (None, Some(crc)) => Want::Crc(crc.clone()), _ => return Ok(Check::Unchecked) };
+    let path = path.to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || super::romm_hash::check(&path, &want, size)).await.map_err(|error| error.to_string())?
 }
 
-/// CRC32 (the zip one) of some bytes, continuing from `crc` (start with 0).
-pub(crate) fn crc32_update(table: &[u32; 256], crc: u32, bytes: &[u8]) -> u32 {
-    let mut value = !crc;
-    for byte in bytes { value = table[((value ^ u32::from(*byte)) & 0xFF) as usize] ^ (value >> 8); }
-    !value
+tokio::task_local! {
+    /// Core 4.1.0 (item 42): this install was asked for with Install anyway: a file that doesn't match stays.
+    pub(crate) static ANYWAY: bool;
 }
-
-/// How a file compares with RomM's hash.
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub(crate) enum Check { Matched, Mismatch, Unchecked }
-
-/// Reads the file once and compares it with RomM's SHA-1, else its CRC32. MD5 alone isn't checked (no MD5 here).
-pub(crate) async fn check(path: &Path, hashes: &Hashes) -> Result<Check, String> {
-    use sha1::{Digest, Sha1};
-    if !hashes.any() { return Ok(Check::Unchecked); }
-    let mut file = tokio::fs::File::open(path).await.map_err(|error| error.to_string())?;
-    let table = crc32_table();
-    let mut sha = Sha1::new();
-    let mut crc = 0u32;
-    let mut buffer = vec![0u8; 1 << 20];
-    loop {
-        let read = file.read(&mut buffer).await.map_err(|error| error.to_string())?;
-        if read == 0 { break; }
-        if hashes.sha1.is_some() { sha.update(&buffer[..read]); } else { crc = crc32_update(&table, crc, &buffer[..read]); }
-    }
-    let same = match (&hashes.sha1, &hashes.crc) {
-        (Some(expected), _) => format!("{:x}", sha.finalize()) == *expected,
-        (None, Some(expected)) => format!("{crc:08x}") == *expected,
-        _ => return Ok(Check::Unchecked),
-    };
-    Ok(if same { Check::Matched } else { Check::Mismatch })
-}
+/// The end of the message an install stops with when a file doesn't match (the page offers Install anyway for it).
+pub(crate) const MISMATCH: &str = "didn't match the copy on your RomM, twice";
 
 // ——— Downloads that resume ———
 
@@ -400,8 +377,11 @@ pub(crate) async fn fetch(url: &str, target: &Path, size: Option<u64>, hashes: &
             log(&format!("{label}: broke off, picking up again in {wait} s (try {tries})"));
             tokio::time::sleep(Duration::from_secs(wait)).await;
         }
-        let checked = check(&part, hashes).await?;
+        let checked = check(&part, hashes, size).await?;
+        let anyway = checked == Check::Mismatch && ANYWAY.try_with(|anyway| *anyway).unwrap_or(false);
+        if anyway { warn(&format!("{label}: doesn't match RomM's hash; kept, he chose Install anyway")); }
         match checked {
+            _ if anyway => {}
             Check::Mismatch if attempt == 1 => {
                 warn(&format!("{label}: didn't match RomM's hash, downloading it once more"));
                 let _ = tokio::fs::remove_file(&part).await;
@@ -410,17 +390,18 @@ pub(crate) async fn fetch(url: &str, target: &Path, size: Option<u64>, hashes: &
             Check::Mismatch => {
                 warn(&format!("{label}: didn't match RomM's hash twice; stopped"));
                 let _ = tokio::fs::remove_file(&part).await;
-                return Err(format!("{label} didn't match the copy on your RomM, twice"));
+                return Err(format!("{label} {MISMATCH}"));
             }
             _ => {}
         }
         if let Some(parent) = target.parent() { tokio::fs::create_dir_all(parent).await.map_err(|error| error.to_string())?; }
         let _ = tokio::fs::remove_file(target).await;
         tokio::fs::rename(&part, target).await.map_err(|error| error.to_string())?;
-        log(&format!("{label}: in place, {}", match checked { Check::Matched => "matches RomM's hash", _ => "RomM gave no hash to check" }));
+        log(&format!("{label}: in place, {}", match checked { Check::Matched => "matches RomM's hash", Check::SizeOnly => "an archive Core can't look into, so only its size was checked",
+            Check::Mismatch => "not checked further", Check::Unchecked => "RomM gave no hash to check" }));
         return Ok(checked);
     }
-    Err(format!("{label} didn't match the copy on your RomM, twice"))
+    Err(format!("{label} {MISMATCH}"))
 }
 
 /// The address of one file of a game on the server.
@@ -433,7 +414,7 @@ pub(crate) fn file_url(base: &str, rom: u64, file: &RomFile) -> String {
 async fn already_here(path: &Path, file: &RomFile) -> bool {
     let Ok(meta) = tokio::fs::metadata(path).await else { return false };
     if !meta.is_file() || file.size.is_some_and(|size| size != meta.len()) { return false; }
-    !matches!(check(path, &file.hashes).await, Ok(Check::Mismatch) | Err(_))
+    !matches!(check(path, &file.hashes, file.size).await, Ok(Check::Mismatch) | Err(_))
 }
 
 // ——— Updates and DLC ———
@@ -990,7 +971,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("abc.bin");
         std::fs::write(&path, b"abc").unwrap();
-        let run = |hashes: Hashes| tauri::async_runtime::block_on(check(&path, &hashes)).unwrap();
+        let run = |hashes: Hashes| tauri::async_runtime::block_on(check(&path, &hashes, None)).unwrap();
         assert_eq!(run(Hashes { sha1: Some("a9993e364706816aba3e25717850c26c9cd0d89d".into()), ..Default::default() }), Check::Matched);
         assert_eq!(run(Hashes { sha1: Some("0000000000000000000000000000000000000000".into()), ..Default::default() }), Check::Mismatch);
         assert_eq!(run(Hashes { crc: Some("352441c2".into()), ..Default::default() }), Check::Matched);

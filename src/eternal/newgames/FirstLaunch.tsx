@@ -3,8 +3,12 @@
 // game already has and never makes him wait longer: when the game is ready first, the game wins and the stars fly into it.
 // 1. The stars gather, in the game's own colour. 2. "For the first time", the name, then Day one and the date when it came
 // out today, the hours most players take (HowLongToBeat, cached only) and the achievements still to find. 3. The hand-off.
+// 4.1.0 (his 4.0.1 tour, item 41: the name lay on top of the logo): the moment is one column with room for each part: "For the
+// first time", the logo (its height has a limit), the facts, then Warp's loading line under it (motion/warp.tsx measures the
+// column). Aster's own logo on the launch screen steps aside meanwhile, and the name in letters shows only without a logo.
 // New to Core, not only new games: one he has played before (play time or a last-played date) never gets it.
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Img } from "../../components/Img";
 import { api } from "../../api";
 import { t } from "../../i18n";
 import { useStore } from "../../store";
@@ -15,7 +19,7 @@ import { changeNewGames, useNewGames } from "./follows";
 import { countdownTarget, dayOneLine, firstLaunchDue } from "./rules";
 import "./newgames.css";
 
-type Moment = { name: string; dayOne: string | null; hours: number | null; toFind: number | null };
+type Moment = { name: string; logo: string[]; dayOne: string | null; hours: number | null; toFind: number | null };
 
 function momentFor(game: Game, now: number): Moment {
   const coming = useComing.getState().games.find((entry) => entry.id === game.id || (!!entry.appid && entry.appid === game.steamAppId));
@@ -24,7 +28,7 @@ function momentFor(game: Game, now: number): Moment {
     ? new Date(releaseAt).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }) : null;
   const main = hltbCached(game)?.main ?? 0;
   const left = game.achievements && game.achievements.total > 0 ? game.achievements.total - game.achievements.unlocked : 0;
-  return { name: game.name, dayOne, hours: main >= 1 ? Math.round(main) : null, toFind: left > 0 ? left : null };
+  return { name: game.name, logo: game.art.logo, dayOne, hours: main >= 1 ? Math.round(main) : null, toFind: left > 0 ? left : null };
 }
 
 /** Inside Warp's launch screen. Decides once, when the launch starts, and marks the game as seen at once. */
@@ -40,13 +44,21 @@ export function FirstLaunchMoment({ handoff }: { handoff: boolean }) {
     if (!useNewGames.getState().firstSeen.includes(id)) changeNewGames((now) => ({ firstSeen: [...now.firstSeen, id] }));
     if (moment) api.log("info", `[core:newgames] first launch moment: ${moment.name}`);
   }, [id, moment]);
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const screen = root.current?.closest(".launch");
+    if (!screen || !moment) return;
+    screen.classList.add("core-warp-first");
+    return () => screen.classList.remove("core-warp-first");
+  }, [moment]);
   if (!moment) return null;
-  return <div className="core-ng-first" data-handoff={handoff || undefined} aria-hidden="true"
+  const name = <div className="core-ng-first-name" data-long={moment.name.length > 48 ? "very" : moment.name.length > 24 ? "" : undefined}>{moment.name}</div>;
+  return <div ref={root} className="core-ng-first" data-handoff={handoff || undefined} aria-hidden="true"
     style={{ "--core-ng-tint": "var(--ui-accent, #E0314A)" } as CSSProperties}>
     <div className="core-ng-first-stars" />
     <div className="core-ng-first-text">
       <div className="core-ng-first-kicker">{t("For the first time")}</div>
-      <div className="core-ng-first-name">{moment.name}</div>
+      {moment.logo.length > 0 ? <div className="core-ng-first-logo"><Img srcs={moment.logo} trim fallback={name} /></div> : name}
       {(moment.dayOne || moment.hours || moment.toFind) && <div className="core-ng-first-facts">
         {moment.dayOne && <span><b>{t("Day one")}</b>{moment.dayOne}</span>}
         {moment.hours && <span><b>{t("{n} hours", { n: moment.hours })}</b>{t("for most players")}</span>}

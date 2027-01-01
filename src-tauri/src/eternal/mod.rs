@@ -190,6 +190,11 @@ pub mod home_guard; // Core 3.3.0 (tour N3): a Steam Controller trackpad never w
 pub mod two_screens; // Core 3.3.0 (S1-S3, R3): the second screen: which one is the TV, the lower screen, the watch
 pub mod screen_controls; // Core 3.3.0 (R3, Tour32Screens): the TV and the monitor without a remote (webOS, DDC/CI)
 pub mod two_screen_saves; // Core 3.3.0 (S1): a DS game's save across to melonDS and back
+pub mod fps_counter; // Core 4.1.0 (item 6): one frame counter at a time
+pub(crate) mod ps4_names; // Core 4.1.0 (item 15): PS4 file names, and updates told from games
+pub mod romm_hash; // Core 4.1.0 (item 42): a download against RomM's fingerprint, also inside a zip or a 7z
+pub mod emu_window_rules; // Core 4.1.0 (items 5, 43): what an emulator's window should look like, and when it's asked again
+pub mod emu_windows; // Core 4.1.0 (items 5, 43): the one owner of an emulator's windows
 pub mod two_screen_games; // Core 3.3.0 (S1): DS, 3DS and Wii U on the TV and the monitor
 pub mod dock; // Core 3.3.0 (S3, Tour32Dock): the dock on the monitor, and its frame-cost gate
 pub mod dock_pad; // Core 3.4.0 (tour 12, M34Dock): a controller on the monitor drives the dock
@@ -506,8 +511,8 @@ async fn romm_games(address: String, refresh: Option<bool>) -> Result<Vec<romm::
 /// Core 1.3.0: answers what's missing (an emulator, a format, a folder) instead of queueing, when the
 /// console's emulator isn't ready for the game.
 #[tauri::command]
-async fn romm_install(app: AppHandle, address: String, rom: u64) -> Result<Option<romm::Missing>, String> {
-    romm::install(app, address, rom).await
+async fn romm_install(app: AppHandle, address: String, rom: u64, anyway: Option<bool>) -> Result<Option<romm::Missing>, String> {
+    romm::install(app, address, rom, anyway == Some(true)).await
 }
 
 #[tauri::command]
@@ -932,6 +937,7 @@ async fn lossless_profile_save(app: AppHandle, game: String, name: String, choic
     tauri::async_runtime::spawn_blocking(move || {
         let exe = optiscaler::program_of(&app, &game).and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned()))
             .ok_or("Core can't find this game's program")?;
+        let choice = lossless_profile::Choice { hide_counter: choice.hide_counter || fps_counter::shows_over(&app, &game), ..choice }; // Core 4.1.0 (item 6)
         lossless_profile::save(&name, &exe, &choice)
     }).await.map_err(|error| error.to_string())?
 }

@@ -3836,6 +3836,8 @@ pub(crate) fn game_for_launch(app: &AppHandle, game: &Game) -> Result<Option<Emu
     // Core 3.3.0 (S1): DS, 3DS and Wii U games on the TV and the monitor under it, written for this launch only.
     video_cleanup = crate::eternal::picture::chain(video_cleanup,
         crate::eternal::two_screen_games::prepare(app, &game.id, &profile.preset, platform.as_deref(), binary, &mut args));
+    if profile.preset == "xenia" { crate::eternal::emu_windows::xenia_stays_full(binary, &mut args); } // Core 4.1.0 (item 5)
+    crate::eternal::emu_windows::begin(&game.id, &profile.preset, binary, &args); // Core 4.1.0 (items 5, 43): one owner for its windows
     // The save comes back whether or not the screens could be set up.
     if let Some(id) = save_back.0.take() {
         video_cleanup = crate::eternal::picture::chain(video_cleanup, Some(Box::new(move || crate::eternal::two_screen_saves::ended(&id)) as VideoCleanup));

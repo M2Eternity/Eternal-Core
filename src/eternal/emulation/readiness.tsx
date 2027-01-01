@@ -127,7 +127,7 @@ export function fixConsole(entry: ConsoleReady, setFlow?: (flow: string) => void
       else flow("emulationLibrarySetup");
     });
   }
-  else if (entry.state === "bios" && entry.console === "ps4") toast(t("Copy the firmware modules from your own PS4 into shadPS4's sys_modules folder. Core never downloads them."), "info");
+  else if (entry.state === "bios" && entry.console === "ps4") toast(t("Copy the system files from your own PS4 into shadPS4's sys_modules folder. PS4 games start once they're there. Core never downloads them."), "info");
   else if (entry.state === "bios" && entry.console === "xbox") toast(t("Choose this file in xemu under Machine › Settings › System. Core never downloads it."), "info"); // 3.3.0: only xemu asks for one
   else if (entry.state === "bios") void biosFromRomm(entry);
 }
@@ -152,7 +152,7 @@ export function readinessRows(setFlow: (flow: string) => void): Row[] {
       return {
         kind: "button", id: "core-ready-" + entry.console,
         label: tileName(entry.console) ? consoleShortName(entry.console, entry.name) : shortConsole(entry.name), // 3.3.0: the board's names for the four new systems
-        value: busy && (busy === entry.console || busy === entry.emulator) ? t("Working on it…") : t(actionLabel(entry.state, romm)),
+        value: busy && (busy === entry.console || busy === entry.emulator) ? t("Working on it…") : t(actionLabel(entry.state, romm, entry.console)),
         detail: entry.state === "ready" ? emulator ?? undefined
           : entry.state === "emulator" ? `${t("No emulator yet")} · ${entry.line}` : emulator ? `${emulator} · ${entry.line}` : entry.line,
         run: () => fixConsole(entry, setFlow),

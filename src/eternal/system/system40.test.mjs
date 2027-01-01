@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { goneTargets } from "./healthFixRules.ts";
+import { goneTargets, missingLines } from "./healthFixRules.ts";
+import { consolesOf, coreTargetFor, installerPreset } from "../emulation/coreSetupRules.ts";
 import { pageStall, HANG_MS, TICK_MS } from "./hangRules.ts";
 import { pcNeeds, pcPromise } from "../jarvis/todayRules.ts";
 import { watchWords, newerToTell } from "../devices/amdRules.ts";
@@ -30,10 +31,10 @@ test("his xemu that's gone gets Set up with Core's xbased, and a console Core ca
 test("the rows he met in the tour each have a fix behind their button", () => {
   const health = read("./health.ts");
   const row = (id, from) => health.slice(health.indexOf(from), health.indexOf(from) + 900);
-  // Emulator found but not set up: Set up (Core's own set-up path) and Forget it.
-  const emulators = row("emulators", "Set up but not found");
-  assert.match(emulators, /label: t\("Set up"\), run: \(\) => setUpGone\(targets\)/);
-  assert.match(emulators, /alt: \{ label: t\("Forget it"\)/);
+  // Emulator gone (4.1.0, item 12): Set up (Core's own set-up path) or Pick where it is, and Remove it after a second press.
+  assert.match(health, /label: t\("Set up"\), run: \(\) => setUpGone\(\[line\.target!\]\)/);
+  assert.match(health, /label: t\("Pick where it is"\), run: \(\) => pickEmulator\(/);
+  assert.match(health, /alt: \{ label: t\("Remove it"\), confirm: /);
   assert.match(health, /setUpConsole\(/, "Set up goes through Core's set-up path");
   // Lossless Scaling as administrator: opens it, so he can turn that off.
   assert.match(row("lossless", "health.losslessAdminMismatch ?"), /fixWith\("lossless-open"/);
@@ -44,13 +45,13 @@ test("the rows he met in the tour each have a fix behind their button", () => {
 
 test("the sheet's line never promises a press it can't do", () => {
   const rows = [
-    { id: "emulators", title: "Emulators", detail: "Set up but not found: xemu", state: "warn", fixLabel: "Set up", altLabel: "Forget it" },
+    { id: "emulators", title: "Emulators", detail: "Xbox games won't start", state: "warn", fixLabel: "Set up", altLabel: "Remove it" },
     { id: "bios", title: "BIOS", detail: "Missing", state: "bad", fixLabel: null },
     { id: "clock", title: "Clock", detail: "Right", state: "ok" },
   ];
   const { needs } = pcNeeds(rows, [], []);
   assert.equal(needs.length, 2);
-  assert.equal(needs.find((need) => need.id === "emulators").altLabel, "Forget it");
+  assert.equal(needs.find((need) => need.id === "emulators").altLabel, "Remove it");
   assert.equal(pcPromise(needs), "1 of 2 fix with one press");
   assert.equal(pcPromise(needs.filter((need) => need.fixLabel)), "Fix it with one press");
   assert.equal(pcPromise(needs.filter((need) => !need.fixLabel)), "This one is yours to look at");
@@ -107,4 +108,29 @@ test("the page counts as hung only past two seconds, and never while hidden", ()
   assert.equal(pageStall(2000 + TICK_MS, false), 0, "exactly two seconds late is not a hang");
   assert.equal(pageStall(5300 + TICK_MS, false), 5300);
   assert.equal(pageStall(6000, true), 0);
+});
+
+test("Core 4.1.0 (item 12): every emulator Core knows, gone, names its console and has a way out that ends the line", () => {
+  const presets = [...read("../../emulator.ts").matchAll(/\{ id: "([a-z0-9]+)", name: "([^"]+)", system:/g)].map((match) => ({ id: match[1], name: match[2] }));
+  assert.ok(presets.length > 15, `${presets.length} presets read`);
+  const label = (preset) => presets.find((one) => one.id === preset)?.name ?? preset;
+  for (const { id, name } of presets) {
+    const consoles = consolesOf({ preset: id, platform: null, arguments: id === "retroarch" ? ["-L", "snes9x_libretro.dll", "{rom}"] : [] });
+    const gone = [{ id: `p-${id}`, preset: id, name, consoles }];
+    const targets = goneTargets(gone, [], new Set(), (console, preset) => !!coreTargetFor(console, preset), installerPreset);
+    const lines = missingLines(gone, [], new Set(), targets, label);
+    assert.equal(lines.length, 1, id);
+    assert.equal(lines[0].emulator, name);
+    assert.equal(lines[0].fix, lines[0].target ? "setup" : "pick", id);
+    // Set up turns this entry into Core's copy, so the line goes; a picked program or a removed entry ends it too.
+    if (lines[0].target) assert.equal(lines[0].target.id, `p-${id}`);
+    assert.deepEqual(missingLines([], [], new Set(), [], label), []);
+  }
+  // Two gone emulators of one console: one is set up, the other still has a way out.
+  const two = [{ id: "a", preset: "dolphin", name: "Dolphin", consoles: ["wii"] }, { id: "b", preset: "dolphin", name: "Dolphin (old)", consoles: ["wii"] }];
+  const targets = goneTargets(two, [], new Set(), () => true);
+  assert.deepEqual(missingLines(two, [], new Set(), targets, label).map((line) => line.fix), ["setup", "pick"]);
+  // Once the console plays with its usual one, nothing is said.
+  const xemu = [{ id: "x", preset: "xemu", name: "xemu", consoles: ["xbox"] }];
+  assert.deepEqual(missingLines(xemu, [{ id: "x", preset: "xemu", console: "xbox", usual: "xbased" }], new Set(["xbased"]), [], label), []);
 });

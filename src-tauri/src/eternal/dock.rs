@@ -60,6 +60,30 @@ pub fn cost(off_ms: f64, on_ms: f64) -> Option<f64> {
     (off_ms.is_finite() && on_ms.is_finite() && off_ms > 0.0 && on_ms > 0.0).then(|| (on_ms - off_ms) / off_ms * 100.0)
 }
 
+/// Core 4.1.0 (tour item 30): a steady half: most of its seconds close to its middle one. A loading screen, a menu or a new scene
+/// halfway makes the numbers mean nothing.
+const NEAR: f64 = 0.15;
+/// A cost past this either way isn't the dock: on 31 Dec the game "ran twice as fast with the monitor on", and that passed.
+const BELIEVED: std::ops::RangeInclusive<f64> = -5.0..=25.0;
+
+/// Pure (Core 4.1.0): a half's frame time, from its seconds near the middle one; None when it wasn't steady.
+pub fn steady(samples: &[f64], at_least: usize) -> Option<f64> {
+    let mut good: Vec<f64> = samples.iter().copied().filter(|value| value.is_finite() && *value > 0.0).collect();
+    if good.len() < at_least { return None; }
+    good.sort_by(f64::total_cmp);
+    let middle = good[good.len() / 2];
+    let near: Vec<f64> = good.iter().copied().filter(|value| (value - middle).abs() <= middle * NEAR).collect();
+    (near.len() * 5 >= good.len() * 4).then(|| near.iter().sum::<f64>() / near.len() as f64)
+}
+
+/// Pure (Core 4.1.0): the cost a run shows, or why it's thrown away.
+pub fn judged(off: &[f64], on: &[f64], at_least: usize) -> Result<(f64, f64, f64), &'static str> {
+    let (Some(off), Some(on)) = (steady(off, at_least), steady(on, at_least)) else { return Err("the game wasn't steady") };
+    let cost = cost(off, on).ok_or("no frame times")?;
+    if !BELIEVED.contains(&cost) { return Err("the two halves can't be the same scene"); }
+    Ok((off, on, cost))
+}
+
 /// Pure: whether a measured cost lets the dock stay on beside games.
 pub fn passes(cost: Option<f64>) -> bool { cost.is_some_and(|cost| cost < LIMIT_PERCENT) }
 
@@ -72,8 +96,10 @@ pub fn mean(samples: &[f64], at_least: usize) -> Option<f64> {
 fn gate_path() -> Option<PathBuf> { super::core_folders::root().map(|root| root.join("dock-gate.json")) }
 
 pub fn gate() -> Gate {
-    gate_path().and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+    gate_path().and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| serde_json::from_str(&text).ok())
+        .filter(believable).unwrap_or_default() // Core 4.1.0 (item 30): a kept result that can't be counts as no check yet
 }
+fn believable(gate: &Gate) -> bool { gate.cost.is_none_or(|cost| BELIEVED.contains(&cost)) }
 
 pub fn gate_passed() -> bool { gate().passed }
 
@@ -289,30 +315,43 @@ fn measure(app: &AppHandle, started: &mut bool, for_gauges: bool) -> Result<Gate
         }
         (frames, fps)
     };
-    hide(app);
-    std::thread::sleep(Duration::from_secs(2)); // the game's frame times settle without the dock
-    let (off_frames, off_fps) = sample(HALF.as_secs());
-    // Core 4.0.0 (code check N0054): the half without the dock only counts if the dock really stayed away.
-    if VISIBLE.load(Ordering::SeqCst) {
-        MEASURING.store(false, Ordering::SeqCst);
-        crate::log::warn(&format!("[core:dock] frame-cost check beside {game}: the dock came up during the half without it; nothing was measured"));
-        if !gate_passed() && !super::control::screens::any_on_monitor() { hide(app); }
-        return Err("The dock came up during the half without it, so nothing was measured".into());
-    }
-    let shown = set_shown(app, true, true);
-    std::thread::sleep(Duration::from_secs(2));
-    let (on_frames, on_fps) = if shown { sample(HALF.as_secs()) } else { Default::default() };
+    // Core 4.1.0 (tour item 30): a run that isn't steady, or shows what can't be, is thrown away and run once more.
+    let mut run = 1;
+    let (off, on, measured, off_fps, on_fps) = loop {
+        hide(app);
+        std::thread::sleep(Duration::from_secs(2)); // the game's frame times settle without the dock
+        let (off_frames, off_fps) = sample(HALF.as_secs());
+        // Core 4.0.0 (code check N0054): the half without the dock only counts if the dock really stayed away.
+        if VISIBLE.load(Ordering::SeqCst) {
+            MEASURING.store(false, Ordering::SeqCst);
+            crate::log::warn(&format!("[core:dock] frame-cost check beside {game}: the dock came up during the half without it; nothing was measured"));
+            if !gate_passed() && !super::control::screens::any_on_monitor() { hide(app); }
+            return Err("The dock came up during the half without it, so nothing was measured".into());
+        }
+        let shown = set_shown(app, true, true);
+        std::thread::sleep(Duration::from_secs(2));
+        let (on_frames, on_fps) = if shown { sample(HALF.as_secs()) } else { Default::default() };
+        // Core 3.3.0 (review): the second half only counts with the dock really there; else "no cost" would let it stay beside games.
+        if !shown || !VISIBLE.load(Ordering::SeqCst) || ASIDE.load(Ordering::Acquire) {
+            MEASURING.store(false, Ordering::SeqCst);
+            crate::log::warn(&format!("[core:dock] frame-cost check beside {game}: the dock didn't stay on the monitor; nothing was measured"));
+            if !gate_passed() { hide(app); }
+            return Err("The dock didn't stay on the monitor, so nothing was measured".into());
+        }
+        match judged(&off_frames, &on_frames, 20) {
+            Ok((off, on, cost)) => break (Some(off), Some(on), Some(cost), off_fps, on_fps),
+            Err(why) => {
+                crate::log::warn(&format!("[core:dock] frame-cost check beside {game}: run {run} thrown away, {why} ({:.2} ms without, {:.2} ms with)",
+                    mean(&off_frames, 1).unwrap_or_default(), mean(&on_frames, 1).unwrap_or_default()));
+                let still = super::presentmon::reading().is_some_and(|reading| reading.pid == first.pid);
+                if run == 2 || !still { break (None, None, None, off_fps, on_fps); }
+                run += 1;
+            }
+        }
+    };
     MEASURING.store(false, Ordering::SeqCst);
-    // Core 3.3.0 (review): the second half only counts with the dock really there; else "no cost" would let it stay beside games.
-    if !shown || !VISIBLE.load(Ordering::SeqCst) || ASIDE.load(Ordering::Acquire) {
-        crate::log::warn(&format!("[core:dock] frame-cost check beside {game}: the dock didn't stay on the monitor; nothing was measured"));
-        if !gate_passed() { hide(app); }
-        return Err("The dock didn't stay on the monitor, so nothing was measured".into());
-    }
-    let (off, on) = (mean(&off_frames, 20), mean(&on_frames, 20));
-    let measured = off.zip(on).and_then(|(off, on)| cost(off, on));
     let gate = Gate {
-        passed: passes(measured), cost: measured, frame_ms_off: off, frame_ms_on: on, fps_off: mean(&off_fps, 20), fps_on: mean(&on_fps, 20),
+        passed: passes(measured), cost: measured, frame_ms_off: off, frame_ms_on: on, fps_off: mean(&off_fps, 20).filter(|_| measured.is_some()), fps_on: mean(&on_fps, 20).filter(|_| measured.is_some()),
         game: Some(game.clone()), at: SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs()), retry: None,
     };
     if for_gauges {
@@ -429,6 +468,26 @@ mod tests {
     fn a_game_that_stopped_drawing_isnt_measured() {
         assert_eq!(mean(&[8.0, 8.0, 8.0], 2), Some(8.0));
         assert_eq!(mean(&[8.0, 0.0, f64::NAN], 2), None);
+    }
+
+    #[test]
+    fn a_run_that_isnt_steady_or_cant_be_is_thrown_away() {
+        let near = |ms: f64| (0..30).map(|second| ms + f64::from(second % 3) * 0.1).collect::<Vec<_>>();
+        let (off, on, cost) = judged(&near(8.3), &near(8.35), 20).unwrap();
+        assert!(off < on && cost < 1.0 && passes(Some(cost)));
+        assert!(judged(&near(8.3), &near(8.6), 20).is_ok_and(|(_, _, cost)| !passes(Some(cost))), "a real cost still counts");
+        // 31 Dec: 16.7 ms without, 8.3 ms with. Twice as fast with more to draw can't be.
+        assert!(judged(&near(16.7), &near(8.3), 20).is_err());
+        assert!(!believable(&Gate { passed: true, cost: Some(-50.0), ..Default::default() }) && believable(&Gate::default()));
+        assert!(judged(&near(8.3), &near(16.7), 20).is_err(), "and the other way round is another scene, not the dock");
+        // A cutscene at another speed for a third of the half.
+        let mixed: Vec<f64> = near(8.3).into_iter().enumerate().map(|(second, ms)| if second < 10 { 33.3 } else { ms }).collect();
+        assert!(judged(&mixed, &near(8.3), 20).is_err());
+        assert!(judged(&near(8.3)[..10], &near(8.3), 20).is_err());
+        // One stutter doesn't spoil it, and doesn't count.
+        let mut stutter = near(8.3);
+        stutter[4] = 60.0;
+        assert!(judged(&stutter, &near(8.3), 20).is_ok_and(|(off, _, _)| off < 8.6));
     }
 
     #[test]

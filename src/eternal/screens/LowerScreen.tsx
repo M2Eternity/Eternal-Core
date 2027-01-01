@@ -125,6 +125,8 @@ export function watchTwoScreens() {
       notify(t("One screen for this game"), "info", "system", false, { detail: t("Its save can't go to melonDS safely, so it stays with RetroArch"), overGame: true });
     } else if (payload?.kind === "save-waits") {
       notify(t("The game's save isn't back yet"), "warn", "system", false, { detail: t("melonDS still has the one from two screens. Close it and start the game again"), overGame: true });
+    } else if (payload?.kind === "stuck") { // Core 4.1.0 (item 43)
+      notify(t("The second screen didn't open on the monitor"), "warn", "system", false, { detail: t("Close {system} and start the game again", { system: payload.system ?? "" }), overGame: true });
     } else if (payload?.kind === "gone") {
       notify(t("The monitor went away"), "info", "system", false, { detail: t("The game's second screen is on the TV now"), overGame: true });
       void twoScreenSession().then((session) => useTwoScreenGame.setState({ session }));

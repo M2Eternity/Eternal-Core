@@ -67,8 +67,11 @@ pub(crate) fn folder_game(dir: &Path) -> Option<(PathBuf, String, Option<Vec<u8>
     });
     let category = sfo.as_deref().and_then(|bytes| crate::emulators::ps3_text(bytes, b"CATEGORY"));
     if !playable_category(category.as_deref()) { return None; }
-    let title = sfo.as_deref().and_then(|bytes| crate::emulators::ps3_text(bytes, b"TITLE")).filter(|title| !title.is_empty())
-        .unwrap_or_else(|| dir.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default());
+    // Core 4.1.0 (item 15): a folder without its PARAM.SFO says by its name whether it's an update ("CUSA00207-patch").
+    let folder = super::ps4_names::read(&dir.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default());
+    if category.is_none() && folder.part != super::ps4_names::Part::Game { return None; }
+    let title = sfo.as_deref().and_then(|bytes| crate::emulators::ps3_text(bytes, b"TITLE")).map(|title| title.replace(['™', '®', '©'], "").trim().to_owned())
+        .filter(|title| !title.is_empty()).unwrap_or(folder.title);
     Some((eboot, title, sfo))
 }
 
@@ -96,10 +99,11 @@ pub(crate) fn modules(executable: &Path) -> Modules {
 pub(crate) fn module_gap(modules: &Modules) -> Option<String> {
     if modules.missing.is_empty() { return None; }
     let total = MODULES.len();
+    // Core 4.1.0 (item 15): said plainly: nothing starts until they're there.
     Some(if modules.found == 0 {
-        format!("Needs its firmware modules ({total} files from your own PS4) in shadPS4's sys_modules folder")
+        format!("PS4 games can't start yet: shadPS4 waits for {total} system files from your own PS4, in its sys_modules folder")
     } else {
-        format!("{} of {total} firmware modules missing, {} first", modules.missing.len(), modules.missing[0])
+        format!("PS4 games may not start yet: {} of {total} system files from your own PS4 are missing, {} first", modules.missing.len(), modules.missing[0])
     })
 }
 
@@ -300,8 +304,8 @@ mod tests {
     fn module_line() {
         assert_eq!(module_gap(&Modules { folder: None, found: MODULES.len(), missing: vec![] }), None);
         let none = module_gap(&Modules { folder: None, found: 0, missing: MODULES.iter().map(|m| m.to_string()).collect() }).unwrap();
-        assert!(none.starts_with("Needs its firmware modules"));
+        assert!(none.starts_with("PS4 games can't start yet: shadPS4 waits for 34 system files from your own PS4"), "{none}");
         let some = module_gap(&Modules { folder: None, found: 29, missing: vec!["libSceNgs2.sprx".into(), "libSceXml.sprx".into()] }).unwrap();
-        assert_eq!(some, format!("2 of {} firmware modules missing, libSceNgs2.sprx first", MODULES.len()));
+        assert!(some.contains(&format!("2 of {} system files", MODULES.len())) && some.ends_with("libSceNgs2.sprx first"), "{some}");
     }
 }

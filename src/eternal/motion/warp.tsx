@@ -82,7 +82,9 @@ function useLogoBox(root: React.RefObject<HTMLDivElement | null>, on: boolean, t
   useLayoutEffect(() => {
     const parent = root.current?.parentElement;
     if (!parent || !on) return;
-    const logo = parent.querySelector<HTMLElement>(".launch-center .launch-logo img, .launch-center .launch-logo, .launch-center");
+    // 4.1.0 (item 41): the first time a game is played, its column ends under the logo and the facts.
+    const first = parent.querySelector<HTMLElement>(".core-ng-first-text");
+    const logo = first?.offsetHeight ? first : parent.querySelector<HTMLElement>(".launch-center .launch-logo img, .launch-center .launch-logo, .launch-center");
     const frame = parent.getBoundingClientRect();
     const rect = logo?.getBoundingClientRect();
     if (!rect || !rect.width || !rect.height) return;

@@ -183,7 +183,7 @@ pub async fn play_check(app: &AppHandle, game_id: &str) -> PlayCheck {
         // Core 3.1.0: plays without its modules only if the game needs none of them; say so and let it try.
         return match ps4_verdict(&setup.executable) {
             ("ready", _) => PlayCheck::default(),
-            (_, line) => { log_changed(&format!("{game_id} modules"), &line); PlayCheck { blocking: false, note: Some("Modules missing".into()), line: Some(line) } }
+            (_, line) => { log_changed(&format!("{game_id} modules"), &line); PlayCheck { blocking: false, note: Some("Waiting for system files".into()), line: Some(line) } }
         };
     }
     let gaps = gaps_of(&setup.preset, &setup.executable, setup.bios_folder.clone(), platform, setup.core.clone(), &setup.arguments).await;

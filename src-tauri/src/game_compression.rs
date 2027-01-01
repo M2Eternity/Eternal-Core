@@ -758,7 +758,14 @@ mod tests {
         assert!(guess.balanced < guess.full && guess.now == guess.full);
         let big = list.iter().find(|item| worth_trying(item)).unwrap();
         assert!(gains(big, Level::Balanced));
-        assert_eq!(wof::pack(&big.path, Level::Balanced, &|_| true).unwrap(), Packed::Done);
+        let packed = wof::pack(&big.path, Level::Balanced, &|_| true);
+        // Core 4.1.0: a drive without Windows' compression driver (GitHub's) answers "Incorrect function": the file must be untouched then.
+        if packed.as_ref().is_err_and(|error| error.raw_os_error() == Some(1)) {
+            assert!(!wof::is_packed(&big.path) && fs::read(&big.path).unwrap() == text, "a refusal leaves the file as it was");
+            fs::remove_dir_all(&dir).unwrap();
+            return;
+        }
+        assert_eq!(packed.unwrap(), Packed::Done);
         assert!(wof::is_at(&big.path, Level::Balanced) && wof::on_disk(&big.path).unwrap() < big.bytes);
         assert_eq!(files(&dir).unwrap().1, before, "same sizes and dates");
         assert_eq!(fs::read(&big.path).unwrap(), text);

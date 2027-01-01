@@ -62,3 +62,17 @@ test("the Library shows one tile per game and Options lists the others", () => {
   assert.match(library, /export function rommVersionChoice/);
   assert.match(source("../game/options.tsx"), /\.\.\.rommVersionItems\(game\)/);
 });
+
+test("Core 4.1.0 (tour item 15): a PS4 update stands inside its game, never as a game of its own", () => {
+  const game = { id: 1, console: "ps4", name: "Bloodborne", fileName: "CUSA00207 - Bloodborne.pkg", titleId: "CUSA00207" };
+  const update = { id: 2, console: "ps4", name: "Bloodborne", fileName: "Bloodborne Update v1.09.pkg", titleId: "CUSA00207", extra: "update", revision: "1.09" };
+  const matched = { ...game, matchId: "igdb:7334" };
+  for (const files of [[update, game], [update, matched], [{ ...update, titleId: null }, matched]]) {
+    const groups = [...groupVersions(files).values()];
+    assert.equal(groups.length, 1);
+    assert.deepEqual(groups[0].map((file) => file.id), [1, 2], "the tile is the game's");
+    assert.equal(versionLabel(groups[0][1]), "Update 1.09");
+  }
+  // The number tells two games with one name apart.
+  assert.equal(groupVersions([game, { ...update, titleId: "CUSA99999", name: "Other" }]).size, 2);
+});

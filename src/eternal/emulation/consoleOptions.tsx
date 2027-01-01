@@ -77,7 +77,7 @@ export function ConsoleOptions({ console, onClose, chips = [], chosen = null, on
   // (and his RomM collections, when he has some for this console).
   const cleared: SheetRow[] = [
     { id: "status", icon: ICONS.status, label: t("Status"), sub: t("Emulator, BIOS and controllers"),
-      value: entry ? t(entry.state === "ready" ? "All ready" : stateLabel(entry.state)) : t("Checking…"),
+      value: entry ? t(entry.state === "ready" ? "All ready" : stateLabel(entry.state, entry.console)) : t("Checking…"),
       run: () => { if (entry && entry.state !== "ready") fixConsole(entry); else if (entry) toast(t("{console} has what it needs", { console: name }), "good"); return "stay"; } },
     // Core 3.5.0 (T34Emulation): Order and Only on this PC moved to the console's Start panel (ConsoleStartPanel below).
     { id: "saves", icon: ICONS.saves, label: t("Saves"), sub: t(saveSync ? "With your RomM, each time you stop playing" : "On this PC only"),
@@ -112,7 +112,7 @@ export function ConsoleOptions({ console, onClose, chips = [], chosen = null, on
     ...(INTRO_CONSOLES.has(console) ? [{ id: "intro", icon: ICONS.intro, label: t("Startup screens"), sub: t("The console's own start screen, before the game"),
       value: t(intros ? "On" : "Off"), run: () => { void setEternal({ consoleIntros: !intros }); return "stay" as const; } }] : []),
     { id: "files", icon: ICONS.files, label: t("System files"), sub: entry ? (entry.state === "ready" ? t("Ready") : entry.line) : t("Checking…"),
-      value: entry ? t(stateLabel(entry.state)) : undefined,
+      value: entry ? t(stateLabel(entry.state, entry.console)) : undefined,
       run: () => { if (entry && entry.state !== "ready") fixConsole(entry); else toast(t("{console} has what it needs", { console: name }), "good"); } },
     { id: "move", icon: ICONS.move, label: t("Move this tab"), run: () => { onClose(); window.setTimeout(() => startTabMove(`emulation:${console}`), 0); } },
   ];

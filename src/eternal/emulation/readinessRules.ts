@@ -3,8 +3,14 @@
 
 export type ReadyState = "ready" | "emulator" | "core" | "bios";
 
+/** Core 4.1.0 (his 4.0.1 tour, item 15): PS4 games can't start until shadPS4 has the system files of his own PS4. Said plainly,
+ *  never as a missing BIOS Core could fetch. */
+export const ps4Waits = (entry: { console: string; state: ReadyState }) => entry.console === "ps4" && entry.state === "bios";
+export const PS4_WAITS = "PS4 games can't start yet. shadPS4 is waiting for the system files from your own PS4. A says where they go";
+
 /** The row's value: the state in two words or fewer. */
-export function stateLabel(state: ReadyState): string {
+export function stateLabel(state: ReadyState, console?: string): string {
+  if (console && ps4Waits({ console, state })) return "Waiting for your PS4's files";
   switch (state) {
     case "ready": return "Ready";
     case "emulator": return "No emulator";
@@ -28,7 +34,8 @@ export function playLabel(play: string, note: string | null): string {
 // ---- Core 3.1.0 second wave (board M31Ready): the Consoles list's words ----
 
 /** The word on a console's row: Ready, or what its one button does. */
-export function actionLabel(state: ReadyState, rommSetUp: boolean): string {
+export function actionLabel(state: ReadyState, rommSetUp: boolean, console?: string): string {
+  if (console && ps4Waits({ console, state })) return "What to add"; // never from RomM: only his own PS4 has them
   switch (state) {
     case "ready": return "Ready";
     case "emulator": case "core": return "Set up";
